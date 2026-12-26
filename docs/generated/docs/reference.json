@@ -12739,11 +12739,80 @@
           "example": "verifyHmacSha256(\"Tea\", hmacSha256(\"Tea\", { keyEnv: \"NOTE_KEY\" }), { keyEnv: \"NOTE_KEY\" })",
           "inputs": [
             "text: string",
-            "macHex: string"
+            "code: string"
           ],
           "name": "verifyHmacSha256",
           "result": "boolean",
-          "signature": "verifyHmacSha256(text: string, macHex: string): boolean",
+          "signature": "verifyHmacSha256(text: string, code: string): boolean",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it.",
+          "example": "hmacSha1(\"Tea\", { keyEnv: \"NOTE_KEY\" })",
+          "inputs": [
+            "text: string"
+          ],
+          "name": "hmacSha1",
+          "result": "string",
+          "signature": "hmacSha1(text: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Return true if the HMAC-SHA1 code matches and false if not.",
+          "example": "verifyHmacSha1(\"Tea\", hmacSha1(\"Tea\", { keyEnv: \"NOTE_KEY\" }), { keyEnv: \"NOTE_KEY\" })",
+          "inputs": [
+            "text: string",
+            "code: string"
+          ],
+          "name": "verifyHmacSha1",
+          "result": "boolean",
+          "signature": "verifyHmacSha1(text: string, code: string): boolean",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Sign a token with a private key and return it. Add a key ID, or empty text for none.",
+          "example": "signJwt(\"{\\\"exp\\\":1900000000}\", \"key-1\", { keyEnv: \"SIGNING_KEY\" })",
+          "inputs": [
+            "claimsJson: string",
+            "keyId: string"
+          ],
+          "name": "signJwt",
+          "result": "string",
+          "signature": "signJwt(claimsJson: string, keyId: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON.",
+          "example": "verifyJwt(\"token\", \"{}\", \"https://login.example\", \"cafe\")",
+          "inputs": [
+            "token: string",
+            "keysJson: string",
+            "issuer: string",
+            "audience: string"
+          ],
+          "name": "verifyJwt",
+          "result": "string",
+          "signature": "verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12947,7 +13016,7 @@
       "name": "blasto:crypto",
       "options": [
         {
-          "description": "The variable with a 32-byte key in base64 or hex.",
+          "description": "The variable with the key. encrypt and decrypt need 32 bytes in base64 or hex. signJwt needs a private key in PEM.",
           "name": "keyEnv"
         }
       ],

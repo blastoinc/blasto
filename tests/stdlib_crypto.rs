@@ -65,7 +65,7 @@ function others(note: string): string {
 
 test(ticket() === "no ticket");
 test(seal("Tea") === "crypto calls are off in tests");
-test(signed("Tea", "abc") === "use a code of exactly 64 hex digits");
+test(signed("Tea", "abc") === "use a code of 64 hex digits or 44 base64 characters");
 test(login("", "abc") === "use a password of 1 to 1024 bytes");
 test(login("tea", "abc") === "use a password hash made by hashPassword");
 test(token(16) === "crypto calls are off in tests");

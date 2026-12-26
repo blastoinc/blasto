@@ -13,11 +13,13 @@ fn blasto_crypto_transport(request: BlastoCryptoRequest) -> Result<String, Strin
 
 fn blasto_crypto_message(request: &BlastoCryptoRequest) -> String {
     format!(
-        r#"{{"module":"crypto","action":{},"text":{},"expected":{},"count":{},"keyEnv":{}}}"#,
+        r#"{{"module":"crypto","action":{},"text":{},"expected":{},"count":{},"keyEnv":{},"issuer":{},"audience":{}}}"#,
         quoted(request.action),
         quoted(&request.text),
         quoted(&request.expected),
         request.count,
-        quoted(request.key_env)
+        quoted(request.key_env),
+        quoted(&request.issuer),
+        quoted(&request.audience)
     )
 }
