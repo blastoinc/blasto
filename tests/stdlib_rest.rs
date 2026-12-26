@@ -15,12 +15,38 @@ use std::time::Duration;
 const MODULES: &[(&str, &str, &str)] = &[
     (
         "stripe",
-        "createCustomer, getCustomer, createPaymentIntent, getPaymentIntent, createRefund",
+        "createCustomer, getCustomer, createPaymentIntent, getPaymentIntent, createRefund, updateCustomer, confirmPaymentIntent, capturePaymentIntent, cancelPaymentIntent, createSetupIntent, getSetupIntent, getPaymentMethod, listPaymentMethods, attachPaymentMethod, detachPaymentMethod, createCheckoutSession, getCheckoutSession, createPortalSession, createSubscription, getSubscription, updateSubscription, cancelSubscription, createInvoiceItem, createInvoice, getInvoice, finalizeInvoice, payInvoice, createTransfer, createConnectionToken",
         r#"if (action === "createCustomer") { if (const reply = createCustomer(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "getCustomer") { if (const reply = getCustomer(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "createPaymentIntent") { if (const reply = createPaymentIntent(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "getPaymentIntent") { if (const reply = getPaymentIntent(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "createRefund") { if (const reply = createRefund(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "updateCustomer") { if (const reply = updateCustomer("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "confirmPaymentIntent") { if (const reply = confirmPaymentIntent("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "capturePaymentIntent") { if (const reply = capturePaymentIntent("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "cancelPaymentIntent") { if (const reply = cancelPaymentIntent("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createSetupIntent") { if (const reply = createSetupIntent(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "getSetupIntent") { if (const reply = getSetupIntent(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "getPaymentMethod") { if (const reply = getPaymentMethod(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "listPaymentMethods") { if (const reply = listPaymentMethods(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "attachPaymentMethod") { if (const reply = attachPaymentMethod("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "detachPaymentMethod") { if (const reply = detachPaymentMethod(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createCheckoutSession") { if (const reply = createCheckoutSession(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "getCheckoutSession") { if (const reply = getCheckoutSession(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createPortalSession") { if (const reply = createPortalSession(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createSubscription") { if (const reply = createSubscription(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "getSubscription") { if (const reply = getSubscription(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "updateSubscription") { if (const reply = updateSubscription("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "cancelSubscription") { if (const reply = cancelSubscription(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createInvoiceItem") { if (const reply = createInvoiceItem(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createInvoice") { if (const reply = createInvoice(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "getInvoice") { if (const reply = getInvoice(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "finalizeInvoice") { if (const reply = finalizeInvoice(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "payInvoice") { if (const reply = payInvoice("tea_1", text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createTransfer") { if (const reply = createTransfer(text, cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createConnectionToken") { if (const reply = createConnectionToken(cafe)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "keyed") { if (const reply = createPaymentIntent("{\"amount\":500}", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", maxRetries: 1, idempotencyKey: text, account: "acct_tea", apiVersion: "2025-01-27.acacia" })) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "unkeyed") { if (const reply = createPaymentIntent(text, { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE" })) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "retry") { if (const reply = getCustomer(text, { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", maxRetries: 2 })) { return reply; } else (const reason) { return "failed " + reason; } }"#,
     ),
     (
@@ -623,6 +649,66 @@ fn a_busy_service_is_tried_again_and_a_refusal_gives_a_reason() {
     let mock = Mock::new(|_, _| (401, "no"));
     let reason = call("stripe", "getCustomer", "cus_tea", &mock).unwrap_err();
     assert_eq!(reason, "stripe refused the key");
+}
+
+#[test]
+fn stripe_billing_calls_reach_the_matching_paths() {
+    #[rustfmt::skip]
+    let cases = [
+        ("updateCustomer", "POST", "/v1/customers/tea_1", "{\"amount\":500}", "amount=500"),
+        ("confirmPaymentIntent", "POST", "/v1/payment_intents/tea_1/confirm", "{\"amount\":500}", "amount=500"),
+        ("capturePaymentIntent", "POST", "/v1/payment_intents/tea_1/capture", "{\"amount\":500}", "amount=500"),
+        ("cancelPaymentIntent", "POST", "/v1/payment_intents/tea_1/cancel", "{\"amount\":500}", "amount=500"),
+        ("createSetupIntent", "POST", "/v1/setup_intents", "{\"amount\":500}", "amount=500"),
+        ("getSetupIntent", "GET", "/v1/setup_intents/tea_1", "tea_1", ""),
+        ("getPaymentMethod", "GET", "/v1/payment_methods/tea_1", "tea_1", ""),
+        ("listPaymentMethods", "GET", "/v1/customers/tea_1/payment_methods", "tea_1", ""),
+        ("attachPaymentMethod", "POST", "/v1/payment_methods/tea_1/attach", "{\"amount\":500}", "amount=500"),
+        ("detachPaymentMethod", "POST", "/v1/payment_methods/tea_1/detach", "tea_1", ""),
+        ("createCheckoutSession", "POST", "/v1/checkout/sessions", "{\"amount\":500}", "amount=500"),
+        ("getCheckoutSession", "GET", "/v1/checkout/sessions/tea_1", "tea_1", ""),
+        ("createPortalSession", "POST", "/v1/billing_portal/sessions", "{\"amount\":500}", "amount=500"),
+        ("createSubscription", "POST", "/v1/subscriptions", "{\"amount\":500}", "amount=500"),
+        ("getSubscription", "GET", "/v1/subscriptions/tea_1", "tea_1", ""),
+        ("updateSubscription", "POST", "/v1/subscriptions/tea_1", "{\"amount\":500}", "amount=500"),
+        ("cancelSubscription", "DELETE", "/v1/subscriptions/tea_1", "tea_1", ""),
+        ("createInvoiceItem", "POST", "/v1/invoiceitems", "{\"amount\":500}", "amount=500"),
+        ("createInvoice", "POST", "/v1/invoices", "{\"amount\":500}", "amount=500"),
+        ("getInvoice", "GET", "/v1/invoices/tea_1", "tea_1", ""),
+        ("finalizeInvoice", "POST", "/v1/invoices/tea_1/finalize", "tea_1", ""),
+        ("payInvoice", "POST", "/v1/invoices/tea_1/pay", "{\"amount\":500}", "amount=500"),
+        ("createTransfer", "POST", "/v1/transfers", "{\"amount\":500}", "amount=500"),
+        ("createConnectionToken", "POST", "/v1/terminal/connection_tokens", "", ""),
+    ];
+    for (action, method, path, text, body) in cases {
+        let mock = Mock::always("{\"ok\":true}");
+        assert_eq!(
+            call("stripe", action, text, &mock).unwrap(),
+            "{\"ok\":true}"
+        );
+        let seen = mock.only();
+        assert_eq!((seen.method.as_str(), seen.path.as_str()), (method, path));
+        assert_eq!(seen.text(), body, "{action}");
+        assert_eq!(seen.header("authorization"), "Bearer sample-token");
+    }
+}
+
+#[test]
+fn a_stripe_payment_is_sent_again_only_with_an_idempotency_key() {
+    let busy = || Mock::new(|_, _| (503, "busy"));
+    let mock = busy();
+    call("stripe", "unkeyed", "{\"amount\":500}", &mock).unwrap_err();
+    assert_eq!(mock.only().header("idempotency-key"), "");
+
+    let mock = busy();
+    call("stripe", "keyed", "order-1042", &mock).unwrap_err();
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 2);
+    for request in seen {
+        assert_eq!(request.header("idempotency-key"), "order-1042");
+        assert_eq!(request.header("stripe-account"), "acct_tea");
+        assert_eq!(request.header("stripe-version"), "2025-01-27.acacia");
+    }
 }
 
 #[test]

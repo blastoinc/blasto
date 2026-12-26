@@ -37,7 +37,7 @@ fn blasto_notion_call(
         token_env,
         auth: "bearer",
         auth_header: "Authorization",
-        extra: vec![("Notion-Version", "2022-06-28")],
+        extra: vec![("Notion-Version", "2022-06-28".into())],
         user_env,
         retries,
     })

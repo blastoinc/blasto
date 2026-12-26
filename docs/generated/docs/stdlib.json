@@ -8631,6 +8631,395 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Change a Stripe customer by ID from a JSON object of fields.",
+          "example": "updateCustomer(\"cus_tea\", \"{\\\"name\\\":\\\"Tea\\\"}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "updateCustomer",
+          "result": "string",
+          "signature": "updateCustomer(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Confirm a Stripe payment by ID.",
+          "example": "confirmPaymentIntent(\"pi_tea\", \"{}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "confirmPaymentIntent",
+          "result": "string",
+          "signature": "confirmPaymentIntent(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Collect money that an earlier Stripe payment set aside.",
+          "example": "capturePaymentIntent(\"pi_tea\", \"{\\\"amount_to_capture\\\":500}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "capturePaymentIntent",
+          "result": "string",
+          "signature": "capturePaymentIntent(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Cancel a Stripe payment by ID.",
+          "example": "cancelPaymentIntent(\"pi_tea\", \"{}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "cancelPaymentIntent",
+          "result": "string",
+          "signature": "cancelPaymentIntent(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Start saving a card for later from a JSON object of fields.",
+          "example": "createSetupIntent(\"{\\\"customer\\\":\\\"cus_tea\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createSetupIntent",
+          "result": "string",
+          "signature": "createSetupIntent(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a Stripe setup intent by ID.",
+          "example": "getSetupIntent(\"seti_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "getSetupIntent",
+          "result": "string",
+          "signature": "getSetupIntent(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a saved Stripe payment method by ID.",
+          "example": "getPaymentMethod(\"pm_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "getPaymentMethod",
+          "result": "string",
+          "signature": "getPaymentMethod(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "List the payment methods saved for a Stripe customer.",
+          "example": "listPaymentMethods(\"cus_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "listPaymentMethods",
+          "result": "string",
+          "signature": "listPaymentMethods(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Save a payment method for the customer named in the fields.",
+          "example": "attachPaymentMethod(\"pm_tea\", \"{\\\"customer\\\":\\\"cus_tea\\\"}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "attachPaymentMethod",
+          "result": "string",
+          "signature": "attachPaymentMethod(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Remove a saved payment method from its Stripe customer.",
+          "example": "detachPaymentMethod(\"pm_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "detachPaymentMethod",
+          "result": "string",
+          "signature": "detachPaymentMethod(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a Stripe Checkout page from a JSON object of fields.",
+          "example": "createCheckoutSession(\"{\\\"mode\\\":\\\"payment\\\",\\\"line_items[0][price]\\\":\\\"price_tea\\\",\\\"line_items[0][quantity]\\\":1}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createCheckoutSession",
+          "result": "string",
+          "signature": "createCheckoutSession(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a Stripe Checkout session by ID.",
+          "example": "getCheckoutSession(\"cs_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "getCheckoutSession",
+          "result": "string",
+          "signature": "getCheckoutSession(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a page where a customer manages their billing.",
+          "example": "createPortalSession(\"{\\\"customer\\\":\\\"cus_tea\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createPortalSession",
+          "result": "string",
+          "signature": "createPortalSession(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Start a Stripe subscription from a JSON object of fields.",
+          "example": "createSubscription(\"{\\\"customer\\\":\\\"cus_tea\\\",\\\"items[0][price]\\\":\\\"price_tea\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createSubscription",
+          "result": "string",
+          "signature": "createSubscription(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a Stripe subscription by ID.",
+          "example": "getSubscription(\"sub_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "getSubscription",
+          "result": "string",
+          "signature": "getSubscription(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Change a Stripe subscription by ID from a JSON object of fields.",
+          "example": "updateSubscription(\"sub_tea\", \"{\\\"cancel_at_period_end\\\":true}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "updateSubscription",
+          "result": "string",
+          "signature": "updateSubscription(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "End a Stripe subscription now.",
+          "example": "cancelSubscription(\"sub_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "cancelSubscription",
+          "result": "string",
+          "signature": "cancelSubscription(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Add a line to a customer's next Stripe invoice.",
+          "example": "createInvoiceItem(\"{\\\"customer\\\":\\\"cus_tea\\\",\\\"amount\\\":500,\\\"currency\\\":\\\"usd\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createInvoiceItem",
+          "result": "string",
+          "signature": "createInvoiceItem(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a draft Stripe invoice from a JSON object of fields.",
+          "example": "createInvoice(\"{\\\"customer\\\":\\\"cus_tea\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createInvoice",
+          "result": "string",
+          "signature": "createInvoice(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a Stripe invoice by ID.",
+          "example": "getInvoice(\"in_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "getInvoice",
+          "result": "string",
+          "signature": "getInvoice(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Finish a draft Stripe invoice so it can be paid.",
+          "example": "finalizeInvoice(\"in_tea\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "finalizeInvoice",
+          "result": "string",
+          "signature": "finalizeInvoice(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Collect payment for a Stripe invoice.",
+          "example": "payInvoice(\"in_tea\", \"{}\")",
+          "inputs": [
+            "id: string",
+            "fieldsJson: string"
+          ],
+          "name": "payInvoice",
+          "result": "string",
+          "signature": "payInvoice(id: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send money to a connected Stripe account.",
+          "example": "createTransfer(\"{\\\"amount\\\":500,\\\"currency\\\":\\\"usd\\\",\\\"destination\\\":\\\"acct_tea\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createTransfer",
+          "result": "string",
+          "signature": "createTransfer(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a short-lived token that a Stripe card reader app needs.",
+          "example": "createConnectionToken()",
+          "inputs": [],
+          "name": "createConnectionToken",
+          "result": "string",
+          "signature": "createConnectionToken(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -8645,11 +9034,23 @@
           "name": "baseUrlEnv"
         },
         {
-          "description": "How many more times to try after a failed Stripe call.",
+          "description": "How many more times to try after a failed Stripe call. A POST without idempotencyKey is sent once unless you set this.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Text that lets Stripe recognize the same request, so it never charges twice.",
+          "name": "idempotencyKey"
+        },
+        {
+          "description": "The connected Stripe account that the call acts for.",
+          "name": "account"
+        },
+        {
+          "description": "The Stripe API version that shapes the reply.",
+          "name": "apiVersion"
         }
       ],
-      "summary": "Create customers, take card payments and refund a charge with Stripe.",
+      "summary": "Take card payments, run subscriptions and send invoices with Stripe.",
       "targets": {
         "browser": false,
         "native": true,

@@ -1305,7 +1305,7 @@ Guide: `docs/language/sdks.md`
 
 ## blasto:stripe
 
-Create customers, take card payments and refund a charge with Stripe.
+Take card payments, run subscriptions and send invoices with Stripe.
 
 Example: `createCustomer("{\"name\":\"Tea\"}")`
 
@@ -1318,6 +1318,30 @@ Guide: `docs/language/services.md`
 | `createPaymentIntent(fieldsJson: string): string` | `string` | Create a Stripe payment from a JSON object of fields. |
 | `getPaymentIntent(id: string): string` | `string` | Read a Stripe payment by ID. |
 | `createRefund(fieldsJson: string): string` | `string` | Refund a Stripe payment from a JSON object of fields. |
+| `updateCustomer(id: string, fieldsJson: string): string` | `string` | Change a Stripe customer by ID from a JSON object of fields. |
+| `confirmPaymentIntent(id: string, fieldsJson: string): string` | `string` | Confirm a Stripe payment by ID. |
+| `capturePaymentIntent(id: string, fieldsJson: string): string` | `string` | Collect money that an earlier Stripe payment set aside. |
+| `cancelPaymentIntent(id: string, fieldsJson: string): string` | `string` | Cancel a Stripe payment by ID. |
+| `createSetupIntent(fieldsJson: string): string` | `string` | Start saving a card for later from a JSON object of fields. |
+| `getSetupIntent(id: string): string` | `string` | Read a Stripe setup intent by ID. |
+| `getPaymentMethod(id: string): string` | `string` | Read a saved Stripe payment method by ID. |
+| `listPaymentMethods(id: string): string` | `string` | List the payment methods saved for a Stripe customer. |
+| `attachPaymentMethod(id: string, fieldsJson: string): string` | `string` | Save a payment method for the customer named in the fields. |
+| `detachPaymentMethod(id: string): string` | `string` | Remove a saved payment method from its Stripe customer. |
+| `createCheckoutSession(fieldsJson: string): string` | `string` | Create a Stripe Checkout page from a JSON object of fields. |
+| `getCheckoutSession(id: string): string` | `string` | Read a Stripe Checkout session by ID. |
+| `createPortalSession(fieldsJson: string): string` | `string` | Create a page where a customer manages their billing. |
+| `createSubscription(fieldsJson: string): string` | `string` | Start a Stripe subscription from a JSON object of fields. |
+| `getSubscription(id: string): string` | `string` | Read a Stripe subscription by ID. |
+| `updateSubscription(id: string, fieldsJson: string): string` | `string` | Change a Stripe subscription by ID from a JSON object of fields. |
+| `cancelSubscription(id: string): string` | `string` | End a Stripe subscription now. |
+| `createInvoiceItem(fieldsJson: string): string` | `string` | Add a line to a customer's next Stripe invoice. |
+| `createInvoice(fieldsJson: string): string` | `string` | Create a draft Stripe invoice from a JSON object of fields. |
+| `getInvoice(id: string): string` | `string` | Read a Stripe invoice by ID. |
+| `finalizeInvoice(id: string): string` | `string` | Finish a draft Stripe invoice so it can be paid. |
+| `payInvoice(id: string, fieldsJson: string): string` | `string` | Collect payment for a Stripe invoice. |
+| `createTransfer(fieldsJson: string): string` | `string` | Send money to a connected Stripe account. |
+| `createConnectionToken(): string` | `string` | Create a short-lived token that a Stripe card reader app needs. |
 
 ## blasto:slack
 

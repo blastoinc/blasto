@@ -30,6 +30,126 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_stripe_create_refund",
             inputs: &[Input::Text("fieldsJson")],
         },
+        Function {
+            name: "updateCustomer",
+            rust: "blasto_stripe_update_customer",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "confirmPaymentIntent",
+            rust: "blasto_stripe_confirm_payment_intent",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "capturePaymentIntent",
+            rust: "blasto_stripe_capture_payment_intent",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "cancelPaymentIntent",
+            rust: "blasto_stripe_cancel_payment_intent",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "createSetupIntent",
+            rust: "blasto_stripe_create_setup_intent",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "getSetupIntent",
+            rust: "blasto_stripe_get_setup_intent",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "getPaymentMethod",
+            rust: "blasto_stripe_get_payment_method",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "listPaymentMethods",
+            rust: "blasto_stripe_list_payment_methods",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "attachPaymentMethod",
+            rust: "blasto_stripe_attach_payment_method",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "detachPaymentMethod",
+            rust: "blasto_stripe_detach_payment_method",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "createCheckoutSession",
+            rust: "blasto_stripe_create_checkout_session",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "getCheckoutSession",
+            rust: "blasto_stripe_get_checkout_session",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "createPortalSession",
+            rust: "blasto_stripe_create_portal_session",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "createSubscription",
+            rust: "blasto_stripe_create_subscription",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "getSubscription",
+            rust: "blasto_stripe_get_subscription",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "updateSubscription",
+            rust: "blasto_stripe_update_subscription",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "cancelSubscription",
+            rust: "blasto_stripe_cancel_subscription",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "createInvoiceItem",
+            rust: "blasto_stripe_create_invoice_item",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "createInvoice",
+            rust: "blasto_stripe_create_invoice",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "getInvoice",
+            rust: "blasto_stripe_get_invoice",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "finalizeInvoice",
+            rust: "blasto_stripe_finalize_invoice",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "payInvoice",
+            rust: "blasto_stripe_pay_invoice",
+            inputs: &[Input::Text("id"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "createTransfer",
+            rust: "blasto_stripe_create_transfer",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "createConnectionToken",
+            rust: "blasto_stripe_create_connection_token",
+            inputs: &[],
+        },
     ],
     options: &[
         OptionField {
@@ -46,6 +166,21 @@ pub(super) static MODULE: Module = Module {
             name: "maxRetries",
             rust: "max_retries",
             kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "idempotencyKey",
+            rust: "idempotency_key",
+            kind: OptionKind::Header("Idempotency-Key"),
+        },
+        OptionField {
+            name: "account",
+            rust: "account",
+            kind: OptionKind::Header("Stripe-Account"),
+        },
+        OptionField {
+            name: "apiVersion",
+            rust: "api_version",
+            kind: OptionKind::Header("Stripe-Version"),
         },
     ],
     options_type: "BlastoStripeOptions",
@@ -92,11 +227,12 @@ mod runtime {
         assert_eq!(data["method"], "POST");
         assert_eq!(data["tokenEnv"], "STRIPE_SECRET_KEY");
         assert_eq!(data["baseEnv"], "STRIPE_API_BASE");
-        assert_eq!(data["retries"], 2);
+        assert_eq!(data["retries"], 0);
         let options = BlastoStripeOptions {
             token_env: Some("CAFE_TOKEN"),
             base_url_env: Some("CAFE_BASE"),
             max_retries: Some(0),
+            ..none()
         };
         let data = message(blasto_stripe_create_customer(
             "{\"name\":\"Tea\"}".into(),
@@ -105,6 +241,51 @@ mod runtime {
         assert_eq!(data["tokenEnv"], "CAFE_TOKEN");
         assert_eq!(data["baseEnv"], "CAFE_BASE");
         assert_eq!(data["retries"], 0);
+    }
+
+    #[test]
+    fn a_change_repeats_only_when_stripe_can_recognize_it() {
+        let none = BlastoStripeOptions::default;
+        let pay = |options| blasto_stripe_create_payment_intent("{\"amount\":500}".into(), options);
+        assert_eq!(message(pay(none()))["retries"], 0);
+        let data = message(pay(BlastoStripeOptions {
+            idempotency_key: Some("order-1042".into()),
+            account: Some("acct_tea".into()),
+            api_version: Some("2025-01-27.acacia".into()),
+            ..none()
+        }));
+        assert_eq!(data["retries"], 2);
+        assert_eq!(
+            data["extra"],
+            serde_json::json!([
+                ["Idempotency-Key", "order-1042"],
+                ["Stripe-Account", "acct_tea"],
+                ["Stripe-Version", "2025-01-27.acacia"]
+            ])
+        );
+        let data = message(pay(BlastoStripeOptions {
+            max_retries: Some(1),
+            ..none()
+        }));
+        assert_eq!(data["retries"], 1);
+        // Reading or ending something twice has the same result as once.
+        let read = blasto_stripe_get_invoice("in_tea".into(), none());
+        assert_eq!(message(read)["retries"], 2);
+        let end = message(blasto_stripe_cancel_subscription("sub_tea".into(), none()));
+        assert_eq!(
+            (&end["method"], &end["retries"]),
+            (&"DELETE".into(), &2.into())
+        );
+
+        let long = "k".repeat(256);
+        for wrong in ["", "two words", "a\r\nX-Other: b", "café", &long] {
+            let reason = pay(BlastoStripeOptions {
+                idempotency_key: Some(wrong.into()),
+                ..none()
+            })
+            .unwrap_err();
+            assert!(reason.contains("idempotencyKey"), "{reason}");
+        }
     }
 
     #[test]
