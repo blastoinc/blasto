@@ -197,7 +197,8 @@ fn blasto_crypto_public_key(key: &serde_json::Value, method: &str) -> Option<Bla
     match (method, key["kty"].as_str()?, key["crv"].as_str()) {
         ("RS256", "RSA", _) => {
             let (n, e) = (part("n")?, part("e")?);
-            if !(256..=1024).contains(&n.len()) || n[0] == 0 {
+            // Ask for 2,048 to 8,192 bits, counted from the first bit that is set.
+            if !(256..=1024).contains(&n.len()) || n[0] < if n.len() == 256 { 128 } else { 1 } {
                 return None;
             }
             Some(Box::new(move |text, code| {

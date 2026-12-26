@@ -15,7 +15,6 @@ const cwd = mkdtempSync(join(tmpdir(), 'blasto crypto-'))
 const pairs = {
   rsa: generateKeyPairSync('rsa', { modulusLength: 2048 }),
   other: generateKeyPairSync('rsa', { modulusLength: 2048 }),
-  small: generateKeyPairSync('rsa', { modulusLength: 1024 }),
   ec: generateKeyPairSync('ec', { namedCurve: 'P-256' }),
   wide: generateKeyPairSync('ec', { namedCurve: 'P-384' }),
   ed: generateKeyPairSync('ed25519'),
@@ -23,7 +22,12 @@ const pairs = {
 const pem = (name, type = 'pkcs8') => pairs[name].privateKey.export({ type, format: 'pem' })
 const jwk = (name, extra) => ({ ...pairs[name].publicKey.export({ format: 'jwk' }), kid: name, ...extra })
 const list = (...keys) => JSON.stringify({ keys })
-const all = list(jwk('rsa', { use: 'sig', alg: 'RS256' }), jwk('other'), jwk('small'), jwk('ec'), jwk('ed'))
+// Public keys one bit and one byte too short, made from a full-size key.
+const cut = bytes => jwk('rsa', { n: Buffer.from(bytes).toString('base64url') })
+const modulus = Buffer.from(jwk('rsa').n, 'base64url')
+const oneBitShort = cut([modulus[0] & 0x7f, ...modulus.subarray(1)])
+const oneByteShort = cut(modulus.subarray(1))
+const all = list(jwk('rsa', { use: 'sig', alg: 'RS256' }), jwk('other'), jwk('ec'), jwk('ed'))
 
 const secret = 'sample-secret'
 const env = {
@@ -31,7 +35,6 @@ const env = {
   RSA_KEY: pem('rsa'),
   EC_KEY: pem('ec').replaceAll('\n', '\\n'),
   ED_KEY: pem('ed'),
-  SMALL_KEY: pem('small'),
   WIDE_KEY: pem('wide'),
   OLD_KEY: pem('rsa', 'pkcs1'),
 }
@@ -92,7 +95,8 @@ const cases = [
   [open(`${head}.${b64({ ...good, name: 'Mallory' })}.${code}`), changed],
   [open(token('other', good, { kid: 'rsa' })), changed],
   [open(token('ec', good, { kid: 'ed' })), noKey],
-  [open(token('small')), noKey],
+  [open(token('rsa'), list(oneBitShort)), noKey],
+  [open(token('rsa'), list(oneByteShort)), noKey],
   [open(token('rsa', good, { kid: 'unknown' })), noKey],
   [open(token('rsa'), list(jwk('rsa', { use: 'enc' }))), noKey],
   [open(token('rsa'), list(jwk('rsa', { alg: 'RS512' }))), noKey],
@@ -111,7 +115,7 @@ const cases = [
   [open(`not json.${body}.${code}`), damaged],
 
   [hmac('signJwt', '"{}", "", ', 'RSA_KEY'), 'failed write the claims as a JSON object with an exp number'],
-  ...['CAFE_SECRET', 'SMALL_KEY', 'WIDE_KEY', 'OLD_KEY'].map(name => [
+  ...['CAFE_SECRET', 'WIDE_KEY', 'OLD_KEY'].map(name => [
     hmac('signJwt', `${JSON.stringify(claims(good))}, "", `, name), badKey(name),
   ]),
 ]

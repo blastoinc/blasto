@@ -87,7 +87,8 @@ async function host_crypto(request, env) {
     let parts
     if (kty === 'RSA') {
       const n = typeof key.n === 'string' ? fromBase64Url(key.n) : null
-      if (!n || n.length < 256 || n.length > 1024 || !n[0]) return null
+      // Ask for 2,048 to 8,192 bits, counted from the first bit that is set.
+      if (!n || n.length < 256 || n.length > 1024 || n[0] < (n.length === 256 ? 128 : 1)) return null
       parts = { kty, n: key.n, e: key.e }
     } else {
       if (!point(key.x) || (kty === 'EC' && !point(key.y))) return null
