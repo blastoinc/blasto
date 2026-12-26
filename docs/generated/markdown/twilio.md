@@ -36,7 +36,7 @@ Example: `listMessages()`
 
 Send a text or picture message with the fields you choose.
 
-Example: `sendMessage("{\"To\":\"+15555550100\"}")`
+Example: `sendMessage("{\"To\":\"+15555550100\",\"From\":\"+15555550101\",\"Body\":\"Tea is ready\",\"MediaUrl\":\"https://example.com/tea.jpg\"}")`
 
 ## createCall
 
@@ -44,7 +44,7 @@ Example: `sendMessage("{\"To\":\"+15555550100\"}")`
 
 Start a phone call.
 
-Example: `createCall("{\"To\":\"+15555550100\"}")`
+Example: `createCall("{\"To\":\"+15555550100\",\"From\":\"+15555550101\",\"Url\":\"https://example.com/call.xml\"}")`
 
 ## getCall
 
@@ -60,7 +60,7 @@ Example: `getCall("CA123")`
 
 Change or end a phone call.
 
-Example: `updateCall("CA123", "{\"To\":\"+15555550100\"}")`
+Example: `updateCall("CA123", "{\"Status\":\"completed\"}")`
 
 ## searchNumbers
 
@@ -76,7 +76,7 @@ Example: `searchNumbers("US", "415")`
 
 Buy a phone number. Twilio charges for it.
 
-Example: `buyNumber("{\"To\":\"+15555550100\"}")`
+Example: `buyNumber("{\"PhoneNumber\":\"+15555550101\"}")`
 
 ## listNumbers
 
@@ -92,7 +92,7 @@ Example: `listNumbers()`
 
 Change the settings of a phone number.
 
-Example: `updateNumber("PN123", "{\"To\":\"+15555550100\"}")`
+Example: `updateNumber("PN123", "{\"SmsUrl\":\"https://example.com/texts\"}")`
 
 ## releaseNumber
 
@@ -108,7 +108,7 @@ Example: `releaseNumber("PN123")`
 
 Create a messaging service that sends from a group of numbers.
 
-Example: `createMessagingService("{\"To\":\"+15555550100\"}")`
+Example: `createMessagingService("{\"FriendlyName\":\"Cafe texts\"}")`
 
 ## listMessagingServices
 
@@ -124,7 +124,7 @@ Example: `listMessagingServices()`
 
 Add a phone number to a messaging service.
 
-Example: `addServiceNumber("MG123", "{\"To\":\"+15555550100\"}")`
+Example: `addServiceNumber("MG123", "{\"PhoneNumberSid\":\"PN123\"}")`
 
 ## startVerification
 

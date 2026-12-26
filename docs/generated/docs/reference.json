@@ -10906,7 +10906,7 @@
         },
         {
           "description": "Send a text or picture message with the fields you choose.",
-          "example": "sendMessage(\"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "sendMessage(\"{\\\"To\\\":\\\"+15555550100\\\",\\\"From\\\":\\\"+15555550101\\\",\\\"Body\\\":\\\"Tea is ready\\\",\\\"MediaUrl\\\":\\\"https://example.com/tea.jpg\\\"}\")",
           "inputs": [
             "fieldsJson: string"
           ],
@@ -10922,7 +10922,7 @@
         },
         {
           "description": "Start a phone call.",
-          "example": "createCall(\"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "createCall(\"{\\\"To\\\":\\\"+15555550100\\\",\\\"From\\\":\\\"+15555550101\\\",\\\"Url\\\":\\\"https://example.com/call.xml\\\"}\")",
           "inputs": [
             "fieldsJson: string"
           ],
@@ -10954,7 +10954,7 @@
         },
         {
           "description": "Change or end a phone call.",
-          "example": "updateCall(\"CA123\", \"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "updateCall(\"CA123\", \"{\\\"Status\\\":\\\"completed\\\"}\")",
           "inputs": [
             "sid: string",
             "fieldsJson: string"
@@ -10988,7 +10988,7 @@
         },
         {
           "description": "Buy a phone number. Twilio charges for it.",
-          "example": "buyNumber(\"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "buyNumber(\"{\\\"PhoneNumber\\\":\\\"+15555550101\\\"}\")",
           "inputs": [
             "fieldsJson: string"
           ],
@@ -11018,7 +11018,7 @@
         },
         {
           "description": "Change the settings of a phone number.",
-          "example": "updateNumber(\"PN123\", \"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "updateNumber(\"PN123\", \"{\\\"SmsUrl\\\":\\\"https://example.com/texts\\\"}\")",
           "inputs": [
             "sid: string",
             "fieldsJson: string"
@@ -11051,7 +11051,7 @@
         },
         {
           "description": "Create a messaging service that sends from a group of numbers.",
-          "example": "createMessagingService(\"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "createMessagingService(\"{\\\"FriendlyName\\\":\\\"Cafe texts\\\"}\")",
           "inputs": [
             "fieldsJson: string"
           ],
@@ -11081,7 +11081,7 @@
         },
         {
           "description": "Add a phone number to a messaging service.",
-          "example": "addServiceNumber(\"MG123\", \"{\\\"To\\\":\\\"+15555550100\\\"}\")",
+          "example": "addServiceNumber(\"MG123\", \"{\\\"PhoneNumberSid\\\":\\\"PN123\\\"}\")",
           "inputs": [
             "serviceSid: string",
             "fieldsJson: string"
