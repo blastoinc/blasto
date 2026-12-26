@@ -33,7 +33,7 @@ try {
   const { port } = server.address()
   const source = `import { getCustomer, createCustomer } from "blasto:stripe";
 import { postMessage } from "blasto:slack";
-import { sendSms } from "blasto:twilio";
+import { sendSms, checkVerification } from "blasto:twilio";
 import { sendEmail } from "blasto:resend";
 import { sendGridMail } from "./sendgrid.blasto";
 import { getMe } from "blasto:discord";
@@ -63,6 +63,9 @@ import { getRecord } from "blasto:salesforce";
 }
 @GET("/twilio", "reply") function twilioReply(): string {
   if (const reply = sendSms("+15551212", "+15550000", "Tea", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", accountEnv: "CAFE_ACCOUNT", maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
+}
+@GET("/verify", "reply") function verifyReply(): string {
+  if (const reply = checkVerification("VA1", "+15551212", "123456", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", accountEnv: "CAFE_ACCOUNT" })) { return reply; } else (const reason) { return "failed " + reason; }
 }
 @GET("/resend", "reply") function resendReply(): string {
   if (const reply = sendEmail("{\\"from\\":\\"cafe@example.com\\"}", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
@@ -144,6 +147,8 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   assert.equal(await call('twilio'), '{"ok":true}')
   assert.equal(last('/2010-04-01/Accounts/ACcafe/Messages.json').method, 'POST')
   assert.match(last('/2010-04-01/Accounts/ACcafe/Messages.json').headers.authorization, /^Basic /)
+  assert.equal(await call('verify'), '{"ok":true}')
+  assert.equal(last('/v2/Services/VA1/VerificationCheck').body, 'To=%2B15551212&Code=123456')
   assert.equal(await call('resend'), '{"ok":true}')
   assert.equal(last('/emails').method, 'POST')
   assert.equal(await call('sendgrid'), '{"ok":true}')

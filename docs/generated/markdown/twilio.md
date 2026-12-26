@@ -1,6 +1,6 @@
 # blasto:twilio
 
-Send a text message and read Twilio replies.
+Send texts, make calls, manage numbers and check sign-in codes.
 
 Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 
@@ -29,3 +29,115 @@ Example: `getMessage("SM123")`
 List recent Twilio messages as JSON.
 
 Example: `listMessages()`
+
+## sendMessage
+
+`sendMessage(fieldsJson: string): string`
+
+Send a text or picture message with the fields you choose.
+
+Example: `sendMessage("{\"To\":\"+15555550100\"}")`
+
+## createCall
+
+`createCall(fieldsJson: string): string`
+
+Start a phone call.
+
+Example: `createCall("{\"To\":\"+15555550100\"}")`
+
+## getCall
+
+`getCall(sid: string): string`
+
+Read a phone call by SID.
+
+Example: `getCall("CA123")`
+
+## updateCall
+
+`updateCall(sid: string, fieldsJson: string): string`
+
+Change or end a phone call.
+
+Example: `updateCall("CA123", "{\"To\":\"+15555550100\"}")`
+
+## searchNumbers
+
+`searchNumbers(country: string, areaCode: string): string`
+
+List local phone numbers for sale in a country and area code.
+
+Example: `searchNumbers("US", "415")`
+
+## buyNumber
+
+`buyNumber(fieldsJson: string): string`
+
+Buy a phone number. Twilio charges for it.
+
+Example: `buyNumber("{\"To\":\"+15555550100\"}")`
+
+## listNumbers
+
+`listNumbers(): string`
+
+List the phone numbers that you own.
+
+Example: `listNumbers()`
+
+## updateNumber
+
+`updateNumber(sid: string, fieldsJson: string): string`
+
+Change the settings of a phone number.
+
+Example: `updateNumber("PN123", "{\"To\":\"+15555550100\"}")`
+
+## releaseNumber
+
+`releaseNumber(sid: string): string`
+
+Give up a phone number.
+
+Example: `releaseNumber("PN123")`
+
+## createMessagingService
+
+`createMessagingService(fieldsJson: string): string`
+
+Create a messaging service that sends from a group of numbers.
+
+Example: `createMessagingService("{\"To\":\"+15555550100\"}")`
+
+## listMessagingServices
+
+`listMessagingServices(): string`
+
+List your messaging services.
+
+Example: `listMessagingServices()`
+
+## addServiceNumber
+
+`addServiceNumber(serviceSid: string, fieldsJson: string): string`
+
+Add a phone number to a messaging service.
+
+Example: `addServiceNumber("MG123", "{\"To\":\"+15555550100\"}")`
+
+## startVerification
+
+`startVerification(serviceSid: string, to: string, channel: string): string`
+
+Send someone a sign-in code with Twilio Verify.
+
+Example: `startVerification("VA123", "+15555550100", "sms")`
+
+## checkVerification
+
+`checkVerification(serviceSid: string, to: string, code: string): string`
+
+Check the code that someone typed.
+
+Example: `checkVerification("VA123", "+15555550100", "123456")`

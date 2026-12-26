@@ -20,6 +20,84 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_twilio_list_messages",
             inputs: &[],
         },
+        Function {
+            name: "sendMessage",
+            rust: "blasto_twilio_send_message",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "createCall",
+            rust: "blasto_twilio_create_call",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "getCall",
+            rust: "blasto_twilio_get_call",
+            inputs: &[Input::Text("sid")],
+        },
+        Function {
+            name: "updateCall",
+            rust: "blasto_twilio_update_call",
+            inputs: &[Input::Text("sid"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "searchNumbers",
+            rust: "blasto_twilio_search_numbers",
+            inputs: &[Input::Text("country"), Input::Text("areaCode")],
+        },
+        Function {
+            name: "buyNumber",
+            rust: "blasto_twilio_buy_number",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "listNumbers",
+            rust: "blasto_twilio_list_numbers",
+            inputs: &[],
+        },
+        Function {
+            name: "updateNumber",
+            rust: "blasto_twilio_update_number",
+            inputs: &[Input::Text("sid"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "releaseNumber",
+            rust: "blasto_twilio_release_number",
+            inputs: &[Input::Text("sid")],
+        },
+        Function {
+            name: "createMessagingService",
+            rust: "blasto_twilio_create_messaging_service",
+            inputs: &[Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "listMessagingServices",
+            rust: "blasto_twilio_list_messaging_services",
+            inputs: &[],
+        },
+        Function {
+            name: "addServiceNumber",
+            rust: "blasto_twilio_add_service_number",
+            inputs: &[Input::Text("serviceSid"), Input::Text("fieldsJson")],
+        },
+        Function {
+            name: "startVerification",
+            rust: "blasto_twilio_start_verification",
+            inputs: &[
+                Input::Text("serviceSid"),
+                Input::Text("to"),
+                Input::Text("channel"),
+            ],
+        },
+        Function {
+            name: "checkVerification",
+            rust: "blasto_twilio_check_verification",
+            inputs: &[
+                Input::Text("serviceSid"),
+                Input::Text("to"),
+                Input::Text("code"),
+            ],
+        },
     ],
     options: &[
         OptionField {
@@ -44,7 +122,11 @@ pub(super) static MODULE: Module = Module {
         },
     ],
     options_type: "BlastoTwilioOptions",
-    renamed: &[("send", "sendSms"), ("createMessage", "sendSms")],
+    renamed: &[
+        ("send", "sendSms"),
+        ("createMessage", "sendMessage"),
+        ("sendMms", "sendMessage"),
+    ],
     runtime: include_str!("twilio.rs.template"),
     offline: include_str!("twilio_offline.rs.template"),
     native: include_str!("twilio_native.rs.template"),
@@ -86,7 +168,7 @@ mod runtime {
         assert_eq!(data["method"], "POST");
         assert_eq!(data["tokenEnv"], "TWILIO_AUTH_TOKEN");
         assert_eq!(data["baseEnv"], "TWILIO_API_BASE");
-        assert_eq!(data["retries"], 2);
+        assert_eq!(data["retries"], 0);
         let options = BlastoTwilioOptions {
             token_env: Some("CAFE_TOKEN"),
             base_url_env: Some("CAFE_BASE"),
@@ -102,6 +184,50 @@ mod runtime {
         assert_eq!(data["tokenEnv"], "CAFE_TOKEN");
         assert_eq!(data["baseEnv"], "CAFE_BASE");
         assert_eq!(data["retries"], 0);
+    }
+
+    #[test]
+    fn each_part_of_twilio_has_its_own_address() {
+        let none = BlastoTwilioOptions::default;
+        let calls = message(blasto_twilio_get_call("CA1".into(), none()));
+        let services = message(blasto_twilio_list_messaging_services(none()));
+        let start = |to: &str, options| {
+            blasto_twilio_start_verification("VA1".into(), to.into(), "sms".into(), options)
+        };
+        let code = message(start("+15551212", none()));
+        for (data, host, variable, retries) in [
+            (&calls, "api", "TWILIO_API_BASE", 2),
+            (&services, "messaging", "TWILIO_MESSAGING_BASE", 2),
+            (&code, "verify", "TWILIO_VERIFY_BASE", 0),
+        ] {
+            assert_eq!(data["defaultBase"], format!("https://{host}.twilio.com"));
+            assert_eq!(data["baseEnv"], variable);
+            assert_eq!(data["retries"], retries);
+        }
+        let options = BlastoTwilioOptions {
+            max_retries: Some(1),
+            ..none()
+        };
+        assert_eq!(message(start("+15551212", options))["retries"], 1);
+        assert!(start("", none()).is_err());
+    }
+
+    #[test]
+    fn a_number_search_checks_the_country_and_area_code() {
+        let search = |country: &str, area: &str| {
+            let options = BlastoTwilioOptions::default();
+            blasto_twilio_search_numbers(country.into(), area.into(), options)
+        };
+        let path = message(search("US", ""))["path"].clone();
+        assert!(path.as_str().unwrap().ends_with("/US/Local.json"));
+        for (country, area) in [
+            ("us", "415"),
+            ("USA", "415"),
+            ("U/", "415"),
+            ("US", "4&a=1"),
+        ] {
+            assert!(search(country, area).is_err(), "{country} {area}");
+        }
     }
 
     #[test]
