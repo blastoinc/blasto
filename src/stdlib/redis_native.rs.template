@@ -55,7 +55,17 @@ fn blasto_redis_open(key: &'static str) -> Result<redis::Connection, String> {
             "environment variable {key} must start with redis:// or rediss://"
         ));
     }
-    let client = redis::Client::open(url)
+    let client = redis::IntoConnectionInfo::into_connection_info(url)
+        .and_then(|info| {
+            // A user may need no password. The client signs in only with one.
+            let settings = info.redis_settings().clone();
+            let open = settings.username().is_some() && settings.password().is_none();
+            redis::Client::open(if open {
+                info.set_redis_settings(settings.set_password(""))
+            } else {
+                info
+            })
+        })
         .map_err(|_| format!("environment variable {key} is not a valid Redis address"))?;
     // A rediss:// address needs a crypto provider. Keep one that is already set.
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -201,6 +211,7 @@ fn blasto_redis_reason(action: &str, error: &redis::RedisError) -> String {
         _ if error.code().is_some() => {
             return blasto_redis_rejected(action, error.code(), error.detail().unwrap_or_default())
         }
+        ErrorKind::Parse => "the reply is not text that Blasto can read",
         _ => "the cache call failed",
     };
     reason.into()

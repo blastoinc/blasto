@@ -214,6 +214,7 @@ Every input is a string, except the list of values. Every function returns a `st
 | `the cache does not know this command` | The spelling, and whether your server has this command. |
 | `this command needs more or fewer values` | The values in the list. |
 | `write the values as a list of text and numbers ...` | The list has only text and numbers. |
+| `the reply is not text that Blasto can read` | The command returns bytes, or the address belongs to another kind of server. |
 | `the cache rejected the request with code ...` | Look up the code in the Redis guide. KV gives no code. |
 
 Reasons never include the address, a key or a value. Browser, CGI, assembly and non-desktop `--target` builds do not support these calls. See [where modules work](stdlib.md#where-modules-work).

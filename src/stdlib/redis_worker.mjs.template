@@ -88,7 +88,7 @@ async function redisRun({ action, key, value, ttl, url: name, commands }, url, o
     if (reply?.code !== undefined) throw redisRejected(action, reply)
     return reply
   }
-  if (password) await ask(user ? ['AUTH', user, password] : ['AUTH', password])
+  if (user || password) await ask(user ? ['AUTH', user, password] : ['AUTH', password])
   if (Number(database)) await ask(['SELECT', database])
 
   if (action === 'transaction') {
@@ -193,9 +193,13 @@ function redisLine(socket) {
     for (;;) {
       const end = held.indexOf(10, used)
       if (end !== -1) {
-        const text = new TextDecoder().decode(held.subarray(used, end)).replace(/\r$/, '')
+        const bytes = held.subarray(used, end)
         used = end + 1
-        return text
+        try {
+          return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).replace(/\r$/, '')
+        } catch {
+          throw 'the reply is not text that Blasto can read'
+        }
       }
       await fill()
     }
