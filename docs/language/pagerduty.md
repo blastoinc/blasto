@@ -36,7 +36,7 @@ This module works in native programs, native servers and Cloudflare Workers.
 request("GET", "/incidents", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 This part needs a REST API key in `PAGERDUTY_TOKEN`. PagerDuty also wants your email address when you open an incident this way: `{ headers: { "From": "sam@cafe.test" } }`.
 

@@ -85,9 +85,9 @@ fn blasto_sign_keys(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
     Ok(keys)
 }
 
-fn blasto_sign_hash(text: &str) -> String {
+fn blasto_sign_hash(text: &[u8]) -> String {
     use sha2::Digest;
-    blasto_sign_hex(&sha2::Sha256::digest(text.as_bytes()))
+    blasto_sign_hex(&sha2::Sha256::digest(text))
 }
 
 fn blasto_sign_hex(bytes: &[u8]) -> String {
@@ -135,7 +135,7 @@ fn blasto_sign_headers(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |time| time.as_secs());
     let time = blasto_sign_time(now);
-    let body = blasto_sign_hash(&request.body);
+    let body = blasto_sign_hash(&blasto_rest_sent(&request.body));
     let mut added = vec![("X-Amz-Date", time.clone()), ("X-Amz-Content-Sha256", body.clone())];
     if !keys.session.is_empty() {
         added.push(("X-Amz-Security-Token", keys.session.clone()));
@@ -170,7 +170,7 @@ fn blasto_sign_headers(
     for part in scope.split('/') {
         key = blasto_sign_hmac(&key, part);
     }
-    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", blasto_sign_hash(&text));
+    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", blasto_sign_hash(text.as_bytes()));
     let signature = blasto_sign_hex(&blasto_sign_hmac(&key, &text));
     added.push((
         "Authorization",

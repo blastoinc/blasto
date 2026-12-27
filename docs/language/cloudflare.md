@@ -150,7 +150,7 @@ request("GET", "/accounts/ACCOUNT/r2/buckets", "")
 
 This one lists your R2 buckets. Write the word `ACCOUNT` as it is. Blasto puts the ID from `CLOUDFLARE_ACCOUNT_ID` in its place, in a native program and in a Worker. Find each path in the [Cloudflare guide](https://developers.cloudflare.com/api/), and leave `/client/v4` out.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 These calls can change or delete anything your token may touch. Never let a visitor choose the path.
 

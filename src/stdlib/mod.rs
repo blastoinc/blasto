@@ -248,6 +248,8 @@ pub(crate) const WIRE: &str = include_str!("wire.rs.template");
 pub(crate) const SDKREST: &str = include_str!("sdkrest.rs.template");
 const SDKREST_NATIVE: &str = include_str!("sdkrest_native.rs.template");
 const SDKREST_WORKER: &str = include_str!("sdkrest_worker.rs.template");
+/// Files and upload forms, for `blasto:http` and every module that uses REST.
+pub(crate) const UPLOAD: &str = include_str!("upload.rs.template");
 pub(crate) const REST_RUNTIME: &str = include_str!("rest.rs.template");
 pub(crate) const REST_OFFLINE: &str = include_str!("rest_offline.rs.template");
 const REST_NATIVE: &str = include_str!("rest_native.rs.template");
@@ -327,6 +329,13 @@ const REST_MODULES: &[&str] = &[
     "sqs",
     "rabbitmq",
 ];
+
+pub(crate) fn uses_upload(modules: &[&Module]) -> bool {
+    uses_rest(modules)
+        || modules
+            .iter()
+            .any(|module| module.uses_http || module.name == "http")
+}
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
     modules

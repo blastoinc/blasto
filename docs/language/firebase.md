@@ -44,7 +44,7 @@ This module works in native programs, native servers and Cloudflare Workers.
 request("GET", "/menus.json?shallow=true", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 Firestore has another address. Put `https://firestore.googleapis.com` in a variable and name it.
 

@@ -44,7 +44,7 @@ search("tea", { urlEnv: "YOUTUBE_API_URL", tokenEnv: "YOUTUBE_ACCESS_TOKEN" })
 request("GET", "/youtube/v3/channels?part=snippet&mine=true", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 ## Function reference
 

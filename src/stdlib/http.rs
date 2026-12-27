@@ -189,6 +189,7 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("upload.rs.template");
     include!("http.rs.template");
     include!("http_worker.rs.template");
 
@@ -579,6 +580,36 @@ mod runtime {
             ..Default::default()
         };
         assert!(blasto_http_post_multipart(URL.into(), parts.into(), options).is_err());
+    }
+
+    #[test]
+    fn the_kind_of_body_marks_a_file() {
+        for kind in ["image/png;base64", " image/png ; BASE64 "] {
+            let file = blasto_http_upload(kind, "/wA=").unwrap();
+            assert_eq!(file, Some(("image/png".to_owned(), vec![0xff, 0])));
+        }
+        let form = blasto_http_upload("multipart/form-data", r#"[{"name":"a","value":"b"}]"#);
+        let (kind, _) = form.unwrap().unwrap();
+        assert_eq!(kind, "multipart/form-data; boundary=blasto-0");
+        // A program that writes its own form, or any other text, is left alone.
+        for kind in [
+            "text/csv; charset=utf-8",
+            "multipart/form-data; boundary=tea",
+            "base64",
+            "",
+        ] {
+            assert_eq!(blasto_http_upload(kind, "x"), Ok(None), "{kind}");
+        }
+        for (kind, body) in [
+            ("image/png;base64", "/w="),
+            (";base64", "/wA="),
+            ("multipart/form-data", "x"),
+        ] {
+            assert!(blasto_http_upload(kind, body).is_err(), "{kind}");
+        }
+        let large = "AAAA".repeat(BLASTO_HTTP_LARGE / 3 + 1);
+        let error = blasto_http_upload("video/mp4;base64", &large).unwrap_err();
+        assert!(error.starts_with("the file exceeds"), "{error}");
     }
 
     #[test]

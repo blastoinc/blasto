@@ -128,7 +128,7 @@ request("PUT", "https://cafemenu.blob.core.windows.net/cafe-menu/prices.csv", "T
 
 The [guide of each service](https://learn.microsoft.com/en-us/rest/api/azure/) shows its addresses, fields and headers. Only addresses of Microsoft's own services work, so your sign-in never goes to another site. For storage, Blasto adds the version and the time that Azure wants. You can name another version in an `x-ms-version` header.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 Each Azure service wants a token of its own. Blasto knows the right one for these.
 

@@ -1,5 +1,6 @@
 // Send the names of the variables, never their values. The Worker signs.
 fn blasto_sign_transport(sign: BlastoSign) -> Result<String, String> {
+    blasto_rest_fits(&sign.request)?;
     blasto_std_host(&blasto_sign_message(&sign))
         .map_err(|reason| blasto_sign_reason(sign.request.label, reason))
 }

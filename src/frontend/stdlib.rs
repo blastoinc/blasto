@@ -451,6 +451,9 @@ impl<'a> Parser<'a> {
         if self.rust_calls {
             output.runtime(interop::RUNTIME);
         }
+        if stdlib::uses_upload(&self.std_modules) {
+            output.runtime(stdlib::UPLOAD);
+        }
         if self.std_modules.iter().any(|module| module.uses_http) {
             output.runtime(stdlib::SDKREST);
         }

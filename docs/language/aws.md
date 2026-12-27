@@ -114,7 +114,7 @@ request("POST", "https://dynamodb.REGION.amazonaws.com/", "{\"TableName\":\"menu
 
 Blasto reads the name of the service from the address and signs with it. Only addresses of Amazon work, so a key never signs a request for another site. If a new service signs with another name, give that name in `signAs`.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 These calls can change, delete or buy anything your key may. Never let a visitor choose the address.
 

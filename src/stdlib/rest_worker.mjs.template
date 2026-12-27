@@ -47,6 +47,12 @@ async function blastoRestCode(response) {
 // AWS also says that it is busy with HTTP 400 and one of these codes.
 const blastoRestSlow = /^(BandwidthLimitExceeded|EC2ThrottledException|PriorRequestNotComplete|ProvisionedThroughputExceededException|RequestLimitExceeded|RequestThrottled(Exception)?|SlowDown|ThrottledException|Throttling(Exception)?)$/
 
+// The bytes of a file arrive as base64 text behind a mark.
+function blastoRestSent(body) {
+  if (!body.startsWith('\0base64,')) return body
+  return Uint8Array.from(atob(body.slice(8)), (c) => c.charCodeAt(0))
+}
+
 async function host_rest(request, env) {
   // A message of 1 MiB can take several times the room as JSON.
   const maxMiB = request.bytes || request.action === 'receive' ? 16 : 1
@@ -99,7 +105,7 @@ async function host_rest(request, env) {
   // PagerDuty reads the key of an alert from the body.
   const body = request.auth === 'routing'
     ? request.body.replace('{', () => `{"routing_key":${JSON.stringify(token)},`)
-    : request.body
+    : blastoRestSent(request.body)
   const address = `${base.replace(/\/+$/, '')}${path}`
   const headers = new Headers({ 'User-Agent': 'blasto' })
   if (request.contentType) headers.set('Content-Type', request.contentType)
@@ -159,7 +165,7 @@ async function host_rest(request, env) {
       let response = await fetch(address, {
         method: request.method,
         headers,
-        body: body ? body : undefined,
+        body: body || undefined,
         redirect: 'manual',
         signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
       })

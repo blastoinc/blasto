@@ -45,14 +45,15 @@ async function host_sign(sign, env) {
   }
   const encoder = new TextEncoder()
   const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
-  const hash = async (text) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(text)))
+  const hash = async (data) => hex(await crypto.subtle.digest('SHA-256', data))
   const hmac = async (key, text) => {
     const signer = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
     return crypto.subtle.sign('HMAC', signer, encoder.encode(text))
   }
   const url = new URL(base.replace(/\/+$/, '') + path)
   const time = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '')
-  const body = await hash(request.body)
+  const sent = blastoRestSent(request.body)
+  const body = await hash(typeof sent === 'string' ? encoder.encode(sent) : sent)
   const added = [['X-Amz-Date', time], ['X-Amz-Content-Sha256', body]]
   if (token) added.push(['X-Amz-Security-Token', token])
   const signed = new Map([['host', url.host]])
@@ -73,7 +74,7 @@ async function host_sign(sign, env) {
   const scope = `${time.slice(0, 8)}/${region}/${service}/aws4_request`
   let signer = encoder.encode('AWS4' + secret)
   for (const part of scope.split('/')) signer = await hmac(signer, part)
-  const signature = hex(await hmac(signer, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${await hash(text)}`))
+  const signature = hex(await hmac(signer, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${await hash(encoder.encode(text))}`))
   added.push([
     'Authorization',
     `AWS4-HMAC-SHA256 Credential=${id}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`,

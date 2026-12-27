@@ -149,7 +149,7 @@ request("PATCH", "/upload/drive/v3/files/FILE_ID?uploadType=media", "Tea 4", {
 
 These two calls need `GOOGLE_DRIVE_ACCESS_TOKEN` or your own `tokenEnv`. They do not use the Google sign-in on your computer.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 These calls can change or delete anything your token may touch. Never let a visitor choose the path.
 

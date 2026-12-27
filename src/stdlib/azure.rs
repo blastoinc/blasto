@@ -105,6 +105,7 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("upload.rs.template");
     include!("rest.rs.template");
     include!("azure.rs.template");
 

@@ -2,6 +2,20 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send files with request
+
+Source preview. Many services take photos, sounds or PDFs, but `request` could send only text. That left part of their API out of reach. It now [sends files and upload forms](docs/language/stdlib.md#send-a-file) in every module that has a `request` with `headers`.
+
+- There is no new option. A `Content-Type` such as `image/png;base64` says that the body is base64 text. `multipart/form-data` says that it is a list of parts, as for `postMultipart`.
+- `put` in `blasto:s3` and `blasto:r2` takes the same header. An R2 binding in a Worker stores the same bytes and the same kind of file.
+- A signed request to Amazon, S3 or R2 signs the real bytes of the file.
+- Before this, `multipart/form-data` without a boundary sent a form that no service could read. `image/png;base64` sent the base64 text as it was.
+- The limit is 16 MiB in a native program and 4 MiB in a Worker.
+- [The upload check](tests/uploads.mjs) sends every byte value, forms and broken input from both targets to a local server and compares what arrives. It covers one module of each kind of sender. A one-time run with a stand-in network sent a file and a form from a Worker through all 85 modules that take these headers.
+- Not tested: a real account. The named functions of Google Cloud, Azure, Cloudflare, bunny.net, Dropbox and Google Drive still take text. Use `request` for other files.
+
+[language.blastospec](spec/language.blastospec) revision 46 changes the rules for owner review. No website or package was published.
+
 ## Reach all of RabbitMQ, also from a Worker
 
 Source preview. [RabbitMQ](docs/language/rabbitmq.md) could send one text and read one text. It now has 24 functions. `command` and `commands` send any command of a channel, and `request` reaches the whole management plugin. The same program runs in a Worker.

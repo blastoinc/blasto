@@ -64,6 +64,7 @@ pub(super) static MODULE: Module = Module {
 #[allow(dead_code)]
 mod runtime {
     use crate::json::quoted;
+    include!("upload.rs.template");
     include!("rest.rs.template");
     include!("anthropic.rs.template");
     include!("anthropic_worker.rs.template");

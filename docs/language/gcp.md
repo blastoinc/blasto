@@ -117,7 +117,7 @@ request("PATCH", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics/order
 
 The [guide of each service](https://cloud.google.com/apis/docs/overview) shows its addresses and fields. Only addresses that end with `.googleapis.com` work, so your sign-in never goes to another site.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 A token of Google is good for the scope it names. Blasto asks for the one that covers Google Cloud. If the guide of a service names another, add it, such as `{ scope: "https://www.googleapis.com/auth/analytics.readonly" }`. A sign-in made with `gcloud` keeps the scopes you chose there.
 

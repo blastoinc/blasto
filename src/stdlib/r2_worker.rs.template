@@ -1,5 +1,6 @@
 // The Worker uses its R2 binding when it has one, and signs a request if not.
 fn blasto_r2_transport(request: BlastoR2Request) -> Result<String, String> {
+    blasto_rest_fits(&request.sign.request)?;
     let label = request.sign.request.label;
     blasto_std_host(&blasto_r2_message(&request)).map_err(|reason| blasto_sign_reason(label, reason))
 }
