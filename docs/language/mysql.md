@@ -93,6 +93,7 @@ A few things differ in a Worker.
 
 - **Hyperdrive can return an older answer.** By default it remembers the reply to a `SELECT` for about a minute, even after you change the row. [Turn caching off](https://developers.cloudflare.com/hyperdrive/concepts/query-caching/) for stock, sign-in, prices and anything else that must be current.
 - Dates and times use the time zone of the database, so a `TIMESTAMP` has no `Z` at the end. A native program asks MySQL for UTC and adds the `Z`.
+- MySQL rounds a `FLOAT` column to six digits, so 1234567 arrives as 1234570. Write `size + 0e0` in the `SELECT` to get every digit, or use a `DOUBLE` or `DECIMAL` column. A native program gets every digit without this.
 - Send text that contains a backslash as a value. A backslash inside quotes in the SQL fails when the call also has values.
 - Use `CONCAT` to join text in SQL. `||` means "or" to MySQL, but joins text in a native program.
 - A Worker cannot send a whole number above 9007199254740991. Send it as text. Reading a larger one keeps every digit.

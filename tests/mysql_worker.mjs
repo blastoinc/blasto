@@ -144,6 +144,12 @@ try {
       ['late', 'TIME(6)', "'-100:00:01.250000'", '"-100:00:01.25"'],
       ['at', 'DATETIME', "'2026-12-23 09:30:00'", '"2026-12-23T09:30:00"'],
       ['exact', 'DATETIME(6)', "'2026-12-23 09:30:00.120000'", '"2026-12-23T09:30:00.120"'],
+      ['at_1', 'DATETIME(1)', "'2026-12-23 09:30:00.1'", '"2026-12-23T09:30:00.100"'],
+      ['at_2', 'DATETIME(2)', "'2026-12-23 09:30:00.12'", '"2026-12-23T09:30:00.120"'],
+      ['at_3', 'DATETIME(3)', "'2026-12-23 09:30:00.000'", '"2026-12-23T09:30:00"'],
+      ['at_4', 'DATETIME(4)', "'2026-12-23 09:30:00.1234'", '"2026-12-23T09:30:00.123400"'],
+      ['at_5', 'DATETIME(5)', "'2026-12-23 09:30:00.12345'", '"2026-12-23T09:30:00.123450"'],
+      ['at_6', 'DATETIME(6)', "'2026-12-23 09:30:00.000001'", '"2026-12-23T09:30:00.000001"'],
       ['age', 'YEAR', '2026', '2026'], ['bits', 'BIT(10)', "b'1000000001'", '513'],
       ['note', 'TEXT', "'Tea ☕'", '"Tea ☕"'], ['kind', "ENUM('hot','cold')", "'hot'", '"hot"'],
       ['tags', "SET('a','b')", "'a,b'", '"a,b"'], ['data', 'JSON', `'{"a": 1}'`, '"{\\"a\\": 1}"'],
@@ -159,6 +165,12 @@ try {
       `[{${full.join(',')}},{${kinds.map(([name]) => `"${name}":null`).join(',')}}]`)
     await same('query', "SELECT ST_GeomFromText('POINT(1 1)') AS place", [],
       '!a column has a type this module cannot read. Cast it to text in the query')
+    // MySQL rounds FLOAT to six digits when it answers in text, the only form
+    // Hyperdrive allows. A native program gets every digit. So does a DOUBLE.
+    admin(`CREATE TABLE ${database}.sizes (size FLOAT)`)
+    admin(`INSERT INTO ${database}.sizes VALUES (1234567)`)
+    assert.equal(await web(env, 'queryOne', 'SELECT size FROM sizes', '[]'), '{"size":1234570.0}')
+    await same('queryOne', 'SELECT size + 0e0 AS size FROM sizes', [], '{"size":1234567.0}')
     // A native program asks for UTC. Hyperdrive keeps the zone of the database.
     const moment = "SELECT CAST('2026-12-23 09:30:00' AS DATETIME) = FROM_UNIXTIME(UNIX_TIMESTAMP('2026-12-23 09:30:00')) AS same"
     await same('queryOne', moment, [], '{"same":1}')

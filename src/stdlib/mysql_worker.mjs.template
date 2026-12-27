@@ -296,8 +296,11 @@ function mysqlCell({ type, charset, size }, bytes, text) {
     return JSON.stringify(btoa(binary))
   }
   const value = () => text(bytes)
-  // Drop empty digits after the seconds, in groups of three.
-  const moment = () => value().replace(' ', 'T').replace(/\.0+$/, '').replace(/(\.\d{3})000$/, '$1')
+  // Write no digits after the seconds, or three, or six, as native programs do.
+  const moment = () => value().replace(' ', 'T').replace(/\.(\d+)$/, (_, digits) => {
+    const part = digits.replace(/0+$/, '')
+    return part && `.${part.padEnd(part.length > 3 ? 6 : 3, '0')}`
+  })
   switch (type) {
     case 1:
       return size === 1 ? String(value() !== '0') : String(BigInt(value()))
