@@ -254,7 +254,7 @@ async function mongodbPlace(uri, name) {
   if (options.has('journal')) concern.set('j', on('journal'))
   if (/^\d+$/.test(options.get('wtimeoutms') ?? '')) concern.set('wtimeout', BigInt(options.get('wtimeoutms')))
   const level = options.get('readconcernlevel')
-  return { hosts, secure, user, password, way, concern, level, direct: on('directconnection'), source: options.get('authsource') || source || 'admin' }
+  return { hosts, secure, user, password, way, concern, level, direct: on('directconnection'), group: options.get('replicaset'), source: options.get('authsource') || source || 'admin' }
 }
 
 // A mongodb+srv:// address keeps its servers in DNS. A Worker asks over HTTPS.
@@ -293,6 +293,7 @@ async function mongodbOpen(place, lines) {
   const tried = new Set()
   const queue = [...hosts]
   let answered = false
+  let other = false
   while (queue.length && tried.size < 10 && !lines.over) {
     const host = queue.shift()
     const name = `${host.hostname}:${host.port}`.toLowerCase()
@@ -315,6 +316,12 @@ async function mongodbOpen(place, lines) {
     }
     if (lines.over) break
     answered = true
+    // The address can name a group. Never send anything to a different one.
+    if (place.group && reply.get('setName') !== place.group) {
+      other = true
+      line.close()
+      continue
+    }
     if (reply.get('isWritablePrimary') || place.direct) {
       if (user) await mongodbSign(line, place, reply.get('saslSupportedMechs'))
       return line
@@ -323,6 +330,7 @@ async function mongodbOpen(place, lines) {
     const [, hostname, port] = /^(.+):(\d+)$/.exec(reply.get('primary') ?? '') ?? []
     if (hostname) queue.unshift({ hostname, port: Number(port) })
   }
+  if (other) throw 'the database is not in the group that the address names in replicaSet'
   throw answered ? 'the database has no server that accepts changes right now' : 'could not connect to the database'
 }
 
