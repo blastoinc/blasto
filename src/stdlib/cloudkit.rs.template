@@ -2,6 +2,7 @@
 struct BlastoCloudkitOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    web_auth_token_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -15,6 +16,9 @@ fn blasto_cloudkit_call(
     bytes: bool,
     options: BlastoCloudkitOptions,
 ) -> Result<String, String> {
+    let mut sign_in = vec![("ckAPIToken", options.token_env.unwrap_or("CLOUDKIT_TOKEN"))];
+    // Private records also need the token of a signed-in person.
+    sign_in.extend(options.web_auth_token_env.map(|key| ("ckWebAuthToken", key)));
     let request = BlastoSdkRestRequest {
         method,
         path,
@@ -22,7 +26,7 @@ fn blasto_cloudkit_call(
         bytes,
         default_base: "https://api.apple-cloudkit.com",
         base_env: options.base_url_env.unwrap_or("CLOUDKIT_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("CLOUDKIT_TOKEN")),
+        auth: BlastoSdkRestAuth::Query(sign_in),
         headers_env: vec![],
         headers: options.headers,
         max_retries: options.max_retries,

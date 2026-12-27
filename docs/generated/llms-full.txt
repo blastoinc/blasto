@@ -1044,7 +1044,7 @@ Example: `upload("123", "{}")`
 
 - `upload(id: string, json: string): string`: Upload items on Cloudinary and return the reply as text. Example: `upload("123", "{}")`
 - `getResource(id: string, id2: string): string`: Read resource on Cloudinary and return the reply as text. Example: `getResource("123", "abc")`
-- `deleteResource(id: string, id2: string, json: string): string`: Delete resource on Cloudinary and return the reply as text. Example: `deleteResource("123", "abc", "{}")`
+- `deleteResource(id: string, id2: string): string`: Delete one image by its public ID and return the reply as text. Example: `deleteResource("cafe", "menu/tea")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudinary with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudinary with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
@@ -1094,8 +1094,12 @@ Example: `geocode("1 Main St")`
 
 - `geocode(address: string): string`: Look up items on Google Maps and return the reply as text. Example: `geocode("1 Main St")`
 - `reverseGeocode(latlng: string): string`: Look up the address of a map point with Google Maps and return the reply as text. Example: `reverseGeocode("43.1,-77.4")`
-- `directions(origin: string, destination: string): string`: Call directions on Google Maps and return the reply as text. Example: `directions("Rochester", "Buffalo")`
-- `distanceMatrix(origins: string, destinations: string): string`: Call distanceMatrix on Google Maps and return the reply as text. Example: `distanceMatrix("Rochester", "Buffalo")`
+- `directions(origin: string, destination: string): string`: Ask the older Directions service for a route and return the reply as text. New Google projects should use computeRoutes. Example: `directions("Rochester", "Buffalo")`
+- `distanceMatrix(origins: string, destinations: string): string`: Ask the older Distance Matrix service for travel times and return the reply as text. New Google projects should use computeRouteMatrix. Example: `distanceMatrix("Rochester", "Buffalo")`
+- `computeRoutes(json: string): string`: Find a route between two places. The reply holds the time, distance and line to draw. Example: `computeRoutes("{}")`
+- `computeRouteMatrix(json: string): string`: Compare travel times between several places and return the reply as text. Example: `computeRouteMatrix("{}")`
+- `searchPlaces(text: string): string`: Find places that match a few words. The reply holds each ID, name and address. Example: `searchPlaces("tea in Rochester")`
+- `getPlace(id: string): string`: Read the name and address of a place by its ID. Example: `getPlace("abc123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Maps with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Maps with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 

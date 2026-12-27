@@ -94,8 +94,8 @@ Each module needs its own import. Two modules can share a name such as `track` o
 | --- | --- | --- |
 | `blasto:appstore` | Read an App Store transaction, history, subscription or order. | `APPSTORE_TOKEN`, `APPSTORE_BASE_URL` |
 | `blasto:apns` | Send a push notification to one device. | `APNS_TOKEN`, `APNS_TOPIC`, `APNS_BASE_URL` |
-| `blasto:applepay` | Start an Apple Pay merchant session. | `APPLEPAY_TOKEN`, `APPLEPAY_BASE_URL` |
-| `blasto:cloudkit` | Query, look up or change CloudKit records. | `CLOUDKIT_TOKEN`, `CLOUDKIT_BASE_URL` |
+| `blasto:applepay` | Start an Apple Pay merchant session. Apple needs [a certificate](#before-you-use-these-services) for this. | `APPLEPAY_TOKEN`, `APPLEPAY_BASE_URL` |
+| `blasto:cloudkit` | Query, look up or change CloudKit records. | `CLOUDKIT_TOKEN` (an API token), `CLOUDKIT_BASE_URL` |
 | `blasto:quickbooks` | Read a company or invoice, create an invoice, or run a query. | `QUICKBOOKS_TOKEN`, `QUICKBOOKS_BASE_URL` |
 | `blasto:xero` | Read the organisation, invoices or contacts, or create an invoice. | `XERO_TOKEN`, `XERO_TENANT_ID`, `XERO_BASE_URL` |
 | `blasto:plaid` | Create a Link token, exchange a public token, or read accounts and transactions. | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_BASE_URL` |
@@ -107,17 +107,17 @@ Each module needs its own import. Two modules can share a name such as `track` o
 | `blasto:easypost` | Create or buy a shipment, or read and create a tracker. | `EASYPOST_KEY`, `EASYPOST_BASE_URL` |
 | `blasto:ups` | Track a parcel, ask for a rate, or create a shipment. | `UPS_TOKEN`, `UPS_BASE_URL` |
 | `blasto:fedex` | Track a parcel, ask for a rate, or create a shipment. | `FEDEX_TOKEN`, `FEDEX_BASE_URL` |
-| `blasto:usps` | Track a parcel, ask for a rate, or create a label. | `USPS_TOKEN`, `USPS_BASE_URL` |
+| `blasto:usps` | Track a parcel, ask for a rate, or create a label. | `USPS_TOKEN`, `USPS_PAYMENT_TOKEN`, `USPS_BASE_URL` |
 | `blasto:mux` | Create or read a video asset or live stream. | `MUX_BASIC`, `MUX_BASE_URL` |
 | `blasto:cloudinary` | Upload, read or delete an image. The first input is the cloud name. | `CLOUDINARY_BASIC`, `CLOUDINARY_BASE_URL` |
 | `blasto:elevenlabs` | Turn text into speech, or list and read voices. Speech comes back as base64. | `ELEVENLABS_KEY`, `ELEVENLABS_BASE_URL` |
 | `blasto:spotify` | Read a track, playlist or profile, or search for a track. | `SPOTIFY_TOKEN`, `SPOTIFY_BASE_URL` |
 | `blasto:figma` | Read a file, nodes or comments, or post a comment. | `FIGMA_TOKEN`, `FIGMA_BASE_URL` |
-| `blasto:gmaps` | Geocode an address, reverse a point, or ask for directions or a distance. | `GMAPS_KEY`, `GMAPS_BASE_URL` |
+| `blasto:gmaps` | Look up an address, a map point, a place or a route. | `GMAPS_KEY`, `GMAPS_BASE_URL` |
 | `blasto:mapbox` | Geocode a place, reverse a point, or ask for driving directions. | `MAPBOX_TOKEN`, `MAPBOX_BASE_URL` |
 | `blasto:openweather` | Read current weather, a forecast, or a place name. | `OPENWEATHER_KEY`, `OPENWEATHER_BASE_URL` |
 
-`tokenEnv` names the token, key or Basic value. `baseUrlEnv` names the base address. Leave both out to use the defaults in the table. Plaid also takes `clientIdEnv`. APNs takes `topicEnv`. Xero takes `tenantEnv`.
+`tokenEnv` names the token, key or Basic value. `baseUrlEnv` names the base address. Leave both out to use the defaults in the table. Plaid also takes `clientIdEnv`. APNs takes `topicEnv`. Xero takes `tenantEnv`. USPS takes `paymentTokenEnv` for a label.
 
 Every function also takes these options.
 
@@ -152,11 +152,20 @@ Every module has `request` and `requestBytes`. These are the named calls.
 - ElevenLabs: `textToSpeech`, `listVoices`, `getVoice`
 - Spotify: `getTrack`, `search`, `getPlaylist`, `getMe`
 - Figma: `getFile`, `getFileNodes`, `getComments`, `postComment`
-- Google Maps: `geocode`, `reverseGeocode`, `directions`, `distanceMatrix`
+- Google Maps: `geocode`, `reverseGeocode`, `computeRoutes`, `computeRouteMatrix`, `searchPlaces`, `getPlace`, `directions`, `distanceMatrix`
 - Mapbox: `geocode`, `reverseGeocode`, `directions`
 - OpenWeather: `current`, `forecast`, `geocode`
 
 A create or update call takes JSON text. An id uses letters, digits and `- _ . : @`. Mapbox place names and coordinates can also use spaces and commas. A Cloudinary public id can include `/`.
+
+## Before you use these services
+
+- **Google Maps:** Google calls `directions` and `distanceMatrix` legacy services. Use `computeRoutes` and `computeRouteMatrix` in a new project. Each newer call returns a few common fields. For others, send an `X-Goog-FieldMask` header.
+- **Apple push:** `send` marks a message as an `alert`. For another kind, send your own `apns-push-type` header. Apple accepts only HTTP/2, which a native program uses. Delivery from a Worker is untested.
+- **Apple Pay:** Apple checks your merchant certificate, which this module cannot send yet. Set `APPLEPAY_BASE_URL` to a server of your own that adds it.
+- **CloudKit:** Public records need only an API token. For a person's private records, use `request` and name their web token with `webAuthTokenEnv`.
+- **Zendesk:** API tokens are being phased out. Create an OAuth token and name it with `oauthTokenEnv`.
+- **USPS:** A label also needs a payment token in `USPS_PAYMENT_TOKEN`. The reply has several parts, with the PDF as base64.
 
 ## Use it in a web server or a Worker
 

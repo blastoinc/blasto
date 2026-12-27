@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Match the services' current guides
+
+Source preview. Several calls in the [SDK modules](docs/language/sdks.md) did not do what they said, because a service had changed or the call was wrong from the start. Each fix follows the service's own guide.
+
+- `deleteResource` in `blasto:cloudinary` updated an image and deleted nothing. It now deletes it, and no longer takes JSON.
+- App Store history uses version 2 at Apple's current address. Apple Pay uses the documented path but still needs a certificate that the module cannot send.
+- CloudKit sends its token in the address, as Apple asks. Push messages go over HTTP/2 with a push type.
+- UPS uses version 2409 and sends the two headers that tracking requires. USPS labels send a payment token.
+- Zendesk accepts an OAuth token. Google Maps gains routes and places, since the older route calls are legacy.
+
+`tests/stdlib_sdks_mock.rs` checks every path, header and body on a local server. A native build also reached Apple's push server, which refused a made-up token as expected. No account was used. FedEx, Coinbase and the retirement date of USPS tracking 3.0 could not be confirmed, so those calls are unchanged. [language.blastospec](spec/language.blastospec) revision 29 changes the rule for owner review. No website or package was published.
+
 ## Reach a whole service from the SDK modules
 
 Source preview. The 24 modules in [the SDK guide](docs/language/sdks.md) named only one to four calls each. Every one now also has `request(method, path, body)` and `requestBytes`, so a program can use any part of the service with the module's own address and sign-in. Every function takes `headers`, `maxRetries` and `timeoutMs`. The [language spec](spec/language.blastospec) is at revision 28.

@@ -9,7 +9,7 @@ enum BlastoSdkRestAuth {
     Header(&'static str, &'static str),
     Prefix(&'static str, &'static str, &'static str),
     Basic(&'static str),
-    Query(&'static str, &'static str),
+    Query(Vec<(&'static str, &'static str)>),
     Json(Vec<(&'static str, &'static str)>),
 }
 
@@ -35,15 +35,17 @@ fn blasto_sdkrest_ready(
 ) -> Result<BlastoSdkRestRequest, String> {
     blasto_sdkrest_path(&request.path)?;
     let mut own = Vec::new();
-    match request.auth {
+    match &request.auth {
         BlastoSdkRestAuth::Bearer(_) | BlastoSdkRestAuth::Basic(_) => own.push("Authorization"),
         BlastoSdkRestAuth::Header(name, _) | BlastoSdkRestAuth::Prefix(name, _, _) => {
-            own.push(name);
+            own.push(*name);
         }
-        BlastoSdkRestAuth::Query(name, _) => {
+        BlastoSdkRestAuth::Query(fields) => {
             let query = request.path.split_once('?').map_or("", |(_, query)| query);
-            if query.split('&').any(|pair| pair.split('=').next() == Some(name)) {
-                return Err(format!("leave {name} out of the path. The module adds it"));
+            for (name, _) in fields {
+                if query.split('&').any(|pair| pair.split('=').next() == Some(*name)) {
+                    return Err(format!("leave {name} out of the path. The module adds it"));
+                }
             }
         }
         BlastoSdkRestAuth::None | BlastoSdkRestAuth::Json(_) => {}
@@ -84,6 +86,17 @@ fn blasto_sdkrest_call(base: String, request: BlastoSdkRestRequest) -> Result<St
     } else {
         blasto_http_request(request.method, url, request.body, options)
             .map_err(blasto_sdkrest_error)
+    }
+}
+
+// Add a header that the service needs, unless the program sends its own.
+fn blasto_sdkrest_header(
+    headers: &mut Vec<(&'static str, String)>,
+    name: &'static str,
+    value: &str,
+) {
+    if !headers.iter().any(|(other, _)| other.eq_ignore_ascii_case(name)) {
+        headers.push((name, value.into()));
     }
 }
 
@@ -184,7 +197,7 @@ fn blasto_sdkrest_options(request: &BlastoSdkRestRequest) -> BlastoHttpOptions {
             options.extra_secrets.push((*name, *prefix, *key));
         }
         BlastoSdkRestAuth::Basic(key) => options.basic_env = Some(*key),
-        BlastoSdkRestAuth::Query(name, key) => options.query_env.push((*name, *key)),
+        BlastoSdkRestAuth::Query(fields) => options.query_env.extend(fields.iter().copied()),
         BlastoSdkRestAuth::Json(fields) => options.json_env.extend(fields.iter().copied()),
     }
     options

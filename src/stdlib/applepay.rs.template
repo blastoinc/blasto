@@ -51,7 +51,7 @@ fn blasto_applepay_request_bytes(
 
 fn blasto_applepay_start_session(json: String, options: BlastoApplepayOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
-    let path = "/paymentservices/startSession".to_owned();
+    let path = "/paymentservices/paymentSession".to_owned();
     blasto_applepay_call("POST", path, json, false, options)
 }
 

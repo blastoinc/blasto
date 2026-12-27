@@ -2,6 +2,7 @@
 struct BlastoUspsOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    payment_token_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -23,7 +24,11 @@ fn blasto_usps_call(
         default_base: "https://apis.usps.com",
         base_env: options.base_url_env.unwrap_or("USPS_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("USPS_TOKEN")),
-        headers_env: vec![],
+        headers_env: options
+            .payment_token_env
+            .map(|key| ("X-Payment-Authorization-Token", key))
+            .into_iter()
+            .collect(),
         headers: options.headers,
         max_retries: options.max_retries,
         timeout_ms: options.timeout_ms,
@@ -61,9 +66,10 @@ fn blasto_usps_rate(json: String, options: BlastoUspsOptions) -> Result<String, 
     blasto_usps_call("POST", path, json, false, options)
 }
 
-fn blasto_usps_create_label(json: String, options: BlastoUspsOptions) -> Result<String, String> {
+fn blasto_usps_create_label(json: String, mut options: BlastoUspsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/labels/v3/label".to_owned();
+    options.payment_token_env.get_or_insert("USPS_PAYMENT_TOKEN");
     blasto_usps_call("POST", path, json, false, options)
 }
 

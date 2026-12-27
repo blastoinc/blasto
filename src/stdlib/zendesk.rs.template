@@ -2,6 +2,7 @@
 struct BlastoZendeskOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    oauth_token_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -15,6 +16,10 @@ fn blasto_zendesk_call(
     bytes: bool,
     options: BlastoZendeskOptions,
 ) -> Result<String, String> {
+    let auth = match options.oauth_token_env {
+        Some(key) => BlastoSdkRestAuth::Bearer(key),
+        None => BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("ZENDESK_BASIC")),
+    };
     let request = BlastoSdkRestRequest {
         method,
         path,
@@ -22,7 +27,7 @@ fn blasto_zendesk_call(
         bytes,
         default_base: "https://example.zendesk.com",
         base_env: options.base_url_env.unwrap_or("ZENDESK_BASE_URL"),
-        auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("ZENDESK_BASIC")),
+        auth,
         headers_env: vec![],
         headers: options.headers,
         max_retries: options.max_retries,

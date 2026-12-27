@@ -20,7 +20,7 @@ fn blasto_appstore_call(
         path,
         body,
         bytes,
-        default_base: "https://api.storekit.itunes.apple.com",
+        default_base: "https://api.storekit.apple.com",
         base_env: options.base_url_env.unwrap_or("APPSTORE_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("APPSTORE_TOKEN")),
         headers_env: vec![],
@@ -56,7 +56,7 @@ fn blasto_appstore_get_transaction(id: String, options: BlastoAppstoreOptions) -
 }
 
 fn blasto_appstore_get_transaction_history(id: String, options: BlastoAppstoreOptions) -> Result<String, String> {
-    let mut path = "/inApps/v1/history/{id}".to_owned();
+    let mut path = "/inApps/v2/history/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
     blasto_appstore_call("GET", path, String::new(), false, options)
 }

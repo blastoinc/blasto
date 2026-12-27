@@ -63,11 +63,11 @@ fn blasto_cloudinary_get_resource(id: String, id2: String, options: BlastoCloudi
     blasto_cloudinary_call("GET", path, String::new(), false, options)
 }
 
-fn blasto_cloudinary_delete_resource(id: String, id2: String, json: String, options: BlastoCloudinaryOptions) -> Result<String, String> {
-    blasto_sdkrest_json(&json)?;
-    let mut path = "/v1_1/{id}/resources/image/upload/{id2}".to_owned();
+fn blasto_cloudinary_delete_resource(id: String, id2: String, mut options: BlastoCloudinaryOptions) -> Result<String, String> {
+    let mut path = "/v1_1/{id}/resources/image/upload".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    path = path.replace("{id2}", &blasto_sdkrest_resource(&id2)?);
-    blasto_cloudinary_call("POST", path, json, false, options)
+    blasto_sdkrest_resource(&id2)?;
+    let form = format!("public_ids%5B%5D={}", blasto_sdkrest_encode(&id2));
+    blasto_sdkrest_header(&mut options.headers, "Content-Type", "application/x-www-form-urlencoded");
+    blasto_cloudinary_call("DELETE", path, form, false, options)
 }
-

@@ -142,7 +142,7 @@ const CASES: &[Case] = &[
             Op {
                 call: r#"getTransactionHistory("abc123")"#,
                 method: "GET",
-                path: "/inApps/v1/history/abc123",
+                path: "/inApps/v2/history/abc123",
                 expect: OK,
             },
             Op {
@@ -179,7 +179,7 @@ const CASES: &[Case] = &[
         ops: &[Op {
             call: r#"startSession("{\"ok\":true}")"#,
             method: "POST",
-            path: "/paymentservices/startSession",
+            path: "/paymentservices/paymentSession",
             expect: OK,
         }],
         auth: Auth::Bearer,
@@ -208,7 +208,7 @@ const CASES: &[Case] = &[
                 expect: OK,
             },
         ],
-        auth: Auth::Bearer,
+        auth: Auth::Query("ckAPIToken"),
         reply: JSON,
     },
     Case {
@@ -512,13 +512,13 @@ const CASES: &[Case] = &[
             Op {
                 call: r#"rate("{\"ok\":true}")"#,
                 method: "POST",
-                path: "/api/rating/v1/Rate",
+                path: "/api/rating/v2409/Rate",
                 expect: OK,
             },
             Op {
                 call: r#"ship("{\"ok\":true}")"#,
                 method: "POST",
-                path: "/api/shipments/v1/ship",
+                path: "/api/shipments/v2409/ship",
                 expect: OK,
             },
         ],
@@ -626,9 +626,9 @@ const CASES: &[Case] = &[
                 expect: OK,
             },
             Op {
-                call: r#"deleteResource("cafe", "folder/today", "{\"ok\":true}")"#,
-                method: "POST",
-                path: "/v1_1/cafe/resources/image/upload/folder/today",
+                call: r#"deleteResource("cafe", "folder/today")"#,
+                method: "DELETE",
+                path: "/v1_1/cafe/resources/image/upload",
                 expect: OK,
             },
         ],
@@ -727,7 +727,7 @@ const CASES: &[Case] = &[
     },
     Case {
         module: "gmaps",
-        imports: "geocode, reverseGeocode, directions, distanceMatrix",
+        imports: "geocode, reverseGeocode, directions, distanceMatrix, computeRoutes, computeRouteMatrix, searchPlaces, getPlace",
         ops: &[
             Op {
                 call: r#"geocode("Tea shop")"#,
@@ -751,6 +751,30 @@ const CASES: &[Case] = &[
                 call: r#"distanceMatrix("A", "B")"#,
                 method: "GET",
                 path: "/maps/api/distancematrix/json?origins=A&destinations=B",
+                expect: OK,
+            },
+            Op {
+                call: r#"computeRoutes("{\"ok\":true}")"#,
+                method: "POST",
+                path: "/directions/v2:computeRoutes",
+                expect: OK,
+            },
+            Op {
+                call: r#"computeRouteMatrix("{\"ok\":true}")"#,
+                method: "POST",
+                path: "/distanceMatrix/v2:computeRouteMatrix",
+                expect: OK,
+            },
+            Op {
+                call: r#"searchPlaces("A \"Tea\" shop")"#,
+                method: "POST",
+                path: "/v1/places:searchText",
+                expect: OK,
+            },
+            Op {
+                call: r#"getPlace("abc123")"#,
+                method: "GET",
+                path: "/v1/places/abc123",
                 expect: OK,
             },
         ],
@@ -909,6 +933,7 @@ fn run(case: &Case, mock: &Mock, extra: &[(&str, &str)]) -> String {
     command.env("UPS_TOKEN", "sample-token");
     command.env("FEDEX_TOKEN", "sample-token");
     command.env("USPS_TOKEN", "sample-token");
+    command.env("USPS_PAYMENT_TOKEN", "sample-payment");
     command.env("MUX_BASIC", "token-id:token-secret");
     command.env("CLOUDINARY_BASIC", "api-key:api-secret");
     command.env("ELEVENLABS_KEY", "sample-key");
@@ -986,6 +1011,12 @@ fn check_auth(case: &Case, seen: &Request) {
             );
         }
         Auth::Query(name) => {
+            let header = seen.header("x-goog-api-key");
+            if !header.is_empty() {
+                assert_eq!(header, "sample-key");
+                assert!(!seen.header("x-goog-fieldmask").is_empty());
+                return;
+            }
             assert!(
                 seen.path.contains(&format!("{name}=")),
                 "{} {}",
@@ -1025,7 +1056,11 @@ fn every_sdk_reaches_the_mock_server() {
             );
             check_auth(case, request);
             let sends = !request.body.is_empty();
-            let kind = if sends { "application/json" } else { "" };
+            let kind = match op.call.starts_with("deleteResource") {
+                true => "application/x-www-form-urlencoded",
+                false if sends => "application/json",
+                false => "",
+            };
             assert_eq!(
                 request.header("content-type"),
                 kind,
@@ -1043,7 +1078,9 @@ fn every_sdk_reaches_the_mock_server() {
             );
             let table = if op.method == "PATCH" { "4" } else { "" };
             assert_eq!(request.header("x-table"), table, "{}", case.module);
-            if op.method == "DELETE" {
+            if op.call.starts_with("deleteResource") {
+                assert_eq!(request.text(), "public_ids%5B%5D=folder%2Ftoday");
+            } else if op.method == "DELETE" {
                 assert!(request.text().contains("broken"), "{}", case.module);
             }
         }
@@ -1064,11 +1101,29 @@ fn a_rejected_call_returns_a_structured_error() {
 }
 
 #[test]
-fn apns_and_xero_send_their_extra_headers() {
+fn some_services_get_their_extra_headers() {
     let apns = CASES.iter().find(|case| case.module == "apns").unwrap();
     let mock = Mock::new(200, b"");
     run(apns, &mock, &[]);
     assert_eq!(mock.all()[0].header("apns-topic"), "com.cafe.app");
+    assert_eq!(mock.all()[0].header("apns-push-type"), "alert");
+
+    let ups = CASES.iter().find(|case| case.module == "ups").unwrap();
+    let mock = Mock::new(200, br#"{"ok":true}"#);
+    run(ups, &mock, &[]);
+    assert_eq!(mock.all()[0].header("transid"), "abc123");
+    assert_eq!(mock.all()[0].header("transactionsrc"), "blasto");
+
+    let usps = CASES.iter().find(|case| case.module == "usps").unwrap();
+    let mock = Mock::new(200, br#"{"ok":true}"#);
+    run(usps, &mock, &[]);
+    let payment = |index: usize| {
+        mock.all()[index]
+            .header("x-payment-authorization-token")
+            .to_owned()
+    };
+    assert_eq!(payment(1), "");
+    assert_eq!(payment(2), "sample-payment");
 
     let xero = CASES.iter().find(|case| case.module == "xero").unwrap();
     let mock = Mock::new(200, br#"{"ok":true}"#);
@@ -1076,4 +1131,46 @@ fn apns_and_xero_send_their_extra_headers() {
     for seen in mock.all() {
         assert_eq!(seen.header("xero-tenant-id"), "tenant-1");
     }
+}
+
+#[test]
+fn other_ways_to_sign_in_replace_or_join_the_usual_one() {
+    let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join("sdk mock sign in");
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let source = r#"import { listTickets } from "blasto:zendesk";
+import { queryRecords } from "blasto:cloudkit";
+import { send } from "blasto:apns";
+function main(): void {
+    console.log(listTickets({ oauthTokenEnv: "DESK_TOKEN" }));
+    console.log(queryRecords("iCloud.cafe", "{}", { webAuthTokenEnv: "PERSON_TOKEN" }));
+    console.log(send("abc123", "{}", { headers: { "apns-push-type": "background" } }));
+}
+"#;
+    fs::write(dir.join("main.blasto"), source).unwrap();
+    let mut command = Command::new(env!("CARGO_BIN_EXE_blasto"));
+    let build = ["build", "main.blasto", "--emit=rust", "-o", "main.rs"];
+    finish(command.current_dir(&dir).args(build));
+    let mock = Mock::new(200, JSON);
+    let mut command = Command::new(standin::compile(&dir));
+    for name in ["http_proxy", "HTTP_PROXY", "all_proxy", "ALL_PROXY"] {
+        command.env_remove(name);
+    }
+    for module in ["zendesk", "cloudkit", "apns"] {
+        command.env(base_env(module), &mock.url);
+    }
+    command
+        .env("DESK_TOKEN", "desk")
+        .env("PERSON_TOKEN", "person");
+    command.env("CLOUDKIT_TOKEN", "sample-token");
+    command
+        .env("APNS_TOKEN", "sample-token")
+        .env("APNS_TOPIC", "com.cafe.app");
+    finish(&mut command);
+    let seen = mock.all();
+    assert_eq!(seen[0].header("authorization"), "Bearer desk");
+    assert!(seen[1]
+        .path
+        .ends_with("?ckAPIToken=sample-token&ckWebAuthToken=person"));
+    assert_eq!(seen[2].header("apns-push-type"), "background");
 }

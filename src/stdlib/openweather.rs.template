@@ -22,7 +22,7 @@ fn blasto_openweather_call(
         bytes,
         default_base: "https://api.openweathermap.org",
         base_env: options.base_url_env.unwrap_or("OPENWEATHER_BASE_URL"),
-        auth: BlastoSdkRestAuth::Query("appid", options.token_env.unwrap_or("OPENWEATHER_KEY")),
+        auth: BlastoSdkRestAuth::Query(vec![("appid", options.token_env.unwrap_or("OPENWEATHER_KEY"))]),
         headers_env: vec![],
         headers: options.headers,
         max_retries: options.max_retries,

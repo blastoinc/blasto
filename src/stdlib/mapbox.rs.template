@@ -22,7 +22,7 @@ fn blasto_mapbox_call(
         bytes,
         default_base: "https://api.mapbox.com",
         base_env: options.base_url_env.unwrap_or("MAPBOX_BASE_URL"),
-        auth: BlastoSdkRestAuth::Query("access_token", options.token_env.unwrap_or("MAPBOX_TOKEN")),
+        auth: BlastoSdkRestAuth::Query(vec![("access_token", options.token_env.unwrap_or("MAPBOX_TOKEN"))]),
         headers_env: vec![],
         headers: options.headers,
         max_retries: options.max_retries,
