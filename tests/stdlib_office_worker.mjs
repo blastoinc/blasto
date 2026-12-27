@@ -45,6 +45,16 @@ const calls = [
   ['onedrive', 'request("GET", "/moved", "")', '!OneDrive rejected the request with HTTP 302', 'GET /moved', ...bearer],
   ['shopify', 'listProducts("tea")', ok, 'GET /admin/api/2026-10/products.json?title=tea', 'x-shopify-access-token', 'sample-token'],
   ['x', 'request("GET", "/2/users/me", "")', ok, 'GET /2/users/me', ...bearer],
+  ['supabase', 'insert("menu", "{}")', ok, 'POST /rest/v1/menu', 'content-profile', 'cafe'],
+  ['supabase', 'select("menu", "", { tokenEnv: "OLD_KEY" })', ok, 'GET /rest/v1/menu', 'authorization', 'Bearer eyJsample'],
+  ['firebase', 'push("orders", "3")', ok, 'POST /orders.json', ...bearer],
+  ['firebase', 'get("menus/green tea", { tokenEnv: "OLD_KEY" })', ok, 'GET /menus/green%20tea.json?auth=eyJsample', 'authorization', undefined],
+  ['auth0', 'deleteUser("auth0|1")', ok, 'DELETE /api/v2/users/auth0%7C1', ...bearer],
+  ['clerk', 'request("GET", "/v1/organizations", "")', ok, 'GET /v1/organizations', 'clerk-api-version', '2025-11-10'],
+  ['datadog', 'metric("cafe.cups", "3")', ok, 'POST /api/v2/series', 'dd-application-key', 'sample-app'],
+  ['sentry', 'request("GET", "/api/0/projects/", "")', ok, 'GET /api/0/projects/', ...bearer],
+  ['pagerduty', 'request("GET", "/incidents", "")', ok, 'GET /incidents', 'authorization', 'Token token=sample-token'],
+  ['pagerduty', 'trigger("oven down")', ok, 'POST /v2/enqueue', 'authorization', undefined],
   ['trello', 'listBoards()', ok, 'GET /1/members/me/boards', 'authorization', 'OAuth oauth_consumer_key="sample-key", oauth_token="sample-token"'],
 ]
 
@@ -80,6 +90,23 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
     AMAZON_MARKETPLACE_ID: 'SHOP1',
     JIRA_URL: base,
     SHOPIFY_STORE_URL: base,
+    OLD_KEY: 'eyJsample',
+    SUPABASE_URL: base,
+    SUPABASE_KEY: 'sample-key',
+    SUPABASE_SCHEMA: 'cafe',
+    FIREBASE_URL: base,
+    FIREBASE_TOKEN: 'sample-token',
+    AUTH0_DOMAIN: base,
+    AUTH0_TOKEN: 'sample-token',
+    CLERK_SECRET_KEY: 'sample-key',
+    DATADOG_URL: base,
+    DATADOG_API_KEY: 'sample-key',
+    DATADOG_APP_KEY: 'sample-app',
+    SENTRY_URL: base,
+    SENTRY_TOKEN: 'sample-token',
+    PAGERDUTY_URL: base,
+    PAGERDUTY_TOKEN: 'sample-token',
+    PAGERDUTY_ROUTING_KEY: 'sample-route',
   }
   for (const [module] of calls) {
     env[`${module.toUpperCase()}_ACCESS_TOKEN`] = 'sample-token'
@@ -93,8 +120,16 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
     assert.equal(last.line, line, `${module} ${call}`)
     assert.equal(last.headers[header], value, `${module} ${call}`)
   }
+  assert.deepEqual(JSON.parse(seen.find((item) => item.line === 'POST /v2/enqueue').body), {
+    routing_key: 'sample-route',
+    event_action: 'trigger',
+    payload: { summary: 'oven down', severity: 'error', source: 'blasto' },
+  })
+  const [{ points }] = JSON.parse(seen.find((item) => item.line === 'POST /api/v2/series').body).series
+  assert.equal(points[0].value, 3)
+  assert.ok(points[0].timestamp > 1_700_000_000)
   delete env.TRELLO_API_KEY
-  const missing = await worker.default.fetch(new Request('http://worker.test/12'), env)
+  const missing = await worker.default.fetch(new Request(`http://worker.test/${calls.length - 1}`), env)
   assert.equal((await missing.json()).reply, '!missing environment variable TRELLO_API_KEY')
   console.log('The shop, social and office modules passed in a Worker.')
 } finally {

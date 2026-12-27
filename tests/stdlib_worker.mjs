@@ -34,7 +34,7 @@ function answer(request, body, response, port) {
   if (request.url.startsWith('/api/v2/users')) return send(200, {}, '{"user_id":"auth0|1"}')
   if (request.url.startsWith('/v1/users')) return send(200, {}, '{"id":"user_1"}')
   if (request.url === '/api/v2/series') return send(202, {}, '{"status":"ok"}')
-  if (request.url === '/api/0/envelope/') return send(200, {}, '{"id":"evt-1"}')
+  if (request.url === '/api/42/envelope/') return send(200, {}, '{}')
   if (request.url === '/v2/enqueue') return send(202, {}, '{"status":"success"}')
   if (request.url === '/sql') return send(200, {}, '[{"name":"Tea"}]')
   if (request.url === '/produce') return send(200, {}, 'OK')
@@ -333,10 +333,9 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
       CLERK_SECRET_KEY: 'sample-key',
       DATADOG_URL: `http://127.0.0.1:${port}`,
       DATADOG_API_KEY: 'sample-key',
-      SENTRY_URL: `http://127.0.0.1:${port}`,
-      SENTRY_TOKEN: 'sample-token',
+      SENTRY_DSN: `http://samplekey@127.0.0.1:${port}/42`,
       PAGERDUTY_URL: `http://127.0.0.1:${port}`,
-      PAGERDUTY_TOKEN: 'sample-token',
+      PAGERDUTY_ROUTING_KEY: 'sample-route',
       POSTGRES_REST_URL: `http://127.0.0.1:${port}`,
       MYSQL_REST_URL: `http://127.0.0.1:${port}`,
       KAFKA_REST_URL: `http://127.0.0.1:${port}`,
@@ -367,7 +366,14 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
     assert.equal(await call2('auth0'), '{"user_id":"auth0|1"}')
     assert.equal(await call2('clerk'), '{"id":"user_1"}')
     assert.equal(await call2('datadog'), '{"status":"ok"}')
-    assert.equal(await call2('sentry'), '{"id":"evt-1"}')
+    const { id } = JSON.parse(await call2('sentry'))
+    assert.match(id, /^[0-9a-f]{12}4[0-9a-f]{3}[89ab][0-9a-f]{15}$/)
+    const note = seen.find(item => item.url === '/api/42/envelope/')
+    const [head, part, event] = note.body.toString().split('\n')
+    assert.equal(note.headers['x-sentry-auth'], 'Sentry sentry_version=7, sentry_client=blasto/1.0, sentry_key=samplekey')
+    assert.deepEqual(JSON.parse(head), { event_id: id })
+    assert.deepEqual(JSON.parse(part), { type: 'event', length: Buffer.byteLength(event) })
+    assert.equal(JSON.parse(event).event_id, id)
     assert.equal(await call2('pagerduty'), '{"status":"success"}')
     assert.equal(await call2('postgres'), '[{"name":"Tea"}]')
     assert.equal(await call2('mysql'), '[{"name":"Tea"}]')

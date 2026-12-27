@@ -7553,6 +7553,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Supabase with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/rest/v1/menu?select=name\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Supabase with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/supabase.md",
@@ -7569,6 +7605,18 @@
         {
           "description": "The variable with the database schema name.",
           "name": "extraEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read and change tables through the Supabase REST API.",
@@ -7630,6 +7678,76 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Change some fields at a path and keep the others.",
+          "example": "update(\"menus/today\", \"{\\\"price\\\":3}\")",
+          "inputs": [
+            "path: string",
+            "fields: string"
+          ],
+          "name": "update",
+          "result": "string",
+          "signature": "update(path: string, fields: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Add a value under a path and return its new name.",
+          "example": "push(\"orders\", \"{\\\"item\\\":\\\"Tea\\\"}\")",
+          "inputs": [
+            "path: string",
+            "value: string"
+          ],
+          "name": "push",
+          "result": "string",
+          "signature": "push(path: string, value: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Firebase with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menus.json?shallow=true\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Firebase with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/firebase.md",
@@ -7644,8 +7762,16 @@
           "name": "tokenEnv"
         },
         {
-          "description": "The variable with the Firebase project ID.",
-          "name": "extraEnv"
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read and change documents through the Firebase REST API.",
@@ -7706,6 +7832,75 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Change the fields of one user.",
+          "example": "updateUser(\"auth0|1\", \"{\\\"name\\\":\\\"Sam\\\"}\")",
+          "inputs": [
+            "id: string",
+            "body: string"
+          ],
+          "name": "updateUser",
+          "result": "string",
+          "signature": "updateUser(id: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Delete one user for good.",
+          "example": "deleteUser(\"auth0|1\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "deleteUser",
+          "result": "string",
+          "signature": "deleteUser(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Auth0 with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/api/v2/roles\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Auth0 with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/auth0.md",
@@ -7720,8 +7915,16 @@
           "name": "tokenEnv"
         },
         {
-          "description": "The variable with the Auth0 API audience.",
-          "name": "extraEnv"
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Look up and create users through the Auth0 API.",
@@ -7782,6 +7985,75 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Change the fields of one user.",
+          "example": "updateUser(\"user_1\", \"{\\\"first_name\\\":\\\"Sam\\\"}\")",
+          "inputs": [
+            "id: string",
+            "body: string"
+          ],
+          "name": "updateUser",
+          "result": "string",
+          "signature": "updateUser(id: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Delete one user for good.",
+          "example": "deleteUser(\"user_1\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "deleteUser",
+          "result": "string",
+          "signature": "deleteUser(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Clerk with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/v1/organizations\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Clerk with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/clerk.md",
@@ -7796,8 +8068,16 @@
           "name": "tokenEnv"
         },
         {
-          "description": "The variable with the Clerk frontend API address.",
-          "name": "extraEnv"
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Look up and create users through the Clerk API.",
@@ -8009,6 +8289,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Datadog with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/api/v1/monitor\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Datadog with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/datadog.md",
@@ -8025,6 +8341,18 @@
         {
           "description": "The variable with the Datadog application key.",
           "name": "extraEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send metrics, logs and events to Datadog.",
@@ -8069,6 +8397,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Sentry with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/api/0/organizations/\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Sentry with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sentry.md",
@@ -8085,6 +8449,18 @@
         {
           "description": "The variable with the Sentry DSN.",
           "name": "extraEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send error reports to Sentry.",
@@ -8145,6 +8521,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of PagerDuty with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/incidents\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of PagerDuty with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/pagerduty.md",
@@ -8161,6 +8573,18 @@
         {
           "description": "The variable with the PagerDuty routing key.",
           "name": "extraEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Open, acknowledge and resolve PagerDuty alerts.",

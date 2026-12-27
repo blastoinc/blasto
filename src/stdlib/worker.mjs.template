@@ -7,11 +7,14 @@ const maxParts = 10000 // Parts of open replies, which are not new calls.
 async function invokeWithHosts(program, args, env) {
   const replies = []
   const run = { open: new Map() }
+  // Every pass sees the same time, so it repeats the same steps.
+  const clock = [Date.now(), performance.now()]
   let calls = 0
   let parts = 0
   try {
     for (;;) {
-      const output = invoke(program, replies.length ? [...args, '--std', ...replies] : args)
+      const passed = replies.length ? [...args, '--std', ...replies] : args
+      const output = invoke(program, passed, Infinity, [], clock)
       if (output.startsWith('=')) return output.slice(1)
       if (!output.startsWith('?')) throw new Error('Invalid output')
       const request = JSON.parse(output.slice(1))

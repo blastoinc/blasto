@@ -2,6 +2,22 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Make seven app services work, and reach all of them
+
+Source preview. [Supabase](docs/language/supabase.md), [Firebase](docs/language/firebase.md), [Auth0](docs/language/auth0.md), [Clerk](docs/language/clerk.md), [Datadog](docs/language/datadog.md), [Sentry](docs/language/sentry.md) and [PagerDuty](docs/language/pagerduty.md) now share the REST transport and have `request` and `requestBytes`. Each call was checked against the service's guide or its official client.
+
+- Sentry could not have worked. It posted plain JSON to an address that is not part of a project. It now reads the DSN and sends an envelope.
+- Datadog logs went to the wrong address, and a metric had no time. Reading now sends the application key.
+- PagerDuty needed a token that alerts do not use. Alerts now need only the routing key. The REST API has its own address and key.
+- Supabase takes a new key only in the `apikey` header. A write now names the schema in the right header and returns the saved row. An empty filter no longer changes a whole table.
+- A Firebase ID token or database secret goes in the address, where the database reads it. `update` and `push` are new.
+- An Auth0 ID such as `auth0|1` is now encoded. Auth0 and Clerk can change and delete a user.
+- `extraEnv` is gone from Firebase, Auth0 and Clerk, which never read it.
+
+A web Worker runs a route again for each reply, but the clock moved between the runs. A route that used the time in a call could disagree with itself, and a Sentry event came back with the wrong ID. Every run of one request now sees the same time.
+
+`tests/stdlib_mock_server.rs` checks the address, sign-in and body of every named call on a local server. `tests/stdlib_office_worker.mjs` and `tests/stdlib_worker.mjs` check each module in a Worker. No account was used. [language.blastospec](spec/language.blastospec) revision 34 changes the rules for owner review. No website or package was published.
+
 ## Make Fastmail work, and reach all of X
 
 Source preview. [Fastmail](docs/language/fastmail.md) could not have worked with a real account. It called an address and a method that Fastmail does not have, never named a sender, and reported a refused change as a success. It is now written from the mail standards, [RFC 8620](https://www.rfc-editor.org/rfc/rfc8620.html) and [RFC 8621](https://www.rfc-editor.org/rfc/rfc8621.html). It uses the shared mail writer and the shared REST transport. `run` calls any Fastmail method. [X](docs/language/x.md) moved to the same transport and gained `request` and `requestBytes`, so every module for mail, shops, social apps and office tools now has them.

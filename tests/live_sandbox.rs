@@ -650,7 +650,7 @@ function main(): void {
     console.log(trigger("Tea is ready") ?? "");
 }
 "#,
-        &[("BLASTO_LIVE_PAGERDUTY_TOKEN", "PAGERDUTY_TOKEN")],
+        &[("BLASTO_LIVE_PAGERDUTY_TOKEN", "PAGERDUTY_ROUTING_KEY")],
     );
 }
 

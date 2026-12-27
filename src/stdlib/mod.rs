@@ -304,6 +304,13 @@ const REST_MODULES: &[&str] = &[
     "youtube",
     "fastmail",
     "x",
+    "supabase",
+    "firebase",
+    "auth0",
+    "clerk",
+    "datadog",
+    "sentry",
+    "pagerduty",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
@@ -1406,7 +1413,12 @@ function main(): void {}"#,
                 assert!(!code.rust.contains(native), "{name} {native}");
             }
             let script = worker_hosts(&modules, Host::Worker);
-            let start = format!("async function host_{name}(request, env) {{");
+            let host = if REST_MODULES.contains(&name) {
+                "rest"
+            } else {
+                name
+            };
+            let start = format!("async function host_{host}(request, env) {{");
             assert_eq!(script.matches(&start).count(), 1, "{name}");
             assert!(!script.contains("sqlx"), "{name}");
             assert_eq!(code.lines.len(), code.rust.lines().count(), "{name}");

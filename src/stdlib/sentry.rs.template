@@ -1,122 +1,131 @@
-// Check every request here so native programs and Workers follow one set of
-// rules. Reasons are fixed text. They never repeat a key, a path or a body.
-const BLASTO_SENTRY_LIMIT: usize = 1024 * 1024;
-
-fn blasto_sentry_plain(text: &str, what: &str) -> Result<(), String> {
-    if text.is_empty() || text.len() > 2048 || text.contains(['\0', '\r', '\n']) {
-        return Err(format!("use a {what} of 1 to 2048 bytes, without line breaks"));
-    }
-    Ok(())
-}
-
-fn blasto_sentry_json_object(text: &str, what: &str) -> Result<(), String> {
-    let text = text.trim();
-    if !(text.starts_with('{') && text.ends_with('}')) {
-        return Err(format!("write the {what} as a JSON object"));
-    }
-    if text.len() > BLASTO_SENTRY_LIMIT {
-        return Err("the request exceeds 1 MiB".into());
-    }
-    Ok(())
-}
-
-fn blasto_sentry_json_array(text: &str) -> Result<(), String> {
-    let text = text.trim();
-    if !(text.starts_with('[') && text.ends_with(']')) {
-        return Err("write the values as a JSON array of text, numbers, true, false or null".into());
-    }
-    Ok(())
-}
-
-fn blasto_sentry_text(bytes: Vec<u8>) -> Result<String, String> {
-    if bytes.len() > BLASTO_SENTRY_LIMIT {
-        return Err("the reply exceeds 1 MiB".into());
-    }
-    String::from_utf8(bytes)
-        .ok()
-        .filter(|text| !text.contains('\0'))
-        .ok_or_else(|| "the reply is not UTF-8 text".into())
-}
-
-fn blasto_sentry_rejected(action: &str, status: u16) -> String {
-    match status {
-        401 | 403 => "the service refused the key or token".into(),
-        404 => format!("nothing was found for this {action} call"),
-        409 => "the change conflicts with a value that already exists".into(),
-        429 => "too many requests. Try again later".into(),
-        _ => format!("the service rejected the request with HTTP {status}"),
-    }
-}
-
-fn blasto_sentry_quote(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
+// Sentry request shapes. Shared REST helpers live in rest.rs.template.
 #[derive(Default)]
 struct BlastoSentryOptions {
     endpoint_env: Option<&'static str>,
     token_env: Option<&'static str>,
     extra_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
-struct BlastoSentryRequest {
+struct BlastoSentryAsk {
     action: &'static str,
     method: &'static str,
     path: String,
     body: String,
-    endpoint_env: &'static str,
-    token_env: &'static str,
-    extra_env: &'static str,
+    // Sign in with the DSN of one project.
+    dsn: bool,
 }
 
-fn blasto_sentry_options(options: &BlastoSentryOptions) -> (&'static str, &'static str, &'static str) {
-    (
-        options.endpoint_env.unwrap_or("SENTRY_URL"),
-        options.token_env.unwrap_or("SENTRY_TOKEN"),
-        options.extra_env.unwrap_or("SENTRY_DSN"),
-    )
+fn blasto_sentry_ask(ask: BlastoSentryAsk, options: BlastoSentryOptions) -> Result<String, String> {
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "Sentry",
+        action: ask.action,
+        method: ask.method,
+        path: ask.path,
+        content_type: if ask.dsn { "application/x-sentry-envelope" } else if ask.body.is_empty() { "" } else { "application/json" },
+        body: ask.body,
+        // The DSN holds the address, so SENTRY_URL is only for the rest.
+        default_base: if ask.dsn || options.endpoint_env.is_some() { "" } else { "https://sentry.io" }.into(),
+        base_env: options.endpoint_env.unwrap_or("SENTRY_URL"),
+        token_env: if ask.dsn { options.extra_env.unwrap_or("SENTRY_DSN") } else { options.token_env.unwrap_or("SENTRY_TOKEN") },
+        auth: if ask.dsn { "dsn" } else { "bearer" },
+        auth_header: if ask.dsn { "X-Sentry-Auth" } else { "Authorization" },
+        extra: vec![],
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
 }
 
+/// Send one event the way a Sentry SDK does. The DSN names the project and has
+/// a key of its own. `fields` leaves out the braces.
+fn blasto_sentry_report(action: &'static str, fields: Vec<(String, String)>, options: BlastoSentryOptions) -> Result<String, String> {
+    use std::hash::{Hash, Hasher};
+    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    // Each event needs an ID of its own. A Worker has no random numbers here.
+    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let half = |side: u8| {
+        let mut hash = std::collections::hash_map::DefaultHasher::new();
+        (side, now.as_nanos(), count, &fields).hash(&mut hash);
+        hash.finish()
+    };
+    let (first, second) = (half(1), half(2));
+    let fresh = format!(
+        "{:012x}4{:03x}{:016x}",
+        first >> 16,
+        first & 0xfff,
+        second & 0x3fff_ffff_ffff_ffff | 0x8000_0000_0000_0000
+    );
+    let id = match fields.iter().find(|(name, _)| name == "event_id") {
+        None => fresh.clone(),
+        Some((_, id)) => {
+            let id = id.trim_matches('"');
+            if id.len() != 32 || !id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
+                return Err("use 32 small letters a to f and digits for event_id".into());
+            }
+            id.to_owned()
+        }
+    };
+    let mut parts = Vec::new();
+    for (name, value) in [
+        ("event_id", format!("\"{id}\"")),
+        ("timestamp", now.as_secs().to_string()),
+        ("platform", "\"other\"".into()),
+    ] {
+        if !fields.iter().any(|(own, _)| own == name) {
+            parts.push(format!("\"{name}\":{value}"));
+        }
+    }
+    parts.extend(fields.iter().map(|(name, value)| format!("{}:{value}", blasto_rest_quote(name))));
+    let event = format!("{{{}}}", parts.join(","));
+    let body = format!("{{\"event_id\":\"{id}\"}}\n{{\"type\":\"event\",\"length\":{}}}\n{event}\n", event.len());
+    blasto_sentry_ask(BlastoSentryAsk { action, method: "POST", path: "/api/PROJECT/envelope/".into(), body, dsn: true }, options)?;
+    Ok(format!("{{\"id\":\"{id}\"}}"))
+}
 
 fn blasto_sentry_capture(message: String, options: BlastoSentryOptions) -> Result<String, String> {
-    if message.len() > BLASTO_SENTRY_LIMIT { return Err("the request exceeds 1 MiB".into()); }
-    let (endpoint_env, token_env, extra_env) = blasto_sentry_options(&options);
-    blasto_sentry_transport(BlastoSentryRequest {
-        action: "capture",
-        method: "POST",
-        path: "/api/0/envelope/".into(),
-        body: format!("{{\"message\":{}}}", blasto_sentry_quote(&message)),
-        endpoint_env,
-        token_env,
-        extra_env,
-    })
+    blasto_rest_text(&message)?;
+    if message.trim().is_empty() {
+        return Err("write a message of 1 or more bytes".into());
+    }
+    let fields = vec![("message".into(), blasto_rest_quote(&message)), ("level".into(), "\"error\"".into())];
+    blasto_sentry_report("capture", fields, options)
 }
-
 
 fn blasto_sentry_event(body: String, options: BlastoSentryOptions) -> Result<String, String> {
-    blasto_sentry_json_object(&body, "body")?;
-    let (endpoint_env, token_env, extra_env) = blasto_sentry_options(&options);
-    blasto_sentry_transport(BlastoSentryRequest {
-        action: "event",
-        method: "POST",
-        path: "/api/0/store/".into(),
-        body,
-        endpoint_env,
-        token_env,
-        extra_env,
-    })
+    blasto_rest_text(&body)?;
+    let Ok(BlastoRestJson::Object(fields)) = blasto_rest_parse(body.trim()) else {
+        return Err("write the event as a JSON object".into());
+    };
+    let fields = fields.into_iter().map(|(name, value)| (name, blasto_rest_write(&value))).collect();
+    blasto_sentry_report("event", fields, options)
 }
 
+fn blasto_sentry_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoSentryOptions,
+) -> Result<String, String> {
+    let (body, _) = blasto_rest_body(method, body, &options.headers)?;
+    blasto_sentry_ask(BlastoSentryAsk { action: "request", method, path, body, dsn: false }, options)
+}
+
+fn blasto_sentry_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoSentryOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_sentry_request(method, path, body, options)
+}

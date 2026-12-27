@@ -910,6 +910,8 @@ Guide: `docs/language/supabase.md`
 | `insert(table: string, row: string): string` | `string` | Insert one JSON row into a table. |
 | `update(table: string, query: string, row: string): string` | `string` | Change matching rows with a JSON object. |
 | `remove(table: string, query: string): string` | `string` | Delete matching rows from a table. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Supabase with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Supabase with your token and return a file as base64. |
 
 ## blasto:firebase
 
@@ -924,6 +926,10 @@ Guide: `docs/language/firebase.md`
 | `get(path: string): string` | `string` | Read the JSON saved at a path. |
 | `set(path: string, document: string): string` | `string` | Save JSON at a path. Replace any older value. |
 | `remove(path: string): string` | `string` | Delete the value at a path. |
+| `update(path: string, fields: string): string` | `string` | Change some fields at a path and keep the others. |
+| `push(path: string, value: string): string` | `string` | Add a value under a path and return its new name. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Firebase with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Firebase with your token and return a file as base64. |
 
 ## blasto:auth0
 
@@ -938,6 +944,10 @@ Guide: `docs/language/auth0.md`
 | `getUser(id: string): string` | `string` | Read one user by ID. |
 | `createUser(body: string): string` | `string` | Create a user from JSON. |
 | `listUsers(query: string): string` | `string` | List users with a query string. |
+| `updateUser(id: string, body: string): string` | `string` | Change the fields of one user. |
+| `deleteUser(id: string): string` | `string` | Delete one user for good. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Auth0 with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Auth0 with your token and return a file as base64. |
 
 ## blasto:clerk
 
@@ -952,6 +962,10 @@ Guide: `docs/language/clerk.md`
 | `getUser(id: string): string` | `string` | Read one user by ID. |
 | `listUsers(query: string): string` | `string` | List users with a query string. |
 | `createUser(body: string): string` | `string` | Create a user from JSON. |
+| `updateUser(id: string, body: string): string` | `string` | Change the fields of one user. |
+| `deleteUser(id: string): string` | `string` | Delete one user for good. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Clerk with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Clerk with your token and return a file as base64. |
 
 ## blasto:s3
 
@@ -994,6 +1008,8 @@ Guide: `docs/language/datadog.md`
 | `metric(name: string, value: string): string` | `string` | Send one metric value. |
 | `log(message: string): string` | `string` | Send one log message. |
 | `event(title: string, text: string): string` | `string` | Send one event with a title and text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Datadog with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Datadog with your token and return a file as base64. |
 
 ## blasto:sentry
 
@@ -1007,6 +1023,8 @@ Guide: `docs/language/sentry.md`
 | --- | --- | --- |
 | `capture(message: string): string` | `string` | Send one error message. |
 | `event(body: string): string` | `string` | Send one JSON event. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Sentry with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Sentry with your token and return a file as base64. |
 
 ## blasto:pagerduty
 
@@ -1021,6 +1039,8 @@ Guide: `docs/language/pagerduty.md`
 | `trigger(summary: string): string` | `string` | Open an alert with a short summary. |
 | `resolve(dedupKey: string): string` | `string` | Resolve an alert with its dedup key. |
 | `acknowledge(dedupKey: string): string` | `string` | Acknowledge an alert with its dedup key. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PagerDuty with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PagerDuty with your token and return a file as base64. |
 
 ## blasto:appstore
 

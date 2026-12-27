@@ -28,9 +28,31 @@ fn blasto_rest_env(key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing environment variable {key}"))
 }
 
+/// Read the address, the key and the project of a Sentry DSN, such as
+/// https://key@cafe.ingest.sentry.io/42.
+fn blasto_rest_dsn(dsn: &str) -> Option<(String, &str, &str)> {
+    let (scheme, rest) = dsn.split_once("://")?;
+    let (key, rest) = rest.split_once('@')?;
+    let (host, project) = rest.rsplit_once('/')?;
+    let key = key.split(':').next()?;
+    let base = format!("{scheme}://{host}");
+    let word = |text: &str| !text.is_empty() && text.bytes().all(|b| b.is_ascii_alphanumeric());
+    (word(key) && word(project) && blasto_rest_base_ok(&base)).then_some((base, key, project))
+}
+
 fn blasto_rest_base(request: &BlastoRestRequest) -> Result<String, String> {
+    if request.auth == "dsn" {
+        let dsn = blasto_rest_env(request.token_env)?;
+        return blasto_rest_dsn(&dsn)
+            .map(|(base, _, _)| base)
+            .ok_or_else(|| format!("environment variable {} is not a usable DSN", request.token_env));
+    }
     match blasto_rest_env(request.base_env) {
-        Ok(base) => {
+        Ok(mut base) => {
+            // Auth0 shows its domain without https.
+            if request.auth == "domain" && !base.contains("://") {
+                base = format!("https://{base}");
+            }
             if !blasto_rest_base_ok(&base) {
                 let key = request.base_env;
                 return Err(format!(
@@ -44,9 +66,61 @@ fn blasto_rest_base(request: &BlastoRestRequest) -> Result<String, String> {
     }
 }
 
+/// Datadog takes in logs and new events at addresses of their own.
+fn blasto_rest_intake(base: String, request: &BlastoRestRequest) -> String {
+    let path = request.path.split('?').next().unwrap_or("");
+    let host = match (request.auth, request.method, path) {
+        ("datadog", "POST", "/api/v2/logs") => "https://http-intake.logs.",
+        ("datadog", "POST", "/api/v2/events") => "https://event-management-intake.",
+        _ => return base,
+    };
+    match base.strip_prefix("https://api.") {
+        Some(site) => format!("{host}{site}"),
+        None => base,
+    }
+}
+
+/// The headers that a service wants next to its main sign-in.
+fn blasto_rest_beside(
+    request: &BlastoRestRequest,
+) -> Result<Vec<(&'static str, reqwest::header::HeaderValue)>, String> {
+    let mut found = Vec::new();
+    let mut add = |name, text: &str, key: &str| {
+        let mut value = reqwest::header::HeaderValue::from_str(text)
+            .map_err(|_| format!("environment variable {key} is not a valid header value"))?;
+        value.set_sensitive(true);
+        found.push((name, value));
+        Ok::<(), String>(())
+    };
+    let more = blasto_rest_env(request.user_env).ok();
+    match request.auth {
+        "supabase" => {
+            // Only the older keys are tokens too.
+            let key = blasto_rest_env(request.token_env)?;
+            if key.starts_with("eyJ") {
+                add("Authorization", &format!("Bearer {key}"), request.token_env)?;
+            }
+            if let Some(schema) = more {
+                let name = if request.method == "GET" { "Accept-Profile" } else { "Content-Profile" };
+                add(name, &schema, request.user_env)?;
+            }
+        }
+        "datadog" => {
+            if let Some(key) = more {
+                add("DD-APPLICATION-KEY", &key, request.user_env)?;
+            }
+        }
+        _ => {}
+    }
+    Ok(found)
+}
+
 fn blasto_rest_auth(
     request: &BlastoRestRequest,
 ) -> Result<Option<(&'static str, reqwest::header::HeaderValue)>, String> {
+    if request.auth == "routing" {
+        return Ok(None);
+    }
     if request.auth == "basic" {
         let user = blasto_rest_env(request.user_env)?;
         let pass = blasto_rest_env(request.token_env)?;
@@ -58,7 +132,16 @@ fn blasto_rest_auth(
     }
     let secret = blasto_rest_env(request.token_env)?;
     let text = match request.auth {
-        "bearer" => format!("Bearer {secret}"),
+        "bearer" | "domain" => format!("Bearer {secret}"),
+        // An ID token or a database secret goes in the address instead.
+        "firebase" if blasto_rest_in_address(request, &secret) => return Ok(None),
+        "firebase" => format!("Bearer {secret}"),
+        "pagerduty" => format!("Token token={secret}"),
+        "dsn" => {
+            let (_, key, _) = blasto_rest_dsn(&secret)
+                .ok_or_else(|| format!("environment variable {} is not a usable DSN", request.token_env))?;
+            format!("Sentry sentry_version=7, sentry_client=blasto/1.0, sentry_key={key}")
+        }
         "bot" => format!("Bot {secret}"),
         // ClickUp takes a personal token as it is, and an OAuth token as Bearer.
         "personal" if !secret.starts_with("pk_") => format!("Bearer {secret}"),
@@ -144,11 +227,40 @@ fn blasto_rest_time(timeout_ms: Option<u32>) -> std::time::Duration {
     }
 }
 
-fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
+/// The Firebase database takes an ID token or a database secret in the address.
+/// A Google access token goes in a header.
+fn blasto_rest_in_address(request: &BlastoRestRequest, secret: &str) -> bool {
+    let path = request.path.split('?').next().unwrap_or("");
+    let old = secret.len() == 40 && secret.bytes().all(|b| b.is_ascii_alphanumeric());
+    path.ends_with(".json") && (old || secret.starts_with("eyJ"))
+}
+
+fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String> {
     use std::io::Read;
     use std::time::{Duration, Instant};
 
     let mut path = request.path.clone();
+    let secret = blasto_rest_env(request.token_env);
+    match request.auth {
+        "firebase" => {
+            let secret = secret?;
+            if blasto_rest_in_address(&request, &secret) {
+                let mark = if path.contains('?') { '&' } else { '?' };
+                path = format!("{path}{mark}auth={}", blasto_rest_encode(&secret));
+            }
+        }
+        "dsn" => {
+            if let Some((_, _, project)) = blasto_rest_dsn(&secret?) {
+                path = path.replacen("PROJECT", project, 1);
+            }
+        }
+        // PagerDuty reads the key of an alert from the body.
+        "routing" => {
+            let key = blasto_rest_quote(&secret?);
+            request.body = request.body.replacen('{', &format!("{{\"routing_key\":{key},"), 1);
+        }
+        _ => {}
+    }
     for (before, word) in [
         ("/Accounts/", "ACCOUNT"),
         ("/accounts/", "ACCOUNT"),
@@ -163,8 +275,10 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
             path = path.replacen(&spot, &format!("{before}{id}"), 1);
         }
     }
-    let url = blasto_rest_join(&blasto_rest_base(&request)?, &path)?;
-    let auth = blasto_rest_auth(&request)?;
+    let base = blasto_rest_intake(blasto_rest_base(&request)?, &request);
+    let url = blasto_rest_join(&base, &path)?;
+    let mut auth = blasto_rest_beside(&request)?;
+    auth.extend(blasto_rest_auth(&request)?);
     let client = blasto_rest_client().ok_or("could not start the HTTP client")?;
     let method = reqwest::Method::from_bytes(request.method.as_bytes())
         .map_err(|_| "unsupported HTTP method")?;
@@ -183,7 +297,7 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
         for (name, value) in &request.extra {
             call = call.header(*name, value.as_str());
         }
-        if let Some((name, value)) = &auth {
+        for (name, value) in &auth {
             call = call.header(*name, value.clone());
         }
         if !request.body.is_empty() || matches!(request.method, "POST" | "PUT" | "PATCH") {

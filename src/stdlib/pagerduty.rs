@@ -1,5 +1,5 @@
 //! `blasto:pagerduty`: alerts through the PagerDuty Events API.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "pagerduty",
@@ -20,6 +20,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_pagerduty_acknowledge",
             inputs: &[Input::Text("dedupKey")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_pagerduty_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_pagerduty_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -37,54 +47,63 @@ pub(super) static MODULE: Module = Module {
             rust: "extra_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoPagerdutyOptions",
     renamed: &[("alert", "trigger")],
     runtime: include_str!("pagerduty.rs.template"),
-    offline: include_str!("pagerduty_offline.rs.template"),
-    native: include_str!("pagerduty_native.rs.template"),
-    crates: include_str!("pagerduty.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("pagerduty_worker.rs.template"),
-        javascript: include_str!("pagerduty_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
-#[allow(dead_code)]
+#[allow(dead_code, non_snake_case)]
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("pagerduty.rs.template");
-    include!("pagerduty_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
-        if request.contains("missing") {
-            return Err("HTTP 404".into());
-        }
         Ok(request.to_owned())
     }
 
-    fn message(result: Result<String, String>) -> serde_json::Value {
-        serde_json::from_str(&result.unwrap()).unwrap()
+    #[test]
+    fn a_checked_call_keeps_secrets_out_of_the_request() {
+        let reply = blasto_pagerduty_request(
+            "GET",
+            "/incidents".into(),
+            String::new(),
+            Default::default(),
+        )
+        .unwrap();
+        let data: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["baseEnv"], "PAGERDUTY_API_URL");
+        assert_eq!(data["tokenEnv"], "PAGERDUTY_TOKEN");
+        assert!(data.get("secret").is_none());
     }
 
     #[test]
-    fn a_call_names_its_variables_and_path() {
-        let none = BlastoPagerdutyOptions::default();
-        let data = message(blasto_pagerduty_trigger("summary".into(), none));
-        assert_eq!(data["module"], "pagerduty");
-        assert_eq!(data["action"], "trigger");
-        assert!(!data["path"].as_str().unwrap().is_empty());
-        assert_eq!(data["endpoint"], "PAGERDUTY_URL");
-        assert_eq!(data["token"], "PAGERDUTY_TOKEN");
-    }
-
-    #[test]
-    fn empty_names_and_missing_items_give_a_reason() {
-        let none = BlastoPagerdutyOptions::default;
-        assert!(blasto_pagerduty_plain("", "name").is_err());
-        let missing = blasto_pagerduty_trigger("missing".into(), none());
-        assert!(missing.unwrap_err().contains("nothing was found"));
+    fn a_mistake_is_refused_before_anything_is_sent() {
+        assert!(blasto_pagerduty_trigger("".into(), Default::default()).is_err());
+        assert!(blasto_pagerduty_resolve("a\nb".into(), Default::default()).is_err());
     }
 }

@@ -16,16 +16,54 @@ function main(): void {
 
 ```sh
 target/release/blasto build alert.blasto -o alert
-export SENTRY_URL='https://sentry.io'
-export SENTRY_TOKEN='your-token'
+export SENTRY_DSN='your-project-dsn'
 ./alert
 ```
 
-The default variables are `SENTRY_URL`, `SENTRY_TOKEN` and `SENTRY_DSN`. This module works in native programs, servers and Workers.
+The DSN is an address that Sentry shows in the settings of a project, under Client Keys. The program prints the ID of the new event, such as `{"id":"5f0c..."}`. No AI is involved.
+
+`event` sends an event of your own. Blasto adds an ID and the time when they are missing.
+
+```text
+event("{\"message\":\"menu missing\",\"level\":\"warning\",\"tags\":{\"shop\":\"Main\"}}")
+```
+
+## Where it runs
+
+This module works in native programs, native servers and Cloudflare Workers.
+
+## Reach the rest of Sentry
+
+`request` sends any method, path and body to Sentry with the same key. Read the path in the service's own guide.
+
+```text
+request("GET", "/api/0/projects/", "")
+```
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+
+This part needs an auth token in `SENTRY_TOKEN`. The DSN can only send events.
 
 ## Function reference
 
 | Function | Result |
 | --- | --- |
-| `capture(message)` | The Sentry reply. |
-| `event(body)` | The Sentry reply. `body` is a JSON object. |
+| `capture(message)` | The ID of the new event. Its level is `error`. |
+| `event(body)` | The ID of the new event. `body` is a JSON object. |
+| `request(method, path, body)` | The reply of any path of Sentry as text. |
+| `requestBytes(method, path, body)` | A file as base64. |
+
+Every function returns a `string` and accepts options in braces at the end.
+
+| Option | Default | Use |
+| --- | --- | --- |
+| `extraEnv` | `"SENTRY_DSN"` | The variable with the DSN, for `capture` and `event`. |
+| `tokenEnv` | `"SENTRY_TOKEN"` | The variable with the auth token, for `request` and `requestBytes`. |
+| `endpointEnv` | `"SENTRY_URL"` | The variable with another address for `request` and `requestBytes`. Without it, Blasto uses `https://sentry.io`. |
+| `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a key here. |
+| `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |
+
+`blasto test` never opens a connection. Every call fails with `the network is off in tests`.
+
+Reasons never include a key or the text that you sent.

@@ -1,5 +1,5 @@
 //! `blasto:sentry`: error reports through the Sentry API.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "sentry",
@@ -14,6 +14,16 @@ pub(super) static MODULE: Module = Module {
             name: "event",
             rust: "blasto_sentry_event",
             inputs: &[Input::Text("body")],
+        },
+        Function {
+            name: "request",
+            rust: "blasto_sentry_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_sentry_request_bytes",
+            inputs: super::REST_REQUEST,
         },
     ],
     options: &[
@@ -32,54 +42,64 @@ pub(super) static MODULE: Module = Module {
             rust: "extra_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoSentryOptions",
     renamed: &[("captureMessage", "capture")],
     runtime: include_str!("sentry.rs.template"),
-    offline: include_str!("sentry_offline.rs.template"),
-    native: include_str!("sentry_native.rs.template"),
-    crates: include_str!("sentry.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("sentry_worker.rs.template"),
-        javascript: include_str!("sentry_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
-#[allow(dead_code)]
+#[allow(dead_code, non_snake_case)]
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("sentry.rs.template");
-    include!("sentry_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
-        if request.contains("missing") {
-            return Err("HTTP 404".into());
-        }
         Ok(request.to_owned())
     }
 
-    fn message(result: Result<String, String>) -> serde_json::Value {
-        serde_json::from_str(&result.unwrap()).unwrap()
+    #[test]
+    fn a_checked_call_keeps_secrets_out_of_the_request() {
+        let reply = blasto_sentry_request(
+            "GET",
+            "/api/0/projects/".into(),
+            String::new(),
+            Default::default(),
+        )
+        .unwrap();
+        let data: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["baseEnv"], "SENTRY_URL");
+        assert_eq!(data["tokenEnv"], "SENTRY_TOKEN");
+        assert!(data.get("secret").is_none());
     }
 
     #[test]
-    fn a_call_names_its_variables_and_path() {
-        let none = BlastoSentryOptions::default();
-        let data = message(blasto_sentry_capture("message".into(), none));
-        assert_eq!(data["module"], "sentry");
-        assert_eq!(data["action"], "capture");
-        assert!(!data["path"].as_str().unwrap().is_empty());
-        assert_eq!(data["endpoint"], "SENTRY_URL");
-        assert_eq!(data["token"], "SENTRY_TOKEN");
-    }
-
-    #[test]
-    fn empty_names_and_missing_items_give_a_reason() {
-        let none = BlastoSentryOptions::default;
-        assert!(blasto_sentry_plain("", "name").is_err());
-        let missing = blasto_sentry_capture("missing".into(), none());
-        assert!(missing.unwrap_err().contains("nothing was found"));
+    fn a_mistake_is_refused_before_anything_is_sent() {
+        assert!(blasto_sentry_capture("".into(), Default::default()).is_err());
+        assert!(blasto_sentry_event("[]".into(), Default::default()).is_err());
+        assert!(blasto_sentry_event("{\"event_id\":\"x\"}".into(), Default::default()).is_err());
     }
 }

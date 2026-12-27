@@ -29,3 +29,35 @@ Example: `listUsers("limit=10")`
 Create a user from JSON.
 
 Example: `createUser("{\"email_address\":[\"sam@example.com\"]}")`
+
+## updateUser
+
+`updateUser(id: string, body: string): string`
+
+Change the fields of one user.
+
+Example: `updateUser("user_1", "{\"first_name\":\"Sam\"}")`
+
+## deleteUser
+
+`deleteUser(id: string): string`
+
+Delete one user for good.
+
+Example: `deleteUser("user_1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Clerk with your token and return the reply as text.
+
+Example: `request("GET", "/v1/organizations", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Clerk with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

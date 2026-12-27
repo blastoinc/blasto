@@ -29,3 +29,35 @@ Example: `set("menus/today", "{\"item\":\"Tea\"}")`
 Delete the value at a path.
 
 Example: `remove("menus/today")`
+
+## update
+
+`update(path: string, fields: string): string`
+
+Change some fields at a path and keep the others.
+
+Example: `update("menus/today", "{\"price\":3}")`
+
+## push
+
+`push(path: string, value: string): string`
+
+Add a value under a path and return its new name.
+
+Example: `push("orders", "{\"item\":\"Tea\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Firebase with your token and return the reply as text.
+
+Example: `request("GET", "/menus.json?shallow=true", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Firebase with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

@@ -803,6 +803,8 @@ Example: `select("menu", "select=name")`
 - `insert(table: string, row: string): string`: Insert one JSON row into a table. Example: `insert("menu", "{\"name\":\"Tea\"}")`
 - `update(table: string, query: string, row: string): string`: Change matching rows with a JSON object. Example: `update("menu", "name=eq.Tea", "{\"price\":3}")`
 - `remove(table: string, query: string): string`: Delete matching rows from a table. Example: `remove("menu", "name=eq.Tea")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Supabase with your token and return the reply as text. Example: `request("GET", "/rest/v1/menu?select=name", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Supabase with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:firebase
 
@@ -813,6 +815,10 @@ Example: `get("menus/today")`
 - `get(path: string): string`: Read the JSON saved at a path. Example: `get("menus/today")`
 - `set(path: string, document: string): string`: Save JSON at a path. Replace any older value. Example: `set("menus/today", "{\"item\":\"Tea\"}")`
 - `remove(path: string): string`: Delete the value at a path. Example: `remove("menus/today")`
+- `update(path: string, fields: string): string`: Change some fields at a path and keep the others. Example: `update("menus/today", "{\"price\":3}")`
+- `push(path: string, value: string): string`: Add a value under a path and return its new name. Example: `push("orders", "{\"item\":\"Tea\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Firebase with your token and return the reply as text. Example: `request("GET", "/menus.json?shallow=true", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Firebase with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:auth0
 
@@ -823,6 +829,10 @@ Example: `getUser("auth0|1")`
 - `getUser(id: string): string`: Read one user by ID. Example: `getUser("auth0|1")`
 - `createUser(body: string): string`: Create a user from JSON. Example: `createUser("{\"email\":\"sam@example.com\"}")`
 - `listUsers(query: string): string`: List users with a query string. Example: `listUsers("q=email:sam@example.com")`
+- `updateUser(id: string, body: string): string`: Change the fields of one user. Example: `updateUser("auth0|1", "{\"name\":\"Sam\"}")`
+- `deleteUser(id: string): string`: Delete one user for good. Example: `deleteUser("auth0|1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Auth0 with your token and return the reply as text. Example: `request("GET", "/api/v2/roles", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Auth0 with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:clerk
 
@@ -833,6 +843,10 @@ Example: `getUser("user_1")`
 - `getUser(id: string): string`: Read one user by ID. Example: `getUser("user_1")`
 - `listUsers(query: string): string`: List users with a query string. Example: `listUsers("limit=10")`
 - `createUser(body: string): string`: Create a user from JSON. Example: `createUser("{\"email_address\":[\"sam@example.com\"]}")`
+- `updateUser(id: string, body: string): string`: Change the fields of one user. Example: `updateUser("user_1", "{\"first_name\":\"Sam\"}")`
+- `deleteUser(id: string): string`: Delete one user for good. Example: `deleteUser("user_1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Clerk with your token and return the reply as text. Example: `request("GET", "/v1/organizations", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Clerk with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:s3
 
@@ -863,6 +877,8 @@ Example: `metric("cafe.cups", "3")`
 - `metric(name: string, value: string): string`: Send one metric value. Example: `metric("cafe.cups", "3")`
 - `log(message: string): string`: Send one log message. Example: `log("menu missing")`
 - `event(title: string, text: string): string`: Send one event with a title and text. Example: `event("Oven", "The oven is down")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Datadog with your token and return the reply as text. Example: `request("GET", "/api/v1/monitor", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Datadog with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:sentry
 
@@ -872,6 +888,8 @@ Example: `capture("menu missing")`
 
 - `capture(message: string): string`: Send one error message. Example: `capture("menu missing")`
 - `event(body: string): string`: Send one JSON event. Example: `event("{\"message\":\"menu missing\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Sentry with your token and return the reply as text. Example: `request("GET", "/api/0/organizations/", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Sentry with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:pagerduty
 
@@ -882,6 +900,8 @@ Example: `trigger("oven down")`
 - `trigger(summary: string): string`: Open an alert with a short summary. Example: `trigger("oven down")`
 - `resolve(dedupKey: string): string`: Resolve an alert with its dedup key. Example: `resolve("oven-1")`
 - `acknowledge(dedupKey: string): string`: Acknowledge an alert with its dedup key. Example: `acknowledge("oven-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PagerDuty with your token and return the reply as text. Example: `request("GET", "/incidents", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PagerDuty with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:appstore
 
