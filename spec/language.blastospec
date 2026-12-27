@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 20,
+  "revision": 21,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -478,6 +478,11 @@
     {
       "id": "stdlib.mysql",
       "rule": "blasto:mysql has query, queryOne, execute and transaction. Native programs use the address in MYSQL_URL. Workers use a Hyperdrive binding named HYPERDRIVE unless binding names another. If the variable named by restEnv is set, calls go to that web gateway instead. transaction takes a JSON list of objects with sql and optional params and changes. If a statement does not match exactly changes rows, nothing in the list takes effect. Counts are rows matched. Native programs and Workers return the same JSON, except that a Worker reports TIMESTAMP in the time zone of the database without a Z and reads a FLOAT column rounded to six digits. In a Worker, values are written as quoted text, hex or numbers, never as raw SQL, and one message holds one statement. Reasons never include the address, SQL or a value.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.postgres",
+      "rule": "In a native program, blasto:postgres returns columns as blasto:sql does for PostgreSQL. It takes exactly one value for each placeholder. With too many or too few, the call fails and no row changes. The same SQL can take a value of another type in a later call. Reasons never include the address, SQL or a value.",
       "severity": "must"
     },
     {
