@@ -18,7 +18,15 @@ Checking the calls against each service's guide showed that many could not have 
 - A OneDrive download follows the service to the file, without the token. IDs from Outlook, Teams and OneDrive are no longer refused.
 - `listOrders` in `blasto:paypal` is gone, since PayPal has no such call.
 
-`tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 31 changes the rule for owner review. No website or package was published.
+`tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 32 changes the rule for owner review. No website or package was published.
+
+## Service specs in `blasto spec check`
+
+Source preview. `blasto spec check spec/language.blastospec` failed because the file had grown past 64 KiB. The size hid a second problem. The command could not read version 5 service specs at all, so even the 2 KB service examples failed. CI missed both because it ran only the coverage script on this file.
+
+Splitting the file would not have helped, since each part would still be version 5. The 64 KiB limit arrived with the first checker. The commit gives no reason, but `spec/data.mjs`, the AI tools and exact boundary tests share it, so it stays for versions 1 to 4, reports and proposals. Version 5 now has the 256 KiB limit that `spec/contracts.mjs` already used. `blasto spec check` and the editor apply the same rules as that file to one service spec. Comparing services and finding breaking changes still need the Node command. The coverage script and `blastospec.enforcement.json` are unchanged and still read one language file.
+
+A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 168 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 31 updates three format rules for owner review. No website or package was published.
 
 ## Keep the old mail code out of the module script
 

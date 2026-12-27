@@ -13,6 +13,10 @@ BlastoSpec files use the `.blastospec` extension by default. The checks also rea
 
 Each check is `off`, `warn` or `required`. A check missing from the settings uses `warn`: findings are printed and the check passes. Set a check to `required` once the existing gaps are cleaned up, and it fails when it finds a gap. This repo requires `coverage_check` and `require_spec`. A broken settings file, a value that is not `off`, `warn` or `required`, or an invalid `BLASTOSPEC_*` override fails the check instead of falling back to `warn`.
 
+## Check that every file is valid
+
+The coverage script looks for missing routes and commands. It does not check the format of a file. `cargo test --test spec_cli` does that on Linux, macOS and Windows for every pull request. It runs `blasto spec check` on each `.blastospec` and `.json` file under `spec/`, including subfolders. Saved reports and proposals are checked against the spec for the same operation. A new file is picked up without a list to update.
+
 ## What counts in a Blasto file
 
 The scan reads `.blasto` files and ignores comments and one-line `test(...)` calls. It looks for:
