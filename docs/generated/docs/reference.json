@@ -5874,7 +5874,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -5890,7 +5890,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -5906,7 +5906,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -5918,7 +5918,7 @@
           "name": "tokenEnv"
         },
         {
-          "description": "The variable with the base address.",
+          "description": "The variable with the mail server address.",
           "name": "urlEnv"
         },
         {
@@ -5931,7 +5931,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {

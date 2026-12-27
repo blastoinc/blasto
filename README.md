@@ -284,7 +284,7 @@ To share a calculation between files, [try the market example](examples/market/)
 
 **Source preview.** [Make pickup labels for cafe orders](examples/apps/cloudflare-worker-api/) with a Cloudflare Worker or [collect messages in a guestbook](examples/apps/cgi-guestbook/) with a CGI form. Both examples include local tests.
 
-**Source preview.** [Show today's drink from another website](examples/worker-calls/) inside a Cloudflare Worker you already have. Three short programs ask for a drink, save a note and send an order. They run on your computer without a Cloudflare account. Another example [sells the last cup of tea once](examples/worker-mysql/) with MySQL.
+**Source preview.** [Show today's drink from another website](examples/worker-calls/) inside a Cloudflare Worker you already have. Three short programs ask for a drink, save a note and send an order. They run on your computer without a Cloudflare account. Another example [sells the last cup of tea once](examples/worker-mysql/) with MySQL. A third [emails a customer](examples/worker-mail/) when their drink is ready.
 
 On a shared host that allows native CGI, [build a small upload folder](examples/browser/cgi/) with the page and a compiled price program. The host starts the program when a customer asks for a price. On your own server, [use Apache or Nginx](examples/browser/proxy/) to send price requests to a running Blasto program. Both use the same [price code](examples/browser/server/quote.blasto).
 
