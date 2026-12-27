@@ -3279,7 +3279,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3296,7 +3296,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3313,7 +3313,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3330,7 +3330,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3347,7 +3347,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3364,7 +3364,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3380,7 +3380,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3396,7 +3396,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3412,7 +3412,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3428,7 +3428,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3444,7 +3444,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3460,7 +3460,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3476,7 +3476,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3494,7 +3494,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3508,7 +3508,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3524,7 +3524,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3538,7 +3538,58 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a saved file, such as a photo, as base64 text.",
+          "example": "getBytes(\"photo\")",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "getBytes",
+          "result": "string",
+          "signature": "getBytes(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Save a file that comes as base64 text.",
+          "example": "setBytes(\"photo\", \"/wA=\")",
+          "inputs": [
+            "key: string",
+            "valueBase64: string"
+          ],
+          "name": "setBytes",
+          "result": "string",
+          "signature": "setBytes(key: string, valueBase64: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any Memcached command and return its reply as JSON.",
+          "example": "command(\"mg\", [\"drink\", \"v\", \"t\"])",
+          "inputs": [
+            "name: string",
+            "words?: list | string",
+            "value?: string"
+          ],
+          "name": "command",
+          "result": "string",
+          "signature": "command(name: string, words?: list | string, value?: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         }
       ],
@@ -3556,6 +3607,10 @@
         {
           "description": "How much to add or take away. The default is 1.",
           "name": "amount"
+        },
+        {
+          "description": "The value of command is a file as base64 text.",
+          "name": "base64"
         }
       ],
       "summary": "Keep text for a short time so a program can reuse it.",
@@ -3563,7 +3618,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {

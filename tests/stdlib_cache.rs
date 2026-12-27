@@ -145,7 +145,7 @@ fn generated_redis_code_uses_the_client_and_reads_the_address_when_it_runs() {
 }
 
 #[test]
-fn generated_memcached_code_needs_no_package_and_reads_the_address_when_it_runs() {
+fn generated_memcached_code_reads_the_address_when_it_runs() {
     let rust = Work::new(MEMCACHED).rust();
     for part in [
         "TcpStream::connect_timeout(&address, wait)",
@@ -197,26 +197,8 @@ fn a_wrong_type_points_to_the_call() {
 }
 
 #[test]
-fn memcached_stops_a_worker_build_before_it_needs_any_tools() {
-    let work = Work::new(MEMCACHED);
-    let output = work.run(&["build", "cafe.blasto", "--emit=worker", "-o", "worker"]);
-    assert_eq!(output.status.code(), Some(1));
-    let stderr = String::from_utf8(output.stderr).unwrap();
-    assert!(
-        stderr.contains("`blasto:memcached` does not support Cloudflare Workers"),
-        "{stderr}"
-    );
-    assert!(
-        stderr.contains("Use a native program or a native server"),
-        "{stderr}"
-    );
-    assert!(stderr.contains("cafe.blasto:5"), "{stderr}");
-    assert!(!work.0.join("worker").exists());
-}
-
-#[test]
 fn other_unsupported_builds_explain_where_each_module_works() {
-    for (source, has_worker) in [(REDIS, true), (MEMCACHED, false)] {
+    for source in [REDIS, MEMCACHED] {
         let work = Work::new(source);
         for (args, place) in [
             (&["--emit=cgi"][..], "CGI builds"),
@@ -228,7 +210,7 @@ fn other_unsupported_builds_explain_where_each_module_works() {
             assert_eq!(output.status.code(), Some(1), "{args:?}");
             let stderr = String::from_utf8(output.stderr).unwrap();
             assert!(stderr.contains(place), "{stderr}");
-            assert_eq!(stderr.contains("Cloudflare Worker"), has_worker, "{stderr}");
+            assert!(stderr.contains("Cloudflare Worker"), "{stderr}");
             assert!(!work.0.join("cafe.out").exists());
         }
     }

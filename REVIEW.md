@@ -2,6 +2,21 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of Memcached, also from a Worker
+
+Source preview. [Memcached](docs/language/memcached.md) had a function for each everyday command, but not the newer ones that start with `m`. It also had no encryption and no Worker support. It now has all three.
+
+- `command` sends any command and returns the reply as JSON. Blasto adds the size of the value and checks each word, so a word cannot start a second command.
+- `getBytes` and `setBytes` carry any file as base64 text.
+- `memcache+tls://` adds encryption. A Worker requires it, except for a server on the same computer. A native program still accepts a plain address, as before.
+- Shared Rust code writes and reads both forms of the protocol. A native program and a Worker only connect, sign in and carry bytes.
+- A native program now needs Cargo and `rustls`, even for a plain address. Before this, it needed no package.
+- [The Memcached check](tests/memcached.mjs) runs the same calls on both targets. It uses two real servers, one with a password file. Small servers in the test add encryption and stand in for the binary form.
+- The check found that `lru_crawler metadump` ends its lines without the usual two characters. Blasto now reads them.
+- Not tested: a hosted service and a deployed Worker. Not included: `command` on the older binary form.
+
+[language.blastospec](spec/language.blastospec) revision 47 changes the rules for owner review. No website or package was published.
+
 ## Send files with request
 
 Source preview. Many services take photos, sounds or PDFs, but `request` could send only text. That left part of their API out of reach. It now [sends files and upload forms](docs/language/stdlib.md#send-a-file) in every module that has a `request` with `headers`.

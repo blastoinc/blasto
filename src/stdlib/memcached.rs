@@ -1,5 +1,5 @@
 //! `blasto:memcached`: small text values over the Memcached protocol.
-use super::{Function, Input, Module, OptionField, OptionKind};
+use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const KEY: &[Input] = &[Input::Text("key")];
 const SAVE: &[Input] = &[Input::Text("key"), Input::Text("value")];
@@ -97,6 +97,25 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_memcached_version",
             inputs: &[],
         },
+        Function {
+            name: "getBytes",
+            rust: "blasto_memcached_get_bytes",
+            inputs: KEY,
+        },
+        Function {
+            name: "setBytes",
+            rust: "blasto_memcached_set_bytes",
+            inputs: &[Input::Text("key"), Input::Text("valueBase64")],
+        },
+        Function {
+            name: "command",
+            rust: "blasto_memcached_command",
+            inputs: &[
+                Input::Text("name"),
+                Input::Values("words"),
+                Input::Optional("value", ""),
+            ],
+        },
     ],
     options: &[
         OptionField {
@@ -107,12 +126,25 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "ttlSeconds",
             rust: "ttl_seconds",
-            kind: OptionKind::CountFor(&["set", "add", "replace", "cas", "touch", "getAndTouch"]),
+            kind: OptionKind::CountFor(&[
+                "set",
+                "setBytes",
+                "add",
+                "replace",
+                "cas",
+                "touch",
+                "getAndTouch",
+            ]),
         },
         OptionField {
             name: "amount",
             rust: "amount",
             kind: OptionKind::CountFor(&["incr", "decr"]),
+        },
+        OptionField {
+            name: "base64",
+            rust: "base64",
+            kind: OptionKind::FlagFor(&["command"]),
         },
     ],
     options_type: "BlastoMemcachedOptions",
@@ -129,10 +161,12 @@ pub(super) static MODULE: Module = Module {
     runtime: include_str!("memcached.rs.template"),
     offline: include_str!("memcached_offline.rs.template"),
     native: include_str!("memcached_native.rs.template"),
-    // The protocol is small, so no package is needed.
-    crates: "",
-    // Its connection is not encrypted, so keep it off the public internet.
-    worker: None,
+    // Blasto speaks to the server itself. These only encrypt the connection.
+    crates: include_str!("memcached.crates.template"),
+    worker: Some(WorkerHost {
+        rust: include_str!("memcached_worker.rs.template"),
+        javascript: include_str!("memcached_worker.mjs.template"),
+    }),
 };
 
 // Compile the same request checks that go into every generated program.
@@ -140,6 +174,7 @@ pub(super) static MODULE: Module = Module {
 #[allow(dead_code)]
 mod runtime {
     include!("words.rs.template");
+    include!("wire.rs.template");
     include!("memcached.rs.template");
 
     // Show what the server would receive.
@@ -148,11 +183,13 @@ mod runtime {
             action,
             keys,
             value,
+            line,
             version,
             amount,
             ttl_seconds,
             url_env,
         } = request;
+        let value = line + &String::from_utf8_lossy(&value);
         Ok(format!(
             "{action} {keys:?} [{value}] {version} {amount} {ttl_seconds} {url_env}"
         ))
@@ -185,6 +222,7 @@ mod runtime {
                 url_env: Some("CAFE_CACHE"),
                 ttl_seconds: Some(60),
                 amount: Some(5),
+                base64: None,
             };
             let saved: Result<String, String> = save(key(), "Hot tea".into(), options);
             let expected = format!("{action} [\"menu\"] [Hot tea] 0 5 60 CAFE_CACHE");
@@ -239,6 +277,7 @@ mod runtime {
     fn an_address_gets_a_port_and_a_form() {
         let plain = |server: &str| BlastoMemcachedPlace {
             server: server.into(),
+            secure: None,
             user: None,
             binary: false,
         };
@@ -250,6 +289,15 @@ mod runtime {
             ("memcache://[::1]:9000", "[::1]:9000"),
         ] {
             assert_eq!(blasto_memcached_place(url), Some(plain(server)), "{url}");
+        }
+        for (url, name) in [
+            ("memcache+tls://cache.test", "cache.test"),
+            ("memcache+tls://cache.test:9000/", "cache.test"),
+            ("memcache+tls://[::1]:9000", "::1"),
+            ("memcache+tls://[::1]", "::1"),
+        ] {
+            let place = blasto_memcached_place(url).unwrap();
+            assert_eq!(place.secure.as_deref(), Some(name), "{url}");
         }
         for (url, binary) in [
             ("memcache://sam:p%40%3aw@cache.test", true),
@@ -267,7 +315,7 @@ mod runtime {
             "memcache://",
             "memcache://:11211",
             "memcache:///tmp/cache.sock",
-            "memcache+tls://cache.test",
+            "memcache+ssl://cache.test",
             "memcache://cache.test?udp=true",
             "memcache://cache.test?timeout=-1",
             "memcache://cache.test#main",
@@ -275,6 +323,137 @@ mod runtime {
             "memcache://sam:%zz@cache.test",
         ] {
             assert!(blasto_memcached_place(url).is_none(), "{url}");
+        }
+    }
+
+    /// Plays the replies of a server back in small pieces.
+    struct Tape(Vec<u8>, Vec<u8>);
+
+    impl BlastoMemcachedWire for Tape {
+        fn binary(&self) -> bool {
+            false
+        }
+
+        fn step(&mut self, out: &[u8], least: usize) -> Result<Vec<u8>, String> {
+            self.0.extend(out);
+            let size = (least + 4).min(self.1.len());
+            Ok(self.1.drain(..size).collect())
+        }
+    }
+
+    fn ask(line: &str, reply: &[u8]) -> Result<String, String> {
+        let request = BlastoMemcachedRequest {
+            action: "command",
+            line: line.into(),
+            value: b"Tea".to_vec(),
+            ..Default::default()
+        };
+        let reply = blasto_memcached_run(&request, &mut Tape(vec![], reply.to_vec()))?;
+        blasto_memcached_answer(&request, reply)
+    }
+
+    #[test]
+    fn any_command_gets_its_size_and_nothing_else_can_join_it() {
+        let line = |name: &str, words: &[&str], size| {
+            let words = words.iter().map(|word| (*word).to_owned()).collect();
+            blasto_memcached_line(name, words, size)
+        };
+        for (name, words, size, sent) in [
+            ("mg", &["tea", "v"][..], 0, "mg tea v"),
+            ("ms", &["tea"], 0, "ms tea 0"),
+            ("MS", &["tea", "T60"], 3, "ms tea 3 T60"),
+            ("set", &["tea", "0", "60"], 3, "set tea 0 60 3"),
+            ("cas", &["tea", "0", "0", "7"], 3, "cas tea 0 0 3 7"),
+            (
+                "lru_crawler metadump",
+                &["all"],
+                0,
+                "lru_crawler metadump all",
+            ),
+        ] {
+            assert_eq!(line(name, words, size).unwrap(), sent);
+        }
+        for (name, words, size) in [
+            ("", &[][..], 0),
+            ("mg\r\nflush_all", &[], 0),
+            ("mg", &["tea\r\nflush_all"], 0),
+            ("mg", &["tea v"], 0),
+            ("mg", &[""], 0),
+            ("mg", &["tea"], 3),
+            ("ms", &[], 3),
+            ("set", &["tea", "0"], 3),
+            ("watch", &[], 0),
+            ("quit", &[], 0),
+            ("delete", &["tea", "noreply"], 0),
+        ] {
+            assert!(line(name, words, size).is_err(), "{name} {words:?}");
+        }
+        for words in ["tea", r#"["tea"] x"#, "{}"] {
+            let sent = blasto_memcached_command(
+                "mg".into(),
+                words.into(),
+                String::new(),
+                Default::default(),
+            );
+            assert!(sent.is_err(), "{words}");
+        }
+    }
+
+    #[test]
+    fn every_kind_of_reply_becomes_json() {
+        for (line, reply, json) in [
+            ("ms tea 3", "HD\r\n", r#"{"reply":"HD","words":[]}"#),
+            (
+                "mg tea v t",
+                "VA 3 t60\r\nTea\r\n",
+                r#"{"reply":"VA","words":["t60"],"value":"Tea"}"#,
+            ),
+            (
+                "mg tea v",
+                "VA 2\r\n\0!\r\n",
+                r#"{"reply":"VA","words":[],"valueBase64":"ACE="}"#,
+            ),
+            ("mg tea v q", "MN\r\n", r#"{"reply":"","words":[]}"#),
+            ("mg tea v q", "EN\r\nMN\r\n", r#"{"reply":"EN","words":[]}"#),
+            (
+                "me tea",
+                "ME tea exp=-1 la=0\r\n",
+                r#"{"reply":"ME","words":["tea","exp=-1","la=0"]}"#,
+            ),
+            (
+                "gets tea",
+                "VALUE tea 5 3 7\r\nTea\r\nEND\r\n",
+                r#"{"reply":"END","words":[],"values":[{"key":"tea","flags":5,"value":"Tea","version":"7"}]}"#,
+            ),
+            (
+                "stats",
+                "STAT pid 1\r\nEND\r\n",
+                r#"{"reply":"END","words":[],"lines":["STAT pid 1"]}"#,
+            ),
+            (
+                "lru_crawler mgdump all",
+                "mg tea\r\nEN\r\n",
+                r#"{"reply":"EN","words":[],"lines":["mg tea"]}"#,
+            ),
+            ("shutdown", "", r#"{"reply":"OK","words":[]}"#),
+        ] {
+            assert_eq!(ask(line, reply.as_bytes()).unwrap(), json, "{line}");
+        }
+        for (reply, reason) in [
+            ("ERROR\r\n", "does not know this command"),
+            (
+                "CLIENT_ERROR tea is private\r\n",
+                "does not understand a word",
+            ),
+            ("SERVER_ERROR object too large for cache\r\n", "too large"),
+            ("HD\r\nHD\r\n", "like a Memcached server"),
+            ("VA 1048577\r\n", "exceeds 1 MiB"),
+            ("VA x\r\n", "like a Memcached server"),
+            ("VALUE tea\r\n", "like a Memcached server"),
+            ("HD", "closed the connection"),
+        ] {
+            let problem = ask("mg tea", reply.as_bytes()).unwrap_err();
+            assert!(problem.contains(reason), "{reply}: {problem}");
         }
     }
 }
