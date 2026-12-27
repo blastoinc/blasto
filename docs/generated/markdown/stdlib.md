@@ -1336,7 +1336,7 @@ Guide: `docs/language/services.md`
 
 ## blasto:twilio
 
-Send a text message and read Twilio replies.
+Send texts, make calls, manage numbers and check sign-in codes.
 
 Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 
@@ -1347,6 +1347,20 @@ Guide: `docs/language/services.md`
 | `sendSms(to: string, from: string, body: string): string` | `string` | Send a text message with Twilio. |
 | `getMessage(sid: string): string` | `string` | Read a Twilio message by SID. |
 | `listMessages(): string` | `string` | List recent Twilio messages as JSON. |
+| `sendMessage(fieldsJson: string): string` | `string` | Send a text or picture message with the fields you choose. |
+| `createCall(fieldsJson: string): string` | `string` | Start a phone call. |
+| `getCall(sid: string): string` | `string` | Read a phone call by SID. |
+| `updateCall(sid: string, fieldsJson: string): string` | `string` | Change or end a phone call. |
+| `searchNumbers(country: string, areaCode: string): string` | `string` | List local phone numbers for sale in a country and area code. |
+| `buyNumber(fieldsJson: string): string` | `string` | Buy a phone number. Twilio charges for it. |
+| `listNumbers(): string` | `string` | List the phone numbers that you own. |
+| `updateNumber(sid: string, fieldsJson: string): string` | `string` | Change the settings of a phone number. |
+| `releaseNumber(sid: string): string` | `string` | Give up a phone number. |
+| `createMessagingService(fieldsJson: string): string` | `string` | Create a messaging service that sends from a group of numbers. |
+| `listMessagingServices(): string` | `string` | List your messaging services. |
+| `addServiceNumber(serviceSid: string, fieldsJson: string): string` | `string` | Add a phone number to a messaging service. |
+| `startVerification(serviceSid: string, to: string, channel: string): string` | `string` | Send someone a sign-in code with Twilio Verify. |
+| `checkVerification(serviceSid: string, to: string, code: string): string` | `string` | Check the code that someone typed. |
 
 ## blasto:sendgrid
 

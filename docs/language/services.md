@@ -56,7 +56,7 @@ If the key is refused, the reason is `stripe refused the key`.
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`, so you can test your backup.
 
-By default a call tries again up to twice when the service is busy. Set `maxRetries` from 0 to 10.
+By default a call tries again up to twice when the service is busy. Set `maxRetries` from 0 to 10. A Twilio call that sends, buys or changes something is sent once unless you set `maxRetries`, so a lost reply does not text a customer twice.
 
 ## Choose a module
 
@@ -66,7 +66,7 @@ Each module returns the service reply as text. Bodies you send are JSON text, ex
 | --- | --- | --- |
 | `blasto:stripe` | `createCustomer`, `getCustomer`, `createPaymentIntent`, `getPaymentIntent`, `createRefund` | `STRIPE_SECRET_KEY` |
 | `blasto:slack` | `postMessage`, `updateMessage`, `listChannels`, `getUser` | `SLACK_BOT_TOKEN` |
-| `blasto:twilio` | `sendSms`, `getMessage`, `listMessages` | `TWILIO_AUTH_TOKEN` and `TWILIO_ACCOUNT_SID` |
+| `blasto:twilio` | Texts, pictures, phone calls, phone numbers and sign-in codes. See [every Twilio call](#every-twilio-call). | `TWILIO_AUTH_TOKEN` and `TWILIO_ACCOUNT_SID` |
 | `blasto:sendgrid` | `sendEmail` | `SENDGRID_API_KEY` |
 | `blasto:resend` | `sendEmail`, `getEmail` | `RESEND_API_KEY` |
 | `blasto:discord` | `sendMessage`, `getChannel`, `editMessage`, `deleteMessage`, `getMe` | `DISCORD_BOT_TOKEN` |
@@ -79,7 +79,7 @@ Each module returns the service reply as text. Bodies you send are JSON text, ex
 | `blasto:hubspot` | `getContact`, `createContact`, `updateContact`, `listContacts` | `HUBSPOT_ACCESS_TOKEN` |
 | `blasto:salesforce` | `query`, `getRecord`, `createRecord`, `updateRecord` | `SALESFORCE_ACCESS_TOKEN` and `SALESFORCE_INSTANCE_URL` |
 
-Stripe `createCustomer`, `createPaymentIntent` and `createRefund` take a JSON object of text, numbers, true or false. Twilio `sendSms` takes the destination, the sender and the message.
+Stripe `createCustomer`, `createPaymentIntent` and `createRefund` take a JSON object of text, numbers, true or false. Twilio `sendSms` takes the destination, the sender and the message. The other Twilio calls that send fields take a JSON object like Stripe.
 
 Salesforce has no default address. Set `SALESFORCE_INSTANCE_URL` to your instance, such as `https://cafe.my.salesforce.com`.
 
@@ -98,6 +98,34 @@ function main(): void {
 ```
 
 Give the program `SLACK_BOT_TOKEN` and run it. It prints Slack's JSON reply.
+
+## Check a phone number with a code
+
+Twilio Verify texts someone a code and checks what they type. Make a Verify service in Twilio first. Its ID starts with `VA`.
+
+```text
+startVerification("VA123", "+15555550100", "sms")
+checkVerification("VA123", "+15555550100", "123456")
+```
+
+The second reply has `"status":"approved"` when the code is right. A wrong code also gives a normal reply, with the status `pending`, so always read the status. Use `call` instead of `sms` to have the code read aloud.
+
+## Every Twilio call
+
+Use Twilio's own field names, such as `To`, `From` and `Body`.
+
+| Job | Functions |
+| --- | --- |
+| Messages | `sendSms`, `sendMessage`, `getMessage`, `listMessages` |
+| Phone calls | `createCall`, `getCall`, `updateCall` |
+| Phone numbers | `searchNumbers`, `buyNumber`, `listNumbers`, `updateNumber`, `releaseNumber` |
+| Messaging services | `createMessagingService`, `listMessagingServices`, `addServiceNumber` |
+| Sign-in codes | `startVerification`, `checkVerification` |
+
+- To send a picture, add `MediaUrl` to `sendMessage`. One message can hold one picture for now.
+- `searchNumbers("US", "415")` lists numbers for sale. Use `""` for any area code.
+- `buyNumber` costs money each time it works.
+- To use a local test server, set `TWILIO_API_BASE`, `TWILIO_MESSAGING_BASE` or `TWILIO_VERIFY_BASE`, or name your own variable in `baseUrlEnv`.
 
 ## Ask a model
 
