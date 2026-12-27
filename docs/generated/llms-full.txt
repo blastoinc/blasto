@@ -164,9 +164,20 @@ Example: `find("drinks")`
 
 - `find(collection: string, filter?: string): string`: Return every matching document as a JSON list. Example: `find("drinks")`
 - `findOne(collection: string, filter?: string): string`: Return the first matching document as JSON. Fail if there is none. Example: `findOne("drinks", "{\"name\":\"Tea\"}")`
+- `findOneAndUpdate(collection: string, filter: string, update: string): string`: Change the first match and return the new version. Example: `findOneAndUpdate("drinks", "{}", "{\"$inc\":{\"sold\":1}}")`
+- `findOneAndDelete(collection: string, filter: string): string`: Remove the first match and return it. Example: `findOneAndDelete("drinks", "{}")`
 - `insertOne(collection: string, document: string): string`: Insert one document and return its ID. Example: `insertOne("drinks", "{\"name\":\"Tea\"}")`
-- `updateOne(collection: string, filter: string, update: string): string`: Update the first match and return how many documents changed. Example: `updateOne("drinks", "{\"name\":\"Tea\"}", "{\"$set\":{\"price\":3}}")`
+- `insertMany(collection: string, documents: string): string`: Insert several documents and return their IDs as a JSON list. Example: `insertMany("drinks", "[{\"name\":\"Tea\"}]")`
+- `updateOne(collection: string, filter: string, update: string): string`: Update the first match and return how many documents changed. Example: `updateOne("drinks", "{}", "{\"$set\":{\"price\":4}}")`
+- `updateMany(collection: string, filter: string, update: string): string`: Update every match and return how many documents changed. Example: `updateMany("drinks", "{}", "{\"$inc\":{\"price\":1}}")`
+- `replaceOne(collection: string, filter: string, document: string): string`: Replace the first match with a new document and return how many changed. Example: `replaceOne("drinks", "{}", "{\"name\":\"Tea\"}")`
 - `deleteOne(collection: string, filter: string): string`: Delete the first match and return how many documents were removed. Example: `deleteOne("drinks", "{\"name\":\"Tea\"}")`
+- `deleteMany(collection: string, filter: string): string`: Delete every match and return how many documents were removed. Example: `deleteMany("drinks", "{\"sold\":0}")`
+- `countDocuments(collection: string, filter?: string): string`: Return how many documents match. Example: `countDocuments("drinks")`
+- `distinct(collection: string, field: string, filter?: string): string`: Return each different value of one field as a JSON list. Example: `distinct("drinks", "name")`
+- `aggregate(collection: string, pipeline: string): string`: Run a list of steps, such as grouping and adding up. Return a JSON list. Example: `aggregate("drinks", "[{\"$sort\":{\"price\":1}}]")`
+- `command(command: string): string`: Run any database command and return its whole reply as JSON. Example: `command("{\"ping\":1}")`
+- `transaction(commands: string): string`: Run commands that all succeed or all fail. Return their replies as a JSON list. Example: `transaction("[{\"delete\":\"drinks\",\"deletes\":[]}]")`
 
 ### blasto:redis
 

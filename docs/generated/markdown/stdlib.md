@@ -91,9 +91,20 @@ Guide: `docs/language/mongodb.md`
 | --- | --- | --- |
 | `find(collection: string, filter?: string): string` | `string` | Return every matching document as a JSON list. |
 | `findOne(collection: string, filter?: string): string` | `string` | Return the first matching document as JSON. Fail if there is none. |
+| `findOneAndUpdate(collection: string, filter: string, update: string): string` | `string` | Change the first match and return the new version. |
+| `findOneAndDelete(collection: string, filter: string): string` | `string` | Remove the first match and return it. |
 | `insertOne(collection: string, document: string): string` | `string` | Insert one document and return its ID. |
+| `insertMany(collection: string, documents: string): string` | `string` | Insert several documents and return their IDs as a JSON list. |
 | `updateOne(collection: string, filter: string, update: string): string` | `string` | Update the first match and return how many documents changed. |
+| `updateMany(collection: string, filter: string, update: string): string` | `string` | Update every match and return how many documents changed. |
+| `replaceOne(collection: string, filter: string, document: string): string` | `string` | Replace the first match with a new document and return how many changed. |
 | `deleteOne(collection: string, filter: string): string` | `string` | Delete the first match and return how many documents were removed. |
+| `deleteMany(collection: string, filter: string): string` | `string` | Delete every match and return how many documents were removed. |
+| `countDocuments(collection: string, filter?: string): string` | `string` | Return how many documents match. |
+| `distinct(collection: string, field: string, filter?: string): string` | `string` | Return each different value of one field as a JSON list. |
+| `aggregate(collection: string, pipeline: string): string` | `string` | Run a list of steps, such as grouping and adding up. Return a JSON list. |
+| `command(command: string): string` | `string` | Run any database command and return its whole reply as JSON. |
+| `transaction(commands: string): string` | `string` | Run commands that all succeed or all fail. Return their replies as a JSON list. |
 
 ## blasto:redis
 

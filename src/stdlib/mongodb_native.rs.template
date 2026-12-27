@@ -72,8 +72,14 @@ async fn blasto_mongodb_client(key: &'static str) -> Result<mongodb::Client, Str
 
 // Extended JSON gives ids and dates a form, such as {"$oid":"..."}.
 fn blasto_mongodb_document(text: &str) -> Result<mongodb::bson::Document, String> {
-    let fields: serde_json::Map<String, serde_json::Value> =
-        serde_json::from_str(text).map_err(|_| "a filter or document is not valid JSON")?;
+    blasto_mongodb_fields(
+        serde_json::from_str(text).map_err(|_| "a filter or document is not valid JSON")?,
+    )
+}
+
+fn blasto_mongodb_fields(
+    fields: serde_json::Map<String, serde_json::Value>,
+) -> Result<mongodb::bson::Document, String> {
     mongodb::bson::Document::try_from(fields)
         .map_err(|_| "a filter or document has a value MongoDB cannot store".to_string())
 }
@@ -84,60 +90,192 @@ fn blasto_mongodb_json(document: mongodb::bson::Document) -> String {
         .to_string()
 }
 
+fn blasto_mongodb_documents(text: &str) -> Result<Vec<mongodb::bson::Document>, String> {
+    let items: Vec<serde_json::Map<String, serde_json::Value>> =
+        serde_json::from_str(text).map_err(|_| "a filter or document is not valid JSON")?;
+    items.into_iter().map(blasto_mongodb_fields).collect()
+}
+
+fn blasto_mongodb_id(id: mongodb::bson::Bson) -> serde_json::Value {
+    match id {
+        mongodb::bson::Bson::ObjectId(id) => id.to_hex().into(),
+        id => id.into_relaxed_extjson(),
+    }
+}
+
+// Read every document of a search, up to the size limit.
+macro_rules! blasto_mongodb_list {
+    ($cursor:expr) => {{
+        let mut cursor = $cursor.map_err(|error| blasto_mongodb_reason(&error))?;
+        let mut text = String::from("[");
+        while cursor
+            .advance()
+            .await
+            .map_err(|error| blasto_mongodb_reason(&error))?
+        {
+            let found = cursor
+                .deserialize_current()
+                .map_err(|error| blasto_mongodb_reason(&error))?;
+            if text.len() > 1 {
+                text.push(',');
+            }
+            text.push_str(&blasto_mongodb_json(found));
+            if text.len() >= BLASTO_MONGODB_LIMIT {
+                break;
+            }
+        }
+        text.push(']');
+        blasto_mongodb_text(text)
+    }};
+}
+
 async fn blasto_mongodb_run(request: &BlastoMongodbRequest) -> Result<String, String> {
+    use mongodb::options::ReturnDocument;
+
     let filter = blasto_mongodb_document(&request.filter)?;
-    let document = blasto_mongodb_document(&request.document)?;
+    let sort = blasto_mongodb_document(&request.sort)?;
+    let projection = blasto_mongodb_document(&request.projection)?;
+    let (mut document, mut documents) = (mongodb::bson::Document::new(), Vec::new());
+    if matches!(request.action, "insertMany" | "aggregate" | "transaction") {
+        documents = blasto_mongodb_documents(&request.document)?;
+    } else if !request.document.is_empty() {
+        document = blasto_mongodb_document(&request.document)?;
+    }
+    let operators = document.keys().filter(|key| key.starts_with('$')).count();
+    if matches!(request.action, "updateOne" | "updateMany" | "findOneAndUpdate") {
+        if operators == 0 || operators < document.len() {
+            return Err("start an update with an operator such as $set".to_string());
+        }
+    } else if request.action == "replaceOne" && operators > 0 {
+        return Err("write the whole new document, without operators such as $set".to_string());
+    }
+    if matches!(request.action, "insertMany" | "transaction") && documents.is_empty() {
+        return Err("write at least one item in the list".to_string());
+    }
     let database = match request.database {
         Some(name) => name.to_owned(),
         None => blasto_mongodb_env(request.database_env)?,
     };
     let client = blasto_mongodb_client(request.uri_env).await?;
-    let items = client
-        .database(&database)
-        .collection::<mongodb::bson::Document>(&request.collection);
+    let database = client.database(&database);
     let reason = |error: mongodb::error::Error| blasto_mongodb_reason(&error);
+    if request.action == "command" {
+        let reply = database.run_command(document).await.map_err(reason)?;
+        return blasto_mongodb_text(blasto_mongodb_reply(reply)?);
+    }
+    if request.action == "transaction" {
+        let mut session = client.start_session().await.map_err(reason)?;
+        session.start_transaction().await.map_err(reason)?;
+        let mut replies = Vec::new();
+        for command in documents {
+            let reply = database.run_command(command).session(&mut session).await;
+            match reply.map_err(reason).and_then(blasto_mongodb_reply) {
+                Ok(reply) => replies.push(reply),
+                Err(problem) => {
+                    let _ = session.abort_transaction().await;
+                    return Err(problem);
+                }
+            }
+        }
+        // Stop before saving if the program cannot get the answer.
+        let text = blasto_mongodb_text(format!("[{}]", replies.join(",")));
+        if text.is_err() {
+            let _ = session.abort_transaction().await;
+            return text;
+        }
+        session.commit_transaction().await.map_err(reason)?;
+        return text;
+    }
+    let items = database.collection::<mongodb::bson::Document>(&request.collection);
+    let changed = |done: mongodb::results::UpdateResult| {
+        let added = u64::from(done.upserted_id.is_some());
+        Ok((done.modified_count + added).to_string())
+    };
+    let one = |found: Option<mongodb::bson::Document>| {
+        let found = found.ok_or("no document matched")?;
+        blasto_mongodb_text(blasto_mongodb_json(found))
+    };
     match request.action {
         "findOne" => {
-            let found = items.find_one(filter).await.map_err(reason)?;
-            let found = found.ok_or("no document matched")?;
-            blasto_mongodb_text(blasto_mongodb_json(found))
+            let search = items.find_one(filter).sort(sort).projection(projection);
+            one(search.await.map_err(reason)?)
+        }
+        "findOneAndUpdate" => {
+            let change = items.find_one_and_update(filter, document).sort(sort);
+            let change = change.upsert(request.upsert);
+            let change = change.return_document(ReturnDocument::After);
+            one(change.await.map_err(reason)?)
+        }
+        "findOneAndDelete" => {
+            let change = items.find_one_and_delete(filter).sort(sort);
+            one(change.await.map_err(reason)?)
         }
         "insertOne" => {
             let done = items.insert_one(document).await.map_err(reason)?;
-            Ok(match done.inserted_id {
-                mongodb::bson::Bson::ObjectId(id) => id.to_hex(),
-                mongodb::bson::Bson::String(id) => id,
-                id => id.into_relaxed_extjson().to_string(),
+            Ok(match blasto_mongodb_id(done.inserted_id) {
+                serde_json::Value::String(id) => id,
+                id => id.to_string(),
             })
         }
+        "insertMany" => {
+            let mut done = items.insert_many(documents).await.map_err(reason)?;
+            let count = done.inserted_ids.len();
+            let ids = (0..count).filter_map(|index| done.inserted_ids.remove(&index));
+            let ids: Vec<_> = ids.map(blasto_mongodb_id).collect();
+            blasto_mongodb_text(serde_json::Value::Array(ids).to_string())
+        }
         "updateOne" => {
-            if !document.keys().all(|key| key.starts_with('$')) || document.is_empty() {
-                return Err("start an update with an operator such as $set".to_string());
-            }
-            let done = items.update_one(filter, document).await.map_err(reason)?;
-            Ok(done.modified_count.to_string())
+            let change = items.update_one(filter, document).upsert(request.upsert);
+            changed(change.await.map_err(reason)?)
+        }
+        "updateMany" => {
+            let change = items.update_many(filter, document).upsert(request.upsert);
+            changed(change.await.map_err(reason)?)
+        }
+        "replaceOne" => {
+            let change = items.replace_one(filter, document).upsert(request.upsert);
+            changed(change.await.map_err(reason)?)
         }
         "deleteOne" => {
             let done = items.delete_one(filter).await.map_err(reason)?;
             Ok(done.deleted_count.to_string())
         }
+        "deleteMany" => {
+            let done = items.delete_many(filter).await.map_err(reason)?;
+            Ok(done.deleted_count.to_string())
+        }
+        "countDocuments" => {
+            let count = items.count_documents(filter).await.map_err(reason)?;
+            Ok(count.to_string())
+        }
+        "distinct" => {
+            let values = items.distinct(request.field.as_str(), filter);
+            let values = mongodb::bson::Bson::Array(values.await.map_err(reason)?);
+            blasto_mongodb_text(values.into_relaxed_extjson().to_string())
+        }
+        "aggregate" => blasto_mongodb_list!(items.aggregate(documents).await),
         _ => {
-            let mut cursor = items.find(filter).await.map_err(reason)?;
-            let mut text = String::from("[");
-            while cursor.advance().await.map_err(reason)? {
-                let found = cursor.deserialize_current().map_err(reason)?;
-                if text.len() > 1 {
-                    text.push(',');
-                }
-                text.push_str(&blasto_mongodb_json(found));
-                if text.len() >= BLASTO_MONGODB_LIMIT {
-                    break;
-                }
+            let mut search = items.find(filter).sort(sort).projection(projection);
+            search = search.skip(u64::from(request.skip));
+            if request.limit > 0 {
+                search = search.limit(i64::from(request.limit));
             }
-            text.push(']');
-            blasto_mongodb_text(text)
+            blasto_mongodb_list!(search.await)
         }
     }
+}
+
+// MongoDB can answer "ok" and still list a document that it did not save.
+fn blasto_mongodb_reply(mut reply: mongodb::bson::Document) -> Result<String, String> {
+    let first = reply.get_array("writeErrors").ok();
+    let first = first.and_then(|errors| errors.first()?.as_document());
+    let problem = first.or_else(|| reply.get_document("writeConcernError").ok());
+    if let Some(code) = problem.and_then(|problem| problem.get_i32("code").ok()) {
+        return Err(blasto_mongodb_rejected(code));
+    }
+    reply.remove("$clusterTime");
+    reply.remove("operationTime");
+    Ok(blasto_mongodb_json(reply))
 }
 
 // Never print the error itself. It can contain the address or a value.
@@ -148,6 +286,17 @@ fn blasto_mongodb_reason(error: &mongodb::error::Error) -> String {
         ErrorKind::Command(problem) => return blasto_mongodb_rejected(problem.code),
         ErrorKind::Write(WriteFailure::WriteError(problem)) => {
             return blasto_mongodb_rejected(problem.code)
+        }
+        ErrorKind::Write(WriteFailure::WriteConcernError(problem)) => {
+            return blasto_mongodb_rejected(problem.code)
+        }
+        ErrorKind::InsertMany(problems) => {
+            let first = problems.write_errors.iter().flatten().next();
+            let later = problems.write_concern_error.as_ref();
+            return match first.map(|first| first.code).or(later.map(|later| later.code)) {
+                Some(code) => blasto_mongodb_rejected(code),
+                None => "the database call failed".into(),
+            };
         }
         ErrorKind::Authentication { .. } => "the database refused the user name or password",
         ErrorKind::ServerSelection { .. } | ErrorKind::DnsResolve { .. } | ErrorKind::Io(_) => {
@@ -162,6 +311,9 @@ fn blasto_mongodb_reason(error: &mongodb::error::Error) -> String {
 fn blasto_mongodb_rest(request: &BlastoMongodbRequest, rest: &str) -> Result<String, String> {
     use std::io::Read;
 
+    if !request.simple {
+        return Err(BLASTO_MONGODB_SIMPLE.to_string());
+    }
     let rest = rest.trim_end_matches('/');
     let local = rest.starts_with("http://127.0.0.1")
         || rest.starts_with("http://localhost")
@@ -177,19 +329,20 @@ fn blasto_mongodb_rest(request: &BlastoMongodbRequest, rest: &str) -> Result<Str
         .ok()
         .filter(|value| !value.is_empty())
         .ok_or("missing environment variable MONGODB_API_KEY")?;
-    let action = match request.action {
-        "findOne" => "findOne",
-        "insertOne" => "insertOne",
-        "updateOne" => "updateOne",
-        "deleteOne" => "deleteOne",
-        _ => "find",
+    // Check both parts first, so neither can add a value of its own.
+    blasto_mongodb_document(&request.filter)?;
+    let document = match request.document.trim() {
+        "" => "{}",
+        document => document,
     };
+    blasto_mongodb_document(document)?;
+    let action = request.action;
     let body = format!(
         "{{\"database\":{},\"collection\":{},\"filter\":{},\"document\":{}}}",
         serde_json::to_string(&database).unwrap_or_else(|_| "\"\"".to_string()),
         serde_json::to_string(&request.collection).unwrap_or_else(|_| "\"\"".to_string()),
         request.filter.trim(),
-        request.document.trim()
+        document
     );
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(__BLASTO_SECONDS__))

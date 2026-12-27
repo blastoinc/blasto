@@ -8,26 +8,43 @@ struct BlastoMongodbOptions {
     database_env: Option<&'static str>,
     database: Option<&'static str>,
     rest_env: Option<&'static str>,
+    sort: Option<String>,
+    projection: Option<String>,
+    limit: Option<u32>,
+    skip: Option<u32>,
+    upsert: Option<bool>,
 }
 
 struct BlastoMongodbRequest {
     action: &'static str,
     collection: String,
     filter: String,
-    // The new document or the update. Empty for a read or a delete.
+    // The document, update, pipeline or command. Empty for a read or a delete.
     document: String,
+    field: String,
+    sort: String,
+    projection: String,
+    // 0 leaves the search as long as it is.
+    limit: u32,
+    skip: u32,
+    upsert: bool,
+    // A REST gateway knows only the first five functions, without extras.
+    simple: bool,
     uri_env: &'static str,
     database_env: &'static str,
     database: Option<&'static str>,
     rest_env: &'static str,
 }
 
+const BLASTO_MONGODB_SIMPLE: &str =
+    "a REST gateway has only the five basic calls. Use MONGODB_URI for this one";
+
 fn blasto_mongodb_find(
     collection: String,
     filter: String,
     options: BlastoMongodbOptions,
 ) -> Result<String, String> {
-    blasto_mongodb_send("find", collection, filter, "{}".into(), options)
+    blasto_mongodb_send("find", [collection, filter, String::new(), String::new()], options)
 }
 
 fn blasto_mongodb_find_one(
@@ -35,7 +52,24 @@ fn blasto_mongodb_find_one(
     filter: String,
     options: BlastoMongodbOptions,
 ) -> Result<String, String> {
-    blasto_mongodb_send("findOne", collection, filter, "{}".into(), options)
+    blasto_mongodb_send("findOne", [collection, filter, String::new(), String::new()], options)
+}
+
+fn blasto_mongodb_find_one_and_update(
+    collection: String,
+    filter: String,
+    update: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("findOneAndUpdate", [collection, filter, update, String::new()], options)
+}
+
+fn blasto_mongodb_find_one_and_delete(
+    collection: String,
+    filter: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("findOneAndDelete", [collection, filter, String::new(), String::new()], options)
 }
 
 fn blasto_mongodb_insert_one(
@@ -43,7 +77,15 @@ fn blasto_mongodb_insert_one(
     document: String,
     options: BlastoMongodbOptions,
 ) -> Result<String, String> {
-    blasto_mongodb_send("insertOne", collection, "{}".into(), document, options)
+    blasto_mongodb_send("insertOne", [collection, "{}".into(), document, String::new()], options)
+}
+
+fn blasto_mongodb_insert_many(
+    collection: String,
+    documents: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("insertMany", [collection, "{}".into(), documents, String::new()], options)
 }
 
 fn blasto_mongodb_update_one(
@@ -52,7 +94,25 @@ fn blasto_mongodb_update_one(
     update: String,
     options: BlastoMongodbOptions,
 ) -> Result<String, String> {
-    blasto_mongodb_send("updateOne", collection, filter, update, options)
+    blasto_mongodb_send("updateOne", [collection, filter, update, String::new()], options)
+}
+
+fn blasto_mongodb_update_many(
+    collection: String,
+    filter: String,
+    update: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("updateMany", [collection, filter, update, String::new()], options)
+}
+
+fn blasto_mongodb_replace_one(
+    collection: String,
+    filter: String,
+    document: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("replaceOne", [collection, filter, document, String::new()], options)
 }
 
 fn blasto_mongodb_delete_one(
@@ -60,43 +120,122 @@ fn blasto_mongodb_delete_one(
     filter: String,
     options: BlastoMongodbOptions,
 ) -> Result<String, String> {
-    blasto_mongodb_send("deleteOne", collection, filter, "{}".into(), options)
+    blasto_mongodb_send("deleteOne", [collection, filter, String::new(), String::new()], options)
+}
+
+fn blasto_mongodb_delete_many(
+    collection: String,
+    filter: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("deleteMany", [collection, filter, String::new(), String::new()], options)
+}
+
+fn blasto_mongodb_count_documents(
+    collection: String,
+    filter: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("countDocuments", [collection, filter, String::new(), String::new()], options)
+}
+
+fn blasto_mongodb_distinct(
+    collection: String,
+    field: String,
+    filter: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("distinct", [collection, filter, String::new(), field], options)
+}
+
+fn blasto_mongodb_aggregate(
+    collection: String,
+    pipeline: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("aggregate", [collection, "{}".into(), pipeline, String::new()], options)
+}
+
+fn blasto_mongodb_command(
+    command: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("command", [String::new(), "{}".into(), command, String::new()], options)
+}
+
+fn blasto_mongodb_transaction(
+    commands: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_send("transaction", [String::new(), "{}".into(), commands, String::new()], options)
 }
 
 fn blasto_mongodb_send(
     action: &'static str,
-    collection: String,
-    filter: String,
-    document: String,
+    parts: [String; 4],
     options: BlastoMongodbOptions,
 ) -> Result<String, String> {
-    blasto_mongodb_transport(blasto_mongodb_prepare(
-        action, collection, filter, document, options,
-    )?)
+    blasto_mongodb_transport(blasto_mongodb_prepare(action, parts, options)?)
 }
 
 fn blasto_mongodb_prepare(
     action: &'static str,
-    collection: String,
-    filter: String,
-    document: String,
+    [collection, filter, document, field]: [String; 4],
     options: BlastoMongodbOptions,
 ) -> Result<BlastoMongodbRequest, String> {
-    if collection.is_empty()
-        || collection.len() > 200
-        || collection.starts_with("system.")
-        || collection.contains(['$', '\0'])
+    let whole = matches!(action, "command" | "transaction");
+    if !whole
+        && (collection.is_empty()
+            || collection.len() > 200
+            || collection.starts_with("system.")
+            || collection.contains(['$', '\0']))
     {
         return Err("use a collection name such as orders, without $ or a system. prefix".into());
     }
-    let object = |text: &str| text.trim().starts_with('{') && text.trim().ends_with('}');
+    let between = |text: &str, open, close| {
+        let text = text.trim();
+        text.len() > 1 && text.starts_with(open) && text.ends_with(close)
+    };
+    let object = |text: &str| between(text, '{', '}');
     if !object(&filter) {
         return Err("write the filter as a JSON object".into());
     }
-    if !object(&document) {
-        return Err("write the document or update as a JSON object".into());
+    let wrong = match action {
+        "insertMany" | "aggregate" | "transaction" => !between(&document, '[', ']'),
+        "insertOne" | "updateOne" | "updateMany" | "replaceOne" | "findOneAndUpdate"
+        | "command" => !object(&document),
+        _ => false,
+    };
+    if wrong {
+        return Err(match action {
+            "insertMany" => "write the documents as a JSON array of objects",
+            "aggregate" => "write the pipeline as a JSON array of steps",
+            "transaction" => "write the commands as a JSON array of objects",
+            "command" => "write the command as a JSON object",
+            _ => "write the document or update as a JSON object",
+        }
+        .into());
     }
-    if filter.len() + document.len() > BLASTO_MONGODB_LIMIT {
+    if action == "distinct" && (field.is_empty() || field.contains('\0')) {
+        return Err("use a field name such as item".into());
+    }
+    let simple = matches!(
+        action,
+        "find" | "findOne" | "insertOne" | "updateOne" | "deleteOne"
+    ) && options.sort.is_none()
+        && options.projection.is_none()
+        && options.limit.is_none()
+        && options.skip.is_none()
+        && options.upsert.is_none();
+    let sort = options.sort.unwrap_or_else(|| "{}".into());
+    let projection = options.projection.unwrap_or_else(|| "{}".into());
+    if !object(&sort) || !object(&projection) {
+        return Err("write sort and projection as a JSON object, such as {\"price\":1}".into());
+    }
+    if options.limit == Some(0) {
+        return Err("use a limit of 1 or more".into());
+    }
+    if filter.len() + document.len() + sort.len() + projection.len() > BLASTO_MONGODB_LIMIT {
         return Err("the request exceeds 1 MiB".into());
     }
     if options.database.is_some() && options.database_env.is_some() {
@@ -107,6 +246,13 @@ fn blasto_mongodb_prepare(
         collection,
         filter,
         document,
+        field,
+        sort,
+        projection,
+        limit: options.limit.unwrap_or(0),
+        skip: options.skip.unwrap_or(0),
+        upsert: options.upsert.unwrap_or(false),
+        simple,
         uri_env: options.uri_env.unwrap_or("MONGODB_URI"),
         database_env: options.database_env.unwrap_or("MONGODB_DATABASE"),
         database: options.database,
@@ -117,8 +263,15 @@ fn blasto_mongodb_prepare(
 // A code is safe to show. The message beside it can quote names and values.
 fn blasto_mongodb_rejected(code: i32) -> String {
     match code {
+        2 | 9 | 14 | 40323 | 40324 | 40415 => {
+            "the database does not understand a part of this request".into()
+        }
         13 => "this database user may not do that".into(),
         18 => "the database refused the user name or password".into(),
+        20 | 263 => "the database cannot do this here. A transaction needs a replica set".into(),
+        26 => "the database has no such collection".into(),
+        59 => "the database does not know this command".into(),
+        112 => "another program changed the same document. Try again".into(),
         121 => "the change breaks a rule of the collection".into(),
         11000 | 11001 => "a document with the same unique value already exists".into(),
         code => format!("the database rejected the request with code {code}"),

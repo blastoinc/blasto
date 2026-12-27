@@ -475,6 +475,10 @@ pub(crate) enum OptionKind {
     CountFor(&'static [&'static str]),
     /// `true` or `false`.
     Flag,
+    /// The same, for an option that only the named functions accept.
+    FlagFor(&'static [&'static str]),
+    /// Ordinary text that only the named functions accept.
+    TextFor(&'static [&'static str]),
     /// Ordinary text for one fixed header.
     Header(&'static str),
 }
@@ -555,7 +559,7 @@ impl OptionKind {
         match self {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
             Self::HeadersFor(names) | Self::CountFor(names) | Self::NameFor(names) => names,
-            Self::ScopeFor(names) => names,
+            Self::ScopeFor(names) | Self::FlagFor(names) | Self::TextFor(names) => names,
             Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],
         }

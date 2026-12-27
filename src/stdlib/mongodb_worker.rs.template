@@ -1,17 +1,41 @@
 fn blasto_mongodb_transport(request: BlastoMongodbRequest) -> Result<String, String> {
-    blasto_std_host(&blasto_mongodb_message(&request))
+    blasto_std_host(&blasto_mongodb_message(&request)).map_err(blasto_mongodb_explain)
+}
+
+// The Worker sends "#" and a code when the database refused a request.
+fn blasto_mongodb_explain(reason: String) -> String {
+    match reason.strip_prefix('#').and_then(|code| code.parse().ok()) {
+        Some(code) => blasto_mongodb_rejected(code),
+        None => reason,
+    }
 }
 
 fn blasto_mongodb_message(request: &BlastoMongodbRequest) -> String {
+    let texts = [
+        ("module", "mongodb"),
+        ("action", request.action),
+        ("collection", &request.collection),
+        ("filter", &request.filter),
+        ("document", &request.document),
+        ("field", &request.field),
+        ("sort", &request.sort),
+        ("projection", &request.projection),
+        ("uri", request.uri_env),
+        ("endpoint", request.rest_env),
+        ("token", "MONGODB_API_KEY"),
+        ("database", request.database.unwrap_or(request.database_env)),
+    ];
+    let texts: Vec<_> = texts
+        .iter()
+        .map(|(name, text)| format!("{}:{}", quoted(name), quoted(text)))
+        .collect();
     format!(
-        r#"{{"module":"mongodb","action":{},"collection":{},"filter":{},"document":{},"endpoint":{},"token":{},"database":{},"databaseIsEnv":{}}}"#,
-        quoted(request.action),
-        quoted(&request.collection),
-        quoted(&request.filter),
-        quoted(&request.document),
-        quoted(request.rest_env),
-        quoted("MONGODB_API_KEY"),
-        quoted(request.database.unwrap_or(request.database_env)),
-        if request.database.is_some() { "false" } else { "true" },
+        r#"{{{},"limit":{},"skip":{},"upsert":{},"refused":{},"databaseIsEnv":{}}}"#,
+        texts.join(","),
+        request.limit,
+        request.skip,
+        request.upsert,
+        quoted(if request.simple { "" } else { BLASTO_MONGODB_SIMPLE }),
+        request.database.is_none(),
     )
 }
