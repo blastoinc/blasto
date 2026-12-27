@@ -28,7 +28,22 @@ export OUTLOOK_ACCESS_TOKEN='your-token'
 
 No AI is involved.
 
-To send or save a draft, pass JSON with `to`, `subject` and `body`. Add `inReplyTo` for a reply, and `attachments` with `filename`, `mimeType` and `contentBase64` for a file.
+To send or save a draft, pass JSON with these fields.
+
+| Field | What it holds |
+| --- | --- |
+| `to` | One address, or a list. Write `sam@cafe.test` or `Sam <sam@cafe.test>`. |
+| `subject` | The subject, on one line. |
+| `body` | The message as plain text. |
+| `html` | The same message as a web page. Mail apps show it instead of `body`. |
+| `cc` and `bcc` | More people. Nobody sees who is in `bcc`. |
+| `from` and `replyTo` | One address each. Leave `from` out to use your own. |
+| `inReplyTo` | The `Message-ID` header of the message that you answer. |
+| `attachments` | A list of files, each with `filename`, `mimeType` and `contentBase64`. |
+
+`to`, `subject` and `body` are required. A misspelled field or a broken address stops the call before anything is sent. The JSON can hold up to 1 MiB.
+
+`updateDraft` replaces the people, the subject and the text. Outlook cannot change the files or `inReplyTo` of a saved draft, so delete that draft and create a new one. Outlook gives a message a new ID when you move it.
 
 ## Point at a test server
 

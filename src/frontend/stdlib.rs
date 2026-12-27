@@ -433,6 +433,9 @@ impl<'a> Parser<'a> {
         if stdlib::uses_rest(&self.std_modules) {
             output.runtime(stdlib::REST_RUNTIME);
         }
+        if stdlib::uses_mail(&self.std_modules) {
+            output.runtime(stdlib::MAIL_RUNTIME);
+        }
         for module in &self.std_modules {
             output.runtime(module.runtime);
         }

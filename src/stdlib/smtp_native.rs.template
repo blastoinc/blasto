@@ -130,7 +130,7 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
     let user = blasto_smtp_env(request.user_env)?;
     let password = blasto_smtp_env(request.token_env)?;
     let from = if request.from.is_empty() { user.clone() } else { request.from.clone() };
-    if !blasto_smtp_address(&from) {
+    if !blasto_mail_address(&from) {
         return Err("add from to the message, since the user name is not an address".into());
     }
     let (host, port, secure) = blasto_smtp_place(&url, request.url_env)?;
@@ -162,13 +162,13 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
     let ways = offers.lines().find_map(|offer| offer.get(4..)?.strip_prefix("AUTH ")).unwrap_or("");
     let offered = |way: &str| ways.split(' ').any(|offer| offer == way);
     let signed_in = if offered("PLAIN") {
-        let secret = blasto_smtp_base64(format!("\0{user}\0{password}").as_bytes());
+        let secret = blasto_mail_base64(format!("\0{user}\0{password}").as_bytes());
         line.ask(&format!("AUTH PLAIN {secret}\r\n"))?.0
     } else if offered("LOGIN") {
         let mut code = line.ask("AUTH LOGIN\r\n")?.0;
         for text in [&user, &password] {
             if code == 334 {
-                code = line.ask(&format!("{}\r\n", blasto_smtp_base64(text.as_bytes())))?.0;
+                code = line.ask(&format!("{}\r\n", blasto_mail_base64(text.as_bytes())))?.0;
             }
         }
         code

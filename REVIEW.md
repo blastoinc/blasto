@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Write one safe email in every mail module
+
+Source preview. [Gmail](docs/language/gmail.md) and [Outlook](docs/language/outlook.md) built a message by looking for field names in the text. A name inside the body could be taken for a field. Only the first attachment was sent, a list of people failed, and `cc`, `bcc`, `html` and other alphabets in a subject did not work. A line break in `to` or `subject` could add a header, such as a hidden copy to someone else.
+
+The careful writer from `blasto:smtp` and `blasto:imap` is now one file, `src/stdlib/mail.rs.template`, and all four modules use it. Outlook gets a new message as a whole email, because it accepts the link to an earlier message only that way. It changes a draft through plain fields, and says so when a draft has files. A label name with a quote or a backslash now stays whole.
+
+Tests on a local server compare the exact message with two people, a copy, a blind copy, a reply, a web page and two files. No account was used. Microsoft documents `BCC` in a whole email for drafts, but does not mention it for sending. `blasto:fastmail` keeps its old writer until its own rewrite. [language.blastospec](spec/language.blastospec) revision 33 changes the rule for owner review. No website or package was published.
+
 ## Reach every part of the shop, social and office modules
 
 Source preview. The 27 modules for shops, social apps and office tools, such as [Shopify](docs/language/shopify.md), [Trello](docs/language/trello.md) and [Google Calendar](docs/language/gcalendar.md), had between 2 and 20 calls each. `request` and `requestBytes` now reach the rest of each service. They share the transport of the main services instead of 27 copies.

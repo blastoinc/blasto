@@ -158,6 +158,7 @@ mod runtime {
     use crate::json::quoted;
 
     include!("rest.rs.template");
+    include!("mail.rs.template");
     include!("gmail.rs.template");
     include!("rest_worker.rs.template");
 
