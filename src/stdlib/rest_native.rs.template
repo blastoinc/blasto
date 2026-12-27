@@ -413,24 +413,35 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         let follows = matches!(request.module, "gcp" | "azure");
         let full = request.answer == BlastoAnswer::Full;
         let mut code = None;
+        let mut slow = false;
+        let mut bytes = Vec::new();
+        let named = |reply: &reqwest::blocking::Response| {
+            let names = ["x-amzn-errortype", "x-ms-error-code"];
+            let header = names.iter().find_map(|name| reply.headers().get(*name));
+            header.and_then(|code| code.to_str().ok()).unwrap_or("").to_owned()
+        };
         let reply = match reply {
+            // A caller who wants the whole reply still needs its text after this.
+            Some(mut reply) if full && request.auth == "signed" && !reply.status().is_success() => {
+                let header = named(&reply);
+                let _ = reply.by_ref().take(65_536).read_to_end(&mut bytes);
+                slow = blasto_rest_slow(&blasto_rest_code(&header, &String::from_utf8_lossy(&bytes)));
+                Some(reply)
+            }
             Some(reply)
                 if !full
                     && request.auth == "signed"
                     && !reply.status().is_success()
                     && !(follows && moved(reply.status().as_u16())) =>
             {
-                let names = ["x-amzn-errortype", "x-ms-error-code"];
-                let header = names.iter().find_map(|name| reply.headers().get(*name));
-                let header = header.and_then(|code| code.to_str().ok()).unwrap_or("").to_owned();
-                let mut bytes = Vec::new();
+                let header = named(&reply);
                 let _ = reply.take(65_536).read_to_end(&mut bytes);
                 code = Some(blasto_rest_code(&header, &String::from_utf8_lossy(&bytes)));
                 None
             }
             reply => reply,
         };
-        let again = again || code.as_deref().is_some_and(blasto_rest_slow);
+        let again = again || slow || code.as_deref().is_some_and(blasto_rest_slow);
         if again && attempt < request.retries {
             let wait = Duration::from_millis(500u64.saturating_mul(1 << attempt).min(30_000));
             if wait < end.saturating_duration_since(Instant::now()) {
@@ -469,9 +480,8 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         let id = reply.headers().get("x-restli-id").and_then(|id| id.to_str().ok());
         let id = id.map(|id| format!("{{\"id\":{}}}", blasto_rest_quote(id)));
         let headers = if full { blasto_rest_headers(reply.headers()) } else { vec![] };
-        let mut bytes = Vec::new();
         reply
-            .take(limit as u64 + 1)
+            .take((limit + 1 - bytes.len()) as u64)
             .read_to_end(&mut bytes)
             .map_err(|_| "could not read the reply")?;
         if bytes.len() > limit {

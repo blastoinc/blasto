@@ -398,6 +398,9 @@ impl ClientBuilder {
     pub fn redirect(self, policy: redirect::Policy) -> Self {
         Self(self.0.redirect(policy))
     }
+    pub fn http1_only(self) -> Self {
+        self
+    }
     pub fn build(self) -> Result<Client, Error> {
         self.0.build().map(Client)
     }

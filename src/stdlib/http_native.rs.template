@@ -161,20 +161,20 @@ struct BlastoHttpRuntime {
 fn blasto_http_runtime() -> Option<&'static BlastoHttpRuntime> {
     static RUNTIME: std::sync::OnceLock<Option<BlastoHttpRuntime>> = std::sync::OnceLock::new();
     RUNTIME
-        .get_or_init(|| {
-            let runtime = tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(1)
-                .enable_all()
-                .build();
-            let client = reqwest::Client::builder()
-                .redirect(reqwest::redirect::Policy::none())
-                .build();
-            Some(BlastoHttpRuntime {
-                runtime: runtime.ok()?,
-                client: client.ok()?,
-            })
-        })
+        .get_or_init(|| blasto_http_runtime_of(reqwest::Client::builder()))
         .as_ref()
+}
+
+fn blasto_http_runtime_of(client: reqwest::ClientBuilder) -> Option<BlastoHttpRuntime> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .enable_all()
+        .build();
+    let client = client.redirect(reqwest::redirect::Policy::none()).build();
+    Some(BlastoHttpRuntime {
+        runtime: runtime.ok()?,
+        client: client.ok()?,
+    })
 }
 
 type BlastoHttpHeaders = Vec<(&'static str, reqwest::header::HeaderValue)>;
