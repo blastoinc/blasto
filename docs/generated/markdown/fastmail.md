@@ -165,3 +165,27 @@ Example: `trash("msg-1")`
 Delete a message.
 
 Example: `deleteMessage("msg-1")`
+
+## run
+
+`run(method: string, json: string): string`
+
+Run any Fastmail method with fields from JSON.
+
+Example: `run("Mailbox/get", "{\"ids\":null}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Fastmail with your token and return the reply as text.
+
+Example: `request("GET", "/jmap/session", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Fastmail with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

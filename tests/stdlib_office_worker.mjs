@@ -44,6 +44,7 @@ const calls = [
   ['onedrive', 'download("away")', '!the service sent an address that is not usable', 'GET /v1.0/me/drive/items/away/content', ...bearer],
   ['onedrive', 'request("GET", "/moved", "")', '!OneDrive rejected the request with HTTP 302', 'GET /moved', ...bearer],
   ['shopify', 'listProducts("tea")', ok, 'GET /admin/api/2026-10/products.json?title=tea', 'x-shopify-access-token', 'sample-token'],
+  ['x', 'request("GET", "/2/users/me", "")', ok, 'GET /2/users/me', ...bearer],
   ['trello', 'listBoards()', ok, 'GET /1/members/me/boards', 'authorization', 'OAuth oauth_consumer_key="sample-key", oauth_token="sample-token"'],
 ]
 
@@ -93,7 +94,7 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
     assert.equal(last.headers[header], value, `${module} ${call}`)
   }
   delete env.TRELLO_API_KEY
-  const missing = await worker.default.fetch(new Request('http://worker.test/11'), env)
+  const missing = await worker.default.fetch(new Request('http://worker.test/12'), env)
   assert.equal((await missing.json()).reply, '!missing environment variable TRELLO_API_KEY')
   console.log('The shop, social and office modules passed in a Worker.')
 } finally {

@@ -4,7 +4,8 @@
 REST modules share one checked HTTP runtime so native programs and Workers
 send the same requests. SMTP stays native. IMAP is written by hand, so this
 script leaves src/stdlib/imap* and docs/language/imap.md alone. The other
-modules now share src/stdlib/rest*.template, so it writes only x and fastmail.
+modules now share src/stdlib/rest*.template, and x and fastmail do too. Running this file
+only prints a reason.
 """
 from __future__ import annotations
 
@@ -1770,6 +1771,7 @@ Reasons never include a token, a password or a message body.
 
 
 def main() -> None:
+    raise SystemExit("Every module now lives in src/stdlib. Edit it there.")
     for mod in MODULES:
         name = mod["name"]
         if name not in ("x", "fastmail"):

@@ -28,7 +28,30 @@ export FASTMAIL_ACCESS_TOKEN='your-token'
 
 No AI is involved.
 
-To send or save a draft, pass JSON with `to`, `subject` and `body`. Add `inReplyTo` for a reply, and `attachments` with `filename`, `mimeType` and `contentBase64` for a file.
+## Send a message
+
+```text
+send("{\"to\":\"sam@cafe.test\",\"subject\":\"Hi\",\"body\":\"Your tea is ready.\"}")
+```
+
+This sends the message, keeps a copy in Sent and returns its ID, such as `{"id":"M1"}`. The token needs permission to send mail.
+
+| Field | What it holds |
+| --- | --- |
+| `to` | One address, or a list. Write `sam@cafe.test` or `Sam <sam@cafe.test>`. |
+| `subject` | The subject, on one line. |
+| `body` | The message as plain text. |
+| `html` | The same message as a web page. Mail apps show it instead of `body`. |
+| `cc` and `bcc` | More people. Nobody sees who is in `bcc`. |
+| `from` and `replyTo` | One address each. Leave `from` out to use the first address of the account. |
+| `inReplyTo` | The `Message-ID` header of the message that you answer. |
+| `attachments` | A list of files, each with `filename`, `mimeType` and `contentBase64`. |
+
+`to`, `subject` and `body` are required. A misspelled field or a broken address stops the call before anything is sent. The JSON can hold up to 1 MiB.
+
+If a send fails part of the way, the message stays in Drafts and the reason tells you to look there first. Check Sent too before you try again.
+
+A saved draft never changes in Fastmail. `updateDraft` saves a new one, deletes the old one and returns the new ID.
 
 ## Point at a test server
 
@@ -38,37 +61,56 @@ Set `urlEnv` to the name of a variable that holds the base address. Tests can us
 listMessages("tea", { urlEnv: "FASTMAIL_API_URL", tokenEnv: "FASTMAIL_ACCESS_TOKEN" })
 ```
 
+## Reach the rest of Fastmail
+
+Fastmail does each job through a named method. `run` calls any of them with fields from JSON, and adds your account.
+
+```text
+run("Mailbox/get", "{\"ids\":null}")
+```
+
+The result is the answer of that method. Read the names in the [JMAP mail guide](https://www.rfc-editor.org/rfc/rfc8621.html). When a list of changes is refused in part, `run` still returns the whole answer, so look for `notCreated`, `notUpdated` and `notDestroyed` in it.
+
+`request` sends any method, path and body to Fastmail's main address, and `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+
 ## Function reference
 
 | Function | Result |
 | --- | --- |
-| `listMessages` | JSON text or `OK`. |
-| `listThreads` | JSON text or `OK`. |
-| `getMessage` | JSON text or `OK`. |
-| `getAttachment` | JSON text or `OK`. |
-| `listDrafts` | JSON text or `OK`. |
-| `createDraft` | JSON text or `OK`. |
-| `updateDraft` | JSON text or `OK`. |
-| `deleteDraft` | JSON text or `OK`. |
-| `send` | JSON text or `OK`. |
-| `sendDraft` | JSON text or `OK`. |
-| `listLabels` | JSON text or `OK`. |
-| `createLabel` | JSON text or `OK`. |
-| `deleteLabel` | JSON text or `OK`. |
-| `addLabel` | JSON text or `OK`. |
-| `removeLabel` | JSON text or `OK`. |
-| `markRead` | JSON text or `OK`. |
-| `markUnread` | JSON text or `OK`. |
-| `archive` | JSON text or `OK`. |
-| `trash` | JSON text or `OK`. |
-| `deleteMessage` | JSON text or `OK`. |
+| `listMessages(query)` | The 50 newest messages with this text, as a list. An empty search finds all. |
+| `listThreads(query)` | The same, with one message from each conversation. |
+| `getMessage(id)` | One message with its people, text and list of attachments. |
+| `getAttachment(id, attachmentId)` | One file as `filename`, `mimeType` and `contentBase64`. Use the `blobId` from `getMessage`. |
+| `listDrafts()` | The 50 newest drafts. |
+| `createDraft(json)` | The ID of the new draft. |
+| `updateDraft(id, json)` | The ID of the draft that replaces the old one. |
+| `deleteDraft(id)` | `OK`. The draft is gone for good. |
+| `send(json)` | The ID of the message. |
+| `sendDraft(id)` | The ID of the message. |
+| `listLabels()` | Every folder, with its ID, name and job. |
+| `createLabel(name)` | The ID of the new folder. |
+| `deleteLabel(id)` | `OK`. A folder that still has messages stays. |
+| `addLabel(id, labelId)` | `OK`. The message is now in this folder too. |
+| `removeLabel(id, labelId)` | `OK`. A message must stay in at least one folder. |
+| `markRead(id)` and `markUnread(id)` | `OK`. |
+| `archive(id)` | `OK`. The message moves from Inbox to Archive. |
+| `trash(id)` | `OK`. The message is now only in Trash. |
+| `deleteMessage(id)` | `OK`. The message is gone for good. |
+| `run(method, json)` | The answer of any Fastmail method. |
+| `request(method, path, body)` | The reply as text. |
+| `requestBytes(method, path, body)` | A file as base64. |
 
 Every function returns a `string` and accepts options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |
-| `tokenEnv` | `"FASTMAIL_ACCESS_TOKEN"` | The variable with the access token or password. |
-| `urlEnv` | `"FASTMAIL_API_URL"` | The variable with the base address. Default host: `FASTMAIL_API_URL`, or `https://api.fastmail.com` when that variable is empty. |
+| `tokenEnv` | `"FASTMAIL_ACCESS_TOKEN"` | The variable with the access token. |
+| `urlEnv` | `"FASTMAIL_API_URL"` | The variable with the base address. Without it, Blasto uses `https://api.fastmail.com`. |
+| `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a token here. |
+| `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |
+
+Each call first asks Fastmail for its addresses, then does the job, so it makes 2 to 5 requests. In a native program they share one time limit. In a Worker each request can have its own.
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 

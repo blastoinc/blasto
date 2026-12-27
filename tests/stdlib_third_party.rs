@@ -651,14 +651,8 @@ fn a_rejected_call_returns_a_reason() {
             .ops
             .iter()
             .map(|_| {
-                // X still has its own transport.
-                let what = if case.module == "x" {
-                    "token"
-                } else {
-                    "key or token"
-                };
                 format!(
-                    "failed {} refused the {what}. It may have expired",
+                    "failed {} refused the key or token. It may have expired",
                     case.name
                 )
             })

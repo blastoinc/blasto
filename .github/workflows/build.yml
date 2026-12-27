@@ -170,6 +170,9 @@ jobs:
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"
+      - name: Read and send Fastmail from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: node --no-warnings tests/fastmail.mjs "$CLI"
       - name: Compare AWS calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/aws_worker.mjs "$CLI"

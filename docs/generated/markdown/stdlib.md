@@ -574,6 +574,9 @@ Guide: `docs/language/fastmail.md`
 | `archive(id: string): string` | `string` | Archive a message. |
 | `trash(id: string): string` | `string` | Move a message to trash. |
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
+| `run(method: string, json: string): string` | `string` | Run any Fastmail method with fields from JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Fastmail with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Fastmail with your token and return a file as base64. |
 
 ## blasto:shopify
 
@@ -681,6 +684,8 @@ Guide: `docs/language/x.md`
 | `createPost(json: string): string` | `string` | Publish a post from JSON. |
 | `deletePost(id: string): string` | `string` | Delete a post. |
 | `getUser(id: string): string` | `string` | Read the signed-in user or a named user. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of X with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of X with your token and return a file as base64. |
 
 ## blasto:meta
 

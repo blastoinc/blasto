@@ -198,7 +198,12 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
         return refused("the message", code);
     }
     let sender = if request.from.is_empty() { format!("From: {from}\r\n") } else { String::new() };
-    let mail = format!("{}{sender}{}.\r\n", blasto_smtp_stamp(&from), request.mail);
+    let random = || {
+        use std::hash::{BuildHasher, Hasher};
+        std::collections::hash_map::RandomState::new().build_hasher().finish()
+    };
+    let mark = format!("{:016x}{:016x}", random(), random());
+    let mail = format!("{}{sender}{}.\r\n", blasto_mail_stamp(&from, &mark), request.mail);
     let Ok((code, _)) = line.ask(&mail) else {
         return Err("the mail server did not confirm the message. It may still have been sent".into());
     };
@@ -207,35 +212,4 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
     }
     line.write("QUIT\r\n").ok();
     Ok("OK".into())
-}
-
-/// Write the date in UTC and an ID that no other message has.
-fn blasto_smtp_stamp(from: &str) -> String {
-    use std::hash::{BuildHasher, Hasher};
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    let (days, second) = (now.as_secs() / 86400, now.as_secs() % 86400);
-    // Count from March 1 of year 0, so a leap day is the last day of a year.
-    let shifted = days + 719468;
-    let (era, day_of_era) = (shifted / 146097, shifted % 146097);
-    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let shifted_month = (5 * day_of_year + 2) / 153;
-    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
-    let month = (shifted_month + 2) % 12;
-    let year = era * 400 + year_of_era + u64::from(month < 2);
-    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    let weekdays = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
-    let random = || std::collections::hash_map::RandomState::new().build_hasher().finish();
-    let domain = from.rsplit('@').next().unwrap_or("blasto.invalid");
-    format!(
-        "Date: {}, {day:02} {} {year} {:02}:{:02}:{:02} +0000\r\nMessage-ID: <{:x}.{:016x}{:016x}@{domain}>\r\n",
-        weekdays[(days % 7) as usize],
-        months[month as usize],
-        second / 3600,
-        second / 60 % 60,
-        second % 60,
-        now.as_nanos(),
-        random(),
-        random(),
-    )
 }

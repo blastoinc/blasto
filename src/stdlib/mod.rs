@@ -302,6 +302,8 @@ const REST_MODULES: &[&str] = &[
     "trello",
     "woocommerce",
     "youtube",
+    "fastmail",
+    "x",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
@@ -312,7 +314,7 @@ pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
 
 /// Modules that check and write a whole email with `mail.rs.template`.
 pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");
-const MAIL_MODULES: &[&str] = &["gmail", "outlook", "imap", "smtp"];
+const MAIL_MODULES: &[&str] = &["gmail", "outlook", "fastmail", "imap", "smtp"];
 
 pub(crate) fn uses_mail(modules: &[&Module]) -> bool {
     modules
