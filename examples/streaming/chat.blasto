@@ -1,0 +1,14 @@
+// Show an answer from an AI service while it is being written.
+import { postStream, nextEvent } from "blasto:http";
+import { get } from "blasto:json";
+
+function main(url: string, question: string): void {
+    const request = `{"stream":true,"question":${JSON.stringify(question)}}`;
+    const reply = postStream(url, request);
+    let message = nextEvent(reply);
+    while (message !== "") {
+        const words = get(message, "/text") ?? "";
+        console.log(words);
+        message = nextEvent(reply);
+    }
+}

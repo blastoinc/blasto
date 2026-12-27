@@ -28,6 +28,12 @@ Guide: `docs/language/http.md`
 | `requestJson(method: GET \| POST \| PUT \| PATCH \| DELETE \| HEAD \| OPTIONS, url: string, json: string): string` | `string` | Send JSON with a named method. Leave json empty for GET. |
 | `postForm(url: string, fields: string): string` | `string` | POST a JSON object of form fields. Spaces and accents are encoded. |
 | `postMultipart(url: string, parts: string): string` | `string` | POST a JSON list of text or file parts. |
+| `getStream(url: string): string` | `string` | Start a GET request and return a value for reading the reply while it arrives. |
+| `postStream(url: string, body: string): string` | `string` | POST a string body and return a value for reading the reply while it arrives. |
+| `requestStream(method: GET \| POST \| PUT \| PATCH \| DELETE \| HEAD \| OPTIONS, url: string, body: string): string` | `string` | Send a named method and return a value for reading the reply while it arrives. |
+| `next(reply: string): string` | `string` | Wait for more text of an open reply and return all of it that has arrived. Empty text means the reply has ended. |
+| `nextEvent(reply: string): string` | `string` | Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended. |
+| `close(reply: string): string` | `string` | Stop reading an open reply before its end. Returns OK. |
 
 ## blasto:sql
 

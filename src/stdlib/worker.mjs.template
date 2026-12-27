@@ -2,15 +2,30 @@
 // memory. Only compiler-written output can start with "=" or "?".
 const hosts = { __BLASTO_HOSTS__ }
 const maxCalls = 20
+const maxParts = 10000 // Parts of open replies, which are not new calls.
 
 async function invokeWithHosts(program, args, env) {
   const replies = []
-  for (;;) {
-    const output = invoke(program, replies.length ? [...args, '--std', ...replies] : args)
-    if (output.startsWith('=')) return output.slice(1)
-    if (!output.startsWith('?')) throw new Error('Invalid output')
-    if (replies.length === maxCalls) throw new Error('Too many outside calls')
-    const request = JSON.parse(output.slice(1))
-    replies.push(await hosts[request.module](request, env))
+  const run = { open: new Map() }
+  let calls = 0
+  let parts = 0
+  try {
+    for (;;) {
+      const output = invoke(program, replies.length ? [...args, '--std', ...replies] : args)
+      if (output.startsWith('=')) return output.slice(1)
+      if (!output.startsWith('?')) throw new Error('Invalid output')
+      const request = JSON.parse(output.slice(1))
+      if (blastoPart(request)) {
+        if (parts++ === maxParts) throw new Error('Too many parts of a reply')
+      } else if (calls++ === maxCalls) throw new Error('Too many outside calls')
+      replies.push(await hosts[request.module](request, env, run))
+    }
+  } finally {
+    for (const reply of run.open.values()) reply.close()
   }
+}
+
+// Reading on is not a new call to a service.
+function blastoPart({ shape }) {
+  return shape === 'next' || shape === 'close'
 }

@@ -58,9 +58,7 @@ mod runtime {
     include!("appstore.rs.template");
     include!("appstore_offline.rs.template");
 
-    fn blasto_http_transport(_request: BlastoHttpRequest) -> Result<String, String> {
-        Err("the network is off in tests".into())
-    }
+    include!("http_offline.rs.template");
 
     #[test]
     fn every_call_stays_offline_and_rejects_bad_input() {

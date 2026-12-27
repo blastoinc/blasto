@@ -113,7 +113,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Ask a web service
 
-**Source preview.** Your menu may live on another server. With a source build, `get(url)` from `blasto:http` fetches it as text. It can also send [forms and photos](http.md#send-a-photo) and [try again](http.md#try-again) when a service is busy. [Read a menu from your own computer](http.md) first, then see what else is in the [standard library](stdlib.md).
+**Source preview.** Your menu may live on another server. With a source build, `get(url)` from `blasto:http` fetches it as text. It can also send [forms and photos](http.md#send-a-photo) and [try again](http.md#try-again) when a service is busy. It can also [read an answer while it arrives](http.md#read-a-reply-while-it-arrives). [Read a menu from your own computer](http.md) first, then see what else is in the [standard library](stdlib.md).
 
 ## Save data in a database
 

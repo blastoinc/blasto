@@ -2,3 +2,17 @@
 fn blasto_http_transport(_request: BlastoHttpRequest) -> Result<String, String> {
     Err("the network is off in tests".into())
 }
+
+struct BlastoHttpSource;
+
+fn blasto_http_start(_id: u32, _request: BlastoHttpRequest) -> Result<BlastoHttpSource, String> {
+    Err("the network is off in tests".into())
+}
+
+impl BlastoHttpSource {
+    fn pull(&mut self) -> Result<Option<String>, String> {
+        Ok(None)
+    }
+
+    fn close(self) {}
+}
