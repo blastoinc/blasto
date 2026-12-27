@@ -1,0 +1,39 @@
+fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
+    let steps: Vec<_> = request
+        .steps
+        .iter()
+        .map(|step| {
+            let words: Vec<_> = step
+                .words
+                .iter()
+                .map(|word| {
+                    let (kind, text) = match word {
+                        BlastoImapWord::Plain(text) => ("plain", text.as_str()),
+                        BlastoImapWord::Text(text) => ("text", text.as_str()),
+                        BlastoImapWord::Mail(text) => ("mail", text.as_str()),
+                        BlastoImapWord::Folder(name) => ("folder", *name),
+                        BlastoImapWord::Kept => ("kept", ""),
+                    };
+                    format!("[\"{kind}\",{}]", quoted(text))
+                })
+                .collect();
+            format!(
+                r#"{{"words":[{}],"when":{},"find":{}}}"#,
+                words.join(","),
+                quoted(step.when),
+                quoted(step.find.as_deref().unwrap_or_default())
+            )
+        })
+        .collect();
+    blasto_std_host(&format!(
+        r#"{{"module":"imap","steps":[{}],"uid":{},"show":{},"bytes":{},"url":{},"user":{},"password":{},"token":{}}}"#,
+        steps.join(","),
+        request.uid,
+        request.show,
+        request.bytes,
+        quoted(request.url_env),
+        quoted(request.user_env),
+        quoted(request.token_env),
+        quoted(request.access_token_env.unwrap_or_default())
+    ))
+}

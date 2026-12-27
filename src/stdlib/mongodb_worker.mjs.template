@@ -69,6 +69,8 @@ async function mongodbServer(request, read) {
     return '!' + (typeof error === 'string' ? error : 'could not connect to the database')
   } finally {
     clearTimeout(timer)
+    // The call is over, so it must not try another server or change anything.
+    lines.over = true
     for (const line of lines) line.close()
   }
 }
@@ -252,7 +254,7 @@ async function mongodbPlace(uri, name) {
   if (options.has('journal')) concern.set('j', on('journal'))
   if (/^\d+$/.test(options.get('wtimeoutms') ?? '')) concern.set('wtimeout', BigInt(options.get('wtimeoutms')))
   const level = options.get('readconcernlevel')
-  return { hosts, secure, user, password, way, concern, level, direct: on('directconnection'), source: options.get('authsource') || source || 'admin' }
+  return { hosts, secure, user, password, way, concern, level, direct: on('directconnection'), group: options.get('replicaset'), source: options.get('authsource') || source || 'admin' }
 }
 
 // A mongodb+srv:// address keeps its servers in DNS. A Worker asks over HTTPS.
@@ -291,7 +293,8 @@ async function mongodbOpen(place, lines) {
   const tried = new Set()
   const queue = [...hosts]
   let answered = false
-  while (queue.length && tried.size < 10) {
+  let other = false
+  while (queue.length && tried.size < 10 && !lines.over) {
     const host = queue.shift()
     const name = `${host.hostname}:${host.port}`.toLowerCase()
     if (tried.has(name)) continue
@@ -311,7 +314,14 @@ async function mongodbOpen(place, lines) {
     } finally {
       clearTimeout(timer)
     }
+    if (lines.over) break
     answered = true
+    // The address can name a group. Never send anything to a different one.
+    if (place.group && reply.get('setName') !== place.group) {
+      other = true
+      line.close()
+      continue
+    }
     if (reply.get('isWritablePrimary') || place.direct) {
       if (user) await mongodbSign(line, place, reply.get('saslSupportedMechs'))
       return line
@@ -320,6 +330,7 @@ async function mongodbOpen(place, lines) {
     const [, hostname, port] = /^(.+):(\d+)$/.exec(reply.get('primary') ?? '') ?? []
     if (hostname) queue.unshift({ hostname, port: Number(port) })
   }
+  if (other) throw 'the database is not in the group that the address names in replicaSet'
   throw answered ? 'the database has no server that accepts changes right now' : 'could not connect to the database'
 }
 
@@ -385,6 +396,7 @@ function mongodbLine(socket) {
   writer.closed.catch(() => {})
   let held = new Uint8Array(0)
   let count = 0
+  let closed = false
   const take = async size => {
     const parts = [held]
     let length = held.length
@@ -400,9 +412,11 @@ function mongodbLine(socket) {
   }
   return {
     close() {
+      closed = true
       try { socket.close()?.catch(() => {}) } catch {}
     },
     async ask(database, command) {
+      if (closed) throw new Error('closed')
       const body = mongodbBytes(new Map([...command, ['$db', database]]))
       const head = new DataView(new ArrayBuffer(21))
       for (const [at, value] of [[0, 21 + body.length], [4, ++count], [12, 2013]]) head.setInt32(at, value, true)

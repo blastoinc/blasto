@@ -7023,11 +7023,11 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
-          "description": "List messages that match a search, like listMessages.",
+          "description": "List messages that match a search, grouped by conversation if the server can.",
           "example": "listThreads(\"tea\")",
           "inputs": [
             "query: string"
@@ -7039,7 +7039,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7055,11 +7055,27 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
-          "description": "Read the whole message that holds an attachment.",
+          "description": "List the files in a message as JSON.",
+          "example": "listAttachments(\"12\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "listAttachments",
+          "result": "string",
+          "signature": "listAttachments(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read one attachment as base64.",
           "example": "getAttachment(\"12\", \"2\")",
           "inputs": [
             "id: string",
@@ -7072,7 +7088,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7086,7 +7102,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7102,7 +7118,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7119,7 +7135,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7135,7 +7151,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7151,7 +7167,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7167,7 +7183,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7181,7 +7197,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7197,7 +7213,24 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Rename a folder.",
+          "example": "renameLabel(\"Orders\", \"Old orders\")",
+          "inputs": [
+            "id: string",
+            "name: string"
+          ],
+          "name": "renameLabel",
+          "result": "string",
+          "signature": "renameLabel(id: string, name: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         },
         {
@@ -7213,7 +7246,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7230,11 +7263,11 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
-          "description": "Move a message from the inbox to Trash.",
+          "description": "Move a message to Trash.",
           "example": "removeLabel(\"12\", \"Orders\")",
           "inputs": [
             "id: string",
@@ -7247,7 +7280,24 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Copy a message to a folder.",
+          "example": "copyMessage(\"12\", \"Orders\")",
+          "inputs": [
+            "id: string",
+            "labelId: string"
+          ],
+          "name": "copyMessage",
+          "result": "string",
+          "signature": "copyMessage(id: string, labelId: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         },
         {
@@ -7263,7 +7313,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7279,7 +7329,41 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Add a mark, such as a star.",
+          "example": "addFlag(\"12\", \"\\\\Flagged\")",
+          "inputs": [
+            "id: string",
+            "flag: string"
+          ],
+          "name": "addFlag",
+          "result": "string",
+          "signature": "addFlag(id: string, flag: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Take a mark away.",
+          "example": "removeFlag(\"12\", \"\\\\Flagged\")",
+          "inputs": [
+            "id: string",
+            "flag: string"
+          ],
+          "name": "removeFlag",
+          "result": "string",
+          "signature": "removeFlag(id: string, flag: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         },
         {
@@ -7295,7 +7379,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7311,7 +7395,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -7327,7 +7411,24 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any IMAP command and read the whole reply.",
+          "example": "command(\"SEARCH SUBJECT ?\", [\"tea\"])",
+          "inputs": [
+            "command: string",
+            "values?: list | string"
+          ],
+          "name": "command",
+          "result": "string",
+          "signature": "command(command: string, values?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         }
       ],
@@ -7345,14 +7446,26 @@
         {
           "description": "The variable with the mailbox user name.",
           "name": "userEnv"
+        },
+        {
+          "description": "The variable with an access token, to use instead of a password.",
+          "name": "accessTokenEnv"
+        },
+        {
+          "description": "The folder to work in, instead of the inbox.",
+          "name": "folder"
+        },
+        {
+          "description": "Use lasting IDs that never come to mean another message.",
+          "name": "uid"
         }
       ],
-      "summary": "Read a mailbox on an IMAP server, save a draft and move messages.",
+      "summary": "Read a mailbox on an IMAP server, save drafts, move messages and send any other command.",
       "targets": {
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {

@@ -546,7 +546,7 @@ Guide: `docs/language/mscalendar.md`
 
 ## blasto:imap
 
-Read a mailbox on an IMAP server, save a draft and move messages.
+Read a mailbox on an IMAP server, save drafts, move messages and send any other command.
 
 Example: `listMessages("tea")`
 
@@ -555,9 +555,10 @@ Guide: `docs/language/imap.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `listMessages(query: string): string` | `string` | List messages that match a search. |
-| `listThreads(query: string): string` | `string` | List messages that match a search, like listMessages. |
+| `listThreads(query: string): string` | `string` | List messages that match a search, grouped by conversation if the server can. |
 | `getMessage(id: string): string` | `string` | Read one message, including its text. |
-| `getAttachment(id: string, attachmentId: string): string` | `string` | Read the whole message that holds an attachment. |
+| `listAttachments(id: string): string` | `string` | List the files in a message as JSON. |
+| `getAttachment(id: string, attachmentId: string): string` | `string` | Read one attachment as base64. |
 | `listDrafts(): string` | `string` | List saved drafts. |
 | `createDraft(json: string): string` | `string` | Save a draft from JSON with to, subject and body. |
 | `updateDraft(id: string, json: string): string` | `string` | Replace a saved draft. |
@@ -566,14 +567,19 @@ Guide: `docs/language/imap.md`
 | `sendDraft(id: string): string` | `string` | Move a draft to Sent. Use blasto:smtp to deliver it. |
 | `listLabels(): string` | `string` | List folders. |
 | `createLabel(name: string): string` | `string` | Create a folder. |
+| `renameLabel(id: string, name: string): string` | `string` | Rename a folder. |
 | `deleteLabel(id: string): string` | `string` | Delete a folder. |
 | `addLabel(id: string, labelId: string): string` | `string` | Move a message to a folder. |
-| `removeLabel(id: string, labelId: string): string` | `string` | Move a message from the inbox to Trash. |
+| `removeLabel(id: string, labelId: string): string` | `string` | Move a message to Trash. |
+| `copyMessage(id: string, labelId: string): string` | `string` | Copy a message to a folder. |
 | `markRead(id: string): string` | `string` | Mark a message as read. |
 | `markUnread(id: string): string` | `string` | Mark a message as unread. |
+| `addFlag(id: string, flag: string): string` | `string` | Add a mark, such as a star. |
+| `removeFlag(id: string, flag: string): string` | `string` | Take a mark away. |
 | `archive(id: string): string` | `string` | Archive a message. |
 | `trash(id: string): string` | `string` | Move a message to trash. |
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
+| `command(command: string, values?: list \| string): string` | `string` | Send any IMAP command and read the whole reply. |
 
 ## blasto:smtp
 

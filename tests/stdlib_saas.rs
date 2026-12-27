@@ -641,24 +641,8 @@ fn a_whole_email_reaches_gmail_and_outlook() {
 }
 
 #[test]
-fn workers_reject_imap_and_accept_gmail() {
+fn workers_accept_gmail() {
     let dir = work("worker");
-    fs::write(
-        dir.join("main.blasto"),
-        "import { listMessages } from \"blasto:imap\";\n@GET(\"/inbox\") function inbox(): string { return listMessages(\"\") ?? \"[]\"; }\nfunction main(): void {}\n",
-    )
-    .unwrap();
-    let built = blasto(
-        &dir,
-        &["build", "main.blasto", "--emit=worker", "-o", "imap-worker"],
-    );
-    let imap_error = String::from_utf8_lossy(&built.stderr);
-    assert!(!built.status.success(), "{imap_error}");
-    assert!(
-        imap_error.contains("`blasto:imap` does not support Cloudflare Workers"),
-        "{imap_error}"
-    );
-
     fs::write(
         dir.join("gmail.blasto"),
         "import { listMessages } from \"blasto:gmail\";\n@GET(\"/inbox\") function inbox(): string { return listMessages(\"\") ?? \"[]\"; }\nfunction main(): void {}\n",

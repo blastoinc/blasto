@@ -164,9 +164,11 @@ jobs:
       - name: Read and change a PostgreSQL menu
         if: runner.os == 'Linux'
         run: node tests/postgres_native.mjs "$CLI" postgres://postgres:root@127.0.0.1:5432/postgres
-      - name: Read and save mail on local IMAP servers
+      - name: Read and save mail on local IMAP servers from a native program and a Worker
         if: runner.os == 'Linux'
-        run: node tests/imap.mjs "$CLI"
+        run: |
+          sudo apt-get update && sudo apt-get install -y dovecot-imapd
+          node --no-warnings tests/imap.mjs "$CLI" /usr/sbin/dovecot
       - name: Use a real Redis server from a native program and a Worker
         if: runner.os == 'Linux'
         run: |

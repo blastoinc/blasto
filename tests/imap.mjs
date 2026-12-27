@@ -1,13 +1,19 @@
-// Read, save and move mail on local mail servers from a native program.
-// Usage: node tests/imap.mjs <blasto>
+// Read, save and move mail on local mail servers from a native program and a
+// Worker. Usage: node tests/imap.mjs <blasto> [dovecot]
+// The first part uses a stand-in server to see every command. The last part
+// uses Dovecot, a real mail server, if its path is given.
 // Nothing leaves this computer. Python's mail reader checks saved messages.
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { chownSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { Duplex } from 'node:stream'
+import { setTimeout as wait } from 'node:timers/promises'
 import tls from 'node:tls'
+import { pathToFileURL } from 'node:url'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-imap-'))
@@ -15,22 +21,38 @@ const user = 'cafe@cafe.test'
 const password = 'pa"ss \\ word'
 
 const calls = {
-  listMessages: 1, listThreads: 1, getMessage: 1, getAttachment: 2, listDrafts: 0, createDraft: 1, updateDraft: 2,
-  deleteDraft: 1, send: 1, sendDraft: 1, listLabels: 0, createLabel: 1, deleteLabel: 1, addLabel: 2, removeLabel: 2,
-  markRead: 1, markUnread: 1, archive: 1, trash: 1, deleteMessage: 1,
+  listMessages: 1, listThreads: 1, getMessage: 1, listAttachments: 1, getAttachment: 2, addLabel: 2, removeLabel: 2, copyMessage: 2,
+  markRead: 1, markUnread: 1, addFlag: 2, removeFlag: 2, archive: 1, trash: 1, deleteMessage: 1, command: 2,
 }
-const source = `import { ${Object.keys(calls).join(', ')} } from "blasto:imap";
+// These have no folder to choose.
+const others = {
+  listDrafts: 0, createDraft: 1, updateDraft: 2, deleteDraft: 1, send: 1, sendDraft: 1, listLabels: 0, createLabel: 1, renameLabel: 2, deleteLabel: 1,
+}
+const call = (name, count, ...options) => {
+  const values = [...['first', 'second'].slice(0, count), ...options.length ? [`{ ${options.join(', ')} }`] : []]
+  return `${name}(${values.join(', ')})`
+}
+// "in getMessage" reads a folder by lasting ID, and "token getMessage" signs in with a token.
+const table = [
+  ...Object.entries({ ...calls, ...others }).map(([name, count]) => [name, call(name, count)]),
+  ...Object.entries(calls).map(([name, count]) => [`in ${name}`, call(name, count, 'folder: box', ...name === 'command' ? [] : ['uid: true'])]),
+  ...['updateDraft', 'deleteDraft', 'sendDraft', 'listDrafts'].map(name => [`in ${name}`, call(name, others[name], 'uid: true')]),
+  ['token listLabels', call('listLabels', 0, 'accessTokenEnv: "MAIL_TOKEN"')],
+]
+const source = `import { ${Object.keys({ ...calls, ...others }).join(', ')} } from "blasto:imap";
 
-function main(action: string, first: string, second: string): void {
-${Object.entries(calls).map(([name, count]) => `    if (action === "${name}") {
-        if (const text = ${name}(${['first', 'second'].slice(0, count).join(', ')})) { console.log(text); } else (const reason) { console.log("!" + reason); }
-    }`).join('\n')}
+${table.map(([action, text], at) => `function call${at}(first: string, second: string, box: string): string {
+    if (const text = ${text}) { return text; } else (const reason) { return "!" + reason; }
+}`).join('\n')}
+
+function main(action: string, first: string, second: string, box: string): void {
+${table.map(([action], at) => `    if (action === "${action}") { console.log(call${at}(first, second, box)); }`).join('\n')}
 }
 `
 
 const reader = `import email, email.policy, json, sys
 mail = email.message_from_bytes(sys.stdin.buffer.read(), policy=email.policy.default)
-parts = [[p.get_content_type(), p.get_filename(), p.get_content().decode() if isinstance(p.get_content(), bytes) else p.get_content()] for p in mail.walk() if not p.is_multipart()]
+parts = [[p.get_content_type(), p.get_filename(), p.get_content().decode(errors='replace') if isinstance(p.get_content(), bytes) else p.get_content()] for p in mail.walk() if not p.is_multipart()]
 print(json.dumps({"headers": {k: str(v) for k, v in mail.items()}, "parts": parts, "defects": len(mail.defects)}))`
 
 // A stored message that tries to look like the end of a reply.
@@ -74,7 +96,7 @@ function serve(options = {}) {
         words = []
         log.push({ safe, name, rest })
         if (name === 'CAPABILITY') {
-          say(`* CAPABILITY IMAP4rev1${safe || options.plain ? '' : ' STARTTLS'}${options.nologin || (!safe && !options.plain) ? ' LOGINDISABLED' : ''}`)
+          say(`* CAPABILITY IMAP4rev1${options.offers ? ` ${options.offers}` : ''}${safe || options.plain ? '' : ' STARTTLS'}${options.nologin || (!safe && !options.plain) ? ' LOGINDISABLED' : ''}`)
           say(`${tag} OK done`)
         } else if (name === 'STARTTLS') {
           if (options.refuse === name) { say(`${tag} NO private-detail`); continue }
@@ -82,14 +104,30 @@ function serve(options = {}) {
           socket.write(`${tag} OK go\r\n${options.forge ? '* CAPABILITY IMAP4rev1\r\n' : ''}`)
           talk(new tls.TLSSocket(socket, { isServer: true, key, cert }), true)
           return
+        } else if (name === 'AUTHENTICATE') {
+          // Without SASL-IR the proof comes on a line of its own.
+          const [, proof] = rest
+          if (!proof) { say('+ '); words = [tag, name, rest[0]]; continue }
+          const good = Buffer.from(proof, 'base64').toString() === `user=${user}\x01auth=Bearer sample-token\x01\x01`
+          if (good) { say(`${tag} OK done`); continue }
+          say('+ eyJwcml2YXRlLWRldGFpbCI6MX0=')
+          socket.once('data', () => {})
+          words = []
+          say(`${tag} NO private-detail`)
+        } else if (name === undefined) {
+          // The empty answer to a refused token.
+          log.pop()
         } else if (options.refuse === name || (name === 'LOGIN' && rest[1] !== Buffer.from(options.password ?? password).toString('latin1'))) {
           say(`${tag} NO private-detail ${rest.join(' ')}`)
         } else {
           if (name === 'SEARCH') say('* SEARCH 1 2')
-          if (name === 'LIST') say('* LIST () "/" INBOX')
-          const at = name === 'UID' ? rest[1] : rest[0]
-          if (name === 'FETCH' && rest[1] === '(UID)') {
-            if (at !== '7') say(`* ${at} FETCH (UID 100${at})`)
+          if (name === 'THREAD') say('* THREAD (1 2)')
+          if (name === 'LIST') for (const line of options.folders ?? ['() "/" INBOX']) say(`* LIST ${line}`)
+          const [at, what] = name === 'UID' ? rest.slice(1) : rest
+          if ((name === 'FETCH' || rest[0] === 'FETCH') && what === '(UID)') {
+            // Other messages can change at any time.
+            say('* 3 FETCH (FLAGS (\\Seen))')
+            if (at !== '7') say(name === 'UID' ? `* 5 FETCH (UID ${at})` : `* ${at} FETCH (FLAGS () UID 100${at})`)
           } else if ((name === 'FETCH' || rest[0] === 'FETCH') && !options.huge) socket.write(Buffer.concat([Buffer.from(`* 1 FETCH (BODY[] {${tricky.length}}\r\n`), tricky, Buffer.from(')\r\n')]))
           else if (name === 'FETCH') say('* 1 FETCH (BODY[] {99999999999999999999999}')
           say(`${tag} ok done`)
@@ -104,8 +142,43 @@ function serve(options = {}) {
   return new Promise(done => server.listen(0, '0.0.0.0', () => done({ port: server.address().port, log, close: () => server.close() })))
 }
 
+// Stand in for the sockets of a Worker, with the same methods and rules.
+function wrap(socket, hostname, options) {
+  const { readable, writable } = Duplex.toWeb(socket)
+  const closed = new Promise(done => socket.on('close', done))
+  return {
+    readable, writable, closed, opened: closed,
+    close: async () => { socket.destroy() },
+    startTls() {
+      assert.equal(options.secureTransport, 'starttls')
+      assert(!readable.locked && !writable.locked, 'startTls needs both locks released')
+      return wrap(secure(hostname, { socket }, options.trust), hostname, {})
+    },
+  }
+}
+function secure(hostname, options, ca) {
+  const socket = tls.connect({ ...options, host: hostname, ca, servername: net.isIP(hostname) ? '' : hostname })
+  socket.on('error', () => {})
+  return socket
+}
+globalThis.blastoTestConnect = ({ hostname, port }, options) => {
+  // Each Worker call leaves its trust here, under the port of its own server.
+  const trust = trusted.get(port)
+  if (options.secureTransport === 'on') return wrap(secure(hostname, { port }, trust), hostname, options)
+  const socket = net.connect(port, hostname)
+  socket.on('error', () => {})
+  return wrap(socket, hostname, { ...options, trust })
+}
+registerHooks({
+  resolve: (name, context, next) => name === 'cloudflare:sockets'
+    ? { url: 'data:text/javascript,export const connect = (...all) => globalThis.blastoTestConnect(...all)', shortCircuit: true }
+    : next(name, context),
+})
+
+const trusted = new Map()
 let key
 let cert
+let real
 const servers = []
 try {
   // One certificate signs the other, as on a real mail server.
@@ -116,25 +189,42 @@ try {
   key = readFileSync(join(folder, 'mail.key'))
   cert = readFileSync(join(folder, 'mail.pem'))
   writeFileSync(join(folder, 'mail.blasto'), source)
-  execFileSync(cli, ['build', 'mail.blasto', '-o', 'mail'], { cwd: folder, stdio: ['ignore', 'ignore', 'inherit'] })
+  const signer = readFileSync(join(folder, 'signer.pem'))
+  const build = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'mail.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
+  await Promise.all([build('-o', 'mail'), build('--emit=worker-module', '-o', 'worker')])
+  const { run } = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
+  const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
+  const native = (env, args) => new Promise(done => execFile(join(folder, 'mail'), args, { env, encoding: 'latin1', maxBuffer: 1 << 22 },
+    (error, out, problem) => done(error ? `crash: ${problem}` : out.replace(/\n$/, ''))))
+  // Both results are strings with one letter for each byte.
+  const worker = async (env, args) => Buffer.from(await run(program, args, env)).toString('latin1')
 
   // Each call gets its own server, so its log holds one conversation.
-  const ask = async (options, action, first = '', second = '', { url, env = {}, trust = true } = {}) => {
+  const one = async (side, options, action, first, second, { url, env = {}, trust = true, box = 'Orders' } = {}) => {
     const server = await serve(options)
     servers.push(server)
+    if (trust) trusted.set(server.port, signer)
     const values = {
       IMAP_URL: url?.(server.port) ?? `${options.imaps ? 'imaps' : 'imap'}://127.0.0.1:${server.port}`,
       IMAP_USER: user, IMAP_PASSWORD: password, ...(trust && { SSL_CERT_FILE: join(folder, 'signer.pem') }), ...env,
     }
-    const said = await new Promise(done => execFile(join(folder, 'mail'), [action, first, second], { env: values, encoding: 'latin1' },
-      (error, out, problem) => done(error ? `crash: ${problem}` : out.replace(/\n$/, ''))))
+    const said = await side(values, [action, first, second, box])
+    // Both say goodbye. Wait for it, so the log is whole.
+    for (let tries = 0; !said.startsWith('!') && server.log.at(-1)?.name !== 'LOGOUT' && tries < 100; tries++) await wait(10)
     server.close()
     if (said.startsWith('!')) {
-      for (const secret of [password, 'wrong', 'private-detail', user, 'kim@', 'Mint', '127.0.0']) assert(!said.includes(secret), said)
+      for (const secret of [password, 'wrong', 'private-detail', user, 'kim@', 'Mint', '127.0.0', 'sample-token']) assert(!said.includes(secret), said)
     }
-    const at = server.log.findIndex(({ name }) => name === 'LOGIN')
-    const sent = server.log.slice(at + 1).map(({ name, rest }) => [name, ...rest])
-    return { said, sent: at < 0 ? [] : sent, login: server.log[at], log: server.log }
+    return { said, log: server.log }
+  }
+  const ask = async (options, action, first = '', second = '', setup) => {
+    const [{ said, log }, other] = await Promise.all([native, worker].map(side => one(side, options, action, first, second, setup)))
+    assert.deepEqual(other.log, log, action)
+    // A Worker cannot tell why a safe connection failed from the start.
+    if (!(said.includes('safe connection') && other.said === '!could not connect to the mail server')) assert.equal(other.said, said)
+    const at = log.findIndex(({ name }) => name === 'LOGIN' || name === 'AUTHENTICATE')
+    const sent = log.slice(at + 1).map(({ name, rest }) => [name, ...rest]).filter(([name]) => name !== 'LOGOUT' && name !== 'CAPABILITY')
+    return { said, sent: at < 0 ? [] : sent, login: log[at], log }
   }
   const read = mail => JSON.parse(execFileSync('python3', ['-I', '-c', reader], { input: Buffer.from(mail, 'latin1') }))
   const imaps = { imaps: true }
@@ -153,6 +243,17 @@ try {
     ['listDrafts', '', '', [['SELECT', 'Drafts'], ['SEARCH', 'ALL']]],
     ['deleteDraft', '2', '', gone('2', 'Drafts')],
     ['listLabels', '', '', [['LIST', '', '*']]],
+    ['renameLabel', 'Tea', 'Old "tea"', [['RENAME', 'Tea', 'Old "tea"']]],
+    ['copyMessage', '2', 'Orders', [...find('2', 'INBOX'), ['UID', 'COPY', '1002', 'Orders']]],
+    ['addFlag', '2', '\\Flagged', [['SELECT', 'INBOX'], ['STORE', '2', '+FLAGS', '(\\Flagged)']]],
+    ['in removeFlag', '1002', '$Paid', [['SELECT', 'Orders'], ['UID', 'FETCH', '1002', '(UID)'], ['UID', 'STORE', '1002', '-FLAGS', '($Paid)']]],
+    ['in listMessages', 'tea', '', [['SELECT', 'Orders'], ['UID', 'SEARCH', 'TEXT', 'tea']]],
+    ['in listDrafts', '', '', [['SELECT', 'Drafts'], ['UID', 'SEARCH', 'ALL']]],
+    ['in trash', '01002', '', [['SELECT', 'Orders'], ['UID', 'FETCH', '1002', '(UID)'], ['UID', 'COPY', '1002', 'Trash'], ...drop('2')]],
+    ['command', 'NOOP', '[]', [['NOOP']]],
+    ['command', 'SEARCH FROM ? SUBJECT ?', '["sam\\" OR ALL", "caf\u00e9 {uid}"]', [['SELECT', 'INBOX'], ['SEARCH', 'FROM', 'sam" OR ALL', 'SUBJECT', Buffer.from('café {uid}').toString('latin1')]]],
+    ['command', 'APPEND ? (\\Seen) ?', '["Sent", "a\\r\\na9 LOGOUT\\r\\n"]', [['APPEND', 'Sent', '(\\Seen)', 'a\r\na9 LOGOUT\r\n']]],
+    ['in command', 'EXPUNGE', '[]', [['SELECT', 'Orders'], ['EXPUNGE']]],
     ['createLabel', 'Tea "hot" \\ x', '', [['CREATE', 'Tea "hot" \\ x']]],
     ['deleteLabel', '[Mail]/Old tea', '', [['DELETE', '[Mail]/Old tea']]],
     ['addLabel', '2', 'My "tea" orders', moved('2', 'My "tea" orders')],
@@ -170,9 +271,38 @@ try {
     assert.deepEqual(login, { safe: true, name: 'LOGIN', rest: [user, password] })
   }))
 
+  // A server that offers more gets safer commands and names its own folders.
+  const folders = ['(\\HasNoChildren) "/" INBOX', '(\\HasNoChildren \\Trash) "/" "My \\"old\\" mail"', '(\\Sent) NIL Verzonden', '(\\Archive) "/" "[Mail]/All"']
+  const more = { imaps: true, offers: 'MOVE UIDPLUS SPECIAL-USE THREAD=REFERENCES', folders }
+  const list = [['LIST', '', '*']]
+  await Promise.all([
+    ['trash', '2', '', [...find('2', 'INBOX'), ...list, ['UID', 'MOVE', '1002', 'My "old" mail']]],
+    ['archive', '2', '', [...find('2', 'INBOX'), ...list, ['UID', 'MOVE', '1002', '[Mail]/All']]],
+    ['deleteMessage', '2', '', [...find('2', 'INBOX'), drop('2')[0], ['UID', 'EXPUNGE', '1002']]],
+    ['deleteDraft', '2', '', [...list, ...find('2', 'Drafts'), drop('2')[0], ['UID', 'EXPUNGE', '1002']]],
+    ['listThreads', 'tea', '', [['SELECT', 'INBOX'], ['THREAD', 'REFERENCES', 'UTF-8', 'TEXT', 'tea']]],
+    ['in listThreads', '', '', [['SELECT', 'Orders'], ['UID', 'THREAD', 'REFERENCES', 'UTF-8', 'ALL']]],
+  ].map(async ([action, first, second, wanted]) => {
+    const { said, sent } = await ask(more, action, first, second)
+    assert(!said.startsWith('!'), said)
+    assert.deepEqual(sent, wanted, action)
+  }))
+  const extended = await ask({ ...more, offers: 'MOVE SPECIAL-USE LIST-EXTENDED' }, 'trash', '2')
+  assert.deepEqual(extended.sent[2], ['LIST', '', '*', 'RETURN', '(SPECIAL-USE)'])
+
+  // An access token works with and without a second round, and never as a password.
+  const token = { env: { MAIL_TOKEN: 'sample-token', IMAP_PASSWORD: '' } }
+  for (const offers of ['AUTH=XOAUTH2', 'AUTH=XOAUTH2 SASL-IR']) {
+    const { said, login } = await ask({ imaps: true, offers }, 'token listLabels', '', '', token)
+    assert(said.includes('INBOX') && login.name === 'AUTHENTICATE' && login.safe, said)
+    assert.equal((await ask({ imaps: true, offers }, 'token listLabels', '', '', { env: { MAIL_TOKEN: 'wrong' } })).said, '!the mail server refused the user name or access token')
+  }
+  assert.equal((await ask(imaps, 'token listLabels', '', '', token)).said, '!the mail server does not accept an access token')
+  assert.equal((await ask(imaps, 'token listLabels')).said, '!missing environment variable MAIL_TOKEN')
+
   // Text inside a message is never read as the server's answer.
-  for (const [action, second] of [['getMessage', ''], ['getAttachment', '2']]) {
-    const { said } = await ask(imaps, action, '1', second)
+  {
+    const { said } = await ask(imaps, 'getMessage', '1')
     assert(said.includes('a11 OK done') && said.trimEnd().endsWith('ok done'), said)
   }
   const copied = await ask(imaps, 'sendDraft', '1')
@@ -180,8 +310,14 @@ try {
   assert.deepEqual(copied.sent, [
     ...find('1', 'Drafts'), ['UID', 'FETCH', '1001', '(BODY.PEEK[])'], ['APPEND', 'Sent', tricky.toString('latin1')], ...drop('1'),
   ])
+  // The name of a folder can come on a line of its own, after its length. It
+  // must not take the place of the message.
+  const post = ['() "/" INBOX', '(\\Trash) "/" {3}\r\nBin', '(\\Sent) "/" {5}\r\nCaf\xc3\xa9', '(\\Archive) "/" {3}\r\nOld']
+  const posted = await ask({ ...more, folders: post }, 'sendDraft', '1')
+  assert.equal(posted.said, 'OK')
+  assert.deepEqual(posted.sent.filter(([name]) => name === 'APPEND'), [['APPEND', 'Caf\xc3\xa9', tricky.toString('latin1')]])
   // An old ID stops before anything is saved, moved or deleted.
-  for (const [action, second] of [['sendDraft', ''], ['updateDraft', tea], ['deleteDraft', ''], ['deleteMessage', ''], ['addLabel', 'Orders'], ['trash', '']]) {
+  for (const [action, second] of [['sendDraft', ''], ['updateDraft', tea], ['deleteDraft', ''], ['deleteMessage', ''], ['addLabel', 'Orders'], ['trash', ''], ['copyMessage', 'Orders']]) {
     const { said, sent } = await ask(imaps, action, '7', second)
     assert.equal(said, '!the mail server has no message with that ID')
     assert.deepEqual(sent.map(([name]) => name), ['SELECT', 'FETCH'], action)
@@ -259,6 +395,7 @@ try {
   // Wrong values stop before a connection opens.
   const early = [
     ['getMessage', '1:*'], ['deleteMessage', '1 +FLAGS'], ['markRead', '1\r\na9 LOGOUT'], ['listMessages', 'tea\r\na9 LOGOUT'],
+    ['command', 'LOGOUT', '[]'], ['command', 'SEARCH TEXT ?', '[]'], ['command', 'NOOP\r\na9 LOGOUT', '[]'], ['addFlag', '1', 'a) b'], ['getAttachment', '1', '../2'],
     ['createLabel', 'Tea\r\na9 DELETE INBOX'], ['addLabel', '1', 'Tea\na9 LOGOUT'], ['createDraft', '{"note":"\\"to\\" \\"subject\\" \\"body\\""}'],
     ['send', JSON.stringify({ to: 'kim@cafe.test\r\nBcc: x@y.z', subject: 'Hi', body: 'Mint' })],
   ]
@@ -266,8 +403,136 @@ try {
     const { said, log } = await ask(imaps, action, first, second)
     assert(said.startsWith('!') && log.length === 0, `${action}: ${said}`)
   }))
+
+  if (process.argv[3]) {
+    // Dovecot runs as an ordinary user with its own folder.
+    const id = process.getuid() || 1000
+    const home = join(folder, 'dovecot')
+    execFileSync('chmod', ['755', folder])
+    for (const at of [home, join(home, 'mail'), join(home, 'run')]) { mkdirSync(at); chownSync(at, id, id) }
+    for (const name of ['mail.key', 'mail.pem']) { writeFileSync(join(home, name), readFileSync(join(folder, name))); chownSync(join(home, name), id, id) }
+    const port = await new Promise(done => { const probe = net.createServer().listen(0, '127.0.0.1', () => { const { port } = probe.address(); probe.close(() => done(port)) }) })
+    const me = execFileSync('id', ['-un', String(id)]).toString().trim()
+    const group = execFileSync('id', ['-gn', String(id)]).toString().trim()
+    const inside = ['anvil', 'imap-login', 'stats', 'log', 'dict', 'director', 'ipc', 'managesieve-login', 'pop3-login', 'submission-login'].map(name => `service ${name} {\n  chroot =\n}`)
+    writeFileSync(join(home, 'dovecot.conf'), `protocols = imap
+listen = 127.0.0.1
+base_dir = ${home}/run
+state_dir = ${home}/run
+log_path = ${home}/log
+default_internal_user = ${me}
+default_internal_group = ${group}
+default_login_user = ${me}
+first_valid_uid = ${id}
+ssl = required
+ssl_cert = <${home}/mail.pem
+ssl_key = <${home}/mail.key
+mail_location = maildir:${home}/mail
+passdb {
+  driver = static
+  args = password=tea-and-pie
+}
+userdb {
+  driver = static
+  args = uid=${id} gid=${id} home=${home}
+}
+namespace inbox {
+  inbox = yes
+  separator = /
+  mailbox Entwürfe {
+    auto = create
+    special_use = \\Drafts
+  }
+  mailbox Sent {
+    auto = create
+    special_use = \\Sent
+  }
+  mailbox "Old mail" {
+    auto = create
+    special_use = \\Trash
+  }
+  mailbox Archive {
+    auto = create
+  }
+}
+service imap-login {
+  inet_listener imap {
+    port = ${port}
+  }
+  inet_listener imaps {
+    port = 0
+  }
+}
+${inside.join('\n')}
+`.replace('Entwürfe', '"Entw&APw-rfe"'))
+    real = spawn(process.argv[3], ['-F', '-c', join(home, 'dovecot.conf')], { stdio: 'inherit', ...(process.getuid() === 0 && { uid: id, gid: id }) })
+    trusted.set(port, signer)
+    const env = { IMAP_URL: `imap://127.0.0.1:${port}`, IMAP_USER: user, IMAP_PASSWORD: 'tea-and-pie', SSL_CERT_FILE: join(folder, 'signer.pem') }
+    const use = async (side, action, first = '', second = '', box = '') => {
+      const said = await side(env, [action, first, second, box])
+      assert(!/^(!|crash)/.test(said), `${action}: ${said}`)
+      return said
+    }
+    for (let tries = 0; (await native(env, ['listLabels', '', '', ''])).startsWith('!'); tries++) {
+      if (tries > 50) assert.fail(readFileSync(join(home, 'log'), 'utf8'))
+      await wait(100)
+    }
+    const numbers = said => said.split('\r\n')[0].split(' ').slice(2)
+    const search = async (box, text = '') => numbers(await use(native, 'in listMessages', text, '', box))
+    for (const side of [native, worker]) {
+      // Save, read back, replace and send a draft with files.
+      const photo = Buffer.from(Array.from({ length: 3000 }, (_, at) => at % 256)).toString('base64')
+      const files = [{ filename: 'menü "1".txt', mimeType: 'text/plain', contentBase64: Buffer.from('Mint tea').toString('base64') }, { filename: 'photo.png', mimeType: 'image/png', contentBase64: photo }]
+      await use(side, 'createDraft', tea)
+      const [draft] = numbers(await use(side, 'in listDrafts'))
+      await use(side, 'in updateDraft', draft, JSON.stringify({ ...full, attachments: files }))
+      const [next, ...rest] = numbers(await use(side, 'in listDrafts'))
+      assert(next !== draft && !rest.length)
+      await use(side, 'in sendDraft', next)
+      assert.deepEqual(numbers(await use(side, 'in listDrafts')), [])
+      const [sent] = await search('Sent')
+      assert.deepEqual(JSON.parse(Buffer.from(await use(side, 'in listAttachments', sent, '', 'Sent'), 'latin1').toString()), [
+        { id: '2', filename: 'menü "1".txt', mimeType: 'text/plain' }, { id: '3', filename: 'photo.png', mimeType: 'image/png' },
+      ])
+      assert.equal(await use(side, 'in getAttachment', sent, '2', 'Sent'), files[0].contentBase64)
+      assert.equal(await use(side, 'in getAttachment', sent, '3', 'Sent'), photo)
+      assert.equal(await side(env, ['in getAttachment', sent, '4', 'Sent']), '!the message has no attachment with that ID. Use listAttachments to see them')
+      assert.deepEqual(read((await use(side, 'in getMessage', sent, '', 'Sent')).replace(/^[^\n]*\n/, '')).parts[1], ['text/html', null, full.html])
+
+      // Files in the other forms that mail apps use.
+      const odd = 'Subject: Mix\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=x\r\n\r\n--x\r\nContent-Type: text/csv; name="=?ISO-8859-1?Q?caf=E9.csv?="\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\ncaf=E9=3D=\r\n1\r\n--x\r\nContent-Type: message/rfc822\r\n\r\nSubject: Inside\r\n\r\nTea\r\n--x--\r\n'
+      await use(side, 'command', 'APPEND ? (\\Seen) ?', JSON.stringify(['INBOX', odd]))
+      const [at] = await search('INBOX')
+      assert.equal(Buffer.from(await use(side, 'in listAttachments', at, '', 'INBOX'), 'latin1').toString(),
+        '[{"id":"1","filename":"café.csv","mimeType":"text/csv"},{"id":"2","filename":"","mimeType":"message/rfc822"}]')
+      assert.equal(Buffer.from(await use(side, 'in getAttachment', at, '1', 'INBOX'), 'base64').toString('latin1'), 'caf\xe9=1')
+
+      // Mark, copy, move and delete it in a folder with a name that needs care.
+      await use(side, 'createLabel', 'Tea "hot"')
+      await use(side, 'renameLabel', 'Tea "hot"', 'Tea/old \\ "hot"')
+      await use(side, 'in addFlag', at, '$Paid', 'INBOX')
+      assert.match(await use(side, 'command', 'UID SEARCH KEYWORD $Paid SUBJECT ?', '["Mix"]'), new RegExp(`^\\* SEARCH ${at}\r`))
+      await use(side, 'in copyMessage', at, 'Tea/old \\ "hot"', 'INBOX')
+      await use(side, 'in trash', at, '', 'INBOX')
+      assert.deepEqual([await search('INBOX'), (await search('Old mail', 'Inside')).length, (await search('Tea/old \\ "hot"')).length], [[], 1, 1])
+      assert.match(await use(side, 'command', 'STATUS ? (MESSAGES UNSEEN)', '["Old mail"]'), /\(MESSAGES 1 UNSEEN 0\)/)
+      assert.match(await use(side, 'in listThreads', '', '', 'Old mail'), /^\* THREAD \(\d+\)/)
+      for (const action of ['in getMessage', 'in trash', 'in markRead', 'in deleteMessage', 'in listAttachments']) {
+        assert.equal(await side(env, [action, '999', '', 'INBOX']), '!the mail server has no message with that ID', action)
+      }
+      assert.equal(await side(env, ['command', 'TEAPOT', '[]', '']), '!the mail server refused the request')
+      assert.equal(await side({ ...env, IMAP_PASSWORD: 'wrong' }, ['listLabels', '', '', '']), '!the mail server refused the user name or password')
+
+      // Leave nothing behind for the other side.
+      await use(side, 'deleteLabel', 'Tea/old \\ "hot"')
+      for (const box of ['Old mail', 'Sent']) for (const each of await search(box)) await use(side, 'in deleteMessage', each, '', box)
+      assert.deepEqual([await search('Old mail'), await search('Sent')], [[], []])
+    }
+    console.log('Dovecot agreed with every call')
+  }
   console.log('Mail stayed private and whole on every local server')
 } finally {
+  real?.kill()
   for (const server of servers) server.close()
   rmSync(folder, { recursive: true, force: true })
 }
