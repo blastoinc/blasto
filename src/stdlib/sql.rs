@@ -150,6 +150,7 @@ mod runtime {
             ("SELECT 'it''s ?', \"?\", `?`, [?], ?", 1),
             ("SELECT ? -- ?\n, ? /* ? ' */, ?", 3),
             ("SELECT cost$1, é$2, 5 - ?", 1),
+            ("SELECT 💰$1, cafe\u{301}$1", 0),
             ("SELECT '?", 0),
         ] {
             assert_eq!(blasto_sql_needed(sql), Some(needed), "{sql}");

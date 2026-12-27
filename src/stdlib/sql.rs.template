@@ -175,8 +175,9 @@ fn blasto_sql_needed(sql: &str) -> Option<usize> {
             }
             _ => after,
         };
-        // A name such as cost$1 can hold a dollar sign.
-        word = first.is_alphanumeric() || matches!(first, '_' | '$');
+        // A name such as cost$1 can hold a dollar sign. SQLite allows any
+        // character outside ASCII in a name.
+        word = first.is_alphanumeric() || matches!(first, '_' | '$') || !first.is_ascii();
     }
     Some(highest.max(next + gaps(&numbered)))
 }

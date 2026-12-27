@@ -36,13 +36,13 @@
 **Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. The [three examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
 
 - Read a reply as it arrives, such as text from an AI model, and support WebSockets.
-- Send email from a Worker, and use the AWS, Google Cloud and Azure modules there.
+- Use the AWS, Google Cloud and Azure modules in a Worker.
 
 **Language decision.** One Rust parser accepts one language in `.blasto` files. The earlier grammar is gone. There is no fallback parser, compatibility flag or optional TypeScript frontend. When adding a feature, start with how a TypeScript developer would write it. Keep Blasto’s precise integers, checked operations and explicit handling of missing values. The parser generates safe Rust and Rust builds native code or WebAssembly. Compiling a Blasto program requires no Node.js installation. We never execute model-generated JavaScript.
 
 [The syntax guide](docs/language/syntax.md) describes what the development compiler accepts. The rest of this plan includes proposals and performance targets. The compiler and examples in this checkout must be used together.
 
-**Source preview.** A program can read a Gmail, Outlook or Fastmail inbox, save a draft and send a reply. The same REST style covers Docs, Sheets, Calendar, shops, social apps and office tools. IMAP and SMTP stay native. See the [standard library](docs/language/stdlib.md).
+**Source preview.** A program can read a Gmail, Outlook or Fastmail inbox, save a draft and send a reply. The same REST style covers Docs, Sheets, Calendar, shops, social apps and office tools. SMTP also runs in a Worker. IMAP stays native, and its connection is not encrypted yet. See the [standard library](docs/language/stdlib.md).
 
 **Source preview.** A program can import a reusable `.blasto` library with `pkg:owner/repo@v1`. The compiler pins the commit in `blasto.lock`. `blasto:` stays reserved for modules that ship with the compiler. The same package source builds for a native program and a Cloudflare Worker. See [Import a package](docs/language/packages.md).
 
