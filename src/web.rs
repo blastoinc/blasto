@@ -189,10 +189,10 @@ fn dispatch(program: &mut Translation, signature: &str) {
     if program.uses_loop_budget {
         reset += "BLASTO_REMAINING.set(BLASTO_LIMIT); ";
     }
-    // An earlier handler may have left a reply open.
+    // A handler can leave a reply open.
     let http = |usage: &crate::stdlib::Usage| usage.modules.iter().any(|m| m.name == "http");
     if program.stdlib.as_ref().is_some_and(http) {
-        reset += "blasto_http_forget(); ";
+        reset += "let _visit = BlastoHttpVisit; ";
     }
     program.emit(
         1,

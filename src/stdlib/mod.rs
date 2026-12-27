@@ -930,7 +930,8 @@ function main(): void {}"#;
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // They share one HTTP client with `blasto:http`, on the same terms.
-        let line = http::MODULE.crates.trim_end();
+        let line = http::MODULE.crates.lines().next().unwrap();
+        assert!(line.starts_with("reqwest = "));
         for module in &modules {
             assert!(module.crates.lines().any(|other| other == line));
         }

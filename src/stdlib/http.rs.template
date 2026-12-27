@@ -281,9 +281,14 @@ struct BlastoHttpStream {
     started: bool,
 }
 
+// Numbers are never used twice, so a reply opened on another thread cannot
+// pass for one of this thread's own.
+static BLASTO_HTTP_LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
 #[derive(Default)]
 struct BlastoHttpStreams {
-    last: u32,
+    // The numbers given out here, as first and last of each run.
+    given: Vec<(u32, u32)>,
     open: std::collections::BTreeMap<u32, BlastoHttpStream>,
 }
 
@@ -292,9 +297,13 @@ std::thread_local! {
         std::cell::RefCell::new(BlastoHttpStreams::default());
 }
 
-// A server thread starts every request without open replies.
-fn blasto_http_forget() {
-    BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| streams.open.clear());
+// Close what a server's handler left open, even after a panic.
+struct BlastoHttpVisit;
+
+impl Drop for BlastoHttpVisit {
+    fn drop(&mut self) {
+        BLASTO_HTTP_STREAMS.with_borrow_mut(std::mem::take);
+    }
 }
 
 // Start a request and return a number that stands for its reply.
@@ -312,8 +321,13 @@ fn blasto_http_request_stream(
                 "{BLASTO_HTTP_OPEN} replies are open. Read one to its end or close it first"
             ));
         }
-        streams.last += 1;
-        Ok(streams.last)
+        let last = BLASTO_HTTP_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let id = last.wrapping_add(1);
+        match streams.given.last_mut() {
+            Some((_, end)) if *end == last => *end = id,
+            _ => streams.given.push((id, id)),
+        }
+        Ok(id)
     })?;
     let stream = BlastoHttpStream {
         source: blasto_http_start(id, request)?,
@@ -353,7 +367,8 @@ fn blasto_http_close(reply: String) -> Result<String, String> {
 // reply that has ended is no longer in the list, but its number was given out.
 fn blasto_http_take(reply: &str) -> Result<Option<(u32, BlastoHttpStream)>, String> {
     BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| {
-        let id = reply.parse().ok().filter(|id| (1..=streams.last).contains(id));
+        let given = |id: &u32| streams.given.iter().any(|(first, last)| (first..=last).contains(&id));
+        let id = reply.parse().ok().filter(given);
         let id = id.ok_or("use the value that getStream, postStream or requestStream returned")?;
         Ok(streams.open.remove(&id).map(|stream| (id, stream)))
     })
@@ -411,6 +426,7 @@ impl BlastoHttpStream {
             };
             let end = from + end;
             let line = &self.text[start..end];
+            self.fits(line)?;
             self.skip = self.text[end..].starts_with('\r');
             start = end + 1;
             if line.is_empty() {
@@ -423,18 +439,26 @@ impl BlastoHttpStream {
                 self.data.push_str(value.strip_prefix(' ').unwrap_or(value));
                 self.data.push('\n');
             }
-            if self.data.len() > BLASTO_HTTP_LIMIT {
-                break;
-            }
         }
         self.text.drain(..start);
         if found.is_none() {
             self.scanned = self.text.len();
-            if self.data.len().max(self.text.len()) > BLASTO_HTTP_LIMIT {
-                return Err("a message exceeds 1 MiB".into());
-            }
+            self.fits(&self.text)?;
         }
         Ok(found)
+    }
+
+    // Count the message itself, so the result does not depend on how the text
+    // was split on its way here.
+    fn fits(&self, line: &str) -> Result<(), String> {
+        let size = match line.strip_prefix("data:") {
+            Some(value) => self.data.len() + value.strip_prefix(' ').unwrap_or(value).len(),
+            None => line.len(),
+        };
+        if size > BLASTO_HTTP_LIMIT {
+            return Err("a message exceeds 1 MiB".into());
+        }
+        Ok(())
     }
 }
 
