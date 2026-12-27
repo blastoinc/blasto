@@ -1494,6 +1494,12 @@ fn a_key_goes_where_its_service_reads_it(path: &Path) {
         .unwrap();
     assert_eq!(last().header("authorization"), "Bearer eyJsample");
     assert_eq!(last().header("apikey"), "eyJsample");
+    // A token can already have the word in front.
+    for (module, name) in [("auth0", "AUTH0_TOKEN"), ("clerk", "CLERK_SECRET_KEY")] {
+        let ready = with(module, name, "Bearer sample-key");
+        ready.call("getUser", "a", "").unwrap();
+        assert_eq!(last().header("authorization"), "Bearer sample-key");
+    }
     let old = "a".repeat(40);
     for token in ["eyJsam.ple", &old] {
         let base = with("firebase", "FIREBASE_TOKEN", token);

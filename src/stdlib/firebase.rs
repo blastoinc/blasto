@@ -101,6 +101,22 @@ mod runtime {
     }
 
     #[test]
+    fn a_general_call_takes_any_json_value() {
+        let send = |method, body: &str| {
+            let path = "/counter.json".to_owned();
+            blasto_firebase_request(method, path, body.into(), Default::default())
+        };
+        for body in ["3", "\"Tea\"", "true", "null", " {\"a\":1}", "[1]"] {
+            let sent: serde_json::Value =
+                serde_json::from_str(&send("PUT", body).unwrap()).unwrap();
+            assert_eq!(sent["body"], body);
+            assert_eq!(sent["contentType"], "application/json");
+        }
+        assert!(send("PUT", "Tea").unwrap_err().contains("JSON"));
+        assert!(send("GET", "3").unwrap_err().contains("no body"));
+    }
+
+    #[test]
     fn a_mistake_is_refused_before_anything_is_sent() {
         assert!(blasto_firebase_remove("/".into(), Default::default()).is_err());
         assert!(blasto_firebase_get("a//b".into(), Default::default()).is_err());

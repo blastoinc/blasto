@@ -87,7 +87,8 @@ async function host_rest(request, env) {
   } else if (request.auth === 'pagerduty') {
     headers.set(request.authHeader, `Token token=${token}`)
   } else if (['bearer', 'domain', 'firebase'].includes(request.auth)) {
-    headers.set(request.authHeader, `Bearer ${token}`)
+    // Some people save a token with this word already in front.
+    headers.set(request.authHeader, `Bearer ${token.replace(/^Bearer /, '')}`)
   } else if (request.auth === 'pair') {
     headers.set(request.authHeader, `Basic ${blastoRestB64(token)}`)
   } else if (request.auth === 'oauth') {

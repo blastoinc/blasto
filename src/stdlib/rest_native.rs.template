@@ -131,11 +131,13 @@ fn blasto_rest_auth(
         return Ok(Some(("Authorization", value)));
     }
     let secret = blasto_rest_env(request.token_env)?;
+    // Some people save a token with this word already in front.
+    let plain = secret.strip_prefix("Bearer ").unwrap_or(&secret);
     let text = match request.auth {
-        "bearer" | "domain" => format!("Bearer {secret}"),
+        "bearer" | "domain" => format!("Bearer {plain}"),
         // An ID token or a database secret goes in the address instead.
         "firebase" if blasto_rest_in_address(request, &secret) => return Ok(None),
-        "firebase" => format!("Bearer {secret}"),
+        "firebase" => format!("Bearer {plain}"),
         "pagerduty" => format!("Token token={secret}"),
         "dsn" => {
             let (_, key, _) = blasto_rest_dsn(&secret)
