@@ -6,7 +6,25 @@ const KEY: &[Input] = &[Input::Text("key")];
 const R2: &[&str] = &["r2Get", "r2Put", "r2Delete"];
 const KV: &[&str] = &["kvGet", "kvPut", "kvDelete"];
 const STORES: &[&str] = &["r2Get", "r2Put", "r2Delete", "kvGet", "kvPut", "kvDelete"];
-const TOKEN: &[&str] = &["kvGet", "kvPut", "kvDelete", "apiGet", "apiPost"];
+const TOKEN: &[&str] = &[
+    "kvGet",
+    "kvPut",
+    "kvDelete",
+    "apiGet",
+    "apiPost",
+    "request",
+    "requestBytes",
+];
+const ACCOUNT: &[&str] = &[
+    "r2Get",
+    "r2Put",
+    "r2Delete",
+    "kvGet",
+    "kvPut",
+    "kvDelete",
+    "request",
+    "requestBytes",
+];
 
 pub(super) static MODULE: Module = Module {
     name: "cloudflare",
@@ -52,6 +70,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_cloudflare_api_post",
             inputs: &[Input::Text("path"), Input::Text("bodyJson")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_cloudflare_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_cloudflare_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // No option holds a key. The R2 key has fixed variable names.
     options: &[
@@ -63,7 +91,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "accountIdEnv",
             rust: "account_id_env",
-            kind: OptionKind::EnvFor(STORES),
+            kind: OptionKind::EnvFor(ACCOUNT),
         },
         OptionField {
             name: "bucketEnv",
@@ -79,6 +107,21 @@ pub(super) static MODULE: Module = Module {
             name: "binding",
             rust: "binding",
             kind: OptionKind::BindingFor(STORES),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
         },
     ],
     options_type: "BlastoCloudflareOptions",
@@ -105,7 +148,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("cloudflare.rs.template");
+    include!("rest_worker.rs.template");
     include!("cloudflare_worker.rs.template");
 
     // Stand in for the Worker. Show the message, or act as a failed API call.

@@ -5,6 +5,11 @@ const BLASTO_AWS_LIMIT: usize = 1024 * 1024;
 #[derive(Default)]
 struct BlastoAwsOptions {
     region_env: Option<&'static str>,
+    sign_as: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    bytes: bool,
 }
 
 struct BlastoAwsRequest {
@@ -159,4 +164,172 @@ fn blasto_aws_text(bytes: Vec<u8>) -> Result<String, String> {
         return Err("the object exceeds 1 MiB".into());
     }
     String::from_utf8(bytes).map_err(|_| "the object is not UTF-8 text".into())
+}
+
+// Call any service of AWS. The address is the one in the guide of that service.
+fn blasto_aws_request(
+    method: &'static str,
+    url: String,
+    body: String,
+    mut options: BlastoAwsOptions,
+) -> Result<String, String> {
+    let place = blasto_aws_place(&url)?;
+    let service = options.sign_as.unwrap_or(&place.service).to_owned();
+    let (body, kind) = if service.starts_with("s3") {
+        let kind = blasto_sign_file(method, &body, &mut options.headers)?;
+        (body, kind)
+    } else {
+        blasto_rest_body(method, body, &options.headers)?
+    };
+    let mut request = blasto_sign_request(
+        "AWS",
+        "request",
+        method,
+        place.path,
+        body,
+        kind,
+        place.base,
+        "AWS_ENDPOINT_URL",
+    );
+    request.retries = blasto_rest_retries(options.max_retries.or(Some(0)))?;
+    request.timeout_ms = options.timeout_ms;
+    request.bytes = options.bytes;
+    let sign = BlastoSign {
+        request,
+        service,
+        region: place.region,
+        region_env: options.region_env.unwrap_or("AWS_REGION"),
+        id_env: "AWS_ACCESS_KEY_ID",
+        secret_env: "AWS_SECRET_ACCESS_KEY",
+        session_env: "AWS_SESSION_TOKEN",
+        account_env: "",
+        bucket_env: "",
+    };
+    let reply = blasto_sign_transport(blasto_sign_ready(sign, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_aws_request_bytes(
+    method: &'static str,
+    url: String,
+    body: String,
+    mut options: BlastoAwsOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_aws_request(method, url, body, options)
+}
+
+struct BlastoAwsPlace {
+    base: String,
+    path: String,
+    service: String,
+    // Empty when the address says REGION, so the variable decides.
+    region: String,
+}
+
+// Read the service and the region from an address. The signature needs both.
+// Only addresses of Amazon can receive a signed request.
+fn blasto_aws_place(url: &str) -> Result<BlastoAwsPlace, String> {
+    const HELP: &str = "use an https address of AWS, such as https://sns.REGION.amazonaws.com/";
+    const SITES: [&str; 5] =
+        [".amazonaws.com", ".amazonaws.com.cn", ".amazonaws.eu", ".api.aws", ".on.aws"];
+    let rest = url.strip_prefix("https://").ok_or(HELP)?;
+    let (host, path) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let name = SITES.iter().find_map(|site| host.strip_suffix(site)).ok_or(HELP)?;
+    let mut parts: Vec<_> = name.split('.').collect();
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_');
+    if !parts.iter().all(|part| *part == "REGION" || (!part.is_empty() && part.bytes().all(plain))) {
+        return Err(HELP.into());
+    }
+    let at = parts.iter().rposition(|part| *part == "REGION" || blasto_aws_region(part));
+    let region = match at {
+        Some(at) if parts[at] == "REGION" => "",
+        Some(at) => parts[at],
+        // These services have one address for the whole world.
+        None if parts.contains(&"us-gov") => "us-gov-west-1",
+        None if host.ends_with(".cn") => "cn-northwest-1",
+        None => "us-east-1",
+    };
+    // Old addresses of S3 join both words, as in s3-us-west-2.
+    let old = parts.last().and_then(|last| last.strip_prefix("s3-"));
+    let old = old.map(|old| old.strip_prefix("fips-").unwrap_or(old));
+    let old = old.filter(|old| at.is_none() && blasto_aws_region(old));
+    if let (Some(_), Some(last)) = (old, parts.last_mut()) {
+        *last = "s3";
+    }
+    let region = old.unwrap_or(region);
+    let after = at.map_or(vec![], |at| parts.split_off(at));
+    parts.retain(|part| !matches!(*part, "dualstack" | "fips" | "global" | "us-gov"));
+    // A search or graph database has its service name after the region.
+    let service = match after.last() {
+        Some(last) if after.len() > 1 => blasto_aws_service(&[last]),
+        _ => blasto_aws_service(&parts),
+    };
+    Ok(BlastoAwsPlace {
+        base: format!("https://{host}"),
+        path: if path.starts_with('/') { path.into() } else { format!("/{path}") },
+        service,
+        region: region.into(),
+    })
+}
+
+// Is this part of an address a region, such as us-east-1 or us-gov-west-1?
+fn blasto_aws_region(part: &str) -> bool {
+    const PLACES: [&str; 13] =
+        ["us", "eu", "ap", "sa", "ca", "me", "af", "il", "mx", "cn", "eusc", "us-gov", "ca-gov"];
+    let words: Vec<_> = part.split('-').collect();
+    words.len() >= 3
+        && PLACES.contains(&words[0])
+        && words.last().is_some_and(|last| last.bytes().all(|b| b.is_ascii_digit()))
+}
+
+// Most services sign with the last word of their address. These do not.
+fn blasto_aws_service(parts: &[&str]) -> String {
+    let last = parts.last().copied().unwrap_or("");
+    let last = last.strip_suffix("-fips").unwrap_or(last);
+    let before = parts.len().checked_sub(2).map_or("", |at| parts[at]);
+    let service = match (before, last) {
+        ("tunneling", "iot") => "IoTSecuredTunneling",
+        ("jobs", "iot") => "iot-jobs-data",
+        (data, "iot") if data == "data" || data.ends_with("-ats") => "iotdata",
+        ("participant", "connect") => "execute-api",
+        ("portal", "sso") => "awsssoportal",
+        ("sms-voice", "pinpoint") => "sms-voice",
+        (_, "marketplace") => "aws-marketplace",
+        (_, "neptune") => "neptune-db",
+        (_, "account-access-runtime") => "account-access",
+        (_, "agent-registry-control") => "agent-registry",
+        (_, "appconfigdata") => "appconfig",
+        (_, "appstream2") => "appstream",
+        (_, "agreement-marketplace" | "deployment-marketplace" | "discovery-marketplace" | "reporting-marketplace") => "aws-marketplace",
+        (_, "bedrock-agent" | "bedrock-agent-runtime" | "bedrock-data-automation" | "bedrock-data-automation-runtime" | "bedrock-runtime") => "bedrock",
+        (_, "bedrock-agentcore-control") => "bedrock-agentcore",
+        (_, "cassandra-streams") => "cassandra",
+        (_, "identity-chime" | "media-pipelines-chime" | "meetings-chime" | "messaging-chime" | "voice-chime") => "chime",
+        (_, "cloudhsmv2") => "cloudhsm",
+        (_, "cloudsearchdomain") => "cloudsearch",
+        (_, "cloudwatch-omni") => "cloudwatch",
+        (_, "contact-lens") => "connect",
+        (_, "credentialbroker-control") => "credentialbroker",
+        (_, "elb-proxy") => "elasticloadbalancing",
+        (_, "eventsv2") => "events",
+        (_, "forecastquery") => "forecast",
+        (_, "iam-toolbox") => "iam",
+        (_, "ivsrealtime") => "ivs",
+        (_, "lambda-url") => "lambda",
+        (_, "models-v2-lex" | "runtime-v2-lex") => "lex",
+        (_, "memory-db") => "memorydb",
+        (_, "migrationhub-config") => "mgh",
+        (_, "pinpoint") => "mobiletargeting",
+        (_, "partnercentral-analytics" | "partnercentral-prm") => "partnercentral",
+        (_, "personalize-events" | "personalize-runtime") => "personalize",
+        (_, "s3-accesspoint" | "s3-control") => "s3",
+        (_, "servicecatalog-appregistry") => "servicecatalog",
+        (_, "email" | "mail-manager") => "ses",
+        (_, "data-signer") => "signer",
+        (_, "oidc") => "sso-oauth",
+        (_, name) if name.starts_with("s3express") => "s3express",
+        (_, name) => name,
+    };
+    service.to_owned()
 }

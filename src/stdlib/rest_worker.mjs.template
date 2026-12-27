@@ -21,11 +21,36 @@ function blastoRestB64(text) {
   return btoa(text)
 }
 
+// Find the short code of a refusal in a header, in XML or in JSON. A code is
+// safe to show. The message beside it can quote names and values.
+async function blastoRestCode(response) {
+  let text = ''
+  try {
+    const decoder = new TextDecoder()
+    for await (const chunk of response.body ?? []) {
+      text += decoder.decode(chunk, { stream: true })
+      if (text.length > 65536) break
+    }
+  } catch {}
+  const found = response.headers.get('x-amzn-errortype')
+    ?? /<Code>([^<]*)</.exec(text)?.[1]
+    ?? /"__type"\s*:\s*"([^"]*)"/.exec(text)?.[1]
+    ?? /"code"\s*:\s*"([^"]*)"/.exec(text)?.[1]
+    ?? ''
+  const code = found.split('#').pop().split(':')[0]
+  return /^[A-Za-z0-9._]{1,64}$/.test(code) ? code : ''
+}
+
+// AWS also says that it is busy with HTTP 400 and one of these codes.
+const blastoRestSlow = /^(BandwidthLimitExceeded|EC2ThrottledException|PriorRequestNotComplete|ProvisionedThroughputExceededException|RequestLimitExceeded|RequestThrottled(Exception)?|SlowDown|ThrottledException|Throttling(Exception)?)$/
+
 async function host_rest(request, env) {
-  const maxBytes = (request.bytes ? 16 : 1) * 1024 * 1024
+  // A message of 1 MiB can take several times the room as JSON.
+  const maxMiB = request.bytes || request.action === 'receive' ? 16 : 1
+  const maxBytes = maxMiB * 1024 * 1024
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const token = read(request.tokenEnv)
-  if (!token) return `!missing environment variable ${request.tokenEnv}`
+  if (!token && !['none', 'signed'].includes(request.auth)) return `!missing environment variable ${request.tokenEnv}`
   if (!/^[\t -~]*$/.test(token)) {
     return `!environment variable ${request.tokenEnv} is not a valid header value`
   }
@@ -80,14 +105,15 @@ async function host_rest(request, env) {
     const user = read(request.userEnv)
     if (!user) return `!missing environment variable ${request.userEnv}`
     headers.set('Authorization', `Basic ${blastoRestB64(`${user}:${token}`)}`)
-  } else if (request.auth === 'routing' || inAddress) {
-    // The key is already in its place.
+  } else if (['routing', 'none', 'signed'].includes(request.auth) || inAddress) {
+    // The key is already in its place, or this path takes none.
   } else if (dsn) {
     headers.set(request.authHeader, `Sentry sentry_version=7, sentry_client=blasto/1.0, sentry_key=${dsn.key}`)
   } else if (request.auth === 'pagerduty') {
     headers.set(request.authHeader, `Token token=${token}`)
   } else if (['bearer', 'domain', 'firebase'].includes(request.auth)) {
-    headers.set(request.authHeader, `Bearer ${token}`)
+    // Some people save a token with this word already in front.
+    headers.set(request.authHeader, `Bearer ${token.replace(/^Bearer /, '')}`)
   } else if (request.auth === 'pair') {
     headers.set(request.authHeader, `Basic ${blastoRestB64(token)}`)
   } else if (request.auth === 'oauth') {
@@ -124,12 +150,15 @@ async function host_rest(request, env) {
         redirect: 'manual',
         signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
       })
-      const again = response.status === 429 || response.status >= 500
+      const refused = request.auth === 'signed' && !response.ok
+      const code = refused ? await blastoRestCode(response) : ''
+      const again = response.status === 429 || response.status >= 500 || blastoRestSlow.test(code)
       if (again && attempt < retries && Date.now() + 500 * 2 ** attempt < end) {
-        await response.body?.cancel()
+        if (!refused) await response.body?.cancel()
         await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** attempt, 30000)))
         continue
       }
+      if (refused) return `!HTTP ${response.status} ${code}`
       // A service can keep a file at another address. Ask there without the token.
       const file = request.method === 'GET' && (request.bytes || request.action === 'download')
       const moved = () => [301, 302, 303, 307, 308].includes(response.status)
@@ -158,7 +187,7 @@ async function host_rest(request, env) {
       let binary = ''
       for await (const chunk of response.body ?? []) {
         size += chunk.byteLength
-        if (size > maxBytes) return `!the reply exceeds ${request.bytes ? 16 : 1} MiB`
+        if (size > maxBytes) return `!the reply exceeds ${maxMiB} MiB`
         if (request.bytes) {
           for (let i = 0; i < chunk.length; i += 8192) {
             binary += String.fromCharCode(...chunk.subarray(i, i + 8192))

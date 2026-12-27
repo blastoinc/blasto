@@ -153,8 +153,10 @@ fn generated_aws_code_uses_the_sdk_and_its_own_credentials() {
     ] {
         assert!(rust.contains(part), "{part}");
     }
+    // The signer reads what the SDK found. Nothing hands the SDK a key.
+    let rest = rust.replace("config.credentials_provider()?", "");
     for part in ["credentials_provider(", "Credentials::new("] {
-        assert!(!rust.contains(part), "{part}");
+        assert!(!rest.contains(part), "{part}");
     }
     assert!(!rust.contains("Err(\"the network is off"));
     assert_eq!(rust.matches("fn blasto_aws_transport(").count(), 1);

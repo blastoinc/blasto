@@ -37,3 +37,19 @@ Example: `deleteFile("file-id")`
 Find files and return JSON with the id, name and mimeType of each.
 
 Example: `listFiles("name = 'menu.txt'")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Drive with your token and return the reply as text.
+
+Example: `request("GET", "/drive/v3/about?fields=user", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Drive with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/drive/v3/files/file-id?alt=media", "")`

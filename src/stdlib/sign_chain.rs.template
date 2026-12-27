@@ -1,0 +1,68 @@
+// Find AWS keys the way that every AWS tool does, starting with the standard
+// variables, then a saved profile, then the computer that runs in AWS.
+fn blasto_sign_find(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
+    use aws_credential_types::provider::ProvideCredentials;
+    use aws_smithy_http_client::tls::{rustls_provider::CryptoMode, Provider};
+    use std::time::{Duration, SystemTime};
+
+    // Another provider such as R2 has a key of its own.
+    if sign.id_env != "AWS_ACCESS_KEY_ID" {
+        return Ok(BlastoSignKeys {
+            id: blasto_rest_env(sign.id_env)?,
+            secret: blasto_rest_env(sign.secret_env)?,
+            session: String::new(),
+            region: blasto_rest_env(sign.region_env).unwrap_or_default(),
+        });
+    }
+    type Found = (aws_credential_types::Credentials, String);
+    static SAVED: std::sync::Mutex<Option<Found>> = std::sync::Mutex::new(None);
+    let saved = SAVED.lock().ok().and_then(|saved| saved.clone());
+    let fresh = |found: &Found| {
+        let soon = SystemTime::now() + Duration::from_secs(300);
+        found.0.expiry().is_none_or(|end| end > soon)
+    };
+    let (keys, region) = match saved.filter(fresh) {
+        Some(found) => found,
+        None => {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|_| "could not start the AWS client")?;
+            let limit = blasto_rest_time(sign.request.timeout_ms);
+            let find = async {
+                let client = aws_smithy_http_client::Builder::new()
+                    .tls_provider(Provider::Rustls(CryptoMode::Ring))
+                    .build_https();
+                let version = aws_config::BehaviorVersion::latest();
+                let config = aws_config::defaults(version).http_client(client).load().await;
+                let region = config.region().map(|region| region.to_string());
+                let keys = config.credentials_provider()?.provide_credentials().await.ok()?;
+                Some((keys, region.unwrap_or_default()))
+            };
+            let found = runtime.block_on(async { tokio::time::timeout(limit, find).await });
+            // Do not wait for a search that is still busy.
+            runtime.shutdown_background();
+            let found = found
+                .map_err(|_| "AWS took too long to answer")?
+                .ok_or("could not sign the request. Check the AWS credentials")?;
+            if let Ok(mut saved) = SAVED.lock() {
+                *saved = Some(found.clone());
+            }
+            found
+        }
+    };
+    let named = blasto_rest_env(sign.region_env);
+    let region = match named {
+        Ok(region) => region,
+        // A region from the address or a saved profile works too.
+        Err(_) if sign.region_env == "AWS_REGION" && !region.is_empty() => region,
+        Err(_) if !sign.region.is_empty() => String::new(),
+        Err(reason) => return Err(reason),
+    };
+    Ok(BlastoSignKeys {
+        id: keys.access_key_id().to_owned(),
+        secret: keys.secret_access_key().to_owned(),
+        session: keys.session_token().unwrap_or_default().to_owned(),
+        region,
+    })
+}

@@ -8,6 +8,12 @@ const BLASTO_GDRIVE_TOKEN: &str = "GOOGLE_DRIVE_ACCESS_TOKEN";
 #[derive(Default)]
 struct BlastoGdriveOptions {
     token_env: Option<&'static str>,
+    // Only request and requestBytes take these.
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 struct BlastoGdriveRequest {
@@ -160,4 +166,45 @@ fn blasto_gdrive_text(bytes: Vec<u8>) -> Result<String, String> {
         .ok()
         .filter(|text| !text.contains('\0'))
         .ok_or_else(|| "the file is not UTF-8 text".into())
+}
+
+/// Send any method and path of Google Drive through the shared REST transport.
+fn blasto_gdrive_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoGdriveOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "Google Drive",
+        action: "request",
+        method,
+        path,
+        content_type: kind,
+        body,
+        default_base: "https://www.googleapis.com".into(),
+        base_env: "GOOGLE_DRIVE_API_URL",
+        token_env: options.token_env.unwrap_or(BLASTO_GDRIVE_TOKEN),
+        auth: "bearer",
+        auth_header: "Authorization",
+        extra: vec![],
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_gdrive_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoGdriveOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_gdrive_request(method, path, body, options)
 }

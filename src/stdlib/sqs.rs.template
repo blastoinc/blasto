@@ -1,100 +1,132 @@
-// Check every request here so native programs and Workers follow one set of
-// rules. Reasons are fixed text. They never repeat a key, a name or a value.
-const BLASTO_SQS_LIMIT: usize = 1024 * 1024;
-
-fn blasto_sqs_plain(text: &str, what: &str) -> Result<(), String> {
-    if text.is_empty() || text.len() > 2048 || text.contains(['\0', '\r', '\n']) {
-        return Err(format!("use a {what} of 1 to 2048 bytes, without line breaks"));
-    }
-    Ok(())
-}
-
-fn blasto_sqs_text(bytes: Vec<u8>) -> Result<String, String> {
-    if bytes.len() > BLASTO_SQS_LIMIT {
-        return Err("the reply exceeds 1 MiB".into());
-    }
-    String::from_utf8(bytes)
-        .ok()
-        .filter(|text| !text.contains('\0'))
-        .ok_or_else(|| "the reply is not UTF-8 text".into())
-}
-
-fn blasto_sqs_rejected(action: &str, status: u16) -> String {
-    match status {
-        401 | 403 => "the service refused the key or token".into(),
-        404 => format!("nothing was found for this {action} call"),
-        409 => "the change conflicts with a value that already exists".into(),
-        429 => "too many requests. Try again later".into(),
-        _ => format!("the service rejected the request with HTTP {status}"),
-    }
-}
-
-fn blasto_sqs_quote(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
+// Amazon SQS request shapes. The shared code in rest.rs.template and
+// sign.rs.template checks, signs and sends them on every target.
 #[derive(Default)]
 struct BlastoSqsOptions {
     url_env: Option<&'static str>,
     rest_env: Option<&'static str>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
 }
 
-struct BlastoSqsRequest {
-    action: &'static str,
-    target: String,
+fn blasto_sqs_call(
+    action: &str,
     body: String,
-    url_env: &'static str,
-    rest_env: &'static str,
+    queue: &str,
+    options: BlastoSqsOptions,
+) -> Result<String, String> {
+    let base = "https://sqs.REGION.amazonaws.com".into();
+    let base_env = options.rest_env.unwrap_or("SQS_ENDPOINT_URL");
+    let kind = "application/x-amz-json-1.0";
+    let kept = if action == "ReceiveMessage" { "receive" } else { "run" };
+    let mut request =
+        blasto_sign_request("Amazon SQS", kept, "POST", "/".into(), body, kind, base, base_env);
+    request.extra = vec![("X-Amz-Target", format!("AmazonSQS.{action}"))];
+    request.retries = blasto_rest_retries(options.max_retries)?;
+    request.timeout_ms = options.timeout_ms;
+    // The address of a queue names its region, so that one wins over AWS_REGION.
+    let host = queue.strip_prefix("https://sqs.").unwrap_or("");
+    let region = host.split_once(".amazonaws.").map_or("", |(region, _)| region);
+    let sign = BlastoSign {
+        request,
+        service: "sqs".into(),
+        region: if options.url_env.is_some() { "" } else { region }.into(),
+        region_env: options.url_env.unwrap_or("AWS_REGION"),
+        id_env: "AWS_ACCESS_KEY_ID",
+        secret_env: "AWS_SECRET_ACCESS_KEY",
+        session_env: "AWS_SESSION_TOKEN",
+        account_env: "",
+        bucket_env: "",
+    };
+    blasto_sign_transport(blasto_sign_ready(sign, vec![])?)
 }
 
-
-fn blasto_sqs_send_message(queue_url: String, message: String, options: BlastoSqsOptions) -> Result<String, String> {
-    blasto_sqs_plain(&queue_url, "queue")?;
-    if message.len() > BLASTO_SQS_LIMIT {
-        return Err("the request exceeds 1 MiB".into());
+fn blasto_sqs_queue(queue: &str) -> Result<String, String> {
+    let address = queue.starts_with("https://") || queue.starts_with("http://");
+    if !address || queue.len() > 2048 || !queue.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("use the full address of the queue, starting with https://".into());
     }
-    blasto_sqs_transport(BlastoSqsRequest {
-        action: "send",
-        target: queue_url,
-        body: message,
-        url_env: options.url_env.unwrap_or("AWS_REGION"),
-        rest_env: options.rest_env.unwrap_or("SQS_ENDPOINT_URL"),
-    })
+    Ok(blasto_rest_quote(queue))
+}
+
+// One text field of a reply from SQS.
+fn blasto_sqs_field(fields: &[(String, BlastoRestJson)], name: &str) -> String {
+    match fields.iter().find(|(field, _)| field == name) {
+        Some((_, BlastoRestJson::Text(text))) => text.clone(),
+        _ => String::new(),
+    }
+}
+
+fn blasto_sqs_reply(reply: &str) -> Result<Vec<(String, BlastoRestJson)>, String> {
+    match blasto_rest_parse(reply) {
+        Ok(BlastoRestJson::Object(fields)) => Ok(fields),
+        _ => Err("Amazon SQS sent a reply that is not usable".into()),
+    }
+}
+
+fn blasto_sqs_send_message(
+    queue_url: String,
+    message: String,
+    options: BlastoSqsOptions,
+) -> Result<String, String> {
+    let queue = blasto_sqs_queue(&queue_url)?;
+    blasto_rest_text(&message)?;
+    if message.is_empty() {
+        return Err("the message is empty".into());
+    }
+    let body = format!("{{\"QueueUrl\":{queue},\"MessageBody\":{}}}", blasto_rest_quote(&message));
+    let reply = blasto_sqs_call("SendMessage", body, &queue_url, options)?;
+    Ok(blasto_sqs_field(&blasto_sqs_reply(&reply)?, "MessageId"))
 }
 
 fn blasto_sqs_receive(queue_url: String, options: BlastoSqsOptions) -> Result<String, String> {
-    blasto_sqs_plain(&queue_url, "queue")?;
-    blasto_sqs_transport(BlastoSqsRequest {
-        action: "receive",
-        target: queue_url,
-        body: String::new(),
-        url_env: options.url_env.unwrap_or("AWS_REGION"),
-        rest_env: options.rest_env.unwrap_or("SQS_ENDPOINT_URL"),
-    })
+    let queue = blasto_sqs_queue(&queue_url)?;
+    let body = format!("{{\"QueueUrl\":{queue},\"MaxNumberOfMessages\":1}}");
+    let reply = blasto_sqs_call("ReceiveMessage", body, &queue_url, options)?;
+    let mut fields = blasto_sqs_reply(&reply)?.into_iter();
+    let Some(BlastoRestJson::Array(messages)) =
+        fields.find(|(name, _)| name == "Messages").map(|(_, value)| value)
+    else {
+        return Err("no message is waiting".into());
+    };
+    let Some(BlastoRestJson::Object(message)) = messages.first() else {
+        return Err("no message is waiting".into());
+    };
+    Ok(format!(
+        "{{\"body\":{},\"receipt\":{}}}",
+        blasto_rest_quote(&blasto_sqs_field(message, "Body")),
+        blasto_rest_quote(&blasto_sqs_field(message, "ReceiptHandle"))
+    ))
 }
 
-fn blasto_sqs_delete(queue_url: String, receipt: String, options: BlastoSqsOptions) -> Result<String, String> {
-    blasto_sqs_plain(&queue_url, "queue")?;
-    blasto_sqs_plain(&receipt, "receipt")?;
-    blasto_sqs_transport(BlastoSqsRequest {
-        action: "delete",
-        target: queue_url,
-        body: receipt,
-        url_env: options.url_env.unwrap_or("AWS_REGION"),
-        rest_env: options.rest_env.unwrap_or("SQS_ENDPOINT_URL"),
-    })
+fn blasto_sqs_delete(
+    queue_url: String,
+    receipt: String,
+    options: BlastoSqsOptions,
+) -> Result<String, String> {
+    let queue = blasto_sqs_queue(&queue_url)?;
+    if receipt.is_empty() || receipt.len() > 2048 {
+        return Err("use the receipt that receive returned".into());
+    }
+    let body = format!("{{\"QueueUrl\":{queue},\"ReceiptHandle\":{}}}", blasto_rest_quote(&receipt));
+    blasto_sqs_call("DeleteMessage", body, &queue_url, options)?;
+    Ok("OK".into())
 }
 
+// Every action of SQS takes one JSON object and returns another.
+fn blasto_sqs_run(
+    action: String,
+    input: String,
+    mut options: BlastoSqsOptions,
+) -> Result<String, String> {
+    if action.is_empty() || action.len() > 64 || !action.bytes().all(|b| b.is_ascii_alphabetic()) {
+        return Err("use the name of an SQS action such as CreateQueue".into());
+    }
+    let body = if input.is_empty() { "{}".into() } else { blasto_rest_json(&input)? };
+    let queue = match blasto_rest_parse(&body) {
+        Ok(BlastoRestJson::Object(fields)) => blasto_sqs_field(&fields, "QueueUrl"),
+        _ => return Err("write the input as a JSON object".into()),
+    };
+    options.max_retries.get_or_insert(0);
+    let reply = blasto_sqs_call(&action, body, &queue, options)?;
+    Ok(if reply.is_empty() { "OK".into() } else { reply })
+}

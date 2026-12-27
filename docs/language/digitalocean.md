@@ -57,7 +57,7 @@ apiGet("/v2/droplets", { tokenEnv: "CAFE_TOKEN" })
 
 The compiler rejects anything that does not look like a variable name and does not repeat it in the error. It also rejects the ID of a Spaces key in that spot. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `DO_API_URL` or `DO_SPACES_ENDPOINT` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. Production still uses `https://api.digitalocean.com` and the Spaces address for the region.
+To try a native program against a server on this computer, set `DO_API_URL` or `DO_SPACES_ENDPOINT` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request` and `requestBytes` read `DO_API_URL` too, and there it can also be an `https` address. Production still uses `https://api.digitalocean.com` and the Spaces address for the region.
 
 ## Plan for a failure
 
@@ -85,7 +85,7 @@ const servers = apiGet("/v2/droplets");
 
 Start the path with `/v2/`. Blasto adds the rest of the address, so your token only goes to DigitalOcean.
 
-`apiPost` sends JSON text and `apiDelete` removes something. This makes a tag and removes it again.
+`apiPost` sends JSON text and `apiDelete` removes something. For `PUT` and `PATCH`, see [`request`](#reach-the-rest-of-digitalocean). This makes a tag and removes it again.
 
 ```text
 apiPost("/v2/tags", "{\"name\":\"cafe\"}");
@@ -112,6 +112,20 @@ To keep files next to a Worker, use R2 with [`blasto:cloudflare`](cloudflare.md)
 
 Browser, CGI, assembly and non-desktop `--target` builds do not support these calls either. See [where modules work](stdlib.md#where-modules-work).
 
+## Reach the rest of DigitalOcean
+
+`request` sends any method, path and body to DigitalOcean with your token and returns the reply as text.
+
+```text
+request("PUT", "/v2/domains/cafe.example/records/RECORD_ID", "{\"type\":\"A\",\"data\":\"203.0.113.7\"}")
+```
+
+This one changes where a web address points. Put the ID of the record in place of `RECORD_ID`. Find each path in the [DigitalOcean guide](https://docs.digitalocean.com/reference/api/). These paths cover the DigitalOcean API. Spaces has only the three calls below.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+These calls can change or delete anything your token may touch. Never let a visitor choose the path.
+
 ## Function reference
 
 | Function | Result |
@@ -122,6 +136,8 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `apiGet(path)` | The reply as text. |
 | `apiPost(path, bodyJson)` | The reply as text, or `OK` if it is empty. |
 | `apiDelete(path)` | The reply as text, or `OK` if it is empty. |
+| `request(method, path, body)` | The reply of any path of DigitalOcean as text, or `OK` if it is empty. |
+| `requestBytes(method, path, body)` | A file as base64. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In Spaces, a key is also the name of a file inside a bucket. That kind of key is not a password.
 
@@ -129,6 +145,9 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `regionEnv` | `"DO_SPACES_REGION"` | The variable with the region. For Spaces only. |
 | `tokenEnv` | `"DIGITALOCEAN_TOKEN"` | The variable with the API token. For the API only. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 

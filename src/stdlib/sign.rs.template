@@ -1,0 +1,244 @@
+// Shared by the modules whose service wants a signature on every request, as
+// AWS does. It proves that the caller holds the secret key without sending it.
+// The path and query are written here in one exact form, so a native program
+// and a Worker sign the same text.
+struct BlastoSign {
+    request: BlastoRestRequest,
+    // The name that AWS uses for the service in a signature.
+    service: String,
+    // A fixed region, or empty to read `region_env`.
+    region: String,
+    region_env: &'static str,
+    id_env: &'static str,
+    secret_env: &'static str,
+    // Temporary keys come with a token.
+    session_env: &'static str,
+    // The variable with the account in the default address.
+    account_env: &'static str,
+    // The variable with the bucket. It takes the place of /BUCKET in a path.
+    bucket_env: &'static str,
+}
+
+// The request of a service that wants a signature. The transport adds it.
+#[allow(clippy::too_many_arguments)]
+fn blasto_sign_request(
+    label: &'static str,
+    action: &'static str,
+    method: &'static str,
+    path: String,
+    body: String,
+    content_type: &'static str,
+    base: String,
+    base_env: &'static str,
+) -> BlastoRestRequest {
+    BlastoRestRequest {
+        module: "rest",
+        label,
+        action,
+        method,
+        path,
+        body,
+        content_type,
+        default_base: base,
+        base_env,
+        token_env: "",
+        auth: "signed",
+        auth_header: "Authorization",
+        extra: vec![],
+        user_env: "",
+        retries: 0,
+        timeout_ms: None,
+        bytes: false,
+    }
+}
+
+fn blasto_sign_ready(
+    mut sign: BlastoSign,
+    headers: Vec<(&'static str, String)>,
+) -> Result<BlastoSign, String> {
+    for (name, _) in &headers {
+        let own = ["host", "x-amz-date", "x-amz-content-sha256", "x-amz-security-token"];
+        if own.iter().any(|own| name.eq_ignore_ascii_case(own)) {
+            return Err(format!("leave the {name} header out. The module adds it"));
+        }
+    }
+    sign.request = blasto_rest_ready(sign.request, headers)?;
+    sign.request.path = blasto_sign_path(&sign.request.path)?;
+    Ok(sign)
+}
+
+// AWS signs every sign except letters, digits and - _ . ~ in its %XX form.
+fn blasto_sign_part(part: &str) -> Result<String, String> {
+    let mut bytes = Vec::new();
+    let mut rest = part.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        rest = after;
+        if first != b'%' {
+            bytes.push(first);
+            continue;
+        }
+        let digit = |at: usize| after.get(at).and_then(|b| char::from(*b).to_digit(16));
+        let (Some(high), Some(low)) = (digit(0), digit(1)) else {
+            return Err("write a % sign as %25 in the path".into());
+        };
+        bytes.push((high * 16 + low) as u8);
+        rest = &after[2..];
+    }
+    let mut encoded = String::new();
+    for byte in bytes {
+        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
+            encoded.push(char::from(byte));
+        } else {
+            encoded.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    Ok(encoded)
+}
+
+fn blasto_sign_path(path: &str) -> Result<String, String> {
+    let (folder, query) = path.split_once('?').unwrap_or((path, ""));
+    let parts: Result<Vec<_>, _> = folder.split('/').map(blasto_sign_part).collect();
+    let mut fields = Vec::new();
+    for field in query.split('&').filter(|field| !field.is_empty()) {
+        let (name, value) = field.split_once('=').unwrap_or((field, ""));
+        fields.push((blasto_sign_part(name)?, blasto_sign_part(value)?));
+    }
+    fields.sort();
+    let fields: Vec<_> = fields.iter().map(|(name, value)| format!("{name}={value}")).collect();
+    let mark = if fields.is_empty() { "" } else { "?" };
+    Ok(format!("{}{mark}{}", parts?.join("/"), fields.join("&")))
+}
+
+// Turn the name of a file into a path. A folder sign stays as it is.
+fn blasto_sign_key(key: &str) -> Result<String, String> {
+    if key.is_empty() || key.len() > 1024 || key.contains('\0') {
+        return Err("use a key of 1 to 1024 bytes".into());
+    }
+    if key.split('/').any(|part| matches!(part, "." | "..")) {
+        return Err("use a key without a part that is only dots".into());
+    }
+    let parts: Vec<_> = key.split('/').map(blasto_rest_encode).collect();
+    Ok(parts.join("/"))
+}
+
+fn blasto_sign_bucket(bucket: &str) -> Result<(), String> {
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'-' | b'_');
+    let ends = |c: char| c.is_ascii_alphanumeric();
+    if !(3..=63).contains(&bucket.len())
+        || !bucket.bytes().all(allowed)
+        || !bucket.starts_with(ends)
+        || !bucket.ends_with(ends)
+    {
+        return Err("use a bucket name of 3 to 63 letters, digits, dots and dashes".into());
+    }
+    Ok(())
+}
+
+// The body of a general call to a file store. It can be a file or XML.
+fn blasto_sign_file(
+    method: &str,
+    body: &str,
+    headers: &mut Vec<(&'static str, String)>,
+) -> Result<&'static str, String> {
+    blasto_rest_text(body)?;
+    if body.is_empty() {
+        return Ok("");
+    }
+    if method == "GET" {
+        return Err("a GET request has no body. Put its values in the path".into());
+    }
+    // Amazon S3 refuses some requests without this check on the body.
+    if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-MD5")) {
+        headers.push(("Content-MD5", blasto_sign_base64(&blasto_sign_md5(body.as_bytes()))));
+    }
+    let xml = body.trim_start().starts_with('<');
+    Ok(if xml { "application/xml" } else { "text/plain; charset=utf-8" })
+}
+
+// Sixteen bytes that change when the body does. It only finds damaged data. The
+// signature uses SHA-256.
+fn blasto_sign_md5(body: &[u8]) -> [u8; 16] {
+    const TURNS: [[u32; 4]; 4] = [[7, 12, 17, 22], [5, 9, 14, 20], [4, 11, 16, 23], [6, 10, 15, 21]];
+    let mut data = body.to_vec();
+    data.push(0x80);
+    while data.len() % 64 != 56 {
+        data.push(0);
+    }
+    data.extend((body.len() as u64 * 8).to_le_bytes());
+    let mut state = [0x6745_2301_u32, 0xefcd_ab89, 0x98ba_dcfe, 0x1032_5476];
+    for block in data.chunks(64) {
+        let word = |at: usize| {
+            let at = at * 4;
+            u32::from_le_bytes([block[at], block[at + 1], block[at + 2], block[at + 3]])
+        };
+        let [mut a, mut b, mut c, mut d] = state;
+        for step in 0..64_usize {
+            let (mix, at) = match step / 16 {
+                0 => ((b & c) | (!b & d), step),
+                1 => ((d & b) | (!d & c), 5 * step + 1),
+                2 => (b ^ c ^ d, 3 * step + 5),
+                _ => (c ^ (b | !d), 7 * step),
+            };
+            let extra = (((step + 1) as f64).sin().abs() * 4_294_967_296.0) as u32;
+            let sum = a.wrapping_add(mix).wrapping_add(extra).wrapping_add(word(at % 16));
+            let next = b.wrapping_add(sum.rotate_left(TURNS[step / 16][step % 4]));
+            (a, d, c, b) = (d, c, b, next);
+        }
+        for (old, new) in state.iter_mut().zip([a, b, c, d]) {
+            *old = old.wrapping_add(new);
+        }
+    }
+    let mut out = [0; 16];
+    for (at, word) in state.iter().enumerate() {
+        out[at * 4..at * 4 + 4].copy_from_slice(&word.to_le_bytes());
+    }
+    out
+}
+
+fn blasto_sign_base64(bytes: &[u8]) -> String {
+    const SIGNS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for part in bytes.chunks(3) {
+        let byte = |at: usize| u32::from(part.get(at).copied().unwrap_or(0));
+        let all = (byte(0) << 16) | (byte(1) << 8) | byte(2);
+        for at in 0..4 {
+            let sign = SIGNS[((all >> (18 - 6 * at)) & 63) as usize];
+            out.push(if at <= part.len() { char::from(sign) } else { '=' });
+        }
+    }
+    out
+}
+
+// Turn "HTTP 403 AccessDenied" into a reason. Other reasons stay as they are.
+fn blasto_sign_reason(label: &str, reason: String) -> String {
+    let Some(rest) = reason.strip_prefix("HTTP ") else {
+        return reason;
+    };
+    let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
+    let text = match code {
+        "NoSuchKey" => "no object is saved under this key",
+        "NoSuchBucket" => "no bucket has this name",
+        "QueueDoesNotExist" | "AWS.SimpleQueueService.NonExistentQueue" => {
+            "no queue has this address"
+        }
+        "AccessDenied" | "AccessDeniedException" => {
+            return format!("these {label} keys may not do that")
+        }
+        "ExpiredToken" | "ExpiredTokenException" => {
+            return format!("the {label} keys have expired")
+        }
+        "IncompleteSignature"
+        | "InvalidAccessKeyId"
+        | "InvalidClientTokenId"
+        | "InvalidSignatureException"
+        | "InvalidToken"
+        | "SignatureDoesNotMatch"
+        | "UnrecognizedClientException" => return format!("{label} refused the keys"),
+        "AuthorizationHeaderMalformed" | "PermanentRedirect" | "TemporaryRedirect" => {
+            "the bucket is in another region"
+        }
+        "" => return blasto_rest_rejected(label, status.parse().unwrap_or(0)),
+        code => return format!("{label} rejected the request with code {code}"),
+    };
+    text.into()
+}

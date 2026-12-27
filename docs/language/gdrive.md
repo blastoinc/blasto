@@ -58,7 +58,7 @@ Turn on the Google Drive API in your Google Cloud project for both.
 
 The compiler rejects anything in `tokenEnv` that does not look like a variable name and does not repeat it in the error. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `GOOGLE_DRIVE_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. A Worker still talks to Google Drive.
+To try a native program against a server on this computer, set `GOOGLE_DRIVE_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request` and `requestBytes` read `GOOGLE_DRIVE_API_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to Google Drive.
 
 ## Plan for a failure
 
@@ -129,6 +129,30 @@ A Worker needs a token and cannot use your Google sign-in. When the token runs o
 
 One visit can make up to 20 calls. Your route is public. Return only what every visitor may see, and do not save or delete files in a route.
 
+## Reach the rest of Google Drive
+
+`request` sends any method, path and body to Google Drive with your token and returns the reply as text.
+
+```text
+request("POST", "/drive/v3/files/FILE_ID/permissions", "{\"type\":\"anyone\",\"role\":\"reader\"}")
+```
+
+This one lets anyone with the link read a file. Put the ID of the file in place of `FILE_ID`. Find each path in the [Drive guide](https://developers.google.com/workspace/drive/api/reference/rest/v3).
+
+`upload` always makes a new file. This puts new text in a file you already have.
+
+```text
+request("PATCH", "/upload/drive/v3/files/FILE_ID?uploadType=media", "Tea 4", {
+    headers: { "Content-Type": "text/plain" },
+})
+```
+
+These two calls need `GOOGLE_DRIVE_ACCESS_TOKEN` or your own `tokenEnv`. They do not use the Google sign-in on your computer.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+These calls can change or delete anything your token may touch. Never let a visitor choose the path.
+
 ## Function reference
 
 | Function | Result |
@@ -137,6 +161,8 @@ One visit can make up to 20 calls. Your route is public. Return only what every 
 | `upload(name, body)` | The ID of a new text file in the top folder of the account. |
 | `deleteFile(fileId)` | `OK`. |
 | `listFiles(query)` | JSON text with the `id`, `name` and `mimeType` of each file. |
+| `request(method, path, body)` | The reply of any path of Google Drive as text, or `OK` if it is empty. |
+| `requestBytes(method, path, body)` | A file as base64. |
 
 **`deleteFile` is permanent.** It skips the trash, so nobody can bring the file back. The ID of a folder deletes the files in it too.
 
@@ -145,6 +171,9 @@ Every input is a string. Every function returns a `string` and accepts options i
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"GOOGLE_DRIVE_ACCESS_TOKEN"` | The variable with the access token. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 

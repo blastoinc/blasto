@@ -4,16 +4,16 @@
 // Nothing leaves this computer and every key is made up.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { createHash, createHmac } from 'node:crypto'
+import { createHash } from 'node:crypto'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { check, secret } from './aws_signature.mjs'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-aws-'))
-const secret = 'practice/secret+key'
 const call = (name, inputs, options = '') => `    if (action === "${name}") {
         if (const text = ${name}(${inputs}${options})) { return text; } else (const reason) { return "!" + reason; }
     }`
@@ -29,32 +29,6 @@ ${call('getSecret', 'target', ', { regionEnv: "CAFE_REGION" }')}
 function main(action: string, target: string, key: string, body: string): void {
     console.log(answer(action, target, key, body));
 }`)
-
-const hash = data => createHash('sha256').update(data).digest('hex')
-const hmac = (key, data) => createHmac('sha256', key).update(data).digest()
-
-// Follow the steps in Amazon's guide to check a signature.
-function check(request, body) {
-  const [start, ...rest] = request.headers.authorization.split(' ')
-  assert.equal(start, 'AWS4-HMAC-SHA256')
-  const { Credential, SignedHeaders: names, Signature: signature } = Object.fromEntries(rest.join('').split(',').map(part => part.split('=')))
-  const [id, ...place] = Credential.split('/')
-  const scope = place.join('/')
-  assert.equal(id, 'PRACTICEID')
-  for (const name of ['host', 'x-amz-date']) assert(names.split(';').includes(name), name)
-  for (const name of Object.keys(request.headers)) if (name.startsWith('x-amz-')) assert(names.split(';').includes(name), name)
-  const [path, query = ''] = request.url.split('?')
-  const claimed = request.headers['x-amz-content-sha256'] ?? hash(body)
-  if (/^[0-9a-f]{64}$/.test(claimed)) assert.equal(claimed, hash(body), 'body')
-  const lines = names.split(';').map(name => `${name}:${request.headers[name].trim().replace(/ +/g, ' ')}\n`).join('')
-  const text = [request.method, path, query.split('&').sort().join('&'), lines, names, claimed].join('\n')
-  const key = scope.split('/').reduce(hmac, 'AWS4' + secret)
-  const time = request.headers['x-amz-date']
-  assert.equal(signature, hmac(key, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${hash(text)}`).toString('hex'), 'signature')
-  const [day, region, service, end] = scope.split('/')
-  assert(time.startsWith(day) && end === 'aws4_request')
-  return { region, service }
-}
 
 let seen = []
 let failures = 0

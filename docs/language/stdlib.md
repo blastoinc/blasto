@@ -29,15 +29,15 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | `memcache` | Not supported |
 | [`blasto:kafka`](kafka.md) | Sends and reads messages on a Kafka topic. | `rskafka` | A REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages on a RabbitMQ queue. | `lapin` | A REST gateway named by `RABBITMQ_REST_URL` |
-| [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. | The official AWS SDK for Rust | Signed REST calls to `SQS_ENDPOINT_URL` |
-| [`blasto:aws`](aws.md) | Saves files in S3, sends messages with SQS and reads secrets on AWS. | The official AWS SDK for Rust | Signed calls with `fetch` and Web Crypto |
+| [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. `run` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |
+| [`blasto:aws`](aws.md) | Saves files in S3, sends messages with SQS and reads secrets on AWS. `request` reaches every other AWS service. | The official AWS SDK for Rust | Signed calls with `fetch` and Web Crypto |
 | [`blasto:gcp`](gcp.md) | Saves files, sends messages and reads secrets on Google Cloud. | The official Google Cloud libraries for Rust | REST calls with `fetch` and Web Crypto |
 | [`blasto:azure`](azure.md) | Saves files, sends messages and reads secrets on Azure. | The official Azure SDK for Rust | REST calls with `fetch` |
-| [`blasto:digitalocean`](digitalocean.md) | Saves files in Spaces and calls the DigitalOcean API. | `aws-sdk-s3` for Spaces and `reqwest` for the API | Not supported |
-| [`blasto:cloudflare`](cloudflare.md) | Saves files in R2 and text in Workers KV, and calls the Cloudflare API. | `aws-sdk-s3` for R2 and `reqwest` for the rest | R2 and KV bindings, and Cloudflare's `fetch` |
-| [`blasto:bunny`](bunny.md) | Saves files in Bunny Storage and clears old copies from its delivery network. | `reqwest` | Cloudflare's `fetch` |
-| [`blasto:dropbox`](dropbox.md) | Saves, reads and lists files in Dropbox. | `dropbox-sdk`, the official package, with `reqwest` | Cloudflare's `fetch` |
-| [`blasto:gdrive`](gdrive.md) | Saves, reads and finds files in Google Drive. | `reqwest`, with Google's `google-cloud-auth` for the sign-in | Cloudflare's `fetch` |
+| [`blasto:digitalocean`](digitalocean.md) | Saves files in Spaces and calls the DigitalOcean API. `request` reaches the rest of the service. | `aws-sdk-s3` for Spaces and `reqwest` for the API | Not supported |
+| [`blasto:cloudflare`](cloudflare.md) | Saves files in R2 and text in Workers KV, and calls the Cloudflare API. `request` reaches the rest of the service. | `aws-sdk-s3` for R2 and `reqwest` for the rest | R2 and KV bindings, and Cloudflare's `fetch` |
+| [`blasto:bunny`](bunny.md) | Saves files in Bunny Storage and clears old copies from its delivery network. `request` reaches the rest of the service. | `reqwest` | Cloudflare's `fetch` |
+| [`blasto:dropbox`](dropbox.md) | Saves, reads and lists files in Dropbox. `request` reaches the rest of the service. | `dropbox-sdk`, the official package, with `reqwest` | Cloudflare's `fetch` |
+| [`blasto:gdrive`](gdrive.md) | Saves, reads and finds files in Google Drive. `request` reaches the rest of the service. | `reqwest`, with Google's `google-cloud-auth` for the sign-in | Cloudflare's `fetch` |
 | [`blasto:gmail`](gmail.md) | Reads the inbox, saves drafts and sends mail with Gmail. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:gdocs`](gdocs.md) | Creates a document and reads its text. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:gsheets`](gsheets.md) | Reads and writes spreadsheet cells. | `reqwest` | Cloudflare's `fetch` |
@@ -73,8 +73,8 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:firebase`](firebase.md) | Reads and changes documents in Firebase Realtime Database. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:auth0`](auth0.md) | Reads and creates Auth0 users. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:clerk`](clerk.md) | Reads and creates Clerk users. | `reqwest` | Cloudflare's `fetch` |
-| [`blasto:s3`](s3.md) | Saves, reads and deletes files in Amazon S3. | The official AWS SDK for Rust | Signed REST calls to `S3_ENDPOINT_URL` |
-| [`blasto:r2`](r2.md) | Saves, reads and deletes files in Cloudflare R2. | `aws-sdk-s3` | An R2 binding, or signed REST calls |
+| [`blasto:s3`](s3.md) | Saves, reads and deletes files in Amazon S3. `request` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |
+| [`blasto:r2`](r2.md) | Saves, reads and deletes files in Cloudflare R2. `request` reaches the rest of the service. | `reqwest` | An R2 binding, or signed calls with `fetch` |
 | [`blasto:datadog`](datadog.md) | Sends metrics, logs and events to Datadog. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:sentry`](sentry.md) | Sends errors and events to Sentry. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:pagerduty`](pagerduty.md) | Opens, acknowledges and resolves PagerDuty incidents. | `reqwest` | Cloudflare's `fetch` |
@@ -136,7 +136,7 @@ A database or cache address works the same way, since it often holds a password.
 | `blasto:datadog` | `DATADOG_API_KEY`, and `DATADOG_URL` for another site |
 | `blasto:sentry` | `SENTRY_DSN`, or `SENTRY_TOKEN` for `request` |
 | `blasto:pagerduty` | `PAGERDUTY_ROUTING_KEY`, or `PAGERDUTY_TOKEN` for `request` |
-| `blasto:bunny` | `BUNNY_STORAGE_KEY`, `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_REGION` and `BUNNY_API_KEY` |
+| `blasto:bunny` | `BUNNY_STORAGE_KEY`, `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_REGION` and `BUNNY_API_KEY`, and `BUNNY_STREAM_KEY` for video |
 | `blasto:dropbox` | `DROPBOX_ACCESS_TOKEN` |
 | `blasto:gdrive` | `GOOGLE_DRIVE_ACCESS_TOKEN` |
 | `blasto:gmail` | `GMAIL_ACCESS_TOKEN` |

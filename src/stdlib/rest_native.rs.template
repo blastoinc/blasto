@@ -118,7 +118,7 @@ fn blasto_rest_beside(
 fn blasto_rest_auth(
     request: &BlastoRestRequest,
 ) -> Result<Option<(&'static str, reqwest::header::HeaderValue)>, String> {
-    if request.auth == "routing" {
+    if matches!(request.auth, "routing" | "none" | "signed") {
         return Ok(None);
     }
     if request.auth == "basic" {
@@ -131,11 +131,13 @@ fn blasto_rest_auth(
         return Ok(Some(("Authorization", value)));
     }
     let secret = blasto_rest_env(request.token_env)?;
+    // Some people save a token with this word already in front.
+    let plain = secret.strip_prefix("Bearer ").unwrap_or(&secret);
     let text = match request.auth {
-        "bearer" | "domain" => format!("Bearer {secret}"),
+        "bearer" | "domain" => format!("Bearer {plain}"),
         // An ID token or a database secret goes in the address instead.
         "firebase" if blasto_rest_in_address(request, &secret) => return Ok(None),
-        "firebase" => format!("Bearer {secret}"),
+        "firebase" => format!("Bearer {plain}"),
         "pagerduty" => format!("Token token={secret}"),
         "dsn" => {
             let (_, key, _) = blasto_rest_dsn(&secret)
@@ -187,6 +189,34 @@ fn blasto_rest_b64(bytes: &[u8]) -> String {
     out
 }
 
+// Find the short code of a refusal in a header, in XML or in JSON. A code is
+// safe to show. The message beside it can quote names and values.
+fn blasto_rest_code(header: &str, body: &str) -> String {
+    let between = |start: &str, end: char| {
+        let at = body.find(start)? + start.len();
+        body[at..].split(end).next()
+    };
+    let field = |name: &str| {
+        let after = between(name, '}')?.trim_start().strip_prefix(':')?;
+        after.trim_start().strip_prefix('"')?.split('"').next()
+    };
+    let found = if header.is_empty() {
+        between("<Code>", '<')
+            .or_else(|| field("\"__type\""))
+            .or_else(|| field("\"code\""))
+            .unwrap_or("")
+    } else {
+        header
+    };
+    let code = found.rsplit('#').next().unwrap_or("").split(':').next().unwrap_or("");
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_');
+    if code.len() <= 64 && code.bytes().all(plain) {
+        code.to_owned()
+    } else {
+        String::new()
+    }
+}
+
 // A service can keep a file at another address. Ask there without the token.
 fn blasto_rest_follow(
     client: &reqwest::blocking::Client,
@@ -233,6 +263,24 @@ fn blasto_rest_in_address(request: &BlastoRestRequest, secret: &str) -> bool {
     let path = request.path.split('?').next().unwrap_or("");
     let old = secret.len() == 40 && secret.bytes().all(|b| b.is_ascii_alphanumeric());
     path.ends_with(".json") && (old || secret.starts_with("eyJ"))
+}
+
+/// AWS also says that it is busy with HTTP 400 and one of these codes.
+fn blasto_rest_slow(code: &str) -> bool {
+    const CODES: [&str; 11] = [
+        "BandwidthLimitExceeded",
+        "EC2ThrottledException",
+        "PriorRequestNotComplete",
+        "ProvisionedThroughputExceededException",
+        "RequestLimitExceeded",
+        "RequestThrottled",
+        "RequestThrottledException",
+        "SlowDown",
+        "ThrottledException",
+        "Throttling",
+        "ThrottlingException",
+    ];
+    CODES.contains(&code)
 }
 
 fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String> {
@@ -321,6 +369,20 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
                 }
             }
         };
+        // The reason needs the code in the reply, which only signed services send.
+        let mut code = None;
+        let reply = match reply {
+            Some(reply) if request.auth == "signed" && !reply.status().is_success() => {
+                let header = reply.headers().get("x-amzn-errortype");
+                let header = header.and_then(|code| code.to_str().ok()).unwrap_or("").to_owned();
+                let mut bytes = Vec::new();
+                let _ = reply.take(65_536).read_to_end(&mut bytes);
+                code = Some(blasto_rest_code(&header, &String::from_utf8_lossy(&bytes)));
+                None
+            }
+            reply => reply,
+        };
+        let again = again || code.as_deref().is_some_and(blasto_rest_slow);
         if again && attempt < request.retries {
             let wait = Duration::from_millis(500u64.saturating_mul(1 << attempt).min(30_000));
             if wait < end.saturating_duration_since(Instant::now()) {
@@ -328,6 +390,9 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
                 attempt += 1;
                 continue;
             }
+        }
+        if let (Some(status), Some(code)) = (status, code) {
+            return Err(format!("HTTP {status} {code}"));
         }
         let Some(reply) = reply else {
             return Err(if status.is_none() && Instant::now() >= end {
@@ -347,7 +412,9 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         if !(200..300).contains(&status) {
             return Err(blasto_rest_rejected(request.label, status));
         }
-        let limit = if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
+        // A message of 1 MiB can take several times the room as JSON.
+        let large = request.bytes || request.action == "receive";
+        let limit = if large { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
         let id = reply.headers().get("x-restli-id").and_then(|id| id.to_str().ok());
         let id = id.map(|id| format!("{{\"id\":{}}}", blasto_rest_quote(id)));
         let mut bytes = Vec::new();

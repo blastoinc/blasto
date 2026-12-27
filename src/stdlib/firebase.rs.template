@@ -89,7 +89,15 @@ fn blasto_firebase_request(
     body: String,
     options: BlastoFirebaseOptions,
 ) -> Result<String, String> {
-    let (body, _) = blasto_rest_body(method, body, &options.headers)?;
+    // The database also takes one value by itself, such as 3 or "Tea".
+    let named = options.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-Type"));
+    let part = body.trim_start().starts_with(['{', '[']) || body.is_empty();
+    let body = if method == "GET" || named || part {
+        blasto_rest_body(method, body, &options.headers)?.0
+    } else {
+        blasto_firebase_value(&body)?;
+        body
+    };
     blasto_firebase_call("request", method, path, body, options)
 }
 

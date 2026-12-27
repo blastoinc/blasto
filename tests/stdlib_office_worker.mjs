@@ -1,4 +1,4 @@
-// Build a Worker that calls the shop, social and office modules against a
+// Build a Worker that calls the shop, social, office and file modules against a
 // local server. Usage: node tests/stdlib_office_worker.mjs target/release/blasto
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -55,6 +55,13 @@ const calls = [
   ['sentry', 'request("GET", "/api/0/projects/", "")', ok, 'GET /api/0/projects/', ...bearer],
   ['pagerduty', 'request("GET", "/incidents", "")', ok, 'GET /incidents', 'authorization', 'Token token=sample-token'],
   ['pagerduty', 'trigger("oven down")', ok, 'POST /v2/enqueue', 'authorization', undefined],
+  ['dropbox', 'request("POST", "/2/users/get_current_account", "")', ok, 'POST /2/users/get_current_account', ...bearer],
+  ['dropbox', 'requestBytes("POST", "/2/files/download", "{\\"path\\":\\"/café.pdf\\"}")', 'eyJvayI6dHJ1ZX0=', 'POST /2/files/download', 'dropbox-api-arg', '{"path":"/caf\\u00e9.pdf"}'],
+  ['dropbox', 'request("POST", "/2/files/list_folder/longpoll", "{}")', ok, 'POST /2/files/list_folder/longpoll', 'authorization', undefined],
+  ['gdrive', 'request("PATCH", "/upload/drive/v3/files/a1?uploadType=media", "Tea", { headers: { "Content-Type": "text/plain" } })', ok, 'PATCH /upload/drive/v3/files/a1?uploadType=media', 'content-type', 'text/plain'],
+  ['bunny', 'request("GET", "/pullzone", "")', ok, 'GET /pullzone', 'accesskey', 'sample-key'],
+  ['bunny', 'request("GET", "/library/7/videos", "")', ok, 'GET /library/7/videos', 'accesskey', 'sample-stream'],
+  ['cloudflare', 'request("PUT", "/accounts/ACCOUNT/r2/buckets", "{}")', ok, 'PUT /accounts/0123456789abcdef0123456789abcdef/r2/buckets', ...bearer],
   ['trello', 'listBoards()', ok, 'GET /1/members/me/boards', 'authorization', 'OAuth oauth_consumer_key="sample-key", oauth_token="sample-token"'],
 ]
 
@@ -107,6 +114,13 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
     PAGERDUTY_URL: base,
     PAGERDUTY_TOKEN: 'sample-token',
     PAGERDUTY_ROUTING_KEY: 'sample-route',
+    GOOGLE_DRIVE_API_URL: base,
+    GOOGLE_DRIVE_ACCESS_TOKEN: 'sample-token',
+    BUNNY_API_KEY: 'sample-key',
+    BUNNY_STREAM_KEY: 'sample-stream',
+    BUNNY_STREAM_URL: base,
+    CLOUDFLARE_API_TOKEN: 'sample-token',
+    CLOUDFLARE_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
   }
   for (const [module] of calls) {
     env[`${module.toUpperCase()}_ACCESS_TOKEN`] = 'sample-token'
@@ -131,7 +145,7 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   delete env.TRELLO_API_KEY
   const missing = await worker.default.fetch(new Request(`http://worker.test/${calls.length - 1}`), env)
   assert.equal((await missing.json()).reply, '!missing environment variable TRELLO_API_KEY')
-  console.log('The shop, social and office modules passed in a Worker.')
+  console.log('The shop, social, office and file modules passed in a Worker.')
 } finally {
   server.close()
   server.closeAllConnections()

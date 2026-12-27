@@ -60,7 +60,7 @@ Example: `kvDelete("drink")`
 
 Call the Cloudflare API with GET and return the reply as text.
 
-Example: `apiGet("/client/v4/user")`
+Example: `apiGet("/user")`
 
 ## apiPost
 
@@ -68,4 +68,20 @@ Example: `apiGet("/client/v4/user")`
 
 Call the Cloudflare API with POST. Return OK if the reply is empty.
 
-Example: `apiPost("/client/v4/accounts", "{}")`
+Example: `apiPost("/zones", "{\"name\":\"cafe.example\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Cloudflare with your token and return the reply as text.
+
+Example: `request("GET", "/zones", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Cloudflare with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/accounts/ACCOUNT/images/v1/tea/blob", "")`

@@ -328,7 +328,7 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
       FIREBASE_URL: `http://127.0.0.1:${port}`,
       FIREBASE_TOKEN: 'sample-token',
       AUTH0_DOMAIN: `http://127.0.0.1:${port}`,
-      AUTH0_TOKEN: 'sample-token',
+      AUTH0_TOKEN: 'Bearer sample-token',
       CLERK_API_URL: `http://127.0.0.1:${port}`,
       CLERK_SECRET_KEY: 'sample-key',
       DATADOG_URL: `http://127.0.0.1:${port}`,
@@ -364,6 +364,8 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
     assert.equal(await call2('supabase'), '[{"name":"Tea"}]')
     assert.equal(await call2('firebase'), '{"item":"Tea"}')
     assert.equal(await call2('auth0'), '{"user_id":"auth0|1"}')
+    // A token can already have the word in front.
+    assert.equal(seen.at(-1).headers.authorization, 'Bearer sample-token')
     assert.equal(await call2('clerk'), '{"id":"user_1"}')
     assert.equal(await call2('datadog'), '{"status":"ok"}')
     const { id } = JSON.parse(await call2('sentry'))
@@ -392,7 +394,7 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
     assert.equal(await call2('rabbitmq'), 'OK')
     assert.equal(await call2('s3'), 'Tea')
     assert.equal(await call2('r2'), 'Tea')
-    assert.equal(await call2('sqs'), '{"MessageId":"message-1"}')
+    assert.equal(await call2('sqs'), 'message-1')
     assert.equal(await call2('mongodb'), '[{"item":"Tea"}]')
     console.log('Worker Phase 2 calls passed')
   } finally {

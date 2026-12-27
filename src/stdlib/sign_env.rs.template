@@ -1,0 +1,9 @@
+// These modules read their keys only from environment variables.
+fn blasto_sign_find(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
+    Ok(BlastoSignKeys {
+        id: blasto_rest_env(sign.id_env)?,
+        secret: blasto_rest_env(sign.secret_env)?,
+        session: String::new(),
+        region: blasto_rest_env(sign.region_env).unwrap_or_default(),
+    })
+}

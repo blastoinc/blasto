@@ -1,3 +1,1 @@
-fn blasto_sqs_transport(_request: BlastoSqsRequest) -> Result<String, String> {
-    Err("the network is off in tests".into())
-}
+// The shared signed transport opens the connection.

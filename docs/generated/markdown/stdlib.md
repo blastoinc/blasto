@@ -165,6 +165,7 @@ Guide: `docs/language/sqs.md`
 | `send(queueUrl: string, message: string): string` | `string` | Send a message to SQS and return the reply. |
 | `receive(queueUrl: string): string` | `string` | Read waiting messages from a queue. |
 | `delete(queueUrl: string, receipt: string): string` | `string` | Delete a received message with its receipt handle. |
+| `run(action: string, input: string): string` | `string` | Run any SQS action with a JSON object and return the reply. |
 
 ## blasto:aws
 
@@ -181,6 +182,8 @@ Guide: `docs/language/aws.md`
 | `s3Delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
 | `sqsSend(queueUrl: string, message: string): string` | `string` | Send a message to SQS and return the message ID. |
 | `getSecret(secretId: string): string` | `string` | Read the current value of an AWS secret. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any AWS service with a signed request and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any AWS service with a signed request and return a file as base64. |
 
 ## blasto:gcp
 
@@ -230,6 +233,8 @@ Guide: `docs/language/digitalocean.md`
 | `apiGet(path: string): string` | `string` | Call the DigitalOcean API with GET and return the reply as text. |
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the DigitalOcean API with POST. Return OK if the reply is empty. |
 | `apiDelete(path: string): string` | `string` | Call the DigitalOcean API with DELETE. Return OK if the reply is empty. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DigitalOcean with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DigitalOcean with your token and return a file as base64. |
 
 ## blasto:cloudflare
 
@@ -249,6 +254,8 @@ Guide: `docs/language/cloudflare.md`
 | `kvDelete(key: string): string` | `string` | Delete a KV key. Succeed even if nothing was saved. |
 | `apiGet(path: string): string` | `string` | Call the Cloudflare API with GET and return the reply as text. |
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the Cloudflare API with POST. Return OK if the reply is empty. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudflare with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudflare with your token and return a file as base64. |
 
 ## blasto:bunny
 
@@ -265,6 +272,8 @@ Guide: `docs/language/bunny.md`
 | `deleteFile(path: string): string` | `string` | Delete a file. If the path is a folder, delete everything in it. |
 | `listFiles(folderPath: string): string` | `string` | List a folder as JSON with the name and type of each entry. |
 | `purgeCache(url: string): string` | `string` | Drop saved copies of one web address from the CDN. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of bunny.net with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of bunny.net with your token and return a file as base64. |
 
 ## blasto:dropbox
 
@@ -280,6 +289,8 @@ Guide: `docs/language/dropbox.md`
 | `upload(path: string, body: string): string` | `string` | Save a text file. Replace an older file and create missing folders. |
 | `deleteFile(path: string): string` | `string` | Delete a file. If the path is a folder, delete everything in it. |
 | `listFolder(path: string): string` | `string` | List a folder as JSON with the name, path and type of each entry. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Dropbox with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Dropbox with your token and return a file as base64. |
 
 ## blasto:gdrive
 
@@ -295,6 +306,8 @@ Guide: `docs/language/gdrive.md`
 | `upload(name: string, body: string): string` | `string` | Create a text file in the top folder and return its ID. |
 | `deleteFile(fileId: string): string` | `string` | Delete a file permanently. A folder ID deletes the files in it too. |
 | `listFiles(query: string): string` | `string` | Find files and return JSON with the id, name and mimeType of each. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Drive with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Drive with your token and return a file as base64. |
 
 ## blasto:gmail
 
@@ -980,6 +993,8 @@ Guide: `docs/language/s3.md`
 | `get(bucket: string, key: string): string` | `string` | Read a text file from S3. Fail if there is none. |
 | `put(bucket: string, key: string, body: string): string` | `string` | Save text in S3. Replace an older file with the same key. |
 | `delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return a file as base64. |
 
 ## blasto:r2
 
@@ -994,6 +1009,8 @@ Guide: `docs/language/r2.md`
 | `get(key: string): string` | `string` | Read a text file from R2. Fail if there is none. |
 | `put(key: string, body: string): string` | `string` | Save text in R2. Replace an older file with the same key. |
 | `delete(key: string): string` | `string` | Delete an R2 object. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return a file as base64. |
 
 ## blasto:datadog
 

@@ -45,3 +45,19 @@ Example: `sqsSend("https://sqs.example/queue", "Tea")`
 Read the current value of an AWS secret.
 
 Example: `getSecret("cafe/menu-token")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Call any AWS service with a signed request and return the reply as text.
+
+Example: `request("GET", "https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Call any AWS service with a signed request and return a file as base64.
+
+Example: `requestBytes("GET", "https://s3.REGION.amazonaws.com/cafe/menu.pdf", "")`

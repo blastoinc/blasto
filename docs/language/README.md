@@ -133,7 +133,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Keep files online
 
-**Source preview.** Your menu may be a file that other people open too. With a source build, [`blasto:bunny`](bunny.md) saves text files in Bunny Storage, [`blasto:dropbox`](dropbox.md) uses Dropbox and [`blasto:gdrive`](gdrive.md) uses Google Drive. All three work in native programs, servers and Cloudflare Workers.
+**Source preview.** Your menu may be a file that other people open too. With a source build, [`blasto:bunny`](bunny.md) saves text files in Bunny Storage, [`blasto:dropbox`](dropbox.md) uses Dropbox and [`blasto:gdrive`](gdrive.md) uses Google Drive. Each has `request` for the rest of its service, such as a link to share. All three work in native programs, servers and Cloudflare Workers.
 
 ## Read the inbox and send a reply
 

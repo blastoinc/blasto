@@ -311,12 +311,42 @@ const REST_MODULES: &[&str] = &[
     "datadog",
     "sentry",
     "pagerduty",
+    "dropbox",
+    "gdrive",
+    "bunny",
+    "cloudflare",
+    "digitalocean",
+    "aws",
+    "s3",
+    "r2",
+    "sqs",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
     modules
         .iter()
         .any(|module| REST_MODULES.contains(&module.name))
+}
+
+/// Modules that sign each request, as AWS wants. They are REST modules too.
+pub(crate) const SIGN_RUNTIME: &str = include_str!("sign.rs.template");
+pub(crate) const SIGN_OFFLINE: &str = include_str!("sign_offline.rs.template");
+const SIGN_NATIVE: &str = include_str!("sign_native.rs.template");
+const SIGN_WORKER: &str = include_str!("sign_worker.rs.template");
+const SIGN_WORKER_JS: &str = include_str!("sign_worker.mjs.template");
+/// How a native program finds the keys. Only AWS has more places than variables.
+const SIGN_CHAIN: &str = include_str!("sign_chain.rs.template");
+const SIGN_ENV: &str = include_str!("sign_env.rs.template");
+const SIGN_CHAIN_MODULES: &[&str] = &["aws", "s3", "sqs"];
+
+pub(crate) fn uses_sign(modules: &[&Module]) -> bool {
+    uses_sign_chain(modules) || modules.iter().any(|module| module.name == "r2")
+}
+
+fn uses_sign_chain(modules: &[&Module]) -> bool {
+    modules
+        .iter()
+        .any(|module| SIGN_CHAIN_MODULES.contains(&module.name))
 }
 
 /// Modules that check and write a whole email with `mail.rs.template`.
@@ -407,16 +437,22 @@ pub(crate) enum OptionKind {
     KeyEnv { only: &'static [&'static str] },
     /// Header names with ordinary text values.
     Headers,
+    /// The same, for an option that only the named functions accept.
+    HeadersFor(&'static [&'static str]),
     /// Header names with environment variable names as values.
     HeadersEnv,
     /// A fixed, public name such as a binding. It can never hold an address.
     Name { dash: bool },
     /// The name of a binding that only the named functions accept.
     BindingFor(&'static [&'static str]),
+    /// A fixed, public name with dashes that only the named functions accept.
+    NameFor(&'static [&'static str]),
     /// A whole number of seconds. Only the named function accepts it.
     Seconds { only: &'static str },
     /// A whole number, as a `u32`. The runtime checks its range.
     Count,
+    /// The same, for an option that only the named functions accept.
+    CountFor(&'static [&'static str]),
     /// `true` or `false`.
     Flag,
     /// Ordinary text for one fixed header.
@@ -440,6 +476,9 @@ const REST_REQUEST: &[Input] = &[
     Input::Text("path"),
     Input::Text("body"),
 ];
+/// The functions that send through the shared REST transport in a module whose
+/// other functions have a transport of their own.
+const GENERAL: &[&str] = &["request", "requestBytes"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Host {
@@ -495,6 +534,7 @@ impl OptionKind {
     pub fn only(&self) -> &[&'static str] {
         match self {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
+            Self::HeadersFor(names) | Self::CountFor(names) | Self::NameFor(names) => names,
             Self::Seconds { only } => std::slice::from_ref(only),
             Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],
@@ -642,6 +682,13 @@ pub(crate) fn link(code: &mut Translation, host: Host) -> Vec<&'static Module> {
     if uses_rest(&modules) {
         transport.push_str(if worker { REST_WORKER } else { REST_NATIVE });
     }
+    if uses_sign(&modules) {
+        transport.push_str(if worker { SIGN_WORKER } else { SIGN_NATIVE });
+        if !worker {
+            let chain = uses_sign_chain(&modules);
+            transport.push_str(if chain { SIGN_CHAIN } else { SIGN_ENV });
+        }
+    }
     for module in &modules {
         transport.push_str(match (worker, &module.worker) {
             (true, Some(worker)) => worker.rust,
@@ -695,6 +742,11 @@ pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
         functions.push_str(REST_WORKER_JS);
         functions.push('\n');
         names.push("rest: host_rest".into());
+    }
+    if uses_sign(modules) {
+        functions.push_str(SIGN_WORKER_JS);
+        functions.push('\n');
+        names.push("sign: host_sign".into());
     }
     for module in modules {
         if let Some(worker) = &module.worker {
@@ -955,7 +1007,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 2);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // An SDK release that needs a newer Rust than 1.88 would not build.
@@ -984,7 +1036,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 3);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // They share one HTTP client with `blasto:http`, on the same terms.
@@ -1015,14 +1067,15 @@ function main(): void {}"#;
         }
         assert_eq!(code.lines.len(), code.rust.lines().count());
         let script = worker_hosts(&modules, Host::Worker);
-        let hosts = "{ bunny: host_bunny, dropbox: host_dropbox, gdrive: host_gdrive }";
+        let hosts =
+            "{ rest: host_rest, bunny: host_bunny, dropbox: host_dropbox, gdrive: host_gdrive }";
         assert!(script.contains(hosts));
         for module in &modules {
             let start = format!("async function host_{}(request, env) {{", module.name);
             assert_eq!(script.matches(&start).count(), 1);
         }
-        assert_eq!(script.matches("await fetch(").count(), 3);
-        assert_eq!(script.matches("redirect: 'manual'").count(), 3);
+        assert_eq!(script.matches("await fetch(").count(), 5);
+        assert_eq!(script.matches("redirect: 'manual'").count(), 5);
         assert_eq!(script.matches("AbortSignal.timeout(30000)").count(), 3);
     }
 
@@ -1052,7 +1105,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 3);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // Every SDK stays at a version that builds with Rust 1.88.

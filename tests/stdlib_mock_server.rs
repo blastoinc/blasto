@@ -1054,6 +1054,13 @@ fn rest_env(url: &str) -> Vec<(&'static str, String)> {
         ("S3_ENDPOINT_URL", url.into()),
         ("R2_ENDPOINT_URL", url.into()),
         ("SQS_ENDPOINT_URL", url.into()),
+        ("AWS_REGION", "us-east-1".into()),
+        ("AWS_ACCESS_KEY_ID", "sample".into()),
+        ("AWS_SECRET_ACCESS_KEY", "sample".into()),
+        ("AWS_EC2_METADATA_DISABLED", "true".into()),
+        ("R2_BUCKET", "cafe-menu".into()),
+        ("R2_ACCESS_KEY_ID", "sample".into()),
+        ("R2_SECRET_ACCESS_KEY", "sample".into()),
         ("MONGODB_REST_URL", url.into()),
         ("MONGODB_API_KEY", "sample-key".into()),
         ("MONGODB_DATABASE", "cafe".into()),
@@ -1494,6 +1501,12 @@ fn a_key_goes_where_its_service_reads_it(path: &Path) {
         .unwrap();
     assert_eq!(last().header("authorization"), "Bearer eyJsample");
     assert_eq!(last().header("apikey"), "eyJsample");
+    // A token can already have the word in front.
+    for (module, name) in [("auth0", "AUTH0_TOKEN"), ("clerk", "CLERK_SECRET_KEY")] {
+        let ready = with(module, name, "Bearer sample-key");
+        ready.call("getUser", "a", "").unwrap();
+        assert_eq!(last().header("authorization"), "Bearer sample-key");
+    }
     let old = "a".repeat(40);
     for token in ["eyJsam.ple", &old] {
         let base = with("firebase", "FIREBASE_TOKEN", token);
@@ -1553,14 +1566,11 @@ fn hybrid_rest_calls_reach_the_local_server(path: &Path) {
             ("PUT", "/cafe-menu/today.txt") => reply(200, ""),
             ("GET", "/cafe-menu/today.txt") => reply(200, "Tea"),
             ("DELETE", "/cafe-menu/today.txt") => reply(200, ""),
-            ("PUT", "/today.txt") => reply(200, ""),
-            ("GET", "/today.txt") => reply(200, "Tea"),
-            ("DELETE", "/today.txt") => reply(200, ""),
             ("POST", "/") if request.text().contains("MessageBody") => {
                 reply(200, r#"{"MessageId":"message-1"}"#)
             }
             ("POST", "/") if request.text().contains("ReceiptHandle") => reply(200, "OK"),
-            ("POST", "/") => reply(200, r#"{"body":"Tea","receipt":"r1"}"#),
+            ("POST", "/") => reply(200, r#"{"Messages":[{"Body":"Tea","ReceiptHandle":"r1"}]}"#),
             ("POST", path) if path.starts_with("/action/findOne") => {
                 reply(200, r#"{"item":"Tea"}"#)
             }
@@ -1619,10 +1629,7 @@ fn hybrid_rest_calls_reach_the_local_server(path: &Path) {
 
     let sqs = phase2(path, "sqs", &url);
     let queue = mock.at("/123/orders");
-    assert_eq!(
-        sqs.call("send", &queue, "Tea").unwrap(),
-        r#"{"MessageId":"message-1"}"#
-    );
+    assert_eq!(sqs.call("send", &queue, "Tea").unwrap(), "message-1");
     assert_eq!(
         sqs.call("receive", &queue, "").unwrap(),
         r#"{"body":"Tea","receipt":"r1"}"#
