@@ -26,6 +26,22 @@ Example: `getVideo("video-1")`
 
 `listPlaylists(query: string): string`
 
-List playlists.
+List the playlists of one channel, or your own when the text is empty.
 
-Example: `listPlaylists("tea")`
+Example: `listPlaylists("")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of YouTube with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of YouTube with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

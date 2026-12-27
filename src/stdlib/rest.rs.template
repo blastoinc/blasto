@@ -7,6 +7,8 @@ const BLASTO_REST_FIELDS: &str =
 
 struct BlastoRestRequest {
     module: &'static str,
+    // The name to use in a reason.
+    label: &'static str,
     action: &'static str,
     method: &'static str,
     path: String,
@@ -106,11 +108,29 @@ fn blasto_rest_text(text: &str) -> Result<(), String> {
 }
 
 fn blasto_rest_id(id: &str) -> Result<String, String> {
-    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':');
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'@' | b'+' | b'=' | b'!');
     if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an id of letters, digits, dash, underscore, dot or colon".into());
+        return Err("use an id of letters, digits and - _ . : @ + = !".into());
     }
     Ok(blasto_rest_encode(id))
+}
+
+// The same check for an ID inside a JSON body, which keeps its own signs.
+fn blasto_rest_id_json(id: &str) -> Result<String, String> {
+    blasto_rest_id(id)?;
+    Ok(blasto_rest_quote(id))
+}
+
+// Turn fields such as `limit=10&status=open` into the end of an address.
+fn blasto_rest_query(fields: &str) -> Result<String, String> {
+    let fields = fields.trim().trim_start_matches('?');
+    if fields.is_empty() {
+        return Ok(String::new());
+    }
+    if !fields.split('&').all(|field| field.find('=').is_some_and(|at| at > 0)) {
+        return Err("write fields such as limit=10&status=open, or leave them empty".into());
+    }
+    Ok(format!("?{fields}"))
 }
 
 fn blasto_rest_name(name: &str) -> Result<String, String> {
@@ -180,6 +200,8 @@ fn blasto_rest_field(
     nested: bool,
 ) -> Result<(), String> {
     let text = match value {
+        // A form holds text, so a service would read 1e3 as a word.
+        BlastoRestJson::Number(text) if text.contains(['e', 'E']) => return Err(BLASTO_REST_FIELDS.into()),
         BlastoRestJson::Text(text) | BlastoRestJson::Number(text) => text,
         BlastoRestJson::Bool(value) => value.to_string(),
         BlastoRestJson::Array(items) => {
@@ -369,6 +391,19 @@ fn blasto_rest_number(rest: &mut &str) -> Result<BlastoRestJson, String> {
             return Err(BLASTO_REST_FIELDS.into());
         }
     }
+    if matches!(bytes.get(end), Some(b'e' | b'E')) {
+        end += 1;
+        if matches!(bytes.get(end), Some(b'+' | b'-')) {
+            end += 1;
+        }
+        let power = end;
+        while end < bytes.len() && bytes[end].is_ascii_digit() {
+            end += 1;
+        }
+        if end == power {
+            return Err(BLASTO_REST_FIELDS.into());
+        }
+    }
     let text = rest[..end].to_owned();
     *rest = &rest[end..];
     Ok(BlastoRestJson::Number(text))
@@ -376,7 +411,8 @@ fn blasto_rest_number(rest: &mut &str) -> Result<BlastoRestJson, String> {
 
 fn blasto_rest_rejected(module: &str, status: u16) -> String {
     match status {
-        401 | 403 => format!("{module} refused the key"),
+        401 => format!("{module} refused the key or token. It may have expired"),
+        403 => format!("this {module} account, key or token may not do that"),
         404 => format!("{module} found nothing at this path"),
         429 => "too many requests. Try again later".into(),
         _ => format!("{module} rejected the request with HTTP {status}"),

@@ -31,6 +31,7 @@ fn blasto_salesforce_call(
     let (token_env, base_env, user_env, retries) = blasto_salesforce_options(&options)?;
     let request = BlastoRestRequest {
         module: "salesforce",
+        label: "salesforce",
         action,
         method,
         path,

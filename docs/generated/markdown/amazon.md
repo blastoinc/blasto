@@ -2,7 +2,7 @@
 
 List Amazon orders and look up a catalog item.
 
-Example: `listOrders("open")`
+Example: `listOrders("createdAfter=2026-12-01T00:00:00Z")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listOrders(query: string): string`
 
-List orders that match a search.
+List orders. Name a start time in the fields.
 
-Example: `listOrders("open")`
+Example: `listOrders("createdAfter=2026-12-01T00:00:00Z")`
 
 ## getOrder
 
@@ -26,14 +26,30 @@ Example: `getOrder("order-1")`
 
 `listCatalog(query: string): string`
 
-List catalog items.
+Find catalog items by words.
 
-Example: `listCatalog("")`
+Example: `listCatalog("green tea")`
 
 ## getCatalogItem
 
 `getCatalogItem(id: string): string`
 
-Read one catalog item by ID.
+Read one catalog item by its Amazon ID.
 
-Example: `getCatalogItem("item-1")`
+Example: `getCatalogItem("B000000000")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Amazon Selling Partner with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Amazon Selling Partner with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

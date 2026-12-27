@@ -2,7 +2,7 @@
 
 Search and update issues in Jira.
 
-Example: `searchIssues("tea")`
+Example: `searchIssues("project = CAFE")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `searchIssues(query: string): string`
 
-Search issues.
+Search issues with a JQL question that names a limit, such as a project.
 
-Example: `searchIssues("tea")`
+Example: `searchIssues("project = CAFE")`
 
 ## getIssue
 
@@ -28,7 +28,7 @@ Example: `getIssue("CAFE-1")`
 
 Create an issue from JSON.
 
-Example: `createIssue("{\"summary\":\"Order tea\"}")`
+Example: `createIssue("{\"fields\":{\"project\":{\"key\":\"CAFE\"},\"issuetype\":{\"name\":\"Task\"},\"summary\":\"Order tea\"}}")`
 
 ## updateIssue
 
@@ -36,7 +36,7 @@ Example: `createIssue("{\"summary\":\"Order tea\"}")`
 
 Update an issue from JSON.
 
-Example: `updateIssue("CAFE-1", "{\"summary\":\"Order tea\"}")`
+Example: `updateIssue("CAFE-1", "{\"fields\":{\"summary\":\"Order tea\"}}")`
 
 ## commentIssue
 
@@ -53,3 +53,19 @@ Example: `commentIssue("CAFE-1", "{\"body\":\"Done\"}")`
 Delete an issue.
 
 Example: `deleteIssue("CAFE-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Jira with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Jira with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

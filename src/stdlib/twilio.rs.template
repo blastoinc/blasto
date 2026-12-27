@@ -59,6 +59,7 @@ fn blasto_twilio_send(
     };
     let request = BlastoRestRequest {
         module: "twilio",
+        label: "twilio",
         action,
         method,
         path,

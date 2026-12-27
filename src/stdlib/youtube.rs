@@ -1,5 +1,5 @@
 //! `blasto:youtube`: Search videos and read a channel's uploads.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "youtube",
@@ -20,6 +20,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_youtube_list_playlists",
             inputs: &[Input::Text("query")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_youtube_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_youtube_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -32,17 +42,29 @@ pub(super) static MODULE: Module = Module {
             rust: "url_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoYoutubeOptions",
     renamed: &[],
     runtime: include_str!("youtube.rs.template"),
-    offline: include_str!("youtube_offline.rs.template"),
-    native: include_str!("youtube_native.rs.template"),
-    crates: include_str!("youtube.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("youtube_worker.rs.template"),
-        javascript: include_str!("youtube_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
@@ -50,8 +72,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("youtube.rs.template");
-    include!("youtube_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         Ok(request.to_owned())
@@ -66,8 +89,8 @@ mod runtime {
         let result = blasto_youtube_search("tea".into(), Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
-        assert_eq!(data["module"], "youtube");
-        assert_eq!(data["token"], "YOUTUBE_ACCESS_TOKEN");
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["tokenEnv"], "YOUTUBE_ACCESS_TOKEN");
         assert!(data.get("secret").is_none());
     }
 

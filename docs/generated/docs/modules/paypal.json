@@ -1,9 +1,9 @@
 {
-  "example": "createOrder(\"{\\\"amount\\\":\\\"3.00\\\"}\")",
+  "example": "createOrder(\"{\\\"intent\\\":\\\"CAPTURE\\\",\\\"purchase_units\\\":[{\\\"amount\\\":{\\\"currency_code\\\":\\\"USD\\\",\\\"value\\\":\\\"3.00\\\"}}]}\")",
   "functions": [
     {
       "description": "Create an order from JSON.",
-      "example": "createOrder(\"{\\\"amount\\\":\\\"3.00\\\"}\")",
+      "example": "createOrder(\"{\\\"intent\\\":\\\"CAPTURE\\\",\\\"purchase_units\\\":[{\\\"amount\\\":{\\\"currency_code\\\":\\\"USD\\\",\\\"value\\\":\\\"3.00\\\"}}]}\")",
       "inputs": [
         "json: string"
       ],
@@ -50,14 +50,34 @@
       }
     },
     {
-      "description": "List orders that match a search.",
-      "example": "listOrders(\"open\")",
+      "description": "Call any path of PayPal with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
       "inputs": [
-        "query: string"
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
       ],
-      "name": "listOrders",
+      "name": "request",
       "result": "string",
-      "signature": "listOrders(query: string): string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of PayPal with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -76,6 +96,18 @@
     {
       "description": "The variable with the base address.",
       "name": "urlEnv"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Create a PayPal order and capture the payment.",

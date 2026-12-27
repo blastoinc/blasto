@@ -2,7 +2,7 @@
 fn blasto_rest_transport(request: BlastoRestRequest) -> Result<String, String> {
     blasto_std_host(&blasto_rest_message(&request)).map_err(|reason| {
         match reason.strip_prefix("HTTP ").map(str::parse::<u16>) {
-            Some(Ok(status)) => blasto_rest_rejected(request.module, status),
+            Some(Ok(status)) => blasto_rest_rejected(request.label, status),
             _ => reason,
         }
     })

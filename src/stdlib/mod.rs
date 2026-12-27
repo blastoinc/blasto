@@ -254,6 +254,12 @@ const WORKER_BRIDGE: &str = include_str!("worker.rs.template");
 const WORKER_HOST: &str = include_str!("worker.mjs.template");
 const MODULE_BRIDGE: &str = include_str!("module.rs.template");
 const MODULE_HOST: &str = include_str!("module.mjs.template");
+/// A module that needs only the shared REST transport on every target.
+const REST_SHARED: &str = "// The shared REST transport opens the connection.\n";
+const REST_SHARED_WORKER: WorkerHost = WorkerHost {
+    rust: REST_SHARED,
+    javascript: "",
+};
 const REST_MODULES: &[&str] = &[
     "stripe",
     "slack",
@@ -269,6 +275,33 @@ const REST_MODULES: &[&str] = &[
     "notion",
     "hubspot",
     "salesforce",
+    "airtable",
+    "amazon",
+    "asana",
+    "calendly",
+    "clickup",
+    "docusign",
+    "gcalendar",
+    "gcontacts",
+    "gdocs",
+    "gmail",
+    "gsheets",
+    "gslides",
+    "jira",
+    "linkedin",
+    "meta",
+    "mscalendar",
+    "onedrive",
+    "outlook",
+    "paypal",
+    "reddit",
+    "shopify",
+    "square",
+    "teams",
+    "tiktok",
+    "trello",
+    "woocommerce",
+    "youtube",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
@@ -641,6 +674,7 @@ pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
     if uses_rest(modules) {
         functions.push_str(REST_WORKER_JS);
         functions.push('\n');
+        names.push("rest: host_rest".into());
     }
     for module in modules {
         if let Some(worker) = &module.worker {
@@ -1146,7 +1180,8 @@ function main(): void {}"#;
             if host == Host::Worker {
                 let script = worker_hosts(&modules, Host::Worker);
                 assert_eq!(script.matches("async function host_rest(").count(), 1);
-                assert_eq!(script.matches("await fetch(").count(), 1);
+                // One sends the request. The other reads a file that has moved.
+                assert_eq!(script.matches("await fetch(").count(), 2);
                 assert!(script.contains("stripe: host_stripe"));
                 assert!(script.contains("slack: host_slack"));
             } else {

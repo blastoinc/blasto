@@ -1,76 +1,13 @@
-// Check every request here so native programs and Workers follow one set of
-// rules. Reasons are fixed text. They never repeat a token or a password.
-const BLASTO_LINKEDIN_LIMIT: usize = 1024 * 1024;
-const BLASTO_LINKEDIN_BASE: &str = "https://api.linkedin.com";
-const BLASTO_LINKEDIN_TOKEN: &str = "LINKEDIN_ACCESS_TOKEN";
-const BLASTO_LINKEDIN_URL: &str = "LINKEDIN_API_URL";
-const BLASTO_LINKEDIN_AUTH: &str = "bearer";
-const BLASTO_LINKEDIN_NAME: &str = "LinkedIn";
-
+// LinkedIn request shapes. Shared REST helpers live in rest.rs.template.
 #[derive(Default)]
 struct BlastoLinkedinOptions {
     token_env: Option<&'static str>,
     url_env: Option<&'static str>,
-}
-
-struct BlastoLinkedinRequest {
-    action: &'static str,
-    method: &'static str,
-    path: String,
-    body: String,
-    token_env: Option<&'static str>,
-    url_env: Option<&'static str>,
-}
-
-fn blasto_linkedin_id(id: &str) -> Result<String, String> {
-    let allowed = |b: u8| {
-        b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':' | b'+')
-    };
-    if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an ID from the service, not a path or a web address".into());
-    }
-    Ok(id.to_owned())
-}
-
-fn blasto_linkedin_query(query: &str) -> Result<(), String> {
-    if query.len() > 4096 || query.contains('\0') {
-        return Err("use a search of up to 4096 bytes".into());
-    }
-    Ok(())
-}
-
-fn blasto_linkedin_json(json: &str) -> Result<(), String> {
-    let trimmed = json.trim();
-    if trimmed.len() > BLASTO_LINKEDIN_LIMIT || !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
-        return Err("write a JSON object or list of up to 1 MiB".into());
-    }
-    if json.contains('\0') {
-        return Err("write a JSON object or list of up to 1 MiB".into());
-    }
-    Ok(())
-}
-
-fn blasto_linkedin_text(text: &str) -> Result<(), String> {
-    if text.len() > BLASTO_LINKEDIN_LIMIT || text.contains('\0') {
-        return Err("use text of up to 1 MiB".into());
-    }
-    Ok(())
-}
-
-fn blasto_linkedin_encode(text: &str) -> String {
-    let mut encoded = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    encoded
-}
-
-fn blasto_linkedin_valid_token(token: &str) -> bool {
-    !token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic())
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_linkedin_call(
@@ -80,38 +17,66 @@ fn blasto_linkedin_call(
     body: String,
     options: BlastoLinkedinOptions,
 ) -> Result<String, String> {
-    blasto_linkedin_transport(BlastoLinkedinRequest {
+    // A named variable must be set, so a test never reaches the real service.
+    let default_base = if options.url_env.is_some() { "" } else { "https://api.linkedin.com" };
+    // Every address under /rest names a version. A header can choose another.
+    let versioned = path.starts_with("/rest/");
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "LinkedIn",
         action,
         method,
         path,
+        content_type: if body.is_empty() { "" } else { "application/json" },
         body,
-        token_env: options.token_env,
-        url_env: options.url_env,
-    })
+        default_base: default_base.into(),
+        base_env: options.url_env.unwrap_or("LINKEDIN_API_URL"),
+        token_env: options.token_env.unwrap_or("LINKEDIN_ACCESS_TOKEN"),
+        auth: "bearer",
+        auth_header: "Authorization",
+        extra: if versioned { vec![("Linkedin-Version", "202611".into()), ("X-Restli-Protocol-Version", "2.0.0".into())] } else { vec![] },
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
 }
 
-fn blasto_linkedin_rejected(status: u16) -> String {
-    match status {
-        401 => format!("{BLASTO_LINKEDIN_NAME} refused the token. It may have expired"),
-        403 => format!("this {BLASTO_LINKEDIN_NAME} account or token may not do that"),
-        404 => format!("{BLASTO_LINKEDIN_NAME} has nothing with this ID"),
-        429 => "too many requests. Try again later".into(),
-        _ => format!("{BLASTO_LINKEDIN_NAME} rejected the request with HTTP {status}"),
-    }
-}
 fn blasto_linkedin_get_profile(options: BlastoLinkedinOptions) -> Result<String, String> {
     blasto_linkedin_call("getProfile", "GET", "/v2/userinfo".into(), String::new(), options)
 }
 
 fn blasto_linkedin_create_post(json: String, options: BlastoLinkedinOptions) -> Result<String, String> {
-    blasto_linkedin_json(&json)?;
-    blasto_linkedin_call("createPost", "POST", "/v2/ugcPosts".into(), json, options)
+    blasto_rest_json(&json)?;
+    blasto_linkedin_call("createPost", "POST", "/rest/posts".into(), json, options)
 }
 
 fn blasto_linkedin_get_post(id: String, options: BlastoLinkedinOptions) -> Result<String, String> {
-    blasto_linkedin_call("getPost", "GET", format!("/v2/ugcPosts/{}", blasto_linkedin_id(&id)?), String::new(), options)
+    blasto_linkedin_call("getPost", "GET", format!("/rest/posts/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_linkedin_delete_post(id: String, options: BlastoLinkedinOptions) -> Result<String, String> {
-    blasto_linkedin_call("deletePost", "DELETE", format!("/v2/ugcPosts/{}", blasto_linkedin_id(&id)?), String::new(), options)
+    blasto_linkedin_call("deletePost", "DELETE", format!("/rest/posts/{}", blasto_rest_id(&id)?), String::new(), options)
+}
+
+fn blasto_linkedin_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoLinkedinOptions,
+) -> Result<String, String> {
+    let (body, _) = blasto_rest_body(method, body, &options.headers)?;
+    blasto_linkedin_call("request", method, path, body, options)
+}
+
+fn blasto_linkedin_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoLinkedinOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_linkedin_request(method, path, body, options)
 }

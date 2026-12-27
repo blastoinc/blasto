@@ -1,0 +1,103 @@
+// Build a Worker that calls the shop, social and office modules against a
+// local server. Usage: node tests/stdlib_office_worker.mjs target/release/blasto
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+
+const cli = resolve(process.argv[2])
+const cwd = mkdtempSync(join(tmpdir(), 'blasto office worker-'))
+const seen = []
+const server = createServer(async (request, response) => {
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const body = Buffer.concat(chunks).toString()
+  seen.push({ line: `${request.method} ${request.url}`, headers: request.headers, body })
+  if (request.url.includes('/moved')) {
+    response.writeHead(302, { Location: '/file?key=1' }).end()
+  } else if (request.url.includes('/away')) {
+    response.writeHead(302, { Location: 'http://away.test/' }).end()
+  } else if (request.url.startsWith('/file')) {
+    response.end('Tea')
+  } else if (request.url === '/rest/posts') {
+    response.writeHead(201, { 'x-restli-id': 'urn:li:share:9' }).end()
+  } else {
+    response.end('{"ok":true}')
+  }
+})
+
+const ok = '{"ok":true}'
+const bearer = ['authorization', 'Bearer sample-token']
+// The module, the call, the reply, then the last request it sent.
+const calls = [
+  ['amazon', 'getCatalogItem("B0TEA")', ok, 'GET /catalog/2022-04-01/items/B0TEA?marketplaceIds=SHOP1', 'x-amz-access-token', 'sample-token'],
+  ['clickup', 'getTask("9hx")', ok, 'GET /api/v2/task/9hx', ...bearer],
+  ['clickup', 'getTask("8hx", { tokenEnv: "PERSONAL" })', ok, 'GET /api/v2/task/8hx', 'authorization', 'pk_sample'],
+  ['docusign', 'getEnvelope("e1")', ok, 'GET /restapi/v2.1/accounts/ACC-1/envelopes/e1', ...bearer],
+  ['jira', 'getIssue("CAFE-1")', ok, 'GET /rest/api/3/issue/CAFE-1', 'authorization', 'Basic c2FtcGxlLXRva2Vu'],
+  ['linkedin', 'createPost("{}")', '{"id":"urn:li:share:9"}', 'POST /rest/posts', 'linkedin-version', '202611'],
+  ['onedrive', 'download("moved")', 'Tea', 'GET /file?key=1', 'authorization', undefined],
+  ['onedrive', 'requestBytes("GET", "/moved", "")', 'VGVh', 'GET /file?key=1', 'authorization', undefined],
+  ['onedrive', 'download("away")', '!the service sent an address that is not usable', 'GET /v1.0/me/drive/items/away/content', ...bearer],
+  ['onedrive', 'request("GET", "/moved", "")', '!OneDrive rejected the request with HTTP 302', 'GET /moved', ...bearer],
+  ['shopify', 'listProducts("tea")', ok, 'GET /admin/api/2026-10/products.json?title=tea', 'x-shopify-access-token', 'sample-token'],
+  ['trello', 'listBoards()', ok, 'GET /1/members/me/boards', 'authorization', 'OAuth oauth_consumer_key="sample-key", oauth_token="sample-token"'],
+]
+
+try {
+  await new Promise(ready => server.listen(0, '127.0.0.1', ready))
+  let imports = ''
+  let routes = ''
+  calls.forEach(([module, call], index) => {
+    const name = call.split('(')[0]
+    writeFileSync(join(cwd, `part${index}.blasto`), `import { ${name} } from "blasto:${module}";
+export function part${index}(): string {
+    if (const reply = ${call}) { return reply; } else (const reason) { return "!" + reason; }
+}
+`)
+    imports += `import { part${index} } from "./part${index}.blasto";\n`
+    routes += `@GET("/${index}", "reply") function route${index}(): string { return part${index}(); }\n`
+  })
+  writeFileSync(join(cwd, 'main.blasto'), `${imports}${routes}function main(): void {}\n`)
+  execFileSync(cli, ['build', 'main.blasto', '--emit=worker', '--release', '-o', 'worker'], { cwd })
+  const wasm = join(cwd, 'worker', 'program.wasm')
+  const script = readFileSync(join(cwd, 'worker', 'worker.mjs'), 'utf8').replace(
+    "import program from './program.wasm'",
+    `import { readFileSync } from 'node:fs'
+const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
+  )
+  writeFileSync(join(cwd, 'local.mjs'), script)
+  const worker = await import(pathToFileURL(join(cwd, 'local.mjs')))
+  const base = `http://127.0.0.1:${server.address().port}`
+  const env = {
+    PERSONAL: 'pk_sample',
+    TRELLO_API_KEY: 'sample-key',
+    DOCUSIGN_ACCOUNT_ID: 'ACC-1',
+    AMAZON_MARKETPLACE_ID: 'SHOP1',
+    JIRA_URL: base,
+    SHOPIFY_STORE_URL: base,
+  }
+  for (const [module] of calls) {
+    env[`${module.toUpperCase()}_ACCESS_TOKEN`] = 'sample-token'
+    env[`${module.toUpperCase()}_API_URL`] = base
+  }
+  for (const [index, [module, call, reply, line, header, value]] of calls.entries()) {
+    const response = await worker.default.fetch(new Request(`http://worker.test/${index}`), env)
+    assert.equal(response.status, 200, `${module} ${call}`)
+    assert.equal((await response.json()).reply, reply, `${module} ${call}`)
+    const last = seen.at(-1)
+    assert.equal(last.line, line, `${module} ${call}`)
+    assert.equal(last.headers[header], value, `${module} ${call}`)
+  }
+  delete env.TRELLO_API_KEY
+  const missing = await worker.default.fetch(new Request('http://worker.test/11'), env)
+  assert.equal((await missing.json()).reply, '!missing environment variable TRELLO_API_KEY')
+  console.log('The shop, social and office modules passed in a Worker.')
+} finally {
+  server.close()
+  server.closeAllConnections()
+  rmSync(cwd, { recursive: true, force: true })
+}

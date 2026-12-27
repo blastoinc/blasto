@@ -52,7 +52,7 @@ if (const customer = getCustomer("cus_tea")) {
 }
 ```
 
-If the key is refused, the reason is `stripe refused the key`.
+If the key is refused, the reason is `stripe refused the key or token. It may have expired`. If the key works but lacks a permission, the reason is `this stripe account, key or token may not do that`.
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`, so you can test your backup.
 

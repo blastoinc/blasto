@@ -10,7 +10,7 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listPosts(query: string): string`
 
-List posts that match a search.
+List the hot posts of one community.
 
 Example: `listPosts("tea")`
 
@@ -28,7 +28,7 @@ Example: `getPost("post-1")`
 
 Submit a post from JSON.
 
-Example: `submitPost("{\"title\":\"Tea\"}")`
+Example: `submitPost("{\"sr\":\"tea\",\"kind\":\"self\",\"title\":\"Tea\",\"text\":\"Hi\"}")`
 
 ## comment
 
@@ -36,4 +36,20 @@ Example: `submitPost("{\"title\":\"Tea\"}")`
 
 Add a comment from JSON.
 
-Example: `comment("{\"text\":\"Thanks\"}")`
+Example: `comment("{\"thing_id\":\"t3_abc\",\"text\":\"Thanks\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Reddit with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Reddit with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

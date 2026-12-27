@@ -31,6 +31,7 @@ fn blasto_sendgrid_call(
     let (token_env, base_env, user_env, retries) = blasto_sendgrid_options(&options)?;
     let request = BlastoRestRequest {
         module: "sendgrid",
+        label: "sendgrid",
         action,
         method,
         path,

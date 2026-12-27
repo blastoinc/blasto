@@ -18,9 +18,9 @@ Example: `getUser()`
 
 `listEvents(query: string): string`
 
-List events that match a search.
+List events. Name a user or an organization in the fields.
 
-Example: `listEvents("today")`
+Example: `listEvents("user=https://api.calendly.com/users/ME")`
 
 ## getEvent
 
@@ -45,3 +45,19 @@ Example: `listInvitees("event-1")`
 Cancel an event.
 
 Example: `cancelEvent("event-1", "{\"reason\":\"Closed\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Calendly with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Calendly with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

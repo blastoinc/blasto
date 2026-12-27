@@ -31,6 +31,7 @@ fn blasto_discord_call(
     let (token_env, base_env, user_env, retries) = blasto_discord_options(&options)?;
     let request = BlastoRestRequest {
         module: "discord",
+        label: "discord",
         action,
         method,
         path,
