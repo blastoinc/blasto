@@ -116,13 +116,16 @@ fn blasto_postgres_unused(sql: &str, count: usize) -> bool {
             '\'' | '"' => skip(first.encode_utf8(&mut [0; 4])),
             // E'...' is the only text where a backslash hides a quote.
             'e' | 'E' if after.starts_with('\'') => {
-                let mut hidden = false;
-                let end = after[1..].find(|c: char| {
-                    let end = c == '\'' && !hidden;
-                    hidden = c == '\\' && !hidden;
-                    end
-                });
-                end.map_or("", |end| &after[end + 2..])
+                let mut text = after[1..].chars();
+                loop {
+                    match text.next() {
+                        Some('\\') => _ = text.next(),
+                        // Two quotes in a row stand for one inside the text.
+                        Some('\'') if text.as_str().starts_with('\'') => _ = text.next(),
+                        Some('\'') | None => break text.as_str(),
+                        _ => {}
+                    }
+                }
             }
             '-' if after.starts_with('-') => skip("\n"),
             '/' if after.starts_with('*') => {

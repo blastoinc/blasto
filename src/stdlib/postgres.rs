@@ -96,6 +96,8 @@ mod runtime {
                 1,
                 false,
             ),
+            ("SELECT E'foo''bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo''bar\\'$1' IS NULL", 1, true),
             ("SELECT '$1", 1, true),
             ("/* $1", 1, true),
         ] {
