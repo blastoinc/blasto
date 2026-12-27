@@ -484,20 +484,20 @@ Guide: `docs/language/imap.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `listMessages(query: string): string` | `string` | List messages that match a search. |
-| `listThreads(query: string): string` | `string` | List threads that match a search. |
+| `listThreads(query: string): string` | `string` | List messages that match a search, like listMessages. |
 | `getMessage(id: string): string` | `string` | Read one message, including its text. |
-| `getAttachment(id: string, attachmentId: string): string` | `string` | Read one attachment as JSON with its bytes. |
+| `getAttachment(id: string, attachmentId: string): string` | `string` | Read the whole message that holds an attachment. |
 | `listDrafts(): string` | `string` | List saved drafts. |
 | `createDraft(json: string): string` | `string` | Save a draft from JSON with to, subject and body. |
 | `updateDraft(id: string, json: string): string` | `string` | Replace a saved draft. |
 | `deleteDraft(id: string): string` | `string` | Delete a saved draft. |
-| `send(json: string): string` | `string` | Send a message. JSON can include a reply, a forward or attachments. |
-| `sendDraft(id: string): string` | `string` | Send a saved draft. |
-| `listLabels(): string` | `string` | List labels or folders. |
-| `createLabel(name: string): string` | `string` | Create a label or folder. |
-| `deleteLabel(id: string): string` | `string` | Delete a label or folder. |
-| `addLabel(id: string, labelId: string): string` | `string` | Add a label or folder to a message. |
-| `removeLabel(id: string, labelId: string): string` | `string` | Remove a label or folder from a message. |
+| `send(json: string): string` | `string` | Save a message in Sent. Use blasto:smtp to deliver it. |
+| `sendDraft(id: string): string` | `string` | Move a draft to Sent. Use blasto:smtp to deliver it. |
+| `listLabels(): string` | `string` | List folders. |
+| `createLabel(name: string): string` | `string` | Create a folder. |
+| `deleteLabel(id: string): string` | `string` | Delete a folder. |
+| `addLabel(id: string, labelId: string): string` | `string` | Move a message to a folder. |
+| `removeLabel(id: string, labelId: string): string` | `string` | Move a message from the inbox to Trash. |
 | `markRead(id: string): string` | `string` | Mark a message as read. |
 | `markUnread(id: string): string` | `string` | Mark a message as unread. |
 | `archive(id: string): string` | `string` | Archive a message. |
