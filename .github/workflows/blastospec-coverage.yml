@@ -36,3 +36,10 @@ jobs:
         run: python3 scripts/blastospec_coverage.py
       - name: Test BlastoSpec coverage checks
         run: python3 -m unittest scripts/test_blastospec_coverage.py
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 22
+      - name: Check that every spec file is valid
+        run: node spec/check-files.mjs
+      - name: Test the spec file check
+        run: node --test spec/check-files.test.mjs

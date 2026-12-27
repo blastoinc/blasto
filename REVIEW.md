@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check every spec file on each pull request
+
+The test that checks every file under `spec/` is part of the build workflow. That workflow now starts only by hand, so a broken or oversized spec could reach `main` unnoticed. The BlastoSpec coverage workflow still runs on each ready pull request, and it now also runs `node spec/check-files.mjs`. This uses the two existing Node checkers with the same rules and size limits, so it needs no Rust build. `spec/check-files.test.mjs` tries broken, oversized and unmatched files. The native test stays in the build workflow. The language and the command did not change. No website or package was published.
+
 ## Service specs in `blasto spec check`
 
 Source preview. `blasto spec check spec/language.blastospec` failed because the file had grown past 64 KiB. The size hid a second problem. The command could not read version 5 service specs at all, so even the 2 KB service examples failed. CI missed both because it ran only the coverage script on this file.
