@@ -69,6 +69,8 @@ Expect `valid` with all eight examples listed as `skipped`. To check [both sampl
 
 For one file, add `--plan` to get inputs without answers or `--against BASE` to review a change. Read [the Spec guide](https://github.com/blastoinc/blasto/tree/main/spec) for comparisons, questions and steps. The checker prints JSON. Exit 0 means valid or matched, 1 invalid, 2 partial (some reports were omitted and the rest matched), 3 review needed and 4 mismatch. No app, compiler toolchain or model runs during a check.
 
+**Source preview after 0.8.0.** The same command checks a [service spec](spec-describe.md#the-blastospec-file-format), which lists what a whole app offers. Try `target/release/blasto spec check spec/examples/service-provider.blastospec`. Expect `valid` with one service, `class-api`. A service spec can be up to 256 KiB. Other specs can be up to 64 KiB. It has no saved examples, so options such as `--plan` and `--results` do not apply.
+
 ## Describe an app from its specs
 
 **Source preview.** This command describes your app offline by default. It needs no model or key.

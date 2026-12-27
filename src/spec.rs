@@ -6,10 +6,11 @@ mod changes;
 mod data;
 mod describe;
 mod group;
+mod service;
 mod single;
 mod workflows;
 
-use data::{id, read_json, read_spec, require, Result};
+use data::{id, is_service, read_json, read_spec, require, Result};
 use serde_json::{json, Value};
 use std::process::ExitCode;
 
@@ -28,8 +29,11 @@ Measure your app separately. Choose the target yourself when checking reports.
 Use --compare to check two reports or --proposal to review an open question.
 Repeat --also to check up to 8 single-call specs. Give each report its own
 --target. Without a report, that file's examples are skipped.
+A version 5 service spec has no examples, so check it without other options.
 Output is JSON. Exit 0 means valid or matched, 1 invalid, 2 partial (some
 reports omitted and the rest matched), 3 review needed, 4 mismatch.";
+const SERVICE_ONLY: &str = "Check a version 5 service spec by itself. To compare service specs, \
+     use node spec/contracts.mjs check from a Blasto checkout.";
 const OFFLINE: &str = "runs your app, calls a model or approves a decision.";
 
 #[derive(Default)]
@@ -88,11 +92,13 @@ fn arguments<'a>(args: &'a [String], json: &mut bool) -> Result<Options<'a>> {
 /// Check an editor buffer using the same strict JSON reader as spec check.
 /// JSON errors carry one-based line and byte column numbers.
 pub(crate) fn check_buffer(source: &str) -> std::result::Result<(), (usize, usize, String)> {
-    if source.len() as u64 > data::LIMIT {
-        return Err((1, 1, "Use a spec up to 64 KiB.".into()));
+    const SIZE: &str = "Use a spec up to 64 KiB, or 256 KiB for a version 5 service spec.";
+    let size = source.len() as u64;
+    if size > data::SERVICE_LIMIT {
+        return Err((1, 1, SIZE.into()));
     }
     let text = source.trim_start_matches('\u{feff}');
-    let data::Input(spec) = serde_json::from_str(text).map_err(|e| {
+    let spec = data::parse(text.as_bytes()).map_err(|e| {
         let bom = if e.line() == 1 {
             source.len() - text.len()
         } else {
@@ -100,11 +106,15 @@ pub(crate) fn check_buffer(source: &str) -> std::result::Result<(), (usize, usiz
         };
         (e.line(), e.column() + bom, e.to_string())
     })?;
-    validate(&spec).map_err(|message| (1, 1, message))
+    require(size <= data::limit(&spec), SIZE)
+        .and_then(|()| validate(&spec))
+        .map_err(|message| (1, 1, message))
 }
 
 fn validate(spec: &Value) -> Result<()> {
-    if spec["version"] == 4 {
+    if is_service(spec) {
+        service::validate(spec)
+    } else if spec["version"] == 4 {
         workflows::validate(spec)
     } else {
         single::validate(spec)
@@ -114,9 +124,18 @@ fn validate(spec: &Value) -> Result<()> {
 fn run(opt: Options<'_>) -> Result<(u8, Value)> {
     let (spec, candidate) = read_spec(opt.file, None)?;
     validate(&spec)?;
+    if is_service(&spec) {
+        // A service spec has no examples to plan, measure or answer.
+        require(
+            opt.against.is_none() && !opt.plan && opt.proposal.is_none() && opt.reports.is_empty(),
+            SERVICE_ONLY,
+        )?;
+        return Ok((0, service::summary(&spec)));
+    }
     let workflow = spec["version"] == 4;
     let changes = if let Some(path) = opt.against {
         let (baseline, _) = read_spec(path, Some(&candidate))?;
+        require(!is_service(&baseline), SERVICE_ONLY)?;
         validate(&baseline)?;
         changes::describe_changes(&baseline, &spec)
     } else {

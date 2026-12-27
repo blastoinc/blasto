@@ -192,6 +192,12 @@ function main(): void {
         update_spec(3, include_str!("../spec/room.blastospec")),
     );
     assert_eq!(valid, json!([]));
+    // A service spec can be larger than 64 KiB.
+    let service = server.diagnostics(
+        "textDocument/didChange",
+        update_spec(4, include_str!("../spec/language.blastospec")),
+    );
+    assert_eq!(service, json!([]));
     assert_eq!(server.request(6, "shutdown", Value::Null), Value::Null);
     server.send(json!({"jsonrpc":"2.0","method":"exit"}));
     for _ in 0..500 {
