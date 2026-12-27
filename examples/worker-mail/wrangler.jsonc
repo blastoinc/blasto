@@ -1,0 +1,14 @@
+{
+  "name": "blasto-worker-mail",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-09-01",
+  "dev": { "ip": "127.0.0.1", "port": 8844 },
+  // These values are for practice on your computer. Save a real password with
+  // "wrangler secret put" and never write it in a file you share.
+  "vars": {
+    "CUSTOMER": "sam@cafe.test",
+    "SMTP_URL": "smtp://127.0.0.1:2525",
+    "SMTP_USER": "orders@cafe.test",
+    "SMTP_PASSWORD": "practice"
+  }
+}

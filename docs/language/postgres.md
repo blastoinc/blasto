@@ -40,6 +40,12 @@ execute("INSERT INTO menu VALUES ($1, $2)", [name, price]);
 
 Native programs use `sqlx`. Workers call the REST gateway named by `POSTGRES_REST_URL`. `blasto test` stays offline.
 
+## Send values separately
+
+Put `$1`, `$2` and so on in the SQL and send one value for each. With too many or too few, the call fails with `give one value for each placeholder in the SQL` and no row changes. A value can be text, a number, `true`, `false` or `null`. PostgreSQL does not turn text into a date by itself. Name the type, as in `$1::date`.
+
+In a native program, columns become JSON as they do in [`blasto:sql`](sql.md#what-each-column-becomes). Whole numbers are numbers, and `NUMERIC` is text such as `"12.50"` so no digit is lost. In a Worker, the gateway decides.
+
 ## Function reference
 
 | Function | Result |

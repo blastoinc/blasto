@@ -1,7 +1,7 @@
 //! Compile Phase 3 and 4A modules and run them against local mock servers.
 //!
 //! REST calls go through the same `reqwest` stand-in as the HTTP mock tests, so
-//! `cargo test --offline` needs no packages. IMAP and SMTP use plain TCP.
+//! `cargo test --offline` needs no packages. IMAP uses plain TCP. `tests/smtp_worker.mjs` covers SMTP.
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -465,79 +465,6 @@ fn imap_covers_inbox_drafts_and_send() {
         assert!(
             output.status.success() && !stdout.contains("failed") && !stdout.trim().is_empty(),
             "imap {action}: {stdout} {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-    }
-}
-
-fn serve_smtp(listener: TcpListener) {
-    for stream in listener.incoming().flatten() {
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let mut stream = stream;
-            let _ = stream.write_all(b"220 mock\r\n");
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                    break;
-                }
-                let upper = line.to_ascii_uppercase();
-                if upper.starts_with("EHLO") {
-                    let _ = stream.write_all(b"250-mock\r\n250 AUTH PLAIN\r\n");
-                } else if upper.starts_with("AUTH") {
-                    let _ = stream.write_all(b"235 ok\r\n");
-                } else if upper.starts_with("MAIL") || upper.starts_with("RCPT") {
-                    let _ = stream.write_all(b"250 ok\r\n");
-                } else if upper.starts_with("DATA") {
-                    let _ = stream.write_all(b"354 go\r\n");
-                    loop {
-                        line.clear();
-                        if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                            break;
-                        }
-                        if line == ".\r\n" {
-                            break;
-                        }
-                    }
-                    let _ = stream.write_all(b"250 queued\r\n");
-                } else if upper.starts_with("QUIT") {
-                    let _ = stream.write_all(b"221 bye\r\n");
-                    break;
-                } else {
-                    let _ = stream.write_all(b"250 ok\r\n");
-                }
-            }
-        });
-    }
-}
-
-#[test]
-fn smtp_sends_replies_forwards_and_attachments() {
-    let dir = work("smtp");
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || serve_smtp(listener));
-    let source = format!(
-        "import {{ send, reply, forward }} from \"blasto:smtp\";\n\
-         function main(action: string): void {{\n\
-         if (action === \"send\") {{ console.log(send({MAIL:?}) ?? \"failed\"); return; }}\n\
-         if (action === \"reply\") {{ console.log(reply({MAIL:?}) ?? \"failed\"); return; }}\n\
-         console.log(forward({MAIL:?}) ?? \"failed\");\n\
-         }}\n"
-    );
-    let program = native_program(&dir, &source);
-    for action in ["send", "reply", "forward"] {
-        let output = Command::new(&program)
-            .args([action])
-            .env("SMTP_URL", format!("127.0.0.1:{}", addr.port()))
-            .env("SMTP_USER", "cafe")
-            .env("SMTP_PASSWORD", "sample-token")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("OK"),
-            "smtp {action}: {stdout} {}",
             String::from_utf8_lossy(&output.stderr)
         );
     }

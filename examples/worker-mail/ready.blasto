@@ -1,0 +1,16 @@
+import { send } from "blasto:smtp";
+
+/// Tell one customer that their drink is ready.
+function main(to: string, drink: string): void {
+    const mail = `{
+        "from": "Corner Café <orders@cafe.test>",
+        "to": ${JSON.stringify(to)},
+        "subject": ${JSON.stringify(`Your ${drink} is ready`)},
+        "body": "Come and pick it up at the counter."
+    }`;
+    if (const done = send(mail)) {
+        console.log("Email sent");
+    } else (const reason) {
+        console.log(`No email sent: ${reason}`);
+    }
+}

@@ -137,7 +137,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Read the inbox and send a reply
 
-**Source preview.** A café may already keep orders in Gmail or Outlook. With a source build, [`blasto:gmail`](gmail.md) lists today's messages, saves a draft and sends a reply. The same inbox jobs work with [`blasto:outlook`](outlook.md) and [`blasto:fastmail`](fastmail.md). [`blasto:imap`](imap.md) reads a mailbox on your own server, and [`blasto:smtp`](smtp.md) delivers the message. REST mail works in native programs, servers and Cloudflare Workers. IMAP and SMTP work in native programs and servers.
+**Source preview.** A café may already keep orders in Gmail or Outlook. With a source build, [`blasto:gmail`](gmail.md) lists today's messages, saves a draft and sends a reply. The same inbox jobs work with [`blasto:outlook`](outlook.md) and [`blasto:fastmail`](fastmail.md). [`blasto:imap`](imap.md) reads a mailbox on your own server, and [`blasto:smtp`](smtp.md) delivers the message. REST mail works in native programs, servers and Cloudflare Workers. IMAP works in native programs and servers. SMTP also works in Cloudflare Workers.
 
 ## Call a web service you already use
 
