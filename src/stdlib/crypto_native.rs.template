@@ -22,10 +22,21 @@ fn blasto_crypto_transport(request: BlastoCryptoRequest) -> Result<String, Strin
         }
         "verifyHmacSha256" => {
             let mac = blasto_crypto_mac(&request)?;
-            let code = hex::decode(&request.expected).map_err(|_| BLASTO_CRYPTO_FAILED)?;
+            let code = blasto_crypto_code_bytes(&request.expected, 64)?;
             // verify_slice takes the same time wherever the codes differ.
             Ok(mac.verify_slice(&code).is_ok().to_string())
         }
+        "hmacSha1" => {
+            let key = blasto_crypto_sha1_key(request.key_env)?;
+            Ok(hex::encode(ring::hmac::sign(&key, text)))
+        }
+        "verifyHmacSha1" => {
+            let key = blasto_crypto_sha1_key(request.key_env)?;
+            let code = blasto_crypto_code_bytes(&request.expected, 40)?;
+            Ok(ring::hmac::verify(&key, text, &code).is_ok().to_string())
+        }
+        "signJwt" => blasto_crypto_new_token(&request),
+        "verifyJwt" => blasto_crypto_open_token(&request),
         "encrypt" => blasto_crypto_seal(&request),
         "decrypt" => blasto_crypto_open(&request),
         "hashPassword" => blasto_crypto_new_password_hash(text),
@@ -79,6 +90,187 @@ fn blasto_crypto_mac(request: &BlastoCryptoRequest) -> Result<hmac::Hmac<sha2::S
         .map_err(|_| BLASTO_CRYPTO_FAILED)?;
     mac.update(request.text.as_bytes());
     Ok(mac)
+}
+
+fn blasto_crypto_sha1_key(key: &str) -> Result<ring::hmac::Key, String> {
+    let secret = blasto_crypto_secret(key)?;
+    let algorithm = ring::hmac::HMAC_SHA1_FOR_LEGACY_USE_ONLY;
+    Ok(ring::hmac::Key::new(algorithm, secret.as_bytes()))
+}
+
+fn blasto_crypto_code_bytes(code: &str, hex_digits: usize) -> Result<Vec<u8>, String> {
+    use base64::engine::general_purpose::STANDARD;
+    use base64::Engine;
+
+    if code.len() == hex_digits {
+        return hex::decode(code).map_err(|_| BLASTO_CRYPTO_FAILED.into());
+    }
+    STANDARD.decode(code).map_err(|_| "the code is not valid base64".into())
+}
+
+const BLASTO_CRYPTO_BAD_TOKEN: &str = "the token is damaged";
+
+fn blasto_crypto_token_part(part: &str) -> Option<Vec<u8>> {
+    use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+    use base64::Engine;
+
+    URL_SAFE_NO_PAD.decode(part).ok()
+}
+
+fn blasto_crypto_open_token(request: &BlastoCryptoRequest) -> Result<String, String> {
+    use serde_json::Value;
+
+    let (signed, signature) = request.text.rsplit_once('.').ok_or(BLASTO_CRYPTO_BAD_TOKEN)?;
+    let (header, claims) = signed.split_once('.').ok_or(BLASTO_CRYPTO_BAD_TOKEN)?;
+    let header: Value = blasto_crypto_token_part(header)
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .filter(Value::is_object)
+        .ok_or(BLASTO_CRYPTO_BAD_TOKEN)?;
+    let claims = blasto_crypto_token_part(claims).ok_or(BLASTO_CRYPTO_BAD_TOKEN)?;
+    let signature = blasto_crypto_token_part(signature).ok_or(BLASTO_CRYPTO_BAD_TOKEN)?;
+    // The token names its method, so only accept methods with a public key. A
+    // token marked "none" or signed with a shared secret stops here.
+    let method = header["alg"].as_str().unwrap_or_default();
+    if !matches!(method, "RS256" | "ES256" | "EdDSA") {
+        return Err("the token must be signed with RS256, ES256 or EdDSA".into());
+    }
+    // A header marked critical changes the rules in a way we do not know.
+    if header.get("crit").is_some() {
+        return Err("the token needs a feature that is not supported".into());
+    }
+    let keys: Value = serde_json::from_str(&request.expected).unwrap_or_default();
+    let Some(keys) = keys["keys"].as_array() else {
+        return Err("the key list must be JSON with a list named keys".into());
+    };
+    let mut keys = keys
+        .iter()
+        .filter(|key| header.get("kid").is_none_or(|id| key.get("kid") == Some(id)))
+        .filter(|key| key.get("use").is_none_or(|purpose| purpose == "sig"))
+        .filter(|key| key.get("alg").is_none_or(|name| name == method))
+        .filter_map(|key| blasto_crypto_public_key(key, method))
+        .peekable();
+    if keys.peek().is_none() {
+        return Err("no key in the list matches the token".into());
+    }
+    if !keys.any(|key| key(signed.as_bytes(), &signature)) {
+        return Err("the token was changed or signed by someone else".into());
+    }
+    let text = blasto_crypto_text(claims).map_err(|_| BLASTO_CRYPTO_BAD_TOKEN)?;
+    let claims: Value = serde_json::from_str(&text).unwrap_or_default();
+    if !claims.is_object() {
+        return Err(BLASTO_CRYPTO_BAD_TOKEN.into());
+    }
+    if claims["iss"] != request.issuer.as_str() {
+        return Err("the token came from a different issuer".into());
+    }
+    let audience = &claims["aud"];
+    let named = |name: &Value| name == request.audience.as_str();
+    if !named(audience) && !audience.as_array().is_some_and(|names| names.iter().any(named)) {
+        return Err("the token is for a different audience".into());
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| BLASTO_CRYPTO_FAILED)?
+        .as_secs() as f64;
+    // Two clocks can differ a little, so allow one minute.
+    let Some(end) = claims["exp"].as_f64() else {
+        return Err("the token has no end time".into());
+    };
+    if now >= end + 60.0 {
+        return Err("the token has expired".into());
+    }
+    if let Some(start) = claims.get("nbf") {
+        if start.as_f64().is_none_or(|start| start > now + 60.0) {
+            return Err("the token is not valid yet".into());
+        }
+    }
+    Ok(text)
+}
+
+type BlastoCryptoCheck = Box<dyn Fn(&[u8], &[u8]) -> bool>;
+
+fn blasto_crypto_public_key(key: &serde_json::Value, method: &str) -> Option<BlastoCryptoCheck> {
+    use ring::signature::{self, RsaPublicKeyComponents, UnparsedPublicKey};
+
+    let part = |name: &str| blasto_crypto_token_part(key[name].as_str()?);
+    let point = |name: &str| part(name).filter(|bytes| bytes.len() == 32);
+    match (method, key["kty"].as_str()?, key["crv"].as_str()) {
+        ("RS256", "RSA", _) => {
+            let (n, e) = (part("n")?, part("e")?);
+            // Ask for 2,048 to 8,192 bits, counted from the first bit that is set.
+            if !(256..=1024).contains(&n.len()) || n[0] < if n.len() == 256 { 128 } else { 1 } {
+                return None;
+            }
+            Some(Box::new(move |text, code| {
+                let key = RsaPublicKeyComponents { n: &n, e: &e };
+                key.verify(&signature::RSA_PKCS1_2048_8192_SHA256, text, code).is_ok()
+            }))
+        }
+        ("ES256", "EC", Some("P-256")) => {
+            let point = [vec![4], point("x")?, point("y")?].concat();
+            let key = UnparsedPublicKey::new(&signature::ECDSA_P256_SHA256_FIXED, point);
+            Some(Box::new(move |text, code| key.verify(text, code).is_ok()))
+        }
+        ("EdDSA", "OKP", Some("Ed25519")) => {
+            let key = UnparsedPublicKey::new(&signature::ED25519, point("x")?);
+            Some(Box::new(move |text, code| key.verify(text, code).is_ok()))
+        }
+        _ => None,
+    }
+}
+
+fn blasto_crypto_new_token(request: &BlastoCryptoRequest) -> Result<String, String> {
+    use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+    use base64::Engine;
+    use ring::signature::{self, EcdsaKeyPair, Ed25519KeyPair, RsaKeyPair};
+
+    let claims: serde_json::Value = serde_json::from_str(&request.text).unwrap_or_default();
+    if !claims.is_object() || !claims["exp"].is_number() {
+        return Err("write the claims as a JSON object with an exp number".into());
+    }
+    let name = request.key_env;
+    let secret = blasto_crypto_secret(name)?;
+    // A variable often holds the key on one line, with \n for each line break.
+    let der = secret
+        .replace("\\n", "\n")
+        .trim()
+        .strip_prefix("-----BEGIN PRIVATE KEY-----")
+        .and_then(|rest| rest.strip_suffix("-----END PRIVATE KEY-----"))
+        .map(|body| body.split_whitespace().collect::<String>())
+        .and_then(|body| STANDARD.decode(body).ok());
+    let bad_key = || format!("environment variable {name} must hold a PKCS#8 private key in PEM");
+    let der = der.ok_or_else(bad_key)?;
+    let random = ring::rand::SystemRandom::new();
+    let curve = &signature::ECDSA_P256_SHA256_FIXED_SIGNING;
+
+    let parts = |method: &str| {
+        let mut header = serde_json::json!({ "alg": method, "typ": "JWT" });
+        if !request.expected.is_empty() {
+            header["kid"] = request.expected.as_str().into();
+        }
+        let header = URL_SAFE_NO_PAD.encode(header.to_string());
+        format!("{header}.{}", URL_SAFE_NO_PAD.encode(&request.text))
+    };
+    let (text, code) = if let Ok(key) = RsaKeyPair::from_pkcs8(&der) {
+        let text = parts("RS256");
+        let mut code = vec![0; key.public().modulus_len()];
+        key.sign(&signature::RSA_PKCS1_SHA256, &random, text.as_bytes(), &mut code)
+            .map_err(|_| BLASTO_CRYPTO_FAILED)?;
+        (text, code)
+    } else if let Ok(key) = EcdsaKeyPair::from_pkcs8(curve, &der, &random) {
+        let text = parts("ES256");
+        let code = key
+            .sign(&random, text.as_bytes())
+            .map_err(|_| BLASTO_CRYPTO_FAILED)?;
+        (text, code.as_ref().to_vec())
+    } else if let Ok(key) = Ed25519KeyPair::from_pkcs8_maybe_unchecked(&der) {
+        let text = parts("EdDSA");
+        let code = key.sign(text.as_bytes()).as_ref().to_vec();
+        (text, code)
+    } else {
+        return Err(bad_key());
+    };
+    Ok(format!("{text}.{}", URL_SAFE_NO_PAD.encode(code)))
 }
 
 fn blasto_crypto_cipher(key: &str) -> Result<aes_gcm::Aes256Gcm, String> {

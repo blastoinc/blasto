@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Sign-in tokens and webhook codes
+
+Source preview. `blasto:crypto` gains `verifyJwt` and `signJwt` for RS256, ES256 and Ed25519, and `hmacSha1` and `verifyHmacSha1` for services such as Twilio. Both HMAC checks now accept base64 as well as hex. `verifyJwt` always needs an issuer and an audience, refuses shared-secret and unsigned tokens, and refuses a token without an end time. Native builds use `ring`. Workers use Web Crypto. `tests/stdlib_crypto.mjs` runs the same calls on both and compares them with Node, including forged and expired tokens. Keys still come only from named variables, and no real service was contacted. `verifyJwt` does not download or cache keys and does not check a nonce. See [the guide](docs/language/crypto.md#check-a-sign-in-token). [language.blastospec](spec/language.blastospec) revision 13 lists the calls. No website or package was published.
+
 ## Editor lookups, coverage settings and review tests
 
 Daily review of the project map, editor symbols, arithmetic fix hook and BlastoSpec coverage. Hover and go to definition now use the full namespaced name, so `cart.total` and `cart.tax` stay distinct. If that full name is not a helper, the editor still looks up the name under the cursor, so `Light` in `Light.Red` finds the enum. A half-written declaration such as `function (` no longer hides the functions below it. The editor can also open a function imported from a `pkg:` package. A broken `blastospec.enforcement.json` or an invalid `BLASTOSPEC_*` override now fails the coverage check instead of dropping a required check back to warn. New tests cover those cases and the remaining arithmetic crash reasons. See [BlastoSpec enforcement](docs/blastospec-enforcement.md) and the [CLI guide](docs/language/cli.md). This checkout has no website folder. No package was published.

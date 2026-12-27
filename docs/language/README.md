@@ -153,7 +153,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Keep a note private
 
-**Source preview.** A customer’s note should stay between you and them. With a source build, [`blasto:crypto`](crypto.md) locks text with a key, protects passwords and makes values nobody can guess.
+**Source preview.** A customer’s note should stay between you and them. With a source build, [`blasto:crypto`](crypto.md) locks text with a key, protects passwords, checks sign-in tokens and makes values nobody can guess.
 
 **Source preview.** Someone may have already written the code you need. With a source build, you can [use a Rust package or a few lines of Rust](rust-interop.md) inside a Blasto program.
 

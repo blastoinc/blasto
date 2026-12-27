@@ -39,10 +39,11 @@ Keep the key somewhere safe. Without it, nobody can open the note, including you
 
 ## Keep the key out of the code
 
-`keyEnv` is the name of an environment variable, never the key itself. The program reads the key when it runs. Four functions need one: `encrypt`, `decrypt`, `hmacSha256` and `verifyHmacSha256`. The compiler stops if you leave `keyEnv` out. It also stops if the text does not look like a variable name, and it does not repeat what you typed.
+`keyEnv` is the name of an environment variable, never the key itself. The program reads the key when it runs. These functions need one: `encrypt`, `decrypt`, `signJwt` and the four with `Hmac` or `hmac` in their name. The compiler stops if you leave `keyEnv` out. It also stops if the text does not look like a variable name, and it does not repeat what you typed.
 
 - `encrypt` and `decrypt` need a key of exactly 32 bytes. Write it in base64, as above, or as 64 hex digits from `openssl rand -hex 32`.
-- `hmacSha256` and `verifyHmacSha256` use the variable's text as it is. Use at least 32 random characters, or the secret that a service gave you.
+- The HMAC functions use the variable's text as it is. Use at least 32 random characters, or the secret that a service gave you.
+- `signJwt` needs a [private key file](#sign-a-token), pasted whole.
 
 Use a different key for each job.
 
@@ -81,7 +82,50 @@ function trusted(message: string, code: string): boolean {
 }
 ```
 
-Use `verifyHmacSha256` instead of comparing two codes with `===`. It takes the same time wherever the codes differ, so the timing gives no hints. The code must be 64 hex digits. If a service adds a label such as `sha256=`, remove it first.
+Use `verifyHmacSha256` instead of comparing two codes with `===`. It takes the same time wherever the codes differ, so the timing gives no hints. The code can be 64 hex digits, or 44 characters of base64 as Shopify and WooCommerce send it. If a service adds a label such as `sha256=`, remove it first.
+
+Some services, such as Twilio, still sign with HMAC-SHA1. Use `verifyHmacSha1` for those. Its code is 40 hex digits or 28 characters of base64. Choose `hmacSha256` when you decide.
+
+## Check a sign-in token
+
+When someone signs in with Google, Microsoft or Apple, your program receives a token. It says who the person is, and the service signs it. `verifyJwt` checks that signature and returns the details inside, called claims.
+
+```text
+import { verifyJwt } from "blasto:crypto";
+
+function visitor(token: string, keys: string): string {
+    if (const claims = verifyJwt(token, keys, "https://accounts.google.com", "my-cafe-app")) {
+        return claims;
+    } else (const reason) {
+        return reason;
+    }
+}
+```
+
+Give it four things.
+
+1. The token.
+2. The service's public keys. Services publish them as JSON at a web address, often called a JWKS. Read it with [`blasto:http`](http.md) and keep a copy for an hour or so.
+3. The issuer, which is the service that you expect. Copy it from the service's guide.
+4. The audience, which is the ID that the service gave your app.
+
+The last two matter. A real token made for another app also has a good signature. `verifyJwt` refuses it, along with a token that has expired, has no end time or was changed. It allows clocks to differ by one minute.
+
+If the reason is `no key in the list matches the token`, the service may have changed its keys. Read the list again once.
+
+`verifyJwt` does not check a `nonce`. If you sent one when the person signed in, compare it with the `nonce` in the claims.
+
+## Sign a token
+
+Some services, such as Sign in with Apple and Google Cloud, ask your program to sign a token of its own.
+
+```text
+signJwt("{\"iss\":\"my-team\",\"exp\":1900000000}", "key-1", { keyEnv: "SIGNING_KEY" })
+```
+
+The first input is your claims as JSON. They need an `exp`, which is the end time in seconds since 1970. The second is the key ID that the service gave you. Use `""` if you have none.
+
+Save the private key file in the variable, from `-----BEGIN PRIVATE KEY-----` to the end. You can write `\n` for each line break. The key chooses the method: RSA gives RS256, P-256 gives ES256 and Ed25519 gives EdDSA. An RSA key needs at least 2,048 bits.
 
 ## Make a value nobody can guess
 
@@ -136,7 +180,11 @@ Your route is public. Do not return a decrypted note to every visitor.
 | `sha256(text)` | A fingerprint of the text, as 64 lowercase hex digits. |
 | `sha512(text)` | A longer fingerprint, as 128 lowercase hex digits. |
 | `hmacSha256(text, { keyEnv })` | A code that only someone with the key can make, as 64 lowercase hex digits. |
-| `verifyHmacSha256(text, macHex, { keyEnv })` | `true` if the code matches and `false` if not. |
+| `verifyHmacSha256(text, code, { keyEnv })` | `true` if the code matches and `false` if not. |
+| `hmacSha1(text, { keyEnv })` | A code for services that still use SHA-1, as 40 lowercase hex digits. |
+| `verifyHmacSha1(text, code, { keyEnv })` | `true` if the code matches and `false` if not. |
+| `signJwt(claimsJson, keyId, { keyEnv })` | A signed token. |
+| `verifyJwt(token, keysJson, issuer, audience)` | The claims in the token as JSON. It fails if any check fails. |
 | `encrypt(plaintext, { keyEnv })` | The locked text in base64. |
 | `decrypt(encrypted, { keyEnv })` | The original text. |
 | `hashPassword(password)` | An Argon2id hash to save. Native programs and servers only. |
@@ -153,6 +201,7 @@ Your route is public. Do not return a decrypted note to every visitor.
 
 - Text can hold up to 1 MiB. Encoded or encrypted text can hold up to 2 MiB.
 - A password can hold 1 to 1024 bytes. `randomBytes` makes 1 to 1024 bytes.
+- A token can hold up to 64 KiB. `verifyJwt` accepts RS256, ES256 and EdDSA with Ed25519. It refuses tokens signed with a shared secret or not signed at all.
 - `decrypt`, `base64Decode`, `base64UrlDecode` and `hexDecode` return text. They fail if the bytes are not UTF-8 text.
 - `base64Encode` and `base64Decode` use the standard alphabet with `+`, `/` and `=` at the end. `base64UrlEncode` and `base64UrlDecode` use `-` and `_` without `=`, so the result fits in a link or a file name. Each decoder accepts only its own kind.
 - `encrypt` uses AES-256-GCM. The result is base64 of a new random 12-byte nonce, then the encrypted text, then a 16-byte tag. Change the key before you lock 4 billion texts with it.
@@ -163,7 +212,10 @@ Your route is public. Do not return a decrypted note to every visitor.
 | `missing environment variable NAME` | The variable is set where the program runs. |
 | `environment variable NAME must hold a 32-byte key in base64 or hex` | Make the key with one of the `openssl` commands above. |
 | `the encrypted text was changed or the key is different` | You have the whole text and the key that locked it. |
-| `use a code of exactly 64 hex digits` | The code has no label or spaces. |
+| `use a code of 64 hex digits or 44 base64 characters` | The code has no label or spaces. |
+| `no key in the list matches the token` | Read the service's key list again. |
+| `the token came from a different issuer` or `the token is for a different audience` | The issuer and audience match the service's guide exactly. |
+| `environment variable NAME must hold a PKCS#8 private key in PEM` | The key starts with `-----BEGIN PRIVATE KEY-----`. Change an older file with `openssl pkcs8 -topk8 -nocrypt -in old.pem`. |
 | `use a password hash made by hashPassword` | The saved hash is complete and starts with `$argon2id$`. |
 | `the password hash needs too much memory or time to check` | Another program made the hash with very high settings. |
 | `the text is not valid base64` or `the text is not valid hex` | The text is complete and has no spaces. |
