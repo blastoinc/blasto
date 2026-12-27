@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Service specs in `blasto spec check`
+
+Source preview. `blasto spec check spec/language.blastospec` failed because the file had grown past 64 KiB. The size hid a second problem. The command could not read version 5 service specs at all, so even the 2 KB service examples failed. CI missed both because it ran only the coverage script on this file.
+
+Splitting the file would not have helped, since each part would still be version 5. The 64 KiB limit arrived with the first checker. The commit gives no reason, but `spec/data.mjs`, the AI tools and exact boundary tests share it, so it stays for versions 1 to 4, reports and proposals. Version 5 now has the 256 KiB limit that `spec/contracts.mjs` already used. `blasto spec check` and the editor apply the same rules as that file to one service spec. Comparing services and finding breaking changes still need the Node command. The coverage script and `blastospec.enforcement.json` are unchanged and still read one language file.
+
+A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 162 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 18 updates three format rules for owner review. No website or package was published.
+
 ## MySQL from a Worker
 
 Source preview. A Worker could reach MySQL only through a web gateway. `blasto:mysql` now talks to a Cloudflare Hyperdrive binding with a small client written for this module, so no package or `nodejs_compat` flag is needed. Hyperdrive has no prepared statements for MySQL, so the client writes each value as quoted text, hex or a number. It finds placeholders only outside quotes and comments, and it works the same whether or not the server treats a backslash as special. The client never allows two statements in one message.

@@ -809,3 +809,154 @@ fn workflows_check_the_initial_output_and_every_step_even_after_a_reset() {
     work.write("new.json", &report);
     work.check(1, &both);
 }
+
+#[test]
+fn service_specs_are_checked_alone_with_a_larger_limit() {
+    let work = Work::new(&["room.blastospec"]);
+    let provider = "examples/service-provider.blastospec";
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("spec");
+    fs::write(
+        work.0.join("api.blastospec"),
+        fs::read(source.join(provider)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        work.check(0, &["api.blastospec"]),
+        json!({"state":"valid", "service":"class-api", "provides":1, "consumes":0, "invariants":1})
+    );
+    // These modes need saved examples, which a service spec does not have.
+    for args in [
+        &["api.blastospec", "--plan"][..],
+        &["api.blastospec", "--against", "room.blastospec"],
+        &["api.blastospec", "--proposal", "room.blastospec"],
+        &["api.blastospec", "--results", "room.blastospec"],
+        &["room.blastospec", "--against", "api.blastospec"],
+    ] {
+        let reply = work.check(1, args);
+        let message = reply["message"].as_str().unwrap();
+        assert!(message.contains("contracts.mjs"), "{args:?}: {reply}");
+    }
+    work.run(1, &["room.blastospec", "--also", "api.blastospec"]);
+
+    let api = work.read("api.blastospec");
+    let reject = |edit: &dyn Fn(&mut Value), place: &str| {
+        let mut spec = api.clone();
+        edit(&mut spec);
+        work.write("edited.json", &spec);
+        let reply = work.check(1, &["edited.json"]);
+        let message = reply["message"].as_str().unwrap();
+        assert!(message.starts_with(&format!("{place}: ")), "{reply}");
+    };
+    reject(&|s| s["extra"] = json!(true), "extra");
+    reject(&|s| s["revision"] = json!(0), "revision");
+    reject(&|s| s["revision"] = json!(1.5), "revision");
+    reject(&|s| s["purpose"] = json!("a".repeat(401)), "purpose");
+    reject(
+        &|s| s["invariants"][0]["severity"] = json!("may"),
+        "invariants[0].severity",
+    );
+    reject(
+        &|s| {
+            let copy = s["invariants"][0].clone();
+            s["invariants"].as_array_mut().unwrap().push(copy);
+        },
+        "invariants[1]",
+    );
+    // A default can be any JSON value, including numbers that other specs reject.
+    for default in [json!(-1), json!(0.5), json!(null), json!([-2])] {
+        let mut spec = api.clone();
+        spec["provides"][0]["endpoints"][1]["request_fields"]["guests"]["default"] = default;
+        work.write("edited.json", &spec);
+        work.check(0, &["edited.json"]);
+    }
+    let text = serde_json::to_string(&api).unwrap();
+    fs::write(
+        work.0.join("edited.json"),
+        text.replacen('{', r#"{"kind":"service","#, 1),
+    )
+    .unwrap();
+    work.check(1, &["edited.json"]);
+
+    let mut padded = text.into_bytes();
+    padded.resize(256 * 1024, b' ');
+    fs::write(work.0.join("edited.json"), &padded).unwrap();
+    work.check(0, &["edited.json"]);
+    padded.push(b' ');
+    fs::write(work.0.join("edited.json"), padded).unwrap();
+    work.check(1, &["edited.json"]);
+}
+
+/// Check every file in spec/, so a new or edited one cannot break unnoticed.
+#[test]
+fn every_spec_file_in_the_repository_passes() {
+    fn collect(dir: &Path, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                collect(&path, found);
+            } else if path
+                .extension()
+                .is_some_and(|ext| ext == "blastospec" || ext == "json")
+            {
+                found.push(path);
+            }
+        }
+    }
+    let mut files = Vec::new();
+    collect(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("spec"),
+        &mut files,
+    );
+    files.sort();
+    let work = Work::new(&[]);
+    let run = |args: &[&str]| {
+        let out = work.command().arg("check").args(args).output().unwrap();
+        let reply = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (out.status.code(), reply)
+    };
+    // Saved reports and proposals are not specs. Tell them apart by their
+    // contents, since some reports end in .blastospec. A file that cannot be
+    // read counts as a spec, so the command reports it.
+    let data = |path: &PathBuf| -> Value {
+        serde_json::from_slice(&fs::read(path).unwrap()).unwrap_or_default()
+    };
+    let (extras, specs): (Vec<_>, Vec<_>) = files.iter().partition(|path| {
+        let data = data(path);
+        data.get("examples").is_none()
+            && (data.get("results").is_some() || data.get("scenario").is_some())
+    });
+    let mut problems = Vec::new();
+    for path in &specs {
+        let (code, reply) = run(&[path.to_str().unwrap()]);
+        if code != Some(0) {
+            problems.push(format!("{}: {reply}", path.display()));
+        }
+    }
+    // Check each of the rest with a spec for the same operation.
+    for path in &extras {
+        let extra = data(path);
+        let file = path.to_str().unwrap();
+        let mut replies = Vec::new();
+        let passed = specs
+            .iter()
+            .filter(|spec| data(spec)["operation"] == extra["operation"])
+            .any(|spec| {
+                let spec = spec.to_str().unwrap();
+                let draft = extra.get("scenario").is_some();
+                let mode = if draft { "--proposal" } else { "--results" };
+                let mut args = vec![spec, mode, file];
+                // Version 1 reports do not name a target.
+                if let Some(target) = extra["target"].as_str() {
+                    args.extend(["--target", target]);
+                }
+                let (code, reply) = run(&args);
+                replies.push(reply);
+                code == Some(if draft { 3 } else { 0 })
+            });
+        if !passed {
+            problems.push(format!("{}: {replies:?}", path.display()));
+        }
+    }
+    assert!(specs.len() > 10 && !extras.is_empty(), "{files:?}");
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}

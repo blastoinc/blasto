@@ -951,7 +951,7 @@ This exercise checks numeric displays. An unavailable button, failed load or non
 
 ### All files
 
-Use UTF-8 JSON files up to 64 KiB. Keep text to one line and 240 characters. Names and IDs start with a lowercase letter and can contain lowercase letters, digits, hyphens and underscores up to 48 characters. Operation IDs also allow periods and can use 64 characters. Extra fields, duplicate keys, decimal notation and repeated example inputs fail.
+Use UTF-8 JSON files up to 64 KiB. [Service specs](#service--cross-repo-contract-specs-version-5) can be up to 256 KiB and follow their own rules. For the other versions, keep text to one line and 240 characters. Names and IDs start with a lowercase letter and can contain lowercase letters, digits, hyphens and underscores up to 48 characters. Operation IDs also allow periods and can use 64 characters. Extra fields, duplicate keys, decimal notation and repeated example inputs fail.
 
 Choose at most one of `--plan`, `--results REPORT`, `--compare SOURCE_ID SOURCE_REPORT CANDIDATE_ID CANDIDATE_REPORT` and `--proposal DRAFT`. Without `--against BASE`, the checker trusts the current spec.
 
@@ -969,7 +969,7 @@ Choose at most one of `--plan`, `--results REPORT`, `--compare SOURCE_ID SOURCE_
 
 A pottery website asks a class service how many seats are left. The two apps live in separate repositories. If the service renames `seats_left`, the website breaks. A contract check catches the mismatch before you release either app.
 
-Each app keeps one JSON file. The class service lists what it [provides](examples/service-provider.blastospec). The website lists what it [consumes](examples/service-consumer.blastospec). This source preview needs Node 20 or later and nothing else to install. It is separate from the `blasto spec check` command, which reads versions 1 to 4.
+Each app keeps one JSON file. The class service lists what it [provides](examples/service-provider.blastospec). The website lists what it [consumes](examples/service-consumer.blastospec). This source preview needs Node 20 or later and nothing else to install. To check one file by itself you can also use `target/release/blasto spec check SPEC` from a build made after 0.8.0. It follows the same rules. Comparing files still needs the Node command.
 
 From the repository root, check that both apps agree.
 

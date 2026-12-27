@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 17,
+  "revision": 18,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -752,7 +752,7 @@
     },
     {
       "id": "spec.versions",
-      "rule": "Versions 1 to 4 are checked by blasto spec check. Versions 1 to 3 hold single calls. Version 2 adds a unit to every range, and version 3 can also record a missing result. Version 4 holds ordered actions with state. Version 5 is a service contract.",
+      "rule": "blasto spec check reads versions 1 to 4, and version 5 after 0.8.0. Versions 1 to 3 hold single calls. Version 2 adds a unit to every range, and version 3 can also record a missing result. Version 4 holds ordered actions with state. Version 5 is a service contract.",
       "severity": "must"
     },
     {
@@ -767,7 +767,7 @@
     },
     {
       "id": "spec.strict",
-      "rule": "In versions 1 to 4 a file is at most 64 KiB. Extra fields, duplicate keys, decimals and repeated example inputs are errors. Purpose, rule and question text is one line of at most 240 characters.",
+      "rule": "In versions 1 to 4 a file is at most 64 KiB, and so is a saved report or proposal. Extra fields, duplicate keys, decimals and repeated example inputs are errors. Purpose, rule and question text is one line of at most 240 characters.",
       "severity": "must"
     },
     {
@@ -787,7 +787,7 @@
     },
     {
       "id": "spec.v5-checker",
-      "rule": "Version 5 files, including this one, are checked with node spec/contracts.mjs check, using Node 20 or later from a checkout. In 0.6.0 blasto spec check reports a version 5 file as invalid with exit 1. That is expected.",
+      "rule": "After 0.8.0, blasto spec check validates one version 5 file, including this one, with the same rules as node spec/contracts.mjs check. It takes no other mode. Use the Node command to compare services or find breaking changes. In 0.6.0 blasto spec check reports a version 5 file as invalid with exit 1.",
       "severity": "must"
     },
     {

@@ -312,6 +312,7 @@ pub(super) const CLI: &[CliDoc] = &[
         examples: &[
             "blasto spec check spec/website/cart.blastospec",
             "blasto spec check spec/room.blastospec --plan",
+            "blasto spec check spec/examples/service-provider.blastospec",
             "blasto spec check spec/room.blastospec --results spec/room-results-v2.json --target python",
             "blasto spec check spec/website/cart.blastospec --also spec/website/greeting.blastospec",
         ],

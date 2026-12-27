@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { checkCompatibility, checkCrossRepoContracts, readJsonUnique, validateServiceSpec } from "./contracts.mjs";
@@ -35,6 +35,16 @@ function run(code, ...args) {
   return JSON.parse(result.stdout);
 }
 
+// blasto spec check applies the same rules to one file. Set BLASTO_SPEC_TEST_CLI to compare it.
+const cli = process.env.BLASTO_SPEC_TEST_CLI && resolve(process.env.BLASTO_SPEC_TEST_CLI);
+function sameAsNative(spec, expected) {
+  if (!cli) return;
+  const result = spawnSync(cli, ["spec", "check", write(spec, "native.json")], { encoding: "utf8", timeout: 5000 });
+  assert.equal(result.status, expected.state === "valid" ? 0 : 1, result.stderr + result.stdout);
+  const { errors, ...reply } = expected;
+  assert.deepEqual(JSON.parse(result.stdout), errors ? { ...reply, message: errors[0] } : reply);
+}
+
 test("reads unique keys, including braces and colons inside text", () => {
   const data = { a: '{"a": 1}, "a":', b: [{ a: 1 }, { a: 2 }], 'q"\\': { a: "\\" } };
   assert.deepEqual(readJsonUnique(write(JSON.stringify(data, null, 2))), data);
@@ -64,6 +74,8 @@ test("accepts both examples", () => {
     { state: "valid", service: "class-api", provides: 1, consumes: 0, invariants: 1 });
   assert.deepEqual(validateServiceSpec(consumer()),
     { state: "valid", service: "class-website", provides: 0, consumes: 1, invariants: 1 });
+  const language = load(at("language.blastospec"));
+  for (const spec of [provider(), consumer(), language]) sameAsNative(spec, validateServiceSpec(spec));
 });
 
 test("accepts every optional field", () => {
@@ -81,6 +93,7 @@ test("accepts every optional field", () => {
     s.provides[0].endpoints[1].request_fields.guests.default = null;
   });
   assert.equal(validateServiceSpec(spec).state, "valid");
+  sameAsNative(spec, validateServiceSpec(spec));
   spec.architecture = {};
   assert.equal(validateServiceSpec(spec).state, "valid");
 });
@@ -124,14 +137,19 @@ test("names the field for each schema error", () => {
     ["consumes", s => { delete s.consumes; }],
   ];
   for (const [path, edit] of cases) {
-    const { state, errors } = validateServiceSpec(provider(edit));
+    const spec = provider(edit);
+    const { state, errors } = validateServiceSpec(spec);
     assert.equal(state, "invalid", path);
     assert.equal(errors.length, 1, path + "\n" + errors.join("\n"));
     assert.ok(errors[0].startsWith(path + ": "), errors[0]);
+    // Other versions follow the single-call and workflow rules.
+    if (path !== "version") sameAsNative(spec, { state, errors });
   }
   for (const key of ["service", "interface", "api_version", "required_capabilities", "required_endpoints", "fallback_behavior"]) {
-    const { errors } = validateServiceSpec(consumer(s => { delete s.consumes[0][key]; }));
+    const spec = consumer(s => { delete s.consumes[0][key]; });
+    const { state, errors } = validateServiceSpec(spec);
     assert.deepEqual(errors, ["consumes[0]." + key + ": required"]);
+    sameAsNative(spec, { state, errors });
   }
   for (const value of [null, [], "spec", 5]) assert.equal(validateServiceSpec(value).state, "invalid");
 });
