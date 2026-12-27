@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the old mail code out of the module script
+
+`scripts/generate_phase34_sdks.py` still held the first version of `blasto:smtp`, which sent the password without encryption. Running the script replaced the safe module and its guide with that version. The script no longer writes SMTP files, as it already does for IMAP. It also left out `uses_http`, so none of the modules it wrote would compile. A full run now changes no files. The language and the modules stay the same. No website or package was published.
+
 ## Reach every part of the main services
 
 Source preview. The 14 modules in [Payments, messages and other services](docs/language/services.md) had between 1 and 29 named calls each. `request` and `requestBytes` now reach the rest of each service with the same key, in native programs and Workers.
