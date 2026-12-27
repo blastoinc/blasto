@@ -280,6 +280,13 @@ try {
   assert.equal(await worker(short, pad(['countDocuments', 'orders', {}])), '!could not find the servers of the database')
   globalThis.fetch = fetch
 
+  // A server of another group gets neither a password nor a command.
+  for (const more of ['', '&directConnection=true']) {
+    const wrong = { ...env, MONGODB_URI: env.MONGODB_URI.replace('replicaSet=cafe', 'replicaSet=other') + more }
+    assert.equal(await worker(wrong, pad(['deleteMany', 'orders', {}])), '!the database is not in the group that the address names in replicaSet')
+  }
+  assert.equal(await worker(env, pad(['countDocuments', 'orders', {}])), '4')
+
   // Once the time is up, a call must not try the next server or send anything.
   const calm = globalThis.setTimeout
   const reached = []
