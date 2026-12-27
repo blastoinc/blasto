@@ -374,6 +374,17 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
     assert.deepEqual(JSON.parse(head), { event_id: id })
     assert.deepEqual(JSON.parse(part), { type: 'event', length: Buffer.byteLength(event) })
     assert.equal(JSON.parse(event).event_id, id)
+    // Two requests in the same millisecond still send two different events.
+    const { now } = Date
+    Date.now = () => 1782000000000
+    try {
+      const twins = [JSON.parse(await call2('sentry')).id, JSON.parse(await call2('sentry')).id]
+      assert.notEqual(twins[0], twins[1])
+      const sent = seen.filter(item => item.url === '/api/42/envelope/').slice(-2)
+      assert.deepEqual(sent.map(item => JSON.parse(item.body.toString().split('\n')[0]).event_id), twins)
+    } finally {
+      Date.now = now
+    }
     assert.equal(await call2('pagerduty'), '{"status":"success"}')
     assert.equal(await call2('postgres'), '[{"name":"Tea"}]')
     assert.equal(await call2('mysql'), '[{"name":"Tea"}]')

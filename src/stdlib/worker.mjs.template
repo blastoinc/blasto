@@ -7,8 +7,8 @@ const maxParts = 10000 // Parts of open replies, which are not new calls.
 async function invokeWithHosts(program, args, env) {
   const replies = []
   const run = { open: new Map() }
-  // Every pass sees the same time, so it repeats the same steps.
-  const clock = [Date.now(), performance.now()]
+  // Every pass sees the same time and random bytes, so it repeats the same steps.
+  const clock = Object.assign([Date.now(), performance.now()], { random: [] })
   let calls = 0
   let parts = 0
   try {

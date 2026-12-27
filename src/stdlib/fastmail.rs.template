@@ -220,7 +220,7 @@ impl BlastoFastmail {
         // refuse a second message that is exactly the same, so give each an ID.
         let from = mail.from.first().map_or("blasto.invalid", |from| &from.address);
         let text = blasto_mail_write(mail, true);
-        let text = format!("{}{text}", blasto_mail_stamp(from, &blasto_fastmail_mark(&self.account, &text)));
+        let text = format!("{}{text}", blasto_mail_stamp(from, &blasto_fastmail_mark()));
         let place = self.upload.replace("{accountId}", &blasto_rest_encode(&self.account));
         let file = blasto_fastmail_send_one(&self.options, self.end, (action, "POST", &place), ("message/rfc822", text))?;
         let file = blasto_rest_parse(file.trim()).map_err(|_| BLASTO_FASTMAIL_ODD)?;
@@ -313,15 +313,11 @@ fn blasto_fastmail_folders<const N: usize>(reply: &BlastoRestJson, roles: [&str;
     Ok(ids)
 }
 
-/// Tell apart two messages from the same moment. A Worker has no random numbers
-/// here, so use the account, the text and a count.
-fn blasto_fastmail_mark(account: &str, text: &str) -> String {
-    use std::hash::{Hash, Hasher};
-    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut hash = std::collections::hash_map::DefaultHasher::new();
-    (account, text, count).hash(&mut hash);
-    format!("{:016x}", hash.finish())
+/// Tell apart two messages from the same moment.
+fn blasto_fastmail_mark() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let random = || std::collections::hash_map::RandomState::new().build_hasher().finish();
+    format!("{:016x}{:016x}", random(), random())
 }
 
 /// Find who sends the message. With no address, use the first one.

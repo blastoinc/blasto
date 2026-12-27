@@ -14,7 +14,7 @@ Source preview. [Supabase](docs/language/supabase.md), [Firebase](docs/language/
 - An Auth0 ID such as `auth0|1` is now encoded. Auth0 and Clerk can change and delete a user.
 - `extraEnv` is gone from Firebase, Auth0 and Clerk, which never read it.
 
-A web Worker runs a route again for each reply, but the clock moved between the runs. A route that used the time in a call could disagree with itself, and a Sentry event came back with the wrong ID. Every run of one request now sees the same time.
+A web Worker runs a route again for each reply, but the clock moved between the runs. A route that used the time in a call could disagree with itself, and a Sentry event came back with the wrong ID. Every run of one request now sees the same time and the same random bytes. A Worker had no random bytes at all before, so two requests in the same millisecond could have sent one Sentry event ID or one Fastmail message ID twice.
 
 `tests/stdlib_mock_server.rs` checks the address, sign-in and body of every named call on a local server. `tests/stdlib_office_worker.mjs` and `tests/stdlib_worker.mjs` check each module in a Worker. No account was used. [language.blastospec](spec/language.blastospec) revision 35 changes the rules for owner review. No website or package was published.
 

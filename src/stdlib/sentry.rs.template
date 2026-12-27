@@ -48,17 +48,11 @@ fn blasto_sentry_ask(ask: BlastoSentryAsk, options: BlastoSentryOptions) -> Resu
 /// Send one event the way a Sentry SDK does. The DSN names the project and has
 /// a key of its own. `fields` leaves out the braces.
 fn blasto_sentry_report(action: &'static str, fields: Vec<(String, String)>, options: BlastoSentryOptions) -> Result<String, String> {
-    use std::hash::{Hash, Hasher};
-    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    use std::hash::{BuildHasher, Hasher};
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
-    // Each event needs an ID of its own. A Worker has no random numbers here.
-    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let half = |side: u8| {
-        let mut hash = std::collections::hash_map::DefaultHasher::new();
-        (side, now.as_nanos(), count, &fields).hash(&mut hash);
-        hash.finish()
-    };
-    let (first, second) = (half(1), half(2));
+    // Each event needs an ID of its own, even in the same moment.
+    let random = || std::collections::hash_map::RandomState::new().build_hasher().finish();
+    let (first, second) = (random(), random());
     let fresh = format!(
         "{:012x}4{:03x}{:016x}",
         first >> 16,
