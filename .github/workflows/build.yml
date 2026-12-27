@@ -162,6 +162,7 @@ jobs:
           cargo test --locked --offline --test stdlib_sdk_mock -- --ignored
           node --no-warnings tests/stdlib_worker.mjs "$CLI"
           node --no-warnings tests/stdlib_rest_worker.mjs "$CLI"
+          CARGO_NET_OFFLINE=true node --no-warnings tests/stdlib_crypto.mjs "$CLI"
           node examples/catalog/check.mjs
           node examples/market/check.mjs
           node --test tests/contract/measure.test.mjs

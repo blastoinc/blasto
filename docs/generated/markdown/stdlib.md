@@ -1696,7 +1696,11 @@ Guide: `docs/language/crypto.md`
 | `sha256(text: string): string` | `string` | Return a SHA-256 fingerprint as 64 lowercase hex digits. |
 | `sha512(text: string): string` | `string` | Return a SHA-512 fingerprint as 128 lowercase hex digits. |
 | `hmacSha256(text: string): string` | `string` | Return an HMAC-SHA256 code as 64 lowercase hex digits. |
-| `verifyHmacSha256(text: string, macHex: string): boolean` | `boolean` | Return true if the HMAC matches and false if not. |
+| `verifyHmacSha256(text: string, code: string): boolean` | `boolean` | Return true if the HMAC matches and false if not. |
+| `hmacSha1(text: string): string` | `string` | Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it. |
+| `verifyHmacSha1(text: string, code: string): boolean` | `boolean` | Return true if the HMAC-SHA1 code matches and false if not. |
+| `signJwt(claimsJson: string, keyId: string): string` | `string` | Sign a token with a private key and return it. Add a key ID, or empty text for none. |
+| `verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string` | `string` | Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON. |
 | `encrypt(plaintext: string): string` | `string` | Lock text with AES-GCM and return base64. |
 | `decrypt(encrypted: string): string` | `string` | Open text locked by encrypt. Fail if the text or key is wrong. |
 | `hashPassword(password: string): string` | `string` | Return an Argon2id password hash. Native programs and servers only. |

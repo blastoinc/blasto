@@ -4,7 +4,15 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const TEXT: &[Input] = &[Input::Text("text")];
 const ENCODED: &[Input] = &[Input::Text("encoded")];
-const KEYED: &[&str] = &["hmacSha256", "verifyHmacSha256", "encrypt", "decrypt"];
+const KEYED: &[&str] = &[
+    "hmacSha256",
+    "verifyHmacSha256",
+    "encrypt",
+    "decrypt",
+    "hmacSha1",
+    "verifyHmacSha1",
+    "signJwt",
+];
 
 pub(super) static MODULE: Module = Module {
     name: "crypto",
@@ -33,7 +41,32 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "verifyHmacSha256",
             rust: "blasto_crypto_verify_hmac_sha256",
-            inputs: &[Input::Text("text"), Input::Text("macHex")],
+            inputs: &[Input::Text("text"), Input::Text("code")],
+        },
+        Function {
+            name: "hmacSha1",
+            rust: "blasto_crypto_hmac_sha1",
+            inputs: TEXT,
+        },
+        Function {
+            name: "verifyHmacSha1",
+            rust: "blasto_crypto_verify_hmac_sha1",
+            inputs: &[Input::Text("text"), Input::Text("code")],
+        },
+        Function {
+            name: "signJwt",
+            rust: "blasto_crypto_sign_jwt",
+            inputs: &[Input::Text("claimsJson"), Input::Text("keyId")],
+        },
+        Function {
+            name: "verifyJwt",
+            rust: "blasto_crypto_verify_jwt",
+            inputs: &[
+                Input::Text("token"),
+                Input::Text("keysJson"),
+                Input::Text("issuer"),
+                Input::Text("audience"),
+            ],
         },
         Function {
             name: "encrypt",
@@ -110,6 +143,8 @@ pub(super) static MODULE: Module = Module {
         ("btoa", "base64Encode"),
         ("hash", "sha256"),
         ("hmac", "hmacSha256"),
+        ("jwtSign", "signJwt"),
+        ("jwtVerify", "verifyJwt"),
         ("md5", "sha256"),
         ("randomHex", "randomBytes"),
         ("randomUUID", "randomUuid"),
@@ -256,7 +291,22 @@ mod runtime {
         assert_eq!(check("verifyHmacSha256", "Tea", &code), Ok(()));
         for wrong in ["", "sample", &code[1..], &format!("g{}", &code[1..])] {
             let reason = check("verifyHmacSha256", "Tea", wrong).unwrap_err();
-            assert_eq!(reason, "use a code of exactly 64 hex digits");
+            assert_eq!(
+                reason,
+                "use a code of 64 hex digits or 44 base64 characters"
+            );
+        }
+        let base64 = format!("{}=", "aB+/".repeat(11).split_at(43).0);
+        assert_eq!(check("verifyHmacSha256", "Tea", &base64), Ok(()));
+        let short = format!("{}=", "aB+/".repeat(7).split_at(27).0);
+        for (code, valid) in [
+            ("0aB1".repeat(10), true),
+            (short.clone(), true),
+            (short.replace('+', "-"), false),
+            (base64, false),
+            (String::new(), false),
+        ] {
+            assert_eq!(check("verifyHmacSha1", "Tea", &code).is_ok(), valid);
         }
         assert!(check("encrypt", "", "").is_ok());
         assert!(check("encrypt", "sample\0", "").is_err());
@@ -293,10 +343,38 @@ mod runtime {
     #[test]
     fn a_call_never_runs_without_its_key() {
         for action in KEYED {
-            let code = "0".repeat(64);
+            let code = "0".repeat(if *action == "verifyHmacSha1" { 40 } else { 64 });
             let request = blasto_crypto_prepare(action, "Tea".into(), code, 0, none());
             assert!(request.map(|_| ()).unwrap_err().contains("keyEnv"));
         }
+    }
+
+    #[test]
+    fn a_token_needs_three_parts_an_issuer_and_an_audience() {
+        let open = |token: &str, issuer: &str, audience: &str| {
+            let (issuer, audience) = (issuer.to_owned(), audience.to_owned());
+            blasto_crypto_verify_jwt(token.into(), "{}".into(), issuer, audience, none())
+        };
+        let data = message(open("a.b.c", "https://cafe.example", "till"));
+        assert_eq!(data["action"], "verifyJwt");
+        assert_eq!(data["text"], "a.b.c");
+        assert_eq!(data["expected"], "{}");
+        assert_eq!(data["issuer"], "https://cafe.example");
+        assert_eq!(data["audience"], "till");
+        for (token, issuer, audience, problem) in [
+            ("a.b.c", "", "till", "issuer"),
+            ("a.b.c", "cafe", "", "audience"),
+            ("a.b", "cafe", "till", "three parts"),
+            ("a.b.c.d", "cafe", "till", "three parts"),
+            (&"x".repeat(65537), "cafe", "till", "64 KiB"),
+        ] {
+            let reason = open(token, issuer, audience).unwrap_err();
+            assert!(reason.contains(problem), "{reason}");
+        }
+        let data = message(blasto_crypto_sign_jwt("{}".into(), "tea".into(), keyed()));
+        assert_eq!(data["action"], "signJwt");
+        assert_eq!(data["expected"], "tea");
+        assert_eq!(data["keyEnv"], "CAFE_KEY");
     }
 
     #[test]
@@ -341,6 +419,20 @@ mod runtime {
             "the text is not valid hex",
             "the decoded data is not UTF-8 text",
             "the crypto call failed",
+            "the code is not valid base64",
+            "the token is damaged",
+            "the token must be signed with RS256, ES256 or EdDSA",
+            "the token needs a feature that is not supported",
+            "the key list must be JSON with a list named keys",
+            "no key in the list matches the token",
+            "the token was changed or signed by someone else",
+            "the token came from a different issuer",
+            "the token is for a different audience",
+            "the token has no end time",
+            "the token has expired",
+            "the token is not valid yet",
+            "write the claims as a JSON object with an exp number",
+            "must hold a PKCS#8 private key in PEM",
         ] {
             assert!(native.contains(reason), "{reason}");
             assert!(worker.javascript.contains(reason), "{reason}");

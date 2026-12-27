@@ -1357,7 +1357,11 @@ Example: `sha256Bytes(Bytes.fromString("Tea"))`
 - `sha256(text: string): string`: Return a SHA-256 fingerprint as 64 lowercase hex digits. Example: `sha256("Tea")`
 - `sha512(text: string): string`: Return a SHA-512 fingerprint as 128 lowercase hex digits. Example: `sha512("Tea")`
 - `hmacSha256(text: string): string`: Return an HMAC-SHA256 code as 64 lowercase hex digits. Example: `hmacSha256("Tea", { keyEnv: "NOTE_KEY" })`
-- `verifyHmacSha256(text: string, macHex: string): boolean`: Return true if the HMAC matches and false if not. Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `verifyHmacSha256(text: string, code: string): boolean`: Return true if the HMAC matches and false if not. Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `hmacSha1(text: string): string`: Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it. Example: `hmacSha1("Tea", { keyEnv: "NOTE_KEY" })`
+- `verifyHmacSha1(text: string, code: string): boolean`: Return true if the HMAC-SHA1 code matches and false if not. Example: `verifyHmacSha1("Tea", hmacSha1("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `signJwt(claimsJson: string, keyId: string): string`: Sign a token with a private key and return it. Add a key ID, or empty text for none. Example: `signJwt("{\"exp\":1900000000}", "key-1", { keyEnv: "SIGNING_KEY" })`
+- `verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string`: Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON. Example: `verifyJwt("token", "{}", "https://login.example", "cafe")`
 - `encrypt(plaintext: string): string`: Lock text with AES-GCM and return base64. Example: `encrypt("No nuts, please", { keyEnv: "NOTE_KEY" })`
 - `decrypt(encrypted: string): string`: Open text locked by encrypt. Fail if the text or key is wrong. Example: `decrypt(encrypt("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
 - `hashPassword(password: string): string`: Return an Argon2id password hash. Native programs and servers only. Example: `hashPassword("mint tea at noon")`

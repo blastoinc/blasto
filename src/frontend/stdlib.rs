@@ -1471,11 +1471,11 @@ mod tests {
             ("decrypt(text, {})", "use `decrypt(encrypted, { keyEnv: "),
             (
                 "verifyHmacSha256(text, { keyEnv: \"CAFE_KEY\" })",
-                "use `verifyHmacSha256(text, macHex, { keyEnv: ",
+                "use `verifyHmacSha256(text, code, { keyEnv: ",
             ),
             (
                 "sha256(text, { keyEnv: \"CAFE_KEY\" })",
-                "use `keyEnv` only with `hmacSha256`, `verifyHmacSha256`, `encrypt`, `decrypt`",
+                "use `keyEnv` only with `hmacSha256`, `verifyHmacSha256`, `encrypt`, `decrypt`, `hmacSha1`",
             ),
             (
                 "encrypt(text, { keyEnv: text })",

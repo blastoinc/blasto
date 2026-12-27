@@ -4,7 +4,11 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Twilio calls, numbers and sign-in codes
 
-Source preview. `blasto:twilio` gains 14 calls for picture messages, phone calls, phone numbers, messaging services and Twilio Verify. Paths were checked against Twilio's API reference. It also fixes a retry problem. A text that got no reply was sent up to three times. Now a call that sends or changes something runs once unless the program sets `maxRetries`. Local mock servers cover each path. No call reached Twilio. A2P registration and messages with several pictures still need lists in form fields. See [the guide](docs/language/services.md#every-twilio-call). [language.blastospec](spec/language.blastospec) revision 13 lists the calls. No website or package was published.
+Source preview. `blasto:twilio` gains 14 calls for picture messages, phone calls, phone numbers, messaging services and Twilio Verify. Paths were checked against Twilio's API reference. It also fixes a retry problem. A text that got no reply was sent up to three times. Now a call that sends or changes something runs once unless the program sets `maxRetries`. Local mock servers cover each path. No call reached Twilio. A2P registration and messages with several pictures still need lists in form fields. See [the guide](docs/language/services.md#every-twilio-call). [language.blastospec](spec/language.blastospec) revision 14 lists the calls. No website or package was published.
+
+## Sign-in tokens and webhook codes
+
+Source preview. `blasto:crypto` gains `verifyJwt` and `signJwt` for RS256, ES256 and Ed25519, and `hmacSha1` and `verifyHmacSha1` for services such as Twilio. Both HMAC checks now accept base64 as well as hex. `verifyJwt` always needs an issuer and an audience, refuses shared-secret and unsigned tokens, and refuses a token without an end time. Native builds use `ring`. Workers use Web Crypto. `tests/stdlib_crypto.mjs` runs the same calls on both and compares them with Node, including forged and expired tokens. Keys still come only from named variables, and no real service was contacted. `verifyJwt` does not download or cache keys and does not check a nonce. See [the guide](docs/language/crypto.md#check-a-sign-in-token). [language.blastospec](spec/language.blastospec) revision 13 lists the calls. No website or package was published.
 
 ## Editor lookups, coverage settings and review tests
 
