@@ -107,9 +107,12 @@ fn blasto_memcached_cas(
     options: BlastoMemcachedOptions,
 ) -> Result<String, String> {
     let mut request = blasto_memcached_prepare("cas", vec![key], value, options)?;
+    // The binary form takes 0 to mean that any version will do.
     request.version = version
         .parse()
-        .map_err(|_| "use the version that gets returned")?;
+        .ok()
+        .filter(|version| *version > 0)
+        .ok_or("use the version that gets returned")?;
     blasto_memcached_transport(request)
 }
 

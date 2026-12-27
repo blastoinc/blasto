@@ -71,7 +71,7 @@ Memcached can forget a count too. Use [`blasto:redis`](redis.md#count-visits) or
 
 ## Read several keys at once
 
-`getMany` asks for up to 64 keys in one call. It returns a JSON object and leaves out keys without a value.
+`getMany` asks for up to 100 keys in one call. It returns a JSON object and leaves out keys without a value.
 
 ```text
 console.log(getMany(["tea", "cake"]));

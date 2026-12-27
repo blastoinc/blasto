@@ -162,6 +162,7 @@ try {
     await is('OK', 'cas', 'été', 'first', read.version)
     await is('!another program changed this value', 'cas', 'été', 'second', read.version)
     await is('!use the version that gets returned', 'cas', 'été', 'x', '')
+    await is('!use the version that gets returned', 'cas', 'été', 'x', '0')
     await is('first', 'get', 'été')
 
     await is('5', 'five', 'cups')
