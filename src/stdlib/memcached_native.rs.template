@@ -13,127 +13,396 @@ fn blasto_memcached_transport(request: BlastoMemcachedRequest) -> Result<String,
     })
 }
 
-// Clients that finished their last call and wait for the next one. Each has a
-// single connection and checks it before every command.
-static BLASTO_MEMCACHED_IDLE: std::sync::Mutex<Vec<(&'static str, memcache::Client)>> =
+struct BlastoMemcachedLine {
+    stream: std::io::BufReader<std::net::TcpStream>,
+    binary: bool,
+}
+
+// Connections that finished their last call and wait for the next one.
+static BLASTO_MEMCACHED_IDLE: std::sync::Mutex<Vec<(&'static str, BlastoMemcachedLine)>> =
     std::sync::Mutex::new(Vec::new());
 
 fn blasto_memcached_exchange(request: &BlastoMemcachedRequest) -> Result<String, String> {
-    let client = match blasto_memcached_idle(request.url_env) {
-        Some(client) => client,
+    let mut line = match blasto_memcached_idle(request.url_env) {
+        Some(line) => line,
         None => blasto_memcached_open(request.url_env)?,
     };
-    // A broken call can leave half a reply behind. Drop its connection, so the
-    // next call never reads it.
-    let answer = blasto_memcached_run(request, &client)
-        .map_err(|error| blasto_memcached_reason(request.action, &error))?;
+    // A broken call can leave half a reply behind. An error here drops its
+    // connection, so the next call never reads it.
+    let reply = blasto_memcached_run(request, &mut line)?;
     if let Ok(mut idle) = BLASTO_MEMCACHED_IDLE.lock() {
         if idle.len() < 5 {
-            idle.push((request.url_env, client));
+            idle.push((request.url_env, line));
         }
     }
-    answer
+    blasto_memcached_answer(request, reply)
 }
 
-fn blasto_memcached_idle(key: &str) -> Option<memcache::Client> {
+fn blasto_memcached_idle(key: &str) -> Option<BlastoMemcachedLine> {
     let mut idle = BLASTO_MEMCACHED_IDLE.lock().ok()?;
-    let index = idle.iter().position(|(name, _)| *name == key)?;
-    Some(idle.swap_remove(index).1)
+    while let Some(index) = idle.iter().position(|(name, _)| *name == key) {
+        let line = idle.swap_remove(index).1;
+        // A quiet connection has nothing to read. The server closed any other.
+        let stream = line.stream.get_ref();
+        stream.set_nonblocking(true).ok()?;
+        let quiet = matches!(
+            stream.peek(&mut [0]),
+            Err(error) if error.kind() == std::io::ErrorKind::WouldBlock
+        );
+        if quiet && line.stream.buffer().is_empty() && stream.set_nonblocking(false).is_ok() {
+            return Some(line);
+        }
+    }
+    None
 }
 
-fn blasto_memcached_open(key: &'static str) -> Result<memcache::Client, String> {
+fn blasto_memcached_open(key: &'static str) -> Result<BlastoMemcachedLine, String> {
+    use std::net::{TcpStream, ToSocketAddrs};
+
     let url = std::env::var(key)
         .ok()
         .filter(|url| !url.is_empty())
         .ok_or_else(|| format!("missing environment variable {key}"))?;
-    // Stop before the whole call does, so the reason names the connection.
-    let seconds: u64 = std::cmp::min(__BLASTO_SECONDS__, 10) / 2;
-    let wait = std::time::Duration::from_secs(seconds);
-    let address = blasto_memcached_address(&url, seconds).ok_or_else(|| {
+    let place = blasto_memcached_place(&url).ok_or_else(|| {
         format!("environment variable {key} must look like memcache://127.0.0.1:11211")
     })?;
-    memcache::Client::builder()
-        .add_server(address)
-        .and_then(|builder| {
-            builder
-                .with_max_pool_size(1)
-                .with_connection_timeout(wait)
-                .with_read_timeout(wait)
-                .with_write_timeout(wait)
-                .build()
-        })
-        .map_err(|error| blasto_memcached_reason("connect", &error))
+    // Stop before the whole call does, so the reason names the connection.
+    let wait = std::time::Duration::from_secs(std::cmp::min(__BLASTO_SECONDS__, 10)) / 2;
+    let failed = || "could not connect to the cache".to_owned();
+    let stream = place
+        .server
+        .to_socket_addrs()
+        .map_err(|_| failed())?
+        .find_map(|address| TcpStream::connect_timeout(&address, wait).ok())
+        .ok_or_else(failed)?;
+    let ready = stream
+        .set_nodelay(true)
+        .and_then(|()| stream.set_read_timeout(Some(wait)))
+        .and_then(|()| stream.set_write_timeout(Some(wait)));
+    ready.map_err(|_| failed())?;
+    let mut line = BlastoMemcachedLine {
+        stream: std::io::BufReader::new(stream),
+        binary: place.binary,
+    };
+    let Some((user, password)) = place.user else {
+        return Ok(line);
+    };
+    let accepted = if line.binary {
+        let secret = format!("\0{user}\0{password}");
+        let reply = blasto_memcached_packet(&mut line, 0x21, "PLAIN", &[], &secret, 0)?;
+        reply.status == 0
+    } else {
+        let request = BlastoMemcachedRequest {
+            action: "set",
+            keys: vec!["auth".into()],
+            value: format!("{user} {password}"),
+            ..Default::default()
+        };
+        matches!(
+            blasto_memcached_lines(&request, &mut line),
+            Ok(BlastoMemcachedReply::Done)
+        )
+    };
+    accepted
+        .then_some(line)
+        .ok_or_else(|| "the cache refused the user name or password".into())
 }
 
-// The outer result says whether the connection still works. The inner one is
-// the answer for the program.
 fn blasto_memcached_run(
     request: &BlastoMemcachedRequest,
-    client: &memcache::Client,
-) -> Result<Result<String, String>, memcache::MemcacheError> {
-    let key = request.key.as_str();
-    Ok(match request.action {
-        "get" => client
-            .get::<Vec<u8>>(key)?
-            .ok_or_else(|| BLASTO_MEMCACHED_MISSING.to_owned())
-            .and_then(blasto_memcached_text),
-        "set" => {
-            client.set(key, request.value.as_str(), request.ttl_seconds)?;
-            Ok("OK".into())
+    line: &mut BlastoMemcachedLine,
+) -> Result<BlastoMemcachedReply, String> {
+    let ask = if line.binary {
+        blasto_memcached_packets
+    } else {
+        blasto_memcached_lines
+    };
+    let reply = ask(request, line)?;
+    if request.action != "incr" || !matches!(reply, BlastoMemcachedReply::Missing) {
+        return Ok(reply);
+    }
+    // Start a missing counter. Another program can do so at the same moment.
+    // Then the counter exists, so count this call too.
+    let mut start = request.clone();
+    start.action = "add";
+    start.value = request.amount.to_string();
+    match ask(&start, line)? {
+        BlastoMemcachedReply::Done => Ok(BlastoMemcachedReply::Number(request.amount.into())),
+        _ => ask(request, line),
+    }
+}
+
+// Never print the error itself. It can contain the address.
+fn blasto_memcached_broken(error: std::io::Error) -> String {
+    use std::io::ErrorKind;
+
+    match error.kind() {
+        ErrorKind::TimedOut | ErrorKind::WouldBlock => "the cache took too long to answer",
+        _ => "the cache closed the connection",
+    }
+    .into()
+}
+
+/// Send one command as text and read its reply.
+fn blasto_memcached_lines(
+    request: &BlastoMemcachedRequest,
+    line: &mut BlastoMemcachedLine,
+) -> Result<BlastoMemcachedReply, String> {
+    use std::io::{BufRead, Read, Write};
+    use BlastoMemcachedReply::*;
+
+    let BlastoMemcachedRequest {
+        action,
+        value,
+        version,
+        amount,
+        ttl_seconds: ttl,
+        ..
+    } = request;
+    let (key, size) = (request.keys.join(" "), value.len());
+    let command = match *action {
+        "get" | "getMany" => format!("get {key}\r\n"),
+        "gets" => format!("gets {key}\r\n"),
+        "getAndTouch" => format!("gat {ttl} {key}\r\n"),
+        "cas" => format!("cas {key} 0 {ttl} {size} {version}\r\n{value}\r\n"),
+        "del" => format!("delete {key}\r\n"),
+        "incr" | "decr" => format!("{action} {key} {amount}\r\n"),
+        "touch" => format!("touch {key} {ttl}\r\n"),
+        "flush" => "flush_all\r\n".into(),
+        "stats" if value.is_empty() => "stats\r\n".into(),
+        "stats" => format!("stats {value}\r\n"),
+        "version" => "version\r\n".into(),
+        _ => format!("{action} {key} 0 {ttl} {size}\r\n{value}\r\n"),
+    };
+    let stream = &mut line.stream;
+    stream
+        .get_mut()
+        .write_all(command.as_bytes())
+        .map_err(blasto_memcached_broken)?;
+
+    let strange = || "the address did not answer like a Memcached server".to_owned();
+    let (mut found, mut facts, mut total) = (Vec::new(), Vec::new(), 0);
+    loop {
+        let mut text = Vec::new();
+        stream
+            .by_ref()
+            .take(8192)
+            .read_until(b'\n', &mut text)
+            .map_err(blasto_memcached_broken)?;
+        if text.is_empty() {
+            return Err("the cache closed the connection".into());
         }
-        "del" => Ok(u8::from(client.delete(key)?).to_string()),
-        _ => Ok(blasto_memcached_count(client, key)?.to_string()),
+        let text = text.strip_suffix(b"\r\n").ok_or_else(strange)?;
+        let text = std::str::from_utf8(text).map_err(|_| strange())?;
+        let (word, rest) = text.split_once(' ').unwrap_or((text, ""));
+        return Ok(match word {
+            "VALUE" => {
+                // Key, flags, size and sometimes a version.
+                let parts: Vec<&str> = rest.split(' ').collect();
+                let size = parts.get(2).and_then(|size| size.parse::<usize>().ok());
+                let size = size.ok_or_else(strange)?;
+                let version = parts.get(3).and_then(|text| text.parse().ok()).unwrap_or(0);
+                total += size;
+                if size > BLASTO_MEMCACHED_LIMIT {
+                    return Err("the saved value exceeds 1 MiB".into());
+                }
+                if total > BLASTO_MEMCACHED_LIMIT {
+                    return Err("the reply exceeds 1 MiB".into());
+                }
+                let mut bytes = vec![0; size + 2];
+                stream.read_exact(&mut bytes).map_err(blasto_memcached_broken)?;
+                bytes.truncate(size);
+                found.push((parts[0].to_owned(), bytes, version));
+                continue;
+            }
+            "STAT" => {
+                total += text.len();
+                if total > BLASTO_MEMCACHED_LIMIT {
+                    return Err("the reply exceeds 1 MiB".into());
+                }
+                let (name, value) = rest.split_once(' ').unwrap_or((rest, ""));
+                facts.push((name.to_owned(), value.to_owned()));
+                continue;
+            }
+            "END" if *action == "stats" => Facts(facts),
+            "END" if found.is_empty() && *action != "getMany" => Missing,
+            "END" => Found(found),
+            "STORED" | "DELETED" | "TOUCHED" | "OK" | "RESET" => Done,
+            "NOT_STORED" if *action == "add" => Taken,
+            "NOT_STORED" | "NOT_FOUND" => Missing,
+            "EXISTS" => Changed,
+            "VERSION" => Text(rest.to_owned()),
+            "ERROR" => return Err("the cache does not know this command".into()),
+            "CLIENT_ERROR" if rest.contains("non-numeric") => NotNumber,
+            "CLIENT_ERROR" if rest.contains("unauthenticated") => {
+                return Err("the cache needs a user name and password".into())
+            }
+            "SERVER_ERROR" if rest.contains("too large") => {
+                return Err("the value is too large for this cache".into())
+            }
+            "SERVER_ERROR" if rest.contains("out of memory") => {
+                return Err("the cache is full".into())
+            }
+            "CLIENT_ERROR" | "SERVER_ERROR" => return Err("the cache rejected the request".into()),
+            _ => Number(word.parse().map_err(|_| strange())?),
+        });
+    }
+}
+
+struct BlastoMemcachedPacket {
+    status: u16,
+    version: u64,
+    key: Vec<u8>,
+    value: Vec<u8>,
+}
+
+/// Send one command in the older binary form and read its reply.
+fn blasto_memcached_packets(
+    request: &BlastoMemcachedRequest,
+    line: &mut BlastoMemcachedLine,
+) -> Result<BlastoMemcachedReply, String> {
+    use BlastoMemcachedReply::*;
+
+    let action = request.action;
+    let key = request.keys.first().map_or("", String::as_str);
+    let ttl = request.ttl_seconds.to_be_bytes();
+    // Four bytes of flags come before the time.
+    let save = [[0; 4], ttl].concat();
+    // Never let the server create a counter. The caller does that.
+    let mut count = u64::from(request.amount).to_be_bytes().to_vec();
+    count.extend([0; 8]);
+    count.extend([0xff; 4]);
+    if action == "getMany" {
+        let (mut found, mut total) = (Vec::new(), 0);
+        for key in &request.keys {
+            let packet = blasto_memcached_packet(line, 0x00, key, &[], "", 0)?;
+            match packet.status {
+                0 => {
+                    total += packet.value.len();
+                    if total > BLASTO_MEMCACHED_LIMIT {
+                        return Err("the reply exceeds 1 MiB".into());
+                    }
+                    found.push((key.clone(), packet.value, packet.version));
+                }
+                1 => {}
+                status => return Err(blasto_memcached_status(status)),
+            }
+        }
+        return Ok(Found(found));
+    }
+    let (code, extras): (u8, &[u8]) = match action {
+        "get" | "gets" => (0x00, &[]),
+        "set" | "cas" => (0x01, &save),
+        "add" => (0x02, &save),
+        "replace" => (0x03, &save),
+        "del" => (0x04, &[]),
+        "incr" => (0x05, &count),
+        "decr" => (0x06, &count),
+        "flush" => (0x08, &[]),
+        "version" => (0x0b, &[]),
+        "append" => (0x0e, &[]),
+        "prepend" => (0x0f, &[]),
+        "stats" => (0x10, &[]),
+        "touch" => (0x1c, &ttl),
+        _ => (0x1d, &ttl),
+    };
+    let (key, value) = match action {
+        "stats" => (request.value.as_str(), ""),
+        _ => (key, request.value.as_str()),
+    };
+    let mut packet = blasto_memcached_packet(line, code, key, extras, value, request.version)?;
+    let mut facts = Vec::new();
+    while action == "stats" && packet.status == 0 && !packet.key.is_empty() {
+        let text = |bytes: Vec<u8>| String::from_utf8_lossy(&bytes).into_owned();
+        facts.push((text(packet.key), text(packet.value)));
+        if facts.len() > 10_000 {
+            return Err("the reply exceeds 1 MiB".into());
+        }
+        packet = blasto_memcached_read(line)?;
+    }
+    Ok(match (packet.status, action) {
+        (0, "get" | "gets" | "getAndTouch") => {
+            Found(vec![(key.to_owned(), packet.value, packet.version)])
+        }
+        (0, "incr" | "decr") => {
+            let bytes = packet.value.try_into();
+            Number(u64::from_be_bytes(bytes.map_err(|_| {
+                "the address did not answer like a Memcached server".to_owned()
+            })?))
+        }
+        (0, "version") => Text(blasto_memcached_text(packet.value)?),
+        (0, "stats") => Facts(facts),
+        (0, _) => Done,
+        (1, _) => Missing,
+        (2, "add") => Taken,
+        (2, _) => Changed,
+        (5, _) => Missing,
+        (6, _) => NotNumber,
+        (status, _) => return Err(blasto_memcached_status(status)),
     })
 }
 
-// Start a missing counter at 1. The binary protocol creates it as 0 and returns
-// that. The text protocol reports a miss, and add saves 0 only if no other
-// program has done so. Both then count this call.
-fn blasto_memcached_count(
-    client: &memcache::Client,
-    key: &str,
-) -> Result<u64, memcache::MemcacheError> {
-    use memcache::{CommandError, MemcacheError};
-
-    match client.increment(key, 1) {
-        Ok(0) => {}
-        Err(MemcacheError::CommandError(CommandError::KeyNotFound)) => client.add(key, "0", 0)?,
-        result => return result,
+fn blasto_memcached_status(status: u16) -> String {
+    match status {
+        0x03 => "the value is too large for this cache",
+        0x20 => "the cache refused the user name or password",
+        0x81 => "the cache does not know this command",
+        0x82 => "the cache is full",
+        _ => "the cache rejected the request",
     }
-    client.increment(key, 1)
+    .into()
 }
 
-// Never print the error itself. It can contain the address, a key or a value.
-fn blasto_memcached_reason(action: &str, error: &memcache::MemcacheError) -> String {
-    use memcache::{CommandError, MemcacheError};
-    use std::io::ErrorKind;
+fn blasto_memcached_packet(
+    line: &mut BlastoMemcachedLine,
+    code: u8,
+    key: &str,
+    extras: &[u8],
+    value: &str,
+    version: u64,
+) -> Result<BlastoMemcachedPacket, String> {
+    use std::io::Write;
 
-    let reason = match error {
-        MemcacheError::CommandError(CommandError::AuthenticationRequired) => {
-            "the cache refused the user name or password"
-        }
-        MemcacheError::CommandError(CommandError::ValueTooLarge) => {
-            "the value is too large for this cache"
-        }
-        // The binary protocol uses status 6 for a value it cannot count.
-        MemcacheError::CommandError(CommandError::Unknown(6)) | MemcacheError::ClientError(_)
-            if action == "incr" =>
-        {
-            "the saved value is not a whole number"
-        }
-        MemcacheError::CommandError(_)
-        | MemcacheError::ClientError(_)
-        | MemcacheError::ServerError(_) => "the cache rejected the request",
-        MemcacheError::IOError(problem)
-            if matches!(problem.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) =>
-        {
-            "the cache took too long to answer"
-        }
-        MemcacheError::IOError(_) => "could not connect to the cache",
-        // The client reports a refused password this way too.
-        MemcacheError::PoolError(_) => "could not connect to the cache or sign in",
-        MemcacheError::BadURL(_) => "the cache address is not valid",
-        _ => "the cache call failed",
-    };
-    reason.into()
+    // The checks above keep each part far below these limits.
+    let size = (key.len() + extras.len() + value.len()) as u32;
+    let mut bytes = vec![0x80, code];
+    bytes.extend((key.len() as u16).to_be_bytes());
+    bytes.extend([extras.len() as u8, 0, 0, 0]);
+    bytes.extend(size.to_be_bytes());
+    bytes.extend([0; 4]);
+    bytes.extend(version.to_be_bytes());
+    bytes.extend(extras);
+    bytes.extend(key.as_bytes());
+    bytes.extend(value.as_bytes());
+    let stream = line.stream.get_mut();
+    stream.write_all(&bytes).map_err(blasto_memcached_broken)?;
+    blasto_memcached_read(line)
+}
+
+fn blasto_memcached_read(line: &mut BlastoMemcachedLine) -> Result<BlastoMemcachedPacket, String> {
+    use std::io::Read;
+
+    let mut head = [0; 24];
+    let stream = &mut line.stream;
+    stream.read_exact(&mut head).map_err(blasto_memcached_broken)?;
+    let key = usize::from(u16::from_be_bytes([head[2], head[3]]));
+    let extras = usize::from(head[4]);
+    let size = u32::from_be_bytes([head[8], head[9], head[10], head[11]]) as usize;
+    if head[0] != 0x81 || size < key + extras {
+        return Err("the address did not answer like a Memcached server".into());
+    }
+    if size > BLASTO_MEMCACHED_LIMIT + key + extras {
+        return Err("the saved value exceeds 1 MiB".into());
+    }
+    let mut body = vec![0; size];
+    stream.read_exact(&mut body).map_err(blasto_memcached_broken)?;
+    let value = body.split_off(key + extras);
+    let mut version = [0; 8];
+    version.copy_from_slice(&head[16..]);
+    Ok(BlastoMemcachedPacket {
+        status: u16::from_be_bytes([head[6], head[7]]),
+        version: u64::from_be_bytes(version),
+        key: body.split_off(extras),
+        value,
+    })
 }

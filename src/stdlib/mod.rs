@@ -241,6 +241,8 @@ static MODULES: &[&Module] = &[
 pub(crate) const RUNTIME: &str = include_str!("runtime.rs.template");
 /// Shared by the modules that read and write files as plain Rust code.
 pub(crate) const VALUES: &str = include_str!("value.rs.template");
+/// Lists of words, for the modules that send commands to a cache.
+pub(crate) const WORDS: &str = include_str!("words.rs.template");
 /// Shared REST helpers. Loaded once when a program calls a Hybrid SDK.
 pub(crate) const SDKREST: &str = include_str!("sdkrest.rs.template");
 const SDKREST_NATIVE: &str = include_str!("sdkrest_native.rs.template");
@@ -362,6 +364,12 @@ fn uses_sign_chain(modules: &[&Module]) -> bool {
 }
 
 /// Modules that check and write a whole email with `mail.rs.template`.
+pub(crate) fn uses_words(modules: &[&Module]) -> bool {
+    modules
+        .iter()
+        .any(|module| ["redis", "memcached"].contains(&module.name))
+}
+
 pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");
 const MAIL_MODULES: &[&str] = &["gmail", "outlook", "fastmail", "imap", "smtp"];
 
@@ -461,8 +469,6 @@ pub(crate) enum OptionKind {
     NameFor(&'static [&'static str]),
     /// What a sign-in token is good for, such as the address of a service.
     ScopeFor(&'static [&'static str]),
-    /// A whole number of seconds. Only the named function accepts it.
-    Seconds { only: &'static str },
     /// A whole number, as a `u32`. The runtime checks its range.
     Count,
     /// The same, for an option that only the named functions accept.
@@ -550,7 +556,6 @@ impl OptionKind {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
             Self::HeadersFor(names) | Self::CountFor(names) | Self::NameFor(names) => names,
             Self::ScopeFor(names) => names,
-            Self::Seconds { only } => std::slice::from_ref(only),
             Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],
         }
@@ -889,7 +894,7 @@ function main(): void { console.log(page()); }"#;
 
         // Shared crates appear once, whatever the line endings are.
         let shared = ["reqwest", "sqlx", "mongodb", "tokio", "serde_json"];
-        let single = ["redis", "rustls", "memcache"];
+        let single = ["redis", "rustls"];
         let cloud = [
             "aws-config",
             "aws-sdk-s3",
@@ -1005,6 +1010,7 @@ function main(): void {}"#;
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
         assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
+        assert_eq!(code.rust.matches("fn blasto_words_list(").count(), 1);
         assert_eq!(code.lines.len(), code.rust.lines().count());
     }
 

@@ -145,13 +145,10 @@ fn generated_redis_code_uses_the_client_and_reads_the_address_when_it_runs() {
 }
 
 #[test]
-fn generated_memcached_code_uses_the_client_and_reads_the_address_when_it_runs() {
+fn generated_memcached_code_needs_no_package_and_reads_the_address_when_it_runs() {
     let rust = Work::new(MEMCACHED).rust();
     for part in [
-        "memcache::Client::builder()",
-        "client.set(key, request.value.as_str(), request.ttl_seconds)",
-        "client.delete(key)",
-        "client.increment(key, 1)",
+        "TcpStream::connect_timeout(&address, wait)",
         "std::env::var(key)",
         "unwrap_or(\"MEMCACHED_URL\")",
         "url_env: Some(\"CAFE_CACHE_URL\")",

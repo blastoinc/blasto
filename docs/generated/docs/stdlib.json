@@ -983,6 +983,74 @@
           }
         },
         {
+          "description": "Save text only if the key has no value yet.",
+          "example": "add(\"drink\", \"Mint tea\")",
+          "inputs": [
+            "key: string",
+            "value: string"
+          ],
+          "name": "add",
+          "result": "string",
+          "signature": "add(key: string, value: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Save text only if the key already has a value.",
+          "example": "replace(\"drink\", \"Hot tea\")",
+          "inputs": [
+            "key: string",
+            "value: string"
+          ],
+          "name": "replace",
+          "result": "string",
+          "signature": "replace(key: string, value: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Put text after the saved value.",
+          "example": "append(\"list\", \", Cake\")",
+          "inputs": [
+            "key: string",
+            "value: string"
+          ],
+          "name": "append",
+          "result": "string",
+          "signature": "append(key: string, value: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Put text before the saved value.",
+          "example": "prepend(\"list\", \"Tea, \")",
+          "inputs": [
+            "key: string",
+            "value: string"
+          ],
+          "name": "prepend",
+          "result": "string",
+          "signature": "prepend(key: string, value: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
           "description": "Remove a key and return how many keys were removed.",
           "example": "del(\"drink\")",
           "inputs": [
@@ -1013,6 +1081,148 @@
             "wasi": false,
             "workers": false
           }
+        },
+        {
+          "description": "Take one from a stored number and return the new value. It stops at 0.",
+          "example": "decr(\"cups\")",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "decr",
+          "result": "string",
+          "signature": "decr(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Give a saved value a new time limit.",
+          "example": "touch(\"drink\", { ttlSeconds: 60 })",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "touch",
+          "result": "string",
+          "signature": "touch(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Read a value and give it a new time limit.",
+          "example": "getAndTouch(\"drink\", { ttlSeconds: 60 })",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "getAndTouch",
+          "result": "string",
+          "signature": "getAndTouch(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Read several keys at once as a JSON object. Leave out keys without a value.",
+          "example": "getMany([\"tea\", \"cake\"])",
+          "inputs": [
+            "keys?: list | string"
+          ],
+          "name": "getMany",
+          "result": "string",
+          "signature": "getMany(keys?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Read a value and its version as a JSON object.",
+          "example": "gets(\"drink\")",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "gets",
+          "result": "string",
+          "signature": "gets(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Save text only if nobody changed it since gets read this version.",
+          "example": "cas(\"drink\", \"Hot tea\", \"7\")",
+          "inputs": [
+            "key: string",
+            "value: string",
+            "version: string"
+          ],
+          "name": "cas",
+          "result": "string",
+          "signature": "cas(key: string, value: string, version: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Forget every value on this server.",
+          "example": "flush()",
+          "inputs": [],
+          "name": "flush",
+          "result": "string",
+          "signature": "flush(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Read facts about the server as a JSON object, such as how many values it holds.",
+          "example": "stats()",
+          "inputs": [
+            "group?: string"
+          ],
+          "name": "stats",
+          "result": "string",
+          "signature": "stats(group?: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Read the version of the server.",
+          "example": "version()",
+          "inputs": [],
+          "name": "version",
+          "result": "string",
+          "signature": "version(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
         }
       ],
       "guide": "docs/language/memcached.md",
@@ -1023,8 +1233,12 @@
           "name": "urlEnv"
         },
         {
-          "description": "How many seconds to keep a value. For set only.",
+          "description": "How many seconds to keep a value, from 1 to 2592000.",
           "name": "ttlSeconds"
+        },
+        {
+          "description": "How much to add or take away. The default is 1.",
+          "name": "amount"
         }
       ],
       "summary": "Keep text for a short time so a program can reuse it.",

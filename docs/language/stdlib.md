@@ -26,7 +26,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:mysql`](mysql.md) | Reads and changes rows in MySQL, alone or several at once. | `sqlx` | A Cloudflare Hyperdrive binding |
 | [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | A REST gateway named by `MONGODB_REST_URL` |
 | [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for text |
-| [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | `memcache` | Not supported |
+| [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | None | Not supported |
 | [`blasto:kafka`](kafka.md) | Sends and reads messages on a Kafka topic. | `rskafka` | A REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages on a RabbitMQ queue. | `lapin` | A REST gateway named by `RABBITMQ_REST_URL` |
 | [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. `run` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |

@@ -164,11 +164,12 @@ impl<'a> Parser<'a> {
             self.std_at.push(location);
         }
         let mut args = Vec::new();
+        let mut written = false;
         for (index, input) in function.inputs.iter().enumerate() {
             if let Some(default) = input.default() {
                 // A brace after the comma starts the options, never this text.
                 let mut probe = self.look_ahead();
-                if !probe.take(",") || probe.rest.starts_with([',', ')', '{']) {
+                if (index > 0 && !probe.take(",")) || probe.rest.starts_with([',', ')', '{']) {
                     args.push(format!("String::from({default:?})"));
                     continue;
                 }
@@ -176,6 +177,7 @@ impl<'a> Parser<'a> {
             if (index > 0 && !self.take(",")) || self.rest.starts_with([',', ')', '{']) {
                 return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
             }
+            written = true;
             args.push(match input {
                 Input::Text(_)
                 | Input::Bytes(_)
@@ -189,9 +191,9 @@ impl<'a> Parser<'a> {
                 Input::Choice(name, choices) => self.std_choice(name, choices)?,
             });
         }
-        // Options come first in a call that takes no inputs, and always start
+        // Options come first in a call that gives no inputs, and always start
         // with a brace. A stray comma is a mistake, not the start of options.
-        let options = if args.is_empty() {
+        let options = if !written {
             self.rest.starts_with('{')
         } else {
             self.take(",") && !self.rest.starts_with(')')
@@ -324,10 +326,7 @@ impl<'a> Parser<'a> {
                 }
                 OptionKind::NameFor(_) => format!("Some({:?})", self.std_name(true)?),
                 OptionKind::BindingFor(_) => format!("Some({:?})", self.std_name(false)?),
-                OptionKind::Seconds { .. }
-                | OptionKind::Count
-                | OptionKind::CountFor(_)
-                | OptionKind::Flag => {
+                OptionKind::Count | OptionKind::CountFor(_) | OptionKind::Flag => {
                     format!("Some({})", self.expression(depth + 1)?)
                 }
                 OptionKind::Header(header) => {
@@ -462,6 +461,9 @@ impl<'a> Parser<'a> {
         }
         if stdlib::uses_mail(&self.std_modules) {
             output.runtime(stdlib::MAIL_RUNTIME);
+        }
+        if stdlib::uses_words(&self.std_modules) {
+            output.runtime(stdlib::WORDS);
         }
         for module in &self.std_modules {
             output.runtime(module.runtime);
@@ -939,6 +941,39 @@ mod tests {
         }
         let code = cache("redis", "exists(key, { binding: \"MENU_KV\" })").unwrap();
         assert!(code.rust.contains("binding: Some(\"MENU_KV\")"));
+    }
+
+    #[test]
+    fn the_first_input_can_be_a_list_or_left_out() {
+        for (call, rust) in [
+            (
+                "getMany([key, \"tea\"])",
+                "blasto_memcached_get_many(blasto_database_values(&[",
+            ),
+            ("stats()", "blasto_memcached_stats(String::from(\"\"), "),
+            (
+                "stats({ urlEnv: \"CAFE\" })",
+                "blasto_memcached_stats(String::from(\"\"), BlastoMemcachedOptions {",
+            ),
+            (
+                "stats(\"items\", { urlEnv: \"CAFE\" })",
+                "url_env: Some(\"CAFE\")",
+            ),
+        ] {
+            let source = format!(
+                "import {{ getMany, stats }} from \"blasto:memcached\";\n\
+                 function main(key: string): void {{ console.log({call}); }}"
+            );
+            let code = project(&source, "").unwrap().rust;
+            assert!(code.contains(rust), "{call}");
+        }
+        for call in ["stats(, { urlEnv: \"CAFE\" })", "stats(,)"] {
+            let source = format!(
+                "import {{ stats }} from \"blasto:memcached\";\n\
+                 function main(): void {{ console.log({call}); }}"
+            );
+            assert!(project(&source, "").is_err(), "{call}");
+        }
     }
 
     #[test]
