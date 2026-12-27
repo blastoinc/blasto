@@ -155,6 +155,9 @@ fn blasto_rest_auth(
             format!("OAuth oauth_consumer_key=\"{key}\", oauth_token=\"{secret}\"")
         }
         "pair" => format!("Basic {}", blasto_rest_b64(secret.as_bytes())),
+        "amqp" => format!("Basic {}", blasto_rest_b64(&blasto_rest_amqp(&secret).ok_or_else(|| {
+            format!("write {} as amqps://user:password@host/area", request.token_env)
+        })?)),
         _ => secret,
     };
     let mut value = reqwest::header::HeaderValue::from_str(&text).map_err(|_| {
@@ -163,6 +166,30 @@ fn blasto_rest_auth(
     })?;
     value.set_sensitive(true);
     Ok(Some((request.auth_header, value)))
+}
+
+/// Read the user name and password in the address of a RabbitMQ server.
+fn blasto_rest_amqp(url: &str) -> Option<Vec<u8>> {
+    let place = url.split_once("://")?.1.split(['/', '?']).next()?;
+    let sign = place.split_once('@').map_or("guest:guest", |parts| parts.0);
+    let (user, password) = sign.split_once(':').unwrap_or((sign, ""));
+    let decode = |text: &str| {
+        let mut out = Vec::new();
+        let mut rest = text.bytes();
+        while let Some(byte) = rest.next() {
+            let mut digit = || char::from(rest.next()?).to_digit(16);
+            out.push(if byte == b'%' { (digit()? * 16 + digit()?) as u8 } else { byte });
+        }
+        Some(out)
+    };
+    let mut both = decode(user)?;
+    // This form of sign-in ends the name at the first colon.
+    if both.contains(&b':') {
+        return None;
+    }
+    both.push(b':');
+    both.extend(decode(password)?);
+    Some(both)
 }
 
 fn blasto_rest_b64(bytes: &[u8]) -> String {

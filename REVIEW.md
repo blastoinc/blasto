@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of RabbitMQ, also from a Worker
+
+Source preview. [RabbitMQ](docs/language/rabbitmq.md) could send one text and read one text. It now has 24 functions. `command` and `commands` send any command of a channel, and `request` reaches the whole management plugin. The same program runs in a Worker.
+
+- Shared Rust code writes and reads every command from one short list. A native program and a Worker only connect, sign in and carry bytes. This replaces `lapin`.
+- `take` holds a message until `ack`, `reject` or `requeue`. If the program stops first, RabbitMQ offers the message again. A server handler gives back what it left open.
+- `publish` waits until RabbitMQ has the message. It makes a queue only if the message comes back, so the settings of a queue that exists stay as they are.
+- Away from the computer, the address must now start with `amqps`. An existing program with a plain address must change it.
+- [The RabbitMQ check](tests/rabbitmq.mjs) runs the same calls on both targets against a real server, with streams, transactions, encryption, users and the management plugin. It found that RabbitMQ 3.12 drops the connection when it reports a missing queue whose name holds letters such as ☕. `publish` no longer causes that report.
+- Not tested: a hosted RabbitMQ service and a deployed Worker. Not included: client certificates.
+
+[language.blastospec](spec/language.blastospec) revision 45 changes the rules for owner review. No website or package was published.
+
 ## Reach all of Kafka, also from a Worker
 
 `blasto:kafka` could send one text and read partition 0. It now has 16 functions, and `command` sends any of the 79 requests in the protocol of Kafka 4.4. The same program runs in a Worker.

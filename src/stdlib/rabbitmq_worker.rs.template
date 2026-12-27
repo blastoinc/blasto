@@ -1,20 +1,32 @@
-fn blasto_rabbitmq_transport(request: BlastoRabbitmqRequest) -> Result<String, String> {
-    blasto_std_host(&blasto_rabbitmq_message(&request)).map_err(|reason| {
-        match reason.strip_prefix("HTTP ").map(str::parse::<u16>) {
-            Some(Ok(status)) => blasto_rabbitmq_rejected(request.action, status),
-            _ => reason,
-        }
-    })
+struct BlastoRabbitmqWire(u32);
+
+impl BlastoRabbitmqWire {
+    fn open(call: &BlastoRabbitmqCall, id: u32) -> Result<Self, String> {
+        blasto_std_host(&format!(
+            r#"{{"module":"rabbitmq","shape":"open","line":{id},"url":{},"rest":{},"about":{}}}"#,
+            quoted(call.url_env),
+            quoted(call.rest_env),
+            quoted(&blasto_wire_base64(&blasto_rabbitmq_about()))
+        ))?;
+        Ok(Self(id))
+    }
+
+    fn step(&mut self, _call: &BlastoRabbitmqCall, out: &[u8], wait: Option<u32>) -> Result<Vec<u8>, String> {
+        let reply = blasto_std_host(&format!(
+            r#"{{"module":"rabbitmq","shape":"next","line":{},"bytes":{},"wait":{}}}"#,
+            self.0,
+            quoted(&blasto_wire_base64(out)),
+            wait.map_or("null".into(), |wait| wait.to_string())
+        ))?;
+        blasto_wire_unbase64(&reply).ok_or_else(|| BLASTO_RABBITMQ_FAILED.into())
+    }
+
+    fn close(self) {}
 }
 
-fn blasto_rabbitmq_message(request: &BlastoRabbitmqRequest) -> String {
-    format!(
-        r#"{{"module":"rabbitmq","action":{},"target":{}, "body":{}, "endpoint":{}, "token":{}, "extra":{}}}"#,
-        quoted(request.action),
-        quoted(&request.target),
-        quoted(&request.body),
-        quoted(request.rest_env),
-        quoted(""),
-        quoted(request.url_env)
-    )
+// A Worker can hold only a few connections, so give one back after an error too.
+impl Drop for BlastoRabbitmqWire {
+    fn drop(&mut self) {
+        blasto_std_host(&format!(r#"{{"module":"rabbitmq","shape":"close","line":{}}}"#, self.0)).ok();
+    }
 }

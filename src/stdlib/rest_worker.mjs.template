@@ -117,6 +117,16 @@ async function host_rest(request, env) {
   } else if (['bearer', 'domain', 'firebase'].includes(request.auth)) {
     // Some people save a token with this word already in front.
     headers.set(request.authHeader, `Bearer ${token.replace(/^Bearer /, '')}`)
+  } else if (request.auth === 'amqp') {
+    // Read the user name and password in the address of a RabbitMQ server.
+    const [, sign = 'guest:guest'] = /^[^:]*:\/\/(?:([^@/?]*)@)?/.exec(token) ?? [null, null]
+    let pair
+    try {
+      const cut = sign.indexOf(':')
+      pair = (cut < 0 ? [sign, ''] : [sign.slice(0, cut), sign.slice(cut + 1)]).map(decodeURIComponent)
+    } catch {}
+    if (!pair || pair[0].includes(':')) return `!write ${request.tokenEnv} as amqps://user:password@host/area`
+    headers.set(request.authHeader, `Basic ${blastoRestB64(String.fromCharCode(...new TextEncoder().encode(pair.join(':'))))}`)
   } else if (request.auth === 'pair') {
     headers.set(request.authHeader, `Basic ${blastoRestB64(token)}`)
   } else if (request.auth === 'oauth') {

@@ -1,168 +1,288 @@
-fn blasto_rabbitmq_transport(request: BlastoRabbitmqRequest) -> Result<String, String> {
-    std::thread::spawn(move || blasto_rabbitmq_exchange(request))
-        .join()
-        .unwrap_or_else(|_| Err("the RabbitMQ call failed".to_string()))
+const BLASTO_RABBITMQ_LOST: &str = "could not connect to RabbitMQ";
+const BLASTO_RABBITMQ_UNSAFE: &str = "could not make a safe connection to RabbitMQ";
+const BLASTO_RABBITMQ_REFUSED: &str = "RabbitMQ refused the user name or password";
+const BLASTO_RABBITMQ_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
+
+trait BlastoRabbitmqStream: std::io::Read + std::io::Write + Send {}
+impl<T: std::io::Read + std::io::Write + Send> BlastoRabbitmqStream for T {}
+
+struct BlastoRabbitmqWire {
+    stream: Box<dyn BlastoRabbitmqStream>,
+    /// The same connection, to set how long a read can wait.
+    socket: std::net::TcpStream,
+    held: Vec<u8>,
 }
 
-fn blasto_rabbitmq_runtime() -> Option<&'static tokio::runtime::Runtime> {
-    static RUNTIME: std::sync::OnceLock<Option<tokio::runtime::Runtime>> =
-        std::sync::OnceLock::new();
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(1)
-                .enable_all()
-                .build()
-                .ok()
-        })
-        .as_ref()
+/// A server to connect to, and how to sign in there.
+struct BlastoRabbitmqDoor {
+    host: String,
+    port: u16,
+    secure: bool,
+    user: String,
+    password: String,
+    area: String,
+    until: std::time::Instant,
 }
 
-
-fn blasto_rabbitmq_client() -> Option<&'static reqwest::blocking::Client> {
-    static CLIENT: std::sync::OnceLock<Option<reqwest::blocking::Client>> =
-        std::sync::OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            reqwest::blocking::Client::builder()
-                .timeout(std::time::Duration::from_secs(__BLASTO_SECONDS__))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .ok()
-        })
-        .as_ref()
-}
-
-fn blasto_rabbitmq_env(key: &str) -> Result<String, String> {
-    std::env::var(key)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("missing environment variable {key}"))
-}
-
-fn blasto_rabbitmq_optional(key: &str) -> Option<String> {
-    std::env::var(key).ok().filter(|value| !value.is_empty())
-}
-
-fn blasto_rabbitmq_address(base: &str, path: &str) -> Result<String, String> {
-    let base = base.trim_end_matches('/');
-    let local = base.starts_with("http://127.0.0.1")
-        || base.starts_with("http://localhost")
-        || base.starts_with("http://[::1]");
-    if !(base.starts_with("https://") || local) {
-        return Err("use an https address, or http on this computer for tests".to_string());
+/// Read an address such as amqps://sam:password@host:5671/area. A name can
+/// hold any letter, written as in a web address.
+fn blasto_rabbitmq_door(call: &BlastoRabbitmqCall) -> Result<BlastoRabbitmqDoor, String> {
+    let env = |key| std::env::var(key).ok().filter(|value: &String| !value.is_empty());
+    if env(call.rest_env).is_some() {
+        return Err(BLASTO_RABBITMQ_GATEWAY.into());
     }
-    if path.starts_with("http://") || path.starts_with("https://") {
-        return Ok(path.to_owned());
-    }
-    Ok(format!("{base}{path}"))
-}
-
-fn blasto_rabbitmq_send(
-    method: &str,
-    url: &str,
-    headers: &[(&str, String)],
-    body: &str,
-) -> Result<(u16, String), String> {
-    use std::io::Read;
-    let client = blasto_rabbitmq_client().ok_or("could not start the HTTP client")?;
-    let parsed =
-        reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| "unsupported HTTP method")?;
-    let address = reqwest::Url::parse(url).map_err(|_| "invalid request")?;
-    let mut call = client.request(parsed, address).header("User-Agent", reqwest::header::HeaderValue::from_str("blasto").map_err(|_| "invalid request")?);
-    for (name, value) in headers {
-        let mut header = reqwest::header::HeaderValue::from_str(value)
-            .map_err(|_| "a header value is not valid text")?;
-        header.set_sensitive(true);
-        call = call.header(*name, header);
-    }
-    if !body.is_empty() || matches!(method, "POST" | "PUT" | "PATCH") {
-        call = call
-            .header("Content-Type", reqwest::header::HeaderValue::from_str("application/json").map_err(|_| "invalid request")?)
-            .body(body.as_bytes().to_vec());
-    }
-    let reply = call.send().map_err(|error| {
-        if error.is_timeout() {
-            "RabbitMQ took too long to answer".to_string()
-        } else if error.is_connect() {
-            "could not connect to RabbitMQ".to_string()
-        } else {
-            "the RabbitMQ call failed".to_string()
+    let key = call.url_env;
+    let url = env(key).ok_or_else(|| format!("missing environment variable {key}"))?;
+    let read = || {
+        let (scheme, rest) = url.split_once("://")?;
+        let secure = scheme.eq_ignore_ascii_case("amqps");
+        if !secure && !scheme.eq_ignore_ascii_case("amqp") {
+            return None;
         }
+        let rest = rest.split('?').next()?;
+        let (place, area) = rest.split_once('/').unwrap_or((rest, ""));
+        let (sign, place) = place.split_once('@').unwrap_or(("guest:guest", place));
+        let (user, password) = sign.split_once(':').unwrap_or((sign, ""));
+        let (host, port) = match place.strip_prefix('[') {
+            Some(rest) => rest.split_once(']')?,
+            None => place.split_at(place.find(':').unwrap_or(place.len())),
+        };
+        let port = match port.strip_prefix(':') {
+            Some(port) if port.bytes().all(|byte| byte.is_ascii_digit()) => port.parse().ok().filter(|port| *port > 0)?,
+            None if port.is_empty() => if secure { 5671 } else { 5672 },
+            _ => return None,
+        };
+        let plain = |c: char| c.is_ascii_alphanumeric() || ".-_:".contains(c);
+        if host.is_empty() || !host.chars().all(plain) || area.contains('/') {
+            return None;
+        }
+        let area = if area.is_empty() { "/".into() } else { blasto_rabbitmq_decode(area)? };
+        let (user, password) = (blasto_rabbitmq_decode(user)?, blasto_rabbitmq_decode(password)?);
+        let good = area.len() < 256 && !user.contains('\0') && !password.contains('\0');
+        let until = call.started + BLASTO_RABBITMQ_WAIT;
+        good.then(|| BlastoRabbitmqDoor { host: host.into(), port, secure, user, password, area, until })
+    };
+    let door = read().ok_or_else(|| format!("write {key} as amqps://user:password@host/area"))?;
+    if !door.secure && !matches!(door.host.as_str(), "127.0.0.1" | "::1" | "localhost") {
+        return Err("use amqps:// for a server away from this computer, so the password stays private".into());
+    }
+    Ok(door)
+}
+
+/// Read letters written as %41.
+fn blasto_rabbitmq_decode(text: &str) -> Option<String> {
+    let mut out = Vec::new();
+    let mut rest = text.bytes();
+    while let Some(byte) = rest.next() {
+        out.push(match byte {
+            b'%' => {
+                let digits = [rest.next()?, rest.next()?].map(|digit| char::from(digit).to_digit(16));
+                (digits[0]? * 16 + digits[1]?) as u8
+            }
+            _ => byte,
+        });
+    }
+    String::from_utf8(out).ok()
+}
+
+impl BlastoRabbitmqWire {
+    // Connect on another thread, so a slow name lookup cannot outlast the
+    // limit of the whole call.
+    fn open(call: &BlastoRabbitmqCall, _id: u32) -> Result<Self, String> {
+        let door = blasto_rabbitmq_door(call)?;
+        let left = BLASTO_RABBITMQ_WAIT.checked_sub(call.started.elapsed()).ok_or(BLASTO_RABBITMQ_LATE)?;
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = sender.send(blasto_rabbitmq_enter(&door));
+        });
+        receiver.recv_timeout(left).unwrap_or_else(|_| Err(BLASTO_RABBITMQ_LATE.into()))
+    }
+
+    /// Send bytes, then return the whole frames that arrive. Nothing arrives
+    /// after a wait that the program chose.
+    fn step(&mut self, call: &BlastoRabbitmqCall, out: &[u8], wait: Option<u32>) -> Result<Vec<u8>, String> {
+        let until = call.started + BLASTO_RABBITMQ_WAIT;
+        if !out.is_empty() {
+            self.write(out, until)?;
+        }
+        // Keep a moment to confirm or put back what arrived.
+        let chosen = wait.map(|wait| {
+            let last = until - std::time::Duration::from_millis(500);
+            last.min(std::time::Instant::now() + std::time::Duration::from_millis(wait.into()))
+        });
+        loop {
+            let mut end = 0;
+            while let Some(size) = blasto_rabbitmq_whole(&self.held[end..])? {
+                end += size;
+            }
+            if end > 0 {
+                return Ok(self.held.drain(..end).collect());
+            }
+            if !self.read(chosen.unwrap_or(until))? {
+                return chosen.map(|_| Vec::new()).ok_or_else(|| BLASTO_RABBITMQ_LATE.into());
+            }
+        }
+    }
+
+    fn write(&mut self, out: &[u8], until: std::time::Instant) -> Result<(), String> {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        if left.is_zero() {
+            return Err(BLASTO_RABBITMQ_LATE.into());
+        }
+        self.socket.set_write_timeout(Some(left)).ok();
+        self.stream.write_all(out).and_then(|()| self.stream.flush()).map_err(|_| BLASTO_RABBITMQ_FAILED.into())
+    }
+
+    /// Wait for more bytes. False means that the time is up.
+    fn read(&mut self, until: std::time::Instant) -> Result<bool, String> {
+        use std::io::ErrorKind;
+        let mut bytes = [0; 16384];
+        loop {
+            let left = until.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Ok(false);
+            }
+            self.socket.set_read_timeout(Some(left)).ok();
+            match self.stream.read(&mut bytes) {
+                Ok(0) => return Err(BLASTO_RABBITMQ_FAILED.into()),
+                Ok(size) => {
+                    self.held.extend(&bytes[..size]);
+                    return Ok(true);
+                }
+                Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
+                Err(_) => return Err(BLASTO_RABBITMQ_FAILED.into()),
+            }
+        }
+    }
+
+    /// Say goodbye. Every command before this one has its answer already.
+    fn close(mut self) {
+        let mut part = vec![0, 10, 0, 50, 0, 200];
+        part.extend([0; 5]);
+        let mut out = Vec::new();
+        blasto_rabbitmq_frame(1, &part, &mut out);
+        out[2] = 0;
+        self.write(&out, std::time::Instant::now() + std::time::Duration::from_secs(1)).ok();
+    }
+
+    /// The command in the next frame, while signing in.
+    fn hear(&mut self, until: std::time::Instant) -> Result<(u8, Vec<u8>), String> {
+        loop {
+            if let Some(size) = blasto_rabbitmq_whole(&self.held)? {
+                let frame: Vec<u8> = self.held.drain(..size).collect();
+                let part = frame[7..size - 1].to_vec();
+                if part.get(..2) != Some(&[0, 10]) || part.len() < 4 {
+                    return Err(BLASTO_RABBITMQ_STRANGE.into());
+                }
+                return Ok((part[3], part));
+            }
+            if !self.read(until)? {
+                return Err(BLASTO_RABBITMQ_LATE.into());
+            }
+        }
+    }
+}
+
+/// The size of the frame at the start, once all of it is here.
+fn blasto_rabbitmq_whole(held: &[u8]) -> Result<Option<usize>, String> {
+    let Some(head) = held.get(..7) else { return Ok(None) };
+    let size = u32::from_be_bytes([head[3], head[4], head[5], head[6]]) as usize;
+    if !matches!(head[0], 1..=3 | 8) || size > BLASTO_WIRE_LIMIT {
+        return Err(BLASTO_RABBITMQ_STRANGE.into());
+    }
+    match held.get(size + 7) {
+        Some(0xCE) => Ok(Some(size + 8)),
+        Some(_) => Err(BLASTO_RABBITMQ_STRANGE.into()),
+        None => Ok(None),
+    }
+}
+
+/// Connect, sign in and open the area.
+fn blasto_rabbitmq_enter(door: &BlastoRabbitmqDoor) -> Result<BlastoRabbitmqWire, String> {
+    use std::net::ToSocketAddrs;
+    let places = (door.host.as_str(), door.port).to_socket_addrs().map_err(|_| BLASTO_RABBITMQ_LOST)?;
+    let wait = BLASTO_RABBITMQ_WAIT / 3;
+    let socket = places.into_iter().find_map(|place| std::net::TcpStream::connect_timeout(&place, wait).ok());
+    let socket = socket.ok_or(BLASTO_RABBITMQ_LOST)?;
+    socket.set_nodelay(true).ok();
+    socket.set_read_timeout(Some(BLASTO_RABBITMQ_WAIT)).ok();
+    socket.set_write_timeout(Some(BLASTO_RABBITMQ_WAIT)).ok();
+    let same = socket.try_clone().map_err(|_| BLASTO_RABBITMQ_LOST)?;
+    let stream = if door.secure { blasto_rabbitmq_tls(socket, &door.host)? } else { Box::new(socket) };
+    let mut wire = BlastoRabbitmqWire { stream, socket: same, held: Vec::new() };
+    let send = |wire: &mut BlastoRabbitmqWire, part: &[u8]| {
+        let mut out = Vec::new();
+        blasto_rabbitmq_frame(1, part, &mut out);
+        // Signing in happens outside the channel.
+        out[2] = 0;
+        wire.write(&out, door.until)
+    };
+    wire.write(b"AMQP\0\0\x09\x01", door.until)?;
+    let (kind, start) = wire.hear(door.until)?;
+    // The server names its ways to sign in after a table about itself.
+    let mut rest = BlastoRabbitmqReader(start.get(6..).unwrap_or_default());
+    rest.table(0).ok_or(BLASTO_RABBITMQ_STRANGE)?;
+    let ways = rest.text(4).filter(|_| kind == 10).ok_or(BLASTO_RABBITMQ_STRANGE)?;
+    if !ways.text().split(' ').any(|way| way == "PLAIN") {
+        return Err("RabbitMQ does not accept a user name and password".into());
+    }
+    let mut part = vec![0, 10, 0, 11];
+    part.extend(blasto_rabbitmq_about());
+    blasto_rabbitmq_short("PLAIN", &mut part);
+    let sign = format!("\0{}\0{}", door.user, door.password);
+    part.extend((sign.len() as u32).to_be_bytes());
+    part.extend(sign.as_bytes());
+    blasto_rabbitmq_short("en_US", &mut part);
+    send(&mut wire, &part)?;
+    // Some servers only hang up after a wrong password.
+    let (kind, tune) = wire.hear(door.until).map_err(|reason| match reason.as_str() {
+        BLASTO_RABBITMQ_FAILED => BLASTO_RABBITMQ_REFUSED.to_owned(),
+        _ => reason,
     })?;
-    let status = reply.status().as_u16();
-    let mut bytes = Vec::new();
-    reply
-        .take(BLASTO_RABBITMQ_LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "could not read the reply")?;
-    Ok((status, blasto_rabbitmq_text(bytes)?))
+    if kind == 50 {
+        return Err(BLASTO_RABBITMQ_REFUSED.into());
+    }
+    if kind != 30 || tune.len() < 12 {
+        return Err(BLASTO_RABBITMQ_STRANGE.into());
+    }
+    send(&mut wire, &blasto_rabbitmq_tune(&tune))?;
+    let mut part = vec![0, 10, 0, 40];
+    blasto_rabbitmq_short(&door.area, &mut part);
+    part.extend([0, 0]);
+    send(&mut wire, &part)?;
+    match wire.hear(door.until) {
+        Ok((41, _)) => Ok(wire),
+        Err(reason) if reason != BLASTO_RABBITMQ_FAILED => Err(reason),
+        _ => Err("RabbitMQ has no area with that name, or this user may not open it".into()),
+    }
 }
 
-
-fn blasto_rabbitmq_exchange(request: BlastoRabbitmqRequest) -> Result<String, String> {
-    if let Some(rest) = blasto_rabbitmq_optional(request.rest_env) {
-        return blasto_rabbitmq_rest(&request, &rest);
-    }
-    let runtime = blasto_rabbitmq_runtime().ok_or("could not start the RabbitMQ client")?;
-    let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
-    runtime
-        .block_on(async { tokio::time::timeout(limit, blasto_rabbitmq_run(&request)).await })
-        .unwrap_or_else(|_| Err("RabbitMQ took too long to answer".to_string()))
-}
-
-fn blasto_rabbitmq_rest(request: &BlastoRabbitmqRequest, rest: &str) -> Result<String, String> {
-    let path = format!("/queues/{}/{}", request.target, request.action);
-    let url = blasto_rabbitmq_address(rest, &path)?;
-    let method = if request.action == "publish" { "POST" } else { "GET" };
-    let (status, text) = blasto_rabbitmq_send(method, &url, &[], &request.body)?;
-    if !(200..300).contains(&status) {
-        return Err(blasto_rabbitmq_rejected(request.action, status));
-    }
-    Ok(if text.is_empty() { "OK".to_string() } else { text })
-}
-
-async fn blasto_rabbitmq_run(request: &BlastoRabbitmqRequest) -> Result<String, String> {
-    use lapin::options::{BasicGetOptions, BasicPublishOptions, QueueDeclareOptions};
-    use lapin::{BasicProperties, Connection, ConnectionProperties};
-    use lapin::types::FieldTable;
-
-    let url = blasto_rabbitmq_env(request.url_env)?;
-    if !(url.starts_with("amqp://") || url.starts_with("amqps://")) {
-        return Err(format!("environment variable {} must start with amqp:// or amqps://", request.url_env));
-    }
-    let conn = Connection::connect(&url, ConnectionProperties::default())
-        .await
-        .map_err(|_| "could not connect to RabbitMQ")?;
-    let channel = conn.create_channel().await.map_err(|_| "the RabbitMQ call failed")?;
-    channel
-        .queue_declare(request.target.as_str(), QueueDeclareOptions::default(), FieldTable::default())
-        .await
-        .map_err(|_| "RabbitMQ could not open this queue")?;
-    if request.action == "publish" {
-        channel
-            .basic_publish(
-                "",
-                request.target.as_str(),
-                BasicPublishOptions::default(),
-                request.body.as_bytes(),
-                BasicProperties::default(),
-            )
-            .await
-            .map_err(|_| "RabbitMQ rejected the message")?
-            .await
-            .map_err(|_| "RabbitMQ rejected the message")?;
-        return Ok("OK".to_string());
-    }
-    match channel
-        .basic_get(request.target.as_str(), BasicGetOptions { no_ack: true })
-        .await
-        .map_err(|_| "RabbitMQ could not read this queue")?
-    {
-        Some(message) => {
-            let text = String::from_utf8(message.data.clone()).map_err(|_| "the reply is not UTF-8 text")?;
-            blasto_rabbitmq_text(text.into_bytes())
+// Rustls would rather have its larger provider, which needs a C compiler and
+// other tools. This one checks certificates just as well.
+#[allow(deprecated)]
+fn blasto_rabbitmq_tls(stream: std::net::TcpStream, host: &str) -> Result<Box<dyn BlastoRabbitmqStream>, String> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
+    let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    // A company can name its own certificates with the usual variable.
+    if let Ok(path) = std::env::var("SSL_CERT_FILE") {
+        if let Ok(list) = CertificateDer::pem_file_iter(path) {
+            roots.add_parsable_certificates(list.flatten());
         }
-        None => Err("no message is waiting".to_string()),
     }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| BLASTO_RABBITMQ_UNSAFE)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_owned()).map_err(|_| BLASTO_RABBITMQ_UNSAFE)?;
+    let client = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|_| BLASTO_RABBITMQ_UNSAFE)?;
+    let mut stream = rustls::StreamOwned::new(client, stream);
+    // Check the certificate now, before anything private is written.
+    while stream.conn.is_handshaking() {
+        if stream.conn.complete_io(&mut stream.sock).is_err() {
+            return Err(BLASTO_RABBITMQ_UNSAFE.into());
+        }
+    }
+    Ok(Box::new(stream))
 }

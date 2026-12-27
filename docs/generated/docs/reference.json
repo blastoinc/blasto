@@ -3923,7 +3923,42 @@
           }
         },
         {
-          "description": "Read one waiting message from a queue.",
+          "description": "Send a message to an exchange, which passes it on to its queues.",
+          "example": "publishTo(\"menu\", \"drinks\", \"Tea\")",
+          "inputs": [
+            "exchange: string",
+            "key: string",
+            "message: string"
+          ],
+          "name": "publishTo",
+          "result": "string",
+          "signature": "publishTo(exchange: string, key: string, message: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send several messages to a queue and return OK.",
+          "example": "publishMany(\"orders\", [\"Tea\", \"Pie\"])",
+          "inputs": [
+            "queue: string",
+            "messages?: list | string"
+          ],
+          "name": "publishMany",
+          "result": "string",
+          "signature": "publishMany(queue: string, messages?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read one waiting message and remove it from the queue.",
           "example": "get(\"orders\")",
           "inputs": [
             "queue: string"
@@ -3937,21 +3972,386 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Read messages with their details as a JSON list and remove them.",
+          "example": "getMessages(\"orders\", { limit: 10 })",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "getMessages",
+          "result": "string",
+          "signature": "getMessages(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read messages with their details as a JSON list and leave them in the queue.",
+          "example": "readMessages(\"orders\")",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "readMessages",
+          "result": "string",
+          "signature": "readMessages(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read one message as JSON and keep it until ack, reject or requeue.",
+          "example": "take(\"orders\")",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "take",
+          "result": "string",
+          "signature": "take(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Remove a message from take, because its work is done.",
+          "example": "ack(\"1\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "ack",
+          "result": "string",
+          "signature": "ack(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Give up on a message from take. RabbitMQ drops it or sends it to its dead letter exchange.",
+          "example": "reject(\"1\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "reject",
+          "result": "string",
+          "signature": "reject(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Put a message from take back in the queue.",
+          "example": "requeue(\"1\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "requeue",
+          "result": "string",
+          "signature": "requeue(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send a question to a queue and wait for the answer.",
+          "example": "ask(\"prices\", \"Tea\", { waitMs: 2000 })",
+          "inputs": [
+            "queue: string",
+            "message: string"
+          ],
+          "name": "ask",
+          "result": "string",
+          "signature": "ask(queue: string, message: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a queue that survives a restart.",
+          "example": "createQueue(\"orders\")",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "createQueue",
+          "result": "string",
+          "signature": "createQueue(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Count the messages and readers of a queue, as JSON.",
+          "example": "describeQueue(\"orders\")",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "describeQueue",
+          "result": "string",
+          "signature": "describeQueue(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Remove every waiting message from a queue.",
+          "example": "emptyQueue(\"orders\")",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "emptyQueue",
+          "result": "string",
+          "signature": "emptyQueue(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Delete a queue and its messages.",
+          "example": "deleteQueue(\"orders\")",
+          "inputs": [
+            "queue: string"
+          ],
+          "name": "deleteQueue",
+          "result": "string",
+          "signature": "deleteQueue(queue: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create an exchange, such as a fanout one that copies messages to every queue.",
+          "example": "createExchange(\"menu\", \"fanout\")",
+          "inputs": [
+            "exchange: string",
+            "kind: string"
+          ],
+          "name": "createExchange",
+          "result": "string",
+          "signature": "createExchange(exchange: string, kind: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Delete an exchange.",
+          "example": "deleteExchange(\"menu\")",
+          "inputs": [
+            "exchange: string"
+          ],
+          "name": "deleteExchange",
+          "result": "string",
+          "signature": "deleteExchange(exchange: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send messages of an exchange with this key to a queue.",
+          "example": "bindQueue(\"orders\", \"menu\", \"drinks\")",
+          "inputs": [
+            "queue: string",
+            "exchange: string",
+            "key: string"
+          ],
+          "name": "bindQueue",
+          "result": "string",
+          "signature": "bindQueue(queue: string, exchange: string, key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Stop sending messages of an exchange to a queue.",
+          "example": "unbindQueue(\"orders\", \"menu\", \"drinks\")",
+          "inputs": [
+            "queue: string",
+            "exchange: string",
+            "key: string"
+          ],
+          "name": "unbindQueue",
+          "result": "string",
+          "signature": "unbindQueue(queue: string, exchange: string, key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any RabbitMQ command and return its answer as JSON.",
+          "example": "command(\"queue.delete\", \"{\\\"queue\\\":\\\"orders\\\",\\\"ifEmpty\\\":true}\")",
+          "inputs": [
+            "name: string",
+            "fields: string"
+          ],
+          "name": "command",
+          "result": "string",
+          "signature": "command(name: string, fields: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send several commands in one channel and return every answer as a JSON list.",
+          "example": "commands(\"[[\\\"tx.select\\\",{}],[\\\"tx.commit\\\",{}]]\")",
+          "inputs": [
+            "steps?: list | string"
+          ],
+          "name": "commands",
+          "result": "string",
+          "signature": "commands(steps?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read every queue from the management API as a JSON list.",
+          "example": "listQueues()",
+          "inputs": [],
+          "name": "listQueues",
+          "result": "string",
+          "signature": "listQueues(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of the management API and return the reply as text.",
+          "example": "request(\"GET\", \"/api/overview\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of the management API and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/api/definitions\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/rabbitmq.md",
       "name": "blasto:rabbitmq",
       "options": [
         {
-          "description": "The variable with the RabbitMQ address. Native programs only.",
+          "description": "The variable with the RabbitMQ address. The default is RABBITMQ_URL.",
           "name": "urlEnv"
         },
         {
           "description": "The variable with the REST gateway address.",
           "name": "restEnv"
+        },
+        {
+          "description": "The variable with the address of the management API. The default is RABBITMQ_API_URL.",
+          "name": "apiEnv"
+        },
+        {
+          "description": "Details for the message as a JSON object, such as headers or expiration.",
+          "name": "properties"
+        },
+        {
+          "description": "Extra settings as a JSON object, such as x-message-ttl.",
+          "name": "settings"
+        },
+        {
+          "description": "Where to start in a stream, such as first or a number in quotes.",
+          "name": "offset"
+        },
+        {
+          "description": "The most messages to return, up to 1000. The default is 100.",
+          "name": "limit"
+        },
+        {
+          "description": "How long to wait for a message or an answer.",
+          "name": "waitMs"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a password here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
-      "summary": "Publish and read messages on a RabbitMQ queue.",
+      "summary": "Send and read messages with RabbitMQ, and manage queues.",
       "targets": {
         "browser": false,
         "native": true,

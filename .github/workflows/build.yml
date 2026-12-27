@@ -196,6 +196,11 @@ jobs:
           tar -xzf "$RUNNER_TEMP/kafka.tgz" -C "$RUNNER_TEMP"
           # Kafka 4 needs Java 17. The runner has it, but uses an older one.
           PATH="$JAVA_HOME_17_X64/bin:$PATH" node --no-warnings tests/kafka.mjs "$CLI" "$RUNNER_TEMP/$name"
+      - name: Use a real RabbitMQ server from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: |
+          test -x /usr/lib/rabbitmq/bin/rabbitmq-server || (sudo apt-get update && sudo apt-get install -y rabbitmq-server)
+          node --no-warnings tests/rabbitmq.mjs "$CLI"
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"

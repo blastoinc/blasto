@@ -52,7 +52,11 @@ function main(): void { console.log(produce("orders", "Tea") ?? "none"); }
         source: r#"import { publish } from "blasto:rabbitmq";
 function main(): void { console.log(publish("orders", "Tea") ?? "none"); }
 "#,
-        native: &["Connection::connect", "RABBITMQ_REST_URL", "RABBITMQ_URL"],
+        native: &[
+            "rustls::ClientConnection::new",
+            "RABBITMQ_REST_URL",
+            "RABBITMQ_URL",
+        ],
         secret: "publish(\"orders\", \"Tea\", { urlEnv: \"amqp://sam:sample-pw@db.test\" })",
     },
     Case {
@@ -143,7 +147,10 @@ fn transport(module: &str) -> String {
     if module == "kafka" {
         return "fn blasto_kafka_wire(".into();
     }
-    let own = matches!(module, "rabbitmq" | "r2" | "postgres" | "mysql" | "mongodb");
+    if module == "rabbitmq" {
+        return "impl BlastoRabbitmqWire {".into();
+    }
+    let own = matches!(module, "r2" | "postgres" | "mysql" | "mongodb");
     format!("fn blasto_{}_transport(", if own { module } else { "rest" })
 }
 
@@ -275,7 +282,7 @@ fn worker_builds_use_the_portable_host() {
             "reqwest::",
             "aws_sdk_",
             "rustls::",
-            "lapin::",
+            "blasto_rabbitmq_enter",
             "mongodb::",
         ] {
             assert!(!rust.contains(native), "{} {native}", case.module);

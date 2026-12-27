@@ -469,6 +469,9 @@ impl<'a> Parser<'a> {
         if stdlib::uses_words(&self.std_modules) {
             output.runtime(stdlib::WORDS);
         }
+        if stdlib::uses_wire(&self.std_modules) {
+            output.runtime(stdlib::WIRE);
+        }
         for module in &self.std_modules {
             output.runtime(module.runtime);
         }

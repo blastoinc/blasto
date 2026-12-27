@@ -1,43 +1,180 @@
-async function host_rabbitmq(request, env) {
-  const maxBytes = 1024 * 1024
-  const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
-  const endpoint = read(request.endpoint)
-  if (!endpoint) return `!missing environment variable ${request.endpoint}`
-  const token = request.token ? read(request.token) : ''
-  if (request.token && !token) return `!missing environment variable ${request.token}`
-  const extra = request.extra ? read(request.extra) : ''
-  const base = endpoint.replace(/\/+$/, '')
-  const local = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(\/|$)/.test(base)
-  if (!(base.startsWith('https://') || local)) {
-    return '!use an https address, or http on this computer for tests'
-  }
-  const headers = { 'User-Agent': 'blasto', Accept: 'application/json' }
-  if (token) headers.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`
-  
-  request.method = request.action === 'publish' ? 'POST' : 'GET'
-  request.path = '/queues/' + request.target + '/' + request.action
-  request.body = request.body
+const rabbitFailed = 'the RabbitMQ call failed'
+const rabbitLate = 'RabbitMQ took too long to answer'
+const rabbitStrange = 'the address did not answer like a RabbitMQ server'
+const rabbitRefused = 'RabbitMQ refused the user name or password'
 
-  const url = request.path.startsWith('http://') || request.path.startsWith('https://')
-    ? request.path
-    : base + request.path
-  const sends = request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH'
-  try {
-    const response = await fetch(url, {
-      method: request.method,
-      headers: { ...headers, ...(sends ? { 'Content-Type': 'application/json' } : {}) },
-      body: sends ? request.body : undefined,
-      redirect: 'manual',
-      signal: AbortSignal.timeout(30000),
-    })
-    if (!response.ok) {
-      await response.body?.cancel()
-      return `!HTTP ${response.status}`
-    }
-    const text = await response.text()
-    if (text.length > maxBytes) return '!the reply exceeds 1 MiB'
-    return text.includes('\0') ? '!the reply is not UTF-8 text' : '=' + (text || 'OK')
-  } catch (error) {
-    return error?.name === 'TimeoutError' ? '!RabbitMQ took too long to answer' : '!the RabbitMQ call failed'
+async function host_rabbitmq(request, env, run) {
+  const name = `rabbitmq ${request.line}`
+  const line = run.open.get(name)
+  if (request.shape === 'close') {
+    run.open.delete(name)
+    line?.bye()
+    return '='
   }
+  // A string is a fixed reason. Anything else could hold private details.
+  try {
+    if (request.shape === 'next') return '=' + rabbitText(await line.step(rabbitBytes(request.bytes), request.wait))
+    if (typeof env?.[request.rest] === 'string' && env[request.rest]) return '!#gateway'
+    run.open.set(name, await rabbitOpen(rabbitDoor(env?.[request.url], request.url), rabbitBytes(request.about)))
+    return '='
+  } catch (error) {
+    run.open.delete(name)
+    line?.close()
+    return '!' + (typeof error === 'string' ? error : rabbitFailed)
+  }
+}
+
+const rabbitBytes = text => Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
+
+function rabbitText(bytes) {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
+  return btoa(text)
+}
+
+// Read an address such as amqps://sam:password@host:5671/area. A name can hold
+// any letter, written as in a web address.
+function rabbitDoor(url, key) {
+  if (typeof url !== 'string' || !url) throw `missing environment variable ${key}`
+  const wrong = `write ${key} as amqps://user:password@host/area`
+  const [, scheme, sign = 'guest:guest', host, port, area] =
+    /^(amqps?):\/\/(?:([^@/?]*)@)?(\[[\da-z.:_-]+\]|[a-z0-9._-]+)(?::(\d{1,5}))?(?:\/([^/?]*))?(?:\?.*)?$/i.exec(url) ?? []
+  if (!host) throw wrong
+  const secure = scheme.toLowerCase() === 'amqps'
+  const door = { hostname: host.replace(/^\[|\]$/g, ''), port: Number(port ?? (secure ? 5671 : 5672)), secure }
+  const cut = sign.indexOf(':')
+  try {
+    door.user = decodeURIComponent(cut < 0 ? sign : sign.slice(0, cut))
+    door.password = cut < 0 ? '' : decodeURIComponent(sign.slice(cut + 1))
+    door.area = decodeURIComponent(area || '/')
+  } catch {
+    throw wrong
+  }
+  if (!door.port || door.port > 65535 || (door.user + door.password).includes('\0') || new TextEncoder().encode(door.area).length > 255) throw wrong
+  if (!secure && !['127.0.0.1', '::1', 'localhost'].includes(door.hostname)) {
+    throw 'use amqps:// for a server away from this computer, so the password stays private'
+  }
+  return door
+}
+
+// Connect, sign in and open the area.
+async function rabbitOpen(door, about) {
+  // Only Workers have this module, so load it when a program uses RabbitMQ.
+  const { connect } = await import('cloudflare:sockets')
+  const socket = connect({ hostname: door.hostname, port: door.port }, { secureTransport: door.secure ? 'on' : 'off', allowHalfOpen: false })
+  const line = rabbitLine(socket)
+  const text = words => new TextEncoder().encode(words)
+  const short = words => [text(words).length, ...text(words)]
+  const send = (method, ...part) => line.write(rabbitFrame([0, 10, 0, method, ...part]))
+  const hear = async lost => {
+    const frame = await line.step(null, null, true).catch(error => { throw typeof error === 'string' ? error : lost })
+    const part = frame.subarray(7, -1)
+    if (frame[0] !== 1 || part[0] || part[1] !== 10 || part.length < 4) throw rabbitStrange
+    return part
+  }
+  const sign = async () => {
+    line.write(new Uint8Array([65, 77, 81, 80, 0, 0, 9, 1]))
+    const start = await hear('could not connect to RabbitMQ')
+    // The server names its ways to sign in after a table about itself.
+    const view = new DataView(start.buffer, start.byteOffset, start.length)
+    if (start[3] !== 10 || start.length < 10) throw rabbitStrange
+    const at = 10 + view.getUint32(6)
+    if (at + 4 > start.length) throw rabbitStrange
+    const ways = new TextDecoder().decode(start.subarray(at + 4, at + 4 + view.getUint32(at)))
+    if (!ways.split(' ').includes('PLAIN')) throw 'RabbitMQ does not accept a user name and password'
+    const secret = text(`\0${door.user}\0${door.password}`)
+    const size = new Uint8Array(4)
+    new DataView(size.buffer).setUint32(0, secret.length)
+    send(11, ...about, ...short('PLAIN'), ...size, ...secret, ...short('en_US'))
+    // Some servers only hang up after a wrong password.
+    const tune = await hear(rabbitRefused)
+    if (tune[3] === 50) throw rabbitRefused
+    if (tune[3] !== 30 || tune.length < 12) throw rabbitStrange
+    // Ask for frames of 128 KiB or less, and for no signs of life.
+    const most = new DataView(tune.buffer, tune.byteOffset).getUint32(6) || 131072
+    new DataView(size.buffer).setUint32(0, Math.min(most, 131072))
+    send(31, tune[4], tune[5], ...size, 0, 0)
+    send(40, ...short(door.area), 0, 0)
+    const closed = 'RabbitMQ has no area with that name, or this user may not open it'
+    if ((await hear(closed))[3] !== 41) throw closed
+    return line
+  }
+  try {
+    return await sign()
+  } catch (error) {
+    line.close()
+    throw error
+  }
+}
+
+// Signing in happens outside the channel, which has number 0 here.
+function rabbitFrame(part) {
+  const frame = new Uint8Array([1, 0, 0, 0, 0, 0, 0, ...part, 0xce])
+  new DataView(frame.buffer).setUint32(3, part.length)
+  return frame
+}
+
+// Carry whole frames. A read that is still waiting serves the next step.
+function rabbitLine(socket) {
+  // A failed connection also rejects these. The read below reports it.
+  socket.opened?.catch(() => {})
+  socket.closed?.catch(() => {})
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  reader.closed.catch(() => {})
+  writer.closed.catch(() => {})
+  let held = new Uint8Array(0)
+  let waiting = null
+  // The end of the whole frames at the start, or of the first one.
+  const whole = one => {
+    const view = new DataView(held.buffer, held.byteOffset, held.length)
+    let end = 0
+    while (held.length >= end + 7 && !(one && end)) {
+      const size = view.getUint32(end + 3)
+      if (![1, 2, 3, 8].includes(held[end]) || size > 1024 * 1024) throw rabbitStrange
+      if (held.length < end + size + 8) break
+      if (held[end + size + 7] !== 0xce) throw rabbitStrange
+      end += size + 8
+    }
+    return end
+  }
+  const line = {
+    // The read below reports a write that fails.
+    write(bytes) { writer.write(bytes).catch(() => {}) },
+    close() { try { socket.close()?.catch(() => {}) } catch {} },
+    // Every command before this one has its answer already.
+    bye() {
+      writer.write(rabbitFrame([0, 10, 0, 50, 0, 200, 0, 0, 0, 0, 0])).catch(() => {}).then(() => line.close())
+    },
+    async step(bytes, wait, one = false) {
+      if (bytes?.length) line.write(bytes)
+      let timer
+      const late = new Promise(done => { timer = setTimeout(done, Math.min(wait ?? 30000, 30000), 'late') })
+      try {
+        for (;;) {
+          const end = whole(one)
+          if (end) {
+            const frames = held.subarray(0, end)
+            held = held.slice(end)
+            return frames
+          }
+          waiting ??= reader.read()
+          const found = await Promise.race([waiting, late])
+          if (found === 'late') {
+            if (wait === null) throw rabbitLate
+            return new Uint8Array(0)
+          }
+          waiting = null
+          if (found.done) throw new Error('closed')
+          const all = new Uint8Array(held.length + found.value.length)
+          all.set(held)
+          all.set(found.value, held.length)
+          held = all
+        }
+      } finally {
+        clearTimeout(timer)
+      }
+    },
+  }
+  return line
 }
