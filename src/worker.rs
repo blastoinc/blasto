@@ -507,7 +507,8 @@ mod tests {
         for call in [
             "crypto.subtle.digest('SHA-256', data)",
             "crypto.subtle.digest('SHA-512', data)",
-            "crypto.subtle.sign('HMAC', ",
+            "crypto.subtle.sign('HMAC', await macKey('sign'), data)",
+            "crypto.subtle.sign('HMAC', await macKey('sign', 'SHA-1'), data)",
             "crypto.subtle.verify('HMAC', ",
             "crypto.subtle.encrypt({ name: 'AES-GCM', iv }, ",
             "crypto.subtle.decrypt({ name: 'AES-GCM', iv }, ",

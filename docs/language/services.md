@@ -56,7 +56,7 @@ If the key is refused, the reason is `stripe refused the key`.
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`, so you can test your backup.
 
-By default a call tries again up to twice when the service is busy. Set `maxRetries` from 0 to 10.
+By default a call tries again up to twice when the service is busy. Set `maxRetries` from 0 to 10. A Stripe call that changes something is sent once, unless you [give it a key](#charge-a-customer-once). A Twilio call that sends, buys or changes something is sent once unless you set `maxRetries`, so a lost reply does not text a customer twice.
 
 ## Choose a module
 
@@ -64,9 +64,9 @@ Each module returns the service reply as text. Bodies you send are JSON text, ex
 
 | Module | What it can do | Default key |
 | --- | --- | --- |
-| `blasto:stripe` | `createCustomer`, `getCustomer`, `createPaymentIntent`, `getPaymentIntent`, `createRefund` | `STRIPE_SECRET_KEY` |
+| `blasto:stripe` | Customers, payments, refunds, saved cards, checkout, subscriptions and invoices. See [every Stripe call](#every-stripe-call). | `STRIPE_SECRET_KEY` |
 | `blasto:slack` | `postMessage`, `updateMessage`, `listChannels`, `getUser` | `SLACK_BOT_TOKEN` |
-| `blasto:twilio` | `sendSms`, `getMessage`, `listMessages` | `TWILIO_AUTH_TOKEN` and `TWILIO_ACCOUNT_SID` |
+| `blasto:twilio` | Texts, pictures, phone calls, phone numbers and sign-in codes. See [every Twilio call](#every-twilio-call). | `TWILIO_AUTH_TOKEN` and `TWILIO_ACCOUNT_SID` |
 | `blasto:sendgrid` | `sendEmail` | `SENDGRID_API_KEY` |
 | `blasto:resend` | `sendEmail`, `getEmail` | `RESEND_API_KEY` |
 | `blasto:discord` | `sendMessage`, `getChannel`, `editMessage`, `deleteMessage`, `getMe` | `DISCORD_BOT_TOKEN` |
@@ -79,13 +79,40 @@ Each module returns the service reply as text. Bodies you send are JSON text, ex
 | `blasto:hubspot` | `getContact`, `createContact`, `updateContact`, `listContacts` | `HUBSPOT_ACCESS_TOKEN` |
 | `blasto:salesforce` | `query`, `getRecord`, `createRecord`, `updateRecord` | `SALESFORCE_ACCESS_TOKEN` and `SALESFORCE_INSTANCE_URL` |
 
-Stripe `createCustomer`, `createPaymentIntent` and `createRefund` take a JSON object of text, numbers, true or false. Twilio `sendSms` takes the destination, the sender and the message.
+Stripe calls that create or change something take a JSON object of text, numbers, true or false. Twilio `sendSms` takes the destination, the sender and the message. The other Twilio calls that send fields take a JSON object like Stripe.
 
 Salesforce has no default address. Set `SALESFORCE_INSTANCE_URL` to your instance, such as `https://cafe.my.salesforce.com`.
 
 Some modules share a name, such as `chat`, `query`, `sendEmail`, `createIssue` or `getUser`. Use [local names](stdlib.md) or import those in separate files.
 
 All of these modules work in native programs, native servers and Cloudflare Workers. A native program uses `reqwest`. A Worker uses Cloudflare's `fetch`.
+
+## Charge a customer once
+
+A payment can succeed even when the reply gets lost. Name the order in `idempotencyKey`, and Stripe recognizes the second try instead of charging again.
+
+```text
+createPaymentIntent("{\"amount\":500,\"currency\":\"usd\"}", { idempotencyKey: "order-1042" })
+```
+
+With a key, Blasto tries again up to twice. Without one, a call that creates or changes something is sent once. If you set `maxRetries` without a key, Blasto follows it, so check your orders for duplicates.
+
+## Every Stripe call
+
+Use Stripe's own field names. Write a field inside another one with brackets, such as `items[0][price]`.
+
+| Job | Functions |
+| --- | --- |
+| Customers | `createCustomer`, `getCustomer`, `updateCustomer` |
+| Payments | `createPaymentIntent`, `getPaymentIntent`, `confirmPaymentIntent`, `capturePaymentIntent`, `cancelPaymentIntent`, `createRefund` |
+| Saved cards | `createSetupIntent`, `getSetupIntent`, `getPaymentMethod`, `listPaymentMethods`, `attachPaymentMethod`, `detachPaymentMethod` |
+| Checkout page | `createCheckoutSession`, `getCheckoutSession` |
+| Subscriptions | `createSubscription`, `getSubscription`, `updateSubscription`, `cancelSubscription`, `createPortalSession` |
+| Invoices | `createInvoiceItem`, `createInvoice`, `getInvoice`, `finalizeInvoice`, `payInvoice` |
+| Connected accounts | `createTransfer`. Set `account` to act for another account, as in `{ account: "acct_tea" }`. |
+| Card readers | `createConnectionToken` |
+
+Set `apiVersion` to keep the same reply format when Stripe changes its default.
 
 ## Send a Slack message
 
@@ -98,6 +125,34 @@ function main(): void {
 ```
 
 Give the program `SLACK_BOT_TOKEN` and run it. It prints Slack's JSON reply.
+
+## Check a phone number with a code
+
+Twilio Verify texts someone a code and checks what they type. Make a Verify service in Twilio first. Its ID starts with `VA`.
+
+```text
+startVerification("VA123", "+15555550100", "sms")
+checkVerification("VA123", "+15555550100", "123456")
+```
+
+The second reply has `"status":"approved"` when the code is right. A wrong code also gives a normal reply, with the status `pending`, so always read the status. Use `call` instead of `sms` to have the code read aloud.
+
+## Every Twilio call
+
+Use Twilio's own field names, such as `To`, `From` and `Body`.
+
+| Job | Functions |
+| --- | --- |
+| Messages | `sendSms`, `sendMessage`, `getMessage`, `listMessages` |
+| Phone calls | `createCall`, `getCall`, `updateCall` |
+| Phone numbers | `searchNumbers`, `buyNumber`, `listNumbers`, `updateNumber`, `releaseNumber` |
+| Messaging services | `createMessagingService`, `listMessagingServices`, `addServiceNumber` |
+| Sign-in codes | `startVerification`, `checkVerification` |
+
+- To send a picture, add `MediaUrl` to `sendMessage`. One message can hold one picture for now.
+- `searchNumbers("US", "415")` lists numbers for sale. Use `""` for any area code.
+- `buyNumber` costs money each time it works.
+- To use a local test server, set `TWILIO_API_BASE`, `TWILIO_MESSAGING_BASE` or `TWILIO_VERIFY_BASE`, or name your own variable in `baseUrlEnv`.
 
 ## Ask a model
 

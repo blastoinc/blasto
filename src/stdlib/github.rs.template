@@ -37,7 +37,7 @@ fn blasto_github_call(
         token_env,
         auth: "bearer",
         auth_header: "Authorization",
-        extra: vec![("Accept", "application/vnd.github+json"), ("X-GitHub-Api-Version", "2022-11-28")],
+        extra: vec![("Accept", "application/vnd.github+json".into()), ("X-GitHub-Api-Version", "2022-11-28".into())],
         user_env,
         retries,
     })

@@ -93,7 +93,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:csv`](core-modules.md#spreadsheets) | Reads and writes rows for a spreadsheet. | Blasto's own code | The same code |
 | [`blasto:yaml`](core-modules.md#settings-in-yaml) | Reads and writes YAML files. | Blasto's own code | The same code |
 | [`blasto:toml`](core-modules.md#settings-in-toml) | Reads and writes TOML files. | Blasto's own code | The same code |
-| [`blasto:crypto`](crypto.md) | Locks private text, protects passwords, signs messages and makes random values. | `aes-gcm`, `argon2`, `hmac` and `sha2` | Cloudflare's Web Crypto, without password hashing |
+| [`blasto:crypto`](crypto.md) | Locks private text, protects passwords, signs messages, checks sign-in tokens and makes random values. | `aes-gcm`, `argon2`, `hmac`, `ring` and `sha2` | Cloudflare's Web Crypto, without password hashing |
 
 The native column names the main Rust package each module uses. `blasto:fs`, `blasto:path`, `blasto:env`, `blasto:process` and `blasto:sync` need no package, since Rust already includes that code. `blasto:csv`, `blasto:yaml` and `blasto:toml` need none either. The two database modules also use `tokio` and `serde_json`, and `blasto:sql` uses `base64` too. The five cloud modules also use `tokio`. The three modules for online files also use `serde_json`, and `blasto:gdrive` uses `tokio` too. `blasto:redis`, `blasto:gcp`, `blasto:azure` and `blasto:gdrive` also use `rustls` for secure connections. Spaces and R2 accept the same requests as Amazon S3, so those modules use the S3 package from AWS. `blasto:crypto` also uses `rand`, `uuid`, `base64` and `hex`. An unknown name stops the check and lists the choices.
 

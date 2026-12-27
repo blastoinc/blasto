@@ -37,7 +37,7 @@ fn blasto_anthropic_call(
         token_env,
         auth: "raw",
         auth_header: "x-api-key",
-        extra: vec![("anthropic-version", "2023-06-01")],
+        extra: vec![("anthropic-version", "2023-06-01".into())],
         user_env,
         retries,
     })

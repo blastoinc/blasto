@@ -40,11 +40,43 @@ Example: `hmacSha256("Tea", { keyEnv: "NOTE_KEY" })`
 
 ## verifyHmacSha256
 
-`verifyHmacSha256(text: string, macHex: string): boolean`
+`verifyHmacSha256(text: string, code: string): boolean`
 
 Return true if the HMAC matches and false if not.
 
 Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+
+## hmacSha1
+
+`hmacSha1(text: string): string`
+
+Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it.
+
+Example: `hmacSha1("Tea", { keyEnv: "NOTE_KEY" })`
+
+## verifyHmacSha1
+
+`verifyHmacSha1(text: string, code: string): boolean`
+
+Return true if the HMAC-SHA1 code matches and false if not.
+
+Example: `verifyHmacSha1("Tea", hmacSha1("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+
+## signJwt
+
+`signJwt(claimsJson: string, keyId: string): string`
+
+Sign a token with a private key and return it. Add a key ID, or empty text for none.
+
+Example: `signJwt("{\"exp\":1900000000}", "key-1", { keyEnv: "SIGNING_KEY" })`
+
+## verifyJwt
+
+`verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string`
+
+Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON.
+
+Example: `verifyJwt("token", "{}", "https://login.example", "cafe")`
 
 ## encrypt
 

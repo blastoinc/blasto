@@ -1070,7 +1070,7 @@ Example: `current("tea")`
 
 ### blasto:stripe
 
-Create customers, take card payments and refund a charge with Stripe.
+Take card payments, run subscriptions and send invoices with Stripe.
 
 Example: `createCustomer("{\"name\":\"Tea\"}")`
 
@@ -1079,6 +1079,30 @@ Example: `createCustomer("{\"name\":\"Tea\"}")`
 - `createPaymentIntent(fieldsJson: string): string`: Create a Stripe payment from a JSON object of fields. Example: `createPaymentIntent("{\"amount\":500,\"currency\":\"usd\"}")`
 - `getPaymentIntent(id: string): string`: Read a Stripe payment by ID. Example: `getPaymentIntent("pi_tea")`
 - `createRefund(fieldsJson: string): string`: Refund a Stripe payment from a JSON object of fields. Example: `createRefund("{\"payment_intent\":\"pi_tea\"}")`
+- `updateCustomer(id: string, fieldsJson: string): string`: Change a Stripe customer by ID from a JSON object of fields. Example: `updateCustomer("cus_tea", "{\"name\":\"Tea\"}")`
+- `confirmPaymentIntent(id: string, fieldsJson: string): string`: Confirm a Stripe payment by ID. Example: `confirmPaymentIntent("pi_tea", "{}")`
+- `capturePaymentIntent(id: string, fieldsJson: string): string`: Collect money that an earlier Stripe payment set aside. Example: `capturePaymentIntent("pi_tea", "{\"amount_to_capture\":500}")`
+- `cancelPaymentIntent(id: string, fieldsJson: string): string`: Cancel a Stripe payment by ID. Example: `cancelPaymentIntent("pi_tea", "{}")`
+- `createSetupIntent(fieldsJson: string): string`: Start saving a card for later from a JSON object of fields. Example: `createSetupIntent("{\"customer\":\"cus_tea\"}")`
+- `getSetupIntent(id: string): string`: Read a Stripe setup intent by ID. Example: `getSetupIntent("seti_tea")`
+- `getPaymentMethod(id: string): string`: Read a saved Stripe payment method by ID. Example: `getPaymentMethod("pm_tea")`
+- `listPaymentMethods(id: string): string`: List the payment methods saved for a Stripe customer. Example: `listPaymentMethods("cus_tea")`
+- `attachPaymentMethod(id: string, fieldsJson: string): string`: Save a payment method for the customer named in the fields. Example: `attachPaymentMethod("pm_tea", "{\"customer\":\"cus_tea\"}")`
+- `detachPaymentMethod(id: string): string`: Remove a saved payment method from its Stripe customer. Example: `detachPaymentMethod("pm_tea")`
+- `createCheckoutSession(fieldsJson: string): string`: Create a Stripe Checkout page from a JSON object of fields. Example: `createCheckoutSession("{\"mode\":\"payment\",\"line_items[0][price]\":\"price_tea\",\"line_items[0][quantity]\":1}")`
+- `getCheckoutSession(id: string): string`: Read a Stripe Checkout session by ID. Example: `getCheckoutSession("cs_tea")`
+- `createPortalSession(fieldsJson: string): string`: Create a page where a customer manages their billing. Example: `createPortalSession("{\"customer\":\"cus_tea\"}")`
+- `createSubscription(fieldsJson: string): string`: Start a Stripe subscription from a JSON object of fields. Example: `createSubscription("{\"customer\":\"cus_tea\",\"items[0][price]\":\"price_tea\"}")`
+- `getSubscription(id: string): string`: Read a Stripe subscription by ID. Example: `getSubscription("sub_tea")`
+- `updateSubscription(id: string, fieldsJson: string): string`: Change a Stripe subscription by ID from a JSON object of fields. Example: `updateSubscription("sub_tea", "{\"cancel_at_period_end\":true}")`
+- `cancelSubscription(id: string): string`: End a Stripe subscription now. Example: `cancelSubscription("sub_tea")`
+- `createInvoiceItem(fieldsJson: string): string`: Add a line to a customer's next Stripe invoice. Example: `createInvoiceItem("{\"customer\":\"cus_tea\",\"amount\":500,\"currency\":\"usd\"}")`
+- `createInvoice(fieldsJson: string): string`: Create a draft Stripe invoice from a JSON object of fields. Example: `createInvoice("{\"customer\":\"cus_tea\"}")`
+- `getInvoice(id: string): string`: Read a Stripe invoice by ID. Example: `getInvoice("in_tea")`
+- `finalizeInvoice(id: string): string`: Finish a draft Stripe invoice so it can be paid. Example: `finalizeInvoice("in_tea")`
+- `payInvoice(id: string, fieldsJson: string): string`: Collect payment for a Stripe invoice. Example: `payInvoice("in_tea", "{}")`
+- `createTransfer(fieldsJson: string): string`: Send money to a connected Stripe account. Example: `createTransfer("{\"amount\":500,\"currency\":\"usd\",\"destination\":\"acct_tea\"}")`
+- `createConnectionToken(): string`: Create a short-lived token that a Stripe card reader app needs. Example: `createConnectionToken()`
 
 ### blasto:slack
 
@@ -1093,13 +1117,27 @@ Example: `postMessage("cafe", "Tea is ready")`
 
 ### blasto:twilio
 
-Send a text message and read Twilio replies.
+Send texts, make calls, manage numbers and check sign-in codes.
 
 Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 
 - `sendSms(to: string, from: string, body: string): string`: Send a text message with Twilio. Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 - `getMessage(sid: string): string`: Read a Twilio message by SID. Example: `getMessage("SM123")`
 - `listMessages(): string`: List recent Twilio messages as JSON. Example: `listMessages()`
+- `sendMessage(fieldsJson: string): string`: Send a text or picture message with the fields you choose. Example: `sendMessage("{\"To\":\"+15555550100\",\"From\":\"+15555550101\",\"Body\":\"Tea is ready\",\"MediaUrl\":\"https://example.com/tea.jpg\"}")`
+- `createCall(fieldsJson: string): string`: Start a phone call. Example: `createCall("{\"To\":\"+15555550100\",\"From\":\"+15555550101\",\"Url\":\"https://example.com/call.xml\"}")`
+- `getCall(sid: string): string`: Read a phone call by SID. Example: `getCall("CA123")`
+- `updateCall(sid: string, fieldsJson: string): string`: Change or end a phone call. Example: `updateCall("CA123", "{\"Status\":\"completed\"}")`
+- `searchNumbers(country: string, areaCode: string): string`: List local phone numbers for sale in a country and area code. Example: `searchNumbers("US", "415")`
+- `buyNumber(fieldsJson: string): string`: Buy a phone number. Twilio charges for it. Example: `buyNumber("{\"PhoneNumber\":\"+15555550101\"}")`
+- `listNumbers(): string`: List the phone numbers that you own. Example: `listNumbers()`
+- `updateNumber(sid: string, fieldsJson: string): string`: Change the settings of a phone number. Example: `updateNumber("PN123", "{\"SmsUrl\":\"https://example.com/texts\"}")`
+- `releaseNumber(sid: string): string`: Give up a phone number. Example: `releaseNumber("PN123")`
+- `createMessagingService(fieldsJson: string): string`: Create a messaging service that sends from a group of numbers. Example: `createMessagingService("{\"FriendlyName\":\"Cafe texts\"}")`
+- `listMessagingServices(): string`: List your messaging services. Example: `listMessagingServices()`
+- `addServiceNumber(serviceSid: string, fieldsJson: string): string`: Add a phone number to a messaging service. Example: `addServiceNumber("MG123", "{\"PhoneNumberSid\":\"PN123\"}")`
+- `startVerification(serviceSid: string, to: string, channel: string): string`: Send someone a sign-in code with Twilio Verify. Example: `startVerification("VA123", "+15555550100", "sms")`
+- `checkVerification(serviceSid: string, to: string, code: string): string`: Check the code that someone typed. Example: `checkVerification("VA123", "+15555550100", "123456")`
 
 ### blasto:sendgrid
 
@@ -1343,7 +1381,11 @@ Example: `sha256Bytes(Bytes.fromString("Tea"))`
 - `sha256(text: string): string`: Return a SHA-256 fingerprint as 64 lowercase hex digits. Example: `sha256("Tea")`
 - `sha512(text: string): string`: Return a SHA-512 fingerprint as 128 lowercase hex digits. Example: `sha512("Tea")`
 - `hmacSha256(text: string): string`: Return an HMAC-SHA256 code as 64 lowercase hex digits. Example: `hmacSha256("Tea", { keyEnv: "NOTE_KEY" })`
-- `verifyHmacSha256(text: string, macHex: string): boolean`: Return true if the HMAC matches and false if not. Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `verifyHmacSha256(text: string, code: string): boolean`: Return true if the HMAC matches and false if not. Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `hmacSha1(text: string): string`: Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it. Example: `hmacSha1("Tea", { keyEnv: "NOTE_KEY" })`
+- `verifyHmacSha1(text: string, code: string): boolean`: Return true if the HMAC-SHA1 code matches and false if not. Example: `verifyHmacSha1("Tea", hmacSha1("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `signJwt(claimsJson: string, keyId: string): string`: Sign a token with a private key and return it. Add a key ID, or empty text for none. Example: `signJwt("{\"exp\":1900000000}", "key-1", { keyEnv: "SIGNING_KEY" })`
+- `verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string`: Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON. Example: `verifyJwt("token", "{}", "https://login.example", "cafe")`
 - `encrypt(plaintext: string): string`: Lock text with AES-GCM and return base64. Example: `encrypt("No nuts, please", { keyEnv: "NOTE_KEY" })`
 - `decrypt(encrypted: string): string`: Open text locked by encrypt. Fail if the text or key is wrong. Example: `decrypt(encrypt("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
 - `hashPassword(password: string): string`: Return an Argon2id password hash. Native programs and servers only. Example: `hashPassword("mint tea at noon")`
