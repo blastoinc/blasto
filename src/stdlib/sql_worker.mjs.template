@@ -82,6 +82,9 @@ async function host_sql(request, env) {
     }
     return '=' + text
   } catch (error) {
+    if (/wrong number of parameter bindings/i.test(error?.message ?? '')) {
+      return '!give one value for each placeholder in the SQL'
+    }
     return /constraint failed/i.test(error?.message ?? '')
       ? '!the change breaks a rule of the table'
       : '!the database rejected the statement'

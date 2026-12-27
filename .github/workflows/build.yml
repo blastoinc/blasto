@@ -159,6 +159,13 @@ jobs:
           # GitHub's Linux image includes MySQL with this test-only password.
           sudo systemctl start mysql.service
           node tests/mysql_worker.mjs "$CLI" mysql://root:root@127.0.0.1:3306/mysql
+      - name: Refuse a wrong number of SQL values
+        if: runner.os == 'Linux'
+        run: |
+          # GitHub's Linux image includes PostgreSQL. This password is test-only.
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'root'"
+          node tests/sql_values.mjs "$CLI" mysql://root:root@127.0.0.1:3306/mysql postgres://postgres:root@127.0.0.1:5432/postgres
       - name: Test JavaScript calls, the CGI ticket desk and the offline shopping list
         if: runner.os == 'Linux'
         run: |

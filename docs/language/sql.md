@@ -81,6 +81,8 @@ execute("INSERT INTO menu VALUES (?, ?)", values);
 | MySQL | `?` |
 | SQLite and D1 | `?` or `?1`, `?2` |
 
+Send one value for each placeholder. With too many or too few, the call fails with `give one value for each placeholder in the SQL` and no row changes.
+
 A value can be text, a number, `true`, `false` or `null`. PostgreSQL does not turn text into a date by itself. Name the type, as in `$1::date`.
 
 ## Change two things together
@@ -222,6 +224,7 @@ SQLite and D1 have no type for dates. They return the text or number you saved.
 | `could not open the SQLite file` | The folder exists. Add `?mode=rwc` to create the file. |
 | `the database refused the user name or password` | The user name and password in the address. |
 | `the database rejected the statement with code ...` | The SQL. Look up the code in the guide for your database. D1 gives no code. |
+| `give one value for each placeholder in the SQL` | The list of values is as long as the SQL needs. |
 | `the change breaks a rule of the table` | A repeated, missing or disallowed value. |
 | `a column has a type this module cannot read` | Cast the column to text in the query. |
 | `write the statements as a JSON array ...` | Each item has `sql` and, if you need it, `params`. Nothing else. |
