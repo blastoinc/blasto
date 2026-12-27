@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 23,
+  "revision": 24,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -512,7 +512,7 @@
     },
     {
       "id": "stdlib.targets",
-      "rule": "Standard library modules run in run, build, serve and build --emit=server. On Workers, http, sql (D1), redis (Workers KV, without incr), crypto (Web Crypto, without password hashing), postgres, mysql, mongodb, kafka, rabbitmq, sqs, cloudflare, bunny, dropbox, gdrive, smtp, the mail and office REST modules such as gmail, outlook, fastmail, shopify and docusign, supabase, firebase, auth0, clerk, s3, r2, datadog, sentry, pagerduty, the service modules stripe, slack, twilio, sendgrid, resend, discord, openai, anthropic, xai, github, linear, notion, hubspot and salesforce, and the Hybrid SDK modules appstore, apns, applepay, cloudkit, quickbooks, xero, plaid, coinbase, zendesk, intercom, freshdesk, shippo, easypost, ups, fedex, usps, mux, cloudinary, elevenlabs, spotify, figma, gmaps, mapbox and openweather run. Native database, queue and object-storage crates stay out of the Worker build. memcached and imap stop with a target error. check and doc never connect. In test every module call fails offline, with the network is off in tests or, for crypto, crypto calls are off in tests. Desktop --target builds for Windows, macOS and Linux support native modules. --emit=browser, --emit=asm, other --target builds and CGI route builds do not support the modules. With no routes and a blasto:cgi formField call, --emit=cgi runs main with cgi, env and fs available. Read one URL-encoded POST body up to 8192 bytes and reject malformed or duplicate fields. csv, yaml and toml only work with text, so they are the exception and run in tests and in every build.",
+      "rule": "Standard library modules run in run, build, serve and build --emit=server. On Workers, aws (signed fetch), http, sql (D1), redis (Workers KV, without incr), crypto (Web Crypto, without password hashing), postgres, mysql, mongodb, kafka, rabbitmq, sqs, cloudflare, bunny, dropbox, gdrive, smtp, the mail and office REST modules such as gmail, outlook, fastmail, shopify and docusign, supabase, firebase, auth0, clerk, s3, r2, datadog, sentry, pagerduty, the service modules stripe, slack, twilio, sendgrid, resend, discord, openai, anthropic, xai, github, linear, notion, hubspot and salesforce, and the Hybrid SDK modules appstore, apns, applepay, cloudkit, quickbooks, xero, plaid, coinbase, zendesk, intercom, freshdesk, shippo, easypost, ups, fedex, usps, mux, cloudinary, elevenlabs, spotify, figma, gmaps, mapbox and openweather run. Native database, queue and object-storage crates stay out of the Worker build. memcached and imap stop with a target error. check and doc never connect. In test every module call fails offline, with the network is off in tests or, for crypto, crypto calls are off in tests. Desktop --target builds for Windows, macOS and Linux support native modules. --emit=browser, --emit=asm, other --target builds and CGI route builds do not support the modules. With no routes and a blasto:cgi formField call, --emit=cgi runs main with cgi, env and fs available. Read one URL-encoded POST body up to 8192 bytes and reject malformed or duplicate fields. csv, yaml and toml only work with text, so they are the exception and run in tests and in every build.",
       "severity": "must"
     },
     {
@@ -527,7 +527,7 @@
     },
     {
       "id": "stdlib.cloud",
-      "rule": "blasto:aws has s3Get, s3Put, s3Delete, sqsSend and getSecret. blasto:gcp has storageGet, storagePut, storageDelete, pubsubPublish and getSecret. They sign in with the credentials AWS and Google already use on the computer or host, and no option accepts a key. Both work only in native programs and servers, and a Worker build stops with a target error.",
+      "rule": "blasto:aws has s3Get, s3Put, s3Delete, sqsSend and getSecret. blasto:gcp has storageGet, storagePut, storageDelete, pubsubPublish and getSecret. They sign in with the credentials AWS and Google already use on the computer or host, and no option accepts a key. Both work in native programs and servers. blasto:aws also works on Workers, where it signs each request with Web Crypto, reads only AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN and the region from env, and sends keys only as a signature. Both targets accept AWS_ENDPOINT_URL, and a Worker takes only https or http on this computer. A Worker build that uses blasto:gcp stops with a target error.",
       "severity": "must"
     },
     {

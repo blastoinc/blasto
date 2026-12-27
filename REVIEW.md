@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## AWS from a Worker
+
+Source preview. `blasto:aws` now works in a Cloudflare Worker with the same five calls. A Worker cannot run the AWS SDK, so `host.mjs` signs each request with Web Crypto. Native programs still use the SDK.
+
+`tests/aws_worker.mjs` runs one program both ways against a local server. The server follows Amazon's published steps to check each signature, and it accepts the SDK and the Worker. Both send the same request and give the same reply for file names with spaces, accents and symbols, long text, a busy service, missing files and refused keys. Two things differ and are in the guide. A Worker looks for keys only in its own settings, and `fetch` cannot ask for a name with a part that is only dots. No AWS account was used. The older `blasto:s3` and `blasto:sqs` modules were not changed. [language.blastospec](spec/language.blastospec) revision 24 changes the rule for owner review. No website or package was published.
+
 ## Live text from a Worker program
 
 Source preview. A program built with `--emit=worker-module` could only answer after its last call. `stream(program, inputs, env)` in `host.mjs` now sends each line as the program prints it.

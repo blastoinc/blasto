@@ -875,10 +875,10 @@ function main(): void {}"#;
         let worker = std::iter::once("--emit=worker".to_string());
         let opt = Options::parse("build", worker).unwrap();
         let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(4));
+        assert_eq!(error.line(), Some(5));
         assert_eq!(
             error.message(),
-            "`blasto:aws` does not support Cloudflare Workers. \
+            "`blasto:gcp` does not support Cloudflare Workers. \
              Use a native program or a native server"
         );
         let modules = link(&mut code, Host::Server);
