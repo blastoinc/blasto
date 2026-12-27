@@ -1,85 +1,1242 @@
-// Check every request here so native programs and Workers follow one set of
-// rules. Reasons are fixed text. They never repeat a key, a name or a message.
-const BLASTO_RABBITMQ_LIMIT: usize = 1024 * 1024;
+// Native programs and Workers share all of this. Each target only opens the
+// connection, signs in and carries bytes. Reasons are fixed text. They never
+// repeat a name, a message, an address or the server's words.
+const BLASTO_RABBITMQ_FAILED: &str = "the RabbitMQ call failed";
+const BLASTO_RABBITMQ_LATE: &str = "RabbitMQ took too long to answer";
+const BLASTO_RABBITMQ_STRANGE: &str = "the address did not answer like a RabbitMQ server";
+const BLASTO_RABBITMQ_EMPTY: &str = "no message is waiting";
+const BLASTO_RABBITMQ_NOWHERE: &str = "no queue takes this message, so it was not saved";
+const BLASTO_RABBITMQ_VALUE: &str = "a field in this command has the wrong name or form";
+/// The transport answers this when a REST gateway is set.
+const BLASTO_RABBITMQ_GATEWAY: &str = "#gateway";
+/// Every server takes pieces of this size.
+const BLASTO_RABBITMQ_PIECE: usize = 4000;
+/// A program can hold this many messages at a time.
+const BLASTO_RABBITMQ_OPEN: usize = 8;
 
-fn blasto_rabbitmq_plain(text: &str, what: &str) -> Result<(), String> {
-    if text.is_empty() || text.len() > 2048 || text.contains(['\0', '\r', '\n']) {
-        return Err(format!("use a {what} of 1 to 2048 bytes, without line breaks"));
-    }
-    Ok(())
-}
-
-fn blasto_rabbitmq_text(bytes: Vec<u8>) -> Result<String, String> {
-    if bytes.len() > BLASTO_RABBITMQ_LIMIT {
-        return Err("the reply exceeds 1 MiB".into());
-    }
-    String::from_utf8(bytes)
-        .ok()
-        .filter(|text| !text.contains('\0'))
-        .ok_or_else(|| "the reply is not UTF-8 text".into())
-}
-
-fn blasto_rabbitmq_rejected(action: &str, status: u16) -> String {
-    match status {
-        401 | 403 => "the service refused the key or token".into(),
-        404 => format!("nothing was found for this {action} call"),
-        409 => "the change conflicts with a value that already exists".into(),
-        429 => "too many requests. Try again later".into(),
-        _ => format!("the service rejected the request with HTTP {status}"),
-    }
-}
-
-fn blasto_rabbitmq_quote(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
+/// Every command of a channel. A line holds its number, its name, the answer
+/// that a client waits for, and its fields. `-` stands for no answer and `<`
+/// for a command that only the server sends. A `+` means that a message
+/// follows. A field without a name is an old one that is always empty.
+const BLASTO_RABBITMQ_COMMANDS: &str = "\
+20.10 channel.open channel.open-ok =s
+20.11 channel.open-ok < =l
+20.40 channel.close channel.close-ok replyCode=2 replyText=s classId=2 methodId=2
+20.41 channel.close-ok <
+40.10 exchange.declare exchange.declare-ok =2 exchange=s type=s passive=b durable=b autoDelete=b internal=b noWait=b arguments=t
+40.11 exchange.declare-ok <
+40.20 exchange.delete exchange.delete-ok =2 exchange=s ifUnused=b noWait=b
+40.21 exchange.delete-ok <
+40.30 exchange.bind exchange.bind-ok =2 destination=s source=s routingKey=s noWait=b arguments=t
+40.31 exchange.bind-ok <
+40.40 exchange.unbind exchange.unbind-ok =2 destination=s source=s routingKey=s noWait=b arguments=t
+40.51 exchange.unbind-ok <
+50.10 queue.declare queue.declare-ok =2 queue=s passive=b durable=b exclusive=b autoDelete=b noWait=b arguments=t
+50.11 queue.declare-ok < queue=s messageCount=4 consumerCount=4
+50.20 queue.bind queue.bind-ok =2 queue=s exchange=s routingKey=s noWait=b arguments=t
+50.21 queue.bind-ok <
+50.30 queue.purge queue.purge-ok =2 queue=s noWait=b
+50.31 queue.purge-ok < messageCount=4
+50.40 queue.delete queue.delete-ok =2 queue=s ifUnused=b ifEmpty=b noWait=b
+50.41 queue.delete-ok < messageCount=4
+50.50 queue.unbind queue.unbind-ok =2 queue=s exchange=s routingKey=s arguments=t
+50.51 queue.unbind-ok <
+60.10 basic.qos basic.qos-ok prefetchSize=4 prefetchCount=2 global=b
+60.11 basic.qos-ok <
+60.20 basic.consume basic.consume-ok =2 queue=s consumerTag=s noLocal=b noAck=b exclusive=b noWait=b arguments=t
+60.21 basic.consume-ok < consumerTag=s
+60.30 basic.cancel basic.cancel-ok consumerTag=s noWait=b
+60.31 basic.cancel-ok < consumerTag=s
+60.40 basic.publish - =2 exchange=s routingKey=s mandatory=b immediate=b +
+60.50 basic.return < replyCode=2 replyText=s exchange=s routingKey=s +
+60.60 basic.deliver < consumerTag=s deliveryTag=8 redelivered=b exchange=s routingKey=s +
+60.70 basic.get basic.get-ok =2 queue=s noAck=b
+60.71 basic.get-ok < deliveryTag=8 redelivered=b exchange=s routingKey=s messageCount=4 +
+60.72 basic.get-empty < =s
+60.80 basic.ack - deliveryTag=8 multiple=b
+60.90 basic.reject - deliveryTag=8 requeue=b
+60.100 basic.recover-async - requeue=b
+60.110 basic.recover basic.recover-ok requeue=b
+60.111 basic.recover-ok <
+60.120 basic.nack - deliveryTag=8 multiple=b requeue=b
+85.10 confirm.select confirm.select-ok noWait=b
+85.11 confirm.select-ok <
+90.10 tx.select tx.select-ok
+90.11 tx.select-ok <
+90.20 tx.commit tx.commit-ok
+90.21 tx.commit-ok <
+90.30 tx.rollback tx.rollback-ok
+90.31 tx.rollback-ok <";
+/// What a message can say about itself.
+const BLASTO_RABBITMQ_PROPERTIES: &str = "contentType=s contentEncoding=s headers=t deliveryMode=1 priority=1 correlationId=s replyTo=s expiration=s messageId=s timestamp=8 type=s userId=s appId=s clusterId=s";
 
 #[derive(Default)]
 struct BlastoRabbitmqOptions {
     url_env: Option<&'static str>,
     rest_env: Option<&'static str>,
+    api_env: Option<&'static str>,
+    properties: Option<String>,
+    settings: Option<String>,
+    offset: Option<String>,
+    limit: Option<u32>,
+    wait_ms: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
-struct BlastoRabbitmqRequest {
-    action: &'static str,
-    target: String,
-    body: String,
+/// The names of the variables. Only the transport reads their values.
+#[allow(dead_code)]
+struct BlastoRabbitmqCall {
     url_env: &'static str,
     rest_env: &'static str,
+    started: std::time::Instant,
+}
+
+impl BlastoRabbitmqCall {
+    fn new(options: &BlastoRabbitmqOptions) -> Self {
+        Self {
+            url_env: options.url_env.unwrap_or("RABBITMQ_URL"),
+            rest_env: options.rest_env.unwrap_or("RABBITMQ_REST_URL"),
+            started: std::time::Instant::now(),
+        }
+    }
+}
+
+fn blasto_rabbitmq_plain(text: &str, what: &str) -> Result<(), String> {
+    if text.is_empty() || text.len() > 255 || text.contains(char::is_control) {
+        return Err(format!("use a {what} of 1 to 255 bytes, without line breaks"));
+    }
+    Ok(())
+}
+
+fn blasto_rabbitmq_code(code: u16) -> String {
+    match code {
+        311 => "the message is larger than RabbitMQ allows".into(),
+        320 => "RabbitMQ is closing. Try again later".into(),
+        403 => "this RabbitMQ user may not do that".into(),
+        404 => "RabbitMQ has no queue or exchange with that name".into(),
+        405 => "only the connection that made this queue may use it".into(),
+        406 => "this name already exists with other settings, or RabbitMQ does not accept a setting".into(),
+        506 => "RabbitMQ has no room for this. Try again later".into(),
+        530 => "RabbitMQ does not allow this".into(),
+        540 => "RabbitMQ cannot do this with that kind of queue. A stream needs offset".into(),
+        _ => format!("RabbitMQ rejected the command with code {code}"),
+    }
+}
+
+/// One line of the list of commands.
+struct BlastoRabbitmqKind {
+    id: (u16, u16),
+    name: &'static str,
+    answer: &'static str,
+    fields: &'static str,
+    message: bool,
+}
+
+fn blasto_rabbitmq_kind(find: impl Fn(&BlastoRabbitmqKind) -> bool) -> Option<BlastoRabbitmqKind> {
+    let read = |line: &'static str| {
+        let mut parts = line.splitn(4, ' ');
+        let (class, method) = parts.next()?.split_once('.')?;
+        let (name, answer, fields) = (parts.next()?, parts.next()?, parts.next().unwrap_or_default());
+        let id = (class.parse().ok()?, method.parse().ok()?);
+        let message = fields.ends_with('+');
+        Some(BlastoRabbitmqKind { id, name, answer, fields: fields.trim_end_matches(['+', ' ']), message })
+    };
+    BLASTO_RABBITMQ_COMMANDS.lines().filter_map(read).find(find)
+}
+
+/// The name and the kind of each field.
+fn blasto_rabbitmq_fields(fields: &'static str) -> impl Iterator<Item = (&'static str, u8)> {
+    fields.split(' ').filter_map(|field| field.split_once('=')).map(|(name, kind)| (name, kind.as_bytes()[0]))
+}
+
+fn blasto_rabbitmq_known(map: &BlastoWireJson, fields: &'static str) -> bool {
+    let BlastoWireJson::Map(map) = map else { return false };
+    map.iter().all(|(name, _)| !name.is_empty() && blasto_rabbitmq_fields(fields).any(|field| field.0 == name))
+}
+
+fn blasto_rabbitmq_short(text: &str, out: &mut Vec<u8>) -> Option<()> {
+    out.push(u8::try_from(text.len()).ok()?);
+    out.extend(text.as_bytes());
+    Some(())
+}
+
+/// Write one value. A number of a named field has a fixed size.
+fn blasto_rabbitmq_put(kind: u8, value: &BlastoWireJson, out: &mut Vec<u8>) -> Option<()> {
+    match (kind, value) {
+        (b's', BlastoWireJson::Null) => out.push(0),
+        (b's', BlastoWireJson::Text(text)) => blasto_rabbitmq_short(text, out)?,
+        (b't' | b'l', BlastoWireJson::Null) => out.extend([0; 4]),
+        (b't', BlastoWireJson::Map(map)) => blasto_rabbitmq_long(out, |out| {
+            map.iter().try_for_each(|(name, item)| {
+                blasto_rabbitmq_short(name, out)?;
+                blasto_rabbitmq_item(item, out)
+            })
+        })?,
+        (b'1' | b'2' | b'4' | b'8', BlastoWireJson::Null | BlastoWireJson::Number(_)) => {
+            let number = match value {
+                BlastoWireJson::Number(number) => number.parse::<u64>().ok()?,
+                _ => 0,
+            };
+            let size = usize::from(kind - b'0');
+            if size < 8 && number >> (8 * size) != 0 {
+                return None;
+            }
+            out.extend(&number.to_be_bytes()[8 - size..]);
+        }
+        _ => return None,
+    }
+    Some(())
+}
+
+/// Write a part with its size in front.
+fn blasto_rabbitmq_long(out: &mut Vec<u8>, write: impl FnOnce(&mut Vec<u8>) -> Option<()>) -> Option<()> {
+    let start = out.len();
+    out.extend([0; 4]);
+    write(out)?;
+    let size = u32::try_from(out.len() - start - 4).ok()?;
+    out[start..start + 4].copy_from_slice(&size.to_be_bytes());
+    Some(())
+}
+
+/// Write one value of a table, with a letter for its kind.
+fn blasto_rabbitmq_item(value: &BlastoWireJson, out: &mut Vec<u8>) -> Option<()> {
+    match value {
+        BlastoWireJson::Null => out.push(b'V'),
+        BlastoWireJson::Flag(flag) => out.extend([b't', u8::from(*flag)]),
+        BlastoWireJson::Number(number) => {
+            if let Ok(whole) = number.parse::<i64>() {
+                out.push(b'l');
+                out.extend(whole.to_be_bytes());
+            } else {
+                out.push(b'd');
+                out.extend(number.parse::<f64>().ok()?.to_be_bytes());
+            }
+        }
+        BlastoWireJson::Text(text) => {
+            out.push(b'S');
+            blasto_rabbitmq_long(out, |out| {
+                out.extend(text.as_bytes());
+                Some(())
+            })?;
+        }
+        BlastoWireJson::List(list) => {
+            out.push(b'A');
+            blasto_rabbitmq_long(out, |out| list.iter().try_for_each(|item| blasto_rabbitmq_item(item, out)))?;
+        }
+        BlastoWireJson::Map(_) => {
+            out.push(b'F');
+            blasto_rabbitmq_put(b't', value, out)?;
+        }
+    }
+    Some(())
+}
+
+/// Write a frame around a part.
+fn blasto_rabbitmq_frame(kind: u8, part: &[u8], out: &mut Vec<u8>) {
+    out.extend([kind, 0, 1]);
+    out.extend((part.len() as u32).to_be_bytes());
+    out.extend(part);
+    out.push(0xCE);
+}
+
+/// Write a command, and the message that goes with it.
+fn blasto_rabbitmq_write(
+    kind: &BlastoRabbitmqKind,
+    fields: &BlastoWireJson,
+    message: Option<(&BlastoWireJson, &[u8])>,
+    out: &mut Vec<u8>,
+) -> Option<()> {
+    if !blasto_rabbitmq_known(fields, kind.fields) {
+        return None;
+    }
+    let mut part = Vec::from(kind.id.0.to_be_bytes());
+    part.extend(kind.id.1.to_be_bytes());
+    // Flags next to each other share one byte.
+    let mut flags = 0;
+    for (name, what) in blasto_rabbitmq_fields(kind.fields) {
+        let value = fields.get(name);
+        if what != b'b' {
+            flags = 0;
+            blasto_rabbitmq_put(what, value, &mut part)?;
+            continue;
+        }
+        if flags == 0 {
+            part.push(0);
+        }
+        match value {
+            BlastoWireJson::Flag(true) => *part.last_mut()? |= 1 << flags,
+            BlastoWireJson::Flag(false) | BlastoWireJson::Null => {}
+            _ => return None,
+        }
+        flags += 1;
+    }
+    blasto_rabbitmq_frame(1, &part, out);
+    let Some((properties, body)) = message.filter(|_| kind.message) else {
+        return message.is_none().then_some(());
+    };
+    if !matches!(properties, BlastoWireJson::Null) && !blasto_rabbitmq_known(properties, BLASTO_RABBITMQ_PROPERTIES) {
+        return None;
+    }
+    let mut head = vec![0, 60, 0, 0];
+    head.extend((body.len() as u64).to_be_bytes());
+    let (mut marks, mut values) = (0u16, Vec::new());
+    for (at, (name, what)) in blasto_rabbitmq_fields(BLASTO_RABBITMQ_PROPERTIES).enumerate() {
+        let value = properties.get(name);
+        if !matches!(value, BlastoWireJson::Null) {
+            marks |= 0x8000 >> at;
+            blasto_rabbitmq_put(what, value, &mut values)?;
+        }
+    }
+    head.extend(marks.to_be_bytes());
+    head.extend(values);
+    if head.len() > BLASTO_RABBITMQ_PIECE {
+        return None;
+    }
+    blasto_rabbitmq_frame(2, &head, out);
+    for piece in body.chunks(BLASTO_RABBITMQ_PIECE) {
+        blasto_rabbitmq_frame(3, piece, out);
+    }
+    Some(())
+}
+
+/// What Blasto tells the server about itself. A server explains a refusal and
+/// a lack of memory only to a client that knows these messages.
+#[allow(dead_code)]
+fn blasto_rabbitmq_about() -> Vec<u8> {
+    let known = ["authentication_failure_close", "basic.nack", "connection.blocked", "consumer_cancel_notify", "exchange_exchange_bindings", "publisher_confirms"];
+    let known = known.iter().map(|name| (name.to_string(), BlastoWireJson::Flag(true))).collect();
+    let about = vec![("product".to_owned(), BlastoWireJson::Text("Blasto".into())), ("capabilities".to_owned(), BlastoWireJson::Map(known))];
+    let mut out = Vec::new();
+    blasto_rabbitmq_put(b't', &BlastoWireJson::Map(about), &mut out);
+    out
+}
+
+/// Answer the limits of the server. Ask for frames of 128 KiB or less, and for
+/// no signs of life, because a program does not wait between its commands.
+#[allow(dead_code)]
+fn blasto_rabbitmq_tune(tune: &[u8]) -> Vec<u8> {
+    let most = u32::from_be_bytes([tune[6], tune[7], tune[8], tune[9]]);
+    let size = if most == 0 { 131_072 } else { most.min(131_072) };
+    let mut part = vec![0, 10, 0, 31, tune[4], tune[5]];
+    part.extend(size.to_be_bytes());
+    part.extend([0, 0]);
+    part
+}
+
+/// Read what a server sent. Every read checks the end first.
+struct BlastoRabbitmqReader<'a>(&'a [u8]);
+
+impl<'a> BlastoRabbitmqReader<'a> {
+    fn take(&mut self, size: usize) -> Option<&'a [u8]> {
+        let (part, rest) = self.0.split_at_checked(size)?;
+        self.0 = rest;
+        Some(part)
+    }
+
+    fn number(&mut self, size: usize) -> Option<u64> {
+        Some(self.take(size)?.iter().fold(0, |all, byte| all << 8 | u64::from(*byte)))
+    }
+
+    fn text(&mut self, size: usize) -> Option<BlastoWireJson> {
+        let size = self.number(size)? as usize;
+        Some(BlastoWireJson::Text(String::from_utf8_lossy(self.take(size)?).into_owned()))
+    }
+
+    /// Read one value of a named field.
+    fn field(&mut self, kind: u8) -> Option<BlastoWireJson> {
+        match kind {
+            b's' => self.text(1),
+            b'l' => self.text(4),
+            b't' => self.table(0),
+            _ => self.number(usize::from(kind.checked_sub(b'0')?)).map(|number| BlastoWireJson::Number(number.to_string())),
+        }
+    }
+
+    fn table(&mut self, depth: usize) -> Option<BlastoWireJson> {
+        let size = self.number(4)? as usize;
+        let mut inner = Self(self.take(size)?);
+        let mut map = Vec::new();
+        while !inner.0.is_empty() {
+            let BlastoWireJson::Text(name) = inner.text(1)? else { return None };
+            map.push((name, inner.item(depth)?));
+        }
+        Some(BlastoWireJson::Map(map))
+    }
+
+    /// Read one value of a table, after a letter for its kind.
+    fn item(&mut self, depth: usize) -> Option<BlastoWireJson> {
+        if depth > 50 {
+            return None;
+        }
+        // A number below zero has its first bit set.
+        let mut signed = |size: usize| {
+            let shift = 64 - 8 * size as u32;
+            Some(BlastoWireJson::Number(((self.number(size)? << shift) as i64 >> shift).to_string()))
+        };
+        let float = |number: f64| match number.is_finite() {
+            true => BlastoWireJson::Number(number.to_string()),
+            false => BlastoWireJson::Null,
+        };
+        match signed(1)?.number() as u8 {
+            b'V' => Some(BlastoWireJson::Null),
+            b't' => Some(BlastoWireJson::Flag(self.number(1)? != 0)),
+            b'b' => signed(1),
+            b's' => signed(2),
+            b'I' => signed(4),
+            b'l' | b'L' => signed(8),
+            b'B' => self.field(b'1'),
+            b'u' => self.field(b'2'),
+            b'i' => self.field(b'4'),
+            b'T' => self.field(b'8'),
+            b'f' => Some(float(f64::from(f32::from_bits(self.number(4)? as u32)))),
+            b'd' => Some(float(f64::from_bits(self.number(8)?))),
+            b'D' => {
+                let digits = self.number(1)? as i32;
+                Some(float(f64::from(self.number(4)? as u32 as i32) / 10f64.powi(digits)))
+            }
+            b'S' => self.text(4),
+            b'x' => {
+                let size = self.number(4)? as usize;
+                Some(BlastoWireJson::Text(blasto_wire_base64(self.take(size)?)))
+            }
+            b'F' => self.table(depth + 1),
+            b'A' => {
+                let size = self.number(4)? as usize;
+                let mut inner = Self(self.take(size)?);
+                let mut list = Vec::new();
+                while !inner.0.is_empty() {
+                    list.push(inner.item(depth + 1)?);
+                }
+                Some(BlastoWireJson::List(list))
+            }
+            _ => None,
+        }
+    }
+
+    fn fields(&mut self, fields: &'static str) -> Option<Vec<(String, BlastoWireJson)>> {
+        let mut map = Vec::new();
+        let (mut flags, mut byte) = (0, 0);
+        for (name, what) in blasto_rabbitmq_fields(fields) {
+            let value = if what == b'b' {
+                if flags == 0 {
+                    byte = self.number(1)?;
+                }
+                flags += 1;
+                BlastoWireJson::Flag(byte >> (flags - 1) & 1 == 1)
+            } else {
+                flags = 0;
+                self.field(what)?
+            };
+            if !name.is_empty() {
+                map.push((name.to_owned(), value));
+            }
+        }
+        Some(map)
+    }
+}
+
+/// Something that the server sent, with the message that came along.
+struct BlastoRabbitmqPart {
+    name: &'static str,
+    fields: Vec<(String, BlastoWireJson)>,
+    properties: BlastoWireJson,
+    body: Vec<u8>,
+    /// How many bytes of the message are still to come. The first part after a
+    /// command tells the size.
+    missing: Option<usize>,
+}
+
+impl BlastoRabbitmqPart {
+    fn get(&self, name: &str) -> &BlastoWireJson {
+        self.fields.iter().find(|field| field.0 == name).map_or(&BlastoWireJson::Null, |field| &field.1)
+    }
+
+    fn message(self, id: Option<u32>) -> BlastoWireJson {
+        let mut map: Vec<_> = id.map(|id| ("id".to_owned(), BlastoWireJson::Text(id.to_string()))).into_iter().collect();
+        map.push(blasto_rabbitmq_body(self.body));
+        let wanted = |name: &str| ["exchange", "routingKey", "redelivered"].contains(&name);
+        map.extend(self.fields.into_iter().filter(|field| wanted(&field.0)));
+        map.push(("properties".to_owned(), self.properties));
+        BlastoWireJson::Map(map)
+    }
+
+    fn json(self) -> BlastoWireJson {
+        let mut map = vec![("command".to_owned(), BlastoWireJson::Text(self.name.into()))];
+        map.extend(self.fields);
+        if blasto_rabbitmq_kind(|kind| kind.name == self.name).is_some_and(|kind| kind.message) {
+            map.push(blasto_rabbitmq_body(self.body));
+            map.push(("properties".to_owned(), self.properties));
+        }
+        BlastoWireJson::Map(map)
+    }
+}
+
+fn blasto_rabbitmq_body(body: Vec<u8>) -> (String, BlastoWireJson) {
+    match String::from_utf8(body) {
+        Ok(text) if !text.contains('\0') => ("body".into(), BlastoWireJson::Text(text)),
+        Ok(text) => ("bodyBase64".into(), BlastoWireJson::Text(blasto_wire_base64(text.as_bytes()))),
+        Err(bytes) => ("bodyBase64".into(), BlastoWireJson::Text(blasto_wire_base64(bytes.as_bytes()))),
+    }
+}
+
+/// One open connection with one channel.
+struct BlastoRabbitmqLine {
+    call: BlastoRabbitmqCall,
+    wire: BlastoRabbitmqWire,
+    /// Bytes to send with the next step.
+    out: Vec<u8>,
+    held: Vec<u8>,
+    parts: std::collections::VecDeque<BlastoRabbitmqPart>,
+    /// The code that the server gave for closing the channel.
+    code: u16,
+    /// Why no more parts will come. Everything before it still counts.
+    ended: Option<String>,
+}
+
+// Numbers are never used twice, so a message taken on another thread cannot
+// pass for one of this thread's own.
+static BLASTO_RABBITMQ_LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+std::thread_local! {
+    /// The messages that `take` returned, each with its own connection.
+    static BLASTO_RABBITMQ_TAKEN: std::cell::RefCell<std::collections::BTreeMap<u32, (BlastoRabbitmqLine, BlastoWireJson)>> =
+        const { std::cell::RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+// Give back what a server's handler left open, even after a panic. RabbitMQ
+// offers a message again once its connection is gone.
+#[allow(dead_code)]
+struct BlastoRabbitmqVisit;
+
+impl Drop for BlastoRabbitmqVisit {
+    fn drop(&mut self) {
+        BLASTO_RABBITMQ_TAKEN.with_borrow_mut(std::mem::take);
+    }
+}
+
+impl BlastoRabbitmqLine {
+    fn open(options: &BlastoRabbitmqOptions) -> Result<(u32, Self), String> {
+        let call = BlastoRabbitmqCall::new(options);
+        let id = BLASTO_RABBITMQ_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed).wrapping_add(1);
+        let wire = BlastoRabbitmqWire::open(&call, id)?;
+        let mut line = Self { call, wire, out: Vec::new(), held: Vec::new(), parts: Default::default(), code: 0, ended: None };
+        line.send("channel.open", &[], None)?;
+        Ok((id, line))
+    }
+
+    /// Add a command to the next step.
+    fn send(&mut self, name: &str, fields: &[(&str, BlastoWireJson)], message: Option<(&BlastoWireJson, &[u8])>) -> Result<(), String> {
+        let map = fields.iter().map(|(name, value)| (name.to_string(), value.clone())).collect();
+        self.write(name, &BlastoWireJson::Map(map), message)
+    }
+
+    fn write(&mut self, name: &str, fields: &BlastoWireJson, message: Option<(&BlastoWireJson, &[u8])>) -> Result<(), String> {
+        let kind = blasto_rabbitmq_kind(|kind| kind.name == name).ok_or(BLASTO_RABBITMQ_VALUE)?;
+        blasto_rabbitmq_write(&kind, fields, message, &mut self.out).ok_or_else(|| BLASTO_RABBITMQ_VALUE.into())
+    }
+
+    /// The next part that the server sends. Nothing arrives after a wait that
+    /// the program chose. Without one, the time limit of the whole call holds.
+    fn next(&mut self, wait: Option<u32>) -> Result<Option<BlastoRabbitmqPart>, String> {
+        loop {
+            // A message is complete once its last piece is here.
+            if self.parts.len() > 1 || self.parts.front().is_some_and(|part| part.missing == Some(0)) {
+                return Ok(self.parts.pop_front());
+            }
+            if let Some(reason) = &self.ended {
+                return Err(reason.clone());
+            }
+            let bytes = self.wire.step(&self.call, &std::mem::take(&mut self.out), wait)?;
+            if bytes.is_empty() {
+                return Ok(None);
+            }
+            self.held.extend(bytes);
+            self.ended = self.read().err();
+        }
+    }
+
+    fn read(&mut self) -> Result<(), String> {
+        let held = std::mem::take(&mut self.held);
+        let mut rest = held.as_slice();
+        while let Some(head) = rest.get(..7) {
+            let size = u32::from_be_bytes([head[3], head[4], head[5], head[6]]) as usize;
+            // One byte marks the end of each frame.
+            let Some(part) = rest.get(7..).and_then(|rest| rest.get(..=size)) else { break };
+            let kind = head[0];
+            rest = &rest[size + 8..];
+            let part = &part[..size];
+            self.frame(kind, part)?;
+        }
+        self.held = rest.to_vec();
+        Ok(())
+    }
+
+    fn frame(&mut self, kind: u8, bytes: &[u8]) -> Result<(), String> {
+        let mut reader = BlastoRabbitmqReader(bytes);
+        let strange = || BLASTO_RABBITMQ_STRANGE.to_owned();
+        match kind {
+            1 => {
+                let id = (reader.number(2).ok_or_else(strange)? as u16, reader.number(2).ok_or_else(strange)? as u16);
+                match id {
+                    (10, 50) => return Err(blasto_rabbitmq_code(reader.number(2).ok_or_else(strange)? as u16)),
+                    (10, 60) => return Err("RabbitMQ is short of memory or disk space. Try again later".into()),
+                    (10, _) => return Ok(()),
+                    _ => {}
+                }
+                let kind = blasto_rabbitmq_kind(|kind| kind.id == id).ok_or_else(strange)?;
+                let fields = reader.fields(kind.fields).ok_or_else(strange)?;
+                let missing = if kind.message { None } else { Some(0) };
+                let part = BlastoRabbitmqPart { name: kind.name, fields, properties: BlastoWireJson::Null, body: Vec::new(), missing };
+                if kind.name == "channel.close" {
+                    self.code = part.get("replyCode").number() as u16;
+                    return Err(blasto_rabbitmq_code(self.code));
+                }
+                self.parts.push_back(part);
+            }
+            2 => {
+                let part = self.parts.back_mut().filter(|part| part.missing.is_none()).ok_or_else(strange)?;
+                reader.take(4).ok_or_else(strange)?;
+                let size = reader.number(8).ok_or_else(strange)?;
+                if size > 8 * BLASTO_WIRE_LIMIT as u64 {
+                    return Err(BLASTO_WIRE_LARGE.into());
+                }
+                let marks = reader.number(2).ok_or_else(strange)?;
+                let mut map = Vec::new();
+                for (at, (name, what)) in blasto_rabbitmq_fields(BLASTO_RABBITMQ_PROPERTIES).enumerate() {
+                    if marks & 0x8000 >> at != 0 {
+                        map.push((name.to_owned(), reader.field(what).ok_or_else(strange)?));
+                    }
+                }
+                part.properties = BlastoWireJson::Map(map);
+                part.missing = Some(size as usize);
+            }
+            3 => {
+                let part = self.parts.back_mut().ok_or_else(strange)?;
+                part.missing = Some(part.missing.and_then(|size| size.checked_sub(bytes.len())).ok_or_else(strange)?);
+                part.body.extend(bytes);
+            }
+            // The server only shows that it is still there.
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// Wait for one kind of answer. A lost answer ends the call.
+    fn expect(&mut self, name: &str) -> Result<BlastoRabbitmqPart, String> {
+        loop {
+            let part = self.next(None)?.ok_or(BLASTO_RABBITMQ_LATE)?;
+            if part.name == name {
+                return Ok(part);
+            }
+        }
+    }
+
+    /// Close the channel first. Its answer shows that the server has done all
+    /// earlier commands, even those without an answer of their own.
+    fn finish(mut self, answers: &mut Vec<BlastoRabbitmqPart>) -> Result<(), String> {
+        self.send("channel.close", &[("replyCode", BlastoWireJson::Number("200".into()))], None)?;
+        loop {
+            let part = self.next(None)?.ok_or(BLASTO_RABBITMQ_LATE)?;
+            if part.name == "channel.close-ok" {
+                break;
+            }
+            answers.push(part);
+        }
+        self.wire.close();
+        Ok(())
+    }
+}
+
+/// Send one command and wait for its answer.
+fn blasto_rabbitmq_one(options: &BlastoRabbitmqOptions, name: &str, fields: &[(&str, BlastoWireJson)]) -> Result<BlastoRabbitmqPart, String> {
+    let kind = blasto_rabbitmq_kind(|kind| kind.name == name).ok_or(BLASTO_RABBITMQ_VALUE)?;
+    let (_, mut line) = BlastoRabbitmqLine::open(options)?;
+    line.send(name, fields, None)?;
+    let part = line.expect(kind.answer)?;
+    line.finish(&mut Vec::new())?;
+    Ok(part)
+}
+
+fn blasto_rabbitmq_words(text: &str) -> BlastoWireJson {
+    BlastoWireJson::Text(text.into())
+}
+
+fn blasto_rabbitmq_object(text: &Option<String>, what: &str) -> Result<BlastoWireJson, String> {
+    let Some(text) = text else { return Ok(BlastoWireJson::Null) };
+    let map = BlastoWireJson::parse(text).filter(|map| matches!(map, BlastoWireJson::Map(_)));
+    map.ok_or_else(|| format!("write {what} as a JSON object"))
+}
+
+/// Replace the sign of a REST gateway by a reason.
+fn blasto_rabbitmq_direct(reply: Result<String, String>) -> Result<String, String> {
+    reply.map_err(|reason| match reason.as_str() {
+        BLASTO_RABBITMQ_GATEWAY => {
+            "a REST gateway has only publish and get without options. Remove its variable to connect to RabbitMQ".into()
+        }
+        _ => reason,
+    })
+}
+
+/// Use the REST gateway for a plain call if there is one.
+fn blasto_rabbitmq_or_gateway(
+    reply: Result<String, String>,
+    action: &'static str,
+    queue: &str,
+    message: String,
+    options: &BlastoRabbitmqOptions,
+) -> Result<String, String> {
+    let gateway = matches!(&reply, Err(reason) if reason == BLASTO_RABBITMQ_GATEWAY);
+    if !gateway || options.properties.is_some() || options.wait_ms.is_some() {
+        return blasto_rabbitmq_direct(reply);
+    }
+    let method = if action == "publish" { "POST" } else { "GET" };
+    let path = format!("/queues/{}/{action}", blasto_rest_encode(queue));
+    let reply = blasto_rabbitmq_rest(method, path, message, "none", options, options.rest_env.unwrap_or("RABBITMQ_REST_URL"))?;
+    Ok(if reply.is_empty() { "OK".into() } else { reply })
+}
+
+fn blasto_rabbitmq_rest(
+    method: &'static str,
+    path: String,
+    body: String,
+    auth: &'static str,
+    options: &BlastoRabbitmqOptions,
+    base_env: &'static str,
+) -> Result<String, String> {
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "RabbitMQ",
+        action: "request",
+        method,
+        path,
+        content_type: if method == "GET" { "" } else { "application/json" },
+        body,
+        default_base: String::new(),
+        base_env,
+        token_env: if auth == "none" { "" } else { options.url_env.unwrap_or("RABBITMQ_URL") },
+        auth,
+        auth_header: "Authorization",
+        extra: vec![],
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_rest_transport(blasto_rest_ready(request, options.headers.clone())?)
+}
+
+/// Each message with its properties.
+type BlastoRabbitmqLetter = (BlastoWireJson, Vec<u8>);
+
+/// Send messages and wait until the server has saved each one.
+fn blasto_rabbitmq_deliver(
+    options: &BlastoRabbitmqOptions,
+    exchange: &str,
+    key: &str,
+    letters: Vec<BlastoRabbitmqLetter>,
+) -> Result<String, String> {
+    let (_, mut line) = BlastoRabbitmqLine::open(options)?;
+    line.send("confirm.select", &[], None)?;
+    let fields = [("exchange", blasto_rabbitmq_words(exchange)), ("routingKey", blasto_rabbitmq_words(key)), ("mandatory", BlastoWireJson::Flag(true))];
+    let count = letters.len();
+    let mut ready = Vec::new();
+    for (properties, body) in letters {
+        let mut map = match properties {
+            BlastoWireJson::Null => Vec::new(),
+            BlastoWireJson::Map(map) => map,
+            _ => return Err("write the properties as a JSON object".into()),
+        };
+        // A message stays on disk unless the program wants otherwise.
+        if !map.iter().any(|(name, _)| name == "deliveryMode") {
+            map.push(("deliveryMode".into(), BlastoWireJson::Number("2".into())));
+        }
+        ready.push((BlastoWireJson::Map(map), body));
+    }
+    let mut made = false;
+    loop {
+        for (properties, body) in &ready {
+            line.send("basic.publish", &fields, Some((properties, body)))
+                .map_err(|_| "a property of this message has the wrong name or form")?;
+        }
+        let before = if made { count } else { 0 };
+        let (saved, lost, refused) = blasto_rabbitmq_confirm(&mut line, before, count)?;
+        // Every message came back, so there is no queue yet. Make one, and
+        // leave the settings of a queue that exists alone.
+        if exchange.is_empty() && lost == count && !made {
+            made = true;
+            line.send("queue.declare", &[("queue", blasto_rabbitmq_words(key)), ("durable", BlastoWireJson::Flag(true))], None)?;
+            line.expect("queue.declare-ok")?;
+            continue;
+        }
+        line.finish(&mut Vec::new()).ok();
+        let reason = match (lost, refused) {
+            (0, 0) => return Ok("OK".into()),
+            (0, _) => "RabbitMQ did not accept the message. The queue may be full",
+            _ => BLASTO_RABBITMQ_NOWHERE,
+        };
+        return Err(if saved > lost { format!("{reason}. Some messages were already saved") } else { reason.into() });
+    }
+}
+
+/// Wait until the server has answered for each message. Return how many it
+/// took, sent back and refused. It also takes the ones that it sends back.
+fn blasto_rabbitmq_confirm(line: &mut BlastoRabbitmqLine, before: usize, count: usize) -> Result<(usize, usize, usize), String> {
+    let (mut saved, mut lost, mut refused) = (0, 0, 0);
+    while saved + refused < count {
+        let part = match line.next(None) {
+            Ok(Some(part)) => part,
+            Ok(None) => return Err(format!("{BLASTO_RABBITMQ_LATE}. The message may still have been saved")),
+            Err(reason) if line.code == 0 => return Err(format!("{reason}. The message may still have been saved")),
+            Err(reason) if saved > lost => return Err(format!("{reason}. Some messages were already saved")),
+            Err(reason) => return Err(reason),
+        };
+        // One answer can count for all messages before it.
+        let done = saved + refused;
+        let more = match part.get("multiple") {
+            BlastoWireJson::Flag(true) => (part.get("deliveryTag").number().max(0) as usize).saturating_sub(before + done).min(count - done),
+            _ => 1,
+        };
+        match part.name {
+            "basic.return" => lost += 1,
+            "basic.ack" => saved += more,
+            "basic.nack" => refused += more,
+            _ => {}
+        }
+    }
+    Ok((saved, lost, refused))
+}
+
+/// Read messages without confirming them. The caller confirms or puts them back.
+fn blasto_rabbitmq_collect(
+    line: &mut BlastoRabbitmqLine,
+    queue: &str,
+    limit: u32,
+    options: &BlastoRabbitmqOptions,
+) -> Result<Vec<BlastoRabbitmqPart>, String> {
+    let limit = limit as usize;
+    let mut found = Vec::new();
+    let mut size = 0;
+    // Stop before the reply gets too large. The rest stays in the queue.
+    let mut keep = |found: &mut Vec<BlastoRabbitmqPart>, part: BlastoRabbitmqPart| {
+        size += part.body.len() + 200;
+        if size > BLASTO_WIRE_LIMIT && !found.is_empty() {
+            return false;
+        }
+        found.push(part);
+        found.len() < limit
+    };
+    if options.wait_ms.unwrap_or(0) == 0 && options.offset.is_none() {
+        'all: while found.len() < limit {
+            let some = (limit - found.len()).min(20);
+            for _ in 0..some {
+                line.send("basic.get", &[("queue", blasto_rabbitmq_words(queue))], None)?;
+            }
+            let mut left = some;
+            while left > 0 {
+                let part = line.next(None)?.ok_or(BLASTO_RABBITMQ_LATE)?;
+                let good = part.name == "basic.get-ok";
+                if part.name == "basic.get-empty" || (good && !keep(&mut found, part)) {
+                    break 'all;
+                }
+                left -= usize::from(good);
+            }
+        }
+        return Ok(found);
+    }
+    let offset = options.offset.as_ref().map(|offset| {
+        let number = !offset.is_empty() && offset.bytes().all(|byte| byte.is_ascii_digit());
+        let offset = if number { BlastoWireJson::Number(offset.clone()) } else { BlastoWireJson::Text(offset.clone()) };
+        BlastoWireJson::Map(vec![("x-stream-offset".into(), offset)])
+    });
+    let wait = options.wait_ms.unwrap_or(2000);
+    line.send("basic.qos", &[("prefetchCount", BlastoWireJson::Number(limit.to_string()))], None)?;
+    line.send("basic.consume", &[("queue", blasto_rabbitmq_words(queue)), ("arguments", offset.unwrap_or(BlastoWireJson::Null))], None)?;
+    line.expect("basic.consume-ok")?;
+    // Wait for the first message. The others are already on their way.
+    while let Some(part) = line.next(Some(if found.is_empty() { wait } else { 100 }))? {
+        if part.name == "basic.cancel" {
+            return Err("the queue was deleted".into());
+        }
+        if part.name == "basic.deliver" && !keep(&mut found, part) {
+            break;
+        }
+    }
+    Ok(found)
+}
+
+fn blasto_rabbitmq_limit(limit: Option<u32>) -> Result<u32, String> {
+    match limit.unwrap_or(100) {
+        limit @ 1..=1000 => Ok(limit),
+        _ => Err("use a limit from 1 to 1000".into()),
+    }
+}
+
+fn blasto_rabbitmq_ack(line: &mut BlastoRabbitmqLine, tag: &BlastoWireJson, multiple: bool) -> Result<(), String> {
+    line.send("basic.ack", &[("deliveryTag", tag.clone()), ("multiple", BlastoWireJson::Flag(multiple))], None)
 }
 
 fn blasto_rabbitmq_publish(queue: String, message: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
-    blasto_rabbitmq_plain(&queue, "queue")?;
-    if message.len() > BLASTO_RABBITMQ_LIMIT { return Err("the request exceeds 1 MiB".into()); }
-    blasto_rabbitmq_transport(BlastoRabbitmqRequest {
-        action: "publish",
-        target: queue,
-        body: message,
-        url_env: options.url_env.unwrap_or("RABBITMQ_URL"),
-        rest_env: options.rest_env.unwrap_or("RABBITMQ_REST_URL"),
-    })
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    if message.len() > BLASTO_WIRE_LIMIT {
+        return Err("the request exceeds 1 MiB".into());
+    }
+    let properties = blasto_rabbitmq_object(&options.properties, "the properties")?;
+    let sent = blasto_rabbitmq_deliver(&options, "", &queue, vec![(properties, message.clone().into_bytes())]);
+    blasto_rabbitmq_or_gateway(sent, "publish", &queue, message, &options)
+}
+
+fn blasto_rabbitmq_publish_to(exchange: String, key: String, message: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&exchange, "exchange name")?;
+    if message.len() > BLASTO_WIRE_LIMIT {
+        return Err("the request exceeds 1 MiB".into());
+    }
+    let properties = blasto_rabbitmq_object(&options.properties, "the properties")?;
+    blasto_rabbitmq_direct(blasto_rabbitmq_deliver(&options, &exchange, &key, vec![(properties, message.into_bytes())]))
+}
+
+fn blasto_rabbitmq_publish_many(queue: String, messages: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    if messages.len() > BLASTO_WIRE_LIMIT {
+        return Err("the request exceeds 1 MiB".into());
+    }
+    let list = BlastoWireJson::parse(&messages).filter(|list| !list.list().is_empty());
+    let list = list.ok_or("write the messages as a list with at least one, such as [\"Tea\", \"Pie\"]")?;
+    let letters = list.list().iter().map(|item| match item {
+        BlastoWireJson::Text(text) => Some((BlastoWireJson::Null, text.clone().into_bytes())),
+        BlastoWireJson::Map(map) => {
+            let good = map.iter().all(|(name, _)| ["body", "bodyBase64", "properties"].contains(&name.as_str()));
+            good.then(|| blasto_rabbitmq_letter(item)).flatten()
+        }
+        _ => None,
+    });
+    let letters = letters.collect::<Option<_>>();
+    let letters = letters.ok_or("write each message as text, or as an object with body, bodyBase64 or properties")?;
+    blasto_rabbitmq_direct(blasto_rabbitmq_deliver(&options, "", &queue, letters))
+}
+
+fn blasto_rabbitmq_letter(item: &BlastoWireJson) -> Option<BlastoRabbitmqLetter> {
+    let body = match (item.get("body"), item.get("bodyBase64")) {
+        (BlastoWireJson::Text(text), BlastoWireJson::Null) => text.clone().into_bytes(),
+        (BlastoWireJson::Null, BlastoWireJson::Text(text)) => blasto_wire_unbase64(text)?,
+        _ => return None,
+    };
+    Some((item.get("properties").clone(), body))
 }
 
 fn blasto_rabbitmq_get(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
-    blasto_rabbitmq_plain(&queue, "queue")?;
-    blasto_rabbitmq_transport(BlastoRabbitmqRequest {
-        action: "get",
-        target: queue,
-        body: String::new(),
-        url_env: options.url_env.unwrap_or("RABBITMQ_URL"),
-        rest_env: options.rest_env.unwrap_or("RABBITMQ_REST_URL"),
-    })
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    let get = || {
+        let (_, mut line) = BlastoRabbitmqLine::open(&options)?;
+        let Some(part) = blasto_rabbitmq_collect(&mut line, &queue, 1, &options)?.pop() else {
+            line.finish(&mut Vec::new())?;
+            return Err(BLASTO_RABBITMQ_EMPTY.into());
+        };
+        let tag = part.get("deliveryTag").clone();
+        // Leave a message in the queue if the program could not get it.
+        let text = if part.body.len() > BLASTO_WIRE_LIMIT {
+            Err(BLASTO_WIRE_LARGE)
+        } else {
+            let text = String::from_utf8(part.body).ok().filter(|text| !text.contains('\0'));
+            text.ok_or("the message is not UTF-8 text. Read it with getMessages")
+        };
+        if text.is_ok() {
+            blasto_rabbitmq_ack(&mut line, &tag, false)?;
+        }
+        line.finish(&mut Vec::new())?;
+        Ok(text?)
+    };
+    blasto_rabbitmq_or_gateway(get(), "get", &queue, String::new(), &options)
 }
 
+fn blasto_rabbitmq_get_messages(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_direct(blasto_rabbitmq_list(&queue, true, &options))
+}
+
+fn blasto_rabbitmq_read_messages(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_direct(blasto_rabbitmq_list(&queue, false, &options))
+}
+
+fn blasto_rabbitmq_list(queue: &str, remove: bool, options: &BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(queue, "queue name")?;
+    let limit = blasto_rabbitmq_limit(options.limit)?;
+    let (_, mut line) = BlastoRabbitmqLine::open(options)?;
+    let found = blasto_rabbitmq_collect(&mut line, queue, limit, options)?;
+    let mut out = String::from("[");
+    let mut last = None;
+    for part in found {
+        let tag = part.get("deliveryTag").clone();
+        let mut text = String::new();
+        part.message(None).write(&mut text);
+        // JSON can be longer than the message itself.
+        if out.len() + text.len() + 2 > BLASTO_WIRE_LIMIT {
+            if last.is_none() {
+                return Err(BLASTO_WIRE_LARGE.into());
+            }
+            break;
+        }
+        if last.is_some() {
+            out.push(',');
+        }
+        out.push_str(&text);
+        last = Some(tag);
+    }
+    out.push(']');
+    // Closing the channel puts every other message back.
+    if let (Some(tag), true) = (last, remove) {
+        blasto_rabbitmq_ack(&mut line, &tag, true)?;
+    }
+    line.finish(&mut Vec::new())?;
+    Ok(out)
+}
+
+fn blasto_rabbitmq_take(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    if BLASTO_RABBITMQ_TAKEN.with_borrow(|taken| taken.len()) >= BLASTO_RABBITMQ_OPEN {
+        return Err(format!("{BLASTO_RABBITMQ_OPEN} messages are waiting for ack, reject or requeue. Answer one first"));
+    }
+    let take = || {
+        let (id, mut line) = BlastoRabbitmqLine::open(&options)?;
+        let Some(part) = blasto_rabbitmq_collect(&mut line, &queue, 1, &options)?.pop() else {
+            line.finish(&mut Vec::new())?;
+            return Err(BLASTO_RABBITMQ_EMPTY.into());
+        };
+        let tag = part.get("deliveryTag").clone();
+        let shown = part.message(Some(id)).show()?;
+        BLASTO_RABBITMQ_TAKEN.with_borrow_mut(|taken| taken.insert(id, (line, tag)));
+        Ok(shown)
+    };
+    blasto_rabbitmq_direct(take())
+}
+
+fn blasto_rabbitmq_settle(id: &str, name: &str, requeue: Option<bool>) -> Result<String, String> {
+    let taken = id.parse().ok().and_then(|id: u32| BLASTO_RABBITMQ_TAKEN.with_borrow_mut(|taken| taken.remove(&id)));
+    let (mut line, tag) = taken.ok_or("use the id that take returned, and only once")?;
+    // The time that the program worked on the message does not count.
+    line.call.started = std::time::Instant::now();
+    let mut fields = vec![("deliveryTag", tag)];
+    fields.extend(requeue.map(|requeue| ("requeue", BlastoWireJson::Flag(requeue))));
+    let settled = line.send(name, &fields, None).and_then(|()| line.finish(&mut Vec::new()));
+    settled.map_err(|reason| format!("{reason}. RabbitMQ may offer this message again"))?;
+    Ok("OK".into())
+}
+
+fn blasto_rabbitmq_ack_message(id: String, _options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_settle(&id, "basic.ack", None)
+}
+
+fn blasto_rabbitmq_reject(id: String, _options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_settle(&id, "basic.reject", Some(false))
+}
+
+fn blasto_rabbitmq_requeue(id: String, _options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_settle(&id, "basic.reject", Some(true))
+}
+
+/// Send a question and wait for the answer of the program that takes it.
+fn blasto_rabbitmq_ask(queue: String, message: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    const REPLIES: &str = "amq.rabbitmq.reply-to";
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    if message.len() > BLASTO_WIRE_LIMIT {
+        return Err("the request exceeds 1 MiB".into());
+    }
+    let properties = blasto_rabbitmq_object(&options.properties, "the properties")?;
+    let mut map = match properties {
+        BlastoWireJson::Map(map) => map,
+        _ => Vec::new(),
+    };
+    if map.iter().any(|(name, _)| name == "replyTo") {
+        return Err("leave replyTo out. The module adds it".into());
+    }
+    map.push(("replyTo".into(), blasto_rabbitmq_words(REPLIES)));
+    if !map.iter().any(|(name, _)| name == "correlationId") {
+        map.push(("correlationId".into(), blasto_rabbitmq_words("1")));
+    }
+    let ask = || {
+        let (_, mut line) = BlastoRabbitmqLine::open(&options)?;
+        line.send("basic.consume", &[("queue", blasto_rabbitmq_words(REPLIES)), ("noAck", BlastoWireJson::Flag(true))], None)?;
+        let fields = [("routingKey", blasto_rabbitmq_words(&queue)), ("mandatory", BlastoWireJson::Flag(true))];
+        line.send("basic.publish", &fields, Some((&BlastoWireJson::Map(map), message.as_bytes())))
+            .map_err(|_| "a property of this message has the wrong name or form")?;
+        line.expect("basic.consume-ok")?;
+        loop {
+            let part = line.next(options.wait_ms)?.ok_or("no answer came in time")?;
+            match part.name {
+                "basic.return" => return Err(BLASTO_RABBITMQ_NOWHERE.into()),
+                "basic.deliver" if part.body.len() > BLASTO_WIRE_LIMIT => return Err(BLASTO_WIRE_LARGE.into()),
+                "basic.deliver" => {
+                    line.finish(&mut Vec::new()).ok();
+                    let text = String::from_utf8(part.body).ok().filter(|text| !text.contains('\0'));
+                    return text.ok_or_else(|| "the reply is not UTF-8 text".into());
+                }
+                _ => {}
+            }
+        }
+    };
+    blasto_rabbitmq_direct(ask())
+}
+
+fn blasto_rabbitmq_create_queue(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    let settings = blasto_rabbitmq_object(&options.settings, "the settings")?;
+    let fields = [("queue", blasto_rabbitmq_words(&queue)), ("durable", BlastoWireJson::Flag(true)), ("arguments", settings)];
+    blasto_rabbitmq_direct(blasto_rabbitmq_one(&options, "queue.declare", &fields).map(|_| "OK".into()))
+}
+
+fn blasto_rabbitmq_describe_queue(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    let fields = [("queue", blasto_rabbitmq_words(&queue)), ("passive", BlastoWireJson::Flag(true))];
+    let reply = blasto_rabbitmq_one(&options, "queue.declare", &fields).map(|part| {
+        format!(
+            "{{\"queue\":{},\"messages\":{},\"readers\":{}}}",
+            blasto_wire_quote(&queue),
+            part.get("messageCount").number(),
+            part.get("consumerCount").number()
+        )
+    });
+    blasto_rabbitmq_direct(reply)
+}
+
+fn blasto_rabbitmq_empty_queue(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    blasto_rabbitmq_direct(blasto_rabbitmq_one(&options, "queue.purge", &[("queue", blasto_rabbitmq_words(&queue))]).map(|_| "OK".into()))
+}
+
+fn blasto_rabbitmq_delete_queue(queue: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&queue, "queue name")?;
+    blasto_rabbitmq_direct(blasto_rabbitmq_one(&options, "queue.delete", &[("queue", blasto_rabbitmq_words(&queue))]).map(|_| "OK".into()))
+}
+
+fn blasto_rabbitmq_create_exchange(exchange: String, kind: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&exchange, "exchange name")?;
+    blasto_rabbitmq_plain(&kind, "kind such as direct, fanout or topic,")?;
+    let settings = blasto_rabbitmq_object(&options.settings, "the settings")?;
+    let fields = [
+        ("exchange", blasto_rabbitmq_words(&exchange)),
+        ("type", blasto_rabbitmq_words(&kind)),
+        ("durable", BlastoWireJson::Flag(true)),
+        ("arguments", settings),
+    ];
+    blasto_rabbitmq_direct(blasto_rabbitmq_one(&options, "exchange.declare", &fields).map(|_| "OK".into()))
+}
+
+fn blasto_rabbitmq_delete_exchange(exchange: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(&exchange, "exchange name")?;
+    blasto_rabbitmq_direct(blasto_rabbitmq_one(&options, "exchange.delete", &[("exchange", blasto_rabbitmq_words(&exchange))]).map(|_| "OK".into()))
+}
+
+fn blasto_rabbitmq_bind_queue(queue: String, exchange: String, key: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_bind("queue.bind", &queue, &exchange, &key, &options)
+}
+
+fn blasto_rabbitmq_unbind_queue(queue: String, exchange: String, key: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_bind("queue.unbind", &queue, &exchange, &key, &options)
+}
+
+fn blasto_rabbitmq_bind(name: &str, queue: &str, exchange: &str, key: &str, options: &BlastoRabbitmqOptions) -> Result<String, String> {
+    blasto_rabbitmq_plain(queue, "queue name")?;
+    blasto_rabbitmq_plain(exchange, "exchange name")?;
+    let settings = blasto_rabbitmq_object(&options.settings, "the settings")?;
+    let fields = [
+        ("queue", blasto_rabbitmq_words(queue)),
+        ("exchange", blasto_rabbitmq_words(exchange)),
+        ("routingKey", blasto_rabbitmq_words(key)),
+        ("arguments", settings),
+    ];
+    blasto_rabbitmq_direct(blasto_rabbitmq_one(options, name, &fields).map(|_| "OK".into()))
+}
+
+fn blasto_rabbitmq_command(name: String, fields: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    let fields = BlastoWireJson::parse(&fields).ok_or("write the fields as a JSON object")?;
+    let step = BlastoWireJson::List(vec![BlastoWireJson::Text(name), fields]);
+    let answers = blasto_rabbitmq_steps(&[step], &options).and_then(|answers| {
+        let first = answers.into_iter().next();
+        first.map_or(Ok("OK".into()), |part| part.json().show())
+    });
+    blasto_rabbitmq_direct(answers)
+}
+
+fn blasto_rabbitmq_commands(steps: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    let list = BlastoWireJson::parse(&steps).filter(|list| !list.list().is_empty());
+    let list = list.ok_or("write the steps as a list, such as [[\"tx.select\", {}]]")?;
+    let answers = blasto_rabbitmq_steps(list.list(), &options);
+    let answers = answers.and_then(|answers| BlastoWireJson::List(answers.into_iter().map(BlastoRabbitmqPart::json).collect()).show());
+    blasto_rabbitmq_direct(answers)
+}
+
+/// Run commands in one channel and return everything that the server sent.
+fn blasto_rabbitmq_steps(steps: &[BlastoWireJson], options: &BlastoRabbitmqOptions) -> Result<Vec<BlastoRabbitmqPart>, String> {
+    // Check every step before the first one runs.
+    let mut ready = Vec::new();
+    for step in steps {
+        let [BlastoWireJson::Text(name), fields] = step.list() else {
+            return Err("write each step as a list of a name and an object, such as [\"tx.select\", {}]".into());
+        };
+        let kind = blasto_rabbitmq_kind(|kind| kind.name == name && kind.answer != "<" && kind.id.0 != 20);
+        let kind = kind.ok_or("RabbitMQ has no command with that name, or Blasto sends it itself")?;
+        let BlastoWireJson::Map(map) = fields else { return Err(BLASTO_RABBITMQ_VALUE.into()) };
+        let extra = |name: &str| kind.message && ["body", "bodyBase64", "properties"].contains(&name);
+        let letter = if kind.message { Some(blasto_rabbitmq_letter(fields).ok_or("add a body or bodyBase64 to the message")?) } else { None };
+        let quiet = matches!(fields.get("noWait"), BlastoWireJson::Flag(true));
+        let fields = BlastoWireJson::Map(map.iter().filter(|(name, _)| !extra(name)).cloned().collect());
+        let message = letter.as_ref().map(|(properties, body)| (properties, body.as_slice()));
+        let mut bytes = Vec::new();
+        blasto_rabbitmq_write(&kind, &fields, message, &mut bytes).ok_or(BLASTO_RABBITMQ_VALUE)?;
+        ready.push((bytes, if quiet { "-" } else { kind.answer }));
+    }
+    let (_, mut line) = BlastoRabbitmqLine::open(options)?;
+    line.expect("channel.open-ok")?;
+    let mut answers = Vec::new();
+    let mut size = 0;
+    let mut add = |part: BlastoRabbitmqPart, answers: &mut Vec<BlastoRabbitmqPart>| {
+        size += part.body.len();
+        answers.push(part);
+        if size > BLASTO_WIRE_LIMIT { Err(BLASTO_WIRE_LARGE.to_owned()) } else { Ok(()) }
+    };
+    let count = ready.len();
+    for (at, (bytes, answer)) in ready.into_iter().enumerate() {
+        line.out.extend(bytes);
+        if answer == "-" {
+            continue;
+        }
+        loop {
+            let part = line.next(None).and_then(|part| part.ok_or_else(|| BLASTO_RABBITMQ_LATE.into()));
+            let part = part.map_err(|reason| match count {
+                1 => reason,
+                _ => format!("{reason}. RabbitMQ stopped at step {} or just before it", at + 1),
+            })?;
+            let last = part.name == answer || (answer == "basic.get-ok" && part.name == "basic.get-empty");
+            add(part, &mut answers)?;
+            if last {
+                break;
+            }
+        }
+    }
+    if let Some(wait) = options.wait_ms {
+        while let Some(part) = line.next(Some(wait))? {
+            add(part, &mut answers)?;
+        }
+    }
+    line.finish(&mut answers)?;
+    Ok(answers)
+}
+
+fn blasto_rabbitmq_list_queues(options: BlastoRabbitmqOptions) -> Result<String, String> {
+    let path = "/api/queues?columns=name,vhost,type,state,messages,consumers";
+    blasto_rabbitmq_request("GET", path.into(), String::new(), options)
+}
+
+/// Call the management API, with the sign-in of the queues.
+fn blasto_rabbitmq_request(method: &'static str, path: String, body: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
+    let (body, _) = blasto_rest_body(method, body, &options.headers)?;
+    let reply = blasto_rabbitmq_rest(method, path, body, "amqp", &options, options.api_env.unwrap_or("RABBITMQ_API_URL"))?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_rabbitmq_request_bytes(method: &'static str, path: String, body: String, mut options: BlastoRabbitmqOptions) -> Result<String, String> {
+    options.bytes = true;
+    blasto_rabbitmq_request(method, path, body, options)
+}

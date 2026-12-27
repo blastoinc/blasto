@@ -211,6 +211,7 @@ mod runtime {
     use crate::json::quoted;
 
     include!("words.rs.template");
+    include!("wire.rs.template");
     include!("unpack.rs.template");
     include!("kafka.rs.template");
     include!("kafka_worker.rs.template");
@@ -227,8 +228,8 @@ mod runtime {
         Err(request.to_owned())
     }
 
-    fn json(text: &str) -> BlastoKafkaJson {
-        BlastoKafkaJson::parse(text).unwrap()
+    fn json(text: &str) -> BlastoWireJson {
+        BlastoWireJson::parse(text).unwrap()
     }
 
     #[test]
@@ -307,7 +308,7 @@ mod runtime {
             let api = blasto_kafka_api(name).unwrap();
             assert!(!api.reply.is_empty(), "{name}");
             for version in api.span.0..=api.span.1 {
-                let empty = BlastoKafkaJson::Map(Vec::new());
+                let empty = BlastoWireJson::Map(Vec::new());
                 let mut out = BlastoKafkaWriter {
                     version,
                     compact: api.compact.has(version),
@@ -321,7 +322,7 @@ mod runtime {
                 }
                 frame.extend(out.out);
                 let reply = blasto_kafka_answer(&api, version, 1, &frame).unwrap();
-                assert!(matches!(reply, BlastoKafkaJson::Map(_)));
+                assert!(matches!(reply, BlastoWireJson::Map(_)));
                 blasto_kafka_frame(&api, version, 1, &empty).unwrap();
             }
         }

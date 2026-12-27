@@ -243,6 +243,7 @@ pub(crate) const RUNTIME: &str = include_str!("runtime.rs.template");
 pub(crate) const VALUES: &str = include_str!("value.rs.template");
 /// Lists of words, for the modules that send commands to a cache.
 pub(crate) const WORDS: &str = include_str!("words.rs.template");
+pub(crate) const WIRE: &str = include_str!("wire.rs.template");
 /// Shared REST helpers. Loaded once when a program calls a Hybrid SDK.
 pub(crate) const SDKREST: &str = include_str!("sdkrest.rs.template");
 const SDKREST_NATIVE: &str = include_str!("sdkrest_native.rs.template");
@@ -324,6 +325,7 @@ const REST_MODULES: &[&str] = &[
     "s3",
     "r2",
     "sqs",
+    "rabbitmq",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
@@ -367,7 +369,15 @@ fn uses_sign_chain(modules: &[&Module]) -> bool {
 pub(crate) fn uses_words(modules: &[&Module]) -> bool {
     modules
         .iter()
-        .any(|module| ["redis", "memcached", "imap", "kafka"].contains(&module.name))
+        .any(|module| ["redis", "memcached", "imap"].contains(&module.name))
+        || uses_wire(modules)
+}
+
+/// Modules that write whole JSON values and bytes with `wire.rs.template`.
+pub(crate) fn uses_wire(modules: &[&Module]) -> bool {
+    modules
+        .iter()
+        .any(|module| ["kafka", "rabbitmq"].contains(&module.name))
 }
 
 pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");
@@ -1479,7 +1489,7 @@ function main(): void {}"#,
                 "tokio::",
                 "mongodb::",
                 "rskafka::",
-                "lapin::",
+                "blasto_rabbitmq_enter",
             ] {
                 assert!(!code.rust.contains(native), "{name} {native}");
             }

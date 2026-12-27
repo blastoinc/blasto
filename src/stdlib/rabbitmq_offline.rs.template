@@ -1,3 +1,13 @@
-fn blasto_rabbitmq_transport(_request: BlastoRabbitmqRequest) -> Result<String, String> {
-    Err("the network is off in tests".into())
+struct BlastoRabbitmqWire;
+
+impl BlastoRabbitmqWire {
+    fn open(_call: &BlastoRabbitmqCall, _id: u32) -> Result<Self, String> {
+        Err("the network is off in tests".into())
+    }
+
+    fn step(&mut self, _call: &BlastoRabbitmqCall, _out: &[u8], _wait: Option<u32>) -> Result<Vec<u8>, String> {
+        Err("the network is off in tests".into())
+    }
+
+    fn close(self) {}
 }

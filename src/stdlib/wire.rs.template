@@ -1,0 +1,174 @@
+// JSON and bytes for modules that speak to a server in its own form.
+const BLASTO_WIRE_LIMIT: usize = 1024 * 1024;
+const BLASTO_WIRE_LARGE: &str = "the reply exceeds 1 MiB";
+
+fn blasto_wire_quote(text: &str) -> String {
+    let mut out = String::new();
+    blasto_words_quote(text, &mut out);
+    out
+}
+
+// JSON keeps the order of names and every digit of a number.
+#[derive(Clone, Debug, PartialEq)]
+enum BlastoWireJson {
+    Null,
+    Flag(bool),
+    Number(String),
+    Text(String),
+    List(Vec<BlastoWireJson>),
+    Map(Vec<(String, BlastoWireJson)>),
+}
+
+impl BlastoWireJson {
+    fn parse(text: &str) -> Option<Self> {
+        let mut rest = text.trim();
+        let found = Self::read(&mut rest, 0)?;
+        rest.trim_start().is_empty().then_some(found)
+    }
+
+    fn read(rest: &mut &str, depth: usize) -> Option<Self> {
+        if depth > 50 {
+            return None;
+        }
+        *rest = rest.trim_start();
+        for (word, value) in [("null", Self::Null), ("true", Self::Flag(true)), ("false", Self::Flag(false))] {
+            if let Some(after) = rest.strip_prefix(word) {
+                *rest = after;
+                return Some(value);
+            }
+        }
+        let close = match rest.chars().next()? {
+            '"' => return blasto_words_one(rest).map(Self::Text),
+            '[' => ']',
+            '{' => '}',
+            _ => return blasto_words_one(rest).map(Self::Number),
+        };
+        let (mut list, mut map) = (Vec::new(), Vec::new());
+        *rest = rest[1..].trim_start();
+        while !rest.starts_with(close) {
+            if !list.is_empty() || !map.is_empty() {
+                *rest = rest.strip_prefix(',')?.trim_start();
+            }
+            if close == ']' {
+                list.push(Self::read(rest, depth + 1)?);
+            } else {
+                let name = rest.starts_with('"').then(|| blasto_words_one(rest))??;
+                *rest = rest.trim_start().strip_prefix(':')?;
+                map.push((name, Self::read(rest, depth + 1)?));
+            }
+            *rest = rest.trim_start();
+        }
+        *rest = &rest[1..];
+        Some(if close == ']' { Self::List(list) } else { Self::Map(map) })
+    }
+
+    fn write(&self, out: &mut String) {
+        match self {
+            Self::Null => out.push_str("null"),
+            Self::Flag(flag) => out.push_str(if *flag { "true" } else { "false" }),
+            Self::Number(number) => out.push_str(number),
+            Self::Text(text) => blasto_words_quote(text, out),
+            Self::List(list) => {
+                out.push('[');
+                for (at, item) in list.iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    item.write(out);
+                }
+                out.push(']');
+            }
+            Self::Map(map) => {
+                out.push('{');
+                for (at, (name, item)) in map.iter().enumerate() {
+                    if at > 0 {
+                        out.push(',');
+                    }
+                    blasto_words_quote(name, out);
+                    out.push(':');
+                    item.write(out);
+                }
+                out.push('}');
+            }
+        }
+    }
+
+    fn show(&self) -> Result<String, String> {
+        let mut out = String::new();
+        self.write(&mut out);
+        if out.len() > BLASTO_WIRE_LIMIT {
+            return Err(BLASTO_WIRE_LARGE.into());
+        }
+        if out.contains('\0') {
+            return Err("the reply is not UTF-8 text".into());
+        }
+        Ok(out)
+    }
+
+    fn get(&self, name: &str) -> &Self {
+        match self {
+            Self::Map(map) => map.iter().find(|(key, _)| key == name).map_or(&Self::Null, |(_, item)| item),
+            _ => &Self::Null,
+        }
+    }
+
+    fn list(&self) -> &[Self] {
+        match self {
+            Self::List(list) => list,
+            _ => &[],
+        }
+    }
+
+    fn text(&self) -> &str {
+        match self {
+            Self::Text(text) => text,
+            _ => "",
+        }
+    }
+
+    fn number(&self) -> i64 {
+        match self {
+            Self::Number(number) => number.parse().unwrap_or(-1),
+            _ => 0,
+        }
+    }
+}
+
+const BLASTO_WIRE_BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+fn blasto_wire_base64(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let all = part.iter().fold(0, |all, byte| all << 8 | u32::from(*byte)) << (8 * (3 - part.len()));
+        for at in 0..4 {
+            let letter = BLASTO_WIRE_BASE64[(all >> (18 - 6 * at) & 63) as usize];
+            out.push(if at <= part.len() { char::from(letter) } else { '=' });
+        }
+    }
+    out
+}
+
+fn blasto_wire_unbase64(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 4 != 0 {
+        return None;
+    }
+    let text = text.strip_suffix('=').map_or(text, |text| text.strip_suffix('=').unwrap_or(text));
+    let mut out = Vec::with_capacity(text.len() / 4 * 3 + 2);
+    for part in text.as_bytes().chunks(4) {
+        let mut all = 0;
+        for letter in part {
+            let value = match letter {
+                b'A'..=b'Z' => letter - b'A',
+                b'a'..=b'z' => letter - b'a' + 26,
+                b'0'..=b'9' => letter - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => return None,
+            };
+            all = all << 6 | u32::from(value);
+        }
+        let all = all << (6 * (4 - part.len()));
+        out.extend_from_slice(&all.to_be_bytes()[1..part.len()]);
+    }
+    Some(out)
+}

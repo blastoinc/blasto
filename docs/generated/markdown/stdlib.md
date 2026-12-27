@@ -181,7 +181,7 @@ Guide: `docs/language/kafka.md`
 
 ## blasto:rabbitmq
 
-Publish and read messages on a RabbitMQ queue.
+Send and read messages with RabbitMQ, and manage queues.
 
 Example: `publish("orders", "Tea")`
 
@@ -190,7 +190,29 @@ Guide: `docs/language/rabbitmq.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `publish(queue: string, message: string): string` | `string` | Send a message to a queue and return OK. |
-| `get(queue: string): string` | `string` | Read one waiting message from a queue. |
+| `publishTo(exchange: string, key: string, message: string): string` | `string` | Send a message to an exchange, which passes it on to its queues. |
+| `publishMany(queue: string, messages?: list \| string): string` | `string` | Send several messages to a queue and return OK. |
+| `get(queue: string): string` | `string` | Read one waiting message and remove it from the queue. |
+| `getMessages(queue: string): string` | `string` | Read messages with their details as a JSON list and remove them. |
+| `readMessages(queue: string): string` | `string` | Read messages with their details as a JSON list and leave them in the queue. |
+| `take(queue: string): string` | `string` | Read one message as JSON and keep it until ack, reject or requeue. |
+| `ack(id: string): string` | `string` | Remove a message from take, because its work is done. |
+| `reject(id: string): string` | `string` | Give up on a message from take. RabbitMQ drops it or sends it to its dead letter exchange. |
+| `requeue(id: string): string` | `string` | Put a message from take back in the queue. |
+| `ask(queue: string, message: string): string` | `string` | Send a question to a queue and wait for the answer. |
+| `createQueue(queue: string): string` | `string` | Create a queue that survives a restart. |
+| `describeQueue(queue: string): string` | `string` | Count the messages and readers of a queue, as JSON. |
+| `emptyQueue(queue: string): string` | `string` | Remove every waiting message from a queue. |
+| `deleteQueue(queue: string): string` | `string` | Delete a queue and its messages. |
+| `createExchange(exchange: string, kind: string): string` | `string` | Create an exchange, such as a fanout one that copies messages to every queue. |
+| `deleteExchange(exchange: string): string` | `string` | Delete an exchange. |
+| `bindQueue(queue: string, exchange: string, key: string): string` | `string` | Send messages of an exchange with this key to a queue. |
+| `unbindQueue(queue: string, exchange: string, key: string): string` | `string` | Stop sending messages of an exchange to a queue. |
+| `command(name: string, fields: string): string` | `string` | Send any RabbitMQ command and return its answer as JSON. |
+| `commands(steps?: list \| string): string` | `string` | Send several commands in one channel and return every answer as a JSON list. |
+| `listQueues(): string` | `string` | Read every queue from the management API as a JSON list. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the management API and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the management API and return a file as base64. |
 
 ## blasto:sqs
 

@@ -1,11 +1,9 @@
 // Native programs and Workers share all of this. Each target only opens the
 // connection, signs in and carries whole messages. Reasons are fixed text. They
 // never repeat a key, a name, a message or the server's words.
-const BLASTO_KAFKA_LIMIT: usize = 1024 * 1024;
 const BLASTO_KAFKA_FAILED: &str = "the Kafka call failed";
 const BLASTO_KAFKA_LATE: &str = "Kafka took too long to answer";
 const BLASTO_KAFKA_REFUSED: &str = "Kafka refused the user name or password";
-const BLASTO_KAFKA_LARGE: &str = "the reply exceeds 1 MiB";
 const BLASTO_KAFKA_STRANGE: &str = "the address did not answer like a Kafka server";
 /// The transport answers this when a REST gateway is set.
 const BLASTO_KAFKA_GATEWAY: &str = "#gateway";
@@ -66,12 +64,6 @@ fn blasto_kafka_plain(text: &str, what: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn blasto_kafka_quote(text: &str) -> String {
-    let mut out = String::new();
-    blasto_words_quote(text, &mut out);
-    out
-}
-
 fn blasto_kafka_rejected(status: u16) -> String {
     match status {
         401 | 403 => "the service refused the key or token".into(),
@@ -111,132 +103,12 @@ fn blasto_kafka_busy(code: i64) -> bool {
     matches!(code, 5 | 6 | 9 | 14 | 15 | 16)
 }
 
-// JSON keeps the order of names and every digit of a number.
-#[derive(Clone, Debug, PartialEq)]
-enum BlastoKafkaJson {
-    Null,
-    Flag(bool),
-    Number(String),
-    Text(String),
-    List(Vec<BlastoKafkaJson>),
-    Map(Vec<(String, BlastoKafkaJson)>),
+/// Turn an error code in a reply into a reason.
+trait BlastoKafkaReply {
+    fn checked(&self) -> Result<&Self, String>;
 }
 
-impl BlastoKafkaJson {
-    fn parse(text: &str) -> Option<Self> {
-        let mut rest = text.trim();
-        let found = Self::read(&mut rest, 0)?;
-        rest.trim_start().is_empty().then_some(found)
-    }
-
-    fn read(rest: &mut &str, depth: usize) -> Option<Self> {
-        if depth > 50 {
-            return None;
-        }
-        *rest = rest.trim_start();
-        for (word, value) in [("null", Self::Null), ("true", Self::Flag(true)), ("false", Self::Flag(false))] {
-            if let Some(after) = rest.strip_prefix(word) {
-                *rest = after;
-                return Some(value);
-            }
-        }
-        let close = match rest.chars().next()? {
-            '"' => return blasto_words_one(rest).map(Self::Text),
-            '[' => ']',
-            '{' => '}',
-            _ => return blasto_words_one(rest).map(Self::Number),
-        };
-        let (mut list, mut map) = (Vec::new(), Vec::new());
-        *rest = rest[1..].trim_start();
-        while !rest.starts_with(close) {
-            if !list.is_empty() || !map.is_empty() {
-                *rest = rest.strip_prefix(',')?.trim_start();
-            }
-            if close == ']' {
-                list.push(Self::read(rest, depth + 1)?);
-            } else {
-                let name = rest.starts_with('"').then(|| blasto_words_one(rest))??;
-                *rest = rest.trim_start().strip_prefix(':')?;
-                map.push((name, Self::read(rest, depth + 1)?));
-            }
-            *rest = rest.trim_start();
-        }
-        *rest = &rest[1..];
-        Some(if close == ']' { Self::List(list) } else { Self::Map(map) })
-    }
-
-    fn write(&self, out: &mut String) {
-        match self {
-            Self::Null => out.push_str("null"),
-            Self::Flag(flag) => out.push_str(if *flag { "true" } else { "false" }),
-            Self::Number(number) => out.push_str(number),
-            Self::Text(text) => blasto_words_quote(text, out),
-            Self::List(list) => {
-                out.push('[');
-                for (at, item) in list.iter().enumerate() {
-                    if at > 0 {
-                        out.push(',');
-                    }
-                    item.write(out);
-                }
-                out.push(']');
-            }
-            Self::Map(map) => {
-                out.push('{');
-                for (at, (name, item)) in map.iter().enumerate() {
-                    if at > 0 {
-                        out.push(',');
-                    }
-                    blasto_words_quote(name, out);
-                    out.push(':');
-                    item.write(out);
-                }
-                out.push('}');
-            }
-        }
-    }
-
-    fn show(&self) -> Result<String, String> {
-        let mut out = String::new();
-        self.write(&mut out);
-        if out.len() > BLASTO_KAFKA_LIMIT {
-            return Err(BLASTO_KAFKA_LARGE.into());
-        }
-        if out.contains('\0') {
-            return Err("the reply is not UTF-8 text".into());
-        }
-        Ok(out)
-    }
-
-    fn get(&self, name: &str) -> &Self {
-        match self {
-            Self::Map(map) => map.iter().find(|(key, _)| key == name).map_or(&Self::Null, |(_, item)| item),
-            _ => &Self::Null,
-        }
-    }
-
-    fn list(&self) -> &[Self] {
-        match self {
-            Self::List(list) => list,
-            _ => &[],
-        }
-    }
-
-    fn text(&self) -> &str {
-        match self {
-            Self::Text(text) => text,
-            _ => "",
-        }
-    }
-
-    fn number(&self) -> i64 {
-        match self {
-            Self::Number(number) => number.parse().unwrap_or(-1),
-            _ => 0,
-        }
-    }
-
-    /// Turn an error code in a reply into a reason.
+impl BlastoKafkaReply for BlastoWireJson {
     fn checked(&self) -> Result<&Self, String> {
         match self.get("errorCode").number() {
             0 => Ok(self),
@@ -355,45 +227,6 @@ fn blasto_kafka_zigzag(value: i64, out: &mut Vec<u8>) {
     blasto_kafka_varint((value << 1 ^ value >> 63) as u64, out);
 }
 
-const BLASTO_KAFKA_BASE64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-fn blasto_kafka_base64(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for part in bytes.chunks(3) {
-        let all = part.iter().fold(0, |all, byte| all << 8 | u32::from(*byte)) << (8 * (3 - part.len()));
-        for at in 0..4 {
-            let letter = BLASTO_KAFKA_BASE64[(all >> (18 - 6 * at) & 63) as usize];
-            out.push(if at <= part.len() { char::from(letter) } else { '=' });
-        }
-    }
-    out
-}
-
-fn blasto_kafka_unbase64(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 4 != 0 {
-        return None;
-    }
-    let text = text.strip_suffix('=').map_or(text, |text| text.strip_suffix('=').unwrap_or(text));
-    let mut out = Vec::with_capacity(text.len() / 4 * 3 + 2);
-    for part in text.as_bytes().chunks(4) {
-        let mut all = 0;
-        for letter in part {
-            let value = match letter {
-                b'A'..=b'Z' => letter - b'A',
-                b'a'..=b'z' => letter - b'a' + 26,
-                b'0'..=b'9' => letter - b'0' + 52,
-                b'+' => 62,
-                b'/' => 63,
-                _ => return None,
-            };
-            all = all << 6 | u32::from(value);
-        }
-        let all = all << (6 * (4 - part.len()));
-        out.extend_from_slice(&all.to_be_bytes()[1..part.len()]);
-    }
-    Some(out)
-}
-
 const BLASTO_KAFKA_FIELD: &str = "this request has no field with that name, or this Kafka server is too old for it";
 const BLASTO_KAFKA_VALUE: &str = "a value in this request has the wrong form";
 
@@ -416,8 +249,8 @@ impl BlastoKafkaWriter {
         Ok(())
     }
 
-    fn fields(&mut self, fields: &[BlastoKafkaField], value: &BlastoKafkaJson) -> Result<(), &'static str> {
-        let BlastoKafkaJson::Map(map) = value else { return Err(BLASTO_KAFKA_VALUE) };
+    fn fields(&mut self, fields: &[BlastoKafkaField], value: &BlastoWireJson) -> Result<(), &'static str> {
+        let BlastoWireJson::Map(map) = value else { return Err(BLASTO_KAFKA_VALUE) };
         let known = |name: &str| {
             fields.iter().any(|field| {
                 field.name == name && (field.since.has(self.version) || field.tag.is_some_and(|tag| tag.1.has(self.version)))
@@ -453,9 +286,9 @@ impl BlastoKafkaWriter {
         Ok(())
     }
 
-    fn field(&mut self, field: &BlastoKafkaField, value: Option<&BlastoKafkaJson>) -> Result<(), &'static str> {
+    fn field(&mut self, field: &BlastoKafkaField, value: Option<&BlastoWireJson>) -> Result<(), &'static str> {
         let null = match value {
-            Some(value) => *value == BlastoKafkaJson::Null,
+            Some(value) => *value == BlastoWireJson::Null,
             None => field.usual == "null" || field.kind == b'r',
         };
         if null && value.is_some() && !field.null.has(self.version) && field.kind != b'r' {
@@ -464,7 +297,7 @@ impl BlastoKafkaWriter {
         if field.many {
             let list = match value {
                 _ if null => return self.size(None, false),
-                Some(BlastoKafkaJson::List(list)) => list.as_slice(),
+                Some(BlastoWireJson::List(list)) => list.as_slice(),
                 Some(_) => return Err(BLASTO_KAFKA_VALUE),
                 None => &[],
             };
@@ -474,8 +307,8 @@ impl BlastoKafkaWriter {
         self.one(field, value, null)
     }
 
-    fn one(&mut self, field: &BlastoKafkaField, value: Option<&BlastoKafkaJson>, null: bool) -> Result<(), &'static str> {
-        use BlastoKafkaJson::{Flag, Number, Text};
+    fn one(&mut self, field: &BlastoKafkaField, value: Option<&BlastoWireJson>, null: bool) -> Result<(), &'static str> {
+        use BlastoWireJson::{Flag, Number, Text};
         // A list has no default for its own items.
         let usual = if field.many { "" } else { field.usual };
         match (field.kind, value) {
@@ -486,7 +319,7 @@ impl BlastoKafkaWriter {
                         return Ok(());
                     }
                 }
-                let empty = BlastoKafkaJson::Map(Vec::new());
+                let empty = BlastoWireJson::Map(Vec::new());
                 self.fields(&field.inner, value.unwrap_or(&empty))?;
             }
             (b's', _) => {
@@ -502,7 +335,7 @@ impl BlastoKafkaWriter {
             (b'y' | b'r', _) => {
                 let bytes = match value {
                     _ if null => return self.size(None, false),
-                    Some(Text(text)) => blasto_kafka_unbase64(text).ok_or(BLASTO_KAFKA_VALUE)?,
+                    Some(Text(text)) => blasto_wire_unbase64(text).ok_or(BLASTO_KAFKA_VALUE)?,
                     Some(value) if field.kind == b'r' => blasto_kafka_pack(value)?,
                     Some(_) => return Err(BLASTO_KAFKA_VALUE),
                     None => Vec::new(),
@@ -512,7 +345,7 @@ impl BlastoKafkaWriter {
             }
             (b'i', None) => self.out.extend([0; 16]),
             (b'i', Some(Text(text))) => {
-                let bytes = blasto_kafka_unbase64(&format!("{}==", text.replace('-', "+").replace('_', "/")));
+                let bytes = blasto_wire_unbase64(&format!("{}==", text.replace('-', "+").replace('_', "/")));
                 self.out.extend(bytes.filter(|bytes| bytes.len() == 16).ok_or(BLASTO_KAFKA_VALUE)?);
             }
             (b'b', None) => self.out.push(u8::from(usual == "true")),
@@ -597,7 +430,7 @@ impl<'a> BlastoKafkaReader<'a> {
         }
     }
 
-    fn fields(&mut self, fields: &[BlastoKafkaField]) -> Option<BlastoKafkaJson> {
+    fn fields(&mut self, fields: &[BlastoKafkaField]) -> Option<BlastoWireJson> {
         let mut map = Vec::new();
         let tagged = |field: &BlastoKafkaField, version| field.tag.is_some_and(|tag| tag.1.has(version));
         for field in fields {
@@ -616,19 +449,19 @@ impl<'a> BlastoKafkaReader<'a> {
                 }
             }
         }
-        Some(BlastoKafkaJson::Map(map))
+        Some(BlastoWireJson::Map(map))
     }
 
-    fn field(&mut self, field: &BlastoKafkaField) -> Option<BlastoKafkaJson> {
+    fn field(&mut self, field: &BlastoKafkaField) -> Option<BlastoWireJson> {
         if !field.many {
             return self.one(field);
         }
-        let Some(size) = self.size(false)? else { return Some(BlastoKafkaJson::Null) };
-        (0..size).map(|_| self.one(field)).collect::<Option<_>>().map(BlastoKafkaJson::List)
+        let Some(size) = self.size(false)? else { return Some(BlastoWireJson::Null) };
+        (0..size).map(|_| self.one(field)).collect::<Option<_>>().map(BlastoWireJson::List)
     }
 
-    fn one(&mut self, field: &BlastoKafkaField) -> Option<BlastoKafkaJson> {
-        use BlastoKafkaJson::{Flag, Null, Number, Text};
+    fn one(&mut self, field: &BlastoKafkaField) -> Option<BlastoWireJson> {
+        use BlastoWireJson::{Flag, Null, Number, Text};
         Some(match field.kind {
             b'(' => {
                 if field.null.has(self.version) && !field.many && self.whole(1)? < 0 {
@@ -641,16 +474,16 @@ impl<'a> BlastoKafkaReader<'a> {
                 None => Null,
             },
             b'y' => match self.size(false)? {
-                Some(size) => Text(blasto_kafka_base64(self.take(size)?)),
+                Some(size) => Text(blasto_wire_base64(self.take(size)?)),
                 None => Null,
             },
             b'r' => match self.size(false)? {
                 // Keep the bytes. Messages are opened later, with their reasons.
-                Some(size) => Text(format!("\0{}", blasto_kafka_base64(self.take(size)?))),
+                Some(size) => Text(format!("\0{}", blasto_wire_base64(self.take(size)?))),
                 None => Null,
             },
             b'i' => {
-                let id = blasto_kafka_base64(self.take(16)?).replace('+', "-").replace('/', "_");
+                let id = blasto_wire_base64(self.take(16)?).replace('+', "-").replace('/', "_");
                 Text(id.trim_end_matches('=').to_owned())
             }
             b'b' => Flag(self.whole(1)? != 0),
@@ -692,19 +525,19 @@ struct BlastoKafkaMessage {
 
 impl BlastoKafkaMessage {
     /// Read text, or an object with a key, headers and so on.
-    fn read(value: &BlastoKafkaJson) -> Option<Self> {
+    fn read(value: &BlastoWireJson) -> Option<Self> {
         let map = match value {
-            BlastoKafkaJson::Text(text) => return Some(Self { value: Some(text.clone().into_bytes()), ..Self::default() }),
-            BlastoKafkaJson::Map(map) => map,
+            BlastoWireJson::Text(text) => return Some(Self { value: Some(text.clone().into_bytes()), ..Self::default() }),
+            BlastoWireJson::Map(map) => map,
             _ => return None,
         };
-        let bytes = |value: &BlastoKafkaJson| match value {
-            BlastoKafkaJson::Null => Some(None),
-            BlastoKafkaJson::Text(text) => Some(Some(text.clone().into_bytes())),
+        let bytes = |value: &BlastoWireJson| match value {
+            BlastoWireJson::Null => Some(None),
+            BlastoWireJson::Text(text) => Some(Some(text.clone().into_bytes())),
             _ => None,
         };
-        let packed = |value: &BlastoKafkaJson| match value {
-            BlastoKafkaJson::Text(text) => blasto_kafka_unbase64(text).map(Some),
+        let packed = |value: &BlastoWireJson| match value {
+            BlastoWireJson::Text(text) => blasto_wire_unbase64(text).map(Some),
             _ => None,
         };
         let mut message = Self::default();
@@ -715,11 +548,11 @@ impl BlastoKafkaMessage {
                 "keyBase64" => message.key = packed(value)?,
                 "valueBase64" => message.value = packed(value)?,
                 "timestamp" => match value {
-                    BlastoKafkaJson::Number(number) => message.timestamp = Some(number.parse().ok()?),
+                    BlastoWireJson::Number(number) => message.timestamp = Some(number.parse().ok()?),
                     _ => return None,
                 },
                 "headers" => match value {
-                    BlastoKafkaJson::Map(headers) => {
+                    BlastoWireJson::Map(headers) => {
                         for (name, value) in headers {
                             message.headers.push((name.clone(), bytes(value)?));
                         }
@@ -734,15 +567,15 @@ impl BlastoKafkaMessage {
         Some(message)
     }
 
-    fn show(&self) -> BlastoKafkaJson {
-        use BlastoKafkaJson::{Map, Null, Number, Text};
+    fn show(&self) -> BlastoWireJson {
+        use BlastoWireJson::{Map, Null, Number, Text};
         let mut map = vec![("offset".to_owned(), Number(self.offset.to_string()))];
         map.push(("timestamp".into(), self.timestamp.map_or(Null, |time| Number(time.to_string()))));
         for (name, bytes) in [("key", &self.key), ("value", &self.value)] {
             map.push(match bytes.as_deref().map(std::str::from_utf8) {
                 None => (name.into(), Null),
                 Some(Ok(text)) if !text.contains('\0') => (name.into(), Text(text.to_owned())),
-                _ => (format!("{name}Base64"), Text(blasto_kafka_base64(bytes.as_deref().unwrap_or_default()))),
+                _ => (format!("{name}Base64"), Text(blasto_wire_base64(bytes.as_deref().unwrap_or_default()))),
             });
         }
         let headers = self.headers.iter().map(|(name, value)| {
@@ -756,18 +589,18 @@ impl BlastoKafkaMessage {
 
 /// Pack messages the way Kafka stores them. A transaction also gives the
 /// numbers of its sender.
-fn blasto_kafka_pack(value: &BlastoKafkaJson) -> Result<Vec<u8>, &'static str> {
+fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
     let mut sender = [("producerId", -1i64), ("producerEpoch", -1), ("baseSequence", -1)];
     let mut transaction = false;
     let list = match value {
-        BlastoKafkaJson::Map(map) => {
+        BlastoWireJson::Map(map) => {
             for (name, value) in map {
                 match (sender.iter_mut().find(|(other, _)| other == name), value) {
-                    (Some(found), BlastoKafkaJson::Number(number)) => {
+                    (Some(found), BlastoWireJson::Number(number)) => {
                         found.1 = number.parse().map_err(|_| BLASTO_KAFKA_VALUE)?;
                     }
-                    (None, BlastoKafkaJson::Flag(flag)) if name == "transactional" => transaction = *flag,
-                    (None, BlastoKafkaJson::List(_)) if name == "messages" => {}
+                    (None, BlastoWireJson::Flag(flag)) if name == "transactional" => transaction = *flag,
+                    (None, BlastoWireJson::List(_)) if name == "messages" => {}
                     _ => return Err(BLASTO_KAFKA_VALUE),
                 }
             }
@@ -863,7 +696,7 @@ fn blasto_kafka_open_batch(
     let sender = body.whole(8)?;
     body.take(6)?;
     let count = body.whole(4)?;
-    let limit = 16 * BLASTO_KAFKA_LIMIT;
+    let limit = 16 * BLASTO_WIRE_LIMIT;
     let opened = match flags & 7 {
         0 => None,
         1 => Some(blasto_unpack_gzip(body.rest, limit)?),
@@ -919,7 +752,7 @@ struct BlastoKafkaCluster {
     call: BlastoKafkaCall,
     /// The versions that the server knows for each request.
     versions: Vec<(i64, i64, i64)>,
-    known: BlastoKafkaJson,
+    known: BlastoWireJson,
 }
 
 /// Name the numbers of a request, then its fields.
@@ -927,7 +760,7 @@ fn blasto_kafka_frame(
     api: &BlastoKafkaApi,
     version: i16,
     id: i32,
-    body: &BlastoKafkaJson,
+    body: &BlastoWireJson,
 ) -> Result<Vec<u8>, &'static str> {
     let mut frame = BlastoKafkaWriter { version, compact: false, out: Vec::new() };
     frame.out.extend(api.key.to_be_bytes());
@@ -943,7 +776,7 @@ fn blasto_kafka_frame(
     Ok(frame.out)
 }
 
-fn blasto_kafka_answer(api: &BlastoKafkaApi, version: i16, id: i32, bytes: &[u8]) -> Result<BlastoKafkaJson, String> {
+fn blasto_kafka_answer(api: &BlastoKafkaApi, version: i16, id: i32, bytes: &[u8]) -> Result<BlastoWireJson, String> {
     let mut reply = BlastoKafkaReader { version, compact: false, rest: bytes };
     let read = |reply: &mut BlastoKafkaReader| {
         if reply.whole(4)? != i64::from(id) {
@@ -971,11 +804,11 @@ impl BlastoKafkaCluster {
         let (Some(versions), Some(metadata)) = (blasto_kafka_api("ApiVersions"), blasto_kafka_api("Metadata")) else {
             return Err(BLASTO_KAFKA_FAILED.into());
         };
-        let topics = topic.map_or("null".into(), |topic| format!("[{{\"name\":{}}}]", blasto_kafka_quote(topic)));
+        let topics = topic.map_or("null".into(), |topic| format!("[{{\"name\":{}}}]", blasto_wire_quote(topic)));
         let body = format!("{{\"topics\":{topics},\"allowAutoTopicCreation\":{create}}}");
-        let body = BlastoKafkaJson::parse(&body).ok_or(BLASTO_KAFKA_VALUE)?;
+        let body = BlastoWireJson::parse(&body).ok_or(BLASTO_KAFKA_VALUE)?;
         let frames = [
-            blasto_kafka_frame(&versions, 0, 1, &BlastoKafkaJson::Map(Vec::new()))?,
+            blasto_kafka_frame(&versions, 0, 1, &BlastoWireJson::Map(Vec::new()))?,
             blasto_kafka_frame(&metadata, 7, 2, &body)?,
         ];
         for step in 0.. {
@@ -994,7 +827,7 @@ impl BlastoKafkaCluster {
             }
             let versions = blasto_kafka_answer(&versions, 0, 1, first)?;
             let versions = versions.checked()?.get("apiKeys").list().iter();
-            let number = |item: &BlastoKafkaJson, name| item.get(name).number();
+            let number = |item: &BlastoWireJson, name| item.get(name).number();
             let versions = versions
                 .map(|item| (number(item, "apiKey"), number(item, "minVersion"), number(item, "maxVersion")))
                 .collect();
@@ -1025,7 +858,7 @@ impl BlastoKafkaCluster {
 
     /// Send one request in the newest version that both sides know and that has
     /// every field of the request.
-    fn send(&self, place: &str, name: &str, body: &BlastoKafkaJson) -> Result<BlastoKafkaJson, String> {
+    fn send(&self, place: &str, name: &str, body: &BlastoWireJson) -> Result<BlastoWireJson, String> {
         let api = blasto_kafka_api(name).ok_or("Kafka has no request with that name")?;
         let known = self.versions.iter().find(|known| known.0 == i64::from(api.key));
         let old = "this Kafka server is too old for this request";
@@ -1035,7 +868,7 @@ impl BlastoKafkaCluster {
         for version in (first..=last).rev() {
             let version = version as i16;
             match blasto_kafka_frame(&api, version, 1, body) {
-                Ok(frame) if frame.len() > 2 * BLASTO_KAFKA_LIMIT => return Err("the request exceeds 1 MiB".into()),
+                Ok(frame) if frame.len() > 2 * BLASTO_WIRE_LIMIT => return Err("the request exceeds 1 MiB".into()),
                 Ok(frame) => {
                     let replies = blasto_kafka_wire(&self.call, place, 0, &[frame])?;
                     return blasto_kafka_answer(&api, version, 1, replies.first().ok_or(BLASTO_KAFKA_STRANGE)?);
@@ -1046,17 +879,17 @@ impl BlastoKafkaCluster {
         Err(problem.into())
     }
 
-    fn ask(&self, place: &str, name: &str, body: &str) -> Result<BlastoKafkaJson, String> {
-        self.send(place, name, &BlastoKafkaJson::parse(body).ok_or(BLASTO_KAFKA_VALUE)?)
+    fn ask(&self, place: &str, name: &str, body: &str) -> Result<BlastoWireJson, String> {
+        self.send(place, name, &BlastoWireJson::parse(body).ok_or(BLASTO_KAFKA_VALUE)?)
     }
 
     /// Ask again while the server gets a new topic or group ready. Its answer
     /// holds a list of topics, and each of those a list of partitions. Asking
     /// twice must not change more than asking once.
-    fn patient(&self, place: &str, name: &str, body: &str, topics: &str, parts: &str) -> Result<BlastoKafkaJson, String> {
+    fn patient(&self, place: &str, name: &str, body: &str, topics: &str, parts: &str) -> Result<BlastoWireJson, String> {
         for step in 1.. {
             let reply = self.ask(place, name, body)?;
-            let busy = |item: &BlastoKafkaJson| blasto_kafka_busy(item.get("errorCode").number());
+            let busy = |item: &BlastoWireJson| blasto_kafka_busy(item.get("errorCode").number());
             let mut list = reply.get(topics).list().iter().flat_map(|topic| topic.get(parts).list());
             if step == BLASTO_KAFKA_TRIES || !(list.any(busy) || busy(&reply)) {
                 return Ok(reply);
@@ -1068,7 +901,7 @@ impl BlastoKafkaCluster {
 
     /// Find the server that keeps a group or a transaction.
     fn coordinator(&self, name: &str, transaction: bool) -> Result<String, String> {
-        let body = format!("{{\"key\":{},\"keyType\":{}}}", blasto_kafka_quote(name), u8::from(transaction));
+        let body = format!("{{\"key\":{},\"keyType\":{}}}", blasto_wire_quote(name), u8::from(transaction));
         for step in 0.. {
             let found = self.ask("", "FindCoordinator", &body)?;
             let code = found.get("errorCode").number();
@@ -1094,7 +927,7 @@ impl BlastoKafkaCluster {
             let list = group.iter().map(|part| format!("{{\"partitionIndex\":{part},\"timestamp\":{time}}}"));
             let body = format!(
                 "{{\"replicaId\":-1,\"isolationLevel\":1,\"topics\":[{{\"name\":{},\"partitions\":[{}]}}]}}",
-                blasto_kafka_quote(topic),
+                blasto_wire_quote(topic),
                 list.collect::<Vec<_>>().join(",")
             );
             let reply = self.patient(&self.server(leader)?, "ListOffsets", &body, "topics", "partitions")?;
@@ -1139,7 +972,7 @@ fn blasto_kafka_spread(key: &[u8]) -> i64 {
 }
 
 /// Send messages and return where each one landed.
-fn blasto_kafka_send_all(topic: &str, messages: &[BlastoKafkaJson], options: &BlastoKafkaOptions) -> Result<Vec<(i64, i64)>, String> {
+fn blasto_kafka_send_all(topic: &str, messages: &[BlastoWireJson], options: &BlastoKafkaOptions) -> Result<Vec<(i64, i64)>, String> {
     let wrong = "write each message as text, or as an object with value, key, headers, partition and timestamp";
     let cluster = BlastoKafkaCluster::open(BlastoKafkaCall::new(options), Some(topic), true)?;
     let parts = cluster.partitions();
@@ -1155,7 +988,7 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoKafkaJson], options: &Bl
     for message in messages {
         let key = BlastoKafkaMessage::read(message).ok_or(wrong)?.key;
         places.push(match (message.get("partition"), options.partition, &key) {
-            (BlastoKafkaJson::Number(number), ..) => number.parse().map_err(|_| wrong)?,
+            (BlastoWireJson::Number(number), ..) => number.parse().map_err(|_| wrong)?,
             (_, Some(part), _) => part.into(),
             (_, _, Some(key)) => blasto_kafka_spread(key) % parts.len() as i64,
             _ => parts[any].0,
@@ -1183,12 +1016,12 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoKafkaJson], options: &Bl
             for part in &group {
                 let mine = messages.iter().zip(&places).filter(|(_, place)| *place == part);
                 let mut out = String::new();
-                BlastoKafkaJson::List(mine.map(|(message, _)| message.clone()).collect()).write(&mut out);
+                BlastoWireJson::List(mine.map(|(message, _)| message.clone()).collect()).write(&mut out);
                 data.push(format!("{{\"index\":{part},\"records\":{out}}}"));
             }
             let body = format!(
                 "{{\"acks\":-1,\"timeoutMs\":5000,\"topicData\":[{{\"name\":{},\"partitionData\":[{}]}}]}}",
-                blasto_kafka_quote(topic),
+                blasto_wire_quote(topic),
                 data.join(",")
             );
             let reply = cluster.ask(&place, "Produce", &body).map_err(|reason| half(reason, done))?;
@@ -1226,7 +1059,7 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoKafkaJson], options: &Bl
 
 /// Read messages from where the options say, and save the place of a group.
 fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoKafkaOptions) -> Result<String, String> {
-    use BlastoKafkaJson::{List, Map, Number, Text};
+    use BlastoWireJson::{List, Map, Number, Text};
     let start = match options.offset.as_deref().map(str::parse::<i64>) {
         Some(Ok(offset)) if offset >= 0 => Some(offset),
         Some(_) => return Err("write the offset as a whole number in quotes, such as \"42\"".into()),
@@ -1268,7 +1101,7 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
     }
     let most = options.limit.map_or(usize::MAX, |limit| limit as usize);
     let mut wait = options.wait_ms.unwrap_or(0).min(30_000);
-    let mut found: Vec<BlastoKafkaJson> = Vec::new();
+    let mut found: Vec<BlastoWireJson> = Vec::new();
     let mut size = 2;
     // Some offsets hold no message, so one read may bring none.
     for _ in 0..20 {
@@ -1286,12 +1119,12 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
         for (leader, group) in leaders {
             let mine = places.iter().filter(|place| group.contains(&place.0));
             let list = mine.map(|place| {
-                format!("{{\"partition\":{},\"fetchOffset\":{},\"partitionMaxBytes\":{BLASTO_KAFKA_LIMIT}}}", place.0, place.1)
+                format!("{{\"partition\":{},\"fetchOffset\":{},\"partitionMaxBytes\":{BLASTO_WIRE_LIMIT}}}", place.0, place.1)
             });
             let body = format!(
-                "{{\"maxWaitMs\":{each},\"minBytes\":1,\"maxBytes\":{BLASTO_KAFKA_LIMIT},\"isolationLevel\":1,\
+                "{{\"maxWaitMs\":{each},\"minBytes\":1,\"maxBytes\":{BLASTO_WIRE_LIMIT},\"isolationLevel\":1,\
                  \"topics\":[{{\"topic\":{},\"partitions\":[{}]}}]}}",
-                blasto_kafka_quote(topic),
+                blasto_wire_quote(topic),
                 list.collect::<Vec<_>>().join(",")
             );
             let reply = cluster.patient(&cluster.server(leader)?, "Fetch", &body, "responses", "partitions")?;
@@ -1302,7 +1135,7 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
                 let undone = part.get("abortedTransactions").list().iter();
                 let undone: Vec<_> = undone.map(|item| (item.get("producerId").number(), item.get("firstOffset").number())).collect();
                 let bytes = part.get("records").text().trim_start_matches('\0');
-                let opened = blasto_kafka_open_messages(&blasto_kafka_unbase64(bytes).unwrap_or_default(), &undone)?;
+                let opened = blasto_kafka_open_messages(&blasto_wire_unbase64(bytes).unwrap_or_default(), &undone)?;
                 let mut full = false;
                 let start = place.1;
                 for message in opened.messages.iter().filter(|message| message.offset >= start) {
@@ -1320,7 +1153,7 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
                     if let Some(shown) = shown {
                         let mut out = String::new();
                         shown.write(&mut out);
-                        full = found.len() >= most || (!found.is_empty() && size + out.len() + 1 > BLASTO_KAFKA_LIMIT);
+                        full = found.len() >= most || (!found.is_empty() && size + out.len() + 1 > BLASTO_WIRE_LIMIT);
                         if full {
                             break;
                         }
@@ -1345,7 +1178,7 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
 
 /// The saved places of a group, as a topic, a partition and an offset.
 fn blasto_kafka_saved(cluster: &BlastoKafkaCluster, place: &str, group: &str) -> Result<Vec<(String, i64, i64)>, String> {
-    let body = format!("{{\"groupId\":{},\"topics\":null}}", blasto_kafka_quote(group));
+    let body = format!("{{\"groupId\":{},\"topics\":null}}", blasto_wire_quote(group));
     let reply = cluster.patient(place, "OffsetFetch", &body, "topics", "partitions")?;
     let mut saved = Vec::new();
     for topic in reply.checked()?.get("topics").list() {
@@ -1370,8 +1203,8 @@ fn blasto_kafka_keep(
     let list = places.iter().map(|(part, offset)| format!("{{\"partitionIndex\":{part},\"committedOffset\":{offset}}}"));
     let body = format!(
         "{{\"groupId\":{},\"topics\":[{{\"name\":{},\"partitions\":[{}]}}]}}",
-        blasto_kafka_quote(group),
-        blasto_kafka_quote(topic),
+        blasto_wire_quote(group),
+        blasto_wire_quote(topic),
         list.collect::<Vec<_>>().join(",")
     );
     let reply = cluster.patient(place, "OffsetCommit", &body, "topics", "partitions")?;
@@ -1417,24 +1250,24 @@ fn blasto_kafka_or_gateway(
 
 fn blasto_kafka_produce(topic: String, message: String, options: BlastoKafkaOptions) -> Result<String, String> {
     blasto_kafka_plain(&topic, "topic")?;
-    if message.len() > BLASTO_KAFKA_LIMIT {
+    if message.len() > BLASTO_WIRE_LIMIT {
         return Err("the request exceeds 1 MiB".into());
     }
-    let mut item = vec![("value".to_owned(), BlastoKafkaJson::Text(message.clone()))];
+    let mut item = vec![("value".to_owned(), BlastoWireJson::Text(message.clone()))];
     if let Some(key) = &options.key {
-        item.push(("key".into(), BlastoKafkaJson::Text(key.clone())));
+        item.push(("key".into(), BlastoWireJson::Text(key.clone())));
     }
     if let Some(headers) = &options.headers {
-        let headers = BlastoKafkaJson::parse(headers).filter(|headers| matches!(headers, BlastoKafkaJson::Map(_)));
+        let headers = BlastoWireJson::parse(headers).filter(|headers| matches!(headers, BlastoWireJson::Map(_)));
         item.push(("headers".into(), headers.ok_or("write the headers as JSON, such as {\"shop\":\"1\"}")?));
     }
-    let sent = blasto_kafka_send_all(&topic, &[BlastoKafkaJson::Map(item)], &options).map(|_| "OK".to_owned());
+    let sent = blasto_kafka_send_all(&topic, &[BlastoWireJson::Map(item)], &options).map(|_| "OK".to_owned());
     blasto_kafka_or_gateway(sent, Some(("produce", &topic, &message)), &options)
 }
 
 fn blasto_kafka_produce_many(topic: String, messages: String, options: BlastoKafkaOptions) -> Result<String, String> {
     blasto_kafka_plain(&topic, "topic")?;
-    let list = BlastoKafkaJson::parse(&messages).filter(|list| !list.list().is_empty());
+    let list = BlastoWireJson::parse(&messages).filter(|list| !list.list().is_empty());
     let list = list.ok_or("write the messages as a list with at least one, such as [\"Tea\", \"Pie\"]")?;
     let sent = blasto_kafka_send_all(&topic, list.list(), &options).map(|places| {
         let places = places.iter().map(|(part, offset)| format!("{{\"partition\":{part},\"offset\":{offset}}}"));
@@ -1457,8 +1290,8 @@ fn blasto_kafka_read_messages(topic: String, options: BlastoKafkaOptions) -> Res
 fn blasto_kafka_list_topics(options: BlastoKafkaOptions) -> Result<String, String> {
     let reply = BlastoKafkaCluster::open(BlastoKafkaCall::new(&options), None, false).map(|cluster| {
         let topics = cluster.known.get("topics").list().iter();
-        let topics = topics.filter(|topic| *topic.get("isInternal") != BlastoKafkaJson::Flag(true));
-        let mut names: Vec<_> = topics.map(|topic| blasto_kafka_quote(topic.get("name").text())).collect();
+        let topics = topics.filter(|topic| *topic.get("isInternal") != BlastoWireJson::Flag(true));
+        let mut names: Vec<_> = topics.map(|topic| blasto_wire_quote(topic.get("name").text())).collect();
         names.sort_unstable();
         format!("[{}]", names.join(","))
     });
@@ -1476,7 +1309,7 @@ fn blasto_kafka_describe_topic(topic: String, options: BlastoKafkaOptions) -> Re
         let list = firsts.iter().zip(&ends).map(|((part, first), (_, next))| {
             let found = known.iter().find(|item| item.get("partitionIndex").number() == *part);
             let mut servers = String::new();
-            found.map_or(&BlastoKafkaJson::Null, |item| item.get("replicaNodes")).write(&mut servers);
+            found.map_or(&BlastoWireJson::Null, |item| item.get("replicaNodes")).write(&mut servers);
             let leader = parts.iter().find(|item| item.0 == *part).map_or(-1, |item| item.1);
             format!("{{\"partition\":{part},\"first\":{first},\"next\":{next},\"leader\":{leader},\"copies\":{servers}}}")
         });
@@ -1491,7 +1324,7 @@ fn blasto_kafka_create_topic(topic: String, options: BlastoKafkaOptions) -> Resu
     let count = |given: Option<u32>| given.map_or(-1, i64::from);
     let body = format!(
         "{{\"timeoutMs\":5000,\"topics\":[{{\"name\":{},\"numPartitions\":{},\"replicationFactor\":{}}}]}}",
-        blasto_kafka_quote(&topic),
+        blasto_wire_quote(&topic),
         count(options.partitions),
         count(options.copies)
     );
@@ -1500,13 +1333,13 @@ fn blasto_kafka_create_topic(topic: String, options: BlastoKafkaOptions) -> Resu
 
 fn blasto_kafka_delete_topic(topic: String, options: BlastoKafkaOptions) -> Result<String, String> {
     blasto_kafka_plain(&topic, "topic")?;
-    let body = format!("{{\"timeoutMs\":5000,\"topicNames\":[{}]}}", blasto_kafka_quote(&topic));
+    let body = format!("{{\"timeoutMs\":5000,\"topicNames\":[{}]}}", blasto_wire_quote(&topic));
     blasto_kafka_or_gateway(blasto_kafka_change(&options, "DeleteTopics", &body, "responses"), None, &options)
 }
 
 fn blasto_kafka_set_partitions(topic: String, count: u32, options: BlastoKafkaOptions) -> Result<String, String> {
     blasto_kafka_plain(&topic, "topic")?;
-    let name = blasto_kafka_quote(&topic);
+    let name = blasto_wire_quote(&topic);
     let body = format!("{{\"timeoutMs\":5000,\"topics\":[{{\"name\":{name},\"count\":{count},\"assignments\":null}}]}}");
     blasto_kafka_or_gateway(blasto_kafka_change(&options, "CreatePartitions", &body, "results"), None, &options)
 }
@@ -1515,7 +1348,7 @@ fn blasto_kafka_get_settings(topic: String, options: BlastoKafkaOptions) -> Resu
     blasto_kafka_plain(&topic, "topic")?;
     let read = || {
         let cluster = BlastoKafkaCluster::open(BlastoKafkaCall::new(&options), Some(&topic), false)?;
-        let name = blasto_kafka_quote(&topic);
+        let name = blasto_wire_quote(&topic);
         let body = format!("{{\"resources\":[{{\"resourceType\":2,\"resourceName\":{name},\"configurationKeys\":null}}]}}");
         let reply = cluster.ask("", "DescribeConfigs", &body)?;
         let mut settings = Vec::new();
@@ -1525,7 +1358,7 @@ fn blasto_kafka_get_settings(topic: String, options: BlastoKafkaOptions) -> Resu
             }
         }
         settings.sort_by(|one, two| one.0.cmp(&two.0));
-        BlastoKafkaJson::Map(settings).show()
+        BlastoWireJson::Map(settings).show()
     };
     blasto_kafka_or_gateway(read(), None, &options)
 }
@@ -1534,11 +1367,11 @@ fn blasto_kafka_set_setting(topic: String, name: String, value: String, options:
     blasto_kafka_plain(&topic, "topic")?;
     blasto_kafka_plain(&name, "setting name")?;
     // An empty value goes back to the usual one.
-    let (action, value) = if value.is_empty() { (1, "null".into()) } else { (0, blasto_kafka_quote(&value)) };
+    let (action, value) = if value.is_empty() { (1, "null".into()) } else { (0, blasto_wire_quote(&value)) };
     let body = format!(
         "{{\"resources\":[{{\"resourceType\":2,\"resourceName\":{},\"configs\":[{{\"name\":{},\"configOperation\":{action},\"value\":{value}}}]}}]}}",
-        blasto_kafka_quote(&topic),
-        blasto_kafka_quote(&name)
+        blasto_wire_quote(&topic),
+        blasto_wire_quote(&name)
     );
     blasto_kafka_or_gateway(blasto_kafka_change(&options, "IncrementalAlterConfigs", &body, "responses"), None, &options)
 }
@@ -1551,7 +1384,7 @@ fn blasto_kafka_list_groups(options: BlastoKafkaOptions) -> Result<String, Strin
         for server in cluster.known.get("brokers").list() {
             let place = cluster.server(server.get("nodeId").number())?;
             let reply = cluster.ask(&place, "ListGroups", "{}")?;
-            names.extend(reply.checked()?.get("groups").list().iter().map(|group| blasto_kafka_quote(group.get("groupId").text())));
+            names.extend(reply.checked()?.get("groups").list().iter().map(|group| blasto_wire_quote(group.get("groupId").text())));
         }
         names.sort_unstable();
         Ok(format!("[{}]", names.join(",")))
@@ -1565,7 +1398,7 @@ fn blasto_kafka_get_offsets(group: String, options: BlastoKafkaOptions) -> Resul
         let cluster = BlastoKafkaCluster::open(BlastoKafkaCall::new(&options), None, false)?;
         let saved = blasto_kafka_saved(&cluster, &cluster.coordinator(&group, false)?, &group)?;
         let list = saved.iter().map(|(topic, part, offset)| {
-            format!("{{\"topic\":{},\"partition\":{part},\"offset\":{offset}}}", blasto_kafka_quote(topic))
+            format!("{{\"topic\":{},\"partition\":{part},\"offset\":{offset}}}", blasto_wire_quote(topic))
         });
         Ok(format!("[{}]", list.collect::<Vec<_>>().join(",")))
     };
@@ -1590,7 +1423,7 @@ fn blasto_kafka_delete_group(group: String, options: BlastoKafkaOptions) -> Resu
     blasto_kafka_plain(&group, "group name")?;
     let delete = || {
         let cluster = BlastoKafkaCluster::open(BlastoKafkaCall::new(&options), None, false)?;
-        let body = format!("{{\"groupsNames\":[{}]}}", blasto_kafka_quote(&group));
+        let body = format!("{{\"groupsNames\":[{}]}}", blasto_wire_quote(&group));
         let reply = cluster.ask(&cluster.coordinator(&group, false)?, "DeleteGroups", &body)?;
         for item in reply.get("results").list() {
             item.checked()?;
@@ -1606,7 +1439,7 @@ fn blasto_kafka_command(name: String, fields: String, options: BlastoKafkaOption
     if matches!(api.key, 17 | 36) {
         return Err("Blasto signs in to Kafka itself. Use the user and password variables".into());
     }
-    let body = BlastoKafkaJson::parse(&fields).filter(|body| matches!(body, BlastoKafkaJson::Map(_)));
+    let body = BlastoWireJson::parse(&fields).filter(|body| matches!(body, BlastoWireJson::Map(_)));
     let body = body.ok_or("write the fields as a JSON object, such as {}")?;
     if api.key == 0 && !matches!(body.get("acks").number(), -1 | 1) {
         return Err("set acks to -1 or 1, so Kafka says whether the message was saved".into());
@@ -1615,8 +1448,8 @@ fn blasto_kafka_command(name: String, fields: String, options: BlastoKafkaOption
         // Find the topic, the group or the transaction that the request is about.
         let first = |names: &[&str]| {
             names.iter().find_map(|name| match body.get(name) {
-                BlastoKafkaJson::List(list) => list.first(),
-                BlastoKafkaJson::Null => None,
+                BlastoWireJson::List(list) => list.first(),
+                BlastoWireJson::Null => None,
                 value => Some(value),
             })
         };
@@ -1631,8 +1464,8 @@ fn blasto_kafka_command(name: String, fields: String, options: BlastoKafkaOption
                     let list = [topic.get("partitions"), topic.get("partitionData"), topic.get("partitionIndexes")];
                     list.iter().find_map(|list| list.list().first())
                 });
-                let number = |part: &BlastoKafkaJson| match part {
-                    BlastoKafkaJson::Map(_) => ["partition", "partitionIndex", "index"].iter().map(|name| part.get(name).number()).max(),
+                let number = |part: &BlastoWireJson| match part {
+                    BlastoWireJson::Map(_) => ["partition", "partitionIndex", "index"].iter().map(|name| part.get(name).number()).max(),
                     part => Some(part.number()),
                 };
                 let number = part.and_then(number).unwrap_or(0);
@@ -1662,11 +1495,11 @@ fn blasto_kafka_command(name: String, fields: String, options: BlastoKafkaOption
 }
 
 /// Show packed messages in a reply as a list of objects.
-fn blasto_kafka_open_records(value: BlastoKafkaJson) -> Result<BlastoKafkaJson, String> {
-    use BlastoKafkaJson::{List, Map, Text};
+fn blasto_kafka_open_records(value: BlastoWireJson) -> Result<BlastoWireJson, String> {
+    use BlastoWireJson::{List, Map, Text};
     Ok(match value {
         Text(text) if text.starts_with('\0') => {
-            let opened = blasto_kafka_open_messages(&blasto_kafka_unbase64(&text[1..]).unwrap_or_default(), &[])?;
+            let opened = blasto_kafka_open_messages(&blasto_wire_unbase64(&text[1..]).unwrap_or_default(), &[])?;
             List(opened.messages.iter().map(BlastoKafkaMessage::show).collect())
         }
         List(list) => List(list.into_iter().map(blasto_kafka_open_records).collect::<Result<_, _>>()?),
