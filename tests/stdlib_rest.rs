@@ -59,8 +59,23 @@ if (action === "getUser") { if (const reply = getUser(text, cafe)) { return repl
     ),
     (
         "twilio",
-        "sendSms, getMessage, listMessages",
-        r#"if (action === "sendSms") { if (const reply = sendSms("+15551212", "+15550000", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+        "sendSms, getMessage, listMessages, sendMessage, createCall, getCall, updateCall, searchNumbers, buyNumber, listNumbers, updateNumber, releaseNumber, createMessagingService, listMessagingServices, addServiceNumber, startVerification, checkVerification",
+        r#"if (action === "sendMessage") { if (const reply = sendMessage(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createCall") { if (const reply = createCall(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "getCall") { if (const reply = getCall(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "updateCall") { if (const reply = updateCall("tea_1", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "searchNumbers") { if (const reply = searchNumbers("US", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "buyNumber") { if (const reply = buyNumber(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "listNumbers") { if (const reply = listNumbers(twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "updateNumber") { if (const reply = updateNumber("tea_1", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "releaseNumber") { if (const reply = releaseNumber(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "createMessagingService") { if (const reply = createMessagingService(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "listMessagingServices") { if (const reply = listMessagingServices(twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "addServiceNumber") { if (const reply = addServiceNumber("tea_1", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "startVerification") { if (const reply = startVerification("tea_1", "+15551212", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "checkVerification") { if (const reply = checkVerification("tea_1", "+15551212", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "smsOnce") { if (const reply = sendSms("+15551212", "+15550000", text, { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", accountEnv: "CAFE_ACCOUNT" })) { return reply; } else (const reason) { return "failed " + reason; } }
+if (action === "sendSms") { if (const reply = sendSms("+15551212", "+15550000", text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "getMessage") { if (const reply = getMessage(text, twilio)) { return reply; } else (const reason) { return "failed " + reason; } }
 if (action === "listMessages") { if (const reply = listMessages(twilio)) { return reply; } else (const reason) { return "failed " + reason; } }"#,
     ),
@@ -822,4 +837,46 @@ fn remaining_calls_reach_the_matching_paths() {
         assert_eq!(reply, "{\"ok\":true}", "{module} {action}");
         assert_eq!(mock.only().path, path, "{module} {action}");
     }
+}
+
+#[test]
+fn twilio_calls_reach_the_matching_paths() {
+    #[rustfmt::skip]
+    let cases = [
+        ("sendMessage", "POST", "/2010-04-01/Accounts/ACcafe/Messages.json", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("createCall", "POST", "/2010-04-01/Accounts/ACcafe/Calls.json", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("getCall", "GET", "/2010-04-01/Accounts/ACcafe/Calls/tea_1.json", "tea_1", ""),
+        ("updateCall", "POST", "/2010-04-01/Accounts/ACcafe/Calls/tea_1.json", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("searchNumbers", "GET", "/2010-04-01/Accounts/ACcafe/AvailablePhoneNumbers/US/Local.json?AreaCode=415", "415", ""),
+        ("buyNumber", "POST", "/2010-04-01/Accounts/ACcafe/IncomingPhoneNumbers.json", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("listNumbers", "GET", "/2010-04-01/Accounts/ACcafe/IncomingPhoneNumbers.json", "", ""),
+        ("updateNumber", "POST", "/2010-04-01/Accounts/ACcafe/IncomingPhoneNumbers/tea_1.json", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("releaseNumber", "DELETE", "/2010-04-01/Accounts/ACcafe/IncomingPhoneNumbers/tea_1.json", "tea_1", ""),
+        ("createMessagingService", "POST", "/v1/Services", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("listMessagingServices", "GET", "/v1/Services", "", ""),
+        ("addServiceNumber", "POST", "/v1/Services/tea_1/PhoneNumbers", "{\"To\":\"+15551212\"}", "To=%2B15551212"),
+        ("startVerification", "POST", "/v2/Services/tea_1/Verifications", "sms", "To=%2B15551212&Channel=sms"),
+        ("checkVerification", "POST", "/v2/Services/tea_1/VerificationCheck", "123456", "To=%2B15551212&Code=123456"),
+    ];
+    for (action, method, path, text, body) in cases {
+        let mock = Mock::always("{\"ok\":true}");
+        assert_eq!(
+            call("twilio", action, text, &mock).unwrap(),
+            "{\"ok\":true}"
+        );
+        let seen = mock.only();
+        assert_eq!((seen.method.as_str(), seen.path.as_str()), (method, path));
+        assert_eq!(seen.text(), body, "{action}");
+        assert!(seen.header("authorization").starts_with("Basic "));
+    }
+}
+
+#[test]
+fn a_text_message_is_sent_once_when_the_reply_is_lost() {
+    let mock = Mock::new(|_, _| (503, "busy"));
+    call("twilio", "smsOnce", "Tea is ready", &mock).unwrap_err();
+    assert_eq!(
+        mock.only().text(),
+        "To=%2B15551212&From=%2B15550000&Body=Tea%20is%20ready"
+    );
 }

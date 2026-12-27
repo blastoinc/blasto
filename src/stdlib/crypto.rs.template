@@ -16,6 +16,9 @@ struct BlastoCryptoRequest {
     count: u32,
     // The name of the variable with the key. Empty when no key is needed.
     key_env: &'static str,
+    // What a sign-in token must name. Empty for other actions.
+    issuer: String,
+    audience: String,
 }
 
 // The same text request carries arbitrary bytes to native and Worker hosts.
@@ -49,6 +52,44 @@ fn blasto_crypto_verify_hmac_sha256(
     options: BlastoCryptoOptions,
 ) -> Result<String, String> {
     blasto_crypto_compare("verifyHmacSha256", text, expected, options)
+}
+
+// SHA-1 is broken for fingerprints, so there is no sha1. An HMAC with it still
+// holds, and services such as Twilio sign their messages this way.
+fn blasto_crypto_hmac_sha1(text: String, options: BlastoCryptoOptions) -> Result<String, String> {
+    blasto_crypto_send("hmacSha1", text, options)
+}
+
+fn blasto_crypto_verify_hmac_sha1(
+    text: String,
+    expected: String,
+    options: BlastoCryptoOptions,
+) -> Result<String, String> {
+    blasto_crypto_compare("verifyHmacSha1", text, expected, options)
+}
+
+fn blasto_crypto_sign_jwt(
+    claims: String,
+    key_id: String,
+    options: BlastoCryptoOptions,
+) -> Result<String, String> {
+    blasto_crypto_compare("signJwt", claims, key_id, options)
+}
+
+fn blasto_crypto_verify_jwt(
+    token: String,
+    keys: String,
+    issuer: String,
+    audience: String,
+    options: BlastoCryptoOptions,
+) -> Result<String, String> {
+    if issuer.is_empty() || audience.is_empty() {
+        return Err("name the issuer and the audience that the token must have".into());
+    }
+    let mut request = blasto_crypto_prepare("verifyJwt", token, keys, 0, options)?;
+    request.issuer = issuer;
+    request.audience = audience;
+    blasto_crypto_transport(request)
 }
 
 fn blasto_crypto_encrypt(text: String, options: BlastoCryptoOptions) -> Result<String, String> {
@@ -156,12 +197,24 @@ fn blasto_crypto_prepare(
         return Err("the text exceeds 1 MiB".into());
     }
     let problem = match action {
-        "hmacSha256" | "verifyHmacSha256" | "encrypt" | "decrypt" if options.key_env.is_none() => {
+        "hmacSha1" | "verifyHmacSha1" | "hmacSha256" | "verifyHmacSha256" | "encrypt"
+        | "decrypt" | "signJwt"
+            if options.key_env.is_none() =>
+        {
             "name the variable that holds the key in keyEnv"
         }
-        "verifyHmacSha256" if !blasto_crypto_code(&expected) => {
-            "use a code of exactly 64 hex digits"
+        "verifyHmacSha1" if !blasto_crypto_code(&expected, 40, 28) => {
+            "use a code of 40 hex digits or 28 base64 characters"
         }
+        "verifyHmacSha256" if !blasto_crypto_code(&expected, 64, 44) => {
+            "use a code of 64 hex digits or 44 base64 characters"
+        }
+        "signJwt" if expected.len() > 256 => "use a key ID of up to 256 bytes",
+        "verifyJwt" if text.len() > 65536 => "the token exceeds 64 KiB",
+        "verifyJwt" if text.split('.').count() != 3 => {
+            "use a token of three parts with dots between them"
+        }
+        "verifyJwt" if expected.len() > BLASTO_CRYPTO_LIMIT => "the key list exceeds 1 MiB",
         // Decrypting returns text without NUL characters, so stop here instead.
         "encrypt" if text.contains('\0') => "the text contains a NUL character",
         "hashPassword" | "verifyPassword" if text.is_empty() || text.len() > 1024 => {
@@ -178,14 +231,21 @@ fn blasto_crypto_prepare(
                 expected,
                 count,
                 key_env: options.key_env.unwrap_or_default(),
+                issuer: String::new(),
+                audience: String::new(),
             })
         }
     };
     Err(problem.into())
 }
 
-fn blasto_crypto_code(code: &str) -> bool {
-    code.len() == 64 && code.bytes().all(|b| b.is_ascii_hexdigit())
+// Services send a code as hex digits or as base64. The length tells them apart.
+fn blasto_crypto_code(code: &str, hex: usize, base64: usize) -> bool {
+    if code.len() == hex {
+        return code.bytes().all(|b| b.is_ascii_hexdigit());
+    }
+    let letter = |b: u8| b.is_ascii_alphanumeric() || b == b'+' || b == b'/';
+    code.len() == base64 && code.ends_with('=') && code.trim_end_matches('=').bytes().all(letter)
 }
 
 fn blasto_crypto_text(bytes: Vec<u8>) -> Result<String, String> {

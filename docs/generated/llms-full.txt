@@ -1117,13 +1117,27 @@ Example: `postMessage("cafe", "Tea is ready")`
 
 ### blasto:twilio
 
-Send a text message and read Twilio replies.
+Send texts, make calls, manage numbers and check sign-in codes.
 
 Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 
 - `sendSms(to: string, from: string, body: string): string`: Send a text message with Twilio. Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 - `getMessage(sid: string): string`: Read a Twilio message by SID. Example: `getMessage("SM123")`
 - `listMessages(): string`: List recent Twilio messages as JSON. Example: `listMessages()`
+- `sendMessage(fieldsJson: string): string`: Send a text or picture message with the fields you choose. Example: `sendMessage("{\"To\":\"+15555550100\",\"From\":\"+15555550101\",\"Body\":\"Tea is ready\",\"MediaUrl\":\"https://example.com/tea.jpg\"}")`
+- `createCall(fieldsJson: string): string`: Start a phone call. Example: `createCall("{\"To\":\"+15555550100\",\"From\":\"+15555550101\",\"Url\":\"https://example.com/call.xml\"}")`
+- `getCall(sid: string): string`: Read a phone call by SID. Example: `getCall("CA123")`
+- `updateCall(sid: string, fieldsJson: string): string`: Change or end a phone call. Example: `updateCall("CA123", "{\"Status\":\"completed\"}")`
+- `searchNumbers(country: string, areaCode: string): string`: List local phone numbers for sale in a country and area code. Example: `searchNumbers("US", "415")`
+- `buyNumber(fieldsJson: string): string`: Buy a phone number. Twilio charges for it. Example: `buyNumber("{\"PhoneNumber\":\"+15555550101\"}")`
+- `listNumbers(): string`: List the phone numbers that you own. Example: `listNumbers()`
+- `updateNumber(sid: string, fieldsJson: string): string`: Change the settings of a phone number. Example: `updateNumber("PN123", "{\"SmsUrl\":\"https://example.com/texts\"}")`
+- `releaseNumber(sid: string): string`: Give up a phone number. Example: `releaseNumber("PN123")`
+- `createMessagingService(fieldsJson: string): string`: Create a messaging service that sends from a group of numbers. Example: `createMessagingService("{\"FriendlyName\":\"Cafe texts\"}")`
+- `listMessagingServices(): string`: List your messaging services. Example: `listMessagingServices()`
+- `addServiceNumber(serviceSid: string, fieldsJson: string): string`: Add a phone number to a messaging service. Example: `addServiceNumber("MG123", "{\"PhoneNumberSid\":\"PN123\"}")`
+- `startVerification(serviceSid: string, to: string, channel: string): string`: Send someone a sign-in code with Twilio Verify. Example: `startVerification("VA123", "+15555550100", "sms")`
+- `checkVerification(serviceSid: string, to: string, code: string): string`: Check the code that someone typed. Example: `checkVerification("VA123", "+15555550100", "123456")`
 
 ### blasto:sendgrid
 
@@ -1367,7 +1381,11 @@ Example: `sha256Bytes(Bytes.fromString("Tea"))`
 - `sha256(text: string): string`: Return a SHA-256 fingerprint as 64 lowercase hex digits. Example: `sha256("Tea")`
 - `sha512(text: string): string`: Return a SHA-512 fingerprint as 128 lowercase hex digits. Example: `sha512("Tea")`
 - `hmacSha256(text: string): string`: Return an HMAC-SHA256 code as 64 lowercase hex digits. Example: `hmacSha256("Tea", { keyEnv: "NOTE_KEY" })`
-- `verifyHmacSha256(text: string, macHex: string): boolean`: Return true if the HMAC matches and false if not. Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `verifyHmacSha256(text: string, code: string): boolean`: Return true if the HMAC matches and false if not. Example: `verifyHmacSha256("Tea", hmacSha256("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `hmacSha1(text: string): string`: Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it. Example: `hmacSha1("Tea", { keyEnv: "NOTE_KEY" })`
+- `verifyHmacSha1(text: string, code: string): boolean`: Return true if the HMAC-SHA1 code matches and false if not. Example: `verifyHmacSha1("Tea", hmacSha1("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
+- `signJwt(claimsJson: string, keyId: string): string`: Sign a token with a private key and return it. Add a key ID, or empty text for none. Example: `signJwt("{\"exp\":1900000000}", "key-1", { keyEnv: "SIGNING_KEY" })`
+- `verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string`: Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON. Example: `verifyJwt("token", "{}", "https://login.example", "cafe")`
 - `encrypt(plaintext: string): string`: Lock text with AES-GCM and return base64. Example: `encrypt("No nuts, please", { keyEnv: "NOTE_KEY" })`
 - `decrypt(encrypted: string): string`: Open text locked by encrypt. Fail if the text or key is wrong. Example: `decrypt(encrypt("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
 - `hashPassword(password: string): string`: Return an Argon2id password hash. Native programs and servers only. Example: `hashPassword("mint tea at noon")`

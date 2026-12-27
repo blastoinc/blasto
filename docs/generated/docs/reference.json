@@ -11304,6 +11304,234 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Send a text or picture message with the fields you choose.",
+          "example": "sendMessage(\"{\\\"To\\\":\\\"+15555550100\\\",\\\"From\\\":\\\"+15555550101\\\",\\\"Body\\\":\\\"Tea is ready\\\",\\\"MediaUrl\\\":\\\"https://example.com/tea.jpg\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "sendMessage",
+          "result": "string",
+          "signature": "sendMessage(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Start a phone call.",
+          "example": "createCall(\"{\\\"To\\\":\\\"+15555550100\\\",\\\"From\\\":\\\"+15555550101\\\",\\\"Url\\\":\\\"https://example.com/call.xml\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createCall",
+          "result": "string",
+          "signature": "createCall(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read a phone call by SID.",
+          "example": "getCall(\"CA123\")",
+          "inputs": [
+            "sid: string"
+          ],
+          "name": "getCall",
+          "result": "string",
+          "signature": "getCall(sid: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Change or end a phone call.",
+          "example": "updateCall(\"CA123\", \"{\\\"Status\\\":\\\"completed\\\"}\")",
+          "inputs": [
+            "sid: string",
+            "fieldsJson: string"
+          ],
+          "name": "updateCall",
+          "result": "string",
+          "signature": "updateCall(sid: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "List local phone numbers for sale in a country and area code.",
+          "example": "searchNumbers(\"US\", \"415\")",
+          "inputs": [
+            "country: string",
+            "areaCode: string"
+          ],
+          "name": "searchNumbers",
+          "result": "string",
+          "signature": "searchNumbers(country: string, areaCode: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Buy a phone number. Twilio charges for it.",
+          "example": "buyNumber(\"{\\\"PhoneNumber\\\":\\\"+15555550101\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "buyNumber",
+          "result": "string",
+          "signature": "buyNumber(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "List the phone numbers that you own.",
+          "example": "listNumbers()",
+          "inputs": [],
+          "name": "listNumbers",
+          "result": "string",
+          "signature": "listNumbers(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Change the settings of a phone number.",
+          "example": "updateNumber(\"PN123\", \"{\\\"SmsUrl\\\":\\\"https://example.com/texts\\\"}\")",
+          "inputs": [
+            "sid: string",
+            "fieldsJson: string"
+          ],
+          "name": "updateNumber",
+          "result": "string",
+          "signature": "updateNumber(sid: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Give up a phone number.",
+          "example": "releaseNumber(\"PN123\")",
+          "inputs": [
+            "sid: string"
+          ],
+          "name": "releaseNumber",
+          "result": "string",
+          "signature": "releaseNumber(sid: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a messaging service that sends from a group of numbers.",
+          "example": "createMessagingService(\"{\\\"FriendlyName\\\":\\\"Cafe texts\\\"}\")",
+          "inputs": [
+            "fieldsJson: string"
+          ],
+          "name": "createMessagingService",
+          "result": "string",
+          "signature": "createMessagingService(fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "List your messaging services.",
+          "example": "listMessagingServices()",
+          "inputs": [],
+          "name": "listMessagingServices",
+          "result": "string",
+          "signature": "listMessagingServices(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Add a phone number to a messaging service.",
+          "example": "addServiceNumber(\"MG123\", \"{\\\"PhoneNumberSid\\\":\\\"PN123\\\"}\")",
+          "inputs": [
+            "serviceSid: string",
+            "fieldsJson: string"
+          ],
+          "name": "addServiceNumber",
+          "result": "string",
+          "signature": "addServiceNumber(serviceSid: string, fieldsJson: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send someone a sign-in code with Twilio Verify.",
+          "example": "startVerification(\"VA123\", \"+15555550100\", \"sms\")",
+          "inputs": [
+            "serviceSid: string",
+            "to: string",
+            "channel: string"
+          ],
+          "name": "startVerification",
+          "result": "string",
+          "signature": "startVerification(serviceSid: string, to: string, channel: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Check the code that someone typed.",
+          "example": "checkVerification(\"VA123\", \"+15555550100\", \"123456\")",
+          "inputs": [
+            "serviceSid: string",
+            "to: string",
+            "code: string"
+          ],
+          "name": "checkVerification",
+          "result": "string",
+          "signature": "checkVerification(serviceSid: string, to: string, code: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -11326,7 +11554,7 @@
           "name": "maxRetries"
         }
       ],
-      "summary": "Send a text message and read Twilio replies.",
+      "summary": "Send texts, make calls, manage numbers and check sign-in codes.",
       "targets": {
         "browser": false,
         "native": true,
@@ -13140,11 +13368,80 @@
           "example": "verifyHmacSha256(\"Tea\", hmacSha256(\"Tea\", { keyEnv: \"NOTE_KEY\" }), { keyEnv: \"NOTE_KEY\" })",
           "inputs": [
             "text: string",
-            "macHex: string"
+            "code: string"
           ],
           "name": "verifyHmacSha256",
           "result": "boolean",
-          "signature": "verifyHmacSha256(text: string, macHex: string): boolean",
+          "signature": "verifyHmacSha256(text: string, code: string): boolean",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it.",
+          "example": "hmacSha1(\"Tea\", { keyEnv: \"NOTE_KEY\" })",
+          "inputs": [
+            "text: string"
+          ],
+          "name": "hmacSha1",
+          "result": "string",
+          "signature": "hmacSha1(text: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Return true if the HMAC-SHA1 code matches and false if not.",
+          "example": "verifyHmacSha1(\"Tea\", hmacSha1(\"Tea\", { keyEnv: \"NOTE_KEY\" }), { keyEnv: \"NOTE_KEY\" })",
+          "inputs": [
+            "text: string",
+            "code: string"
+          ],
+          "name": "verifyHmacSha1",
+          "result": "boolean",
+          "signature": "verifyHmacSha1(text: string, code: string): boolean",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Sign a token with a private key and return it. Add a key ID, or empty text for none.",
+          "example": "signJwt(\"{\\\"exp\\\":1900000000}\", \"key-1\", { keyEnv: \"SIGNING_KEY\" })",
+          "inputs": [
+            "claimsJson: string",
+            "keyId: string"
+          ],
+          "name": "signJwt",
+          "result": "string",
+          "signature": "signJwt(claimsJson: string, keyId: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON.",
+          "example": "verifyJwt(\"token\", \"{}\", \"https://login.example\", \"cafe\")",
+          "inputs": [
+            "token: string",
+            "keysJson: string",
+            "issuer: string",
+            "audience: string"
+          ],
+          "name": "verifyJwt",
+          "result": "string",
+          "signature": "verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -13348,7 +13645,7 @@
       "name": "blasto:crypto",
       "options": [
         {
-          "description": "The variable with a 32-byte key in base64 or hex.",
+          "description": "The variable with the key. encrypt and decrypt need 32 bytes in base64 or hex. signJwt needs a private key in PEM.",
           "name": "keyEnv"
         }
       ],

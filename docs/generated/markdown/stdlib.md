@@ -1360,7 +1360,7 @@ Guide: `docs/language/services.md`
 
 ## blasto:twilio
 
-Send a text message and read Twilio replies.
+Send texts, make calls, manage numbers and check sign-in codes.
 
 Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 
@@ -1371,6 +1371,20 @@ Guide: `docs/language/services.md`
 | `sendSms(to: string, from: string, body: string): string` | `string` | Send a text message with Twilio. |
 | `getMessage(sid: string): string` | `string` | Read a Twilio message by SID. |
 | `listMessages(): string` | `string` | List recent Twilio messages as JSON. |
+| `sendMessage(fieldsJson: string): string` | `string` | Send a text or picture message with the fields you choose. |
+| `createCall(fieldsJson: string): string` | `string` | Start a phone call. |
+| `getCall(sid: string): string` | `string` | Read a phone call by SID. |
+| `updateCall(sid: string, fieldsJson: string): string` | `string` | Change or end a phone call. |
+| `searchNumbers(country: string, areaCode: string): string` | `string` | List local phone numbers for sale in a country and area code. |
+| `buyNumber(fieldsJson: string): string` | `string` | Buy a phone number. Twilio charges for it. |
+| `listNumbers(): string` | `string` | List the phone numbers that you own. |
+| `updateNumber(sid: string, fieldsJson: string): string` | `string` | Change the settings of a phone number. |
+| `releaseNumber(sid: string): string` | `string` | Give up a phone number. |
+| `createMessagingService(fieldsJson: string): string` | `string` | Create a messaging service that sends from a group of numbers. |
+| `listMessagingServices(): string` | `string` | List your messaging services. |
+| `addServiceNumber(serviceSid: string, fieldsJson: string): string` | `string` | Add a phone number to a messaging service. |
+| `startVerification(serviceSid: string, to: string, channel: string): string` | `string` | Send someone a sign-in code with Twilio Verify. |
+| `checkVerification(serviceSid: string, to: string, code: string): string` | `string` | Check the code that someone typed. |
 
 ## blasto:sendgrid
 
@@ -1706,7 +1720,11 @@ Guide: `docs/language/crypto.md`
 | `sha256(text: string): string` | `string` | Return a SHA-256 fingerprint as 64 lowercase hex digits. |
 | `sha512(text: string): string` | `string` | Return a SHA-512 fingerprint as 128 lowercase hex digits. |
 | `hmacSha256(text: string): string` | `string` | Return an HMAC-SHA256 code as 64 lowercase hex digits. |
-| `verifyHmacSha256(text: string, macHex: string): boolean` | `boolean` | Return true if the HMAC matches and false if not. |
+| `verifyHmacSha256(text: string, code: string): boolean` | `boolean` | Return true if the HMAC matches and false if not. |
+| `hmacSha1(text: string): string` | `string` | Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it. |
+| `verifyHmacSha1(text: string, code: string): boolean` | `boolean` | Return true if the HMAC-SHA1 code matches and false if not. |
+| `signJwt(claimsJson: string, keyId: string): string` | `string` | Sign a token with a private key and return it. Add a key ID, or empty text for none. |
+| `verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string` | `string` | Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON. |
 | `encrypt(plaintext: string): string` | `string` | Lock text with AES-GCM and return base64. |
 | `decrypt(encrypted: string): string` | `string` | Open text locked by encrypt. Fail if the text or key is wrong. |
 | `hashPassword(password: string): string` | `string` | Return an Argon2id password hash. Native programs and servers only. |
