@@ -1,63 +1,108 @@
-# SMTP
+# Send email
 
-**Source preview.** Send a message, a reply or a forward through an SMTP server.
+**Source preview.** A drink is ready, so your café emails the customer. A small program can send that email through the mail account you already have. The same program runs on your computer and in a Cloudflare Worker.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 
-It works in native programs and servers. A Worker cannot open this connection.
+## Send one email
 
-## Try a call
-
-Save this program as `mail.blasto`.
+Save this program as `ready.blasto`.
 
 ```text
 import { send } from "blasto:smtp";
 
-function main(): void {
-    console.log(send('{"to":"sam@cafe.test","subject":"Hi","body":"Tea"}'));
+function main(to: string, drink: string): void {
+    const mail = `{
+        "from": "Corner Café <orders@cafe.test>",
+        "to": ${JSON.stringify(to)},
+        "subject": ${JSON.stringify(`Your ${drink} is ready`)},
+        "body": "Come and pick it up at the counter."
+    }`;
+    if (const done = send(mail)) {
+        console.log("Email sent");
+    } else (const reason) {
+        console.log(`No email sent: ${reason}`);
+    }
 }
 ```
 
-You need a password in an environment variable. Blasto never accepts a password in a `.blasto` file.
+Your email company lists its mail server, often under "SMTP settings". Put the address, user name and password in variables. Blasto never accepts a password in a `.blasto` file.
 
 ```sh
-target/release/blasto build mail.blasto -o mail
-export SMTP_URL='127.0.0.1:1025'
-export SMTP_USER='cafe'
+target/release/blasto build ready.blasto -o ready
+export SMTP_URL='smtps://mail.example.com'
+export SMTP_USER='orders@cafe.test'
 export SMTP_PASSWORD='your-password'
-./mail
+./ready sam@cafe.test 'Mint tea'
 ```
 
-No AI is involved.
+It prints `Email sent`. That means the mail server accepted the message. It can still end up in a spam folder or bounce later. No AI is involved.
 
-To send or save a draft, pass JSON with `to`, `subject` and `body`. Add `inReplyTo` for a reply, and `attachments` with `filename`, `mimeType` and `contentBase64` for a file.
+To practice without a real account, use the [mail example](https://github.com/blastoinc/blasto/tree/main/examples/worker-mail). Its pretend mailbox prints each email and sends nothing.
 
-SMTP sends mail. Use [`blasto:imap`](imap.md) to read the inbox, save drafts and move messages.
+## What a message can hold
 
-## Point at a test server
+| Name | Use |
+| --- | --- |
+| `to` | One address or a list, such as `"sam@cafe.test"` or `"Sam <sam@cafe.test>"`. Required. |
+| `subject` | One line of text. Required. |
+| `body` | The message as plain text. Required. |
+| `html` | The same message with formatting. Mail apps that cannot show it use `body`. |
+| `from` | The sender. Leave it out to use the user name, if that is an address. |
+| `cc` | More people. Everyone can see them. |
+| `bcc` | More people. Nobody else can see them. |
+| `replyTo` | Where an answer goes, if not to `from`. |
+| `inReplyTo` | The ID of the message you answer, so mail apps group the two. |
+| `attachments` | A list of files, each with `filename`, `mimeType` and `contentBase64`. |
 
-Set `urlEnv` to the name of a variable that holds `host:port`. Tests can use `127.0.0.1` with a port.
+Put text from a visitor through `JSON.stringify`, as the program above does. A line break in a name, address or subject is refused, so a visitor cannot add people of their own. Write `html` with the [template syntax](syntax.md#html-templates), which makes a visitor's text safe to show.
 
-```text
-send('{"to":"sam@cafe.test","subject":"Hi","body":"Tea"}', { urlEnv: "SMTP_URL", tokenEnv: "SMTP_PASSWORD" })
-```
+## The address of the mail server
+
+| `SMTP_URL` | Connection |
+| --- | --- |
+| `smtps://mail.example.com` | Encrypted from the start, on port 465. |
+| `smtp://mail.example.com` | Starts on port 587, then switches to an encrypted connection. |
+| `smtp://127.0.0.1:2525` | A practice server on your own computer. It can skip encryption. |
+
+Blasto checks the server's certificate before it sends the password. If a server away from your computer offers no encryption, the call fails and nothing is sent.
+
+## Use it in a Cloudflare Worker
+
+Save the three variables in your Worker, with `wrangler secret put SMTP_PASSWORD` for the password. A Worker that [runs your own program](worker.md#let-your-own-program-make-calls) must also pass them in `env`.
+
+- Use port 465 or 587. Cloudflare blocks port 25.
+- Cloudflare blocks these connections to its own addresses, so pick another company's mail server.
+- You can also send with a web service such as [`blasto:resend` or `blasto:sendgrid`](services.md).
 
 ## Function reference
 
 | Function | Result |
 | --- | --- |
-| `send` | JSON text or `OK`. |
-| `reply` | JSON text or `OK`. |
-| `forward` | JSON text or `OK`. |
-
-Every function returns a `string` and accepts options in braces at the end.
+| `send(json)` | `OK` when the mail server accepts the message. |
+| `reply(json)` | The same. The JSON must also have `inReplyTo`. |
+| `forward(json)` | The same as `send`. Put the old message in `body` or `attachments`. |
 
 | Option | Default | Use |
 | --- | --- | --- |
-| `tokenEnv` | `"SMTP_PASSWORD"` | The variable with the access token or password. |
-| `urlEnv` | `"SMTP_URL"` | The variable with the base address. Default host: `SMTP_URL`. |
+| `urlEnv` | `"SMTP_URL"` | The variable with the mail server address. |
 | `userEnv` | `"SMTP_USER"` | The variable with the user name. |
+| `tokenEnv` | `"SMTP_PASSWORD"` | The variable with the password. |
 
-`blasto test` never opens a connection. Every call fails with `the network is off in tests`.
+## Limits
 
-Reasons never include a token, a password or a message body.
+- The JSON can hold up to 1 MiB, including attachments. One message can go to 100 addresses.
+- If the server refuses one address, nobody gets the message.
+- A call stops after 30 seconds, or after 4 seconds in a native server. Blasto never sends a message twice by itself.
+- `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
+- To read an inbox, use [`blasto:imap`](imap.md).
+
+| Reason | What to check |
+| --- | --- |
+| `could not connect to the mail server` | The address and port. In a Worker, this can also mean that the certificate is not trusted. |
+| `could not make a safe connection to the mail server` | The server's certificate. |
+| `the mail server refused the user name or password` | Both values. Some companies need a separate app password. |
+| `the mail server refused a recipient with code 550` | Every address in `to`, `cc` and `bcc`. |
+| `the mail server did not confirm the message. It may still have been sent` | Look for the message before you send it again. |
+
+Reasons never include an address, a password, your message or the server's own words.
