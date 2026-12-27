@@ -34,15 +34,18 @@ export function ${name}(action: string, path: string, body: string, kind: string
 `)
 }
 const names = Object.keys(modules)
-writeFileSync(join(folder, 'cafe.blasto'), `import { get, put } from "blasto:s3";
+writeFileSync(join(folder, 'cafe.blasto'), `import { put } from "blasto:s3";
+import { put as save } from "blasto:r2";
 ${names.map(name => `import { ${name} } from "./${name}.blasto";`).join('\n')}
-import { readText } from "blasto:fs";
 function main(place: string, action: string, path: string, body: string, kind: string): void {
 ${names.map(name => `    if (place === "${name}") { console.log(${name}(action, path, body, kind)); }`).join('\n')}
     if (place === "put") {
         if (const text = put("cafe-menu", path, body, { headers: { "Content-Type": kind } })) { console.log(text); } else (const reason) { console.log("!" + reason); }
     }
-}`.replace('import { readText } from "blasto:fs";\n', '').replace('{ get, put }', '{ put }'))
+    if (place === "r2") {
+        if (const text = save(path, body, { headers: { "Content-Type": kind } })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    }
+}`)
 
 let seen = []
 let problem
@@ -78,6 +81,7 @@ try {
     PATH: process.env.PATH, HOME: folder, AWS_EC2_METADATA_DISABLED: 'true',
     AWS_ACCESS_KEY_ID: 'PRACTICEID', AWS_SECRET_ACCESS_KEY: secret, AWS_REGION: 'us-east-1',
     DISCORD_BOT_TOKEN: 'practice', FIGMA_TOKEN: 'practice', DROPBOX_ACCESS_TOKEN: 'practice', STRIPE_SECRET_KEY: 'practice',
+    R2_ACCESS_KEY_ID: 'PRACTICEID', R2_SECRET_ACCESS_KEY: secret, R2_BUCKET: 'cafe-menu', R2_ENDPOINT_URL: local,
     ...Object.fromEntries(Object.values(modules).map(name => [name, local])),
   }
   const targets = {
@@ -139,6 +143,22 @@ try {
   const [own] = await same('OK', ['put', '', 'tea.png', photo.toString('base64'), 'image/png;base64'])
   assert.deepEqual([own.body, own.type, own.url], [photo.toString('latin1'), 'image/png', '/cafe-menu/tea.png'])
 
+  // An empty file is still a file of its kind.
+  for (const name of names.filter(name => name !== 'dropbox')) {
+    const [empty] = await same('{"saved":true}', [name, 'POST', path[name] ?? '/v1/files', '', 'image/png;base64'])
+    assert.deepEqual([empty.body, empty.type], ['', 'image/png'], name)
+  }
+
+  // R2 saves the same file with a signed request and through a binding.
+  const [signed] = await same('OK', ['r2', '', 'tea.png', photo.toString('base64'), 'image/png;base64'])
+  assert.deepEqual([signed.body, signed.type], [photo.toString('latin1'), 'image/png'])
+  const stored = []
+  const bucket = { get() {}, async put(key, value, { httpMetadata }) { stored.push([key, Buffer.from(value), new Headers(httpMetadata).get('content-type')]) } }
+  const bound = (body, kind) => host.run(program, ['r2', '', 'tea.png', body, kind], { ...env, R2: bucket })
+  assert.equal(await bound(photo.toString('base64'), 'image/png;base64'), 'OK')
+  assert.equal(await bound('Tea 3', 'text/csv'), 'OK')
+  assert.deepEqual(stored, [['tea.png', photo, 'image/png'], ['tea.png', Buffer.from('Tea 3'), 'text/csv']])
+
   // A whole file can be larger than the 1 MiB for text. A command line cannot
   // hold one, so only the Worker gets it here.
   const large = Buffer.alloc(3 * 1024 * 1024, 7)
@@ -149,6 +169,14 @@ try {
     const more = Buffer.alloc(5 * 1024 * 1024).toString('base64')
     assert.match(await targets.worker([name, 'POST', path[name] ?? '/v1/files', more, 'video/mp4;base64']), /^!the (file|request) exceeds 4 MiB/)
   }
+  // The same holds for put.
+  for (const place of ['put', 'r2']) {
+    seen = []
+    assert.equal(await targets.worker([place, '', 'tea.mp4', large.toString('base64'), 'video/mp4;base64']), 'OK')
+    assert.equal(seen[0].body.length, large.length)
+  }
+  assert.equal(await bound(large.toString('base64'), 'video/mp4;base64'), 'OK')
+  assert.deepEqual(stored.at(-1)[1], large)
   console.log('Files and upload forms arrive whole from native programs and Workers.')
 } finally {
   server.closeAllConnections()

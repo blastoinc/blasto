@@ -56,7 +56,10 @@ fn blasto_s3_put(
     options: BlastoS3Options,
 ) -> Result<String, String> {
     let path = blasto_s3_object(&bucket, &key)?;
-    blasto_rest_text(&body)?;
+    // A file can be larger than text. The check of its bytes comes later.
+    if blasto_http_uploads(&options.headers).is_none() {
+        blasto_rest_text(&body)?;
+    }
     blasto_s3_send("put", "PUT", path, body, "text/plain; charset=utf-8", options)?;
     Ok("OK".into())
 }

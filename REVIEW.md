@@ -35,7 +35,7 @@ Source preview. [Memcached](docs/language/memcached.md) had a function for each 
 Source preview. Many services take photos, sounds or PDFs, but `request` could send only text. That left part of their API out of reach. It now [sends files and upload forms](docs/language/stdlib.md#send-a-file) in every module that has a `request` with `headers`.
 
 - There is no new option. A `Content-Type` such as `image/png;base64` says that the body is base64 text. `multipart/form-data` says that it is a list of parts, as for `postMultipart`.
-- `put` in `blasto:s3` takes the same header.
+- `put` in `blasto:s3` and `blasto:r2` takes the same header. An R2 binding in a Worker stores the same bytes and the same kind of file.
 - A signed request to Amazon, S3 or R2 signs the real bytes of the file.
 - Before this, `multipart/form-data` without a boundary sent a form that no service could read. `image/png;base64` sent the base64 text as it was.
 - The limit is 16 MiB in a native program and 4 MiB in a Worker.
