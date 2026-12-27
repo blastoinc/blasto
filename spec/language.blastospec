@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 19,
+  "revision": 24,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -476,6 +476,21 @@
       "severity": "must"
     },
     {
+      "id": "stdlib.database-values",
+      "rule": "query, queryOne and execute in blasto:sql, blasto:mysql and blasto:postgres accept up to 64 values in brackets. One list can mix text, integers, floats, booleans and null. Anything else in the list stops at compile time. JSON text still works.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.postgres",
+      "rule": "In a native program, blasto:postgres returns columns as blasto:sql does for PostgreSQL. It takes exactly one value for each placeholder. With too many or too few, the call fails and no row changes. The same SQL can take a value of another type in a later call. Reasons never include the address, SQL or a value.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.sql-values",
+      "rule": "blasto:sql takes exactly one value for each placeholder. With too many or too few, the call fails with give one value for each placeholder in the SQL, and no row changes. In a transaction, every earlier statement is undone. The same SQL can take a value of another type in a later call.",
+      "severity": "must"
+    },
+    {
       "id": "stdlib.sql-columns",
       "rule": "blasto:sql returns NULL as null, whole numbers and floats as numbers, BLOB and other bytes as base64, and dates, times, UUID, JSON and enum columns as text. NUMERIC and DECIMAL are text in PostgreSQL and MySQL, and numbers in SQLite and D1. BOOLEAN is true or false, or 1 or 0 in D1. Any other type fails and asks for a cast to text.",
       "severity": "must"
@@ -492,12 +507,12 @@
     },
     {
       "id": "stdlib.targets",
-      "rule": "Standard library modules run in run, build, serve and build --emit=server. On Workers, gcp (REST), http, sql (D1), redis (Workers KV, without incr), crypto (Web Crypto, without password hashing), postgres, mysql, mongodb, kafka, rabbitmq, sqs, cloudflare, bunny, dropbox, gdrive, smtp, the mail and office REST modules such as gmail, outlook, fastmail, shopify and docusign, supabase, firebase, auth0, clerk, s3, r2, datadog, sentry, pagerduty, the service modules stripe, slack, twilio, sendgrid, resend, discord, openai, anthropic, xai, github, linear, notion, hubspot and salesforce, and the Hybrid SDK modules appstore, apns, applepay, cloudkit, quickbooks, xero, plaid, coinbase, zendesk, intercom, freshdesk, shippo, easypost, ups, fedex, usps, mux, cloudinary, elevenlabs, spotify, figma, gmaps, mapbox and openweather run. Native database, queue and object-storage crates stay out of the Worker build. memcached and imap stop with a target error. check and doc never connect. In test every module call fails offline, with the network is off in tests or, for crypto, crypto calls are off in tests. Desktop --target builds for Windows, macOS and Linux support native modules. --emit=browser, --emit=asm, other --target builds and CGI route builds do not support the modules. With no routes and a blasto:cgi formField call, --emit=cgi runs main with cgi, env and fs available. Read one URL-encoded POST body up to 8192 bytes and reject malformed or duplicate fields. csv, yaml and toml only work with text, so they are the exception and run in tests and in every build.",
+      "rule": "Standard library modules run in run, build, serve and build --emit=server. On Workers, aws (signed fetch), gcp (REST), http, sql (D1), redis (Workers KV, without incr), crypto (Web Crypto, without password hashing), postgres, mysql, mongodb, kafka, rabbitmq, sqs, cloudflare, bunny, dropbox, gdrive, smtp, the mail and office REST modules such as gmail, outlook, fastmail, shopify and docusign, supabase, firebase, auth0, clerk, s3, r2, datadog, sentry, pagerduty, the service modules stripe, slack, twilio, sendgrid, resend, discord, openai, anthropic, xai, github, linear, notion, hubspot and salesforce, and the Hybrid SDK modules appstore, apns, applepay, cloudkit, quickbooks, xero, plaid, coinbase, zendesk, intercom, freshdesk, shippo, easypost, ups, fedex, usps, mux, cloudinary, elevenlabs, spotify, figma, gmaps, mapbox and openweather run. Native database, queue and object-storage crates stay out of the Worker build. memcached and imap stop with a target error. check and doc never connect. In test every module call fails offline, with the network is off in tests or, for crypto, crypto calls are off in tests. Desktop --target builds for Windows, macOS and Linux support native modules. --emit=browser, --emit=asm, other --target builds and CGI route builds do not support the modules. With no routes and a blasto:cgi formField call, --emit=cgi runs main with cgi, env and fs available. Read one URL-encoded POST body up to 8192 bytes and reject malformed or duplicate fields. csv, yaml and toml only work with text, so they are the exception and run in tests and in every build.",
       "severity": "must"
     },
     {
       "id": "stdlib.worker-module",
-      "rule": "After 0.8.0, build --emit=worker-module keeps the program's own main and writes program.wasm, host.mjs and host.d.mts to a new directory. run(program, inputs, env) in host.mjs makes the calls the program asks for and returns what it printed. It supports the modules that run on Workers, and any other module stops with a target error, as does @stdin. The host makes each call once, apart from retries the program asks for, then starts the program again with the same inputs, the same time and every reply so far. Printed text and inputs never pass for a request or a reply. One run makes at most 20 calls and returns at most 4 MiB unless maxBytes changes it. The host reads only the variables and bindings in env.",
+      "rule": "After 0.8.0, build --emit=worker-module keeps the program's own main and writes program.wasm, host.mjs and host.d.mts to a new directory. run(program, inputs, env) in host.mjs makes the calls the program asks for and returns what it printed. stream takes the same values and sends each line as the program prints it. A failure ends the stream with an error, and when the reader leaves the program stops at a later line or call. It supports the modules that run on Workers, and any other module stops with a target error, as does @stdin. The host makes each call once, apart from retries the program asks for, while the program waits. A runtime that cannot pause a program starts it again with the same inputs, the same time and every reply so far, and prints the same text once. Printed text and inputs never pass for a request or a reply. One run makes at most 20 calls and returns at most 4 MiB unless maxBytes changes it. The host reads only the variables and bindings in env.",
       "severity": "must"
     },
     {
@@ -507,7 +522,7 @@
     },
     {
       "id": "stdlib.cloud",
-      "rule": "blasto:aws has s3Get, s3Put, s3Delete, sqsSend and getSecret. blasto:gcp has storageGet, storagePut, storageDelete, pubsubPublish and getSecret. They sign in with the credentials AWS and Google already use on the computer or host, and no option accepts a key. Both work in native programs and servers. blasto:gcp also works on Workers, where it calls Google's REST services and trades a note signed with GOOGLE_SERVICE_ACCOUNT_KEY for a token, only at oauth2.googleapis.com. It reuses that token for the same key until five minutes before it ends. With GOOGLE_CLOUD_API_URL or STORAGE_EMULATOR_HOST, both targets call only this computer and send no real token. A Worker build that uses blasto:aws stops with a target error.",
+      "rule": "blasto:aws has s3Get, s3Put, s3Delete, sqsSend and getSecret. blasto:gcp has storageGet, storagePut, storageDelete, pubsubPublish and getSecret. They sign in with the credentials AWS and Google already use on the computer or host, and no option accepts a key. Both work in native programs and servers. blasto:aws also works on Workers, where it signs each request with Web Crypto, reads only AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN and the region from env, and sends keys only as a signature. Both targets accept AWS_ENDPOINT_URL, and a Worker takes only https or http on this computer. blasto:gcp also works on Workers, where it calls Google's REST services and trades a note signed with GOOGLE_SERVICE_ACCOUNT_KEY for a token, only at oauth2.googleapis.com. It reuses that token for the same key until five minutes before it ends. With GOOGLE_CLOUD_API_URL or STORAGE_EMULATOR_HOST, both targets call only this computer and send no real token.",
       "severity": "must"
     },
     {

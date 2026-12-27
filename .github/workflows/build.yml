@@ -159,9 +159,22 @@ jobs:
           # GitHub's Linux image includes MySQL with this test-only password.
           sudo systemctl start mysql.service
           node tests/mysql_worker.mjs "$CLI" mysql://root:root@127.0.0.1:3306/mysql
+      - name: Refuse a wrong number of SQL values
+        if: runner.os == 'Linux'
+        run: |
+          # GitHub's Linux image includes PostgreSQL. This password is test-only.
+          sudo systemctl start postgresql.service
+          sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'root'"
+          node tests/sql_values.mjs "$CLI" mysql://root:root@127.0.0.1:3306/mysql postgres://postgres:root@127.0.0.1:5432/postgres
+      - name: Read and change a PostgreSQL menu
+        if: runner.os == 'Linux'
+        run: node tests/postgres_native.mjs "$CLI" postgres://postgres:root@127.0.0.1:5432/postgres
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"
+      - name: Compare AWS calls from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: node tests/aws_worker.mjs "$CLI"
       - name: Compare Google Cloud calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/gcp_worker.mjs "$CLI"
@@ -225,6 +238,7 @@ jobs:
           npm install --no-audit --no-fund --prefix "$RUNNER_TEMP/worker" wrangler@4.176.0
           python3 examples/migration/cart.py --docker-php --blasto "$CLI" --repair \
             --wrangler "$RUNNER_TEMP/worker/node_modules/.bin/wrangler"
+          node tests/worker_live.mjs "$CLI" "$RUNNER_TEMP/worker/node_modules/.bin/wrangler"
       - name: Keep the local cart available across failed edits and an offline repair
         if: runner.os == 'Linux'
         run: python3 examples/migration/test-cart-dev.py "$CLI"

@@ -32,10 +32,10 @@ The address often holds a password, so it stays in a variable and never in the c
 
 ## Send values separately
 
-Put a `?` in the SQL for each value. Send the values beside it as a JSON list. Text from a visitor then stays text and cannot change your SQL.
+Put a `?` in the SQL for each value. Send the values beside it in a list. Text from a visitor then stays text and cannot change your SQL.
 
 ```text
-execute("UPDATE stock SET cups = ? WHERE name = ?", `[5, ${JSON.stringify(name)}]`);
+execute("UPDATE stock SET cups = ? WHERE name = ?", [5, name]);
 ```
 
 A value can be text, a number, `true`, `false` or `null`.

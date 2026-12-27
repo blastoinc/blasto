@@ -439,6 +439,9 @@ fn compiler_message(message: &str) -> String {
             return "`++` and `--` need an integer. Change a float with `+= 1.0` or `-= 1.0`"
                 .into();
         }
+        if message.contains("BlastoDatabaseValue") {
+            return "a database value must be text, a number, true, false or null. Use `Bytes.toBase64(data)` for bytes and `JSON.stringify(items)` for a list".into();
+        }
         if message.contains("the trait `Blasto") {
             if message.contains("is not implemented for `Param_") {
                 return "a type parameter can stand for any type, so you can only copy, compare with `===` or store its value".into();

@@ -1,6 +1,6 @@
 # Amazon SQS
 
-**Source preview.** Your café puts each order on an Amazon SQS queue. This program sends one message. [`blasto:aws`](aws.md) can also send a message. This module adds receive and delete, and it works in a Worker through REST.
+**Source preview.** Your café puts each order on an Amazon SQS queue. This program sends one message. [`blasto:aws`](aws.md) can also send a message. This module adds receive and delete. Both work in a Worker.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 

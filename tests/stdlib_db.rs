@@ -226,6 +226,20 @@ fn a_wrong_input_type_points_to_the_call() {
 }
 
 #[test]
+fn a_value_that_a_database_cannot_take_is_explained() {
+    for value in ["[1]", "Bytes.fromString(\"Tea\")"] {
+        let work = Work::new(&format!(
+            "import {{ query }} from \"blasto:sql\";\nfunction main(): void {{\nconsole.log(query(\"SELECT ?\", [{value}]));\n}}"
+        ));
+        let output = work.run(&["check", "cafe.blasto"]);
+        assert!(!output.status.success());
+        let text = String::from_utf8_lossy(&output.stderr);
+        assert!(text.contains("a database value must be text"), "{text}");
+        assert!(text.contains("cafe.blasto:3"), "{text}");
+    }
+}
+
+#[test]
 fn mongodb_worker_code_uses_the_rest_gateway() {
     let work = Work::new(MONGODB);
     let rust = work.rust();

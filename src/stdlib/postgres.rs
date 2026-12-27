@@ -8,17 +8,17 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "query",
             rust: "blasto_postgres_query",
-            inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
+            inputs: &[Input::Text("sql"), Input::Values("params")],
         },
         Function {
             name: "queryOne",
             rust: "blasto_postgres_query_one",
-            inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
+            inputs: &[Input::Text("sql"), Input::Values("params")],
         },
         Function {
             name: "execute",
             rust: "blasto_postgres_execute",
-            inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
+            inputs: &[Input::Text("sql"), Input::Values("params")],
         },
     ],
     options: &[
@@ -75,6 +75,41 @@ mod runtime {
         assert_eq!(data["module"], "postgres");
         assert_eq!(data["action"], "query");
         assert_eq!(data["sql"], "SELECT name FROM menu WHERE name = $1");
+    }
+
+    #[test]
+    fn placeholders_are_found_outside_quotes_and_comments() {
+        for (sql, count, unused) in [
+            ("SELECT 1", 0, false),
+            ("SELECT 1", 1, true),
+            ("SELECT $1, $2", 2, false),
+            ("SELECT $01", 1, false),
+            ("SELECT $10", 1, true),
+            ("SELECT 9 /* $1 /* a */ $1 */ -- $1", 1, true),
+            (
+                "SELECT '$1', \"$1\", E'\\'$1', a$1, $$ $1 $$, $q$ $1 $$ $q$",
+                1,
+                true,
+            ),
+            (
+                "SELECT 'it''s', E'\\\\', $$a$$, /* é * / */ b$, $1::text",
+                1,
+                false,
+            ),
+            ("SELECT E'foo''bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo''bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo'\n'bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo' -- a'\r\t-- b\n 'bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo'\n'bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo' AS a, 'bar\\', $1::int AS b", 1, false),
+            ("SELECT 'foo'\n'bar\\', $1::int AS b", 1, false),
+            ("SELECT 1 -- a\r, $1::int AS b", 1, false),
+            ("SELECT 1 -- a $1\n", 1, true),
+            ("SELECT '$1", 1, true),
+            ("/* $1", 1, true),
+        ] {
+            assert_eq!(blasto_postgres_unused(sql, count), unused, "{sql}");
+        }
     }
 
     #[test]

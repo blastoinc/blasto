@@ -1,5 +1,6 @@
-//! `blasto:aws`: S3, SQS and Secrets Manager through the official AWS SDK.
-use super::{Function, Input, Module, OptionField, OptionKind};
+//! `blasto:aws`: S3, SQS and Secrets Manager through the official AWS SDK, or
+//! with signed requests in a Worker.
+use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
 
@@ -56,7 +57,10 @@ pub(super) static MODULE: Module = Module {
     native: include_str!("aws_native.rs.template"),
     crates: include_str!("aws.crates.template"),
     // The SDK opens its own TLS connections from Rust. A Worker cannot run it.
-    worker: None,
+    worker: Some(WorkerHost {
+        rust: include_str!("aws_worker.rs.template"),
+        javascript: include_str!("aws_worker.mjs.template"),
+    }),
 };
 
 // Compile the same request checks that go into every generated program.

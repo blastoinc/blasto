@@ -325,6 +325,9 @@ pub(crate) enum Input {
     /// Text that a call can leave out, with the text used instead. List it
     /// after the required inputs.
     Optional(&'static str, &'static str),
+    /// A list of database values in brackets, or the same list as JSON text.
+    /// A call can leave it out.
+    Values(&'static str),
     /// A whole number, as a `u32`.
     Count(&'static str),
     /// One fixed string from a list, checked at compile time.
@@ -429,7 +432,16 @@ impl Input {
     pub fn name(&self) -> &'static str {
         match self {
             Self::Text(name) | Self::Bytes(name) | Self::Count(name) => name,
-            Self::Optional(name, _) | Self::Choice(name, _) => name,
+            Self::Values(name) | Self::Optional(name, _) | Self::Choice(name, _) => name,
+        }
+    }
+
+    /// The text to use if a call leaves this input out.
+    pub fn default(&self) -> Option<&'static str> {
+        match self {
+            Self::Values(_) => Some("[]"),
+            Self::Optional(_, default) => Some(default),
+            _ => None,
         }
     }
 }
@@ -860,15 +872,6 @@ import { storageGet } from "blasto:gcp";
 }
 function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
-        let worker = std::iter::once("--emit=worker".to_string());
-        let opt = Options::parse("build", worker).unwrap();
-        let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(4));
-        assert_eq!(
-            error.message(),
-            "`blasto:aws` does not support Cloudflare Workers. \
-             Use a native program or a native server"
-        );
         let modules = link(&mut code, Host::Server);
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));
@@ -1330,7 +1333,7 @@ function main(): void {}"#,
                 let definition = format!("fn {}(", function.rust);
                 assert!(module.runtime.contains(&definition));
                 // Nothing required can follow an input that a call leaves out.
-                let optional = |input: &Input| matches!(input, Input::Optional(..));
+                let optional = |input: &Input| input.default().is_some();
                 let first = function.inputs.iter().position(optional);
                 let first = first.unwrap_or(function.inputs.len());
                 assert!(function.inputs[first..].iter().all(optional));
