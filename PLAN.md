@@ -33,7 +33,7 @@
 
 **Web service modules.** The source preview adds REST modules for Apple, finance, support, shipping, media, maps and weather. Each call goes through `blasto:http`, so a native program and a Cloudflare Worker send the same request. Keys stay in environment variables. A base URL variable can point a module at a mock server. See [web service modules](docs/language/sdks.md). Next, add more operations only when a sample program needs them.
 
-**Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. The [three examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
+**Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. `stream` sends each line as the program prints it. The [examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
 
 - Read a reply as it arrives, such as text from an AI model, and support WebSockets.
 - Use the AWS, Google Cloud and Azure modules in a Worker.

@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Live text from a Worker program
+
+Source preview. A program built with `--emit=worker-module` could only answer after its last call. `stream(program, inputs, env)` in `host.mjs` now sends each line as the program prints it.
+
+The program also no longer starts again for each call when the runtime can pause WebAssembly. `host.mjs` checks for `WebAssembly.Suspending` and `WebAssembly.promising`. If they exist, the program writes its request after the random mark and waits for the reply on stdin. If not, it restarts as before. Node.js 22 takes the second path. Cloudflare's local runtime takes the first. Its public guide says Workers support the same WebAssembly features as Chrome but does not name this one, so no live Worker has confirmed it.
+
+`tests/worker_live.mjs` runs both paths in Cloudflare's local runtime and expects the same text. It checks that the first line arrives while a call is still open, plus forged text, long text, limits, failures, parallel runs and a visitor who leaves. That runtime reports a lost visitor at the next line, so one more call can go out. Reading a reply piece by piece and WebSockets are still open. [language.blastospec](spec/language.blastospec) revision 23 changes the rule for owner review. No website or package was published.
+
 ## Safe sign-in for IMAP
 
 Source preview. `blasto:imap` sent the user name and password without encryption, even to an `imaps://` address. It removed quotes from both, so a password with a quote could never work, and a backslash or line break reached the server as part of a command. It looked for JSON fields by searching the text, then saved the JSON itself as the draft. A line inside a message could also look like the end of the server's answer.
