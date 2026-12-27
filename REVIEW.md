@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Google Cloud from a Worker
+
+Source preview. `blasto:gcp` now works in a Cloudflare Worker with the same five calls. A Worker cannot run Google's Rust libraries, so `host.mjs` calls the REST services with `fetch`. Native programs still use the libraries. A Worker signs in with the JSON key of a service account from `GOOGLE_SERVICE_ACCOUNT_KEY`, because it has no `gcloud` sign-in to read.
+
+`tests/gcp_worker.mjs` runs one program both ways against a local server. Both send the same requests and give the same replies for odd file names, long text, short and full topic names, missing items and bad settings. The test then answers in place of Google to check the signed note with the public key, the addresses, token reuse, a refused token, a busy service and broken keys. No Google account was used. [language.blastospec](spec/language.blastospec) revision 25 changes the rule for owner review. No website or package was published.
+
 ## AWS from a Worker
 
 Source preview. `blasto:aws` now works in a Cloudflare Worker with the same five calls. A Worker cannot run the AWS SDK, so `host.mjs` signs each request with Web Crypto. Native programs still use the SDK.

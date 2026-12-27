@@ -872,15 +872,6 @@ import { storageGet } from "blasto:gcp";
 }
 function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
-        let worker = std::iter::once("--emit=worker".to_string());
-        let opt = Options::parse("build", worker).unwrap();
-        let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(5));
-        assert_eq!(
-            error.message(),
-            "`blasto:gcp` does not support Cloudflare Workers. \
-             Use a native program or a native server"
-        );
         let modules = link(&mut code, Host::Server);
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));

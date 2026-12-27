@@ -71,11 +71,11 @@ fn stdlib_cli_errors_and_reference_dumps_are_complete() {
             );
         }
     }
-    let gcp = modules
+    let azure = modules
         .iter()
-        .find(|module| module["name"] == "blasto:gcp")
+        .find(|module| module["name"] == "blasto:azure")
         .unwrap();
-    assert_eq!(gcp["targets"]["workers"], false);
+    assert_eq!(azure["targets"]["workers"], false);
 
     let cli: Value = serde_json::from_str(&doc(&["--cli", "--json"])).unwrap();
     assert_eq!(cli["schema"], "blasto.cli.v1");

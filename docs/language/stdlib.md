@@ -31,7 +31,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages on a RabbitMQ queue. | `lapin` | A REST gateway named by `RABBITMQ_REST_URL` |
 | [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. | The official AWS SDK for Rust | Signed REST calls to `SQS_ENDPOINT_URL` |
 | [`blasto:aws`](aws.md) | Saves files in S3, sends messages with SQS and reads secrets on AWS. | The official AWS SDK for Rust | Signed calls with `fetch` and Web Crypto |
-| [`blasto:gcp`](gcp.md) | Saves files, sends messages and reads secrets on Google Cloud. | The official Google Cloud libraries for Rust | Not supported |
+| [`blasto:gcp`](gcp.md) | Saves files, sends messages and reads secrets on Google Cloud. | The official Google Cloud libraries for Rust | REST calls with `fetch` and Web Crypto |
 | [`blasto:azure`](azure.md) | Saves files, sends messages and reads secrets on Azure. | The official Azure SDK for Rust | Not supported |
 | [`blasto:digitalocean`](digitalocean.md) | Saves files in Spaces and calls the DigitalOcean API. | `aws-sdk-s3` for Spaces and `reqwest` for the API | Not supported |
 | [`blasto:cloudflare`](cloudflare.md) | Saves files in R2 and text in Workers KV, and calls the Cloudflare API. | `aws-sdk-s3` for R2 and `reqwest` for the rest | R2 and KV bindings, and Cloudflare's `fetch` |
@@ -169,7 +169,7 @@ The program reads the value of `MENU_TOKEN` when it runs. The compiler rejects t
 
 ## Where modules work
 
-| Build | `blasto:http`, `blasto:sql`, `blasto:postgres`, `blasto:mysql`, `blasto:mongodb`, `blasto:redis`, `blasto:kafka`, `blasto:rabbitmq`, `blasto:sqs`, `blasto:aws`, `blasto:crypto`, `blasto:cloudflare`, `blasto:bunny`, `blasto:dropbox`, `blasto:gdrive`, `blasto:supabase`, `blasto:firebase`, `blasto:auth0`, `blasto:clerk`, `blasto:s3`, `blasto:r2`, `blasto:datadog`, `blasto:sentry`, `blasto:pagerduty`, the [web service modules](sdks.md), the mail, shop, social and office REST modules, `blasto:smtp`, the [service modules](services.md), `blasto:path`, `blasto:env`, `blasto:time`, `blasto:json`, `blasto:regex`, `blasto:url` and `blasto:compress` | `blasto:memcached`, `blasto:gcp`, `blasto:azure`, `blasto:digitalocean`, `blasto:imap`, `blasto:fs`, `blasto:process` and `blasto:sync` |
+| Build | `blasto:http`, `blasto:sql`, `blasto:postgres`, `blasto:mysql`, `blasto:mongodb`, `blasto:redis`, `blasto:kafka`, `blasto:rabbitmq`, `blasto:sqs`, `blasto:aws`, `blasto:gcp`, `blasto:crypto`, `blasto:cloudflare`, `blasto:bunny`, `blasto:dropbox`, `blasto:gdrive`, `blasto:supabase`, `blasto:firebase`, `blasto:auth0`, `blasto:clerk`, `blasto:s3`, `blasto:r2`, `blasto:datadog`, `blasto:sentry`, `blasto:pagerduty`, the [web service modules](sdks.md), the mail, shop, social and office REST modules, `blasto:smtp`, the [service modules](services.md), `blasto:path`, `blasto:env`, `blasto:time`, `blasto:json`, `blasto:regex`, `blasto:url` and `blasto:compress` | `blasto:memcached`, `blasto:azure`, `blasto:digitalocean`, `blasto:imap`, `blasto:fs`, `blasto:process` and `blasto:sync` |
 | --- | --- | --- |
 | `run`, `build` and `build --emit=rust` | Yes | Yes |
 | `serve` and `build --emit=server` | Yes | Yes, except [`exit`](core-modules.md#in-a-server) |

@@ -178,6 +178,9 @@ jobs:
       - name: Compare AWS calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/aws_worker.mjs "$CLI"
+      - name: Compare Google Cloud calls from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: node tests/gcp_worker.mjs "$CLI"
       - name: Test JavaScript calls, the CGI ticket desk and the offline shopping list
         if: runner.os == 'Linux'
         run: |

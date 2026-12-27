@@ -37,13 +37,13 @@ The first build downloads Rust packages and can take several minutes. No AI is i
 
 ## Sign in without a key in the code
 
-Blasto never accepts a Google key or token in a `.blasto` file. There is no option for one. Google's libraries find your sign-in when the program runs. Google calls this [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials). They look in this order.
+Blasto never accepts a Google key or token in a `.blasto` file. There is no option for one. In a native program, Google's libraries find your sign-in when it runs. Google calls this [Application Default Credentials](https://cloud.google.com/docs/authentication/application-default-credentials). They look in this order.
 
 1. The file named by the `GOOGLE_APPLICATION_CREDENTIALS` environment variable. Put the path of the file in the variable, not the key itself.
 2. The sign-in saved by `gcloud auth application-default login`.
 3. The service account of the Google Cloud server that runs the program.
 
-Use the third choice for a program that runs on Google Cloud, so there is no key file to lose. Never save a key file in your project. Allow only the actions your program needs.
+Use the third choice for a program that runs on Google Cloud, so there is no key file to lose. Never save a key file in your project. A Worker [signs in with a secret](#where-it-runs) instead. Allow only the actions your program needs.
 
 ## Plan for a failure
 
@@ -61,7 +61,7 @@ If there is no such file, the reason is `no object has this name in this bucket`
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`, so you can test your backup.
 
-To try a native program against a server on this computer, set `GOOGLE_CLOUD_API_URL` to a local address such as `http://127.0.0.1:8080`. `STORAGE_EMULATOR_HOST` can hold the same kind of address. A local call sends `Authorization: Bearer local-token`. Any other value is refused.
+To try a program against a server on this computer, set `GOOGLE_CLOUD_API_URL` to a local address such as `http://127.0.0.1:8080`. `STORAGE_EMULATOR_HOST` can hold the same kind of address. A local call sends `Authorization: Bearer local-token`. Any other value is refused.
 
 ## Name your project
 
@@ -103,15 +103,34 @@ To read one version, write the full name, such as `projects/cafe-project/secrets
 
 ## Where it runs
 
-Use this module in a native program or a native server. It does not run on Cloudflare Workers. Google's Rust libraries open their own secure connections and read your sign-in from files or from Google's servers. A Blasto program in a Worker cannot do that. The compiler stops before it builds anything.
+Use this module in a native program, a native server or a [Cloudflare Worker](worker.md). The same `menu.blasto` works in all three.
 
-```text
-`blasto:gcp` does not support Cloudflare Workers. Use a native program or a native server
+A Worker cannot read your `gcloud` sign-in, so it needs a key for a service account. That is a Google account for a program. [Create the account and a JSON key](https://cloud.google.com/iam/docs/keys-create-delete), and allow only the actions this Worker needs. Save the whole text of the key file as a secret.
+
+```sh
+target/release/blasto build menu.blasto --emit=worker-module -o menu
+wrangler secret put GOOGLE_SERVICE_ACCOUNT_KEY < key.json
 ```
 
-Blasto does not replace Google's libraries with code of its own. For a Worker, put the Google Cloud call in a small native server and call that server with [`blasto:http`](http.md#use-it-in-a-cloudflare-worker). Check who is asking before the server answers.
+Delete `key.json` afterwards. Then pass the settings that the calls need.
 
-Browser, CGI, assembly and non-desktop `--target` builds do not support these calls either. See [where modules work](stdlib.md#where-modules-work).
+```js
+import program from './menu/program.wasm'
+import { run } from './menu/host.mjs'
+
+export default {
+  async fetch(request, env) {
+    const { GOOGLE_CLOUD_PROJECT, GOOGLE_SERVICE_ACCOUNT_KEY } = env
+    return new Response(await run(program, [], { GOOGLE_CLOUD_PROJECT, GOOGLE_SERVICE_ACCOUNT_KEY }))
+  },
+}
+```
+
+- `host.mjs` signs in with Web Crypto and calls Google's REST services with `fetch`. The key stays there and is not passed to your calls.
+- Google gives the Worker a token that lasts up to an hour. Later calls use it again.
+- A call tries up to three times when Google is busy. A message can then arrive twice.
+
+Browser, CGI, assembly and non-desktop `--target` builds do not support these calls. See [where modules work](stdlib.md#where-modules-work).
 
 ## Function reference
 
@@ -133,12 +152,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 
 - Files and messages hold UTF-8 text up to 1 MiB. `storagePut` marks the file as plain text.
 - `blasto:aws` and `blasto:azure` also have a `getSecret`. Import each one in its own file.
-- A call stops after 30 seconds in a native program and after 4 seconds in a native server. Finding your sign-in counts too.
+- A call stops after 30 seconds in a native program or a Worker and after 4 seconds in a native server. Finding your sign-in counts too.
 - Google's libraries can try again after a short network problem. A call that ran out of time may still have changed something.
 
 | Reason | What to check |
 | --- | --- |
 | `could not load the Google credentials. Check GOOGLE_APPLICATION_CREDENTIALS` | The variable holds the path of a file the program can read. |
+| `could not load the Google credentials. Check GOOGLE_SERVICE_ACCOUNT_KEY` | A Worker needs the whole text of the JSON key file. |
 | `could not sign in with the Google credentials` | Sign in again with `gcloud` or replace the key file. |
 | `missing environment variable GOOGLE_CLOUD_PROJECT` | The project ID is set, or the code uses a full name. |
 | `these Google credentials may not do that` | The roles of the account, and that the service is turned on in the project. |
