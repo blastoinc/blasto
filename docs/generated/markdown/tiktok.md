@@ -2,7 +2,7 @@
 
 List videos on a TikTok account.
 
-Example: `listVideos("tea")`
+Example: `listVideos("")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listVideos(query: string): string`
 
-List videos.
+List your videos. Leave the text empty for the newest 20.
 
-Example: `listVideos("tea")`
+Example: `listVideos("")`
 
 ## getVideo
 
@@ -21,3 +21,19 @@ Example: `listVideos("tea")`
 Read one video by ID.
 
 Example: `getVideo("video-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of TikTok with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of TikTok with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

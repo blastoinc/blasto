@@ -44,7 +44,7 @@ fn blasto_mscalendar_call(
 
 fn blasto_mscalendar_list_events(query: String, options: BlastoMscalendarOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_mscalendar_call("listEvents", "GET", format!("/v1.0/me/events?$search={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_mscalendar_call("listEvents", "GET", if query.trim().is_empty() { "/v1.0/me/events".into() } else { format!("/v1.0/me/events?$filter=contains(subject,'{}')", blasto_rest_encode(&query.replace('\'', "''"))) }, String::new(), options)
 }
 
 fn blasto_mscalendar_get_event(id: String, options: BlastoMscalendarOptions) -> Result<String, String> {

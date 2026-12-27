@@ -2,7 +2,7 @@
 
 Create a PayPal order and capture the payment.
 
-Example: `createOrder("{\"amount\":\"3.00\"}")`
+Example: `createOrder("{\"intent\":\"CAPTURE\",\"purchase_units\":[{\"amount\":{\"currency_code\":\"USD\",\"value\":\"3.00\"}}]}")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -12,7 +12,7 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 Create an order from JSON.
 
-Example: `createOrder("{\"amount\":\"3.00\"}")`
+Example: `createOrder("{\"intent\":\"CAPTURE\",\"purchase_units\":[{\"amount\":{\"currency_code\":\"USD\",\"value\":\"3.00\"}}]}")`
 
 ## getOrder
 
@@ -30,10 +30,18 @@ Capture payment for an order.
 
 Example: `captureOrder("order-1")`
 
-## listOrders
+## request
 
-`listOrders(query: string): string`
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
 
-List orders that match a search.
+Call any path of PayPal with your token and return the reply as text.
 
-Example: `listOrders("open")`
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of PayPal with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

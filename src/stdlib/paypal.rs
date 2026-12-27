@@ -21,11 +21,6 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("id")],
         },
         Function {
-            name: "listOrders",
-            rust: "blasto_paypal_list_orders",
-            inputs: &[Input::Text("query")],
-        },
-        Function {
             name: "request",
             rust: "blasto_paypal_request",
             inputs: super::REST_REQUEST,

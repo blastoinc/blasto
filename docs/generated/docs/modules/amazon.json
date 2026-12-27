@@ -1,9 +1,9 @@
 {
-  "example": "listOrders(\"open\")",
+  "example": "listOrders(\"createdAfter=2026-12-01T00:00:00Z\")",
   "functions": [
     {
-      "description": "List orders that match a search.",
-      "example": "listOrders(\"open\")",
+      "description": "List orders. Name a start time in the fields.",
+      "example": "listOrders(\"createdAfter=2026-12-01T00:00:00Z\")",
       "inputs": [
         "query: string"
       ],
@@ -34,8 +34,8 @@
       }
     },
     {
-      "description": "List catalog items.",
-      "example": "listCatalog(\"\")",
+      "description": "Find catalog items by words.",
+      "example": "listCatalog(\"green tea\")",
       "inputs": [
         "query: string"
       ],
@@ -50,14 +50,50 @@
       }
     },
     {
-      "description": "Read one catalog item by ID.",
-      "example": "getCatalogItem(\"item-1\")",
+      "description": "Read one catalog item by its Amazon ID.",
+      "example": "getCatalogItem(\"B000000000\")",
       "inputs": [
         "id: string"
       ],
       "name": "getCatalogItem",
       "result": "string",
       "signature": "getCatalogItem(id: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Amazon Selling Partner with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Amazon Selling Partner with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -76,6 +112,22 @@
     {
       "description": "The variable with the base address.",
       "name": "urlEnv"
+    },
+    {
+      "description": "The variable with the marketplace ID. The default is AMAZON_MARKETPLACE_ID.",
+      "name": "marketplaceEnv"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "List Amazon orders and look up a catalog item.",

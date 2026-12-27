@@ -2,6 +2,24 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach every part of the shop, social and office modules
+
+Source preview. The 27 modules for shops, social apps and office tools, such as [Shopify](docs/language/shopify.md), [Trello](docs/language/trello.md) and [Google Calendar](docs/language/gcalendar.md), had between 2 and 20 calls each. `request` and `requestBytes` now reach the rest of each service. They share the transport of the main services instead of 27 copies.
+
+Checking the calls against each service's guide showed that many could not have worked. The older tests asked only whether a local server answered, never what it was sent.
+
+- Shopify and Amazon now get the token in their own header. Trello gets a key and a token. ClickUp takes a personal token as well as an OAuth token.
+- LinkedIn posts use the current address and name a version. A new post returns its ID.
+- Jira search uses the address that replaces the removed one. Amazon orders use the 2026 version. Meta uses version 27 and Shopify 2026-10.
+- DocuSign and Amazon read an account or marketplace ID from an environment variable. The word `me` never named a DocuSign account.
+- Google contact search, YouTube playlists, Microsoft calendar search and Outlook search send what those services accept.
+- Lists that take fields send `limit=10` as it is. Before, the service saw one long name and ignored it.
+- Asana tasks get the `data` wrapper. Reddit posts go as a form. TikTok names the fields that it wants back.
+- A OneDrive download follows the service to the file, without the token. IDs from Outlook, Teams and OneDrive are no longer refused.
+- `listOrders` in `blasto:paypal` is gone, since PayPal has no such call.
+
+`tests/stdlib_saas.rs` checks the address, sign-in and body of 39 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 31 changes the rule for owner review. No website or package was published.
+
 ## Reach every part of the main services
 
 Source preview. The 14 modules in [Payments, messages and other services](docs/language/services.md) had between 1 and 29 named calls each. `request` and `requestBytes` now reach the rest of each service with the same key, in native programs and Workers.

@@ -674,6 +674,7 @@ pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
     if uses_rest(modules) {
         functions.push_str(REST_WORKER_JS);
         functions.push('\n');
+        names.push("rest: host_rest".into());
     }
     for module in modules {
         if let Some(worker) = &module.worker {
@@ -1179,7 +1180,8 @@ function main(): void {}"#;
             if host == Host::Worker {
                 let script = worker_hosts(&modules, Host::Worker);
                 assert_eq!(script.matches("async function host_rest(").count(), 1);
-                assert_eq!(script.matches("await fetch(").count(), 1);
+                // One sends the request. The other reads a file that has moved.
+                assert_eq!(script.matches("await fetch(").count(), 2);
                 assert!(script.contains("stripe: host_stripe"));
                 assert!(script.contains("slack: host_slack"));
             } else {

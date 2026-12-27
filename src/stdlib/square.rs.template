@@ -44,7 +44,7 @@ fn blasto_square_call(
 
 fn blasto_square_list_payments(query: String, options: BlastoSquareOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_square_call("listPayments", "GET", format!("/v2/payments?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_square_call("listPayments", "GET", format!("/v2/payments{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_square_get_payment(id: String, options: BlastoSquareOptions) -> Result<String, String> {
@@ -53,7 +53,7 @@ fn blasto_square_get_payment(id: String, options: BlastoSquareOptions) -> Result
 
 fn blasto_square_list_customers(query: String, options: BlastoSquareOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_square_call("listCustomers", "GET", format!("/v2/customers?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_square_call("listCustomers", "GET", format!("/v2/customers{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_square_create_customer(json: String, options: BlastoSquareOptions) -> Result<String, String> {
@@ -63,7 +63,7 @@ fn blasto_square_create_customer(json: String, options: BlastoSquareOptions) -> 
 
 fn blasto_square_list_catalog(query: String, options: BlastoSquareOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_square_call("listCatalog", "GET", format!("/v2/catalog/list?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_square_call("listCatalog", "GET", format!("/v2/catalog/list{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_square_request(

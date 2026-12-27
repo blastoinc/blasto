@@ -44,11 +44,11 @@ fn blasto_gcontacts_call(
 
 fn blasto_gcontacts_list_contacts(query: String, options: BlastoGcontactsOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_gcontacts_call("listContacts", "GET", format!("/v1/people/me/connections?personFields=names,emailAddresses&pageSize=100&q={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_gcontacts_call("listContacts", "GET", if query.trim().is_empty() { "/v1/people/me/connections?personFields=names,emailAddresses&pageSize=100".into() } else { format!("/v1/people:searchContacts?readMask=names,emailAddresses&pageSize=30&query={}", blasto_rest_encode(&query)) }, String::new(), options)
 }
 
 fn blasto_gcontacts_get_contact(id: String, options: BlastoGcontactsOptions) -> Result<String, String> {
-    blasto_gcontacts_call("getContact", "GET", format!("/v1/{}?personFields=names,emailAddresses", blasto_rest_id(&id)?), String::new(), options)
+    blasto_gcontacts_call("getContact", "GET", format!("/v1/people/{}?personFields=names,emailAddresses", blasto_rest_id(id.strip_prefix("people/").unwrap_or(&id))?), String::new(), options)
 }
 
 fn blasto_gcontacts_create_contact(json: String, options: BlastoGcontactsOptions) -> Result<String, String> {
@@ -58,11 +58,11 @@ fn blasto_gcontacts_create_contact(json: String, options: BlastoGcontactsOptions
 
 fn blasto_gcontacts_update_contact(id: String, json: String, options: BlastoGcontactsOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_gcontacts_call("updateContact", "PATCH", format!("/v1/{}:updateContact?updatePersonFields=names,emailAddresses", blasto_rest_id(&id)?), json, options)
+    blasto_gcontacts_call("updateContact", "PATCH", format!("/v1/people/{}:updateContact?updatePersonFields=names,emailAddresses", blasto_rest_id(id.strip_prefix("people/").unwrap_or(&id))?), json, options)
 }
 
 fn blasto_gcontacts_delete_contact(id: String, options: BlastoGcontactsOptions) -> Result<String, String> {
-    blasto_gcontacts_call("deleteContact", "DELETE", format!("/v1/{}:deleteContact", blasto_rest_id(&id)?), String::new(), options)
+    blasto_gcontacts_call("deleteContact", "DELETE", format!("/v1/people/{}:deleteContact", blasto_rest_id(id.strip_prefix("people/").unwrap_or(&id))?), String::new(), options)
 }
 
 fn blasto_gcontacts_request(

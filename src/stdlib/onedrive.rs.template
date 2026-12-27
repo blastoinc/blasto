@@ -25,7 +25,11 @@ fn blasto_onedrive_call(
         action,
         method,
         path,
-        content_type: if body.is_empty() { "" } else { "application/json" },
+        content_type: match action {
+            "upload" => "text/plain; charset=utf-8",
+            _ if body.is_empty() => "",
+            _ => "application/json",
+        },
         body,
         default_base: default_base.into(),
         base_env: options.url_env.unwrap_or("ONEDRIVE_API_URL"),
@@ -44,7 +48,7 @@ fn blasto_onedrive_call(
 
 fn blasto_onedrive_list_files(query: String, options: BlastoOnedriveOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_onedrive_call("listFiles", "GET", if query.trim().is_empty() { "/v1.0/me/drive/root/children".into() } else { format!("/v1.0/me/drive/root/search(q='{}')", blasto_rest_encode(&query)) }, String::new(), options)
+    blasto_onedrive_call("listFiles", "GET", if query.trim().is_empty() { "/v1.0/me/drive/root/children".into() } else { format!("/v1.0/me/drive/root/search(q='{}')", blasto_rest_encode(&query.replace('\'', "''"))) }, String::new(), options)
 }
 
 fn blasto_onedrive_download(id: String, options: BlastoOnedriveOptions) -> Result<String, String> {

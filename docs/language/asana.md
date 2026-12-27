@@ -14,7 +14,7 @@ Save this program as `asana.blasto`.
 import { listTasks } from "blasto:asana";
 
 function main(): void {
-    console.log(listTasks("tea"));
+    console.log(listTasks("project=123"));
 }
 ```
 
@@ -28,30 +28,49 @@ export ASANA_ACCESS_TOKEN='your-token'
 
 No AI is involved.
 
+## Before a real call
+
+Name a `project` or a `section` to list tasks, or an `assignee` together with a `workspace`. Blasto adds the `data` wrapper that Asana needs around a task.
+
 ## Point at a test server
 
 Set `urlEnv` to the name of a variable that holds the base address. Tests can use `http://127.0.0.1` with a port. A live service must use `https`.
 
 ```text
-listTasks("tea", { urlEnv: "ASANA_API_URL", tokenEnv: "ASANA_ACCESS_TOKEN" })
+listTasks("project=123", { urlEnv: "ASANA_API_URL", tokenEnv: "ASANA_ACCESS_TOKEN" })
 ```
+
+## Reach the rest of Asana
+
+`request` sends any method, path and body to Asana with the same token. Read the path in the service's own guide.
+
+```text
+request("GET", "/api/1.0/workspaces", "")
+```
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
 
 ## Function reference
 
-| Function | Result |
+| Function | What it does |
 | --- | --- |
-| `listTasks` | JSON text or `OK`. |
-| `getTask` | JSON text or `OK`. |
-| `createTask` | JSON text or `OK`. |
-| `updateTask` | JSON text or `OK`. |
-| `deleteTask` | JSON text or `OK`. |
+| `listTasks` | List tasks. Name a project, section or assignee in the fields. |
+| `getTask` | Read one task by ID. |
+| `createTask` | Create a task from JSON. |
+| `updateTask` | Update a task from JSON. |
+| `deleteTask` | Delete a task. |
+| `request` | Call any path of Asana with your token and return the reply as text. |
+| `requestBytes` | Call any path of Asana with your token and return a file as base64. |
 
-Every function returns a `string` and accepts options in braces at the end.
+Every function returns the reply as text, or `OK` when the reply is empty. It accepts options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"ASANA_ACCESS_TOKEN"` | The variable with the access token or password. |
 | `urlEnv` | `"ASANA_API_URL"` | The variable with the base address. Default host: `ASANA_API_URL`, or `https://app.asana.com` when that variable is empty. |
+| `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a token here. |
+| `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 

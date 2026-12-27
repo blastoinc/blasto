@@ -2,7 +2,7 @@
 
 List payments and save a customer in Square.
 
-Example: `listPayments("today")`
+Example: `listPayments("limit=10")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listPayments(query: string): string`
 
-List payments that match a search.
+List payments that match the fields.
 
-Example: `listPayments("today")`
+Example: `listPayments("limit=10")`
 
 ## getPayment
 
@@ -26,9 +26,9 @@ Example: `getPayment("pay-1")`
 
 `listCustomers(query: string): string`
 
-List customers that match a search.
+List customers that match the fields.
 
-Example: `listCustomers("Sam")`
+Example: `listCustomers("limit=10")`
 
 ## createCustomer
 
@@ -36,7 +36,7 @@ Example: `listCustomers("Sam")`
 
 Create a customer from JSON.
 
-Example: `createCustomer("{\"name\":\"Sam\"}")`
+Example: `createCustomer("{\"given_name\":\"Sam\"}")`
 
 ## listCatalog
 
@@ -45,3 +45,19 @@ Example: `createCustomer("{\"name\":\"Sam\"}")`
 List catalog items.
 
 Example: `listCatalog("")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Square with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Square with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

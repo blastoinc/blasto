@@ -2,7 +2,7 @@
 
 List and update tasks in an Asana project.
 
-Example: `listTasks("today")`
+Example: `listTasks("project=123")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listTasks(query: string): string`
 
-List tasks that match a search.
+List tasks. Name a project, section or assignee in the fields.
 
-Example: `listTasks("today")`
+Example: `listTasks("project=123")`
 
 ## getTask
 
@@ -45,3 +45,19 @@ Example: `updateTask("task-1", "{\"name\":\"Order tea\"}")`
 Delete a task.
 
 Example: `deleteTask("task-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Asana with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Asana with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

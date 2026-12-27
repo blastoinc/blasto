@@ -177,14 +177,23 @@ fn blasto_outlook_jmap(method: &str, args: String) -> String {
     )
 }
 
+// Microsoft Graph wants quotes around the words of a search.
+fn blasto_outlook_search(start: &str, query: &str) -> String {
+    let words = query.replace(['"', '\\'], " ");
+    match words.trim() {
+        "" => String::new(),
+        words => format!("{start}$search=%22{}%22", blasto_rest_encode(words)),
+    }
+}
+
 fn blasto_outlook_list_messages(query: String, options: BlastoOutlookOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_outlook_call("listMessages", "GET", format!("/v1.0/me/messages?$search={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_outlook_call("listMessages", "GET", format!("/v1.0/me/messages{}", blasto_outlook_search("?", &query)), String::new(), options)
 }
 
 fn blasto_outlook_list_threads(query: String, options: BlastoOutlookOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_outlook_call("listThreads", "GET", format!("/v1.0/me/messages?$select=id,conversationId,subject&$search={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_outlook_call("listThreads", "GET", format!("/v1.0/me/messages?$select=id,conversationId,subject{}", blasto_outlook_search("&", &query)), String::new(), options)
 }
 
 fn blasto_outlook_get_message(id: String, options: BlastoOutlookOptions) -> Result<String, String> {

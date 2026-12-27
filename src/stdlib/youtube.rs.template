@@ -44,7 +44,7 @@ fn blasto_youtube_call(
 
 fn blasto_youtube_search(query: String, options: BlastoYoutubeOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_youtube_call("search", "GET", format!("/youtube/v3/search?part=snippet&q={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_youtube_call("search", "GET", format!("/youtube/v3/search?part=snippet&type=video&q={}", blasto_rest_encode(&query)), String::new(), options)
 }
 
 fn blasto_youtube_get_video(id: String, options: BlastoYoutubeOptions) -> Result<String, String> {
@@ -53,7 +53,7 @@ fn blasto_youtube_get_video(id: String, options: BlastoYoutubeOptions) -> Result
 
 fn blasto_youtube_list_playlists(query: String, options: BlastoYoutubeOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_youtube_call("listPlaylists", "GET", format!("/youtube/v3/playlists?part=snippet&mine=true&q={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_youtube_call("listPlaylists", "GET", if query.trim().is_empty() { "/youtube/v3/playlists?part=snippet&mine=true".into() } else { format!("/youtube/v3/playlists?part=snippet&channelId={}", blasto_rest_id(&query)?) }, String::new(), options)
 }
 
 fn blasto_youtube_request(

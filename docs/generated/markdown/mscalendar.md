@@ -2,7 +2,7 @@
 
 List Outlook calendar events and add a booking.
 
-Example: `listEvents("today")`
+Example: `listEvents("tasting")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listEvents(query: string): string`
 
-List events that match a search.
+List events with these words in the title.
 
-Example: `listEvents("today")`
+Example: `listEvents("tasting")`
 
 ## getEvent
 
@@ -28,7 +28,7 @@ Example: `getEvent("event-1")`
 
 Create an event from JSON.
 
-Example: `createEvent("{\"title\":\"Tasting\"}")`
+Example: `createEvent("{\"subject\":\"Tasting\"}")`
 
 ## updateEvent
 
@@ -36,7 +36,7 @@ Example: `createEvent("{\"title\":\"Tasting\"}")`
 
 Update an event from JSON.
 
-Example: `updateEvent("event-1", "{\"title\":\"Tasting\"}")`
+Example: `updateEvent("event-1", "{\"subject\":\"Tasting\"}")`
 
 ## deleteEvent
 
@@ -45,3 +45,19 @@ Example: `updateEvent("event-1", "{\"title\":\"Tasting\"}")`
 Delete an event.
 
 Example: `deleteEvent("event-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Microsoft Calendar with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Microsoft Calendar with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

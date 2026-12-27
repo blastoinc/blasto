@@ -108,11 +108,23 @@ fn blasto_rest_text(text: &str) -> Result<(), String> {
 }
 
 fn blasto_rest_id(id: &str) -> Result<String, String> {
-    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'@' | b'+');
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'@' | b'+' | b'=' | b'!');
     if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an id of letters, digits and - _ . : @ +".into());
+        return Err("use an id of letters, digits and - _ . : @ + = !".into());
     }
     Ok(blasto_rest_encode(id))
+}
+
+// Turn fields such as `limit=10&status=open` into the end of an address.
+fn blasto_rest_query(fields: &str) -> Result<String, String> {
+    let fields = fields.trim().trim_start_matches('?');
+    if fields.is_empty() {
+        return Ok(String::new());
+    }
+    if !fields.split('&').all(|field| field.find('=').is_some_and(|at| at > 0)) {
+        return Err("write fields such as limit=10&status=open, or leave them empty".into());
+    }
+    Ok(format!("?{fields}"))
 }
 
 fn blasto_rest_name(name: &str) -> Result<String, String> {
@@ -378,7 +390,8 @@ fn blasto_rest_number(rest: &mut &str) -> Result<BlastoRestJson, String> {
 
 fn blasto_rest_rejected(module: &str, status: u16) -> String {
     match status {
-        401 | 403 => format!("{module} refused the key"),
+        401 => format!("{module} refused the key or token. It may have expired"),
+        403 => format!("this {module} account, key or token may not do that"),
         404 => format!("{module} found nothing at this path"),
         429 => "too many requests. Try again later".into(),
         _ => format!("{module} rejected the request with HTTP {status}"),

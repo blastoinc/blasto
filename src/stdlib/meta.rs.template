@@ -43,20 +43,20 @@ fn blasto_meta_call(
 }
 
 fn blasto_meta_list_posts(id: String, options: BlastoMetaOptions) -> Result<String, String> {
-    blasto_meta_call("listPosts", "GET", format!("/v21.0/{}/feed", blasto_rest_id(&id)?), String::new(), options)
+    blasto_meta_call("listPosts", "GET", format!("/v27.0/{}/feed", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_meta_get_post(id: String, options: BlastoMetaOptions) -> Result<String, String> {
-    blasto_meta_call("getPost", "GET", format!("/v21.0/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_meta_call("getPost", "GET", format!("/v27.0/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_meta_create_post(id: String, json: String, options: BlastoMetaOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_meta_call("createPost", "POST", format!("/v21.0/{}/feed", blasto_rest_id(&id)?), json, options)
+    blasto_meta_call("createPost", "POST", format!("/v27.0/{}/feed", blasto_rest_id(&id)?), json, options)
 }
 
 fn blasto_meta_delete_post(id: String, options: BlastoMetaOptions) -> Result<String, String> {
-    blasto_meta_call("deletePost", "DELETE", format!("/v21.0/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_meta_call("deletePost", "DELETE", format!("/v27.0/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_meta_request(

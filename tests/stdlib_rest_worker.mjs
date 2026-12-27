@@ -163,7 +163,7 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   assert.equal(subscribed.headers['stripe-account'], 'acct_tea')
   assert.equal(await call('retry'), '{"ok":true}')
   assert.equal(seen.filter(item => item.url === '/v1/customers/busy').length, 2)
-  assert.equal(await call('missing'), 'failed stripe refused the key')
+  assert.equal(await call('missing'), 'failed stripe refused the key or token. It may have expired')
   assert.equal(await call('slack'), '{"ok":true}')
   assert.equal(last('/chat.postMessage').headers.authorization, 'Bearer sample-token')
   assert.equal(await call('any'), '{"ok":true}')

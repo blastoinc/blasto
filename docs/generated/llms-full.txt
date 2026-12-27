@@ -343,6 +343,8 @@ Example: `listMessages("tea")`
 - `archive(id: string): string`: Archive a message. Example: `archive("msg-1")`
 - `trash(id: string): string`: Move a message to trash. Example: `trash("msg-1")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("msg-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Gmail with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Gmail with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:gdocs
 
@@ -353,6 +355,8 @@ Example: `getDocument("doc-1")`
 - `getDocument(id: string): string`: Read a document by ID. Example: `getDocument("doc-1")`
 - `createDocument(json: string): string`: Create a document from JSON. Example: `createDocument("{\"title\":\"Menu\"}")`
 - `updateDocument(id: string, json: string): string`: Update a document from JSON. Example: `updateDocument("doc-1", "{\"title\":\"Menu\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Docs with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Docs with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:gsheets
 
@@ -364,6 +368,8 @@ Example: `getSpreadsheet("sheet-1")`
 - `getValues(id: string, range: string): string`: Read cells from a named range. Example: `getValues("sheet-1", "A1:B2")`
 - `updateValues(id: string, range: string, json: string): string`: Write cells in a named range. Example: `updateValues("sheet-1", "A1:B2", "[[\"Tea\",\"3\"]]")`
 - `createSpreadsheet(json: string): string`: Create a spreadsheet from JSON. Example: `createSpreadsheet("{\"title\":\"Prices\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Sheets with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Sheets with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:gslides
 
@@ -374,6 +380,8 @@ Example: `getPresentation("deck-1")`
 - `getPresentation(id: string): string`: Read a slide deck by ID. Example: `getPresentation("deck-1")`
 - `createPresentation(json: string): string`: Create a slide deck from JSON. Example: `createPresentation("{\"title\":\"Specials\"}")`
 - `updatePresentation(id: string, json: string): string`: Update a slide deck from JSON. Example: `updatePresentation("deck-1", "{\"title\":\"Specials\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Slides with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Slides with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:gcalendar
 
@@ -386,6 +394,8 @@ Example: `listEvents("today")`
 - `createEvent(json: string): string`: Create an event from JSON. Example: `createEvent("{\"title\":\"Tasting\"}")`
 - `updateEvent(id: string, json: string): string`: Update an event from JSON. Example: `updateEvent("event-1", "{\"title\":\"Tasting\"}")`
 - `deleteEvent(id: string): string`: Delete an event. Example: `deleteEvent("event-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Calendar with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Calendar with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:gcontacts
 
@@ -393,11 +403,13 @@ Find a customer and save a new contact.
 
 Example: `listContacts("Sam")`
 
-- `listContacts(query: string): string`: List contacts that match a search. Example: `listContacts("Sam")`
+- `listContacts(query: string): string`: Find contacts by name, or list them when the text is empty. Example: `listContacts("Sam")`
 - `getContact(id: string): string`: Read one contact by ID. Example: `getContact("contact-1")`
 - `createContact(json: string): string`: Create a contact from JSON. Example: `createContact("{\"name\":\"Sam\"}")`
 - `updateContact(id: string, json: string): string`: Update a contact from JSON. Example: `updateContact("contact-1", "{\"name\":\"Sam\"}")`
 - `deleteContact(id: string): string`: Delete a contact. Example: `deleteContact("contact-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Contacts with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Contacts with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:outlook
 
@@ -425,17 +437,21 @@ Example: `listMessages("tea")`
 - `archive(id: string): string`: Archive a message. Example: `archive("msg-1")`
 - `trash(id: string): string`: Move a message to trash. Example: `trash("msg-1")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("msg-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Outlook with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Outlook with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:onedrive
 
 Save a menu file in OneDrive and read it back.
 
-Example: `listFiles("/")`
+Example: `listFiles("menu")`
 
-- `listFiles(query: string): string`: List files in a folder. Example: `listFiles("/")`
-- `download(id: string): string`: Read a file as text or JSON. Example: `download("menu.txt")`
+- `listFiles(query: string): string`: Find files by name, or list the top folder when the text is empty. Example: `listFiles("menu")`
+- `download(id: string): string`: Read a text file by its ID. Example: `download("01MENU")`
 - `upload(name: string, body: string): string`: Save a file. Replace an older file with the same name. Example: `upload("menu.txt", "Tea")`
-- `deleteFile(id: string): string`: Delete a file. Example: `deleteFile("menu.txt")`
+- `deleteFile(id: string): string`: Delete a file by its ID. Example: `deleteFile("01MENU")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OneDrive with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OneDrive with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:teams
 
@@ -447,18 +463,22 @@ Example: `listTeams()`
 - `listChannels(teamId: string): string`: List channels in a team. Example: `listChannels("team-1")`
 - `listMessages(teamId: string, channelId: string): string`: List messages in a channel. Example: `listMessages("team-1", "channel-1")`
 - `sendMessage(teamId: string, channelId: string, json: string): string`: Send a message to a channel. Example: `sendMessage("team-1", "channel-1", "{\"text\":\"Tea\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Teams with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Teams with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:mscalendar
 
 List Outlook calendar events and add a booking.
 
-Example: `listEvents("today")`
+Example: `listEvents("tasting")`
 
-- `listEvents(query: string): string`: List events that match a search. Example: `listEvents("today")`
+- `listEvents(query: string): string`: List events with these words in the title. Example: `listEvents("tasting")`
 - `getEvent(id: string): string`: Read one event by ID. Example: `getEvent("event-1")`
-- `createEvent(json: string): string`: Create an event from JSON. Example: `createEvent("{\"title\":\"Tasting\"}")`
-- `updateEvent(id: string, json: string): string`: Update an event from JSON. Example: `updateEvent("event-1", "{\"title\":\"Tasting\"}")`
+- `createEvent(json: string): string`: Create an event from JSON. Example: `createEvent("{\"subject\":\"Tasting\"}")`
+- `updateEvent(id: string, json: string): string`: Update an event from JSON. Example: `updateEvent("event-1", "{\"subject\":\"Tasting\"}")`
 - `deleteEvent(id: string): string`: Delete an event. Example: `deleteEvent("event-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Calendar with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Calendar with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:imap
 
@@ -537,6 +557,8 @@ Example: `listProducts("tea")`
 - `deleteProduct(id: string): string`: Delete a product. Example: `deleteProduct("prod-1")`
 - `listOrders(query: string): string`: List orders that match a search. Example: `listOrders("open")`
 - `getOrder(id: string): string`: Read one order by ID. Example: `getOrder("order-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Shopify with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Shopify with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:woocommerce
 
@@ -551,40 +573,47 @@ Example: `listProducts("tea")`
 - `deleteProduct(id: string): string`: Delete a product. Example: `deleteProduct("prod-1")`
 - `listOrders(query: string): string`: List orders that match a search. Example: `listOrders("open")`
 - `getOrder(id: string): string`: Read one order by ID. Example: `getOrder("order-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of WooCommerce with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of WooCommerce with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:square
 
 List payments and save a customer in Square.
 
-Example: `listPayments("today")`
+Example: `listPayments("limit=10")`
 
-- `listPayments(query: string): string`: List payments that match a search. Example: `listPayments("today")`
+- `listPayments(query: string): string`: List payments that match the fields. Example: `listPayments("limit=10")`
 - `getPayment(id: string): string`: Read one payment by ID. Example: `getPayment("pay-1")`
-- `listCustomers(query: string): string`: List customers that match a search. Example: `listCustomers("Sam")`
-- `createCustomer(json: string): string`: Create a customer from JSON. Example: `createCustomer("{\"name\":\"Sam\"}")`
+- `listCustomers(query: string): string`: List customers that match the fields. Example: `listCustomers("limit=10")`
+- `createCustomer(json: string): string`: Create a customer from JSON. Example: `createCustomer("{\"given_name\":\"Sam\"}")`
 - `listCatalog(query: string): string`: List catalog items. Example: `listCatalog("")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Square with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Square with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:paypal
 
 Create a PayPal order and capture the payment.
 
-Example: `createOrder("{\"amount\":\"3.00\"}")`
+Example: `createOrder("{\"intent\":\"CAPTURE\",\"purchase_units\":[{\"amount\":{\"currency_code\":\"USD\",\"value\":\"3.00\"}}]}")`
 
-- `createOrder(json: string): string`: Create an order from JSON. Example: `createOrder("{\"amount\":\"3.00\"}")`
+- `createOrder(json: string): string`: Create an order from JSON. Example: `createOrder("{\"intent\":\"CAPTURE\",\"purchase_units\":[{\"amount\":{\"currency_code\":\"USD\",\"value\":\"3.00\"}}]}")`
 - `getOrder(id: string): string`: Read one order by ID. Example: `getOrder("order-1")`
 - `captureOrder(id: string): string`: Capture payment for an order. Example: `captureOrder("order-1")`
-- `listOrders(query: string): string`: List orders that match a search. Example: `listOrders("open")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PayPal with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PayPal with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:amazon
 
 List Amazon orders and look up a catalog item.
 
-Example: `listOrders("open")`
+Example: `listOrders("createdAfter=2026-12-01T00:00:00Z")`
 
-- `listOrders(query: string): string`: List orders that match a search. Example: `listOrders("open")`
+- `listOrders(query: string): string`: List orders. Name a start time in the fields. Example: `listOrders("createdAfter=2026-12-01T00:00:00Z")`
 - `getOrder(id: string): string`: Read one order by ID. Example: `getOrder("order-1")`
-- `listCatalog(query: string): string`: List catalog items. Example: `listCatalog("")`
-- `getCatalogItem(id: string): string`: Read one catalog item by ID. Example: `getCatalogItem("item-1")`
+- `listCatalog(query: string): string`: Find catalog items by words. Example: `listCatalog("green tea")`
+- `getCatalogItem(id: string): string`: Read one catalog item by its Amazon ID. Example: `getCatalogItem("B000000000")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Amazon Selling Partner with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Amazon Selling Partner with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:x
 
@@ -606,8 +635,10 @@ Example: `listPosts("page-1")`
 
 - `listPosts(id: string): string`: List posts on a page. Example: `listPosts("page-1")`
 - `getPost(id: string): string`: Read one post by ID. Example: `getPost("post-1")`
-- `createPost(id: string, json: string): string`: Publish a post from JSON. Example: `createPost("page-1", "{\"text\":\"Tea today\"}")`
+- `createPost(id: string, json: string): string`: Publish a post from JSON. Example: `createPost("page-1", "{\"message\":\"Tea today\"}")`
 - `deletePost(id: string): string`: Delete a post. Example: `deletePost("post-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Meta with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Meta with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:linkedin
 
@@ -616,9 +647,11 @@ Read a LinkedIn profile and publish a post.
 Example: `getProfile()`
 
 - `getProfile(): string`: Read the signed-in profile. Example: `getProfile()`
-- `createPost(json: string): string`: Publish a post from JSON. Example: `createPost("{\"text\":\"Tea today\"}")`
-- `getPost(id: string): string`: Read one post by ID. Example: `getPost("post-1")`
-- `deletePost(id: string): string`: Delete a post. Example: `deletePost("post-1")`
+- `createPost(json: string): string`: Publish a post from JSON. The reply holds the ID. Example: `createPost("{\"author\":\"urn:li:person:1\",\"commentary\":\"Tea today\",\"visibility\":\"PUBLIC\",\"lifecycleState\":\"PUBLISHED\",\"distribution\":{\"feedDistribution\":\"MAIN_FEED\"}}")`
+- `getPost(id: string): string`: Read one post by its LinkedIn name. Example: `getPost("urn:li:share:1")`
+- `deletePost(id: string): string`: Delete a post by its LinkedIn name. Example: `deletePost("urn:li:share:1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of LinkedIn with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of LinkedIn with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:youtube
 
@@ -628,16 +661,20 @@ Example: `search("tea")`
 
 - `search(query: string): string`: Search videos. Example: `search("tea")`
 - `getVideo(id: string): string`: Read one video by ID. Example: `getVideo("video-1")`
-- `listPlaylists(query: string): string`: List playlists. Example: `listPlaylists("tea")`
+- `listPlaylists(query: string): string`: List the playlists of one channel, or your own when the text is empty. Example: `listPlaylists("")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of YouTube with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of YouTube with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:tiktok
 
 List videos on a TikTok account.
 
-Example: `listVideos("tea")`
+Example: `listVideos("")`
 
-- `listVideos(query: string): string`: List videos. Example: `listVideos("tea")`
+- `listVideos(query: string): string`: List your videos. Leave the text empty for the newest 20. Example: `listVideos("")`
 - `getVideo(id: string): string`: Read one video by ID. Example: `getVideo("video-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of TikTok with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of TikTok with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:reddit
 
@@ -645,10 +682,12 @@ List posts and submit a post on Reddit.
 
 Example: `listPosts("tea")`
 
-- `listPosts(query: string): string`: List posts that match a search. Example: `listPosts("tea")`
+- `listPosts(query: string): string`: List the hot posts of one community. Example: `listPosts("tea")`
 - `getPost(id: string): string`: Read one post by ID. Example: `getPost("post-1")`
-- `submitPost(json: string): string`: Submit a post from JSON. Example: `submitPost("{\"title\":\"Tea\"}")`
-- `comment(json: string): string`: Add a comment from JSON. Example: `comment("{\"text\":\"Thanks\"}")`
+- `submitPost(json: string): string`: Submit a post from JSON. Example: `submitPost("{\"sr\":\"tea\",\"kind\":\"self\",\"title\":\"Tea\",\"text\":\"Hi\"}")`
+- `comment(json: string): string`: Add a comment from JSON. Example: `comment("{\"thing_id\":\"t3_abc\",\"text\":\"Thanks\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Reddit with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Reddit with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:airtable
 
@@ -661,31 +700,37 @@ Example: `listRecords("base-1", "Menu")`
 - `createRecord(base: string, table: string, json: string): string`: Create a record from JSON. Example: `createRecord("base-1", "Menu", "{\"name\":\"Tea\"}")`
 - `updateRecord(base: string, table: string, id: string, json: string): string`: Update a record from JSON. Example: `updateRecord("base-1", "Menu", "rec-1", "{\"name\":\"Tea\"}")`
 - `deleteRecord(base: string, table: string, id: string): string`: Delete a record. Example: `deleteRecord("base-1", "Menu", "rec-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Airtable with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Airtable with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:asana
 
 List and update tasks in an Asana project.
 
-Example: `listTasks("today")`
+Example: `listTasks("project=123")`
 
-- `listTasks(query: string): string`: List tasks that match a search. Example: `listTasks("today")`
+- `listTasks(query: string): string`: List tasks. Name a project, section or assignee in the fields. Example: `listTasks("project=123")`
 - `getTask(id: string): string`: Read one task by ID. Example: `getTask("task-1")`
 - `createTask(json: string): string`: Create a task from JSON. Example: `createTask("{\"name\":\"Order tea\"}")`
 - `updateTask(id: string, json: string): string`: Update a task from JSON. Example: `updateTask("task-1", "{\"name\":\"Order tea\"}")`
 - `deleteTask(id: string): string`: Delete a task. Example: `deleteTask("task-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Asana with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Asana with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:jira
 
 Search and update issues in Jira.
 
-Example: `searchIssues("tea")`
+Example: `searchIssues("project = CAFE")`
 
-- `searchIssues(query: string): string`: Search issues. Example: `searchIssues("tea")`
+- `searchIssues(query: string): string`: Search issues with a JQL question that names a limit, such as a project. Example: `searchIssues("project = CAFE")`
 - `getIssue(id: string): string`: Read one issue by ID. Example: `getIssue("CAFE-1")`
-- `createIssue(json: string): string`: Create an issue from JSON. Example: `createIssue("{\"summary\":\"Order tea\"}")`
-- `updateIssue(id: string, json: string): string`: Update an issue from JSON. Example: `updateIssue("CAFE-1", "{\"summary\":\"Order tea\"}")`
+- `createIssue(json: string): string`: Create an issue from JSON. Example: `createIssue("{\"fields\":{\"project\":{\"key\":\"CAFE\"},\"issuetype\":{\"name\":\"Task\"},\"summary\":\"Order tea\"}}")`
+- `updateIssue(id: string, json: string): string`: Update an issue from JSON. Example: `updateIssue("CAFE-1", "{\"fields\":{\"summary\":\"Order tea\"}}")`
 - `commentIssue(id: string, json: string): string`: Add a comment to an issue. Example: `commentIssue("CAFE-1", "{\"body\":\"Done\"}")`
 - `deleteIssue(id: string): string`: Delete an issue. Example: `deleteIssue("CAFE-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Jira with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Jira with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:clickup
 
@@ -698,6 +743,8 @@ Example: `listTasks("list-1")`
 - `createTask(id: string, json: string): string`: Create a task from JSON. Example: `createTask("list-1", "{\"name\":\"Order tea\"}")`
 - `updateTask(id: string, json: string): string`: Update a task from JSON. Example: `updateTask("task-1", "{\"name\":\"Order tea\"}")`
 - `deleteTask(id: string): string`: Delete a task. Example: `deleteTask("task-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of ClickUp with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of ClickUp with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:trello
 
@@ -711,6 +758,8 @@ Example: `listBoards()`
 - `createCard(json: string): string`: Create a card from JSON. Example: `createCard("{\"name\":\"Order tea\"}")`
 - `updateCard(id: string, json: string): string`: Update a card from JSON. Example: `updateCard("card-1", "{\"name\":\"Order tea\"}")`
 - `deleteCard(id: string): string`: Delete a card. Example: `deleteCard("card-1")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Trello with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Trello with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:calendly
 
@@ -719,21 +768,25 @@ List Calendly events and cancel a booking.
 Example: `getUser()`
 
 - `getUser(): string`: Read the signed-in user. Example: `getUser()`
-- `listEvents(query: string): string`: List events that match a search. Example: `listEvents("today")`
+- `listEvents(query: string): string`: List events. Name a user or an organization in the fields. Example: `listEvents("user=https://api.calendly.com/users/ME")`
 - `getEvent(id: string): string`: Read one event by ID. Example: `getEvent("event-1")`
 - `listInvitees(id: string): string`: List invitees for an event. Example: `listInvitees("event-1")`
 - `cancelEvent(id: string, json: string): string`: Cancel an event. Example: `cancelEvent("event-1", "{\"reason\":\"Closed\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Calendly with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Calendly with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:docusign
 
 List envelopes and send a document for signature.
 
-Example: `listEnvelopes("sent")`
+Example: `listEnvelopes("from_date=2026-12-01")`
 
-- `listEnvelopes(query: string): string`: List envelopes that match a search. Example: `listEnvelopes("sent")`
+- `listEnvelopes(query: string): string`: List envelopes. Name a start date in the fields. Example: `listEnvelopes("from_date=2026-12-01")`
 - `getEnvelope(id: string): string`: Read one envelope by ID. Example: `getEnvelope("env-1")`
-- `createEnvelope(json: string): string`: Create an envelope from JSON. Example: `createEnvelope("{\"subject\":\"Menu\"}")`
+- `createEnvelope(json: string): string`: Create an envelope from JSON. Example: `createEnvelope("{\"emailSubject\":\"Menu\",\"status\":\"created\"}")`
 - `updateEnvelope(id: string, json: string): string`: Update an envelope from JSON. Example: `updateEnvelope("env-1", "{\"status\":\"sent\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DocuSign with your token and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DocuSign with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:supabase
 

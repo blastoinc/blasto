@@ -37,3 +37,19 @@ Example: `updateValues("sheet-1", "A1:B2", "[[\"Tea\",\"3\"]]")`
 Create a spreadsheet from JSON.
 
 Example: `createSpreadsheet("{\"title\":\"Prices\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Sheets with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Sheets with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

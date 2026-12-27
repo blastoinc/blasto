@@ -81,7 +81,7 @@ mod runtime {
 
     #[test]
     fn a_checked_call_keeps_secrets_out_of_the_request() {
-        let result = blasto_tiktok_list_videos("tea".into(), Default::default());
+        let result = blasto_tiktok_list_videos("{}".into(), Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
         assert_eq!(data["module"], "rest");

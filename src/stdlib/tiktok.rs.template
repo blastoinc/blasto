@@ -44,11 +44,11 @@ fn blasto_tiktok_call(
 
 fn blasto_tiktok_list_videos(query: String, options: BlastoTiktokOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_tiktok_call("listVideos", "POST", "/v2/video/list/".into(), if query.trim().is_empty() { r#"{"max_count":20}"#.into() } else { query }, options)
+    blasto_tiktok_call("listVideos", "POST", "/v2/video/list/?fields=id,title,video_description,create_time,duration,share_url,view_count,like_count,comment_count".into(), if query.trim().is_empty() { r#"{"max_count":20}"#.into() } else { blasto_rest_json(&query)? }, options)
 }
 
 fn blasto_tiktok_get_video(id: String, options: BlastoTiktokOptions) -> Result<String, String> {
-    blasto_tiktok_call("getVideo", "POST", "/v2/video/query/".into(), format!(r#"{{"filters":{{"video_ids":["{}"]}}}}"#, blasto_rest_id(&id)?), options)
+    blasto_tiktok_call("getVideo", "POST", "/v2/video/query/?fields=id,title,video_description,create_time,duration,share_url,view_count,like_count,comment_count".into(), format!(r#"{{"filters":{{"video_ids":["{}"]}}}}"#, blasto_rest_id(&id)?), options)
 }
 
 fn blasto_tiktok_request(

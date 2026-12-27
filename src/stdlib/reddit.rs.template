@@ -25,7 +25,11 @@ fn blasto_reddit_call(
         action,
         method,
         path,
-        content_type: if body.is_empty() { "" } else { "application/json" },
+        content_type: match action {
+            "submitPost" | "comment" => "application/x-www-form-urlencoded",
+            _ if body.is_empty() => "",
+            _ => "application/json",
+        },
         body,
         default_base: default_base.into(),
         base_env: options.url_env.unwrap_or("REDDIT_API_URL"),
@@ -53,12 +57,12 @@ fn blasto_reddit_get_post(id: String, options: BlastoRedditOptions) -> Result<St
 
 fn blasto_reddit_submit_post(json: String, options: BlastoRedditOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_reddit_call("submitPost", "POST", "/api/submit".into(), json, options)
+    blasto_reddit_call("submitPost", "POST", "/api/submit".into(), blasto_rest_form(&json, false)?, options)
 }
 
 fn blasto_reddit_comment(json: String, options: BlastoRedditOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_reddit_call("comment", "POST", "/api/comment".into(), json, options)
+    blasto_reddit_call("comment", "POST", "/api/comment".into(), blasto_rest_form(&json, false)?, options)
 }
 
 fn blasto_reddit_request(

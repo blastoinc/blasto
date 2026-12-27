@@ -3,6 +3,7 @@
 struct BlastoDocusignOptions {
     token_env: Option<&'static str>,
     url_env: Option<&'static str>,
+    account_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -33,7 +34,7 @@ fn blasto_docusign_call(
         auth: "bearer",
         auth_header: "Authorization",
         extra: vec![],
-        user_env: "",
+        user_env: options.account_env.unwrap_or("DOCUSIGN_ACCOUNT_ID"),
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
         bytes: options.bytes,
@@ -44,21 +45,21 @@ fn blasto_docusign_call(
 
 fn blasto_docusign_list_envelopes(query: String, options: BlastoDocusignOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_docusign_call("listEnvelopes", "GET", format!("/restapi/v2.1/accounts/me/envelopes?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_docusign_call("listEnvelopes", "GET", format!("/restapi/v2.1/accounts/ACCOUNT/envelopes{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_docusign_get_envelope(id: String, options: BlastoDocusignOptions) -> Result<String, String> {
-    blasto_docusign_call("getEnvelope", "GET", format!("/restapi/v2.1/accounts/me/envelopes/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_docusign_call("getEnvelope", "GET", format!("/restapi/v2.1/accounts/ACCOUNT/envelopes/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_docusign_create_envelope(json: String, options: BlastoDocusignOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_docusign_call("createEnvelope", "POST", "/restapi/v2.1/accounts/me/envelopes".into(), json, options)
+    blasto_docusign_call("createEnvelope", "POST", "/restapi/v2.1/accounts/ACCOUNT/envelopes".into(), json, options)
 }
 
 fn blasto_docusign_update_envelope(id: String, json: String, options: BlastoDocusignOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_docusign_call("updateEnvelope", "PUT", format!("/restapi/v2.1/accounts/me/envelopes/{}", blasto_rest_id(&id)?), json, options)
+    blasto_docusign_call("updateEnvelope", "PUT", format!("/restapi/v2.1/accounts/ACCOUNT/envelopes/{}", blasto_rest_id(&id)?), json, options)
 }
 
 fn blasto_docusign_request(

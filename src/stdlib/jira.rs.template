@@ -42,7 +42,7 @@ fn blasto_jira_call(
 
 fn blasto_jira_search_issues(query: String, options: BlastoJiraOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_jira_call("searchIssues", "GET", format!("/rest/api/3/search?jql={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_jira_call("searchIssues", "GET", format!("/rest/api/3/search/jql?fields=*navigable&jql={}", blasto_rest_encode(&query)), String::new(), options)
 }
 
 fn blasto_jira_get_issue(id: String, options: BlastoJiraOptions) -> Result<String, String> {

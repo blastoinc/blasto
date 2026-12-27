@@ -28,7 +28,7 @@ Example: `getPost("post-1")`
 
 Publish a post from JSON.
 
-Example: `createPost("page-1", "{\"text\":\"Tea today\"}")`
+Example: `createPost("page-1", "{\"message\":\"Tea today\"}")`
 
 ## deletePost
 
@@ -37,3 +37,19 @@ Example: `createPost("page-1", "{\"text\":\"Tea today\"}")`
 Delete a post.
 
 Example: `deletePost("post-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Meta with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Meta with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

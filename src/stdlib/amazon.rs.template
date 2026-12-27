@@ -3,6 +3,7 @@
 struct BlastoAmazonOptions {
     token_env: Option<&'static str>,
     url_env: Option<&'static str>,
+    marketplace_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -33,7 +34,7 @@ fn blasto_amazon_call(
         auth: "raw",
         auth_header: "x-amz-access-token",
         extra: vec![],
-        user_env: "",
+        user_env: options.marketplace_env.unwrap_or("AMAZON_MARKETPLACE_ID"),
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
         bytes: options.bytes,
@@ -44,20 +45,20 @@ fn blasto_amazon_call(
 
 fn blasto_amazon_list_orders(query: String, options: BlastoAmazonOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_amazon_call("listOrders", "GET", format!("/orders/v0/orders?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_amazon_call("listOrders", "GET", format!("/orders/2026-01-01/orders{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_amazon_get_order(id: String, options: BlastoAmazonOptions) -> Result<String, String> {
-    blasto_amazon_call("getOrder", "GET", format!("/orders/v0/orders/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_amazon_call("getOrder", "GET", format!("/orders/2026-01-01/orders/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_amazon_list_catalog(query: String, options: BlastoAmazonOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_amazon_call("listCatalog", "GET", format!("/catalog/2022-04-01/items?keywords={}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_amazon_call("listCatalog", "GET", format!("/catalog/2022-04-01/items?marketplaceIds=MARKETPLACE&keywords={}", blasto_rest_encode(&query)), String::new(), options)
 }
 
 fn blasto_amazon_get_catalog_item(id: String, options: BlastoAmazonOptions) -> Result<String, String> {
-    blasto_amazon_call("getCatalogItem", "GET", format!("/catalog/2022-04-01/items/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_amazon_call("getCatalogItem", "GET", format!("/catalog/2022-04-01/items/{}?marketplaceIds=MARKETPLACE", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_amazon_request(

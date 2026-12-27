@@ -48,7 +48,7 @@ fn blasto_calendly_get_user(options: BlastoCalendlyOptions) -> Result<String, St
 
 fn blasto_calendly_list_events(query: String, options: BlastoCalendlyOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_calendly_call("listEvents", "GET", format!("/scheduled_events?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_calendly_call("listEvents", "GET", format!("/scheduled_events{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_calendly_get_event(id: String, options: BlastoCalendlyOptions) -> Result<String, String> {

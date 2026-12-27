@@ -36,22 +36,37 @@ Set `urlEnv` to the name of a variable that holds the base address. Tests can us
 listRecords("abc123", "today", { urlEnv: "AIRTABLE_API_URL", tokenEnv: "AIRTABLE_ACCESS_TOKEN" })
 ```
 
+## Reach the rest of Airtable
+
+`request` sends any method, path and body to Airtable with the same token. Read the path in the service's own guide.
+
+```text
+request("GET", "/v0/meta/bases", "")
+```
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+
 ## Function reference
 
-| Function | Result |
+| Function | What it does |
 | --- | --- |
-| `listRecords` | JSON text or `OK`. |
-| `getRecord` | JSON text or `OK`. |
-| `createRecord` | JSON text or `OK`. |
-| `updateRecord` | JSON text or `OK`. |
-| `deleteRecord` | JSON text or `OK`. |
+| `listRecords` | List records in a table. |
+| `getRecord` | Read one record by ID. |
+| `createRecord` | Create a record from JSON. |
+| `updateRecord` | Update a record from JSON. |
+| `deleteRecord` | Delete a record. |
+| `request` | Call any path of Airtable with your token and return the reply as text. |
+| `requestBytes` | Call any path of Airtable with your token and return a file as base64. |
 
-Every function returns a `string` and accepts options in braces at the end.
+Every function returns the reply as text, or `OK` when the reply is empty. It accepts options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"AIRTABLE_ACCESS_TOKEN"` | The variable with the access token or password. |
 | `urlEnv` | `"AIRTABLE_API_URL"` | The variable with the base address. Default host: `AIRTABLE_API_URL`, or `https://api.airtable.com` when that variable is empty. |
+| `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a token here. |
+| `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 

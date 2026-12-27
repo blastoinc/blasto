@@ -205,7 +205,7 @@ const CASES: &[Case] = &[
             Op {
                 call: r#"listContacts("tea")"#,
                 method: "GET",
-                path: "/v1/people/me/connections",
+                path: "/v1/people:searchContacts?readMask=names,emailAddresses",
                 body: "",
                 expect: OK,
             },
@@ -299,16 +299,16 @@ const CASES: &[Case] = &[
         name: "Amazon Selling Partner",
         ops: &[
             Op {
-                call: r#"listOrders("tea")"#,
+                call: r#"listOrders("createdAfter=2026-12-01")"#,
                 method: "GET",
-                path: "/orders/v0/orders",
+                path: "/orders/2026-01-01/orders",
                 body: "",
                 expect: OK,
             },
             Op {
                 call: r#"getOrder("abc123")"#,
                 method: "GET",
-                path: "/orders/v0/orders/abc123",
+                path: "/orders/2026-01-01/orders/abc123",
                 body: "",
                 expect: OK,
             },
@@ -349,14 +349,14 @@ const CASES: &[Case] = &[
             Op {
                 call: r#"listPosts("abc123")"#,
                 method: "GET",
-                path: "/v21.0/abc123/feed",
+                path: "/v27.0/abc123/feed",
                 body: "",
                 expect: OK,
             },
             Op {
                 call: r#"createPost("abc123", "{\"message\":\"Tea\"}")"#,
                 method: "POST",
-                path: "/v21.0/abc123/feed",
+                path: "/v27.0/abc123/feed",
                 body: r#"{"message":"Tea"}"#,
                 expect: OK,
             },
@@ -380,7 +380,7 @@ const CASES: &[Case] = &[
             Op {
                 call: r#"createPost("{\"text\":\"Tea\"}")"#,
                 method: "POST",
-                path: "/v2/ugcPosts",
+                path: "/rest/posts",
                 body: r#"{"text":"Tea"}"#,
                 expect: OK,
             },
@@ -453,7 +453,7 @@ const CASES: &[Case] = &[
                 call: r#"submitPost("{\"title\":\"Tea\"}")"#,
                 method: "POST",
                 path: "/api/submit",
-                body: r#"{"title":"Tea"}"#,
+                body: "title=Tea",
                 expect: OK,
             },
         ],
@@ -467,7 +467,7 @@ const CASES: &[Case] = &[
         name: "Asana",
         ops: &[
             Op {
-                call: r#"listTasks("tea")"#,
+                call: r#"listTasks("project=1")"#,
                 method: "GET",
                 path: "/api/1.0/tasks",
                 body: "",
@@ -477,7 +477,7 @@ const CASES: &[Case] = &[
                 call: r#"createTask("{\"name\":\"Tea\"}")"#,
                 method: "POST",
                 path: "/api/1.0/tasks",
-                body: r#"{"name":"Tea"}"#,
+                body: r#"{"data":{"name":"Tea"}}"#,
                 expect: OK,
             },
         ],
@@ -587,6 +587,7 @@ fn run(case: &Case, mock: &Mock) -> String {
     }
     command.env(case.url, &mock.url);
     command.env(case.token, "sample-token");
+    command.env("TRELLO_API_KEY", "sample-key");
     let output = command.output().unwrap();
     assert!(output.status.success(), "{} {output:?}", case.module);
     String::from_utf8(output.stdout)
@@ -624,12 +625,16 @@ fn every_module_reaches_the_mock_server() {
                 op.path,
                 request.path
             );
-            assert_eq!(
-                request.header("authorization"),
-                "Bearer sample-token",
-                "{}",
-                case.module
-            );
+            let (header, value) = match case.module {
+                "amazon" => ("x-amz-access-token", "sample-token"),
+                "shopify" => ("x-shopify-access-token", "sample-token"),
+                "trello" => (
+                    "authorization",
+                    r#"OAuth oauth_consumer_key="sample-key", oauth_token="sample-token""#,
+                ),
+                _ => ("authorization", "Bearer sample-token"),
+            };
+            assert_eq!(request.header(header), value, "{}", case.module);
             if !op.body.is_empty() {
                 assert_eq!(request.text(), op.body, "{} {}", case.module, op.call);
             }
@@ -646,8 +651,14 @@ fn a_rejected_call_returns_a_reason() {
             .ops
             .iter()
             .map(|_| {
+                // X still has its own transport.
+                let what = if case.module == "x" {
+                    "token"
+                } else {
+                    "key or token"
+                };
                 format!(
-                    "failed {} refused the token. It may have expired",
+                    "failed {} refused the {what}. It may have expired",
                     case.name
                 )
             })

@@ -1,9 +1,9 @@
 {
-  "example": "listFiles(\"/\")",
+  "example": "listFiles(\"menu\")",
   "functions": [
     {
-      "description": "List files in a folder.",
-      "example": "listFiles(\"/\")",
+      "description": "Find files by name, or list the top folder when the text is empty.",
+      "example": "listFiles(\"menu\")",
       "inputs": [
         "query: string"
       ],
@@ -18,8 +18,8 @@
       }
     },
     {
-      "description": "Read a file as text or JSON.",
-      "example": "download(\"menu.txt\")",
+      "description": "Read a text file by its ID.",
+      "example": "download(\"01MENU\")",
       "inputs": [
         "id: string"
       ],
@@ -51,14 +51,50 @@
       }
     },
     {
-      "description": "Delete a file.",
-      "example": "deleteFile(\"menu.txt\")",
+      "description": "Delete a file by its ID.",
+      "example": "deleteFile(\"01MENU\")",
       "inputs": [
         "id: string"
       ],
       "name": "deleteFile",
       "result": "string",
       "signature": "deleteFile(id: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of OneDrive with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of OneDrive with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -77,6 +113,18 @@
     {
       "description": "The variable with the base address.",
       "name": "urlEnv"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Save a menu file in OneDrive and read it back.",

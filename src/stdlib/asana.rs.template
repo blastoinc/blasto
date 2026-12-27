@@ -42,9 +42,18 @@ fn blasto_asana_call(
     Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
 }
 
+// Asana reads every body from a field named data.
+fn blasto_asana_data(json: String) -> Result<String, String> {
+    match blasto_rest_parse(&json)? {
+        BlastoRestJson::Object(fields) if fields.iter().any(|(name, _)| name == "data") => Ok(json),
+        BlastoRestJson::Object(_) => Ok(format!("{{\"data\":{json}}}")),
+        _ => Err("write the task as a JSON object".into()),
+    }
+}
+
 fn blasto_asana_list_tasks(query: String, options: BlastoAsanaOptions) -> Result<String, String> {
     blasto_rest_text(&query)?;
-    blasto_asana_call("listTasks", "GET", format!("/api/1.0/tasks?{}", blasto_rest_encode(&query)), String::new(), options)
+    blasto_asana_call("listTasks", "GET", format!("/api/1.0/tasks{}", blasto_rest_query(&query)?), String::new(), options)
 }
 
 fn blasto_asana_get_task(id: String, options: BlastoAsanaOptions) -> Result<String, String> {
@@ -53,12 +62,12 @@ fn blasto_asana_get_task(id: String, options: BlastoAsanaOptions) -> Result<Stri
 
 fn blasto_asana_create_task(json: String, options: BlastoAsanaOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_asana_call("createTask", "POST", "/api/1.0/tasks".into(), json, options)
+    blasto_asana_call("createTask", "POST", "/api/1.0/tasks".into(), blasto_asana_data(json)?, options)
 }
 
 fn blasto_asana_update_task(id: String, json: String, options: BlastoAsanaOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_asana_call("updateTask", "PUT", format!("/api/1.0/tasks/{}", blasto_rest_id(&id)?), json, options)
+    blasto_asana_call("updateTask", "PUT", format!("/api/1.0/tasks/{}", blasto_rest_id(&id)?), blasto_asana_data(json)?, options)
 }
 
 fn blasto_asana_delete_task(id: String, options: BlastoAsanaOptions) -> Result<String, String> {

@@ -19,6 +19,8 @@ fn blasto_linkedin_call(
 ) -> Result<String, String> {
     // A named variable must be set, so a test never reaches the real service.
     let default_base = if options.url_env.is_some() { "" } else { "https://api.linkedin.com" };
+    // Every address under /rest names a version. A header can choose another.
+    let versioned = path.starts_with("/rest/");
     let request = BlastoRestRequest {
         module: "rest",
         label: "LinkedIn",
@@ -32,7 +34,7 @@ fn blasto_linkedin_call(
         token_env: options.token_env.unwrap_or("LINKEDIN_ACCESS_TOKEN"),
         auth: "bearer",
         auth_header: "Authorization",
-        extra: vec![],
+        extra: if versioned { vec![("Linkedin-Version", "202611".into()), ("X-Restli-Protocol-Version", "2.0.0".into())] } else { vec![] },
         user_env: "",
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
@@ -48,15 +50,15 @@ fn blasto_linkedin_get_profile(options: BlastoLinkedinOptions) -> Result<String,
 
 fn blasto_linkedin_create_post(json: String, options: BlastoLinkedinOptions) -> Result<String, String> {
     blasto_rest_json(&json)?;
-    blasto_linkedin_call("createPost", "POST", "/v2/ugcPosts".into(), json, options)
+    blasto_linkedin_call("createPost", "POST", "/rest/posts".into(), json, options)
 }
 
 fn blasto_linkedin_get_post(id: String, options: BlastoLinkedinOptions) -> Result<String, String> {
-    blasto_linkedin_call("getPost", "GET", format!("/v2/ugcPosts/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_linkedin_call("getPost", "GET", format!("/rest/posts/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_linkedin_delete_post(id: String, options: BlastoLinkedinOptions) -> Result<String, String> {
-    blasto_linkedin_call("deletePost", "DELETE", format!("/v2/ugcPosts/{}", blasto_rest_id(&id)?), String::new(), options)
+    blasto_linkedin_call("deletePost", "DELETE", format!("/rest/posts/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_linkedin_request(

@@ -2,7 +2,7 @@
   "example": "listPosts(\"tea\")",
   "functions": [
     {
-      "description": "List posts that match a search.",
+      "description": "List the hot posts of one community.",
       "example": "listPosts(\"tea\")",
       "inputs": [
         "query: string"
@@ -35,7 +35,7 @@
     },
     {
       "description": "Submit a post from JSON.",
-      "example": "submitPost(\"{\\\"title\\\":\\\"Tea\\\"}\")",
+      "example": "submitPost(\"{\\\"sr\\\":\\\"tea\\\",\\\"kind\\\":\\\"self\\\",\\\"title\\\":\\\"Tea\\\",\\\"text\\\":\\\"Hi\\\"}\")",
       "inputs": [
         "json: string"
       ],
@@ -51,13 +51,49 @@
     },
     {
       "description": "Add a comment from JSON.",
-      "example": "comment(\"{\\\"text\\\":\\\"Thanks\\\"}\")",
+      "example": "comment(\"{\\\"thing_id\\\":\\\"t3_abc\\\",\\\"text\\\":\\\"Thanks\\\"}\")",
       "inputs": [
         "json: string"
       ],
       "name": "comment",
       "result": "string",
       "signature": "comment(json: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Reddit with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Reddit with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -76,6 +112,18 @@
     {
       "description": "The variable with the base address.",
       "name": "urlEnv"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "List posts and submit a post on Reddit.",

@@ -48,6 +48,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "marketplaceEnv",
+            rust: "marketplace_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "headers",
             rust: "headers",
             kind: OptionKind::Headers,
@@ -91,7 +96,7 @@ mod runtime {
 
     #[test]
     fn a_checked_call_keeps_secrets_out_of_the_request() {
-        let result = blasto_amazon_list_orders("tea".into(), Default::default());
+        let result = blasto_amazon_list_orders("limit=5".into(), Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
         assert_eq!(data["module"], "rest");

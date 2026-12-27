@@ -10,7 +10,7 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listContacts(query: string): string`
 
-List contacts that match a search.
+Find contacts by name, or list them when the text is empty.
 
 Example: `listContacts("Sam")`
 
@@ -45,3 +45,19 @@ Example: `updateContact("contact-1", "{\"name\":\"Sam\"}")`
 Delete a contact.
 
 Example: `deleteContact("contact-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Contacts with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Contacts with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

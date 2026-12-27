@@ -55,11 +55,6 @@ fn blasto_paypal_capture_order(id: String, options: BlastoPaypalOptions) -> Resu
     blasto_paypal_call("captureOrder", "POST", format!("/v2/checkout/orders/{}/capture", blasto_rest_id(&id)?), "{}".into(), options)
 }
 
-fn blasto_paypal_list_orders(query: String, options: BlastoPaypalOptions) -> Result<String, String> {
-    blasto_rest_text(&query)?;
-    blasto_paypal_call("listOrders", "GET", format!("/v2/checkout/orders?{}", blasto_rest_encode(&query)), String::new(), options)
-}
-
 fn blasto_paypal_request(
     method: &'static str,
     path: String,
