@@ -218,6 +218,7 @@ Example: `send("https://sqs.example/queue", "Tea")`
 - `send(queueUrl: string, message: string): string`: Send a message to SQS and return the reply. Example: `send("https://sqs.example/queue", "Tea")`
 - `receive(queueUrl: string): string`: Read waiting messages from a queue. Example: `receive("https://sqs.example/queue")`
 - `delete(queueUrl: string, receipt: string): string`: Delete a received message with its receipt handle. Example: `delete("https://sqs.example/queue", "receipt")`
+- `run(action: string, input: string): string`: Run any SQS action with a JSON object and return the reply. Example: `run("CreateQueue", "{\"QueueName\":\"orders\"}")`
 
 ### blasto:aws
 
@@ -230,6 +231,8 @@ Example: `s3Get("cafe", "menu.txt")`
 - `s3Delete(bucket: string, key: string): string`: Delete an S3 object. Succeed even if it was already gone. Example: `s3Delete("cafe", "menu.txt")`
 - `sqsSend(queueUrl: string, message: string): string`: Send a message to SQS and return the message ID. Example: `sqsSend("https://sqs.example/queue", "Tea")`
 - `getSecret(secretId: string): string`: Read the current value of an AWS secret. Example: `getSecret("cafe/menu-token")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any AWS service with a signed request and return the reply as text. Example: `request("GET", "https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any AWS service with a signed request and return a file as base64. Example: `requestBytes("GET", "https://s3.REGION.amazonaws.com/cafe/menu.pdf", "")`
 
 ### blasto:gcp
 
@@ -867,6 +870,8 @@ Example: `get("cafe", "menu.txt")`
 - `get(bucket: string, key: string): string`: Read a text file from S3. Fail if there is none. Example: `get("cafe", "menu.txt")`
 - `put(bucket: string, key: string, body: string): string`: Save text in S3. Replace an older file with the same key. Example: `put("cafe", "menu.txt", "Tea")`
 - `delete(bucket: string, key: string): string`: Delete an S3 object. Succeed even if it was already gone. Example: `delete("cafe", "menu.txt")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return the reply as text. Example: `request("GET", "/cafe?list-type=2&prefix=menus/", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return a file as base64. Example: `requestBytes("GET", "/cafe/menu.pdf", "")`
 
 ### blasto:r2
 
@@ -877,6 +882,8 @@ Example: `get("menu.txt")`
 - `get(key: string): string`: Read a text file from R2. Fail if there is none. Example: `get("menu.txt")`
 - `put(key: string, body: string): string`: Save text in R2. Replace an older file with the same key. Example: `put("menu.txt", "Tea")`
 - `delete(key: string): string`: Delete an R2 object. Example: `delete("menu.txt")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of R2 with a signed request and return the reply as text. Example: `request("GET", "/BUCKET?list-type=2&prefix=menus/", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of R2 with a signed request and return a file as base64. Example: `requestBytes("GET", "/BUCKET/menu.pdf", "")`
 
 ### blasto:datadog
 

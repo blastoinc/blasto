@@ -1,0 +1,245 @@
+// Send the same signed calls to S3, R2, SQS and any AWS service from a native
+// program and from a Worker. A local server checks every signature by itself.
+// Usage: node tests/signed_worker.mjs <blasto>
+// Nothing leaves this computer and every key is made up.
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { check, secret } from './aws_signature.mjs'
+
+const cli = resolve(process.argv[2])
+const folder = mkdtempSync(join(tmpdir(), 'blasto-signed-'))
+const call = (name, code) => `    if (action === "${name}") {
+        if (const text = ${code}) { return text; } else (const reason) { return "!" + reason; }
+    }`
+const file = (name, module, functions, calls) => writeFileSync(join(folder, `${name}.blasto`), `import { ${functions} } from "blasto:${module}";
+export function ${name}(action: string, a: string, b: string, c: string): string {
+${Object.entries(calls).map(([name, code]) => call(name, code)).join('\n')}
+    return "?";
+}
+`)
+const general = {
+  GET: 'request("GET", a, "")',
+  POST: 'request("POST", a, b, { headers: { "X-Amz-Target": c, "Content-Type": "application/x-amz-json-1.0" } })',
+  PUT: 'request("PUT", a, b)',
+  bytes: 'requestBytes("GET", a, "")',
+}
+file('store', 's3', 'get, put, delete, request, requestBytes', {
+  get: 'get(a, b)', put: 'put(a, b, c, { headers: { "Cache-Control": "no-store", "x-amz-meta-note": "two  words" } })', delete: 'delete(a, b)',
+  GET: general.GET, PUT: general.PUT, bytes: general.bytes, POST: 'request("POST", a, b)',
+})
+file('bucket', 'r2', 'get, put, delete, request, requestBytes', {
+  get: 'get(a)', put: 'put(a, b)', delete: 'delete(a)', GET: general.GET, PUT: general.PUT, bytes: general.bytes,
+})
+file('queue', 'sqs', 'send, receive, delete, run', {
+  send: 'send(a, b)', receive: 'receive(a)', delete: 'delete(a, b)', run: 'run(a, b)', named: 'send(a, b, { urlEnv: "CAFE_REGION" })',
+})
+file('cloud', 'aws', 'request, requestBytes', { ...general, named: 'request("GET", a, "", { signAs: "tea-shop", regionEnv: "CAFE_REGION" })' })
+writeFileSync(join(folder, 'cafe.blasto'), `import { store } from "./store.blasto";
+import { bucket } from "./bucket.blasto";
+import { queue } from "./queue.blasto";
+import { cloud } from "./cloud.blasto";
+function main(place: string, action: string, a: string, b: string, c: string): void {
+    if (place === "store") { console.log(store(action, a, b, c)); }
+    if (place === "bucket") { console.log(bucket(action, a, b, c)); }
+    if (place === "queue") { console.log(queue(action, a, b, c)); }
+    if (place === "cloud") { console.log(cloud(action, a, b, c)); }
+}`)
+
+let seen = []
+let problem
+const objects = new Map()
+const server = createServer(async (request, response) => {
+  const chunks = []
+  for await (const chunk of request) chunks.push(chunk)
+  const body = Buffer.concat(chunks)
+  let where
+  try {
+    where = check(request, body)
+  } catch (error) {
+    problem = error
+    return response.writeHead(403).end('<Error><Code>SignatureDoesNotMatch</Code></Error>')
+  }
+  const { method, url, headers } = request
+  const target = headers['x-amz-target']
+  seen.push({
+    ...where, method, url, target, body: body.toString(), md5: headers['content-md5'], token: headers['x-amz-security-token'],
+    note: headers['x-amz-meta-note'], cache: headers['cache-control'],
+    // fetch names a kind by itself for text without one.
+    type: body.length ? headers['content-type'] : undefined,
+  })
+  const json = (status, value) => response.writeHead(status).end(JSON.stringify(value))
+  if (target === 'AmazonSQS.SendMessage') return json(200, { MessageId: 'message-1' })
+  if (target === 'AmazonSQS.ReceiveMessage') {
+    if (JSON.parse(body).QueueUrl.endsWith('/empty')) return json(200, {})
+    return json(200, { Messages: [{ MessageId: '1', Body: 'Tea "é" 😀\n', ReceiptHandle: 'r+1=', Attributes: { Count: '1' } }] })
+  }
+  if (target === 'AmazonSQS.DeleteMessage') return response.end()
+  if (target === 'AmazonSQS.CreateQueue') return json(200, { QueueUrl: 'https://sqs.test/1/orders' })
+  if (target === 'AmazonSQS.Missing') return response.writeHead(400, { 'x-amzn-errortype': 'com.amazonaws.sqs#QueueDoesNotExist:http://sample.test/' }).end('{}')
+  if (target?.startsWith('Dynamo')) return json(400, { __type: 'com.amazonaws.dynamodb.v20120810#ResourceNotFoundException', message: 'practice-detail' })
+  if (target) return json(400, { __type: 'not a code <practice-detail>' })
+  const [path] = url.split('?')
+  if (path.endsWith('/moved')) return response.writeHead(301).end('<Error><Code>PermanentRedirect</Code></Error>')
+  if (path.endsWith('/denied')) return response.writeHead(403).end('<Error><Code>AccessDenied</Code><Message>practice-detail</Message></Error>')
+  if (path.endsWith('/bytes')) return response.end(Buffer.from([0xff, 0xfe, 0]))
+  if (url.includes('?')) return response.end(`<Result>${url}</Result>`)
+  if (method === 'PUT') { objects.set(path, body); return response.end() }
+  if (method === 'DELETE') { objects.delete(path); return response.writeHead(204).end() }
+  if (!objects.has(path)) return response.writeHead(404).end('<?xml version="1.0"?><Error><Code>NoSuchKey</Code></Error>')
+  response.end(objects.get(path))
+})
+
+try {
+  await new Promise(ready => server.listen(0, '127.0.0.1', ready))
+  const run = (file, args, env) => new Promise((done, fail) => execFile(file, args, { cwd: folder, env, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1))))
+  const build = (...args) => run(cli, ['build', 'cafe.blasto', ...args], process.env)
+  await Promise.all([build('-o', 'cafe'), build('--emit=worker-module', '-o', 'worker')])
+  const host = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
+  const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
+  const local = `http://127.0.0.1:${server.address().port}`
+  const settings = {
+    AWS_ACCESS_KEY_ID: 'PRACTICEID', AWS_SECRET_ACCESS_KEY: secret, AWS_SESSION_TOKEN: 'practice+token/==',
+    AWS_REGION: 'us-east-1', CAFE_REGION: 'eu-central-1',
+    AWS_ENDPOINT_URL: local, S3_ENDPOINT_URL: local, SQS_ENDPOINT_URL: local,
+    R2_ENDPOINT_URL: `${local}/`, R2_BUCKET: 'cafe-menu', R2_ACCESS_KEY_ID: 'PRACTICEID', R2_SECRET_ACCESS_KEY: secret,
+  }
+  const quiet = { PATH: process.env.PATH, HOME: folder, AWS_EC2_METADATA_DISABLED: 'true' }
+  const targets = {
+    native: (args, env) => run(join(folder, 'cafe'), args, { ...quiet, ...env }),
+    worker: (args, env) => host.run(program, args, env),
+  }
+  // The answer and the request must be the same on both targets.
+  const same = async (expected, [place, action, a = '', b = '', c = ''], env = settings) => {
+    const calls = {}
+    for (const [name, start] of Object.entries(targets)) {
+      seen = []
+      problem = undefined
+      const answer = await start([place, action, a, b, c], env)
+      assert.equal(problem, undefined, `${name} ${place} ${action} ${a}: ${problem?.stack}`)
+      assert.equal(answer, expected, `${name} ${place} ${action} ${a} ${b}`)
+      calls[name] = seen
+    }
+    assert.deepEqual(calls.worker, calls.native, `${place} ${action} ${a}`)
+    return calls.worker
+  }
+  const without = (...names) => Object.fromEntries(Object.entries(settings).filter(([name]) => !names.includes(name)))
+
+  const text = 'Tea "3", Kuchen für 5 😀\r\n\\'
+  const encode = key => key.split('/').map(part => encodeURIComponent(part).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())).join('/')
+  for (const key of ['today.txt', 'menus/été 1+1=2/~a_b-c.txt', "odd!*'()&?#%[]@:,;$.txt", '/first//second/', 'back\\slash']) {
+    const [put] = await same('OK', ['store', 'put', 'cafe-menu', key, text])
+    assert.equal(put.url, `/cafe-menu/${encode(key)}`)
+    assert.equal(put.body, text)
+    assert.deepEqual([put.service, put.region, put.token, put.type, put.cache], ['s3', 'us-east-1', 'practice+token/==', 'text/plain; charset=utf-8', 'no-store'])
+    await same(text, ['store', 'get', 'cafe-menu', key])
+    await same('OK', ['store', 'delete', 'cafe-menu', key])
+    const [own] = await same('OK', ['bucket', 'put', key, text])
+    assert.deepEqual([own.url, own.region, own.token], [`/cafe-menu/${encode(key)}`, 'auto', undefined])
+    await same(text, ['bucket', 'get', key])
+    await same('OK', ['bucket', 'delete', key])
+  }
+  await same('OK', ['store', 'put', 'cafe-menu', 'empty', ''])
+  await same('', ['store', 'get', 'cafe-menu', 'empty'])
+  await same('', ['bucket', 'get', 'empty'])
+  for (const [place, ...start] of [['store', 'get', 'cafe-menu'], ['bucket', 'get']]) {
+    await same('!no object is saved under this key', [place, ...start, 'none'])
+    await same('!the bucket is in another region', [place, ...start, 'moved'])
+    await same('!the reply is not UTF-8 text', [place, ...start, 'bytes'])
+    await same(`!these ${place === 'store' ? 'Amazon S3' : 'Cloudflare R2'} keys may not do that`, [place, ...start, 'denied'])
+  }
+  await same('//4A', ['store', 'bytes', '/cafe-menu/bytes'])
+  await same('//4A', ['bucket', 'bytes', '/BUCKET/bytes'])
+
+  // Every part of S3 and R2, with a query in any order.
+  await same('<Result>/cafe-menu?list-type=2&prefix=a%20b%2F</Result>', ['store', 'GET', '/cafe-menu?prefix=a%20b/&list-type=2'])
+  await same('<Result>/cafe-menu?acl=</Result>', ['store', 'GET', '/cafe-menu?acl'])
+  await same('<Result>/cafe-menu?list-type=2</Result>', ['bucket', 'GET', '/BUCKET?list-type=2'])
+  const xml = '<Delete><Object><Key>été</Key></Object></Delete>'
+  const [gone] = await same('<Result>/cafe-menu?delete=</Result>', ['store', 'POST', '/cafe-menu?delete', xml])
+  assert.equal(gone.md5, createHash('md5').update(xml).digest('base64'))
+  assert.equal(gone.type, 'application/xml')
+  // The dashboard of Cloudflare shows an address that ends with the bucket.
+  await same('OK', ['bucket', 'put', 'today.txt', 'Tea'], { ...settings, R2_ENDPOINT_URL: `${local}/cafe-menu` })
+  await same('Tea', ['bucket', 'get', 'today.txt'])
+
+  const orders = 'https://sqs.eu-west-1.amazonaws.com/123456789012/orders'
+  const [sent] = await same('message-1', ['queue', 'send', orders, text])
+  assert.deepEqual(JSON.parse(sent.body), { QueueUrl: orders, MessageBody: text })
+  assert.deepEqual([sent.service, sent.region, sent.type], ['sqs', 'eu-west-1', 'application/x-amz-json-1.0'])
+  assert.equal((await same('message-1', ['queue', 'named', orders, 'Tea']))[0].region, 'eu-central-1')
+  await same('{"body":"Tea \\"é\\" 😀\\n","receipt":"r+1="}', ['queue', 'receive', orders])
+  await same('!no message is waiting', ['queue', 'receive', orders.replace('orders', 'empty')])
+  await same('OK', ['queue', 'delete', orders, 'r+1='])
+  const [made] = await same('{"QueueUrl":"https://sqs.test/1/orders"}', ['queue', 'run', 'CreateQueue', '{"QueueName":"orders"}'])
+  assert.equal(made.region, 'us-east-1')
+  await same('!no queue has this address', ['queue', 'run', 'Missing', ''])
+
+  // Any service of AWS. Each one signs with its own name.
+  const [table] = await same('!AWS rejected the request with code ResourceNotFoundException', ['cloud', 'POST', 'https://dynamodb.REGION.amazonaws.com/', '{"TableName":"menu"}', 'DynamoDB_20120810.DescribeTable'])
+  assert.deepEqual([table.service, table.region, table.type], ['dynamodb', 'us-east-1', 'application/x-amz-json-1.0'])
+  await same('!AWS rejected the request with HTTP 400', ['cloud', 'POST', 'https://logs.REGION.amazonaws.com/', '{}', 'Logs_20140328.Odd'])
+  const [mail] = await same('<Result>/v2/email/identities/a%40b?x=1%2F2</Result>', ['cloud', 'GET', 'https://email.eu-west-2.amazonaws.com/v2/email/identities/a%40b?x=1/2'])
+  assert.deepEqual([mail.service, mail.region], ['ses', 'eu-west-2'])
+  assert.equal((await same('<Result>/?Action=ListUsers</Result>', ['cloud', 'GET', 'https://iam.amazonaws.com?Action=ListUsers']))[0].service, 'iam')
+  const [own] = await same('<Result>/?a=1</Result>', ['cloud', 'named', 'https://new.REGION.amazonaws.com/?a=1'])
+  assert.deepEqual([own.service, own.region], ['tea-shop', 'eu-central-1'])
+  await same('//4A', ['cloud', 'bytes', 'https://s3.REGION.amazonaws.com/cafe-menu/bytes'])
+
+  // Nothing goes out when a setting is missing or wrong.
+  const none = async (expected, args, env) => assert.equal((await same(expected, args, env)).length, 0)
+  await none('!missing environment variable R2_SECRET_ACCESS_KEY', ['bucket', 'get', 'a'], without('R2_SECRET_ACCESS_KEY'))
+  await none('!missing environment variable R2_BUCKET', ['bucket', 'get', 'a'], without('R2_BUCKET'))
+  await none('!missing environment variable CLOUDFLARE_ACCOUNT_ID', ['bucket', 'get', 'a'], without('R2_ENDPOINT_URL'))
+  await none('!environment variable CLOUDFLARE_ACCOUNT_ID is not a usable id', ['bucket', 'get', 'a'], { ...without('R2_ENDPOINT_URL'), CLOUDFLARE_ACCOUNT_ID: 'x.test/' })
+  await none('!environment variable R2_BUCKET is not a usable bucket name', ['bucket', 'get', 'a'], { ...settings, R2_BUCKET: 'a/../b' })
+  await none('!environment variable S3_ENDPOINT_URL is not a usable web address', ['store', 'get', 'cafe-menu', 'a'], { ...settings, S3_ENDPOINT_URL: 'http://cafe.example' })
+  await none('!missing environment variable AWS_REGION', ['store', 'get', 'cafe-menu', 'a'], without('AWS_REGION'))
+  await none('!environment variable AWS_REGION must hold a region such as us-east-1', ['store', 'get', 'cafe-menu', 'a'], { ...settings, AWS_REGION: 'x.test/' })
+  assert.equal(await targets.worker(['store', 'get', 'cafe-menu', 'a', ''], without('AWS_ACCESS_KEY_ID')), '!missing environment variable AWS_ACCESS_KEY_ID')
+
+  // Without a test address, requests go to the right place.
+  const real = globalThis.fetch
+  try {
+    let address
+    globalThis.fetch = async url => { address = String(url); return Response.json({ MessageId: '1' }) }
+    const far = { ...without('AWS_ENDPOINT_URL', 'S3_ENDPOINT_URL', 'SQS_ENDPOINT_URL', 'R2_ENDPOINT_URL'), CLOUDFLARE_ACCOUNT_ID: 'a1b2' }
+    for (const [args, expected, region] of [
+      [['store', 'get', 'cafe.menu', 'a b'], 'https://s3.us-east-1.amazonaws.com/cafe.menu/a%20b'],
+      [['store', 'get', 'cafe', 'a'], 'https://s3.cn-north-1.amazonaws.com.cn/cafe/a', 'cn-north-1'],
+      [['bucket', 'get', 'a'], 'https://a1b2.r2.cloudflarestorage.com/cafe-menu/a'],
+      [['queue', 'send', orders, 'Tea'], 'https://sqs.eu-west-1.amazonaws.com/'],
+      [['cloud', 'GET', 'https://sns.REGION.amazonaws.com/?a=1'], 'https://sns.us-east-1.amazonaws.com/?a=1'],
+    ]) {
+      const [place, action, a, b = '', c = ''] = args
+      await targets.worker([place, action, a, b, c], region ? { ...far, AWS_REGION: region } : far)
+      assert.equal(address, expected)
+    }
+  } finally {
+    globalThis.fetch = real
+  }
+
+  // A Worker with an R2 binding needs no key.
+  const saved = new Map()
+  const R2 = {
+    get: async key => saved.has(key) ? { size: saved.get(key).length, text: async () => saved.get(key) } : null,
+    put: async (key, value) => { saved.set(key, value) },
+    delete: async key => { saved.delete(key) },
+  }
+  seen = []
+  for (const env of [{ R2 }, { R2_BUCKET: R2 }]) {
+    assert.equal(await targets.worker(['bucket', 'put', 'a b', 'Tea', ''], env), 'OK')
+    assert.equal(await targets.worker(['bucket', 'get', 'a b', '', ''], env), 'Tea')
+    assert.equal(await targets.worker(['bucket', 'delete', 'a b', '', ''], env), 'OK')
+    assert.equal(await targets.worker(['bucket', 'get', 'a b', '', ''], env), '!no object is saved under this key')
+  }
+  assert.equal(seen.length, 0)
+  console.log('Signed calls passed as a native program and as a Worker')
+} finally {
+  server.close()
+}

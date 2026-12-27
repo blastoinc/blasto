@@ -1,0 +1,81 @@
+// Sign one checked request the way AWS wants it, with Web Crypto, and send it.
+// Reasons never repeat a name, a key or a value.
+async function host_sign(sign, env) {
+  const { request, service } = sign
+  const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
+  const missing = (name) => `!missing environment variable ${name}`
+  const id = read(sign.idEnv)
+  const secret = read(sign.secretEnv)
+  if (!id) return missing(sign.idEnv)
+  if (!secret) return missing(sign.secretEnv)
+  const token = read(sign.sessionEnv)
+  if (!/^[ -~]*$/.test(id + token)) return '!the access key is not a valid header value'
+  let region = sign.region || read(sign.regionEnv)
+  if (!region && sign.regionEnv === 'AWS_REGION') region = read('AWS_DEFAULT_REGION')
+  if (!region) return missing(sign.regionEnv)
+  // The region becomes part of the address that receives the signed request.
+  if (!/^[a-z0-9-]{1,63}$/.test(region)) {
+    return `!environment variable ${sign.regionEnv} must hold a region such as us-east-1`
+  }
+  let base = read(request.baseEnv)
+  if (!base) {
+    // Two groups of regions have a site of their own.
+    const site = region.startsWith('cn-') ? '.amazonaws.com.cn' : region.startsWith('eusc-') ? '.amazonaws.eu' : '.amazonaws.com'
+    base = request.defaultBase.replaceAll('REGION', region).replace(/\.amazonaws\.com$/, site)
+  }
+  if (base.includes('ACCOUNT') && sign.accountEnv) {
+    const account = read(sign.accountEnv)
+    if (!account) return missing(sign.accountEnv)
+    if (!/^[A-Za-z0-9_.-]{1,128}$/.test(account)) return `!environment variable ${sign.accountEnv} is not a usable id`
+    base = base.replaceAll('ACCOUNT', account)
+  }
+  if (!blastoRestBaseOk(base)) return `!environment variable ${request.baseEnv} is not a usable web address`
+  let path = request.path
+  if (sign.bucketEnv && /^\/BUCKET($|[/?])/.test(path)) {
+    const bucket = read(sign.bucketEnv)
+    if (!bucket) return missing(sign.bucketEnv)
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{1,61}[A-Za-z0-9]$/.test(bucket)) {
+      return `!environment variable ${sign.bucketEnv} is not a usable bucket name`
+    }
+    path = `/${bucket}${path.slice(7)}`
+    // The dashboard shows an address that already ends with the bucket.
+    base = base.replace(/\/+$/, '')
+    if (base.endsWith(`/${bucket}`)) base = base.slice(0, -bucket.length - 1)
+  }
+  const encoder = new TextEncoder()
+  const hex = (bytes) => Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('')
+  const hash = async (text) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(text)))
+  const hmac = async (key, text) => {
+    const signer = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    return crypto.subtle.sign('HMAC', signer, encoder.encode(text))
+  }
+  const url = new URL(base.replace(/\/+$/, '') + path)
+  const time = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '')
+  const body = await hash(request.body)
+  const added = [['X-Amz-Date', time], ['X-Amz-Content-Sha256', body]]
+  if (token) added.push(['X-Amz-Security-Token', token])
+  const signed = new Map([['host', url.host]])
+  if (request.contentType) signed.set('content-type', request.contentType)
+  for (const [name, value] of [...request.extra, ...added]) {
+    const lower = name.toLowerCase()
+    if (lower.startsWith('x-amz-') || lower === 'content-type') {
+      signed.set(lower, value.trim().replace(/[ \t]+/g, ' '))
+    }
+  }
+  const names = [...signed.keys()].sort()
+  const lines = names.map((name) => `${name}:${signed.get(name)}\n`).join('')
+  // S3 signs a path as it is sent. Every other service encodes it once more.
+  const folder = service.startsWith('s3')
+    ? url.pathname
+    : url.pathname.split('/').map(encodeURIComponent).join('/')
+  const text = [request.method, folder, url.search.slice(1), lines, names.join(';'), body].join('\n')
+  const scope = `${time.slice(0, 8)}/${region}/${service}/aws4_request`
+  let signer = encoder.encode('AWS4' + secret)
+  for (const part of scope.split('/')) signer = await hmac(signer, part)
+  const signature = hex(await hmac(signer, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${await hash(text)}`))
+  added.push([
+    'Authorization',
+    `AWS4-HMAC-SHA256 Credential=${id}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`,
+  ])
+  return host_rest({ ...request, path, defaultBase: base, baseEnv: '', extra: [...request.extra, ...added] }, env)
+}

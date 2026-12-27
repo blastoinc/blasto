@@ -1,4 +1,4 @@
-//! `blasto:r2`: objects in Cloudflare R2 through the S3 client, or a binding on Workers.
+//! `blasto:r2`: objects in Cloudflare R2 with signed requests, or a binding on Workers.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 pub(super) static MODULE: Module = Module {
@@ -20,6 +20,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_r2_delete",
             inputs: &[Input::Text("key")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_r2_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_r2_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -31,6 +41,21 @@ pub(super) static MODULE: Module = Module {
             name: "restEnv",
             rust: "rest_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
         },
     ],
     options_type: "BlastoR2Options",
@@ -54,12 +79,16 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
+    include!("sign.rs.template");
     include!("r2.rs.template");
+    include!("rest_worker.rs.template");
+    include!("sign_worker.rs.template");
     include!("r2_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         if request.contains("missing") {
-            return Err("HTTP 404".into());
+            return Err("HTTP 404 NoSuchKey".into());
         }
         Ok(request.to_owned())
     }
@@ -69,19 +98,38 @@ mod runtime {
     }
 
     #[test]
-    fn a_call_names_the_key() {
-        let none = BlastoR2Options::default();
-        let data = message(blasto_r2_get("today.txt".into(), none));
-        assert_eq!(data["module"], "r2");
-        assert_eq!(data["action"], "get");
-        assert_eq!(data["target"], "today.txt");
+    fn a_call_names_the_file_and_the_binding() {
+        let sent = message(blasto_r2_get("a b.txt".into(), Default::default()));
+        assert_eq!(sent["module"], "r2");
+        assert_eq!(sent["action"], "get");
+        assert_eq!(sent["key"], "a b.txt");
+        assert_eq!(sent["binding"], "R2_BUCKET");
+        let sign = &sent["sign"];
+        assert_eq!(sign["region"], "auto");
+        assert_eq!(sign["secretEnv"], "R2_SECRET_ACCESS_KEY");
+        assert_eq!(sign["request"]["path"], "/BUCKET/a%20b.txt");
+        let base = "https://ACCOUNT.r2.cloudflarestorage.com";
+        assert_eq!(sign["request"]["defaultBase"], base);
     }
 
     #[test]
-    fn empty_names_give_a_reason() {
-        let none = BlastoR2Options::default;
-        assert!(blasto_r2_get("".into(), none()).is_err());
-        let missing = blasto_r2_get("missing".into(), none());
-        assert!(missing.unwrap_err().contains("nothing was found"));
+    fn a_general_call_always_goes_out_signed() {
+        let path = "/BUCKET?list-type=2".to_owned();
+        let sent = message(blasto_r2_request(
+            "GET",
+            path,
+            "".into(),
+            Default::default(),
+        ));
+        assert_eq!(sent["module"], "sign");
+        assert_eq!(sent["bucketEnv"], "R2_BUCKET");
+        assert_eq!(sent["request"]["path"], "/BUCKET?list-type=2");
+    }
+
+    #[test]
+    fn a_wrong_name_gives_a_reason() {
+        let get = |key: &str| blasto_r2_get(key.into(), Default::default()).unwrap_err();
+        assert!(get("").contains("1024 bytes"));
+        assert_eq!(get("missing"), "no object is saved under this key");
     }
 }

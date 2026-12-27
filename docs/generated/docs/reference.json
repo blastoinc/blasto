@@ -3276,18 +3276,43 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Run any SQS action with a JSON object and return the reply.",
+          "example": "run(\"CreateQueue\", \"{\\\"QueueName\\\":\\\"orders\\\"}\")",
+          "inputs": [
+            "action: string",
+            "input: string"
+          ],
+          "name": "run",
+          "result": "string",
+          "signature": "run(action: string, input: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sqs.md",
       "name": "blasto:sqs",
       "options": [
         {
-          "description": "The variable with the AWS region. Native programs only.",
+          "description": "The variable with the AWS region. Without it, the address of the queue decides.",
           "name": "urlEnv"
         },
         {
           "description": "The variable with a local SQS address for tests.",
           "name": "restEnv"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send, receive and delete messages on Amazon SQS.",
@@ -3385,6 +3410,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any AWS service with a signed request and return the reply as text.",
+          "example": "request(\"GET\", \"https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any AWS service with a signed request and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"https://s3.REGION.amazonaws.com/cafe/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/aws.md",
@@ -3393,6 +3454,22 @@
         {
           "description": "The variable with the AWS region.",
           "name": "regionEnv"
+        },
+        {
+          "description": "The service name for the signature, if the address does not show it.",
+          "name": "signAs"
+        },
+        {
+          "description": "Extra headers for request and requestBytes, such as Cache-Control. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit of request in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Save files in S3, send messages with SQS and read secrets on AWS.",
@@ -10494,18 +10571,66 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any part of S3 with a signed request and return the reply as text.",
+          "example": "request(\"GET\", \"/cafe?list-type=2&prefix=menus/\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any part of S3 with a signed request and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/cafe/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/s3.md",
       "name": "blasto:s3",
       "options": [
         {
-          "description": "The variable with the AWS region. Native programs only.",
+          "description": "The variable with the AWS region.",
           "name": "urlEnv"
         },
         {
           "description": "The variable with a local S3 address for tests.",
           "name": "restEnv"
+        },
+        {
+          "description": "Extra headers, such as Cache-Control. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Save, read and delete files in Amazon S3.",
@@ -10567,18 +10692,66 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any part of R2 with a signed request and return the reply as text.",
+          "example": "request(\"GET\", \"/BUCKET?list-type=2&prefix=menus/\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any part of R2 with a signed request and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/BUCKET/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/r2.md",
       "name": "blasto:r2",
       "options": [
         {
-          "description": "The variable with the AWS region. Native programs only.",
+          "description": "The variable with the bucket name, or the R2 binding of a Worker.",
           "name": "urlEnv"
         },
         {
           "description": "The variable with the R2 address.",
           "name": "restEnv"
+        },
+        {
+          "description": "Extra headers for request and requestBytes, such as Cache-Control. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit of request in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Save, read and delete files in Cloudflare R2.",

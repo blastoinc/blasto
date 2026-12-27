@@ -1,6 +1,6 @@
 # AWS
 
-**Source preview.** Your café keeps today's menu in Amazon S3, a service that stores files online. This program saves the menu there and reads it back. The same module can also send a message to a queue and read a secret.
+**Source preview.** Your café keeps today's menu in Amazon S3, a service that stores files online. This program saves the menu there and reads it back. The same module can also send a message to a queue, read a secret and call any other AWS service.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 
@@ -94,6 +94,30 @@ const password = getSecret("cafe/database");
 
 Use the name of the secret or its ARN, which is its full AWS name. Do not print the value or put it in a web page.
 
+## Reach the rest of AWS
+
+AWS has hundreds of services. `request` sends a signed request to any of them and returns the reply as text. This one texts a customer with Amazon SNS.
+
+```text
+request("POST", "https://sns.REGION.amazonaws.com/", "Action=Publish&Version=2010-03-31&PhoneNumber=%2B15555550100&Message=Your%20tea%20is%20ready", {
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+})
+```
+
+Write `REGION` and Blasto puts in the region from `AWS_REGION`. The guide of each service shows its address, fields and headers. Many services, such as DynamoDB, want the action in a header.
+
+```text
+request("POST", "https://dynamodb.REGION.amazonaws.com/", "{\"TableName\":\"menu\"}", {
+    headers: { "X-Amz-Target": "DynamoDB_20120810.DescribeTable", "Content-Type": "application/x-amz-json-1.0" },
+})
+```
+
+Blasto reads the name of the service from the address and signs with it. Only addresses of Amazon work, so a key never signs a request for another site. If a new service signs with another name, give that name in `signAs`.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+These calls can change, delete or buy anything your key may. Never let a visitor choose the address.
+
 ## Where it runs
 
 Use this module in a native program, a native server or a [Cloudflare Worker](worker.md). The same `menu.blasto` works in all three.
@@ -135,12 +159,18 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `s3Delete(bucket, key)` | `OK`, even if there was no such file. |
 | `sqsSend(queueUrl, message)` | The ID of the message. |
 | `getSecret(secretId)` | The current value of the secret. |
+| `request(method, url, body)` | The reply of any AWS service as text, or `OK` if it is empty. |
+| `requestBytes(method, url, body)` | A file as base64. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In S3, a key is the name of a file inside a bucket. It is not a password.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `regionEnv` | The SDK looks for `AWS_REGION` first | The variable with the region. |
+| `signAs` | The name in the address | The service name for the signature of `request` and `requestBytes`. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 

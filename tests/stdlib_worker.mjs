@@ -394,7 +394,7 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm2)}))`,
     assert.equal(await call2('rabbitmq'), 'OK')
     assert.equal(await call2('s3'), 'Tea')
     assert.equal(await call2('r2'), 'Tea')
-    assert.equal(await call2('sqs'), '{"MessageId":"message-1"}')
+    assert.equal(await call2('sqs'), 'message-1')
     assert.equal(await call2('mongodb'), '[{"item":"Tea"}]')
     console.log('Worker Phase 2 calls passed')
   } finally {

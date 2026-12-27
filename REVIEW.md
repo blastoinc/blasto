@@ -2,6 +2,24 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Sign every request to S3, R2 and SQS, and reach all of AWS
+
+Source preview. [S3](docs/language/s3.md), [R2](docs/language/r2.md), [SQS](docs/language/sqs.md) and [AWS](docs/language/aws.md) now share one signer. S3, R2 and AWS gained `request` and `requestBytes`. SQS gained `run`, because every SQS action takes one JSON object.
+
+These were wrong before.
+
+- With `S3_ENDPOINT_URL`, `R2_ENDPOINT_URL` or `SQS_ENDPOINT_URL` set, a native program sent its requests without a signature.
+- A Worker failed without one of those variables, ignored `AWS_SESSION_TOKEN` and signed a file name with a space in the wrong form.
+- R2 left the bucket out of the address when it signed a request in a Worker.
+- An empty file came back as `OK`. `send` and `receive` gave another answer in a Worker than in a native program.
+
+- `blasto:aws` signs only for addresses of Amazon. The table of signing names comes from the official Python client, botocore 1.45.8.
+- A refusal shows the short code of AWS and never the message beside it.
+- The named calls of `blasto:aws` keep the official SDK. The other three modules use only its sign-in, so they build with fewer packages.
+- `send`, `receive` and `delete` in `blasto:sqs` now want the full address of the queue. A file name with a part that is only dots is refused, because an address cannot hold it.
+
+`tests/signed_worker.mjs` builds one native program and one Worker, makes the same calls and compares them. A local server checks every signature with its own code. No account was used. Uploads still hold text only. [language.blastospec](spec/language.blastospec) revision 37 changes the rules for owner review. No website or package was published.
+
 ## Reach every part of the file and cloud services
 
 Source preview. [Dropbox](docs/language/dropbox.md), [Google Drive](docs/language/gdrive.md), [bunny.net](docs/language/bunny.md), [Cloudflare](docs/language/cloudflare.md) and [DigitalOcean](docs/language/digitalocean.md) gained `request` and `requestBytes`. The older calls keep their own transport, because it turns each problem into a clear reason such as `nothing in Dropbox has this path`.

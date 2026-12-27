@@ -165,6 +165,7 @@ Guide: `docs/language/sqs.md`
 | `send(queueUrl: string, message: string): string` | `string` | Send a message to SQS and return the reply. |
 | `receive(queueUrl: string): string` | `string` | Read waiting messages from a queue. |
 | `delete(queueUrl: string, receipt: string): string` | `string` | Delete a received message with its receipt handle. |
+| `run(action: string, input: string): string` | `string` | Run any SQS action with a JSON object and return the reply. |
 
 ## blasto:aws
 
@@ -181,6 +182,8 @@ Guide: `docs/language/aws.md`
 | `s3Delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
 | `sqsSend(queueUrl: string, message: string): string` | `string` | Send a message to SQS and return the message ID. |
 | `getSecret(secretId: string): string` | `string` | Read the current value of an AWS secret. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any AWS service with a signed request and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any AWS service with a signed request and return a file as base64. |
 
 ## blasto:gcp
 
@@ -990,6 +993,8 @@ Guide: `docs/language/s3.md`
 | `get(bucket: string, key: string): string` | `string` | Read a text file from S3. Fail if there is none. |
 | `put(bucket: string, key: string, body: string): string` | `string` | Save text in S3. Replace an older file with the same key. |
 | `delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return a file as base64. |
 
 ## blasto:r2
 
@@ -1004,6 +1009,8 @@ Guide: `docs/language/r2.md`
 | `get(key: string): string` | `string` | Read a text file from R2. Fail if there is none. |
 | `put(key: string, body: string): string` | `string` | Save text in R2. Replace an older file with the same key. |
 | `delete(key: string): string` | `string` | Delete an R2 object. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return a file as base64. |
 
 ## blasto:datadog
 

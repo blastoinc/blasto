@@ -118,7 +118,7 @@ fn blasto_rest_beside(
 fn blasto_rest_auth(
     request: &BlastoRestRequest,
 ) -> Result<Option<(&'static str, reqwest::header::HeaderValue)>, String> {
-    if matches!(request.auth, "routing" | "none") {
+    if matches!(request.auth, "routing" | "none" | "signed") {
         return Ok(None);
     }
     if request.auth == "basic" {
@@ -187,6 +187,34 @@ fn blasto_rest_b64(bytes: &[u8]) -> String {
         });
     }
     out
+}
+
+// Find the short code of a refusal in a header, in XML or in JSON. A code is
+// safe to show. The message beside it can quote names and values.
+fn blasto_rest_code(header: &str, body: &str) -> String {
+    let between = |start: &str, end: char| {
+        let at = body.find(start)? + start.len();
+        body[at..].split(end).next()
+    };
+    let field = |name: &str| {
+        let after = between(name, '}')?.trim_start().strip_prefix(':')?;
+        after.trim_start().strip_prefix('"')?.split('"').next()
+    };
+    let found = if header.is_empty() {
+        between("<Code>", '<')
+            .or_else(|| field("\"__type\""))
+            .or_else(|| field("\"code\""))
+            .unwrap_or("")
+    } else {
+        header
+    };
+    let code = found.rsplit('#').next().unwrap_or("").split(':').next().unwrap_or("");
+    let plain = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_');
+    if code.len() <= 64 && code.bytes().all(plain) {
+        code.to_owned()
+    } else {
+        String::new()
+    }
 }
 
 // A service can keep a file at another address. Ask there without the token.
@@ -339,6 +367,15 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             });
         };
         let status = status.unwrap();
+        // The reason needs the code in the reply, which only signed services send.
+        if request.auth == "signed" && !(200..300).contains(&status) {
+            let header = reply.headers().get("x-amzn-errortype").and_then(|code| code.to_str().ok());
+            let header = header.unwrap_or("").to_owned();
+            let mut bytes = Vec::new();
+            let _ = reply.take(65_536).read_to_end(&mut bytes);
+            let code = blasto_rest_code(&header, &String::from_utf8_lossy(&bytes));
+            return Err(format!("HTTP {status} {code}"));
+        }
         let file = request.method == "GET" && (request.bytes || request.action == "download");
         let (status, reply) = if file && matches!(status, 301 | 302 | 303 | 307 | 308) {
             let reply = blasto_rest_follow(client, &parsed, reply, end)?;

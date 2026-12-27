@@ -85,6 +85,42 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Call any AWS service with a signed request and return the reply as text.",
+      "example": "request(\"GET\", \"https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "url: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any AWS service with a signed request and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"https://s3.REGION.amazonaws.com/cafe/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "url: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/aws.md",
@@ -93,6 +129,22 @@
     {
       "description": "The variable with the AWS region.",
       "name": "regionEnv"
+    },
+    {
+      "description": "The service name for the signature, if the address does not show it.",
+      "name": "signAs"
+    },
+    {
+      "description": "Extra headers for request and requestBytes, such as Cache-Control. Never put a key here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit of request in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Save files in S3, send messages with SQS and read secrets on AWS.",

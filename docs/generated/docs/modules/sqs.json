@@ -50,18 +50,43 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Run any SQS action with a JSON object and return the reply.",
+      "example": "run(\"CreateQueue\", \"{\\\"QueueName\\\":\\\"orders\\\"}\")",
+      "inputs": [
+        "action: string",
+        "input: string"
+      ],
+      "name": "run",
+      "result": "string",
+      "signature": "run(action: string, input: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/sqs.md",
   "name": "blasto:sqs",
   "options": [
     {
-      "description": "The variable with the AWS region. Native programs only.",
+      "description": "The variable with the AWS region. Without it, the address of the queue decides.",
       "name": "urlEnv"
     },
     {
       "description": "The variable with a local SQS address for tests.",
       "name": "restEnv"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Send, receive and delete messages on Amazon SQS.",

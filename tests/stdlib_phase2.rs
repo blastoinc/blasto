@@ -60,7 +60,7 @@ function main(): void { console.log(publish("orders", "Tea") ?? "none"); }
         source: r#"import { send } from "blasto:sqs";
 function main(): void { console.log(send("https://sqs.us-east-1.amazonaws.com/1/orders", "Tea") ?? "none"); }
 "#,
-        native: &["aws_sdk_sqs::Client::new", "SQS_ENDPOINT_URL"],
+        native: &["aws_config::defaults", "SQS_ENDPOINT_URL"],
         secret: "send(\"queue\", \"Tea\", { restEnv: \"https://sam:sample-pw@example.com\" })",
     },
     Case {
@@ -100,7 +100,7 @@ function main(): void { console.log(getUser("user_1") ?? "none"); }
         source: r#"import { get } from "blasto:s3";
 function main(): void { console.log(get("cafe-menu", "today.txt") ?? "none"); }
 "#,
-        native: &["aws_sdk_s3::Client::new", "S3_ENDPOINT_URL"],
+        native: &["aws_config::defaults", "S3_ENDPOINT_URL"],
         secret:
             "get(\"cafe-menu\", \"today.txt\", { restEnv: \"https://sam:sample-pw@example.com\" })",
     },
@@ -109,11 +109,7 @@ function main(): void { console.log(get("cafe-menu", "today.txt") ?? "none"); }
         source: r#"import { get } from "blasto:r2";
 function main(): void { console.log(get("today.txt") ?? "none"); }
 "#,
-        native: &[
-            "aws_sdk_s3::Client::from_conf",
-            "R2_ENDPOINT_URL",
-            "R2_BUCKET",
-        ],
+        native: &["R2_SECRET_ACCESS_KEY", "R2_ENDPOINT_URL", "R2_BUCKET"],
         secret: "get(\"today.txt\", { restEnv: \"https://sam:sample-pw@example.com\" })",
     },
     Case {
@@ -146,7 +142,7 @@ function main(): void { console.log(trigger("oven down") ?? "none"); }
 fn transport(module: &str) -> String {
     let own = matches!(
         module,
-        "kafka" | "rabbitmq" | "sqs" | "s3" | "r2" | "postgres" | "mysql" | "mongodb"
+        "kafka" | "rabbitmq" | "r2" | "postgres" | "mysql" | "mongodb"
     );
     format!("fn blasto_{}_transport(", if own { module } else { "rest" })
 }

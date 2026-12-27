@@ -1,0 +1,182 @@
+struct BlastoSignKeys {
+    id: String,
+    secret: String,
+    session: String,
+    region: String,
+}
+
+fn blasto_sign_transport(mut sign: BlastoSign) -> Result<String, String> {
+    let start = std::time::Instant::now();
+    let keys = std::thread::scope(|scope| {
+        scope
+            .spawn(|| blasto_sign_keys(&sign))
+            .join()
+            .unwrap_or_else(|_| Err("could not read the sign-in".into()))
+    })?;
+    let request = &mut sign.request;
+    let mut base = match blasto_rest_env(request.base_env) {
+        Ok(base) => base,
+        Err(_) => blasto_sign_base(&request.default_base, &keys.region),
+    };
+    if base.contains("ACCOUNT") && !sign.account_env.is_empty() {
+        let account = blasto_rest_env(sign.account_env)?;
+        let account = blasto_rest_name(&account)
+            .map_err(|_| format!("environment variable {} is not a usable id", sign.account_env))?;
+        base = base.replace("ACCOUNT", &account);
+    }
+    if !blasto_rest_base_ok(&base) {
+        let key = request.base_env;
+        return Err(format!("environment variable {key} is not a usable web address"));
+    }
+    let after = request.path.strip_prefix("/BUCKET").filter(|rest| {
+        !sign.bucket_env.is_empty() && (rest.is_empty() || rest.starts_with(['/', '?']))
+    });
+    if let Some(after) = after {
+        let bucket = blasto_rest_env(sign.bucket_env)?;
+        blasto_sign_bucket(&bucket)
+            .map_err(|_| format!("environment variable {} is not a usable bucket name", sign.bucket_env))?;
+        // The dashboard shows an address that already ends with the bucket.
+        let short = base.trim_end_matches('/').strip_suffix(&format!("/{bucket}")).map(str::to_owned);
+        request.path = format!("/{bucket}{after}");
+        base = short.unwrap_or(base);
+    }
+    let headers = blasto_sign_headers(request, &base, &sign.service, &keys)?;
+    request.extra.extend(headers);
+    request.default_base = base;
+    request.base_env = "";
+    // Finding the keys counts toward the time limit of the call.
+    let limit = blasto_rest_time(request.timeout_ms).saturating_sub(start.elapsed());
+    request.timeout_ms = Some(limit.as_millis().clamp(1, 300_000) as u32);
+    let label = sign.request.label;
+    blasto_rest_transport(sign.request).map_err(|reason| blasto_sign_reason(label, reason))
+}
+
+// Put the region in the address. Two groups of regions have a site of their own.
+fn blasto_sign_base(base: &str, region: &str) -> String {
+    let base = base.replace("REGION", region);
+    let site = if region.starts_with("cn-") {
+        ".amazonaws.com.cn"
+    } else if region.starts_with("eusc-") {
+        ".amazonaws.eu"
+    } else {
+        return base;
+    };
+    match base.strip_suffix(".amazonaws.com") {
+        Some(start) => format!("{start}{site}"),
+        None => base,
+    }
+}
+
+fn blasto_sign_keys(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
+    let mut keys = blasto_sign_find(sign)?;
+    if !sign.region.is_empty() {
+        keys.region = sign.region.clone();
+    }
+    // A region becomes part of the address that receives the signed request.
+    let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+    if keys.region.is_empty() || keys.region.len() > 63 || !keys.region.bytes().all(allowed) {
+        let key = sign.region_env;
+        return Err(format!("environment variable {key} must hold a region such as us-east-1"));
+    }
+    Ok(keys)
+}
+
+fn blasto_sign_hash(text: &str) -> String {
+    use sha2::Digest;
+    blasto_sign_hex(&sha2::Sha256::digest(text.as_bytes()))
+}
+
+fn blasto_sign_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn blasto_sign_hmac(key: &[u8], text: &str) -> Vec<u8> {
+    use hmac::Mac;
+    let mut mac = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(key)
+        .expect("a key of any size works");
+    mac.update(text.as_bytes());
+    mac.finalize().into_bytes().to_vec()
+}
+
+// Seconds since 1970 as 20260131T235959Z.
+fn blasto_sign_time(seconds: u64) -> String {
+    let (days, time) = ((seconds / 86_400) as i64, seconds % 86_400);
+    let z = days + 719_468;
+    let era = z / 146_097;
+    let day = z % 146_097;
+    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
+    let rest = day - (365 * year + year / 4 - year / 100);
+    let part = (5 * rest + 2) / 153;
+    let date = rest - (153 * part + 2) / 5 + 1;
+    let month = if part < 10 { part + 3 } else { part - 9 };
+    let year = year + era * 400 + i64::from(month <= 2);
+    let (hour, minute, second) = (time / 3600, time / 60 % 60, time % 60);
+    format!("{year:04}{month:02}{date:02}T{hour:02}{minute:02}{second:02}Z")
+}
+
+// Follow the steps of AWS Signature Version 4.
+fn blasto_sign_headers(
+    request: &BlastoRestRequest,
+    base: &str,
+    service: &str,
+    keys: &BlastoSignKeys,
+) -> Result<Vec<(&'static str, String)>, String> {
+    let url = blasto_rest_join(base, &request.path)?;
+    let url = reqwest::Url::parse(&url).map_err(|_| "invalid request")?;
+    let mut host = url.host_str().unwrap_or("").to_owned();
+    if let Some(port) = url.port() {
+        host.push_str(&format!(":{port}"));
+    }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    let time = blasto_sign_time(now);
+    let body = blasto_sign_hash(&request.body);
+    let mut added = vec![("X-Amz-Date", time.clone()), ("X-Amz-Content-Sha256", body.clone())];
+    if !keys.session.is_empty() {
+        added.push(("X-Amz-Security-Token", keys.session.clone()));
+    }
+    let mut signed = vec![("host".to_owned(), host)];
+    if !request.content_type.is_empty() {
+        signed.push(("content-type".into(), request.content_type.into()));
+    }
+    for (name, value) in request.extra.iter().chain(&added) {
+        let name = name.to_ascii_lowercase();
+        if name.starts_with("x-amz-") || name == "content-type" {
+            let words: Vec<_> = value.split_whitespace().collect();
+            signed.push((name, words.join(" ")));
+        }
+    }
+    signed.sort();
+    let lines: String = signed.iter().map(|(name, value)| format!("{name}:{value}\n")).collect();
+    let names: Vec<_> = signed.iter().map(|(name, _)| name.as_str()).collect();
+    let names = names.join(";");
+    // S3 signs a path as it is sent. Every other service encodes it once more.
+    let path = if service.starts_with("s3") {
+        url.path().to_owned()
+    } else {
+        let parts: Vec<_> = url.path().split('/').map(blasto_rest_encode).collect();
+        parts.join("/")
+    };
+    let query = url.query().unwrap_or("");
+    let text = format!("{}\n{path}\n{query}\n{lines}\n{names}\n{body}", request.method);
+    let day = &time[..8];
+    let scope = format!("{day}/{}/{service}/aws4_request", keys.region);
+    let mut key = format!("AWS4{}", keys.secret).into_bytes();
+    for part in scope.split('/') {
+        key = blasto_sign_hmac(&key, part);
+    }
+    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", blasto_sign_hash(&text));
+    let signature = blasto_sign_hex(&blasto_sign_hmac(&key, &text));
+    added.push((
+        "Authorization",
+        format!(
+            "AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={names}, Signature={signature}",
+            keys.id
+        ),
+    ));
+    if added.iter().any(|(_, value)| !value.bytes().all(|b| (b' '..=b'~').contains(&b))) {
+        return Err("the access key is not a valid header value".into());
+    }
+    Ok(added)
+}

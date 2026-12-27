@@ -304,6 +304,7 @@ impl<'a> Parser<'a> {
                 }
                 OptionKind::HeadersEnv => self.std_headers(true, &mut headers, depth)?,
                 OptionKind::Name { dash } => format!("Some({:?})", self.std_name(dash)?),
+                OptionKind::NameFor(_) => format!("Some({:?})", self.std_name(true)?),
                 OptionKind::BindingFor(_) => format!("Some({:?})", self.std_name(false)?),
                 OptionKind::Seconds { .. }
                 | OptionKind::Count
@@ -438,6 +439,9 @@ impl<'a> Parser<'a> {
         if stdlib::uses_rest(&self.std_modules) {
             output.runtime(stdlib::REST_RUNTIME);
         }
+        if stdlib::uses_sign(&self.std_modules) {
+            output.runtime(stdlib::SIGN_RUNTIME);
+        }
         if stdlib::uses_mail(&self.std_modules) {
             output.runtime(stdlib::MAIL_RUNTIME);
         }
@@ -447,6 +451,9 @@ impl<'a> Parser<'a> {
         let transport = (output.rust.len(), output.lines.len());
         if stdlib::uses_rest(&self.std_modules) {
             output.runtime(stdlib::REST_OFFLINE);
+        }
+        if stdlib::uses_sign(&self.std_modules) {
+            output.runtime(stdlib::SIGN_OFFLINE);
         }
         for module in &self.std_modules {
             output.runtime(module.offline);

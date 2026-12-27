@@ -29,3 +29,11 @@ Example: `receive("https://sqs.example/queue")`
 Delete a received message with its receipt handle.
 
 Example: `delete("https://sqs.example/queue", "receipt")`
+
+## run
+
+`run(action: string, input: string): string`
+
+Run any SQS action with a JSON object and return the reply.
+
+Example: `run("CreateQueue", "{\"QueueName\":\"orders\"}")`

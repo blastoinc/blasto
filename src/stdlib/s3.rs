@@ -1,5 +1,5 @@
-//! `blasto:s3`: objects in Amazon S3 through the AWS SDK, or signed REST on Workers.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+//! `blasto:s3`: objects in Amazon S3 with signed requests on every target.
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "s3",
@@ -24,6 +24,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_s3_delete",
             inputs: &[Input::Text("bucket"), Input::Text("key")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_s3_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_s3_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -36,6 +46,21 @@ pub(super) static MODULE: Module = Module {
             rust: "rest_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoS3Options",
     renamed: &[
@@ -47,10 +72,7 @@ pub(super) static MODULE: Module = Module {
     offline: include_str!("s3_offline.rs.template"),
     native: include_str!("s3_native.rs.template"),
     crates: include_str!("s3.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("s3_worker.rs.template"),
-        javascript: include_str!("s3_worker.mjs.template"),
-    }),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
@@ -58,12 +80,15 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
+    include!("sign.rs.template");
     include!("s3.rs.template");
-    include!("s3_worker.rs.template");
+    include!("rest_worker.rs.template");
+    include!("sign_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         if request.contains("missing") {
-            return Err("HTTP 404".into());
+            return Err("HTTP 404 NoSuchKey".into());
         }
         Ok(request.to_owned())
     }
@@ -73,20 +98,98 @@ mod runtime {
     }
 
     #[test]
-    fn a_call_names_the_bucket_and_key() {
-        let none = BlastoS3Options::default();
-        let data = message(blasto_s3_get("cafe-menu".into(), "today.txt".into(), none));
-        assert_eq!(data["module"], "s3");
-        assert_eq!(data["action"], "get");
-        assert_eq!(data["target"], "cafe-menu");
-        assert_eq!(data["key"], "today.txt");
+    fn a_call_names_the_file_and_the_keys() {
+        let none = BlastoS3Options::default;
+        let sent = message(blasto_s3_get(
+            "cafe-menu".into(),
+            "a b/today.txt".into(),
+            none(),
+        ));
+        assert_eq!(sent["module"], "sign");
+        assert_eq!(sent["service"], "s3");
+        assert_eq!(sent["regionEnv"], "AWS_REGION");
+        assert_eq!(sent["secretEnv"], "AWS_SECRET_ACCESS_KEY");
+        let request = &sent["request"];
+        assert_eq!(request["path"], "/cafe-menu/a%20b/today.txt");
+        assert_eq!(request["defaultBase"], "https://s3.REGION.amazonaws.com");
+        assert_eq!(request["baseEnv"], "S3_ENDPOINT_URL");
+        assert_eq!(request["retries"], 2);
+        assert_eq!(
+            blasto_s3_put("cafe".into(), "a".into(), "Tea".into(), none()).unwrap(),
+            "OK"
+        );
+        assert_eq!(
+            blasto_s3_delete("cafe".into(), "a".into(), none()).unwrap(),
+            "OK"
+        );
     }
 
     #[test]
-    fn empty_names_give_a_reason() {
-        let none = BlastoS3Options::default;
-        assert!(blasto_s3_get("".into(), "today.txt".into(), none()).is_err());
-        let missing = blasto_s3_get("missing".into(), "today.txt".into(), none());
-        assert!(missing.unwrap_err().contains("nothing was found"));
+    fn a_general_call_sends_xml_with_a_check() {
+        let send = |method, body: &str, headers| {
+            let options = BlastoS3Options {
+                headers,
+                ..Default::default()
+            };
+            blasto_s3_request(method, "/cafe?delete".into(), body.into(), options)
+        };
+        let sent = message(send("POST", "<Delete/>", vec![]));
+        let request = &sent["request"];
+        assert_eq!(request["path"], "/cafe?delete=");
+        assert_eq!(request["contentType"], "application/xml");
+        assert_eq!(request["extra"][0][0], "Content-MD5");
+        assert_eq!(request["retries"], 0);
+        let sent = message(send(
+            "PUT",
+            "Tea",
+            vec![("Content-Type", "text/csv".into())],
+        ));
+        assert_eq!(sent["request"]["contentType"], "");
+        assert!(send("GET", "Tea", vec![]).unwrap_err().contains("no body"));
+        for name in ["Host", "authorization", "X-Amz-Date"] {
+            let refused = send("GET", "", vec![(name, "a".into())]);
+            assert!(refused.unwrap_err().contains("leave the"), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_wrong_name_gives_a_reason() {
+        let get = |bucket: &str, key: &str| {
+            blasto_s3_get(bucket.into(), key.into(), Default::default()).unwrap_err()
+        };
+        assert!(get("", "today.txt").contains("bucket name"));
+        assert!(get("cafe/menu", "today.txt").contains("bucket name"));
+        assert!(get("cafe", "").contains("1024 bytes"));
+        assert!(get("cafe", "a/../b").contains("only dots"));
+        assert_eq!(
+            get("missing", "today.txt"),
+            "no object is saved under this key"
+        );
+    }
+
+    #[test]
+    fn a_refusal_shows_only_its_code() {
+        for (reason, expected) in [
+            (
+                "HTTP 403 AccessDenied",
+                "these Amazon S3 keys may not do that",
+            ),
+            (
+                "HTTP 403 SignatureDoesNotMatch",
+                "Amazon S3 refused the keys",
+            ),
+            (
+                "HTTP 301 PermanentRedirect",
+                "the bucket is in another region",
+            ),
+            (
+                "HTTP 400 MalformedXML",
+                "Amazon S3 rejected the request with code MalformedXML",
+            ),
+            ("HTTP 418 ", "Amazon S3 rejected the request with HTTP 418"),
+            ("the service call failed", "the service call failed"),
+        ] {
+            assert_eq!(blasto_sign_reason("Amazon S3", reason.into()), expected);
+        }
     }
 }

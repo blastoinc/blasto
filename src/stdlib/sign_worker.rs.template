@@ -1,0 +1,20 @@
+// Send the names of the variables, never their values. The Worker signs.
+fn blasto_sign_transport(sign: BlastoSign) -> Result<String, String> {
+    blasto_std_host(&blasto_sign_message(&sign))
+        .map_err(|reason| blasto_sign_reason(sign.request.label, reason))
+}
+
+fn blasto_sign_message(sign: &BlastoSign) -> String {
+    let request = blasto_rest_message(&sign.request);
+    format!(
+        r#"{{"module":"sign","request":{request},"service":{},"region":{},"regionEnv":{},"idEnv":{},"secretEnv":{},"sessionEnv":{},"accountEnv":{},"bucketEnv":{}}}"#,
+        quoted(&sign.service),
+        quoted(&sign.region),
+        quoted(sign.region_env),
+        quoted(sign.id_env),
+        quoted(sign.secret_env),
+        quoted(sign.session_env),
+        quoted(sign.account_env),
+        quoted(sign.bucket_env)
+    )
+}

@@ -4,6 +4,12 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
 
+const REQUEST: &[Input] = &[
+    Input::Choice("method", &["GET", "POST", "PUT", "PATCH", "DELETE"]),
+    Input::Text("url"),
+    Input::Text("body"),
+];
+
 pub(super) static MODULE: Module = Module {
     name: "aws",
     uses_http: false,
@@ -37,13 +43,45 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_aws_get_secret",
             inputs: &[Input::Text("secretId")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_aws_request",
+            inputs: REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_aws_request_bytes",
+            inputs: REQUEST,
+        },
     ],
     // No option holds a key. The SDK finds credentials by itself.
-    options: &[OptionField {
-        name: "regionEnv",
-        rust: "region_env",
-        kind: OptionKind::Env,
-    }],
+    options: &[
+        OptionField {
+            name: "regionEnv",
+            rust: "region_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "signAs",
+            rust: "sign_as",
+            kind: OptionKind::NameFor(super::GENERAL),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+    ],
     options_type: "BlastoAwsOptions",
     renamed: &[
         ("getObject", "s3Get"),
@@ -67,6 +105,8 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("rest.rs.template");
+    include!("sign.rs.template");
     include!("aws.rs.template");
 
     const QUEUE: &str = "https://sqs.us-east-1.amazonaws.com/123456789012/orders";
@@ -115,6 +155,7 @@ mod runtime {
         }
         let options = BlastoAwsOptions {
             region_env: Some("CAFE_REGION"),
+            ..none()
         };
         let secret = blasto_aws_get_secret("menu-key".into(), options);
         assert!(secret.unwrap().ends_with("CAFE_REGION"));
@@ -183,6 +224,184 @@ mod runtime {
         let long = "x".repeat(65);
         for code in [None, Some(""), Some("sample Key"), Some(long.as_str())] {
             assert_eq!(blasto_aws_rejected(code), "AWS rejected the request");
+        }
+    }
+
+    // Show what the signer would receive.
+    fn blasto_sign_transport(sign: BlastoSign) -> Result<String, String> {
+        let request = sign.request;
+        let place = format!("{} {}", sign.service, sign.region);
+        let what = format!(
+            "{} {}{}",
+            request.method, request.default_base, request.path
+        );
+        Ok(format!("{place} | {what} | {}", request.content_type))
+    }
+
+    #[test]
+    fn an_address_names_the_service_and_the_region() {
+        for (host, service, region) in [
+            ("sns.REGION.amazonaws.com", "sns", ""),
+            ("dynamodb.eu-west-2.amazonaws.com", "dynamodb", "eu-west-2"),
+            (
+                "streams.dynamodb.us-east-1.amazonaws.com",
+                "dynamodb",
+                "us-east-1",
+            ),
+            ("cafe.s3.us-east-1.amazonaws.com", "s3", "us-east-1"),
+            ("s3.dualstack.us-east-1.amazonaws.com", "s3", "us-east-1"),
+            ("1.s3-control.us-east-1.amazonaws.com", "s3", "us-east-1"),
+            (
+                "cafe.s3express-use1-az4.us-east-1.amazonaws.com",
+                "s3express",
+                "us-east-1",
+            ),
+            ("email.us-east-1.amazonaws.com", "ses", "us-east-1"),
+            (
+                "bedrock-runtime.us-west-2.amazonaws.com",
+                "bedrock",
+                "us-west-2",
+            ),
+            (
+                "bedrock-runtime-fips.us-west-2.amazonaws.com",
+                "bedrock",
+                "us-west-2",
+            ),
+            ("api.ecr.us-east-1.amazonaws.com", "ecr", "us-east-1"),
+            (
+                "runtime.sagemaker.us-east-1.amazonaws.com",
+                "sagemaker",
+                "us-east-1",
+            ),
+            (
+                "a1b2.execute-api.us-east-1.amazonaws.com",
+                "execute-api",
+                "us-east-1",
+            ),
+            ("a1b2.lambda-url.us-east-1.on.aws", "lambda", "us-east-1"),
+            ("search-menu.us-east-1.es.amazonaws.com", "es", "us-east-1"),
+            (
+                "cafe.cluster-1.us-east-1.neptune.amazonaws.com",
+                "neptune-db",
+                "us-east-1",
+            ),
+            ("a1-ats.iot.us-east-1.amazonaws.com", "iotdata", "us-east-1"),
+            ("iot.us-east-1.amazonaws.com", "iot", "us-east-1"),
+            (
+                "metering.marketplace.us-east-1.amazonaws.com",
+                "aws-marketplace",
+                "us-east-1",
+            ),
+            ("lambda.us-east-1.api.aws", "lambda", "us-east-1"),
+            ("iam.amazonaws.com", "iam", "us-east-1"),
+            ("iam.us-gov.amazonaws.com", "iam", "us-gov-west-1"),
+            ("cloudfront.amazonaws.com", "cloudfront", "us-east-1"),
+            ("sts.us-gov-west-1.amazonaws.com", "sts", "us-gov-west-1"),
+            ("s3.cn-north-1.amazonaws.com.cn", "s3", "cn-north-1"),
+            ("budgets.amazonaws.com.cn", "budgets", "cn-northwest-1"),
+            ("sqs.eusc-de-east-1.amazonaws.eu", "sqs", "eusc-de-east-1"),
+        ] {
+            let place = blasto_aws_place(&format!("https://{host}/")).unwrap();
+            assert_eq!(
+                (place.service.as_str(), place.region.as_str()),
+                (service, region),
+                "{host}"
+            );
+        }
+    }
+
+    #[test]
+    fn only_amazon_gets_a_signed_request() {
+        for url in [
+            "",
+            "sns.us-east-1.amazonaws.com/",
+            "http://sns.us-east-1.amazonaws.com/",
+            "https://sns.us-east-1.amazonaws.com.example.com/",
+            "https://example.com/.amazonaws.com",
+            "https://example.com?.amazonaws.com",
+            "https://amazonaws.com/",
+            "https://.amazonaws.com/",
+            "https://a@sns.amazonaws.com/",
+            "https://sns.amazonaws.com:444/",
+            "https://example.com#.amazonaws.com/",
+            "https://example.com\\.amazonaws.com/",
+        ] {
+            let none = BlastoAwsOptions::default();
+            let reason = blasto_aws_request("GET", url.into(), "".into(), none).unwrap_err();
+            assert!(reason.contains("https address of AWS"), "{url}: {reason}");
+        }
+    }
+
+    #[test]
+    fn a_general_call_is_ready_to_sign() {
+        let none = BlastoAwsOptions::default;
+        let call = |method, url: &str, body: &str, options| {
+            blasto_aws_request(method, url.into(), body.into(), options)
+        };
+        let list = "https://ec2.REGION.amazonaws.com?Version=2016-11-15&Action=DescribeRegions";
+        assert_eq!(
+            call("GET", list, "", none()).unwrap(),
+            "ec2  | GET https://ec2.REGION.amazonaws.com/?Action=DescribeRegions&Version=2016-11-15 | "
+        );
+        let table = "https://dynamodb.us-east-1.amazonaws.com/";
+        let sent = call("POST", table, "{}", none()).unwrap();
+        assert!(sent.ends_with("/ | application/json"), "{sent}");
+        assert!(call("POST", table, "a=1", none())
+            .unwrap_err()
+            .contains("JSON"));
+        let named = BlastoAwsOptions {
+            sign_as: Some("tea"),
+            ..none()
+        };
+        assert!(call("GET", table, "", named)
+            .unwrap()
+            .starts_with("tea us-east-1"));
+        let store = "https://s3.us-east-1.amazonaws.com/cafe?delete";
+        let sent = call("POST", store, "<Delete/>", none()).unwrap();
+        assert!(sent.ends_with("/cafe?delete= | application/xml"), "{sent}");
+        let own = BlastoAwsOptions {
+            headers: vec![("X-Amz-Date", "now".into())],
+            ..none()
+        };
+        assert!(call("GET", table, "", own)
+            .unwrap_err()
+            .contains("leave the"));
+    }
+
+    #[test]
+    fn paths_are_written_in_the_form_that_gets_signed() {
+        for (path, expected) in [
+            ("/a/b", "/a/b"),
+            ("/a+b(1)*", "/a%2Bb%281%29%2A"),
+            ("/caf%c3%a9%20x", "/caf%C3%A9%20x"),
+            ("/a?b=2&a=1&acl", "/a?a=1&acl=&b=2"),
+            ("/a?x=1/2=3", "/a?x=1%2F2%3D3"),
+            ("/a?", "/a"),
+        ] {
+            assert_eq!(blasto_sign_path(path).unwrap(), expected);
+        }
+        for path in ["/a%", "/a%2", "/a%zz"] {
+            assert!(blasto_sign_path(path).unwrap_err().contains("%25"));
+        }
+        assert_eq!(blasto_sign_key("a b/c").unwrap(), "a%20b/c");
+        assert!(blasto_sign_key("a/../b").is_err());
+    }
+
+    #[test]
+    fn the_check_on_a_body_matches_known_answers() {
+        // The answers come from RFC 1321.
+        for (text, expected) in [
+            ("", "1B2M2Y8AsgTpgAmY7PhCfg=="),
+            ("abc", "kAFQmDzST7DWlj99KOF/cg=="),
+            (
+                "12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+                "V+30oivjyVWsSdouIQe2eg==",
+            ),
+        ] {
+            assert_eq!(
+                blasto_sign_base64(&blasto_sign_md5(text.as_bytes())),
+                expected
+            );
         }
     }
 }

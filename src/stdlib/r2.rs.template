@@ -1,99 +1,100 @@
-// Check every request here so native programs and Workers follow one set of
-// rules. Reasons are fixed text. They never repeat a key, a name or a value.
-const BLASTO_R2_LIMIT: usize = 1024 * 1024;
-
-fn blasto_r2_plain(text: &str, what: &str) -> Result<(), String> {
-    if text.is_empty() || text.len() > 2048 || text.contains(['\0', '\r', '\n']) {
-        return Err(format!("use a {what} of 1 to 2048 bytes, without line breaks"));
-    }
-    Ok(())
-}
-
-fn blasto_r2_text(bytes: Vec<u8>) -> Result<String, String> {
-    if bytes.len() > BLASTO_R2_LIMIT {
-        return Err("the reply exceeds 1 MiB".into());
-    }
-    String::from_utf8(bytes)
-        .ok()
-        .filter(|text| !text.contains('\0'))
-        .ok_or_else(|| "the reply is not UTF-8 text".into())
-}
-
-fn blasto_r2_rejected(action: &str, status: u16) -> String {
-    match status {
-        401 | 403 => "the service refused the key or token".into(),
-        404 => format!("nothing was found for this {action} call"),
-        409 => "the change conflicts with a value that already exists".into(),
-        429 => "too many requests. Try again later".into(),
-        _ => format!("the service rejected the request with HTTP {status}"),
-    }
-}
-
-fn blasto_r2_quote(text: &str) -> String {
-    let mut out = String::from("\"");
-    for c in text.chars() {
-        match c {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
-            c => out.push(c),
-        }
-    }
-    out.push('"');
-    out
-}
-
+// Cloudflare R2 request shapes. The shared code in rest.rs.template and
+// sign.rs.template checks, signs and sends them on every target. A Worker with
+// a binding needs no signature.
 #[derive(Default)]
 struct BlastoR2Options {
     url_env: Option<&'static str>,
     rest_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    bytes: bool,
 }
 
 struct BlastoR2Request {
     action: &'static str,
-    target: String,
-    body: String,
-    url_env: &'static str,
-    rest_env: &'static str,
+    key: String,
+    sign: BlastoSign,
 }
 
+fn blasto_r2_sign(
+    action: &'static str,
+    method: &'static str,
+    path: String,
+    body: String,
+    content_type: &'static str,
+    options: BlastoR2Options,
+) -> Result<BlastoSign, String> {
+    let base = "https://ACCOUNT.r2.cloudflarestorage.com".into();
+    let base_env = options.rest_env.unwrap_or("R2_ENDPOINT_URL");
+    let label = "Cloudflare R2";
+    let mut request =
+        blasto_sign_request(label, action, method, path, body, content_type, base, base_env);
+    request.retries = blasto_rest_retries(options.max_retries)?;
+    request.timeout_ms = options.timeout_ms;
+    request.bytes = options.bytes;
+    let sign = BlastoSign {
+        request,
+        service: "s3".into(),
+        region: "auto".into(),
+        region_env: "",
+        id_env: "R2_ACCESS_KEY_ID",
+        secret_env: "R2_SECRET_ACCESS_KEY",
+        session_env: "",
+        account_env: "CLOUDFLARE_ACCOUNT_ID",
+        bucket_env: options.url_env.unwrap_or("R2_BUCKET"),
+    };
+    blasto_sign_ready(sign, options.headers)
+}
+
+fn blasto_r2_object(
+    action: &'static str,
+    method: &'static str,
+    key: String,
+    body: String,
+    options: BlastoR2Options,
+) -> Result<String, String> {
+    let path = format!("/BUCKET/{}", blasto_sign_key(&key)?);
+    blasto_rest_text(&body)?;
+    let kind = if action == "put" { "text/plain; charset=utf-8" } else { "" };
+    let sign = blasto_r2_sign(action, method, path, body, kind, options)?;
+    blasto_r2_transport(BlastoR2Request { action, key, sign })
+}
 
 fn blasto_r2_get(key: String, options: BlastoR2Options) -> Result<String, String> {
-    blasto_r2_plain(&key, "key")?;
-    blasto_r2_transport(BlastoR2Request {
-        action: "get",
-        target: key,
-        body: String::new(),
-        url_env: options.url_env.unwrap_or("R2_BUCKET"),
-        rest_env: options.rest_env.unwrap_or("R2_ENDPOINT_URL"),
-    })
+    blasto_r2_object("get", "GET", key, String::new(), options)
 }
 
 fn blasto_r2_put(key: String, body: String, options: BlastoR2Options) -> Result<String, String> {
-    blasto_r2_plain(&key, "key")?;
-    if body.len() > BLASTO_R2_LIMIT {
-        return Err("the request exceeds 1 MiB".into());
-    }
-    blasto_r2_transport(BlastoR2Request {
-        action: "put",
-        target: key,
-        body,
-        url_env: options.url_env.unwrap_or("R2_BUCKET"),
-        rest_env: options.rest_env.unwrap_or("R2_ENDPOINT_URL"),
-    })
+    blasto_r2_object("put", "PUT", key, body, options)?;
+    Ok("OK".into())
 }
 
 fn blasto_r2_delete(key: String, options: BlastoR2Options) -> Result<String, String> {
-    blasto_r2_plain(&key, "key")?;
-    blasto_r2_transport(BlastoR2Request {
-        action: "delete",
-        target: key,
-        body: String::new(),
-        url_env: options.url_env.unwrap_or("R2_BUCKET"),
-        rest_env: options.rest_env.unwrap_or("R2_ENDPOINT_URL"),
-    })
+    blasto_r2_object("delete", "DELETE", key, String::new(), options)?;
+    Ok("OK".into())
 }
 
+fn blasto_r2_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoR2Options,
+) -> Result<String, String> {
+    let kind = blasto_sign_file(method, &body, &mut options.headers)?;
+    options.max_retries.get_or_insert(0);
+    let bytes = options.bytes;
+    let sign = blasto_r2_sign("request", method, path, body, kind, options)?;
+    let reply = blasto_sign_transport(sign)?;
+    Ok(if reply.is_empty() && !bytes { "OK".into() } else { reply })
+}
+
+fn blasto_r2_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoR2Options,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_r2_request(method, path, body, options)
+}

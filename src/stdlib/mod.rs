@@ -316,12 +316,37 @@ const REST_MODULES: &[&str] = &[
     "bunny",
     "cloudflare",
     "digitalocean",
+    "aws",
+    "s3",
+    "r2",
+    "sqs",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
     modules
         .iter()
         .any(|module| REST_MODULES.contains(&module.name))
+}
+
+/// Modules that sign each request, as AWS wants. They are REST modules too.
+pub(crate) const SIGN_RUNTIME: &str = include_str!("sign.rs.template");
+pub(crate) const SIGN_OFFLINE: &str = include_str!("sign_offline.rs.template");
+const SIGN_NATIVE: &str = include_str!("sign_native.rs.template");
+const SIGN_WORKER: &str = include_str!("sign_worker.rs.template");
+const SIGN_WORKER_JS: &str = include_str!("sign_worker.mjs.template");
+/// How a native program finds the keys. Only AWS has more places than variables.
+const SIGN_CHAIN: &str = include_str!("sign_chain.rs.template");
+const SIGN_ENV: &str = include_str!("sign_env.rs.template");
+const SIGN_CHAIN_MODULES: &[&str] = &["aws", "s3", "sqs"];
+
+pub(crate) fn uses_sign(modules: &[&Module]) -> bool {
+    uses_sign_chain(modules) || modules.iter().any(|module| module.name == "r2")
+}
+
+fn uses_sign_chain(modules: &[&Module]) -> bool {
+    modules
+        .iter()
+        .any(|module| SIGN_CHAIN_MODULES.contains(&module.name))
 }
 
 /// Modules that check and write a whole email with `mail.rs.template`.
@@ -420,6 +445,8 @@ pub(crate) enum OptionKind {
     Name { dash: bool },
     /// The name of a binding that only the named functions accept.
     BindingFor(&'static [&'static str]),
+    /// A fixed, public name with dashes that only the named functions accept.
+    NameFor(&'static [&'static str]),
     /// A whole number of seconds. Only the named function accepts it.
     Seconds { only: &'static str },
     /// A whole number, as a `u32`. The runtime checks its range.
@@ -507,7 +534,7 @@ impl OptionKind {
     pub fn only(&self) -> &[&'static str] {
         match self {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
-            Self::HeadersFor(names) | Self::CountFor(names) => names,
+            Self::HeadersFor(names) | Self::CountFor(names) | Self::NameFor(names) => names,
             Self::Seconds { only } => std::slice::from_ref(only),
             Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],
@@ -655,6 +682,13 @@ pub(crate) fn link(code: &mut Translation, host: Host) -> Vec<&'static Module> {
     if uses_rest(&modules) {
         transport.push_str(if worker { REST_WORKER } else { REST_NATIVE });
     }
+    if uses_sign(&modules) {
+        transport.push_str(if worker { SIGN_WORKER } else { SIGN_NATIVE });
+        if !worker {
+            let chain = uses_sign_chain(&modules);
+            transport.push_str(if chain { SIGN_CHAIN } else { SIGN_ENV });
+        }
+    }
     for module in &modules {
         transport.push_str(match (worker, &module.worker) {
             (true, Some(worker)) => worker.rust,
@@ -708,6 +742,11 @@ pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
         functions.push_str(REST_WORKER_JS);
         functions.push('\n');
         names.push("rest: host_rest".into());
+    }
+    if uses_sign(modules) {
+        functions.push_str(SIGN_WORKER_JS);
+        functions.push('\n');
+        names.push("sign: host_sign".into());
     }
     for module in modules {
         if let Some(worker) = &module.worker {
@@ -968,7 +1007,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 2);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // An SDK release that needs a newer Rust than 1.88 would not build.
