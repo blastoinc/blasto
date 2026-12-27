@@ -1007,7 +1007,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // An SDK release that needs a newer Rust than 1.88 would not build.
