@@ -1,14 +1,17 @@
 const BLASTO_IMAP_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
+const BLASTO_IMAP_FAILED: &str = "could not connect to the mail server";
+const BLASTO_IMAP_UNSAFE: &str = "could not make a safe connection to the mail server";
+const BLASTO_IMAP_REFUSED: &str = "the mail server refused the request";
 
 fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
     use std::sync::mpsc::RecvTimeoutError;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_imap_exchange(request));
+        let _ = sender.send(blasto_imap_exchange(&request));
     });
     receiver.recv_timeout(BLASTO_IMAP_WAIT).unwrap_or_else(|error| match error {
-        RecvTimeoutError::Timeout => Err("IMAP took too long to answer".into()),
-        RecvTimeoutError::Disconnected => Err("the IMAP call failed".into()),
+        RecvTimeoutError::Timeout => Err("the mail server took too long to answer".into()),
+        RecvTimeoutError::Disconnected => Err("the mail call failed".into()),
     })
 }
 
@@ -19,181 +22,327 @@ fn blasto_imap_env(key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing environment variable {key}"))
 }
 
-struct BlastoImapConn {
-    reader: std::io::BufReader<std::net::TcpStream>,
+trait BlastoImapStream: std::io::Read + std::io::Write {}
+impl<T: std::io::Read + std::io::Write> BlastoImapStream for T {}
+
+/// One piece of a command.
+enum BlastoImapWord<'a> {
+    /// Fixed text and checked numbers only.
+    Plain(&'a str),
+    /// Any other text, which is always quoted or sent with its length.
+    Text(&'a str),
+    /// A whole message, sent with its length.
+    Mail(&'a [u8]),
 }
 
-impl BlastoImapConn {
-    fn open(url: &str) -> Result<Self, String> {
-        let url = url.trim().trim_start_matches("imap://").trim_start_matches("imaps://");
-        let (host, port) = match url.rsplit_once(':') {
-            Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
-                (host.to_owned(), port.parse::<u16>().unwrap_or(143))
-            }
-            _ => (url.to_owned(), 143),
-        };
-        let stream = std::net::TcpStream::connect((host.as_str(), port))
-            .map_err(|_| "could not connect to IMAP")?;
-        stream.set_read_timeout(Some(BLASTO_IMAP_WAIT)).ok();
-        stream.set_write_timeout(Some(BLASTO_IMAP_WAIT)).ok();
-        let mut conn = Self { reader: std::io::BufReader::new(stream) };
-        conn.read_line()?;
-        Ok(conn)
+struct BlastoImapReply {
+    all: Vec<u8>,
+    /// The last value that came with its length, such as a message.
+    mail: Option<Vec<u8>>,
+}
+
+struct BlastoImapLine {
+    stream: Box<dyn BlastoImapStream>,
+    /// Bytes that arrived but were not read yet.
+    held: Vec<u8>,
+    sent: u32,
+}
+
+impl BlastoImapLine {
+    fn write(&mut self, bytes: &[u8]) -> Result<(), String> {
+        let sent = self.stream.write_all(bytes);
+        sent.and_then(|()| self.stream.flush()).map_err(|_| BLASTO_IMAP_FAILED.into())
     }
 
-    fn read_line(&mut self) -> Result<String, String> {
-        use std::io::BufRead;
-        let mut line = String::new();
-        self.reader.read_line(&mut line).map_err(|_| "could not read the IMAP reply")?;
-        if line.len() > BLASTO_IMAP_LIMIT {
+    fn fill(&mut self) -> Result<(), String> {
+        if self.held.len() > BLASTO_IMAP_LIMIT {
             return Err("the reply exceeds 1 MiB".into());
         }
-        Ok(line)
-    }
-
-    fn cmd(&mut self, tag: &str, command: &str) -> Result<String, String> {
-        use std::io::Write;
-        let stream = self.reader.get_mut();
-        write!(stream, "{tag} {command}\r\n").map_err(|_| "the IMAP call failed")?;
-        self.finish(tag)
-    }
-
-    fn append(&mut self, tag: &str, folder: &str, literal: &str) -> Result<String, String> {
-        use std::io::Write;
-        let stream = self.reader.get_mut();
-        write!(stream, "{tag} APPEND {folder} {{{}}}\r\n", literal.len())
-            .map_err(|_| "the IMAP call failed")?;
-        loop {
-            let line = self.read_line()?;
-            if line.starts_with('+') {
-                break;
-            }
-            if line.starts_with(tag) {
-                return Err("IMAP rejected the request".into());
-            }
+        let mut part = [0; 4096];
+        let read = self.stream.read(&mut part).map_err(|_| BLASTO_IMAP_FAILED)?;
+        if read == 0 {
+            return Err(BLASTO_IMAP_FAILED.into());
         }
-        let stream = self.reader.get_mut();
-        write!(stream, "{literal}\r\n").map_err(|_| "the IMAP call failed")?;
-        self.finish(tag)
+        self.held.extend_from_slice(&part[..read]);
+        Ok(())
     }
 
-    fn finish(&mut self, tag: &str) -> Result<String, String> {
-        let mut out = String::new();
+    fn line(&mut self) -> Result<Vec<u8>, String> {
+        let mut seen = 0;
         loop {
-            let line = self.read_line()?;
-            out.push_str(&line);
-            if out.len() > BLASTO_IMAP_LIMIT {
+            if let Some(end) = self.held[seen..].iter().position(|byte| *byte == b'\n') {
+                return Ok(self.held.drain(..=seen + end).collect());
+            }
+            seen = self.held.len();
+            self.fill()?;
+        }
+    }
+
+    fn take(&mut self, size: usize) -> Result<Vec<u8>, String> {
+        if size > BLASTO_IMAP_LIMIT {
+            return Err("the reply exceeds 1 MiB".into());
+        }
+        while self.held.len() < size {
+            self.fill()?;
+        }
+        Ok(self.held.drain(..size).collect())
+    }
+
+    /// Send one command and read the whole reply.
+    fn ask(&mut self, words: &[BlastoImapWord]) -> Result<BlastoImapReply, String> {
+        self.sent += 1;
+        let tag = format!("a{} ", self.sent);
+        let mut out = tag.trim_end().as_bytes().to_vec();
+        for word in words {
+            out.push(b' ');
+            let bytes = match word {
+                BlastoImapWord::Plain(text) => {
+                    out.extend_from_slice(text.as_bytes());
+                    continue;
+                }
+                BlastoImapWord::Text(text) if text.is_ascii() && !text.contains(['\0', '\r', '\n']) => {
+                    let safe = text.replace('\\', "\\\\").replace('"', "\\\"");
+                    out.extend_from_slice(format!("\"{safe}\"").as_bytes());
+                    continue;
+                }
+                BlastoImapWord::Text(text) => text.as_bytes(),
+                BlastoImapWord::Mail(bytes) => bytes,
+            };
+            // Say how long the value is and wait until the server wants it.
+            out.extend_from_slice(format!("{{{}}}\r\n", bytes.len()).as_bytes());
+            self.write(&out)?;
+            loop {
+                let line = self.line()?;
+                if line.starts_with(b"+") {
+                    break;
+                }
+                if line.starts_with(tag.as_bytes()) {
+                    return Err(BLASTO_IMAP_REFUSED.into());
+                }
+            }
+            out = bytes.to_vec();
+        }
+        out.extend_from_slice(b"\r\n");
+        self.write(&out)?;
+        self.reply(&tag)
+    }
+
+    fn reply(&mut self, tag: &str) -> Result<BlastoImapReply, String> {
+        let mut reply = BlastoImapReply { all: Vec::new(), mail: None };
+        loop {
+            let mut line = self.line()?;
+            reply.all.extend_from_slice(&line);
+            if let Some(status) = line.strip_prefix(tag.as_bytes()) {
+                let word = status.split(u8::is_ascii_whitespace).next().unwrap_or_default();
+                let done = word.eq_ignore_ascii_case(b"OK");
+                return if done { Ok(reply) } else { Err(BLASTO_IMAP_REFUSED.into()) };
+            }
+            // Skip over a message by its length, so its text is never read as
+            // an answer from the server.
+            while let Some(size) = blasto_imap_size(&line) {
+                let mail = self.take(size)?;
+                line = self.line()?;
+                reply.all.extend_from_slice(&mail);
+                reply.all.extend_from_slice(&line);
+                reply.mail = Some(mail);
+                if reply.all.len() > BLASTO_IMAP_LIMIT {
+                    break;
+                }
+            }
+            if reply.all.len() > BLASTO_IMAP_LIMIT {
                 return Err("the reply exceeds 1 MiB".into());
             }
-            if line.starts_with(tag) {
-                if line.contains(" OK") {
-                    return Ok(out);
-                }
-                return Err("IMAP rejected the request".into());
-            }
         }
+    }
+
+    fn run(&mut self, command: &str) -> Result<BlastoImapReply, String> {
+        self.ask(&[BlastoImapWord::Plain(command)])
+    }
+
+    /// Return what the server offers, in capitals.
+    fn offers(&mut self) -> Result<Vec<String>, String> {
+        let reply = self.run("CAPABILITY")?;
+        let text = String::from_utf8_lossy(&reply.all).to_ascii_uppercase();
+        let lines = text.lines().filter_map(|line| line.strip_prefix("* CAPABILITY "));
+        Ok(lines.flat_map(str::split_whitespace).map(str::to_owned).collect())
+    }
+
+    fn save(&mut self, folder: &str, mail: &[u8]) -> Result<(), String> {
+        self.ask(&[BlastoImapWord::Plain("APPEND"), BlastoImapWord::Text(folder), BlastoImapWord::Mail(mail)])?;
+        Ok(())
+    }
+
+    /// Delete one message from the open folder.
+    fn remove(&mut self, id: &str) -> Result<(), String> {
+        self.run(&format!("STORE {id} +FLAGS (\\Deleted)"))?;
+        self.run("EXPUNGE")?;
+        Ok(())
+    }
+
+    fn shift(&mut self, id: &str, folder: &str) -> Result<(), String> {
+        self.run("SELECT INBOX")?;
+        self.ask(&[BlastoImapWord::Plain(&format!("COPY {id}")), BlastoImapWord::Text(folder)])?;
+        self.remove(id)
     }
 }
 
-fn blasto_imap_exchange(request: BlastoImapRequest) -> Result<String, String> {
-    let url = blasto_imap_env(request.url_env.unwrap_or(BLASTO_IMAP_URL))?;
-    let user = blasto_imap_env(request.user_env.unwrap_or(BLASTO_IMAP_USER))?;
-    let pass = blasto_imap_env(request.token_env.unwrap_or(BLASTO_IMAP_TOKEN))?;
-    let mut conn = BlastoImapConn::open(&url)?;
-    conn.cmd("a1", &format!("LOGIN \"{}\" \"{}\"", user.replace('"', ""), pass.replace('"', "")))?;
-    match request.action {
-        "listLabels" => {
-            let reply = conn.cmd("a2", "LIST \"\" *")?;
-            Ok(reply)
-        }
-        "createLabel" => {
-            conn.cmd("a2", &format!("CREATE \"{}\"", request.body))?;
-            Ok("OK".into())
-        }
-        "deleteLabel" => {
-            conn.cmd("a2", &format!("DELETE \"{}\"", request.body))?;
-            Ok("OK".into())
-        }
-        "listDrafts" => {
-            conn.cmd("a2", "SELECT Drafts")?;
-            let reply = conn.cmd("a3", "SEARCH ALL")?;
-            Ok(reply)
-        }
-        "createDraft" | "updateDraft" => {
-            let literal = request.body.replace('\n', "\r\n");
-            conn.append("a2", "Drafts", &literal)?;
-            Ok("OK".into())
-        }
-        "deleteDraft" => {
-            conn.cmd("a2", "SELECT Drafts")?;
-            conn.cmd("a3", &format!("STORE {} +FLAGS (\\Deleted)", request.body))?;
-            conn.cmd("a4", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "deleteMessage" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            conn.cmd("a3", &format!("STORE {} +FLAGS (\\Deleted)", request.body))?;
-            conn.cmd("a4", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "send" => {
-            // Keep a copy in Sent. Use blasto:smtp to deliver the message.
-            let literal = request.body.replace('\n', "\r\n");
-            conn.append("a2", "Sent", &literal)?;
-            Ok("OK".into())
-        }
-        "sendDraft" => {
-            conn.cmd("a2", "SELECT Drafts")?;
-            let fetched = conn.cmd("a3", &format!("FETCH {} (RFC822)", request.body))?;
-            let literal = fetched.replace('\n', "\r\n");
-            conn.append("a4", "Sent", &literal)?;
-            conn.cmd("a5", &format!("STORE {} +FLAGS (\\Deleted)", request.body))?;
-            conn.cmd("a6", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "getMessage" | "getAttachment" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let id = request.body.split_whitespace().next().unwrap_or("1");
-            let reply = conn.cmd("a3", &format!("FETCH {id} (RFC822 FLAGS BODY[])"))?;
-            Ok(reply)
-        }
-        "markRead" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            conn.cmd("a3", &format!("STORE {} +FLAGS (\\Seen)", request.body))?;
-            Ok("OK".into())
-        }
-        "markUnread" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            conn.cmd("a3", &format!("STORE {} -FLAGS (\\Seen)", request.body))?;
-            Ok("OK".into())
-        }
-        "archive" | "addLabel" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let mut parts = request.body.split_whitespace();
-            let id = parts.next().unwrap_or("1");
-            let folder = parts.next().unwrap_or("Archive");
-            conn.cmd("a3", &format!("COPY {id} {folder}"))?;
-            conn.cmd("a4", &format!("STORE {id} +FLAGS (\\Deleted)"))?;
-            conn.cmd("a5", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "trash" | "removeLabel" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let id = request.body.split_whitespace().next().unwrap_or("1");
-            conn.cmd("a3", &format!("COPY {id} Trash"))?;
-            conn.cmd("a4", &format!("STORE {id} +FLAGS (\\Deleted)"))?;
-            conn.cmd("a5", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        _ => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let search = if request.body.trim().is_empty() {
-                "ALL".into()
-            } else {
-                format!("TEXT \"{}\"", request.body.replace('"', ""))
-            };
-            let found = conn.cmd("a3", &format!("SEARCH {search}"))?;
-            Ok(found)
+/// Read the length at the end of a line such as `* 1 FETCH (BODY[] {42}`.
+fn blasto_imap_size(line: &[u8]) -> Option<usize> {
+    let line = line.strip_suffix(b"\n")?;
+    let line = line.strip_suffix(b"\r").unwrap_or(line).strip_suffix(b"}")?;
+    let start = line.iter().rposition(|byte| *byte == b'{')? + 1;
+    let digits = std::str::from_utf8(&line[start..]).ok()?;
+    let real = !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
+    // A length too large to hold is also too large to read.
+    real.then(|| digits.parse().unwrap_or(usize::MAX))
+}
+
+// Rustls would rather have its larger provider, which needs a C compiler and
+// other tools. This one checks certificates just as well.
+#[allow(deprecated)]
+fn blasto_imap_tls(stream: std::net::TcpStream, host: &str) -> Result<Box<dyn BlastoImapStream>, String> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
+    let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    // A company can name its own certificates with the usual variable.
+    if let Ok(path) = std::env::var("SSL_CERT_FILE") {
+        if let Ok(list) = CertificateDer::pem_file_iter(path) {
+            roots.add_parsable_certificates(list.flatten());
         }
     }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| BLASTO_IMAP_UNSAFE)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_owned()).map_err(|_| BLASTO_IMAP_UNSAFE)?;
+    let client = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|_| BLASTO_IMAP_UNSAFE)?;
+    let mut stream = rustls::StreamOwned::new(client, stream);
+    // Check the certificate now, before anything private is written.
+    while stream.conn.is_handshaking() {
+        if stream.conn.complete_io(&mut stream.sock).is_err() {
+            return Err(BLASTO_IMAP_UNSAFE.into());
+        }
+    }
+    Ok(Box::new(stream))
+}
+
+/// Connect, encrypt and only then sign in.
+fn blasto_imap_open(request: &BlastoImapRequest, user: &str) -> Result<BlastoImapLine, String> {
+    let url = blasto_imap_env(request.url_env)?;
+    let password = blasto_imap_env(request.token_env)?;
+    if [user, &password].iter().any(|text| text.contains(['\0', '\r', '\n'])) {
+        return Err("write the user name and password on one line".into());
+    }
+    let (host, port, secure) = blasto_imap_place(&url, request.url_env)?;
+    let local = matches!(host.as_str(), "127.0.0.1" | "::1" | "localhost");
+
+    let stream = std::net::TcpStream::connect((host.as_str(), port)).map_err(|_| BLASTO_IMAP_FAILED)?;
+    stream.set_read_timeout(Some(BLASTO_IMAP_WAIT)).ok();
+    stream.set_write_timeout(Some(BLASTO_IMAP_WAIT)).ok();
+    let plain = stream.try_clone().map_err(|_| BLASTO_IMAP_FAILED)?;
+    let stream = if secure { blasto_imap_tls(stream, &host)? } else { Box::new(stream) };
+    let mut line = BlastoImapLine { stream, held: Vec::new(), sent: 0 };
+    // A server that claims we are already signed in would skip encryption.
+    if !line.line()?.starts_with(b"* OK") {
+        return Err("the mail server is not ready".into());
+    }
+    let mut offers = line.offers()?;
+    if !secure {
+        if offers.iter().any(|offer| offer == "STARTTLS") {
+            line.run("STARTTLS").map_err(|_| BLASTO_IMAP_UNSAFE)?;
+            // Anything sent before the safe connection could be forged.
+            if !line.held.is_empty() {
+                return Err(BLASTO_IMAP_UNSAFE.into());
+            }
+            line.stream = blasto_imap_tls(plain, &host)?;
+            offers = line.offers()?;
+        } else if !local {
+            return Err("the mail server does not offer a safe connection, so nothing was sent".into());
+        }
+    }
+    if offers.iter().any(|offer| offer == "LOGINDISABLED") {
+        return Err("the mail server does not accept a user name and password".into());
+    }
+    let login = [BlastoImapWord::Plain("LOGIN"), BlastoImapWord::Text(user), BlastoImapWord::Text(&password)];
+    line.ask(&login).map_err(|reason| match reason.as_str() {
+        BLASTO_IMAP_REFUSED => "the mail server refused the user name or password".into(),
+        _ => reason,
+    })?;
+    Ok(line)
+}
+
+fn blasto_imap_exchange(request: &BlastoImapRequest) -> Result<String, String> {
+    let user = blasto_imap_env(request.user_env)?;
+    let mut line = blasto_imap_open(request, &user)?;
+    let id = request.id.as_str();
+    let text = request.text.as_str();
+    let shown = |reply: BlastoImapReply| Ok(String::from_utf8_lossy(&reply.all).into_owned());
+    // Add the sender to a new message that does not name one.
+    let sender = if !text.starts_with("From: ") && blasto_imap_address(&user) {
+        format!("From: {user}\r\n")
+    } else {
+        String::new()
+    };
+    let mail = format!("{sender}{text}");
+    match request.action {
+        "listLabels" => return shown(line.run("LIST \"\" *")?),
+        "createLabel" => {
+            line.ask(&[BlastoImapWord::Plain("CREATE"), BlastoImapWord::Text(text)])?;
+        }
+        "deleteLabel" => {
+            line.ask(&[BlastoImapWord::Plain("DELETE"), BlastoImapWord::Text(text)])?;
+        }
+        "listDrafts" => {
+            line.run("SELECT Drafts")?;
+            return shown(line.run("SEARCH ALL")?);
+        }
+        "createDraft" => line.save("Drafts", mail.as_bytes())?,
+        "updateDraft" => {
+            // Save the new draft first, so a failure never loses both.
+            line.save("Drafts", mail.as_bytes())?;
+            line.run("SELECT Drafts")?;
+            line.remove(id)?;
+        }
+        "deleteDraft" => {
+            line.run("SELECT Drafts")?;
+            line.remove(id)?;
+        }
+        // Keep a copy in Sent. Use blasto:smtp to deliver the message.
+        "send" => line.save("Sent", mail.as_bytes())?,
+        "sendDraft" => {
+            line.run("SELECT Drafts")?;
+            let draft = line.run(&format!("FETCH {id} (BODY.PEEK[])"))?;
+            let draft = draft.mail.ok_or("the mail server has no draft with that ID")?;
+            line.save("Sent", &draft)?;
+            line.remove(id)?;
+        }
+        "getMessage" | "getAttachment" => {
+            line.run("SELECT INBOX")?;
+            return shown(line.run(&format!("FETCH {id} (RFC822 FLAGS BODY[])"))?);
+        }
+        "markRead" | "markUnread" => {
+            let sign = if request.action == "markRead" { '+' } else { '-' };
+            line.run("SELECT INBOX")?;
+            line.run(&format!("STORE {id} {sign}FLAGS (\\Seen)"))?;
+        }
+        "archive" => line.shift(id, "Archive")?,
+        "addLabel" => line.shift(id, text)?,
+        "trash" | "removeLabel" => line.shift(id, "Trash")?,
+        "deleteMessage" => {
+            line.run("SELECT INBOX")?;
+            line.remove(id)?;
+        }
+        _ => {
+            line.run("SELECT INBOX")?;
+            return shown(if text.trim().is_empty() {
+                line.run("SEARCH ALL")?
+            } else if text.is_ascii() {
+                line.ask(&[BlastoImapWord::Plain("SEARCH TEXT"), BlastoImapWord::Text(text)])?
+            } else {
+                line.ask(&[BlastoImapWord::Plain("SEARCH CHARSET UTF-8 TEXT"), BlastoImapWord::Text(text)])?
+            });
+        }
+    }
+    Ok("OK".into())
 }

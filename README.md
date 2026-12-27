@@ -245,7 +245,7 @@ The [lunch menu](examples/products.blasto) keeps each item’s name and price to
 
 **Source preview after 0.5.0.** [Read one ticket from JSON](docs/language/syntax.md#read-one-ticket-from-json) with a [fresh source build](#install-from-source). Run `target/release/blasto examples/read-ticket.blasto`. A ticket with a seat prints `Seat 7`. A missing seat prints `Check your ticket.`.
 
-**Source preview.** A café can list today's [Gmail](docs/language/gmail.md) messages and send a reply. The same inbox jobs work with Outlook and Fastmail. IMAP reads a mailbox on your own server, and SMTP delivers the message.
+**Source preview.** A café can list today's [Gmail](docs/language/gmail.md) messages and send a reply. The same inbox jobs work with Outlook and Fastmail. IMAP reads a mailbox on your own server over an encrypted connection, and SMTP delivers the message.
 
 **Source preview after 0.5.0.** [Clean up a guest list](examples/guest-names.blasto) with `guests.map(cleanName).filter(hasName)`. Run `target/release/blasto examples/guest-names.blasto` to see `Jo, Lee`. [Test each helper on its own](docs/language/syntax.md#reuse-a-helper-on-a-list).
 

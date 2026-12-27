@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Safe sign-in for IMAP
+
+Source preview. `blasto:imap` sent the user name and password without encryption, even to an `imaps://` address. It removed quotes from both, so a password with a quote could never work, and a backslash or line break reached the server as part of a command. It looked for JSON fields by searching the text, then saved the JSON itself as the draft. A line inside a message could also look like the end of the server's answer.
+
+The module now follows the approach of `blasto:smtp` on `claude/worker-smtp`, with the same `rustls` lines and the same way to write a message. Port 993 is encrypted from the start, and other ports must switch with STARTTLS. The certificate is checked before the password is sent. Only a server on the same computer can skip encryption. Quotes and backslashes are escaped, text in other alphabets is sent with its length, and line breaks are refused. `sendDraft` now copies only the message to Sent, and `updateDraft` removes the old draft after it saves the new one.
+
+This can stop an old setup. A server away from this computer without encryption now fails. Message IDs must be numbers, which is all that IMAP accepts. Unknown JSON fields are refused.
+
+`tests/imap.mjs` runs a native build against local mail servers and covers every call, both kinds of encryption, untrusted and wrong certificates, a forged reply, awkward text and refused values. It moved here from `tests/stdlib_saas.rs`, since the module now needs a package, and runs on Linux only. A build also read, saved and moved mail on a local Dovecot 2.3.21 on ports 993 and 143. No real mail account was used. `scripts/generate_phase34_sdks.py` held a copy of the old code and no longer writes this module.
+
+Still open: IDs are positions in the mailbox, so they can shift when another program deletes mail between two calls. `listThreads` does not group messages, `getAttachment` returns the whole message, `removeLabel` moves the message to Trash, and replies are the server's own text, not JSON. The guide says so. `blasto:smtp` on `main` still signs in without encryption until its branch merges, and the message writer can then be shared. [language.blastospec](spec/language.blastospec) revision 18 adds the rule for owner review. No website or package was published.
+
 ## MySQL from a Worker
 
 Source preview. A Worker could reach MySQL only through a web gateway. `blasto:mysql` now talks to a Cloudflare Hyperdrive binding with a small client written for this module, so no package or `nodejs_compat` flag is needed. Hyperdrive has no prepared statements for MySQL, so the client writes each value as quoted text, hex or a number. It finds placeholders only outside quotes and comments, and it works the same whether or not the server treats a backslash as special. The client never allows two statements in one message.
