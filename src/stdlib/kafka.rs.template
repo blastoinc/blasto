@@ -1435,9 +1435,9 @@ fn blasto_kafka_produce_many(topic: String, messages: String, options: BlastoKaf
     blasto_kafka_plain(&topic, "topic")?;
     let list = BlastoKafkaJson::parse(&messages).filter(|list| !list.list().is_empty());
     let list = list.ok_or("write the messages as a list with at least one, such as [\"Tea\", \"Pie\"]")?;
-    let sent = blasto_kafka_send_all(&topic, list.list(), &options).and_then(|places| {
+    let sent = blasto_kafka_send_all(&topic, list.list(), &options).map(|places| {
         let places = places.iter().map(|(part, offset)| format!("{{\"partition\":{part},\"offset\":{offset}}}"));
-        Ok(format!("[{}]", places.collect::<Vec<_>>().join(",")))
+        format!("[{}]", places.collect::<Vec<_>>().join(","))
     });
     blasto_kafka_or_gateway(sent, None, &options)
 }

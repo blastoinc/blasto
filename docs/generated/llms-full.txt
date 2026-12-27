@@ -219,12 +219,26 @@ Example: `get("drink")`
 
 ### blasto:kafka
 
-Send and read messages on a Kafka topic.
+Send and read messages with Kafka, and manage topics and groups.
 
 Example: `produce("orders", "Tea")`
 
 - `produce(topic: string, message: string): string`: Send a message to a topic and return OK. Example: `produce("orders", "Tea")`
-- `consume(topic: string): string`: Read waiting messages from a topic as a JSON list. Example: `consume("orders")`
+- `produceMany(topic: string, messages?: list | string): string`: Send several messages and return where each one was saved, as a JSON list. Example: `produceMany("orders", ["Tea", "Pie"])`
+- `consume(topic: string): string`: Read the text of the messages in a topic as a JSON list. Example: `consume("orders", { group: "kitchen" })`
+- `readMessages(topic: string): string`: Read messages with their place, key, time and headers as a JSON list. Example: `readMessages("orders", { limit: 10 })`
+- `listTopics(): string`: Read the name of every topic as a JSON list. Example: `listTopics()`
+- `describeTopic(topic: string): string`: Read the first and next offset of each partition as a JSON list. Example: `describeTopic("orders")`
+- `createTopic(topic: string): string`: Create a topic and return OK. Example: `createTopic("orders", { partitions: 3 })`
+- `deleteTopic(topic: string): string`: Delete a topic and all its messages. Example: `deleteTopic("orders")`
+- `setPartitions(topic: string, count: u32): string`: Give a topic more partitions. Example: `setPartitions("orders", 6)`
+- `getSettings(topic: string): string`: Read the settings of a topic as a JSON object. Example: `getSettings("orders")`
+- `setSetting(topic: string, name: string, value: string): string`: Change one setting of a topic. An empty value goes back to the usual one. Example: `setSetting("orders", "retention.ms", "86400000")`
+- `listGroups(): string`: Read the name of every group as a JSON list. Example: `listGroups()`
+- `getOffsets(group: string): string`: Read the place of a group in each topic as a JSON list. Example: `getOffsets("kitchen")`
+- `saveOffset(group: string, topic: string, offset: string): string`: Move a group to another place in a topic. Example: `saveOffset("kitchen", "orders", "0")`
+- `deleteGroup(group: string): string`: Forget a group and its places. Example: `deleteGroup("kitchen")`
+- `command(name: string, fields: string): string`: Send any Kafka request and return its whole reply as JSON. Example: `command("DescribeCluster", "{}")`
 
 ### blasto:rabbitmq
 

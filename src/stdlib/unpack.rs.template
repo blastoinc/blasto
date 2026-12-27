@@ -367,12 +367,10 @@ impl BlastoUnpackTable {
             let share = value - 1;
             left -= share.abs();
             shares.push(share);
-            while share == 0 {
-                let more = bits.take(2)?;
+            let mut more = if share == 0 { 3 } else { 0 };
+            while more == 3 {
+                more = bits.take(2)?;
                 shares.extend(std::iter::repeat_n(0, more));
-                if more < 3 {
-                    break;
-                }
             }
         }
         if left != 0 || shares.len() > values {
