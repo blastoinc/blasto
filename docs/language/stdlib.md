@@ -27,7 +27,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | The same database, or a REST gateway named by `MONGODB_REST_URL` |
 | [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for text |
 | [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | None | Not supported |
-| [`blasto:kafka`](kafka.md) | Sends and reads messages on a Kafka topic. | `rskafka` | A REST gateway named by `KAFKA_REST_URL` |
+| [`blasto:kafka`](kafka.md) | Sends and reads messages with Kafka, and manages topics and groups. `command` sends any other request. | `rustls` for an encrypted connection | The same servers, or a REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages on a RabbitMQ queue. | `lapin` | A REST gateway named by `RABBITMQ_REST_URL` |
 | [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. `run` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |
 | [`blasto:aws`](aws.md) | Saves files in S3, sends messages with SQS and reads secrets on AWS. `request` reaches every other AWS service. | The official AWS SDK for Rust | Signed calls with `fetch` and Web Crypto |
@@ -127,7 +127,7 @@ A database or cache address works the same way, since it often holds a password.
 | `blasto:mongodb` | `MONGODB_URI` |
 | `blasto:redis` | `REDIS_URL` |
 | `blasto:memcached` | `MEMCACHED_URL` |
-| `blasto:kafka` | `KAFKA_BROKERS` |
+| `blasto:kafka` | `KAFKA_BROKERS`, and `KAFKA_USER` and `KAFKA_PASSWORD` if it asks for a password |
 | `blasto:rabbitmq` | `RABBITMQ_URL` |
 | `blasto:supabase` | `SUPABASE_URL` and `SUPABASE_KEY` |
 | `blasto:firebase` | `FIREBASE_URL` and `FIREBASE_TOKEN` |
@@ -178,7 +178,7 @@ The program reads the value of `MENU_TOKEN` when it runs. The compiler rejects t
 | --- | --- | --- |
 | `run`, `build` and `build --emit=rust` | Yes | Yes |
 | `serve` and `build --emit=server` | Yes | Yes, except [`exit`](core-modules.md#in-a-server) |
-| `build --emit=worker` | Yes. SQL calls use D1, MySQL calls use Hyperdrive, Redis calls use a Redis address or Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. Database, queue, S3 and R2 calls use REST or a binding. | No |
+| `build --emit=worker` | Yes. SQL calls use D1, MySQL calls use Hyperdrive, Redis calls use a Redis address or Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. MongoDB, Kafka and mail calls connect to the server itself. Other database, queue, S3 and R2 calls use REST or a binding. | No |
 | `build --emit=worker-module` ([source preview](worker.md#let-your-own-program-make-calls)) | Yes, in the same way as `--emit=worker`, from a program with its own `main` | No |
 | `check` and `doc` | Yes | Yes |
 | `test` | Offline | Offline |

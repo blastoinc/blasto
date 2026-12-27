@@ -129,7 +129,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 [`blasto:cloudflare`](cloudflare.md) saves text in R2 or Workers KV and calls the Cloudflare API. It works in native programs and servers, and in Cloudflare Workers.
 
-**Source preview.** You can also send a message with [`blasto:kafka`](kafka.md), [`blasto:rabbitmq`](rabbitmq.md) or [`blasto:sqs`](sqs.md), keep a file in [`blasto:s3`](s3.md) or [`blasto:r2`](r2.md), look up a user with [`blasto:supabase`](supabase.md), [`blasto:firebase`](firebase.md), [`blasto:auth0`](auth0.md) or [`blasto:clerk`](clerk.md), or report a problem with [`blasto:datadog`](datadog.md), [`blasto:sentry`](sentry.md) or [`blasto:pagerduty`](pagerduty.md). Native programs use the matching Rust package or REST API. Workers use REST or a binding.
+**Source preview.** You can also send a message with [`blasto:kafka`](kafka.md), [`blasto:rabbitmq`](rabbitmq.md) or [`blasto:sqs`](sqs.md), keep a file in [`blasto:s3`](s3.md) or [`blasto:r2`](r2.md), look up a user with [`blasto:supabase`](supabase.md), [`blasto:firebase`](firebase.md), [`blasto:auth0`](auth0.md) or [`blasto:clerk`](clerk.md), or report a problem with [`blasto:datadog`](datadog.md), [`blasto:sentry`](sentry.md) or [`blasto:pagerduty`](pagerduty.md). Kafka works the same way in a native program and a Worker. The others use the matching Rust package or REST API in a native program, and REST or a binding in a Worker.
 
 ## Keep files online
 

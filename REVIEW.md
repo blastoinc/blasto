@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of Kafka, also from a Worker
+
+`blasto:kafka` could send one text and read partition 0. It now has 16 functions, and `command` sends any of the 79 requests in the protocol of Kafka 4.4. The same program runs in a Worker.
+
+- Shared Rust code writes and reads every message. A native program and a Worker only connect, sign in and carry bytes. The list of requests comes from Kafka's own files through [a script](scripts/kafka-schema.py). This replaces `rskafka`.
+- Blasto opens messages packed with gzip, snappy, lz4 and zstd with its own small readers, because a Worker program is built without Cargo. The files of four real tools were read back whole, and damaged copies never crashed the readers.
+- [The Kafka check](tests/kafka.mjs) runs two real Kafka 4.4 servers, and each leads some partitions. Both targets run the same calls. Kafka's own Java tools write packed messages, read ours and confirm that 40 keys go to the same partitions.
+- The check found a real mistake. In a new topic one partition can save its messages while another is not ready. Only the refused part is now sent again.
+- Not tested: a hosted Kafka service and a deployed Worker. Not included: packing messages when sending, client certificates and Amazon's own sign-in.
+
 ## Reach all of a mailbox over IMAP, also from a Worker
 
 Source preview. [IMAP](docs/language/imap.md) gained `command`, which sends any command with safe values, and now runs in a Worker.

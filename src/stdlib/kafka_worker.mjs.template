@@ -1,32 +1,238 @@
+const kafkaFailed = 'the Kafka call failed'
+const kafkaLost = 'could not connect to Kafka'
+const kafkaRefused = 'Kafka refused the user name or password'
+const kafkaMost = 8 * 1024 * 1024
+// The kind of sign-in that a server accepted before, by the name of its variable.
+const kafkaWays = new Map()
+
 async function host_kafka(request, env) {
-  const maxBytes = 1024 * 1024
-  const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
-  const endpoint = read(request.endpoint)
-  if (!endpoint) return `!missing environment variable ${request.endpoint}`
-  const token = request.token ? read(request.token) : ''
-  if (request.token && !token) return `!missing environment variable ${request.token}`
-  const extra = request.extra ? read(request.extra) : ''
+  if (request.action !== 'wire') return kafkaGateway(request, env)
+  if (typeof env?.[request.rest] === 'string' && env[request.rest]) return '!#gateway'
+  if (request.wait) await new Promise(done => setTimeout(done, request.wait))
+  if (!request.frames.length) return '='
+  const lines = []
+  let timer
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject('Kafka took too long to answer'), 30000)
+  })
+  // A string is a fixed reason. Anything else could hold private details.
+  try {
+    return '=' + await Promise.race([kafkaRun(request, env, lines), late])
+  } catch (error) {
+    return '!' + (typeof error === 'string' ? error : kafkaFailed)
+  } finally {
+    clearTimeout(timer)
+    // The call is over, so it must not try another server.
+    lines.over = true
+    for (const line of lines) line.close()
+  }
+}
+
+async function kafkaRun(request, env, lines) {
+  const read = name => (typeof env?.[name] === 'string' ? env[name] : '')
+  const need = name => read(name) || (() => { throw `missing environment variable ${name}` })()
+  const list = need(request.url).split(',').map(part => part.trim()).filter(Boolean).map(part => {
+    const [, scheme, host, port = '9092'] = /^(?:(kafka|kafka\+ssl):\/\/)?(\[[\da-f:.]+\]|[a-z0-9._-]+)(?::(\d{1,5}))?\/?$/i.exec(part) ?? []
+    if (!host || !Number(port) || Number(port) > 65535) throw `write ${request.url} as host:9092, with commas between several servers`
+    return { host, port, secure: scheme?.toLowerCase() === 'kafka+ssl' }
+  })
+  if (!list.length) throw `write ${request.url} as host:9092, with commas between several servers`
+  const token = request.token && need(request.token)
+  const user = token ? '' : request.signIn ? need(request.user) : read(request.user)
+  const password = user && need(request.password)
+  if (/[\0\r\n]/.test(token + user + password)) throw 'write the user name, password and access token on one line'
+  const secure = list.some(server => server.secure)
+  const places = request.place ? [/^(.+):(\d+)$/.exec(request.place).slice(1)] : list.map(({ host, port }) => [host, port])
+
+  let last = kafkaLost
+  for (const [host, port] of places) {
+    if (lines.over) break
+    const hostname = host.replace(/^\[|\]$/g, '')
+    const local = ['127.0.0.1', '::1', 'localhost'].includes(hostname)
+    const at = { hostname, port: Number(port), secure: secure || (Boolean(user || token) && !local) }
+    let ready = false
+    try {
+      const line = await kafkaOpen(at, { user, password, token, name: request.url }, lines)
+      ready = true
+      const replies = []
+      for (const frame of request.frames) {
+        replies.push(kafkaBase64(await line.ask(Uint8Array.from(atob(frame), letter => letter.charCodeAt(0)))))
+      }
+      return replies.join(',')
+    } catch (error) {
+      // Try the next server only if this one never got the request.
+      if (ready) throw error
+      last = typeof error === 'string' ? error : kafkaLost
+      if (last === kafkaRefused) throw last
+    }
+  }
+  throw last
+}
+
+function kafkaBase64(bytes) {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
+  return btoa(text)
+}
+
+// Connect and sign in. The name of the strongest way comes first.
+async function kafkaOpen(at, sign, lines) {
+  // Only Workers have this module, so load it when a program uses Kafka.
+  const { connect } = await import('cloudflare:sockets')
+  const start = async () => {
+    const socket = connect({ hostname: at.hostname, port: at.port }, { secureTransport: at.secure ? 'on' : 'off', allowHalfOpen: false })
+    const line = kafkaLine(socket)
+    lines.push(line)
+    // Nothing was sent yet, so another server can still take the request.
+    // Leave time for the next server in the list.
+    let timer
+    const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(kafkaLost), 10000) })
+    try {
+      await Promise.race([socket.opened, slow])
+    } catch (error) {
+      line.close()
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+    return line
+  }
+  let line = await start()
+  if (!sign.user && !sign.token) return line
+  const shake = async way => {
+    const reply = await line.ask(kafkaSmall(17, 1, kafkaText(way)))
+    const code = new DataView(reply.buffer, reply.byteOffset).getInt16(4)
+    return { code, known: new TextDecoder().decode(reply.subarray(10)).split(/[^\w-]+/) }
+  }
+  let way = sign.token ? 'OAUTHBEARER' : kafkaWays.get(sign.name) ?? 'SCRAM-SHA-512'
+  const { code, known } = await shake(way)
+  if (code === 33) {
+    way = sign.token ? '' : ['SCRAM-SHA-512', 'SCRAM-SHA-256', 'PLAIN'].find(way => known.includes(way))
+    if (!way) throw sign.token ? 'Kafka does not accept an access token' : 'Kafka does not accept a user name and password'
+    // The server hangs up after a way that it does not know.
+    line.close()
+    line = await start()
+    if ((await shake(way)).code) throw kafkaFailed
+  } else if (code) {
+    throw kafkaFailed
+  }
+  await kafkaSign(line, way, sign)
+  if (!sign.token) kafkaWays.set(sign.name, way)
+  return line
+}
+
+function kafkaText(text) {
+  const bytes = new TextEncoder().encode(text)
+  return new Uint8Array([bytes.length >> 8, bytes.length & 255, ...bytes])
+}
+
+// A request without compact numbers. The program itself writes all others.
+function kafkaSmall(key, version, body) {
+  return new Uint8Array([0, key, 0, version, 0, 0, 0, 0, ...kafkaText('blasto'), ...body])
+}
+
+async function kafkaSign(line, way, { user, password, token }) {
+  const bytes = text => new TextEncoder().encode(text)
+  const ask = async text => {
+    const body = new Uint8Array([0, 0, 0, 0, ...bytes(text)])
+    new DataView(body.buffer).setInt32(0, body.length - 4)
+    const reply = await line.ask(kafkaSmall(36, 0, body))
+    const view = new DataView(reply.buffer, reply.byteOffset, reply.length)
+    if (view.getInt16(4)) throw kafkaRefused
+    const reason = Math.max(view.getInt16(6), 0)
+    return new TextDecoder().decode(reply.subarray(12 + reason))
+  }
+  if (way === 'PLAIN') return void await ask(`\0${user}\0${password}`)
+  if (way === 'OAUTHBEARER') {
+    // An answer holds the reason for a refusal.
+    if (await ask(`n,,\x01auth=Bearer ${token}\x01\x01`)) throw 'Kafka refused the access token'
+    return
+  }
+  const hash = way.replace('SCRAM-SHA-', 'SHA-')
+  const nonce = kafkaBase64(crypto.getRandomValues(new Uint8Array(24)))
+  const start = `n=${user.replaceAll('=', '=3D').replaceAll(',', '=2C')},r=${nonce}`
+  const first = await ask(`n,,${start}`)
+  const [, both, salt, rounds] = /^r=([^,]+),s=([^,]+),i=(\d+)/.exec(first) ?? []
+  if (!both?.startsWith(nonce) || Number(rounds) < 4096) throw kafkaRefused
+  const key = await crypto.subtle.importKey('raw', bytes(password), 'PBKDF2', false, ['deriveBits'])
+  const salted = await crypto.subtle.deriveBits({
+    name: 'PBKDF2', hash, iterations: Number(rounds), salt: Uint8Array.from(atob(salt), letter => letter.charCodeAt(0)),
+  }, key, Number(hash.slice(4)))
+  const mac = async (key, text) => crypto.subtle.sign('HMAC',
+    await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']), bytes(text))
+  const client = await mac(salted, 'Client Key')
+  const all = `${start},${first},c=biws,r=${both}`
+  const proof = new Uint8Array(client)
+  const mask = new Uint8Array(await mac(await crypto.subtle.digest(hash, client), all))
+  for (let at = 0; at < proof.length; at++) proof[at] ^= mask[at]
+  const last = await ask(`c=biws,r=${both},p=${kafkaBase64(proof)}`)
+  const expected = kafkaBase64(new Uint8Array(await mac(await mac(salted, 'Server Key'), all)))
+  if (!last.split(',').includes(`v=${expected}`)) throw kafkaRefused
+}
+
+// Send one request at a time. Its size comes first, and so does the reply's.
+function kafkaLine(socket) {
+  // A failed connection also rejects these. The read below reports it.
+  socket.opened?.catch(() => {})
+  socket.closed?.catch(() => {})
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  reader.closed.catch(() => {})
+  writer.closed.catch(() => {})
+  let held = new Uint8Array(0)
+  let closed = false
+  const take = async size => {
+    const parts = [held]
+    let length = held.length
+    while (length < size) {
+      const { value, done } = await reader.read()
+      if (done) throw new Error('closed')
+      parts.push(value)
+      length += value.length
+    }
+    const all = new Uint8Array(length)
+    let at = 0
+    for (const part of parts) {
+      all.set(part, at)
+      at += part.length
+    }
+    held = all.subarray(size)
+    return all.subarray(0, size)
+  }
+  return {
+    close() {
+      closed = true
+      try { socket.close()?.catch(() => {}) } catch {}
+    },
+    async ask(frame) {
+      if (closed) throw new Error('closed')
+      const all = new Uint8Array(frame.length + 4)
+      new DataView(all.buffer).setInt32(0, frame.length)
+      all.set(frame, 4)
+      // The read below reports a write that fails.
+      writer.write(all).catch(() => {})
+      const start = await take(4)
+      const size = new DataView(start.buffer, start.byteOffset).getInt32(0)
+      if (size < 4 || size > 0x20000000) throw 'the address did not answer like a Kafka server'
+      if (size > kafkaMost) throw 'the reply exceeds 1 MiB'
+      return take(size)
+    },
+  }
+}
+
+async function kafkaGateway(request, env) {
+  const endpoint = typeof env?.[request.rest] === 'string' ? env[request.rest] : ''
+  if (!endpoint) return `!missing environment variable ${request.rest}`
   const base = endpoint.replace(/\/+$/, '')
   const local = /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(?::\d+)?(\/|$)/.test(base)
   if (!(base.startsWith('https://') || local)) {
     return '!use an https address, or http on this computer for tests'
   }
-  const headers = { 'User-Agent': 'blasto', Accept: 'application/json' }
-  if (token) headers.Authorization = token.startsWith('Bearer ') ? token : `Bearer ${token}`
-  
-  request.method = 'POST'
-  request.path = request.action === 'produce' ? '/produce' : '/consume'
-  request.body = JSON.stringify({ topic: request.target, message: request.body })
-
-  const url = request.path.startsWith('http://') || request.path.startsWith('https://')
-    ? request.path
-    : base + request.path
-  const sends = request.method === 'POST' || request.method === 'PUT' || request.method === 'PATCH'
   try {
-    const response = await fetch(url, {
-      method: request.method,
-      headers: { ...headers, ...(sends ? { 'Content-Type': 'application/json' } : {}) },
-      body: sends ? request.body : undefined,
+    const response = await fetch(`${base}/${request.action}`, {
+      method: 'POST',
+      headers: { 'User-Agent': 'blasto', Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: request.target, message: request.body }),
       redirect: 'manual',
       signal: AbortSignal.timeout(30000),
     })
@@ -35,9 +241,9 @@ async function host_kafka(request, env) {
       return `!HTTP ${response.status}`
     }
     const text = await response.text()
-    if (text.length > maxBytes) return '!the reply exceeds 1 MiB'
+    if (text.length > 1024 * 1024) return '!the reply exceeds 1 MiB'
     return text.includes('\0') ? '!the reply is not UTF-8 text' : '=' + (text || 'OK')
   } catch (error) {
-    return error?.name === 'TimeoutError' ? '!Kafka took too long to answer' : '!the Kafka call failed'
+    return error?.name === 'TimeoutError' ? '!Kafka took too long to answer' : `!${kafkaFailed}`
   }
 }

@@ -1,0 +1,404 @@
+// Use two real Kafka servers from a native program and from a Worker.
+// Usage: node tests/kafka.mjs <blasto> <folder of Kafka 4>
+// Each server leads some partitions, so a call must ask the right one.
+// It starts Kafka on this computer only. Kafka's own tools write and read some
+// of the messages, so both sides must agree with them.
+import assert from 'node:assert/strict'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { pbkdf2Sync, randomBytes } from 'node:crypto'
+import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import http from 'node:http'
+import net from 'node:net'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { Duplex } from 'node:stream'
+import { setTimeout as wait } from 'node:timers/promises'
+import tls from 'node:tls'
+import { pathToFileURL } from 'node:url'
+
+const cli = resolve(process.argv[2])
+const kafka = resolve(process.argv[3])
+const folder = mkdtempSync(join(tmpdir(), 'blasto-kafka-'))
+const calls = {
+  produce: 'produce(a, b)', keyed: 'produce(a, b, { key: c, headers: "{\\"shop\\":\\"é\\"}" })', placed: 'produce(a, b, { partition: 1 })',
+  produceMany: 'produceMany(a, b)', consume: 'consume(a)', grouped: 'consume(a, { group: b })', few: 'consume(a, { group: b, limit: 2 })',
+  readMessages: 'readMessages(a)', part: 'readMessages(a, { partition: 1 })', from: 'readMessages(a, { partition: 0, offset: b, limit: 2 })', first: 'readMessages(a, { offset: b })',
+  look: 'readMessages(a, { group: b })', patient: 'consume(a, { group: b, waitMs: 3000 })', listTopics: 'listTopics()', describeTopic: 'describeTopic(a)',
+  createTopic: 'createTopic(a)', wide: 'createTopic(a, { partitions: 3, copies: 1 })', copied: 'createTopic(a, { copies: 5 })', deleteTopic: 'deleteTopic(a)', setPartitions: 'setPartitions(a, 4)',
+  getSettings: 'getSettings(a)', setSetting: 'setSetting(a, b, c)', listGroups: 'listGroups()', getOffsets: 'getOffsets(a)',
+  saveOffset: 'saveOffset(a, b, c)', saveSecond: 'saveOffset(a, b, c, { partition: 1 })', deleteGroup: 'deleteGroup(a)', command: 'command(a, b)', there: 'command(a, b, { server: 1 })', nowhere: 'command(a, b, { server: 9 })',
+  signed: 'consume(a, { userEnv: "CAFE_USER", passwordEnv: "CAFE_PASSWORD" })', token: 'consume(a, { accessTokenEnv: "CAFE_TOKEN" })',
+}
+const names = [...new Set(Object.values(calls).map(code => code.split('(')[0]))]
+writeFileSync(join(folder, 'cafe.blasto'), `import { ${names.join(', ')} } from "blasto:kafka";
+function main(action: string, a: string, b: string, c: string): void {
+${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
+        if (const text = ${code}) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    }`).join('\n')}
+    if (action === "often") {
+        for (let time = 0; time < 6; time++) {
+            if (const text = consume(a, { group: b })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+        }
+    }
+}
+`)
+
+// Stand in for the sockets of a Worker, with the same methods.
+let trust
+let connected = 0
+globalThis.blastoTestConnect = ({ hostname, port }, options) => {
+  connected++
+  // A server that never answers.
+  if (hostname === 'silent.test') {
+    const wait = new Promise(() => {})
+    return { readable: new ReadableStream(), writable: new WritableStream(), closed: wait, opened: wait, close: async () => {} }
+  }
+  const socket = options.secureTransport === 'on' ? tls.connect({ host: hostname, port, ca: trust }) : net.connect(port, hostname)
+  socket.on('error', () => {})
+  const { readable, writable } = Duplex.toWeb(socket)
+  const closed = new Promise(done => socket.on('close', done))
+  const opened = new Promise((done, fail) => {
+    socket.once(options.secureTransport === 'on' ? 'secureConnect' : 'connect', done)
+    socket.once('error', fail)
+  })
+  return { readable, writable, closed, opened, close: async () => { socket.destroy() } }
+}
+registerHooks({
+  resolve: (name, context, next) => name === 'cloudflare:sockets'
+    ? { url: 'data:text/javascript,export const connect = (...all) => globalThis.blastoTestConnect(...all)', shortCircuit: true }
+    : next(name, context),
+})
+
+const free = () => new Promise(done => {
+  const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)) })
+})
+const control = await free()
+const ports = [[await free(), await free(), await free()], [await free(), await free(), await free()]]
+const [open, signed, safe] = ports[0]
+const password = 'pa"ss,=é'
+const certificate = (name, ...extra) => execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+  '-subj', `/CN=${name}`, '-keyout', `${name}.key`, '-out', `${name}.pem`, ...extra], { cwd: folder, stdio: 'ignore' })
+certificate('signer')
+certificate('kafka', '-CA', 'signer.pem', '-CAkey', 'signer.key', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost', '-addext', 'basicConstraints=critical,CA:FALSE')
+trust = readFileSync(join(folder, 'signer.pem'))
+writeFileSync(join(folder, 'both.pem'), readFileSync(join(folder, 'kafka.key'), 'utf8') + readFileSync(join(folder, 'kafka.pem'), 'utf8'))
+const login = 'org.apache.kafka.common.security'
+ports.forEach(([open, signed, safe], at) => writeFileSync(join(folder, `server${at}.properties`), `
+process.roles=${at ? 'broker' : 'broker,controller'}
+node.id=${at + 1}
+controller.quorum.voters=1@127.0.0.1:${control}
+controller.listener.names=CONTROLLER
+inter.broker.listener.name=OPEN
+listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
+advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe}
+listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,CONTROLLER:PLAINTEXT
+listener.name.signed.sasl.enabled.mechanisms=SCRAM-SHA-512,PLAIN
+listener.name.signed.scram-sha-512.sasl.jaas.config=${login}.scram.ScramLoginModule required;
+listener.name.signed.plain.sasl.jaas.config=${login}.plain.PlainLoginModule required user_plain="plain-secret";
+listener.name.safe.sasl.enabled.mechanisms=SCRAM-SHA-256,OAUTHBEARER
+listener.name.safe.scram-sha-256.sasl.jaas.config=${login}.scram.ScramLoginModule required;
+listener.name.safe.oauthbearer.sasl.jaas.config=${login}.oauthbearer.OAuthBearerLoginModule required unsecuredLoginStringClaim_sub="cafe";
+listener.name.safe.ssl.keystore.type=PEM
+listener.name.safe.ssl.keystore.location=${join(folder, 'both.pem')}
+log.dirs=${join(folder, `data${at}`)}
+num.partitions=1
+offsets.topic.replication.factor=1
+offsets.topic.num.partitions=3
+transaction.state.log.replication.factor=1
+transaction.state.log.min.isr=1
+transaction.state.log.num.partitions=3
+group.initial.rebalance.delay.ms=0
+`))
+const java = (heap, ...args) => [`-Xmx${heap}`, '-cp', join(kafka, 'libs', '*'), ...args]
+const tool = (main, args, input = '') => new Promise((done, fail) => {
+  const child = execFile('java', java('256m', main, ...args), { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem.slice(0, 2000) + out.slice(0, 2000))) : done(out))
+  child.stdin.end(input)
+})
+await Promise.all([0, 1].map(at => tool('kafka.tools.StorageTool', ['format', '-t', 'MkU3OEVBNTcwNTJENDM2Qg', '-c', `server${at}.properties`])))
+const log = openSync(join(folder, 'log'), 'w')
+const servers = [0, 1].map(at => spawn('java', java('512m', 'kafka.Kafka', `server${at}.properties`), { cwd: folder, stdio: ['ignore', log, log] }))
+const stopped = Promise.all(servers.map(server => new Promise(done => server.on('exit', done))))
+try {
+  const build = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'cafe.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
+  await Promise.all([build('-o', 'cafe'), build('--emit=worker-module', '-o', 'worker')])
+  const { run } = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
+  const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
+  const text = value => typeof value === 'string' ? value : JSON.stringify(value)
+  const pad = args => [...args.map(text), '', '', ''].slice(0, 4)
+  const sides = {
+    native: (env, ...args) => new Promise((done, fail) => execFile(join(folder, 'cafe'), pad(args), { env, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1)))),
+    worker: async (env, ...args) => (await run(program, pad(args), env)).replace(/\n$/, ''),
+  }
+  const plain = { KAFKA_BROKERS: `127.0.0.1:${open}` }
+  let said
+  for (let tries = 0; tries < 60; tries++) {
+    said = await sides.native(plain, 'command', 'DescribeCluster', {})
+    if (!said.startsWith('!') && JSON.parse(said).brokers.length === 2) break
+    assert(servers.every(server => server.exitCode === null), 'Kafka stopped')
+    await wait(500)
+  }
+  assert.equal(await sides.native(plain, 'listTopics'), '[]')
+  // Kafka accepts only plain letters in such a name, but any in a password.
+  const upsertions = [[1, 'sha256', 32], [2, 'sha512', 64]].map(([mechanism, hash, size]) => {
+    const salt = randomBytes(16)
+    return { name: 'sam,=', mechanism, iterations: 4096, salt: salt.toString('base64'), saltedPassword: pbkdf2Sync(password, salt, 4096, size, hash).toString('base64') }
+  })
+  for (const upsertion of upsertions) {
+    const added = JSON.parse(await sides.native(plain, 'command', 'AlterUserScramCredentials', { deletions: [], upsertions: [upsertion] }))
+    assert.equal(added.results[0].errorCode, 0)
+  }
+
+  for (const [side, use] of Object.entries(sides)) {
+    const ask = (...args) => use(plain, ...args)
+    // A Worker goes on to the next server when the first one stays silent.
+    const patient = side === 'worker' ? use({ KAFKA_BROKERS: `silent.test:9092,${plain.KAFKA_BROKERS}` }, 'command', 'DescribeCluster', '{}') : null
+    const is = async (wanted, ...args) => {
+      const said = await ask(...args)
+      const what = `${side}: ${args.map(text).join(' ').slice(0, 300)}`
+      if (wanted instanceof RegExp) assert.match(said, wanted, what)
+      else assert.equal(said, text(wanted), what)
+    }
+    const json = async (...args) => JSON.parse(await ask(...args))
+    const topic = `${side}-orders`
+    const group = `${side} "kitchen"`
+
+    // The first message makes the topic, as with Kafka's own tools.
+    await is('OK', 'produce', topic, 'Tea "hot" ☕')
+    await is([{ partition: 0, offset: 1 }, { partition: 0, offset: 2 }, { partition: 0, offset: 3 }], 'produceMany', topic,
+      ['Pie', { value: null, key: 'gone' }, { valueBase64: 'AP8=', headers: { a: null }, timestamp: 5 }])
+    const all = await json('readMessages', topic)
+    assert(Math.abs(all[0].timestamp - Date.now()) < 60000)
+    assert.deepEqual(all.map(({ timestamp, ...rest }) => rest), [
+      { partition: 0, offset: 0, key: null, value: 'Tea "hot" ☕', headers: {} }, { partition: 0, offset: 1, key: null, value: 'Pie', headers: {} },
+      { partition: 0, offset: 2, key: 'gone', value: null, headers: {} }, { partition: 0, offset: 3, key: null, valueBase64: 'AP8=', headers: { a: null } },
+    ])
+    assert.equal(all[3].timestamp, 5)
+    await is('!the reply is not UTF-8 text', 'consume', topic)
+    assert.deepEqual((await json('from', topic, '1')).map(({ offset }) => offset), [1, 2])
+    assert.deepEqual((await json('first', topic, '3')).map(({ offset }) => offset), [3])
+    await is('[]', 'first', topic, '4')
+    await is('!this topic has no message at that offset', 'first', topic, '99')
+    await is('!write the offset as a whole number in quotes, such as "42"', 'first', topic, '-1')
+
+    // A group remembers its place. Reading without saving does not move it.
+    const lunch = `${side}-lunch`
+    await is('OK', 'wide', lunch)
+    await is('!a topic with that name already exists', 'createTopic', lunch)
+    await is('!Kafka does not have enough servers for that many copies', 'copied', `${side}-many`)
+    await is('!use a topic name of letters, digits, dots, dashes and underscores', 'createTopic', 'a b')
+    assert.equal((await json('produceMany', lunch, ['a', 'b', 'c'])).length, 3)
+    assert.equal((await json('look', lunch, group)).length, 3)
+    await is(['a', 'b'], 'few', lunch, group)
+    await is(['c'], 'grouped', lunch, group)
+    await is('[]', 'grouped', lunch, group)
+    const late = ask('patient', lunch, group)
+    await wait(700)
+    await is('OK', 'placed', lunch, 'd')
+    assert.equal(await late, '["d"]')
+    assert.equal((await json('part', lunch)).at(-1).value, 'd')
+    assert((await json('listGroups')).includes(group))
+    const places = await json('getOffsets', group)
+    assert.deepEqual(places.map(({ topic, partition }) => [topic, partition]), [0, 1, 2].map(part => [lunch, part]))
+    assert.equal(places.reduce((all, { offset }) => all + offset, 0), 4)
+    await is('OK', 'saveSecond', group, lunch, '0')
+    assert.equal(JSON.parse(await ask('look', lunch, group)).at(-1).value, 'd')
+    await is('OK', 'deleteGroup', group)
+    await is('!Kafka has no group with that name', 'deleteGroup', group)
+    await is('[]', 'getOffsets', group)
+
+    // Topics can be changed and described.
+    await is('OK', 'setPartitions', lunch)
+    await is('!use a larger number of partitions, up to what Kafka allows', 'setPartitions', lunch)
+    const parts = await json('describeTopic', lunch)
+    assert.deepEqual(parts.map(({ partition, first }) => [partition, first]), [0, 1, 2, 3].map(part => [part, 0]))
+    assert(parts.every(({ leader, copies }) => copies.length === 1 && copies[0] === leader))
+    assert.deepEqual([...new Set(parts.map(({ leader }) => leader))].sort(), [1, 2])
+    assert.equal(parts.reduce((all, { next }) => all + next, 0), 4)
+    await is('OK', 'setSetting', lunch, 'retention.ms', '1000')
+    assert.equal((await json('getSettings', lunch))['retention.ms'], '1000')
+    await is('OK', 'setSetting', lunch, 'retention.ms', '')
+    assert.equal((await json('getSettings', lunch))['retention.ms'], '604800000')
+    await is('!Kafka does not accept that setting', 'setSetting', lunch, 'tea', 'hot')
+    for (const call of ['consume', 'describeTopic', 'getSettings', 'deleteTopic']) {
+      await is('!Kafka has no topic with that name, or no partition with that number', call, `${side}-none`)
+    }
+
+    // The same key lands where Kafka's own Java client puts it.
+    const keys = Array.from({ length: 40 }, (_, n) => `customer-${n}-é`.slice(0, 5 + n % 13) + n)
+    const spread = `${side}-spread`
+    await is('OK', 'wide', spread)
+    const mine = await json('produceMany', spread, keys.map(key => ({ key, value: 'mine' })))
+    const at = ['--bootstrap-server', plain.KAFKA_BROKERS]
+    await tool('org.apache.kafka.tools.ConsoleProducer', [...at, '--topic', spread, '--reader-property', 'parse.key=true', '--reader-property', 'key.separator=|'], keys.map(key => `${key}|theirs\n`).join(''))
+    const theirs = (await json('readMessages', spread)).filter(({ value }) => value === 'theirs')
+    assert.deepEqual(keys.map(key => theirs.find(item => item.key === key)?.partition), mine.map(({ partition }) => partition))
+    // The Java client can read a message with a key and a header.
+    await is('OK', 'keyed', `${side}-java`, 'Mint tea', 'k1')
+    const read = await tool('org.apache.kafka.tools.consumer.ConsoleConsumer', [...at, '--topic', `${side}-java`, '--from-beginning', '--max-messages', '1',
+      '--formatter-property', 'print.key=true', '--formatter-property', 'print.headers=true', '--formatter-property', 'print.offset=true'])
+    assert.equal(read.trim().split('\n').at(-1), 'Offset:0\tshop:é\tk1\tMint tea')
+
+    // Every request works by name. This one saves four messages, and undoes two.
+    const books = `${side}-books`
+    await is('OK', 'createTopic', books)
+    // Code 51 means that the last transaction is still ending. With 14 to 16
+    // the server is still getting ready for its first one.
+    const ready = async (code, ...args) => {
+      for (;;) {
+        const reply = await json('command', ...args)
+        if (![14, 15, 16, 51].includes(code(reply))) return reply
+        await wait(100)
+      }
+    }
+    const pay = async (value, sequence, committed) => {
+      const { producerId, producerEpoch, errorCode } = await ready(reply => reply.errorCode, 'InitProducerId', { transactionalId: `${side}-pay`, transactionTimeoutMs: 60000, producerId: -1, producerEpoch: -1 })
+      assert.equal(errorCode, 0)
+      const id = { v3AndBelowTransactionalId: `${side}-pay`, v3AndBelowProducerId: producerId, v3AndBelowProducerEpoch: producerEpoch }
+      const added = await ready(reply => reply.resultsByTopicV3AndBelow[0].resultsByPartition[0].partitionErrorCode, 'AddPartitionsToTxn', { ...id, v3AndBelowTopics: [{ name: books, partitions: [0] }] })
+      assert.equal(added.resultsByTopicV3AndBelow[0].resultsByPartition[0].partitionErrorCode, 0)
+      for (const baseSequence of [0, 1]) {
+        const sent = await json('command', 'Produce', { transactionalId: `${side}-pay`, acks: -1, timeoutMs: 5000, topicData: [{ name: books, partitionData: [{ index: 0,
+          records: { producerId, producerEpoch, baseSequence, transactional: true, messages: [value + baseSequence] } }] }] })
+        assert.equal(sent.responses[0].partitionResponses[0].errorCode, 0)
+      }
+      assert.equal((await json('command', 'EndTxn', { transactionalId: `${side}-pay`, producerId, producerEpoch, committed })).errorCode, 0)
+    }
+    await pay('undone', 1, false)
+    await pay('paid', 2, true)
+    await is('OK', 'produce', books, 'after')
+    for (let tries = 0; tries < 20 && (await ask('consume', books)) !== '["paid0","paid1","after"]'; tries++) await wait(200)
+    await is(['paid0', 'paid1', 'after'], 'consume', books)
+    // This starts in the middle of the undone transaction.
+    assert.deepEqual((await json('first', books, '1')).map(({ value }) => value), ['paid0', 'paid1', 'after'])
+    await is(['paid0', 'paid1'], 'few', books, group)
+    await is(['after'], 'few', books, group)
+    // The steps inside a function do not use up the 20 calls of a Worker.
+    await is(Array(6).fill('[]').join('\n'), 'often', books, group)
+    if (patient) assert.equal(JSON.parse(await patient).brokers.length, 2)
+    const cluster = await json('command', 'DescribeCluster', {})
+    assert.deepEqual(cluster.brokers.map(({ port }) => port).sort(), ports.map(([open]) => open).sort())
+    assert.equal((await json('there', 'ApiVersions', {})).errorCode, 0)
+    await is('!Kafka has no server with that number', 'nowhere', 'ApiVersions', {})
+    await is('!this request has no field with that name, or this Kafka server is too old for it', 'command', 'DescribeCluster', { tea: 1 })
+    await is('!a value in this request has the wrong form', 'command', 'Metadata', { topics: 'tea' })
+    const raw = await json('command', 'Fetch', { maxWaitMs: 0, minBytes: 1, topics: [{ topic, partitions: [{ partition: 0, fetchOffset: 0, partitionMaxBytes: 1000000 }] }] })
+    assert.equal(raw.responses[0].partitions[0].records.map(({ value }) => value)[1], 'Pie')
+    // Only isolation level 1 leaves the undone transaction out.
+    for (const [isolationLevel, wanted] of [[0, ['undone0', 'undone1', 'paid0', 'paid1', 'after']], [1, ['paid0', 'paid1', 'after']]]) {
+      const { responses } = await json('command', 'Fetch', { maxWaitMs: 0, minBytes: 1, isolationLevel, topics: [{ topic: books, partitions: [{ partition: 0, fetchOffset: 0, partitionMaxBytes: 1000000 }] }] })
+      assert.deepEqual(responses[0].partitions[0].records.map(({ value }) => value), wanted)
+    }
+
+    // Several servers can hold one topic. Each partition has its own leader.
+    for (const { partition, first, next } of await json('describeTopic', lunch)) {
+      const [reply] = (await json('command', 'DeleteRecords', { timeoutMs: 5000, topics: [{ name: lunch, partitions: [{ partitionIndex: partition, offset: next }] }] })).topics
+      assert.deepEqual([reply.partitions[0].errorCode, reply.partitions[0].lowWatermark - first], [0, next - first])
+    }
+    await is('[]', 'consume', lunch)
+
+    // Large topics come in pieces that a group can follow.
+    const big = `${side}-big`
+    const long = Array.from({ length: 14 }, (_, at) => String(at % 10).repeat(100000))
+    for (const value of long) await is('OK', 'produce', big, value)
+    const pieces = []
+    for (let more = await json('grouped', big, group); more.length; more = await json('grouped', big, group)) pieces.push(more)
+    assert.deepEqual(pieces.flat(), long)
+    assert(pieces.length > 1)
+    await is('OK', 'setSetting', big, 'max.message.bytes', '1000')
+    await is('!the message is larger than Kafka allows', 'produce', big, long[0])
+    await is('OK', 'deleteTopic', big)
+  }
+
+  // Kafka's own client packs messages in four ways. Both sides open them all.
+  const lines = Array.from({ length: 3000 }, (_, at) => `order ${at} ${'tea '.repeat(at % 9)}${(at * 7919).toString(36)}`)
+  await Promise.all(['gzip', 'snappy', 'lz4', 'zstd'].map(async kind => {
+    await tool('org.apache.kafka.tools.ConsoleProducer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', kind, '--compression-codec', kind], lines.join('\n') + '\n')
+    for (const [side, use] of Object.entries(sides)) assert.equal(await use(plain, 'consume', kind), JSON.stringify(lines), `${side} ${kind}`)
+  }))
+
+  // Sign in with a password in three ways, or with a token.
+  const name = { KAFKA_USER: 'sam,=', KAFKA_PASSWORD: password }
+  const encrypted = `kafka+ssl://127.0.0.1:${safe}`
+  const token = [{ alg: 'none' }, { sub: 'cafe', iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 600 }].map(part => Buffer.from(JSON.stringify(part)).toString('base64url')).join('.') + '.'
+  const certificateFile = { SSL_CERT_FILE: join(folder, 'signer.pem') }
+  const wrong = '!Kafka refused the user name or password'
+  for (const [side, use] of Object.entries(sides)) {
+    const words = side === 'native' ? 'native-java' : 'worker-java'
+    const good = '["Mint tea"]'
+    const signs = { KAFKA_BROKERS: `localhost:1, 127.0.0.1:${signed}` }
+    for (const [env, action, wanted] of [
+      [{ ...signs, ...name }, 'consume', good],
+      [{ ...signs, ...name, KAFKA_PASSWORD: 'wrong-secret' }, 'consume', wrong],
+      [{ ...signs, KAFKA_USER: 'nobody', KAFKA_PASSWORD: password }, 'consume', wrong],
+      [{ ...signs, ...name, KAFKA_PASSWORD: '' }, 'consume', '!missing environment variable KAFKA_PASSWORD'],
+      [{ ...signs, ...name, KAFKA_PASSWORD: 'two\nlines' }, 'consume', '!write the user name, password and access token on one line'],
+      [signs, 'consume', /^!(the Kafka call failed|could not connect to Kafka)$/],
+      [signs, 'signed', '!missing environment variable CAFE_USER'],
+      [{ ...signs, CAFE_USER: name.KAFKA_USER, CAFE_PASSWORD: password }, 'signed', good],
+      [{ ...signs, CAFE_TOKEN: token }, 'token', '!Kafka does not accept an access token'],
+      [{ ...certificateFile, ...name, KAFKA_BROKERS: encrypted }, 'consume', good],
+      [{ ...certificateFile, ...name, KAFKA_BROKERS: encrypted, KAFKA_PASSWORD: 'wrong-secret' }, 'consume', wrong],
+      [{ ...certificateFile, KAFKA_BROKERS: encrypted, CAFE_TOKEN: token }, 'token', good],
+      [{ ...certificateFile, KAFKA_BROKERS: encrypted, CAFE_TOKEN: 'wrong-secret' }, 'token', '!Kafka refused the access token'],
+      [{ ...certificateFile, KAFKA_BROKERS: encrypted }, 'token', '!missing environment variable CAFE_TOKEN'],
+      [{}, 'consume', '!missing environment variable KAFKA_BROKERS'],
+      [{ KAFKA_BROKERS: 'http://cafe.test' }, 'consume', '!write KAFKA_BROKERS as host:9092, with commas between several servers'],
+      [{ KAFKA_BROKERS: `127.0.0.1:${await free()}` }, 'consume', '!could not connect to Kafka'],
+    ]) {
+      const said = await use(env, action, words)
+      if (wanted instanceof RegExp) assert.match(said, wanted, `${side} ${action}`)
+      else assert.equal(said, wanted, `${side} ${action} ${JSON.stringify(env)}`)
+      assert(!said.includes('secret'))
+    }
+  }
+  // PLAIN sends the password itself, so check it apart from the others.
+  const hidden = { KAFKA_BROKERS: `127.0.0.1:${signed}`, KAFKA_USER: 'plain', KAFKA_PASSWORD: 'plain-secret' }
+  for (const use of Object.values(sides)) assert.equal(await use(hidden, 'consume', 'native-java'), wrong)
+  // A server that nobody signed is refused before a name or password is sent.
+  assert.equal(await sides.native({ ...name, KAFKA_BROKERS: encrypted }, 'consume', 'native-java'), '!could not make a safe connection to Kafka')
+  trust = undefined
+  assert.equal(await sides.worker({ ...name, KAFKA_BROKERS: encrypted }, 'consume', 'native-java'), '!could not connect to Kafka')
+
+  // Once the time is up, a call must not try the next server.
+  const silent = net.createServer(socket => socket.on('error', () => {}))
+  await new Promise(done => silent.listen(0, '127.0.0.1', done))
+  const calm = globalThis.setTimeout
+  try {
+    globalThis.setTimeout = (work, time, ...rest) => calm(work, time === 30000 ? 200 : time, ...rest)
+    connected = 0
+    const place = `127.0.0.1:${silent.address().port}`
+    assert.equal(await sides.worker({ ...name, KAFKA_BROKERS: `${place},${place}` }, 'produce', 'native-orders', 'late'), '!Kafka took too long to answer')
+    await wait(200)
+    assert.equal(connected, 1)
+  } finally {
+    globalThis.setTimeout = calm
+    silent.close()
+  }
+
+  // A REST gateway still wins for the two basic calls.
+  const asked = []
+  const gateway = http.createServer((request, response) => {
+    let body = ''
+    request.on('data', part => { body += part })
+    request.on('end', () => { asked.push([request.url, JSON.parse(body)]); response.end(request.url === '/consume' ? '["Tea"]' : '') })
+  })
+  await new Promise(done => gateway.listen(0, '127.0.0.1', done))
+  const rest = { KAFKA_REST_URL: `http://127.0.0.1:${gateway.address().port}/` }
+  for (const use of Object.values(sides)) {
+    assert.equal(await use(rest, 'produce', 'orders', 'Tea "hot"'), 'OK')
+    assert.equal(await use(rest, 'consume', 'orders'), '["Tea"]')
+    assert.match(await use(rest, 'keyed', 'orders', 'Tea', 'k'), /^!a REST gateway has only produce and consume/)
+    assert.deepEqual(asked.splice(0), [['/produce', { topic: 'orders', message: 'Tea "hot"' }], ['/consume', { topic: 'orders', message: '' }]])
+  }
+  gateway.close()
+  gateway.closeAllConnections()
+  console.log('Kafka calls passed as a native program and as a Worker')
+} catch (error) {
+  console.error(readFileSync(join(folder, 'log'), 'utf8').split('\n').filter(line => /ERROR|WARN/.test(line)).slice(-15).join('\n'))
+  throw error
+} finally {
+  for (const server of servers) server.kill()
+  await stopped
+  rmSync(folder, { recursive: true, force: true })
+}

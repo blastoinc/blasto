@@ -154,7 +154,7 @@ Guide: `docs/language/memcached.md`
 
 ## blasto:kafka
 
-Send and read messages on a Kafka topic.
+Send and read messages with Kafka, and manage topics and groups.
 
 Example: `produce("orders", "Tea")`
 
@@ -163,7 +163,21 @@ Guide: `docs/language/kafka.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `produce(topic: string, message: string): string` | `string` | Send a message to a topic and return OK. |
-| `consume(topic: string): string` | `string` | Read waiting messages from a topic as a JSON list. |
+| `produceMany(topic: string, messages?: list \| string): string` | `string` | Send several messages and return where each one was saved, as a JSON list. |
+| `consume(topic: string): string` | `string` | Read the text of the messages in a topic as a JSON list. |
+| `readMessages(topic: string): string` | `string` | Read messages with their place, key, time and headers as a JSON list. |
+| `listTopics(): string` | `string` | Read the name of every topic as a JSON list. |
+| `describeTopic(topic: string): string` | `string` | Read the first and next offset of each partition as a JSON list. |
+| `createTopic(topic: string): string` | `string` | Create a topic and return OK. |
+| `deleteTopic(topic: string): string` | `string` | Delete a topic and all its messages. |
+| `setPartitions(topic: string, count: u32): string` | `string` | Give a topic more partitions. |
+| `getSettings(topic: string): string` | `string` | Read the settings of a topic as a JSON object. |
+| `setSetting(topic: string, name: string, value: string): string` | `string` | Change one setting of a topic. An empty value goes back to the usual one. |
+| `listGroups(): string` | `string` | Read the name of every group as a JSON list. |
+| `getOffsets(group: string): string` | `string` | Read the place of a group in each topic as a JSON list. |
+| `saveOffset(group: string, topic: string, offset: string): string` | `string` | Move a group to another place in a topic. |
+| `deleteGroup(group: string): string` | `string` | Forget a group and its places. |
+| `command(name: string, fields: string): string` | `string` | Send any Kafka request and return its whole reply as JSON. |
 
 ## blasto:rabbitmq
 

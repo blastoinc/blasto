@@ -1479,8 +1479,25 @@
           }
         },
         {
-          "description": "Read waiting messages from a topic as a JSON list.",
-          "example": "consume(\"orders\")",
+          "description": "Send several messages and return where each one was saved, as a JSON list.",
+          "example": "produceMany(\"orders\", [\"Tea\", \"Pie\"])",
+          "inputs": [
+            "topic: string",
+            "messages?: list | string"
+          ],
+          "name": "produceMany",
+          "result": "string",
+          "signature": "produceMany(topic: string, messages?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the text of the messages in a topic as a JSON list.",
+          "example": "consume(\"orders\", { group: \"kitchen\" })",
           "inputs": [
             "topic: string"
           ],
@@ -1493,21 +1510,283 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Read messages with their place, key, time and headers as a JSON list.",
+          "example": "readMessages(\"orders\", { limit: 10 })",
+          "inputs": [
+            "topic: string"
+          ],
+          "name": "readMessages",
+          "result": "string",
+          "signature": "readMessages(topic: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the name of every topic as a JSON list.",
+          "example": "listTopics()",
+          "inputs": [],
+          "name": "listTopics",
+          "result": "string",
+          "signature": "listTopics(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the first and next offset of each partition as a JSON list.",
+          "example": "describeTopic(\"orders\")",
+          "inputs": [
+            "topic: string"
+          ],
+          "name": "describeTopic",
+          "result": "string",
+          "signature": "describeTopic(topic: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Create a topic and return OK.",
+          "example": "createTopic(\"orders\", { partitions: 3 })",
+          "inputs": [
+            "topic: string"
+          ],
+          "name": "createTopic",
+          "result": "string",
+          "signature": "createTopic(topic: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Delete a topic and all its messages.",
+          "example": "deleteTopic(\"orders\")",
+          "inputs": [
+            "topic: string"
+          ],
+          "name": "deleteTopic",
+          "result": "string",
+          "signature": "deleteTopic(topic: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Give a topic more partitions.",
+          "example": "setPartitions(\"orders\", 6)",
+          "inputs": [
+            "topic: string",
+            "count: u32"
+          ],
+          "name": "setPartitions",
+          "result": "string",
+          "signature": "setPartitions(topic: string, count: u32): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the settings of a topic as a JSON object.",
+          "example": "getSettings(\"orders\")",
+          "inputs": [
+            "topic: string"
+          ],
+          "name": "getSettings",
+          "result": "string",
+          "signature": "getSettings(topic: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Change one setting of a topic. An empty value goes back to the usual one.",
+          "example": "setSetting(\"orders\", \"retention.ms\", \"86400000\")",
+          "inputs": [
+            "topic: string",
+            "name: string",
+            "value: string"
+          ],
+          "name": "setSetting",
+          "result": "string",
+          "signature": "setSetting(topic: string, name: string, value: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the name of every group as a JSON list.",
+          "example": "listGroups()",
+          "inputs": [],
+          "name": "listGroups",
+          "result": "string",
+          "signature": "listGroups(): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the place of a group in each topic as a JSON list.",
+          "example": "getOffsets(\"kitchen\")",
+          "inputs": [
+            "group: string"
+          ],
+          "name": "getOffsets",
+          "result": "string",
+          "signature": "getOffsets(group: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Move a group to another place in a topic.",
+          "example": "saveOffset(\"kitchen\", \"orders\", \"0\")",
+          "inputs": [
+            "group: string",
+            "topic: string",
+            "offset: string"
+          ],
+          "name": "saveOffset",
+          "result": "string",
+          "signature": "saveOffset(group: string, topic: string, offset: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Forget a group and its places.",
+          "example": "deleteGroup(\"kitchen\")",
+          "inputs": [
+            "group: string"
+          ],
+          "name": "deleteGroup",
+          "result": "string",
+          "signature": "deleteGroup(group: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any Kafka request and return its whole reply as JSON.",
+          "example": "command(\"DescribeCluster\", \"{}\")",
+          "inputs": [
+            "name: string",
+            "fields: string"
+          ],
+          "name": "command",
+          "result": "string",
+          "signature": "command(name: string, fields: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/kafka.md",
       "name": "blasto:kafka",
       "options": [
         {
-          "description": "The variable with the Kafka address. Native programs only.",
+          "description": "The variable with the Kafka servers. The default is KAFKA_BROKERS.",
           "name": "urlEnv"
         },
         {
           "description": "The variable with the REST gateway address.",
           "name": "restEnv"
+        },
+        {
+          "description": "The variable with the user name. The default is KAFKA_USER.",
+          "name": "userEnv"
+        },
+        {
+          "description": "The variable with the password. The default is KAFKA_PASSWORD.",
+          "name": "passwordEnv"
+        },
+        {
+          "description": "The variable with an access token, used in place of a password.",
+          "name": "accessTokenEnv"
+        },
+        {
+          "description": "Keep messages with the same key in order, in one partition.",
+          "name": "key"
+        },
+        {
+          "description": "Extra details for the message as a JSON object.",
+          "name": "headers"
+        },
+        {
+          "description": "Use only this numbered part of the topic.",
+          "name": "partition"
+        },
+        {
+          "description": "Start at this number, written in quotes.",
+          "name": "offset"
+        },
+        {
+          "description": "Start after the messages that this group already read. consume also saves the new place.",
+          "name": "group"
+        },
+        {
+          "description": "The most messages to return.",
+          "name": "limit"
+        },
+        {
+          "description": "How long to wait for a new message if none is there yet.",
+          "name": "waitMs"
+        },
+        {
+          "description": "How many parts a new topic has.",
+          "name": "partitions"
+        },
+        {
+          "description": "How many servers keep a copy of a new topic.",
+          "name": "copies"
+        },
+        {
+          "description": "Send the request to the server with this number.",
+          "name": "server"
         }
       ],
-      "summary": "Send and read messages on a Kafka topic.",
+      "summary": "Send and read messages with Kafka, and manage topics and groups.",
       "targets": {
         "browser": false,
         "native": true,

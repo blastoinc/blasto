@@ -18,7 +18,7 @@
 - [blasto:mongodb](docs/modules/mongodb.json): Read and change documents in MongoDB.
 - [blasto:redis](docs/modules/redis.json): Save small pieces of text under a name, or send any Redis command.
 - [blasto:memcached](docs/modules/memcached.json): Keep text for a short time so a program can reuse it.
-- [blasto:kafka](docs/modules/kafka.json): Send and read messages on a Kafka topic.
+- [blasto:kafka](docs/modules/kafka.json): Send and read messages with Kafka, and manage topics and groups.
 - [blasto:rabbitmq](docs/modules/rabbitmq.json): Publish and read messages on a RabbitMQ queue.
 - [blasto:sqs](docs/modules/sqs.json): Send, receive and delete messages on Amazon SQS.
 - [blasto:aws](docs/modules/aws.json): Save files in S3, send messages with SQS and read secrets on AWS.
