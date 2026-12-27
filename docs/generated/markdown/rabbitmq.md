@@ -197,3 +197,11 @@ Example: `request("GET", "/api/overview", "")`
 Call any path of the management API and return a file as base64.
 
 Example: `requestBytes("GET", "/api/definitions", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "/api/overview", "")`

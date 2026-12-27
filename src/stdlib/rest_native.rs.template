@@ -316,7 +316,7 @@ fn blasto_rest_slow(code: &str) -> bool {
 // Header names are lowercase, as they arrive.
 fn blasto_rest_headers(headers: &reqwest::header::HeaderMap) -> Vec<(String, String)> {
     let text = |value: &reqwest::header::HeaderValue| String::from_utf8_lossy(value.as_bytes()).into_owned();
-    headers.iter().map(|(name, value)| (name.to_string(), text(value))).collect()
+    headers.iter().map(|(name, value)| (name.as_str().to_owned(), text(value))).collect()
 }
 
 fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String> {

@@ -216,6 +216,7 @@ Guide: `docs/language/rabbitmq.md`
 | `listQueues(): string` | `string` | Read every queue from the management API as a JSON list. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the management API and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the management API and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:sqs
 
@@ -249,6 +250,7 @@ Guide: `docs/language/aws.md`
 | `getSecret(secretId: string): string` | `string` | Read the current value of an AWS secret. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any AWS service with a signed request and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any AWS service with a signed request and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gcp
 
@@ -267,6 +269,7 @@ Guide: `docs/language/gcp.md`
 | `getSecret(name: string): string` | `string` | Read the latest value of a Google Cloud secret. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Google Cloud service with your sign-in and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Google Cloud service with your sign-in and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:azure
 
@@ -285,6 +288,7 @@ Guide: `docs/language/azure.md`
 | `getSecret(secretName: string): string` | `string` | Read the current value of a Key Vault secret. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Azure service with your sign-in and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Azure service with your sign-in and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:digitalocean
 
@@ -301,11 +305,13 @@ Guide: `docs/language/digitalocean.md`
 | `spacesDelete(bucket: string, key: string): string` | `string` | Delete a Spaces object. Succeed even if it was already gone. |
 | `spacesRequest(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Send any method and path to Spaces and return the reply as text. The path starts with the bucket. |
 | `spacesRequestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Send any method and path to Spaces and return a file as base64. |
+| `spacesRequestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as spacesRequest and return the status, the headers and the body as JSON. |
 | `apiGet(path: string): string` | `string` | Call the DigitalOcean API with GET and return the reply as text. |
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the DigitalOcean API with POST. Return OK if the reply is empty. |
 | `apiDelete(path: string): string` | `string` | Call the DigitalOcean API with DELETE. Return OK if the reply is empty. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DigitalOcean with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DigitalOcean with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:cloudflare
 
@@ -327,6 +333,7 @@ Guide: `docs/language/cloudflare.md`
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the Cloudflare API with POST. Return OK if the reply is empty. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudflare with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudflare with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:bunny
 
@@ -345,6 +352,7 @@ Guide: `docs/language/bunny.md`
 | `purgeCache(url: string): string` | `string` | Drop saved copies of one web address from the CDN. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of bunny.net with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of bunny.net with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:dropbox
 
@@ -362,6 +370,7 @@ Guide: `docs/language/dropbox.md`
 | `listFolder(path: string): string` | `string` | List a folder as JSON with the name, path and type of each entry. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Dropbox with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Dropbox with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gdrive
 
@@ -379,6 +388,7 @@ Guide: `docs/language/gdrive.md`
 | `listFiles(query: string): string` | `string` | Find files and return JSON with the id, name and mimeType of each. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Drive with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Drive with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gmail
 
@@ -412,6 +422,7 @@ Guide: `docs/language/gmail.md`
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Gmail with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Gmail with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gdocs
 
@@ -428,6 +439,7 @@ Guide: `docs/language/gdocs.md`
 | `updateDocument(id: string, json: string): string` | `string` | Update a document from JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Docs with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Docs with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gsheets
 
@@ -445,6 +457,7 @@ Guide: `docs/language/gsheets.md`
 | `createSpreadsheet(json: string): string` | `string` | Create a spreadsheet from JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Sheets with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Sheets with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gslides
 
@@ -461,6 +474,7 @@ Guide: `docs/language/gslides.md`
 | `updatePresentation(id: string, json: string): string` | `string` | Update a slide deck from JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Slides with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Slides with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gcalendar
 
@@ -479,6 +493,7 @@ Guide: `docs/language/gcalendar.md`
 | `deleteEvent(id: string): string` | `string` | Delete an event. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Calendar with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Calendar with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gcontacts
 
@@ -497,6 +512,7 @@ Guide: `docs/language/gcontacts.md`
 | `deleteContact(id: string): string` | `string` | Delete a contact. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Contacts with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Contacts with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:outlook
 
@@ -530,6 +546,7 @@ Guide: `docs/language/outlook.md`
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Outlook with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Outlook with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:onedrive
 
@@ -547,6 +564,7 @@ Guide: `docs/language/onedrive.md`
 | `deleteFile(id: string): string` | `string` | Delete a file by its ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OneDrive with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OneDrive with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:teams
 
@@ -564,6 +582,7 @@ Guide: `docs/language/teams.md`
 | `sendMessage(teamId: string, channelId: string, json: string): string` | `string` | Send a message to a channel. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Teams with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Teams with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:mscalendar
 
@@ -582,6 +601,7 @@ Guide: `docs/language/mscalendar.md`
 | `deleteEvent(id: string): string` | `string` | Delete an event. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Calendar with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Calendar with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:imap
 
@@ -667,6 +687,7 @@ Guide: `docs/language/fastmail.md`
 | `run(method: string, json: string): string` | `string` | Run any Fastmail method with fields from JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Fastmail with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Fastmail with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:shopify
 
@@ -687,6 +708,7 @@ Guide: `docs/language/shopify.md`
 | `getOrder(id: string): string` | `string` | Read one order by ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shopify with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shopify with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:woocommerce
 
@@ -707,6 +729,7 @@ Guide: `docs/language/woocommerce.md`
 | `getOrder(id: string): string` | `string` | Read one order by ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of WooCommerce with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of WooCommerce with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:square
 
@@ -725,6 +748,7 @@ Guide: `docs/language/square.md`
 | `listCatalog(query: string): string` | `string` | List catalog items. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Square with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Square with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:paypal
 
@@ -741,6 +765,7 @@ Guide: `docs/language/paypal.md`
 | `captureOrder(id: string): string` | `string` | Capture payment for an order. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PayPal with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PayPal with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:amazon
 
@@ -758,6 +783,7 @@ Guide: `docs/language/amazon.md`
 | `getCatalogItem(id: string): string` | `string` | Read one catalog item by its Amazon ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Amazon Selling Partner with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Amazon Selling Partner with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:x
 
@@ -776,6 +802,7 @@ Guide: `docs/language/x.md`
 | `getUser(id: string): string` | `string` | Read the signed-in user or a named user. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of X with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of X with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:meta
 
@@ -793,6 +820,7 @@ Guide: `docs/language/meta.md`
 | `deletePost(id: string): string` | `string` | Delete a post. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Meta with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Meta with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:linkedin
 
@@ -810,6 +838,7 @@ Guide: `docs/language/linkedin.md`
 | `deletePost(id: string): string` | `string` | Delete a post by its LinkedIn name. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of LinkedIn with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of LinkedIn with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:youtube
 
@@ -826,6 +855,7 @@ Guide: `docs/language/youtube.md`
 | `listPlaylists(query: string): string` | `string` | List the playlists of one channel, or your own when the text is empty. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of YouTube with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of YouTube with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:tiktok
 
@@ -841,6 +871,7 @@ Guide: `docs/language/tiktok.md`
 | `getVideo(id: string): string` | `string` | Read one video by ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of TikTok with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of TikTok with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:reddit
 
@@ -858,6 +889,7 @@ Guide: `docs/language/reddit.md`
 | `comment(json: string): string` | `string` | Add a comment from JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Reddit with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Reddit with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:airtable
 
@@ -876,6 +908,7 @@ Guide: `docs/language/airtable.md`
 | `deleteRecord(base: string, table: string, id: string): string` | `string` | Delete a record. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Airtable with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Airtable with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:asana
 
@@ -894,6 +927,7 @@ Guide: `docs/language/asana.md`
 | `deleteTask(id: string): string` | `string` | Delete a task. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Asana with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Asana with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:jira
 
@@ -913,6 +947,7 @@ Guide: `docs/language/jira.md`
 | `deleteIssue(id: string): string` | `string` | Delete an issue. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Jira with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Jira with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:clickup
 
@@ -931,6 +966,7 @@ Guide: `docs/language/clickup.md`
 | `deleteTask(id: string): string` | `string` | Delete a task. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ClickUp with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ClickUp with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:trello
 
@@ -950,6 +986,7 @@ Guide: `docs/language/trello.md`
 | `deleteCard(id: string): string` | `string` | Delete a card. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Trello with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Trello with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:calendly
 
@@ -968,6 +1005,7 @@ Guide: `docs/language/calendly.md`
 | `cancelEvent(id: string, json: string): string` | `string` | Cancel an event. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Calendly with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Calendly with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:docusign
 
@@ -985,6 +1023,7 @@ Guide: `docs/language/docusign.md`
 | `updateEnvelope(id: string, json: string): string` | `string` | Update an envelope from JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DocuSign with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DocuSign with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:supabase
 
@@ -1002,6 +1041,7 @@ Guide: `docs/language/supabase.md`
 | `remove(table: string, query: string): string` | `string` | Delete matching rows from a table. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Supabase with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Supabase with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:firebase
 
@@ -1020,6 +1060,7 @@ Guide: `docs/language/firebase.md`
 | `push(path: string, value: string): string` | `string` | Add a value under a path and return its new name. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Firebase with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Firebase with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:auth0
 
@@ -1038,6 +1079,7 @@ Guide: `docs/language/auth0.md`
 | `deleteUser(id: string): string` | `string` | Delete one user for good. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Auth0 with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Auth0 with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:clerk
 
@@ -1056,6 +1098,7 @@ Guide: `docs/language/clerk.md`
 | `deleteUser(id: string): string` | `string` | Delete one user for good. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Clerk with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Clerk with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:s3
 
@@ -1072,6 +1115,7 @@ Guide: `docs/language/s3.md`
 | `delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:r2
 
@@ -1088,6 +1132,7 @@ Guide: `docs/language/r2.md`
 | `delete(key: string): string` | `string` | Delete an R2 object. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:datadog
 
@@ -1104,6 +1149,7 @@ Guide: `docs/language/datadog.md`
 | `event(title: string, text: string): string` | `string` | Send one event with a title and text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Datadog with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Datadog with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:sentry
 
@@ -1119,6 +1165,7 @@ Guide: `docs/language/sentry.md`
 | `event(body: string): string` | `string` | Send one JSON event. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Sentry with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Sentry with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:pagerduty
 
@@ -1135,6 +1182,7 @@ Guide: `docs/language/pagerduty.md`
 | `acknowledge(dedupKey: string): string` | `string` | Acknowledge an alert with its dedup key. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PagerDuty with your token and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PagerDuty with your token and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:appstore
 
@@ -1152,6 +1200,7 @@ Guide: `docs/language/sdks.md`
 | `lookupOrder(id: string): string` | `string` | Look up order on the App Store and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the App Store with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the App Store with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:apns
 
@@ -1166,6 +1215,7 @@ Guide: `docs/language/sdks.md`
 | `send(id: string, json: string): string` | `string` | Send items on Apple Push Notification service and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Push Notification service with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Push Notification service with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:applepay
 
@@ -1180,6 +1230,7 @@ Guide: `docs/language/sdks.md`
 | `startSession(json: string): string` | `string` | Start session on Apple Pay and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Pay with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Pay with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:cloudkit
 
@@ -1196,6 +1247,7 @@ Guide: `docs/language/sdks.md`
 | `modifyRecords(id: string, json: string): string` | `string` | Change records on CloudKit and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of CloudKit with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of CloudKit with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:quickbooks
 
@@ -1213,6 +1265,7 @@ Guide: `docs/language/sdks.md`
 | `query(id: string, query: string): string` | `string` | Run a query on QuickBooks and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of QuickBooks with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of QuickBooks with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:xero
 
@@ -1230,6 +1283,7 @@ Guide: `docs/language/sdks.md`
 | `getContacts(): string` | `string` | Read contacts on Xero and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Xero with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Xero with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:plaid
 
@@ -1247,6 +1301,7 @@ Guide: `docs/language/sdks.md`
 | `getTransactions(json: string): string` | `string` | Read transactions on Plaid and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Plaid with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Plaid with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:coinbase
 
@@ -1264,6 +1319,7 @@ Guide: `docs/language/sdks.md`
 | `getExchangeRates(): string` | `string` | Read exchange rates on Coinbase and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Coinbase with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Coinbase with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:zendesk
 
@@ -1281,6 +1337,7 @@ Guide: `docs/language/sdks.md`
 | `updateTicket(id: string, json: string): string` | `string` | Change ticket on Zendesk and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Zendesk with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Zendesk with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:intercom
 
@@ -1298,6 +1355,7 @@ Guide: `docs/language/sdks.md`
 | `reply(id: string, json: string): string` | `string` | Reply with items on Intercom and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Intercom with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Intercom with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:freshdesk
 
@@ -1315,6 +1373,7 @@ Guide: `docs/language/sdks.md`
 | `updateTicket(id: string, json: string): string` | `string` | Change ticket on Freshdesk and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Freshdesk with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Freshdesk with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:shippo
 
@@ -1332,6 +1391,7 @@ Guide: `docs/language/sdks.md`
 | `getTracking(id: string, id2: string): string` | `string` | Read tracking on Shippo and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shippo with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shippo with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:easypost
 
@@ -1349,6 +1409,7 @@ Guide: `docs/language/sdks.md`
 | `createTracker(json: string): string` | `string` | Create tracker on EasyPost and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of EasyPost with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of EasyPost with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:ups
 
@@ -1365,6 +1426,7 @@ Guide: `docs/language/sdks.md`
 | `ship(json: string): string` | `string` | Ship items on UPS and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of UPS with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of UPS with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:fedex
 
@@ -1381,6 +1443,7 @@ Guide: `docs/language/sdks.md`
 | `ship(json: string): string` | `string` | Ship items on FedEx and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of FedEx with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of FedEx with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:usps
 
@@ -1397,6 +1460,7 @@ Guide: `docs/language/sdks.md`
 | `createLabel(json: string): string` | `string` | Create label on USPS and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of USPS with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of USPS with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:mux
 
@@ -1414,6 +1478,7 @@ Guide: `docs/language/sdks.md`
 | `getLiveStream(id: string): string` | `string` | Read live stream on Mux and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mux with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mux with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:cloudinary
 
@@ -1430,6 +1495,7 @@ Guide: `docs/language/sdks.md`
 | `deleteResource(id: string, id2: string): string` | `string` | Delete one image by its public ID and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudinary with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudinary with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:elevenlabs
 
@@ -1446,6 +1512,7 @@ Guide: `docs/language/sdks.md`
 | `getVoice(id: string): string` | `string` | Read voice on ElevenLabs and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ElevenLabs with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ElevenLabs with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:spotify
 
@@ -1463,6 +1530,7 @@ Guide: `docs/language/sdks.md`
 | `getMe(): string` | `string` | Read the signed-in Spotify account. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Spotify with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Spotify with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:figma
 
@@ -1480,6 +1548,7 @@ Guide: `docs/language/sdks.md`
 | `postComment(id: string, json: string): string` | `string` | Post comment on Figma and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Figma with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Figma with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:gmaps
 
@@ -1501,6 +1570,7 @@ Guide: `docs/language/sdks.md`
 | `getPlace(id: string): string` | `string` | Read the name and address of a place by its ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Maps with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Maps with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:mapbox
 
@@ -1517,6 +1587,7 @@ Guide: `docs/language/sdks.md`
 | `directions(id: string): string` | `string` | Call directions on Mapbox and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mapbox with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mapbox with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:openweather
 
@@ -1533,6 +1604,7 @@ Guide: `docs/language/sdks.md`
 | `geocode(q: string): string` | `string` | Look up items on OpenWeather and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenWeather with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenWeather with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:stripe
 
@@ -1575,6 +1647,7 @@ Guide: `docs/language/services.md`
 | `createConnectionToken(): string` | `string` | Create a short-lived token that a Stripe card reader app needs. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Stripe with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Stripe with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:slack
 
@@ -1592,6 +1665,7 @@ Guide: `docs/language/services.md`
 | `getUser(id: string): string` | `string` | Read a Slack user by ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Slack with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Slack with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:twilio
 
@@ -1622,6 +1696,7 @@ Guide: `docs/language/services.md`
 | `checkVerification(serviceSid: string, to: string, code: string): string` | `string` | Check the code that someone typed. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Twilio with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Twilio with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:sendgrid
 
@@ -1636,6 +1711,7 @@ Guide: `docs/language/services.md`
 | `sendEmail(mailJson: string): string` | `string` | Send an email with SendGrid from a JSON body. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of SendGrid with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of SendGrid with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:resend
 
@@ -1651,6 +1727,7 @@ Guide: `docs/language/services.md`
 | `getEmail(id: string): string` | `string` | Read a Resend email by ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Resend with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Resend with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:discord
 
@@ -1669,6 +1746,7 @@ Guide: `docs/language/services.md`
 | `getMe(): string` | `string` | Read the Discord bot that owns the token. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Discord with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Discord with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:openai
 
@@ -1685,6 +1763,7 @@ Guide: `docs/language/services.md`
 | `listModels(): string` | `string` | List OpenAI models as JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenAI with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenAI with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:anthropic
 
@@ -1699,6 +1778,7 @@ Guide: `docs/language/services.md`
 | `messages(bodyJson: string): string` | `string` | Send a message request to Anthropic as JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Anthropic with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Anthropic with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:xai
 
@@ -1714,6 +1794,7 @@ Guide: `docs/language/services.md`
 | `listModels(): string` | `string` | List xAI models as JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of xAI with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of xAI with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:github
 
@@ -1732,6 +1813,7 @@ Guide: `docs/language/services.md`
 | `listPulls(owner: string, repo: string): string` | `string` | List pull requests in a GitHub repository. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of GitHub with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of GitHub with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:linear
 
@@ -1748,6 +1830,7 @@ Guide: `docs/language/services.md`
 | `getIssue(id: string): string` | `string` | Read a Linear issue by ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Linear with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Linear with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:notion
 
@@ -1765,6 +1848,7 @@ Guide: `docs/language/services.md`
 | `search(bodyJson: string): string` | `string` | Search Notion with a JSON body. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Notion with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Notion with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:hubspot
 
@@ -1782,6 +1866,7 @@ Guide: `docs/language/services.md`
 | `listContacts(): string` | `string` | List HubSpot contacts as JSON. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of HubSpot with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of HubSpot with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:salesforce
 
@@ -1799,6 +1884,7 @@ Guide: `docs/language/services.md`
 | `updateRecord(sobject: string, id: string, bodyJson: string): string` | `string` | Update a Salesforce record from a JSON body. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Salesforce with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Salesforce with your key and return a file as base64. |
+| `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |
 
 ## blasto:cgi
 

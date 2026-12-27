@@ -61,3 +61,11 @@ Example: `request("GET", "/api/v2/roles", "")`
 Call any path of Auth0 with your token and return a file as base64.
 
 Example: `requestBytes("GET", "/menu.pdf", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "/api/v2/roles", "")`

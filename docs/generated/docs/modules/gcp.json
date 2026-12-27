@@ -121,6 +121,24 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Do the same as request and return the status, the headers and the body as JSON.",
+      "example": "requestFull(\"GET\", \"https://pubsub.googleapis.com/v1/projects/PROJECT/topics\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "url: string",
+        "body: string"
+      ],
+      "name": "requestFull",
+      "result": "string",
+      "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/gcp.md",
@@ -135,7 +153,7 @@
       "name": "scope"
     },
     {
-      "description": "Extra headers for request and requestBytes, such as Accept. Never put a key here.",
+      "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
       "name": "headers"
     },
     {

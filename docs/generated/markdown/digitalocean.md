@@ -46,6 +46,14 @@ Send any method and path to Spaces and return a file as base64.
 
 Example: `spacesRequestBytes("GET", "/cafe-menu/menu.pdf", "")`
 
+## spacesRequestFull
+
+`spacesRequestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Do the same as spacesRequest and return the status, the headers and the body as JSON.
+
+Example: `spacesRequestFull("GET", "/cafe-menu?list-type=2", "")`
+
 ## apiGet
 
 `apiGet(path: string): string`
@@ -85,3 +93,11 @@ Example: `request("GET", "/v2/droplets", "")`
 Call any path of DigitalOcean with your token and return a file as base64.
 
 Example: `requestBytes("GET", "/v2/kubernetes/clusters/id/kubeconfig", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "/v2/droplets", "")`
