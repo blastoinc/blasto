@@ -6,17 +6,25 @@ const BLASTO_REDIS_LIST: &str = r#"write the values as a list of text and number
 const BLASTO_REDIS_GROUP: &str =
     r#"write the commands as a list of lists, such as [["INCR", "visits"], ["EXPIRE", "visits", 60]]"#;
 
+const BLASTO_REDIS_FILES: &str = "write every text in the list as base64 when base64 is true";
+const BLASTO_REDIS_CHANNELS: &str = r#"write the channels as a list of 1 to 100 names, such as ["orders"]"#;
+const BLASTO_REDIS_CLOSED: &str = "this subscription is closed";
+const BLASTO_REDIS_BROKEN: &str = "the connection to the cache broke off";
+
 #[derive(Default)]
 struct BlastoRedisOptions {
     url_env: Option<&'static str>,
     binding: Option<&'static str>,
     ttl_seconds: Option<u32>,
+    base64: Option<bool>,
+    pattern: Option<bool>,
+    timeout_ms: Option<u32>,
 }
 
 struct BlastoRedisRequest {
     action: &'static str,
     key: String,
-    // Empty for every action except set.
+    // Empty for every action except set and setBytes, which sends base64.
     value: String,
     ttl_seconds: Option<u32>,
     // Native programs read the variable. Workers read the binding.
@@ -25,6 +33,8 @@ struct BlastoRedisRequest {
     binding: Option<&'static str>,
     // One command for command, more for transaction and none for the others.
     commands: Vec<Vec<String>>,
+    // Every word of these commands is base64, and saved values come back so.
+    bytes: bool,
 }
 
 fn blasto_redis_get(key: String, options: BlastoRedisOptions) -> Result<String, String> {
@@ -51,6 +61,24 @@ fn blasto_redis_incr(key: String, options: BlastoRedisOptions) -> Result<String,
     blasto_redis_send("incr", key, String::new(), options)
 }
 
+/// Read any file as base64 text.
+fn blasto_redis_get_bytes(key: String, options: BlastoRedisOptions) -> Result<String, String> {
+    blasto_redis_send("getBytes", key, String::new(), options)
+}
+
+/// Save any file. It comes as base64 text.
+fn blasto_redis_set_bytes(
+    key: String,
+    value: String,
+    options: BlastoRedisOptions,
+) -> Result<String, String> {
+    let file = blasto_wire_unbase64(&value).ok_or("write the file as base64 text")?;
+    if file.len() > BLASTO_REDIS_LIMIT {
+        return Err("the file exceeds 1 MiB".into());
+    }
+    blasto_redis_transport(blasto_redis_checked("setBytes", key, value, options)?)
+}
+
 fn blasto_redis_send(
     action: &'static str,
     key: String,
@@ -66,11 +94,20 @@ fn blasto_redis_prepare(
     value: String,
     options: BlastoRedisOptions,
 ) -> Result<BlastoRedisRequest, String> {
-    if key.is_empty() || key.len() > 512 || key.contains('\0') {
-        return Err("use a key of 1 to 512 bytes".into());
-    }
     if value.len() > BLASTO_REDIS_LIMIT {
         return Err("the value exceeds 1 MiB".into());
+    }
+    blasto_redis_checked(action, key, value, options)
+}
+
+fn blasto_redis_checked(
+    action: &'static str,
+    key: String,
+    value: String,
+    options: BlastoRedisOptions,
+) -> Result<BlastoRedisRequest, String> {
+    if key.is_empty() || key.len() > 512 || key.contains('\0') {
+        return Err("use a key of 1 to 512 bytes".into());
     }
     if options.ttl_seconds == Some(0) {
         return Err("use a ttlSeconds of 1 or more".into());
@@ -83,6 +120,7 @@ fn blasto_redis_prepare(
         url_env: options.url_env.unwrap_or("REDIS_URL"),
         binding: options.binding,
         commands: Vec::new(),
+        bytes: false,
     })
 }
 
@@ -94,14 +132,16 @@ fn blasto_redis_command(
     options: BlastoRedisOptions,
 ) -> Result<String, String> {
     let mut command = blasto_redis_name(&name)?;
-    if values.len() > BLASTO_REDIS_LIMIT {
+    let bytes = options.base64 == Some(true);
+    if values.len() > blasto_redis_room(bytes) {
         return Err("the command exceeds 1 MiB".into());
     }
     let mut rest = values.trim();
-    command.append(&mut blasto_words_list(&mut rest).ok_or(BLASTO_REDIS_LIST)?);
-    if !rest.is_empty() {
-        return Err(BLASTO_REDIS_LIST.into());
+    let list = blasto_redis_items(&mut rest).filter(|_| rest.is_empty()).ok_or(BLASTO_REDIS_LIST)?;
+    if bytes {
+        blasto_redis_encode(&mut command);
     }
+    command.append(&mut blasto_redis_words(list, bytes)?);
     blasto_redis_transport(blasto_redis_commands("command", vec![command], options))
 }
 
@@ -110,21 +150,55 @@ fn blasto_redis_transaction(
     commands: String,
     options: BlastoRedisOptions,
 ) -> Result<String, String> {
-    if commands.len() > BLASTO_REDIS_LIMIT {
+    let bytes = options.base64 == Some(true);
+    if commands.len() > blasto_redis_room(bytes) {
         return Err("the commands exceed 1 MiB".into());
     }
     let mut rest = commands.trim();
-    let list = blasto_words_items(&mut rest, blasto_words_list)
+    let list = blasto_words_items(&mut rest, blasto_redis_items)
         .filter(|list| rest.is_empty() && !list.is_empty())
         .ok_or(BLASTO_REDIS_GROUP)?;
     let mut checked = Vec::new();
     for values in list {
         let mut values = values.into_iter();
-        let mut command = blasto_redis_name(&values.next().ok_or(BLASTO_REDIS_GROUP)?)?;
-        command.extend(values);
+        let name = values.next().filter(|(text, _)| *text).ok_or(BLASTO_REDIS_GROUP)?;
+        let mut command = blasto_redis_name(&name.1)?;
+        if bytes {
+            blasto_redis_encode(&mut command);
+        }
+        command.append(&mut blasto_redis_words(values.collect(), bytes)?);
         checked.push(command);
     }
     blasto_redis_transport(blasto_redis_commands("transaction", checked, options))
+}
+
+// Base64 takes four letters for three bytes.
+fn blasto_redis_room(bytes: bool) -> usize {
+    if bytes { BLASTO_REDIS_LIMIT / 3 * 4 + 4 } else { BLASTO_REDIS_LIMIT }
+}
+
+/// Read a list and remember which items are text and which are numbers.
+fn blasto_redis_items(rest: &mut &str) -> Option<Vec<(bool, String)>> {
+    blasto_words_items(rest, |rest| {
+        let text = rest.starts_with('"');
+        Some((text, blasto_words_one(rest)?))
+    })
+}
+
+fn blasto_redis_words(list: Vec<(bool, String)>, bytes: bool) -> Result<Vec<String>, String> {
+    list.into_iter()
+        .map(|(text, word)| match (bytes, text) {
+            (true, true) if blasto_wire_unbase64(&word).is_none() => Err(BLASTO_REDIS_FILES.into()),
+            (true, false) => Ok(blasto_wire_base64(word.as_bytes())),
+            _ => Ok(word),
+        })
+        .collect()
+}
+
+fn blasto_redis_encode(words: &mut [String]) {
+    for word in words {
+        *word = blasto_wire_base64(word.as_bytes());
+    }
 }
 
 fn blasto_redis_commands(
@@ -140,6 +214,7 @@ fn blasto_redis_commands(
         url_env: options.url_env.unwrap_or("REDIS_URL"),
         binding: None,
         commands,
+        bytes: options.base64 == Some(true),
     }
 }
 
@@ -153,7 +228,8 @@ fn blasto_redis_name(name: &str) -> Result<Vec<String>, String> {
     }
     match words[0].as_str() {
         "SUBSCRIBE" | "PSUBSCRIBE" | "SSUBSCRIBE" | "UNSUBSCRIBE" | "PUNSUBSCRIBE"
-        | "SUNSUBSCRIBE" | "MONITOR" | "SYNC" | "PSYNC" => {
+        | "SUNSUBSCRIBE" => Err("use subscribe and next to wait for messages".into()),
+        "MONITOR" | "SYNC" | "PSYNC" => {
             Err("this command waits for messages, and a call returns only one reply".into())
         }
         "MULTI" | "EXEC" | "DISCARD" | "WATCH" | "UNWATCH" => {
@@ -207,4 +283,141 @@ fn blasto_redis_text(bytes: Vec<u8>) -> Result<String, String> {
         return Err("the saved value exceeds 1 MiB".into());
     }
     String::from_utf8(bytes).map_err(|_| "the saved value is not UTF-8 text".into())
+}
+
+// A message that another program published.
+struct BlastoRedisMessage {
+    channel: Vec<u8>,
+    // Empty unless the subscription uses patterns.
+    pattern: Vec<u8>,
+    bytes: Vec<u8>,
+}
+
+struct BlastoRedisLine {
+    source: BlastoRedisSource,
+    // A message that `next` could not return as text. `nextFull` gets it.
+    kept: Option<BlastoRedisMessage>,
+}
+
+// A program can keep this many subscriptions open at a time.
+const BLASTO_REDIS_OPEN: usize = 8;
+
+// Numbers are never used twice, so a subscription opened on another thread
+// cannot pass for one of this thread's own.
+static BLASTO_REDIS_LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[derive(Default)]
+struct BlastoRedisLines {
+    given: std::collections::BTreeSet<u32>,
+    open: std::collections::BTreeMap<u32, BlastoRedisLine>,
+}
+
+std::thread_local! {
+    static BLASTO_REDIS_LINES: std::cell::RefCell<BlastoRedisLines> =
+        std::cell::RefCell::new(BlastoRedisLines::default());
+}
+
+// Close what a server's handler left open, even after a panic.
+struct BlastoRedisVisit;
+
+impl Drop for BlastoRedisVisit {
+    fn drop(&mut self) {
+        BLASTO_REDIS_LINES.with_borrow_mut(std::mem::take);
+    }
+}
+
+/// Listen to channels and return a number that stands for the subscription.
+fn blasto_redis_subscribe(
+    channels: String,
+    options: BlastoRedisOptions,
+) -> Result<String, String> {
+    let mut rest = channels.trim();
+    let names = blasto_words_list(&mut rest).filter(|_| rest.is_empty()).unwrap_or_default();
+    if !(1..=100).contains(&names.len()) || names.iter().any(|name| name.is_empty() || name.len() > 512) {
+        return Err(BLASTO_REDIS_CHANNELS.into());
+    }
+    if options.timeout_ms.is_some_and(|ms| !(1..=600_000).contains(&ms)) {
+        return Err("use a timeoutMs from 1 to 600000".into());
+    }
+    let id = BLASTO_REDIS_LINES.with_borrow_mut(|lines| {
+        if lines.open.len() == BLASTO_REDIS_OPEN {
+            return Err(format!("{BLASTO_REDIS_OPEN} subscriptions are open. Close one first"));
+        }
+        let last = BLASTO_REDIS_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        lines.given.insert(last.wrapping_add(1));
+        Ok(last.wrapping_add(1))
+    })?;
+    let verb = if options.pattern == Some(true) { "PSUBSCRIBE" } else { "SUBSCRIBE" };
+    let mut words = vec![verb.to_owned()];
+    words.extend(names);
+    let timeout_ms = options.timeout_ms;
+    let request = blasto_redis_commands("subscribe", vec![words], options);
+    let source = blasto_redis_listen(id, request, timeout_ms)?;
+    let line = BlastoRedisLine { source, kept: None };
+    BLASTO_REDIS_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
+    Ok(id.to_string())
+}
+
+// Take a subscription out of the list, so nothing stays borrowed during a wait.
+fn blasto_redis_take(subscription: &str) -> Result<Option<(u32, BlastoRedisLine)>, String> {
+    BLASTO_REDIS_LINES.with_borrow_mut(|lines| {
+        let id = subscription.parse().ok().filter(|id| lines.given.contains(id));
+        let id = id.ok_or("use the value that subscribe returned")?;
+        Ok(lines.open.remove(&id).map(|line| (id, line)))
+    })
+}
+
+// Wait for one message. A connection that broke off is gone after this.
+fn blasto_redis_wait(
+    subscription: &str,
+    text_only: bool,
+) -> Result<(BlastoRedisMessage, Option<String>), String> {
+    let (id, mut line) = blasto_redis_take(subscription)?.ok_or(BLASTO_REDIS_CLOSED)?;
+    let found = match line.kept.take() {
+        Some(message) => Some(message),
+        None => line.source.pull()?,
+    };
+    let reply = match found {
+        None => Err("no message came in time".to_owned()),
+        Some(message) if message.bytes.len() > BLASTO_REDIS_LIMIT => {
+            Err("the message exceeds 1 MiB".into())
+        }
+        Some(message) => {
+            // Blasto text never holds a zero byte.
+            let text = std::str::from_utf8(&message.bytes).ok();
+            let text = text.filter(|text| !text.contains('\0')).map(str::to_owned);
+            if text_only && text.is_none() {
+                line.kept = Some(message);
+                Err("this message is a file, not text. Read it with nextFull".into())
+            } else {
+                Ok((message, text))
+            }
+        }
+    };
+    BLASTO_REDIS_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
+    reply
+}
+
+fn blasto_redis_next(subscription: String) -> Result<String, String> {
+    blasto_redis_wait(&subscription, true).map(|(_, text)| text.unwrap_or_default())
+}
+
+/// The next message as JSON, with the channel it came from.
+fn blasto_redis_next_full(subscription: String) -> Result<String, String> {
+    let (message, text) = blasto_redis_wait(&subscription, false)?;
+    let name = |bytes: &[u8]| blasto_wire_quote(&String::from_utf8_lossy(bytes));
+    let (kind, value) = match text {
+        Some(text) => (r#""text","text""#, blasto_wire_quote(&text)),
+        None => (r#""bytes","base64""#, blasto_wire_quote(&blasto_wire_base64(&message.bytes))),
+    };
+    let (channel, pattern) = (name(&message.channel), name(&message.pattern));
+    Ok(format!(r#"{{"channel":{channel},"pattern":{pattern},"type":{kind}:{value}}}"#))
+}
+
+// A subscription that has already ended needs no close.
+fn blasto_redis_close(subscription: String) -> Result<String, String> {
+    if let Some((_, line)) = blasto_redis_take(&subscription)? {
+        line.source.close();
+    }
+    Ok("OK".into())
 }

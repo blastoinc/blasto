@@ -2,3 +2,21 @@
 fn blasto_redis_transport(_request: BlastoRedisRequest) -> Result<String, String> {
     Err("the network is off in tests".into())
 }
+
+struct BlastoRedisSource;
+
+fn blasto_redis_listen(
+    _id: u32,
+    _request: BlastoRedisRequest,
+    _timeout_ms: Option<u32>,
+) -> Result<BlastoRedisSource, String> {
+    Err("the network is off in tests".into())
+}
+
+impl BlastoRedisSource {
+    fn pull(&mut self) -> Result<Option<BlastoRedisMessage>, String> {
+        Err(BLASTO_REDIS_BROKEN.into())
+    }
+
+    fn close(self) {}
+}

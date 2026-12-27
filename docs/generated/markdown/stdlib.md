@@ -126,7 +126,7 @@ Guide: `docs/language/mongodb.md`
 
 ## blasto:redis
 
-Save small pieces of text under a name, or send any Redis command.
+Save text or files under a name, wait for messages, or send any Redis command.
 
 Example: `get("drink")`
 
@@ -141,6 +141,12 @@ Guide: `docs/language/redis.md`
 | `incr(key: string): string` | `string` | Add one to a stored number and return the new value. A Worker needs a Redis address. |
 | `command(name: string, values?: list \| string): string` | `string` | Send any Redis command and return its reply. A list comes back as JSON. |
 | `transaction(commands: string): string` | `string` | Run several commands together and return their replies as a JSON list. |
+| `getBytes(key: string): string` | `string` | Read a saved file, such as a photo, as base64 text. |
+| `setBytes(key: string, valueBase64: string): string` | `string` | Save a file that comes as base64 text. |
+| `subscribe(channels?: list \| string): string` | `string` | Listen to channels and return a value for reading messages. |
+| `next(subscription: string): string` | `string` | Wait for the next message and return its text. |
+| `nextFull(subscription: string): string` | `string` | Wait for the next message and return it as JSON with its channel. |
+| `close(subscription: string): string` | `string` | Stop listening. Returns OK. |
 
 ## blasto:memcached
 

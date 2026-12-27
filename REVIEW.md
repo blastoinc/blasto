@@ -2,6 +2,20 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Save files in Redis and wait for messages
+
+Source preview. [Redis](docs/language/redis.md) could keep only text, and a program could not listen to a channel. It now has `getBytes`, `setBytes`, `subscribe`, `next`, `nextFull` and `close`.
+
+- Files travel as base64 in Blasto and as plain bytes in Redis and Workers KV. `command` and `transaction` accept `base64: true`, so files also work with every other command.
+- With `base64: true`, the key is base64 too. A key can hold any bytes, and one rule for every text is easier to remember than a list of exceptions.
+- `next` fails when no message comes in time and the subscription stays open. An empty message is therefore different from silence.
+- A pause in the middle of a message loses nothing. The Redis package skips one message after a paused `recv_response`, so the native program reads through its publish and subscribe interface.
+- A web route closes the subscriptions it left open.
+- `tests/redis.mjs` compares both targets with a real Redis server. A stand-in server covers a message between two confirmations, a message in two pieces and a lost connection.
+- Not tested: a deployed Worker and `rediss://` from a Worker. Not included: Redis Cluster, sharded channels and connecting again by itself.
+
+[language.blastospec](spec/language.blastospec) revision 51 changes the rules for owner review. No website or package was published.
+
 ## Print part of a line
 
 Source preview. `console.log` always ends the line, so an answer that arrives in pieces took one line per piece. [`process.stdout.write`](docs/language/syntax.md#print-one-line-in-steps) prints a string as it is, as in Node.js.

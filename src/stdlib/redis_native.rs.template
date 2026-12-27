@@ -94,14 +94,25 @@ fn blasto_redis_run(
                 .ok_or_else(|| BLASTO_REDIS_MISSING.to_owned())
                 .and_then(blasto_redis_text));
         }
-        "set" => {
+        "set" | "setBytes" => {
             let mut command = redis::cmd("SET");
-            command.arg(&request.key).arg(&request.value);
+            command.arg(&request.key);
+            if request.action == "set" {
+                command.arg(&request.value);
+            } else {
+                command.arg(blasto_wire_unbase64(&request.value).unwrap_or_default());
+            }
             if let Some(seconds) = request.ttl_seconds {
                 command.arg("EX").arg(seconds);
             }
             command.exec(connection)?;
             return Ok(Ok("OK".into()));
+        }
+        "getBytes" => {
+            let saved: Option<Vec<u8>> = redis::cmd("GET").arg(&request.key).query(connection)?;
+            return Ok(saved
+                .ok_or_else(|| BLASTO_REDIS_MISSING.to_owned())
+                .and_then(|bytes| blasto_redis_value(bytes, true)));
         }
         "del" => "DEL",
         "exists" => "EXISTS",
@@ -121,7 +132,11 @@ fn blasto_redis_general(
     let build = |words: &Vec<String>| {
         let mut command = redis::Cmd::new();
         for word in words {
-            command.arg(word);
+            if request.bytes {
+                command.arg(blasto_wire_unbase64(word).unwrap_or_default());
+            } else {
+                command.arg(word);
+            }
         }
         command
     };
@@ -145,20 +160,29 @@ fn blasto_redis_general(
     connection.set_read_timeout(Some(usual))?;
     Ok(match reply {
         redis::Value::Nil => Err(BLASTO_REDIS_MISSING.into()),
-        redis::Value::BulkString(bytes) => blasto_redis_text(bytes),
+        redis::Value::BulkString(bytes) => blasto_redis_value(bytes, request.bytes),
         redis::Value::SimpleString(text) => blasto_redis_text(text.into_bytes()),
         redis::Value::Okay => Ok("OK".into()),
         reply => {
             let mut text = String::new();
-            blasto_redis_json(reply, &mut text).map(|()| text)
+            blasto_redis_json(reply, request.bytes, &mut text).map(|()| text)
         }
     })
 }
 
-fn blasto_redis_json(value: redis::Value, out: &mut String) -> Result<(), String> {
+// A saved value, as text or as base64.
+fn blasto_redis_value(saved: Vec<u8>, bytes: bool) -> Result<String, String> {
+    if !bytes || saved.len() > BLASTO_REDIS_LIMIT {
+        return blasto_redis_text(saved);
+    }
+    Ok(blasto_wire_base64(&saved))
+}
+
+fn blasto_redis_json(value: redis::Value, bytes: bool, out: &mut String) -> Result<(), String> {
     use redis::Value;
 
-    if out.len() > BLASTO_REDIS_LIMIT {
+    let room = blasto_redis_room(bytes);
+    if out.len() > room {
         return Err("the reply exceeds 1 MiB".into());
     }
     match value {
@@ -171,27 +195,26 @@ fn blasto_redis_json(value: redis::Value, out: &mut String) -> Result<(), String
         Value::SimpleString(text) | Value::VerbatimString { text, .. } => {
             blasto_words_quote(&text, out)
         }
-        Value::BulkString(bytes) | Value::BigNumber(bytes) => {
-            blasto_words_quote(&blasto_redis_text(bytes)?, out)
-        }
+        Value::BulkString(saved) => blasto_words_quote(&blasto_redis_value(saved, bytes)?, out),
+        Value::BigNumber(digits) => blasto_words_quote(&blasto_redis_text(digits)?, out),
         Value::Array(items) | Value::Set(items) => {
             out.push('[');
             for (index, item) in items.into_iter().enumerate() {
                 if index > 0 {
                     out.push(',');
                 }
-                blasto_redis_json(item, out)?;
+                blasto_redis_json(item, bytes, out)?;
             }
             out.push(']');
         }
         // The older protocol has no maps. It sends each name before its value.
         Value::Map(pairs) => {
             let items = pairs.into_iter().flat_map(|(name, value)| [name, value]);
-            blasto_redis_json(Value::Array(items.collect()), out)?;
+            blasto_redis_json(Value::Array(items.collect()), bytes, out)?;
         }
         _ => return Err("the reply has a form that Blasto cannot read".into()),
     }
-    if out.len() > BLASTO_REDIS_LIMIT {
+    if out.len() > room {
         return Err("the reply exceeds 1 MiB".into());
     }
     Ok(())
@@ -215,4 +238,89 @@ fn blasto_redis_reason(action: &str, error: &redis::RedisError) -> String {
         _ => "the cache call failed",
     };
     reason.into()
+}
+
+// A connection that only listens. It never goes back to the idle ones.
+struct BlastoRedisSource {
+    connection: redis::Connection,
+    wait: std::time::Duration,
+    // Messages that came in while Redis still confirmed the other channels.
+    early: std::collections::VecDeque<BlastoRedisMessage>,
+}
+
+fn blasto_redis_listen(
+    _id: u32,
+    request: BlastoRedisRequest,
+    timeout_ms: Option<u32>,
+) -> Result<BlastoRedisSource, String> {
+    let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
+    let wait = timeout_ms.map_or(limit, |ms| std::time::Duration::from_millis(ms.into()));
+    let wait = if __BLASTO_SERVER__ { wait.min(limit) } else { wait };
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let open = || {
+            let mut connection = blasto_redis_open(request.url_env)?;
+            let early = blasto_redis_join(&request.commands[0], &mut connection)
+                .map_err(|error| blasto_redis_reason(request.action, &error))?;
+            Ok(BlastoRedisSource { connection, wait, early })
+        };
+        let _ = sender.send(open());
+    });
+    receiver
+        .recv_timeout(limit)
+        .unwrap_or_else(|_| Err("the cache took too long to answer".into()))
+}
+
+fn blasto_redis_join(
+    words: &[String],
+    connection: &mut redis::Connection,
+) -> Result<std::collections::VecDeque<BlastoRedisMessage>, redis::RedisError> {
+    let mut early = std::collections::VecDeque::new();
+    let mut command = redis::cmd(&words[0]);
+    for name in &words[1..] {
+        command.arg(name);
+    }
+    // Redis confirms each channel. The first answer is a refusal if there is one.
+    let _: redis::Value = command.query(connection)?;
+    let mut missing = words.len() - 2;
+    while missing > 0 {
+        let reply = redis::Msg::from_owned_value(connection.recv_response()?);
+        match reply.as_ref().and_then(blasto_redis_told) {
+            Some(message) => early.push_back(message),
+            None => missing -= 1,
+        }
+    }
+    Ok(early)
+}
+
+fn blasto_redis_told(message: &redis::Msg) -> Option<BlastoRedisMessage> {
+    Some(BlastoRedisMessage {
+        channel: message.get_channel().ok()?,
+        pattern: if message.from_pattern() { message.get_pattern().ok()? } else { Vec::new() },
+        bytes: message.get_payload_bytes().to_vec(),
+    })
+}
+
+impl BlastoRedisSource {
+    fn pull(&mut self) -> Result<Option<BlastoRedisMessage>, String> {
+        if let Some(message) = self.early.pop_front() {
+            return Ok(Some(message));
+        }
+        if self.connection.set_read_timeout(Some(self.wait)).is_err() {
+            return Err(BLASTO_REDIS_BROKEN.into());
+        }
+        // This keeps the part of a message that came in before a pause.
+        let mut waiting = self.connection.as_pubsub();
+        let found = waiting.get_message();
+        // Dropping it would leave the channels again.
+        std::mem::forget(waiting);
+        match found {
+            Ok(message) => blasto_redis_told(&message).ok_or(BLASTO_REDIS_BROKEN.into()).map(Some),
+            Err(error) if error.is_timeout() => Ok(None),
+            Err(_) => Err(BLASTO_REDIS_BROKEN.into()),
+        }
+    }
+
+    // The connection closes when it goes out of use.
+    fn close(self) {}
 }

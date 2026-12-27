@@ -121,7 +121,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Remember an answer for later
 
-**Source preview.** Some answers take a while to work out. Save one and use it again. With a source build, [`blasto:redis`](redis.md) saves text in Redis, or in Workers KV on Cloudflare. It can also send any Redis command. [`blasto:memcached`](memcached.md) does the same with Memcached.
+**Source preview.** Some answers take a while to work out. Save one and use it again. With a source build, [`blasto:redis`](redis.md) saves text and files in Redis, or in Workers KV on Cloudflare. It can also send any Redis command and wait for messages. [`blasto:memcached`](memcached.md) does the same with Memcached.
 
 ## Use a cloud account
 

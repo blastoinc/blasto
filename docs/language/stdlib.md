@@ -26,7 +26,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:postgres`](postgres.md) | Reads and changes rows in PostgreSQL. | `sqlx` | A REST gateway named by `POSTGRES_REST_URL` |
 | [`blasto:mysql`](mysql.md) | Reads and changes rows in MySQL, alone or several at once. | `sqlx` | A Cloudflare Hyperdrive binding |
 | [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | The same database, or a REST gateway named by `MONGODB_REST_URL` |
-| [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for text |
+| [`blasto:redis`](redis.md) | Saves text or a file under a name, counts things and waits for messages. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for saved values |
 | [`blasto:memcached`](memcached.md) | Keeps text or a file for a short time so you can reuse it. `command` sends any other command. | `rustls` for an encrypted connection | The same server over an encrypted connection |
 | [`blasto:kafka`](kafka.md) | Sends and reads messages with Kafka, and manages topics and groups. `command` sends any other request. | `rustls` for an encrypted connection | The same servers, or a REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages with RabbitMQ, and manages queues. `command` sends any other command. | `rustls` for an encrypted connection | The same server, or a REST gateway named by `RABBITMQ_REST_URL` |

@@ -8,13 +8,53 @@ fn blasto_redis_message(request: &BlastoRedisRequest) -> String {
     let list = |items: Vec<String>| format!("[{}]", items.join(","));
     let words = |words: &Vec<String>| list(words.iter().map(|word| quoted(word)).collect());
     format!(
-        r#"{{"module":"redis","action":{},"key":{},"value":{},"ttl":{},"url":{},"binding":{},"commands":{}}}"#,
+        r#"{{"module":"redis","action":{},"key":{},"value":{},"ttl":{},"url":{},"binding":{},"commands":{},"bytes":{}}}"#,
         quoted(request.action),
         quoted(&request.key),
         quoted(&request.value),
         request.ttl_seconds.unwrap_or(0),
         quoted(request.url_env),
         quoted(request.binding.unwrap_or_default()),
-        list(request.commands.iter().map(words).collect())
+        list(request.commands.iter().map(words).collect()),
+        request.bytes
     )
+}
+
+// The Worker keeps the subscription open under this number.
+struct BlastoRedisSource(u32);
+
+fn blasto_redis_listen(
+    id: u32,
+    request: BlastoRedisRequest,
+    timeout_ms: Option<u32>,
+) -> Result<BlastoRedisSource, String> {
+    let wait = timeout_ms.unwrap_or(30_000);
+    let call = blasto_redis_message(&request);
+    blasto_std_host(&format!(
+        r#"{{"module":"redis","shape":"open","stream":{id},"timeoutMs":{wait},"call":{call}}}"#
+    ))?;
+    Ok(BlastoRedisSource(id))
+}
+
+impl BlastoRedisSource {
+    fn ask(&self, shape: &str) -> Result<String, String> {
+        let id = self.0;
+        blasto_std_host(&format!(r#"{{"module":"redis","shape":"{shape}","stream":{id}}}"#))
+    }
+
+    // The channel, the pattern and the message come as base64 with spaces
+    // between them. An empty reply means that nothing came in time.
+    fn pull(&mut self) -> Result<Option<BlastoRedisMessage>, String> {
+        let reply = self.ask("next")?;
+        if reply.is_empty() {
+            return Ok(None);
+        }
+        let mut parts = reply.split(' ').map(blasto_wire_unbase64);
+        let mut part = || parts.next().flatten().ok_or(BLASTO_REDIS_BROKEN);
+        Ok(Some(BlastoRedisMessage { channel: part()?, pattern: part()?, bytes: part()? }))
+    }
+
+    fn close(self) {
+        let _ = self.ask("close");
+    }
 }

@@ -194,6 +194,7 @@ fn dispatch(program: &mut Translation, signature: &str) {
         ("http", "Http"),
         ("rabbitmq", "Rabbitmq"),
         ("websocket", "Websocket"),
+        ("redis", "Redis"),
     ] {
         let uses = |usage: &crate::stdlib::Usage| usage.modules.iter().any(|m| m.name == name);
         if program.stdlib.as_ref().is_some_and(uses) {

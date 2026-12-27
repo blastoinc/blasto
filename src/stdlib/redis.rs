@@ -1,7 +1,10 @@
 //! `blasto:redis`: small text values through Redis or a Workers KV binding.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
-const KV: &[&str] = &["get", "set", "del", "exists", "incr"];
+const KV: &[&str] = &[
+    "get", "set", "del", "exists", "incr", "getBytes", "setBytes",
+];
+const SUBSCRIPTION: &[Input] = &[Input::Open("subscription")];
 const KEY: &[Input] = &[Input::Text("key")];
 
 pub(super) static MODULE: Module = Module {
@@ -43,6 +46,36 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_redis_transaction",
             inputs: &[Input::Text("commands")],
         },
+        Function {
+            name: "getBytes",
+            rust: "blasto_redis_get_bytes",
+            inputs: KEY,
+        },
+        Function {
+            name: "setBytes",
+            rust: "blasto_redis_set_bytes",
+            inputs: &[Input::Text("key"), Input::Text("valueBase64")],
+        },
+        Function {
+            name: "subscribe",
+            rust: "blasto_redis_subscribe",
+            inputs: &[Input::Values("channels")],
+        },
+        Function {
+            name: "next",
+            rust: "blasto_redis_next",
+            inputs: SUBSCRIPTION,
+        },
+        Function {
+            name: "nextFull",
+            rust: "blasto_redis_next_full",
+            inputs: SUBSCRIPTION,
+        },
+        Function {
+            name: "close",
+            rust: "blasto_redis_close",
+            inputs: SUBSCRIPTION,
+        },
     ],
     options: &[
         OptionField {
@@ -58,7 +91,22 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "ttlSeconds",
             rust: "ttl_seconds",
-            kind: OptionKind::CountFor(&["set"]),
+            kind: OptionKind::CountFor(&["set", "setBytes"]),
+        },
+        OptionField {
+            name: "base64",
+            rust: "base64",
+            kind: OptionKind::FlagFor(&["command", "transaction"]),
+        },
+        OptionField {
+            name: "pattern",
+            rust: "pattern",
+            kind: OptionKind::FlagFor(&["subscribe"]),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(&["subscribe"]),
         },
     ],
     options_type: "BlastoRedisOptions",
@@ -71,6 +119,11 @@ pub(super) static MODULE: Module = Module {
         ("sendCommand", "command"),
         ("multi", "transaction"),
         ("pipeline", "transaction"),
+        ("getBuffer", "getBytes"),
+        ("setBuffer", "setBytes"),
+        ("psubscribe", "subscribe"),
+        ("nextMessage", "next"),
+        ("unsubscribe", "close"),
     ],
     runtime: include_str!("redis.rs.template"),
     offline: include_str!("redis_offline.rs.template"),
@@ -89,6 +142,7 @@ mod runtime {
     use crate::json::quoted;
 
     include!("words.rs.template");
+    include!("wire.rs.template");
     include!("redis.rs.template");
     include!("redis_worker.rs.template");
 
@@ -123,6 +177,7 @@ mod runtime {
             assert_eq!(data["key"], key());
             assert_eq!(data["value"], "");
             assert_eq!(data["ttl"], 0);
+            assert_eq!(data["bytes"], false);
             assert_eq!(data["url"], "REDIS_URL");
             assert_eq!(data["binding"], "");
             assert_eq!(data["commands"], serde_json::json!([]));
@@ -219,7 +274,7 @@ mod runtime {
     fn a_command_cannot_change_the_connection() {
         let send = |name: &str| blasto_redis_command(name.into(), "[]".into(), Default::default());
         for (name, reason) in [
-            ("subscribe", "only one reply"),
+            ("subscribe", "use subscribe"),
             ("MONITOR", "only one reply"),
             ("multi", "use transaction"),
             ("WATCH", "use transaction"),
@@ -234,6 +289,75 @@ mod runtime {
         for name in ["JSON.SET", "FT.SEARCH", "FCALL_RO", "acl whoami"] {
             assert!(send(name).is_ok(), "{name}");
         }
+    }
+
+    #[test]
+    fn files_travel_as_base64() {
+        let file = || BlastoRedisOptions {
+            base64: Some(true),
+            ..Default::default()
+        };
+        // The name and the numbers of a command stay as they are written.
+        let sent = |values: &str| blasto_redis_command("set range".into(), values.into(), file());
+        let data = message(sent(r#"["/wA=", 12, ""]"#));
+        assert_eq!(data["bytes"], true);
+        assert_eq!(
+            data["commands"],
+            serde_json::json!([["U0VU", "UkFOR0U=", "/wA=", "MTI=", ""]])
+        );
+        assert_eq!(sent(r#"["Tea!"]"#).unwrap_err(), BLASTO_REDIS_FILES);
+        assert_eq!(sent("[").unwrap_err(), BLASTO_REDIS_LIST);
+        let data = message(blasto_redis_transaction(
+            r#"[["get","/wA="]]"#.into(),
+            file(),
+        ));
+        assert_eq!(data["commands"], serde_json::json!([["R0VU", "/wA="]]));
+        assert_eq!(
+            blasto_redis_transaction("[[3]]".into(), file()).unwrap_err(),
+            BLASTO_REDIS_GROUP
+        );
+        let data = message(blasto_redis_set_bytes(
+            "a".into(),
+            "/wA=".into(),
+            lasting(9),
+        ));
+        assert_eq!(
+            (&data["action"], &data["value"]),
+            (&"setBytes".into(), &"/wA=".into())
+        );
+        assert!(blasto_redis_set_bytes("a".into(), "tea".into(), lasting(9)).is_err());
+        let large = blasto_wire_base64(&vec![0; BLASTO_REDIS_LIMIT + 1]);
+        let failed = blasto_redis_set_bytes("a".into(), large, Default::default());
+        assert!(failed.unwrap_err().contains("1 MiB"));
+    }
+
+    #[test]
+    fn a_subscription_checks_its_channels_and_time() {
+        let open = |channels: &str, timeout_ms| {
+            let options = BlastoRedisOptions {
+                timeout_ms,
+                ..Default::default()
+            };
+            blasto_redis_subscribe(channels.into(), options)
+        };
+        for channels in ["", "orders", "[]", r#"[""]"#, r#"["a"] x"#] {
+            assert_eq!(
+                open(channels, None).unwrap_err(),
+                BLASTO_REDIS_CHANNELS,
+                "{channels}"
+            );
+        }
+        assert!(open(r#"["a"]"#, Some(0)).is_err());
+        assert!(open(r#"["a"]"#, Some(600_001)).is_err());
+        let id = open(r#"["a", "b"]"#, None).unwrap();
+        for other in ["", "tea", "0", "4000000000"] {
+            assert!(blasto_redis_next(other.into())
+                .unwrap_err()
+                .contains("subscribe"));
+        }
+        assert_eq!(blasto_redis_close(id.clone()).unwrap(), "OK");
+        assert_eq!(blasto_redis_close(id.clone()).unwrap(), "OK");
+        assert_eq!(blasto_redis_next(id).unwrap_err(), BLASTO_REDIS_CLOSED);
     }
 
     #[test]
