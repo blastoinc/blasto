@@ -127,6 +127,8 @@ The reply can hold an `errorCode`. A code of 0 means that it worked. `command` r
 
 Save the variables in your Worker, with `wrangler secret put KAFKA_PASSWORD` for the password. A Worker that [runs your own program](worker.md#let-your-own-program-make-calls) must also pass them in `env`.
 
+One visit can make up to 20 calls. Each function counts as one, no matter how many Kafka servers it asks.
+
 Kafka answers with the addresses of its servers, so the Worker must be able to reach each of those. A Worker trusts only certificates from a public authority. `SSL_CERT_FILE` has no effect there.
 
 You can also set `KAFKA_REST_URL` to a small web service of your own that passes messages on. Blasto then sends `POST /produce` and `POST /consume` with a JSON `topic` and `message`. Only `produce` and `consume` without options work this way.

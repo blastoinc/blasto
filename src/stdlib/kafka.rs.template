@@ -40,6 +40,8 @@ struct BlastoKafkaCall {
     /// A program that names a variable expects to sign in with it.
     sign_in: bool,
     started: std::time::Instant,
+    /// A Worker counts all steps of one function as one call.
+    begun: std::cell::Cell<bool>,
 }
 
 impl BlastoKafkaCall {
@@ -52,6 +54,7 @@ impl BlastoKafkaCall {
             token_env: options.access_token_env,
             sign_in: options.user_env.or(options.password_env).is_some(),
             started: std::time::Instant::now(),
+            begun: std::cell::Cell::new(false),
         }
     }
 }
@@ -824,8 +827,8 @@ struct BlastoKafkaPart {
 /// the marks that Kafka keeps for itself.
 fn blasto_kafka_open_messages(bytes: &[u8], undone: &[(i64, i64)]) -> Result<BlastoKafkaPart, String> {
     let mut part = BlastoKafkaPart { messages: Vec::new(), next: -1 };
+    let mut undone = undone.to_vec();
     let mut rest = bytes;
-    let mut skipped: Vec<i64> = Vec::new();
     while rest.len() > 12 {
         let mut head = BlastoKafkaReader { version: 0, compact: false, rest };
         let base = head.whole(8).unwrap_or(-1);
@@ -842,7 +845,7 @@ fn blasto_kafka_open_messages(bytes: &[u8], undone: &[(i64, i64)]) -> Result<Bla
         if blasto_kafka_checksum(body).to_be_bytes() != sum {
             return Err("a message was damaged on the way".into());
         }
-        blasto_kafka_open_batch(base, body, undone, &mut skipped, &mut part).ok_or("a message has a form that Blasto cannot read")?;
+        blasto_kafka_open_batch(base, body, &mut undone, &mut part).ok_or("a message has a form that Blasto cannot read")?;
     }
     Ok(part)
 }
@@ -850,8 +853,7 @@ fn blasto_kafka_open_messages(bytes: &[u8], undone: &[(i64, i64)]) -> Result<Bla
 fn blasto_kafka_open_batch(
     base: i64,
     body: &[u8],
-    undone: &[(i64, i64)],
-    skipped: &mut Vec<i64>,
+    undone: &mut Vec<(i64, i64)>,
     part: &mut BlastoKafkaPart,
 ) -> Option<()> {
     let mut body = BlastoKafkaReader { version: 0, compact: false, rest: body };
@@ -871,11 +873,8 @@ fn blasto_kafka_open_batch(
         _ => return None,
     };
     let mut records = BlastoKafkaReader { version: 0, compact: false, rest: opened.as_deref().unwrap_or(body.rest) };
-    for (other, start) in undone {
-        if *other == sender && *start >= base && *start < part.next && !skipped.contains(other) {
-            skipped.push(*other);
-        }
-    }
+    // An undone transaction can start before the first message of this reply.
+    let ours = |undone: &(i64, i64)| undone.0 == sender && undone.1 < part.next;
     for _ in 0..count {
         let size = usize::try_from(records.zigzag()?).ok()?;
         let mut record = BlastoKafkaReader { version: 0, compact: false, rest: records.take(size)? };
@@ -892,11 +891,13 @@ fn blasto_kafka_open_batch(
         if flags & 32 != 0 {
             // A mark that ends a transaction. The second number tells how.
             if key.as_deref().is_some_and(|key| key.ends_with(&[0, 0])) {
-                skipped.retain(|other| *other != sender);
+                // It ends the oldest one of this sender.
+                let oldest = undone.iter().filter(|undone| ours(undone)).map(|undone| undone.1).min();
+                undone.retain(|undone| undone.0 != sender || Some(undone.1) != oldest);
             }
             continue;
         }
-        if flags & 16 != 0 && skipped.contains(&sender) {
+        if flags & 16 != 0 && undone.iter().any(ours) {
             continue;
         }
         let mut headers = Vec::new();

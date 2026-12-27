@@ -36,6 +36,11 @@ function main(action: string, a: string, b: string, c: string): void {
 ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
         if (const text = ${code}) { console.log(text); } else (const reason) { console.log("!" + reason); }
     }`).join('\n')}
+    if (action === "often") {
+        for (let time = 0; time < 6; time++) {
+            if (const text = consume(a, { group: b })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+        }
+    }
 }
 `)
 
@@ -227,7 +232,7 @@ try {
       '--formatter-property', 'print.key=true', '--formatter-property', 'print.headers=true', '--formatter-property', 'print.offset=true'])
     assert.equal(read.trim().split('\n').at(-1), 'Offset:0\tshop:é\tk1\tMint tea')
 
-    // Every request works by name. This one saves two messages, and undoes one.
+    // Every request works by name. This one saves four messages, and undoes two.
     const books = `${side}-books`
     await is('OK', 'createTopic', books)
     // Code 51 means that the last transaction is still ending.
@@ -244,18 +249,24 @@ try {
       const id = { v3AndBelowTransactionalId: `${side}-pay`, v3AndBelowProducerId: producerId, v3AndBelowProducerEpoch: producerEpoch }
       const added = await ready(reply => reply.resultsByTopicV3AndBelow[0].resultsByPartition[0].partitionErrorCode, 'AddPartitionsToTxn', { ...id, v3AndBelowTopics: [{ name: books, partitions: [0] }] })
       assert.equal(added.resultsByTopicV3AndBelow[0].resultsByPartition[0].partitionErrorCode, 0)
-      const sent = await json('command', 'Produce', { transactionalId: `${side}-pay`, acks: -1, timeoutMs: 5000, topicData: [{ name: books, partitionData: [{ index: 0,
-        records: { producerId, producerEpoch, baseSequence: 0, transactional: true, messages: [value] } }] }] })
-      assert.equal(sent.responses[0].partitionResponses[0].errorCode, 0)
+      for (const baseSequence of [0, 1]) {
+        const sent = await json('command', 'Produce', { transactionalId: `${side}-pay`, acks: -1, timeoutMs: 5000, topicData: [{ name: books, partitionData: [{ index: 0,
+          records: { producerId, producerEpoch, baseSequence, transactional: true, messages: [value + baseSequence] } }] }] })
+        assert.equal(sent.responses[0].partitionResponses[0].errorCode, 0)
+      }
       assert.equal((await json('command', 'EndTxn', { transactionalId: `${side}-pay`, producerId, producerEpoch, committed })).errorCode, 0)
     }
     await pay('undone', 1, false)
     await pay('paid', 2, true)
     await is('OK', 'produce', books, 'after')
-    for (let tries = 0; tries < 20 && (await ask('consume', books)) !== '["paid","after"]'; tries++) await wait(200)
-    await is(['paid', 'after'], 'consume', books)
-    await is(['paid', 'after'], 'few', books, group)
-    await is('[]', 'few', books, group)
+    for (let tries = 0; tries < 20 && (await ask('consume', books)) !== '["paid0","paid1","after"]'; tries++) await wait(200)
+    await is(['paid0', 'paid1', 'after'], 'consume', books)
+    // This starts in the middle of the undone transaction.
+    assert.deepEqual((await json('first', books, '1')).map(({ value }) => value), ['paid0', 'paid1', 'after'])
+    await is(['paid0', 'paid1'], 'few', books, group)
+    await is(['after'], 'few', books, group)
+    // The steps inside a function do not use up the 20 calls of a Worker.
+    await is(Array(6).fill('[]').join('\n'), 'often', books, group)
     const cluster = await json('command', 'DescribeCluster', {})
     assert.deepEqual(cluster.brokers.map(({ port }) => port).sort(), ports.map(([open]) => open).sort())
     assert.equal((await json('there', 'ApiVersions', {})).errorCode, 0)

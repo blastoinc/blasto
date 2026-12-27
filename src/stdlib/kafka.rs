@@ -349,6 +349,34 @@ mod runtime {
         // A reply can end in the middle of a group.
         let cut = blasto_kafka_open_messages(&packed[..packed.len() - 3], &[]).unwrap();
         assert_eq!((cut.messages.len(), cut.next), (3, 3));
+        // An undone transaction can start before the reply. A mark ends it.
+        let group = |base: i64, flags: u8, value: &str| {
+            let mut group = blasto_kafka_pack(&json(value)).unwrap();
+            group[..8].copy_from_slice(&base.to_be_bytes());
+            group[22] |= flags;
+            let sum = blasto_kafka_checksum(&group[21..]);
+            group[17..21].copy_from_slice(&sum.to_be_bytes());
+            group
+        };
+        let sent = r#"{"producerId":7,"producerEpoch":0,"baseSequence":0,"transactional":true,"messages":["Tea"]}"#;
+        let mark = sent.replace(r#""Tea""#, r#"{"keyBase64":"AAAAAA==","value":""}"#);
+        let bytes = [
+            group(100, 0, sent),
+            group(101, 32, &mark),
+            group(102, 0, sent),
+        ]
+        .concat();
+        for (undone, left) in [
+            (vec![], 2),
+            (vec![(7, 90)], 1),
+            (vec![(7, 100)], 1),
+            (vec![(7, 90), (7, 102)], 0),
+            (vec![(7, 102)], 1),
+            (vec![(8, 90)], 2),
+        ] {
+            let opened = blasto_kafka_open_messages(&bytes, &undone).unwrap();
+            assert_eq!(opened.messages.len(), left, "{undone:?}");
+        }
         // One changed bit is noticed.
         packed[70] ^= 1;
         assert!(blasto_kafka_open_messages(&packed, &[]).is_err());
