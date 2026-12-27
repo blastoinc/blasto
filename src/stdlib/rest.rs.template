@@ -14,7 +14,7 @@ struct BlastoRestRequest {
     token_env: &'static str,
     auth: &'static str,
     auth_header: &'static str,
-    extra: Vec<(&'static str, &'static str)>,
+    extra: Vec<(&'static str, String)>,
     user_env: &'static str,
     retries: u32,
 }

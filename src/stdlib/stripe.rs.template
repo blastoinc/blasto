@@ -4,6 +4,9 @@ struct BlastoStripeOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    idempotency_key: Option<String>,
+    account: Option<String>,
+    api_version: Option<String>,
 }
 
 fn blasto_stripe_options(
@@ -24,7 +27,24 @@ fn blasto_stripe_call(
     content_type: &'static str,
     options: BlastoStripeOptions,
 ) -> Result<String, String> {
-    let (token_env, base_env, user_env, retries) = blasto_stripe_options(&options)?;
+    let (token_env, base_env, user_env, mut retries) = blasto_stripe_options(&options)?;
+    // A lost reply does not mean that Stripe did nothing. Without a key, sending
+    // a change again could charge a customer twice, so the caller has to ask.
+    if method == "POST" && options.max_retries.is_none() && options.idempotency_key.is_none() {
+        retries = 0;
+    }
+    let mut extra = Vec::new();
+    for (option, header, value) in [
+        ("idempotencyKey", "Idempotency-Key", options.idempotency_key),
+        ("account", "Stripe-Account", options.account),
+        ("apiVersion", "Stripe-Version", options.api_version),
+    ] {
+        let Some(value) = value else { continue };
+        if value.is_empty() || value.len() > 255 || !value.bytes().all(|b| b.is_ascii_graphic()) {
+            return Err(format!("use 1 to 255 letters, digits or signs without spaces for {option}"));
+        }
+        extra.push((header, value));
+    }
     blasto_stripe_transport(BlastoRestRequest {
         module: "stripe",
         action,
@@ -37,7 +57,7 @@ fn blasto_stripe_call(
         token_env,
         auth: "bearer",
         auth_header: "Authorization",
-        extra: vec![],
+        extra,
         user_env,
         retries,
     })
@@ -71,4 +91,154 @@ fn blasto_stripe_create_refund(fields_json: String, options: BlastoStripeOptions
     let body = blasto_rest_form(&fields_json)?;
     let path = "/v1/refunds".to_owned();
     blasto_stripe_call("createRefund", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_update_customer(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/customers/{e0}");
+    blasto_stripe_call("updateCustomer", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_confirm_payment_intent(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/payment_intents/{e0}/confirm");
+    blasto_stripe_call("confirmPaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_capture_payment_intent(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/payment_intents/{e0}/capture");
+    blasto_stripe_call("capturePaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_cancel_payment_intent(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/payment_intents/{e0}/cancel");
+    blasto_stripe_call("cancelPaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_create_setup_intent(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/setup_intents".to_owned();
+    blasto_stripe_call("createSetupIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_get_setup_intent(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/setup_intents/{e0}");
+    blasto_stripe_call("getSetupIntent", "GET", path, String::new(), "", options)
+}
+
+fn blasto_stripe_get_payment_method(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/payment_methods/{e0}");
+    blasto_stripe_call("getPaymentMethod", "GET", path, String::new(), "", options)
+}
+
+fn blasto_stripe_list_payment_methods(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/customers/{e0}/payment_methods");
+    blasto_stripe_call("listPaymentMethods", "GET", path, String::new(), "", options)
+}
+
+fn blasto_stripe_attach_payment_method(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/payment_methods/{e0}/attach");
+    blasto_stripe_call("attachPaymentMethod", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_detach_payment_method(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/payment_methods/{e0}/detach");
+    blasto_stripe_call("detachPaymentMethod", "POST", path, String::new(), "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_create_checkout_session(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/checkout/sessions".to_owned();
+    blasto_stripe_call("createCheckoutSession", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_get_checkout_session(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/checkout/sessions/{e0}");
+    blasto_stripe_call("getCheckoutSession", "GET", path, String::new(), "", options)
+}
+
+fn blasto_stripe_create_portal_session(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/billing_portal/sessions".to_owned();
+    blasto_stripe_call("createPortalSession", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_create_subscription(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/subscriptions".to_owned();
+    blasto_stripe_call("createSubscription", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_get_subscription(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/subscriptions/{e0}");
+    blasto_stripe_call("getSubscription", "GET", path, String::new(), "", options)
+}
+
+fn blasto_stripe_update_subscription(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/subscriptions/{e0}");
+    blasto_stripe_call("updateSubscription", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_cancel_subscription(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/subscriptions/{e0}");
+    blasto_stripe_call("cancelSubscription", "DELETE", path, String::new(), "", options)
+}
+
+fn blasto_stripe_create_invoice_item(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/invoiceitems".to_owned();
+    blasto_stripe_call("createInvoiceItem", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_create_invoice(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/invoices".to_owned();
+    blasto_stripe_call("createInvoice", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_get_invoice(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/invoices/{e0}");
+    blasto_stripe_call("getInvoice", "GET", path, String::new(), "", options)
+}
+
+fn blasto_stripe_finalize_invoice(id: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/invoices/{e0}/finalize");
+    blasto_stripe_call("finalizeInvoice", "POST", path, String::new(), "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_pay_invoice(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let e0 = blasto_rest_id(&id)?;
+    let path = format!("/v1/invoices/{e0}/pay");
+    blasto_stripe_call("payInvoice", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_create_transfer(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
+    let body = blasto_rest_form(&fields_json)?;
+    let path = "/v1/transfers".to_owned();
+    blasto_stripe_call("createTransfer", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+fn blasto_stripe_create_connection_token(options: BlastoStripeOptions) -> Result<String, String> {
+    let path = "/v1/terminal/connection_tokens".to_owned();
+    blasto_stripe_call("createConnectionToken", "POST", path, String::new(), "application/x-www-form-urlencoded", options)
 }

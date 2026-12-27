@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stripe billing calls and safe retries
+
+Source preview. `blasto:stripe` gains 24 calls for saved cards, checkout, subscriptions, the billing portal, invoices, transfers and card readers, with `idempotencyKey`, `account` and `apiVersion` options. It also fixes a retry problem. A payment or refund that got no reply was sent up to three times without an `Idempotency-Key`, which could charge a customer twice. Now a POST without a key is sent once unless the program sets `maxRetries`. Local mock servers cover each path and both retry cases on native and Worker builds. No call reached Stripe. See [the guide](docs/language/services.md#charge-a-customer-once). [language.blastospec](spec/language.blastospec) revision 15 lists the calls. No website or package was published.
+
 ## Twilio calls, numbers and sign-in codes
 
 Source preview. `blasto:twilio` gains 14 calls for picture messages, phone calls, phone numbers, messaging services and Twilio Verify. Paths were checked against Twilio's API reference. It also fixes a retry problem. A text that got no reply was sent up to three times. Now a call that sends or changes something runs once unless the program sets `maxRetries`. Local mock servers cover each path. No call reached Twilio. A2P registration and messages with several pictures still need lists in form fields. See [the guide](docs/language/services.md#every-twilio-call). [language.blastospec](spec/language.blastospec) revision 14 lists the calls. No website or package was published.

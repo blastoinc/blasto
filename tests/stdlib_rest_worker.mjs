@@ -31,7 +31,7 @@ const server = createServer(async (request, response) => {
 try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))
   const { port } = server.address()
-  const source = `import { getCustomer, createCustomer } from "blasto:stripe";
+  const source = `import { getCustomer, createCustomer, createSubscription } from "blasto:stripe";
 import { postMessage } from "blasto:slack";
 import { sendSms, checkVerification } from "blasto:twilio";
 import { sendEmail } from "blasto:resend";
@@ -57,6 +57,9 @@ import { getRecord } from "blasto:salesforce";
 }
 @GET("/create", "reply") function createReply(): string {
   if (const reply = createCustomer("{\\"name\\":\\"Tea\\"}", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
+}
+@GET("/subscribe", "reply") function subscribeReply(): string {
+  if (const reply = createSubscription("{\\"items[0][price]\\":\\"price_tea\\"}", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", idempotencyKey: "order-1042", account: "acct_tea" })) { return reply; } else (const reason) { return "failed " + reason; }
 }
 @GET("/slack", "reply") function slackReply(): string {
   if (const reply = postMessage("cafe", "Tea", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
@@ -139,6 +142,11 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   assert.equal(last('/v1/customers/cus_tea').headers.authorization, 'Bearer sample-token')
   assert.equal(await call('create'), '{"ok":true}')
   assert.equal(last('/v1/customers').body, 'name=Tea')
+  assert.equal(await call('subscribe'), '{"ok":true}')
+  const subscribed = last('/v1/subscriptions')
+  assert.equal(subscribed.body, 'items%5B0%5D%5Bprice%5D=price_tea')
+  assert.equal(subscribed.headers['idempotency-key'], 'order-1042')
+  assert.equal(subscribed.headers['stripe-account'], 'acct_tea')
   assert.equal(await call('retry'), '{"ok":true}')
   assert.equal(seen.filter(item => item.url === '/v1/customers/busy').length, 2)
   assert.equal(await call('missing'), 'failed stripe refused the key')

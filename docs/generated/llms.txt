@@ -93,7 +93,7 @@
 - [blasto:gmaps](docs/modules/gmaps.json): Call Google Maps from a Blasto program.
 - [blasto:mapbox](docs/modules/mapbox.json): Call Mapbox from a Blasto program.
 - [blasto:openweather](docs/modules/openweather.json): Call OpenWeather from a Blasto program.
-- [blasto:stripe](docs/modules/stripe.json): Create customers, take card payments and refund a charge with Stripe.
+- [blasto:stripe](docs/modules/stripe.json): Take card payments, run subscriptions and send invoices with Stripe.
 - [blasto:slack](docs/modules/slack.json): Post, update and read messages in Slack.
 - [blasto:twilio](docs/modules/twilio.json): Send texts, make calls, manage numbers and check sign-in codes.
 - [blasto:sendgrid](docs/modules/sendgrid.json): Send an email with SendGrid.

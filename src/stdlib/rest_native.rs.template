@@ -127,7 +127,7 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
             call = call.header("Content-Type", request.content_type);
         }
         for (name, value) in &request.extra {
-            call = call.header(*name, *value);
+            call = call.header(*name, value.as_str());
         }
         if let Some((name, value)) = &auth {
             call = call.header(*name, value.clone());
