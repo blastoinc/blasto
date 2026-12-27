@@ -58,7 +58,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "ttlSeconds",
             rust: "ttl_seconds",
-            kind: OptionKind::Seconds { only: "set" },
+            kind: OptionKind::CountFor(&["set"]),
         },
     ],
     options_type: "BlastoRedisOptions",
@@ -88,6 +88,7 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("words.rs.template");
     include!("redis.rs.template");
     include!("redis_worker.rs.template");
 

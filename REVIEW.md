@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Use every everyday Memcached command
+
+Source preview. [Memcached](docs/language/memcached.md) grew from 4 functions to 17.
+
+- Blasto now speaks the protocol itself. The `memcache` package reported success when `add` saved nothing, and its `stats` was always empty with text commands. A build no longer downloads a package.
+- An address without a password now uses text commands. Memcached calls the binary form deprecated. An address with a password still uses it, as before, because servers with a password expect it.
+- A call can start with a list or leave out its first input, such as `getMany(["tea"])` and `stats()`.
+- The newer commands that start with `m` are not included. Encryption is not either, so Workers stay out.
+
+`tests/memcached.mjs` uses two real servers, one with a password file. A small server in the test stands in for the binary form. I also ran that form once by hand against a real server with a password. [language.blastospec](spec/language.blastospec) revision 41 changes the rules for owner review. No website or package was published.
+
 ## Send any Redis command, also from a Worker
 
 Source preview. [Redis](docs/language/redis.md) gained `command` and `transaction`, so a program can use lists, hashes, streams and scripts and not only text.

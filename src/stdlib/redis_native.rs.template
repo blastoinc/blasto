@@ -165,14 +165,14 @@ fn blasto_redis_json(value: redis::Value, out: &mut String) -> Result<(), String
         Value::Nil => out.push_str("null"),
         Value::Int(number) => out.push_str(&number.to_string()),
         Value::Double(number) if number.is_finite() => out.push_str(&number.to_string()),
-        Value::Double(number) => blasto_redis_quote(&number.to_string(), out),
+        Value::Double(number) => blasto_words_quote(&number.to_string(), out),
         Value::Boolean(yes) => out.push_str(if yes { "true" } else { "false" }),
-        Value::Okay => blasto_redis_quote("OK", out),
+        Value::Okay => blasto_words_quote("OK", out),
         Value::SimpleString(text) | Value::VerbatimString { text, .. } => {
-            blasto_redis_quote(&text, out)
+            blasto_words_quote(&text, out)
         }
         Value::BulkString(bytes) | Value::BigNumber(bytes) => {
-            blasto_redis_quote(&blasto_redis_text(bytes)?, out)
+            blasto_words_quote(&blasto_redis_text(bytes)?, out)
         }
         Value::Array(items) | Value::Set(items) => {
             out.push('[');
@@ -195,24 +195,6 @@ fn blasto_redis_json(value: redis::Value, out: &mut String) -> Result<(), String
         return Err("the reply exceeds 1 MiB".into());
     }
     Ok(())
-}
-
-fn blasto_redis_quote(text: &str, out: &mut String) {
-    out.push('"');
-    for letter in text.chars() {
-        match letter {
-            '"' => out.push_str("\\\""),
-            '\\' => out.push_str("\\\\"),
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            letter if letter < ' ' => out.push_str(&format!("\\u{:04x}", letter as u32)),
-            letter => out.push(letter),
-        }
-    }
-    out.push('"');
 }
 
 // Never print the error itself. It can contain the address, a key or a value.

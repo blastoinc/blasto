@@ -22,6 +22,38 @@ Save text under a key. Replace any older value.
 
 Example: `set("drink", "Mint tea")`
 
+## add
+
+`add(key: string, value: string): string`
+
+Save text only if the key has no value yet.
+
+Example: `add("drink", "Mint tea")`
+
+## replace
+
+`replace(key: string, value: string): string`
+
+Save text only if the key already has a value.
+
+Example: `replace("drink", "Hot tea")`
+
+## append
+
+`append(key: string, value: string): string`
+
+Put text after the saved value.
+
+Example: `append("list", ", Cake")`
+
+## prepend
+
+`prepend(key: string, value: string): string`
+
+Put text before the saved value.
+
+Example: `prepend("list", "Tea, ")`
+
 ## del
 
 `del(key: string): string`
@@ -37,3 +69,75 @@ Example: `del("drink")`
 Add one to a stored number and return the new value.
 
 Example: `incr("visits")`
+
+## decr
+
+`decr(key: string): string`
+
+Take one from a stored number and return the new value. It stops at 0.
+
+Example: `decr("cups")`
+
+## touch
+
+`touch(key: string): string`
+
+Give a saved value a new time limit.
+
+Example: `touch("drink", { ttlSeconds: 60 })`
+
+## getAndTouch
+
+`getAndTouch(key: string): string`
+
+Read a value and give it a new time limit.
+
+Example: `getAndTouch("drink", { ttlSeconds: 60 })`
+
+## getMany
+
+`getMany(keys?: list | string): string`
+
+Read several keys at once as a JSON object. Leave out keys without a value.
+
+Example: `getMany(["tea", "cake"])`
+
+## gets
+
+`gets(key: string): string`
+
+Read a value and its version as a JSON object.
+
+Example: `gets("drink")`
+
+## cas
+
+`cas(key: string, value: string, version: string): string`
+
+Save text only if nobody changed it since gets read this version.
+
+Example: `cas("drink", "Hot tea", "7")`
+
+## flush
+
+`flush(): string`
+
+Forget every value on this server.
+
+Example: `flush()`
+
+## stats
+
+`stats(group?: string): string`
+
+Read facts about the server as a JSON object, such as how many values it holds.
+
+Example: `stats()`
+
+## version
+
+`version(): string`
+
+Read the version of the server.
+
+Example: `version()`

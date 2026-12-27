@@ -98,7 +98,7 @@ fn blasto_redis_command(
         return Err("the command exceeds 1 MiB".into());
     }
     let mut rest = values.trim();
-    command.append(&mut blasto_redis_list(&mut rest).ok_or(BLASTO_REDIS_LIST)?);
+    command.append(&mut blasto_words_list(&mut rest).ok_or(BLASTO_REDIS_LIST)?);
     if !rest.is_empty() {
         return Err(BLASTO_REDIS_LIST.into());
     }
@@ -114,7 +114,7 @@ fn blasto_redis_transaction(
         return Err("the commands exceed 1 MiB".into());
     }
     let mut rest = commands.trim();
-    let list = blasto_redis_items(&mut rest, blasto_redis_list)
+    let list = blasto_words_items(&mut rest, blasto_words_list)
         .filter(|list| rest.is_empty() && !list.is_empty())
         .ok_or(BLASTO_REDIS_GROUP)?;
     let mut checked = Vec::new();
@@ -166,77 +166,6 @@ fn blasto_redis_name(name: &str) -> Result<Vec<String>, String> {
             Err("this command would change the connection for later calls".into())
         }
         _ => Ok(words),
-    }
-}
-
-fn blasto_redis_list(rest: &mut &str) -> Option<Vec<String>> {
-    blasto_redis_items(rest, blasto_redis_word)
-}
-
-/// Read a JSON list and move past it.
-fn blasto_redis_items<T>(rest: &mut &str, item: fn(&mut &str) -> Option<T>) -> Option<Vec<T>> {
-    let mut items = Vec::new();
-    *rest = rest.strip_prefix('[')?.trim_start();
-    if let Some(after) = rest.strip_prefix(']') {
-        *rest = after;
-        return Some(items);
-    }
-    loop {
-        items.push(item(rest)?);
-        *rest = rest.trim_start();
-        if let Some(after) = rest.strip_prefix(']') {
-            *rest = after;
-            return Some(items);
-        }
-        *rest = rest.strip_prefix(',')?.trim_start();
-    }
-}
-
-/// Read text in quotes, or a number exactly as it is written. A number never
-/// passes through a float, so a long one keeps every digit.
-fn blasto_redis_word(rest: &mut &str) -> Option<String> {
-    let Some(text) = rest.strip_prefix('"') else {
-        let number = |c: char| c.is_ascii_digit() || "+-.eE".contains(c);
-        let end = rest.find(|c| !number(c)).unwrap_or(rest.len());
-        let (word, after) = rest.split_at(end);
-        word.parse::<f64>().ok().filter(|value| value.is_finite())?;
-        *rest = after;
-        return Some(word.to_owned());
-    };
-    let mut out = String::new();
-    let mut units = Vec::new();
-    let mut letters = text.char_indices();
-    loop {
-        let (at, letter) = letters.next()?;
-        let escape = if letter == '\\' { Some(letters.next()?.1) } else { None };
-        if escape == Some('u') {
-            let mut unit = 0;
-            for _ in 0..4 {
-                unit = unit * 16 + letters.next()?.1.to_digit(16)?;
-            }
-            // Two of these in a row can make one letter, such as an emoji.
-            units.push(u16::try_from(unit).ok()?);
-            continue;
-        }
-        if !units.is_empty() {
-            out.push_str(&String::from_utf16(&units).ok()?);
-            units.clear();
-        }
-        out.push(match (letter, escape) {
-            ('"', _) => {
-                *rest = &text[at + 1..];
-                return Some(out);
-            }
-            (_, Some('n')) => '\n',
-            (_, Some('r')) => '\r',
-            (_, Some('t')) => '\t',
-            (_, Some('b')) => '\u{8}',
-            (_, Some('f')) => '\u{c}',
-            (_, Some(same @ ('"' | '\\' | '/'))) => same,
-            (_, Some(_)) => return None,
-            (letter, None) if letter < ' ' => return None,
-            (letter, None) => letter,
-        });
     }
 }
 

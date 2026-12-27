@@ -125,8 +125,21 @@ Guide: `docs/language/memcached.md`
 | --- | --- | --- |
 | `get(key: string): string` | `string` | Read the text saved under a key. Fail if there is none. |
 | `set(key: string, value: string): string` | `string` | Save text under a key. Replace any older value. |
+| `add(key: string, value: string): string` | `string` | Save text only if the key has no value yet. |
+| `replace(key: string, value: string): string` | `string` | Save text only if the key already has a value. |
+| `append(key: string, value: string): string` | `string` | Put text after the saved value. |
+| `prepend(key: string, value: string): string` | `string` | Put text before the saved value. |
 | `del(key: string): string` | `string` | Remove a key and return how many keys were removed. |
 | `incr(key: string): string` | `string` | Add one to a stored number and return the new value. |
+| `decr(key: string): string` | `string` | Take one from a stored number and return the new value. It stops at 0. |
+| `touch(key: string): string` | `string` | Give a saved value a new time limit. |
+| `getAndTouch(key: string): string` | `string` | Read a value and give it a new time limit. |
+| `getMany(keys?: list \| string): string` | `string` | Read several keys at once as a JSON object. Leave out keys without a value. |
+| `gets(key: string): string` | `string` | Read a value and its version as a JSON object. |
+| `cas(key: string, value: string, version: string): string` | `string` | Save text only if nobody changed it since gets read this version. |
+| `flush(): string` | `string` | Forget every value on this server. |
+| `stats(group?: string): string` | `string` | Read facts about the server as a JSON object, such as how many values it holds. |
+| `version(): string` | `string` | Read the version of the server. |
 
 ## blasto:kafka
 
