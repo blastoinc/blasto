@@ -2,10 +2,8 @@
 """Generate Phase 3 and 4A standard library modules.
 
 REST modules share one checked HTTP runtime so native programs and Workers
-send the same requests. SMTP stays native. IMAP is written by hand, so this
-script leaves src/stdlib/imap* and docs/language/imap.md alone. The other
-modules now share src/stdlib/rest*.template, and x and fastmail do too. Running this file
-only prints a reason.
+send the same requests. IMAP and SMTP are written by hand. The other modules
+now share src/stdlib/rest*.template. Running this file only prints a reason.
 """
 from __future__ import annotations
 
@@ -16,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STDLIB = ROOT / "src" / "stdlib"
 DOCS = ROOT / "docs" / "language"
 
-# kind: rest | email | smtp
+# kind: rest | email
 # auth: bearer | basic
 MODULES = [
     dict(name="gmail", title="Gmail", kind="email", worker=True,
@@ -59,9 +57,6 @@ MODULES = [
          base="https://graph.microsoft.com", token="MSCALENDAR_ACCESS_TOKEN",
          url_env="MSCALENDAR_API_URL", auth="bearer",
          blurb="List Outlook calendar events and add a booking."),
-    dict(name="smtp", title="SMTP", kind="smtp", worker=False,
-         base="", token="SMTP_PASSWORD", url_env="SMTP_URL", auth="basic",
-         blurb="Send a message, a reply or a forward through an SMTP server."),
     dict(name="fastmail", title="Fastmail", kind="email", worker=True,
          base="https://api.fastmail.com", token="FASTMAIL_ACCESS_TOKEN",
          url_env="FASTMAIL_API_URL", auth="bearer",
@@ -519,13 +514,6 @@ EMAIL_OPS = [
 ]
 
 
-SMTP_OPS = [
-    ("send", "send", [("json", "json")]),
-    ("reply", "reply", [("json", "json")]),
-    ("forward", "forward", [("json", "json")]),
-]
-
-
 def input_decl(kind: str) -> str:
     return {
         "text": 'Input::Text("{name}")',
@@ -547,6 +535,7 @@ def write_module_rs(mod: dict, ops: list) -> str:
         "",
         "pub(super) static MODULE: Module = Module {",
         f'    name: "{name}",',
+        "    uses_http: false,",
         "    functions: &[",
     ]
     for op in ops:
@@ -582,14 +571,6 @@ def write_module_rs(mod: dict, ops: list) -> str:
         "            kind: OptionKind::Env,",
         "        },",
     ]
-    if mod["kind"] == "smtp":
-        options += [
-            "        OptionField {",
-            '            name: "userEnv",',
-            '            rust: "user_env",',
-            "            kind: OptionKind::Env,",
-            "        },",
-        ]
     lines += [
         "    ],",
         "    options: &[",
@@ -689,12 +670,6 @@ def write_module_rs(mod: dict, ops: list) -> str:
         lines.append(f"        let result = blasto_{name}_{id_op[1]}({', '.join(args)});")
         lines.append('        let reason = result.unwrap_err();')
         lines.append('        assert!(reason.contains("ID") || reason.contains("name") || reason.contains("use "), "{reason}");')
-    elif name == "smtp":
-        lines += [
-            '        let result = blasto_smtp_send("not json".into(), Default::default());',
-            "        let reason = result.unwrap_err();",
-            '        assert!(reason.contains("JSON") || reason.contains("write "), "{reason}");',
-        ]
     else:
         lines.append("        unreachable!();")
     lines += [
@@ -1462,194 +1437,9 @@ def fill(template: str, mod: dict) -> str:
     )
 
 
-SMTP_RUNTIME = r'''const BLASTO_SMTP_LIMIT: usize = 1024 * 1024;
-const BLASTO_SMTP_TOKEN: &str = "SMTP_PASSWORD";
-const BLASTO_SMTP_URL: &str = "SMTP_URL";
-const BLASTO_SMTP_USER: &str = "SMTP_USER";
-
-#[derive(Default)]
-struct BlastoSmtpOptions {
-    token_env: Option<&'static str>,
-    url_env: Option<&'static str>,
-    user_env: Option<&'static str>,
-}
-
-struct BlastoSmtpRequest {
-    action: &'static str,
-    body: String,
-    token_env: Option<&'static str>,
-    url_env: Option<&'static str>,
-    user_env: Option<&'static str>,
-}
-
-fn blasto_smtp_mail(json: &str) -> Result<String, String> {
-    let trimmed = json.trim();
-    if trimmed.len() > BLASTO_SMTP_LIMIT || !trimmed.starts_with('{') || json.contains('\0') {
-        return Err("write a JSON object or list of up to 1 MiB".into());
-    }
-    if !json.contains("\"to\"") || !json.contains("\"subject\"") || !json.contains("\"body\"") {
-        return Err("write JSON with to, subject and body".into());
-    }
-    Ok(json.to_owned())
-}
-
-fn blasto_smtp_send(json: String, options: BlastoSmtpOptions) -> Result<String, String> {
-    blasto_smtp_go("send", json, options)
-}
-fn blasto_smtp_reply(json: String, options: BlastoSmtpOptions) -> Result<String, String> {
-    blasto_smtp_go("reply", json, options)
-}
-fn blasto_smtp_forward(json: String, options: BlastoSmtpOptions) -> Result<String, String> {
-    blasto_smtp_go("forward", json, options)
-}
-
-fn blasto_smtp_go(action: &'static str, json: String, options: BlastoSmtpOptions) -> Result<String, String> {
-    let body = blasto_smtp_mail(&json)?;
-    if action == "reply" && !body.contains("\"inReplyTo\"") {
-        return Err("write JSON with to, subject, body and inReplyTo".into());
-    }
-    blasto_smtp_transport(BlastoSmtpRequest {
-        action,
-        body,
-        token_env: options.token_env,
-        url_env: options.url_env,
-        user_env: options.user_env,
-    })
-}
-'''
-
-
-SMTP_NATIVE = r'''const BLASTO_SMTP_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
-
-fn blasto_smtp_transport(request: BlastoSmtpRequest) -> Result<String, String> {
-    use std::sync::mpsc::RecvTimeoutError;
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = sender.send(blasto_smtp_exchange(request));
-    });
-    receiver.recv_timeout(BLASTO_SMTP_WAIT).unwrap_or_else(|error| match error {
-        RecvTimeoutError::Timeout => Err("SMTP took too long to answer".into()),
-        RecvTimeoutError::Disconnected => Err("the SMTP call failed".into()),
-    })
-}
-
-fn blasto_smtp_env(key: &str) -> Result<String, String> {
-    std::env::var(key)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("missing environment variable {key}"))
-}
-
-fn blasto_smtp_field(json: &str, name: &str) -> String {
-    let key = format!("\"{name}\"");
-    let Some(at) = json.find(&key) else { return String::new() };
-    let rest = json[at + key.len()..].trim_start_matches([':', ' ', '\n']);
-    if let Some(text) = rest.strip_prefix('"') {
-        text.split('"').next().unwrap_or("").to_owned()
-    } else {
-        String::new()
-    }
-}
-
-fn blasto_smtp_exchange(request: BlastoSmtpRequest) -> Result<String, String> {
-    use std::io::{BufRead, BufReader, Write};
-    let url = blasto_smtp_env(request.url_env.unwrap_or(BLASTO_SMTP_URL))?;
-    let user = blasto_smtp_env(request.user_env.unwrap_or(BLASTO_SMTP_USER))?;
-    let pass = blasto_smtp_env(request.token_env.unwrap_or(BLASTO_SMTP_TOKEN))?;
-    let url = url.trim().trim_start_matches("smtp://");
-    let (host, port) = match url.rsplit_once(':') {
-        Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
-            (host.to_owned(), port.parse::<u16>().unwrap_or(25))
-        }
-        _ => (url.to_owned(), 25),
-    };
-    let stream = std::net::TcpStream::connect((host.as_str(), port))
-        .map_err(|_| "could not connect to SMTP")?;
-    stream.set_read_timeout(Some(BLASTO_SMTP_WAIT)).ok();
-    stream.set_write_timeout(Some(BLASTO_SMTP_WAIT)).ok();
-    let mut reader = BufReader::new(stream);
-    let mut read = |reader: &mut BufReader<std::net::TcpStream>| -> Result<String, String> {
-        let mut line = String::new();
-        reader.read_line(&mut line).map_err(|_| "could not read the SMTP reply")?;
-        Ok(line)
-    };
-    let mut expect = |reader: &mut BufReader<std::net::TcpStream>, code: &str| -> Result<(), String> {
-        let line = {
-            let mut line = String::new();
-            reader.read_line(&mut line).map_err(|_| "could not read the SMTP reply")?;
-            line
-        };
-        if line.starts_with(code) { Ok(()) } else { Err("SMTP rejected the request".into()) }
-    };
-    expect(&mut reader, "220")?;
-    write!(reader.get_mut(), "EHLO blasto\r\n").map_err(|_| "the SMTP call failed")?;
-    loop {
-        let line = read(&mut reader)?;
-        if line.len() < 4 || line.as_bytes()[3] != b'-' { break; }
-    }
-    write!(reader.get_mut(), "AUTH PLAIN {}\r\n", {
-        let raw = format!("\0{user}\0{pass}");
-        // The password never appears in a reason.
-        let mut out = String::new();
-        const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        for chunk in raw.as_bytes().chunks(3) {
-            let n = (u32::from(chunk[0]) << 16)
-                | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-                | u32::from(*chunk.get(2).unwrap_or(&0));
-            out.push(char::from(TABLE[((n >> 18) & 63) as usize]));
-            out.push(char::from(TABLE[((n >> 12) & 63) as usize]));
-            out.push(if chunk.len() > 1 { char::from(TABLE[((n >> 6) & 63) as usize]) } else { '=' });
-            out.push(if chunk.len() > 2 { char::from(TABLE[(n & 63) as usize]) } else { '=' });
-        }
-        out
-    }).map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "235")?;
-    let mut from = blasto_smtp_field(&request.body, "from");
-    if from.is_empty() {
-        from = user.clone();
-    }
-    let to = blasto_smtp_field(&request.body, "to");
-    let subject = blasto_smtp_field(&request.body, "subject");
-    let body = blasto_smtp_field(&request.body, "body");
-    let reply_to = blasto_smtp_field(&request.body, "inReplyTo");
-    let filename = blasto_smtp_field(&request.body, "filename");
-    let mime_type = blasto_smtp_field(&request.body, "mimeType");
-    let content = blasto_smtp_field(&request.body, "contentBase64");
-    write!(reader.get_mut(), "MAIL FROM:<{from}>\r\n").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "250")?;
-    write!(reader.get_mut(), "RCPT TO:<{to}>\r\n").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "250")?;
-    write!(reader.get_mut(), "DATA\r\n").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "354")?;
-    let mut message = format!("From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\n");
-    if !reply_to.is_empty() {
-        message.push_str(&format!("In-Reply-To: {reply_to}\r\nReferences: {reply_to}\r\n"));
-    }
-    if request.action == "forward" {
-        message.push_str("X-Blasto-Forward: yes\r\n");
-    }
-    if !filename.is_empty() && !content.is_empty() {
-        let kind = if mime_type.is_empty() { "application/octet-stream" } else { mime_type.as_str() };
-        message.push_str(&format!(
-            "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=blasto\r\n\r\n--blasto\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n--blasto\r\nContent-Type: {kind}; name=\"{filename}\"\r\nContent-Disposition: attachment; filename=\"{filename}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{content}\r\n--blasto--\r\n"
-        ));
-    } else {
-        message.push_str(&format!("\r\n{body}\r\n"));
-    }
-    message.push_str(".\r\n");
-    write!(reader.get_mut(), "{message}").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "250")?;
-    write!(reader.get_mut(), "QUIT\r\n").ok();
-    Ok("OK".into())
-}
-'''
-
-
 def ops_for(mod: dict):
     if mod["kind"] == "email":
         return [(a, b, c) for a, b, c in EMAIL_OPS]
-    if mod["kind"] == "smtp":
-        return SMTP_OPS
     return rest_ops(mod)
 
 
@@ -1673,17 +1463,12 @@ def write_docs(mod: dict, ops: list) -> str:
         else "It works in native programs and servers. A Worker cannot open this connection."
     )
     rows = "\n".join(f"| `{op[0]}` | JSON text or `OK`. |" for op in ops)
-    extra_opts = ""
-    if mod["kind"] == "smtp":
-        extra_opts = f'| `userEnv` | `"SMTP_USER"` | The variable with the user name. |\n'
     mail_help = ""
-    if mod["kind"] in ("email", "smtp"):
+    if mod["kind"] == "email":
         mail_help = (
             "\nTo send or save a draft, pass JSON with `to`, `subject` and `body`. "
             "Add `inReplyTo` for a reply, and `attachments` with `filename`, `mimeType` and `contentBase64` for a file.\n"
         )
-        if name == "smtp":
-            mail_help += "\nSMTP sends mail. Use [`blasto:imap`](imap.md) to read the inbox, save drafts and move messages.\n"
     url_help = (
         f'`{mod["url_env"]}`'
         if not mod["base"]
@@ -1691,27 +1476,14 @@ def write_docs(mod: dict, ops: list) -> str:
     )
     call = f"{first}({sample})" if sample else f"{first}()"
     opt_call = f"{first}({sample + ', ' if sample else ''}{{ urlEnv: \"{mod['url_env']}\", tokenEnv: \"{mod['token']}\" }})"
-    file = "mail.blasto" if mod["kind"] in ("email", "smtp") else f"{name}.blasto"
+    file = "mail.blasto" if mod["kind"] == "email" else f"{name}.blasto"
     binary = "mail" if file == "mail.blasto" else name
     secret = (
-        "You need a password in an environment variable. Blasto never accepts a password in a `.blasto` file."
-        if mod["kind"] == "smtp"
-        else "You need a token in an environment variable. Blasto never accepts a token in a `.blasto` file."
+        "You need a token in an environment variable. Blasto never accepts a token in a `.blasto` file."
     )
     exports = f'export {mod["token"]}=\'your-token\''
-    if mod["kind"] == "smtp":
-        user = "SMTP_USER"
-        exports = (
-            f'export {mod["url_env"]}=\'127.0.0.1:1143\'\n'
-            f'export {user}=\'cafe\'\n'
-            f'export {mod["token"]}=\'your-password\''
-        )
-        if name == "smtp":
-            exports = exports.replace("1143", "1025")
     server_help = (
-        "Set `urlEnv` to the name of a variable that holds `host:port`. Tests can use `127.0.0.1` with a port."
-        if mod["kind"] == "smtp"
-        else "Set `urlEnv` to the name of a variable that holds the base address. Tests can use `http://127.0.0.1` with a port. A live service must use `https`."
+        "Set `urlEnv` to the name of a variable that holds the base address. Tests can use `http://127.0.0.1` with a port. A live service must use `https`."
     )
     return f'''# {mod["title"]}
 
@@ -1763,7 +1535,7 @@ Every function returns a `string` and accepts options in braces at the end.
 | --- | --- | --- |
 | `tokenEnv` | `"{mod["token"]}"` | The variable with the access token or password. |
 | `urlEnv` | `"{mod["url_env"]}"` | The variable with the base address. Default host: {url_help}. |
-{extra_opts}
+
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 
 Reasons never include a token, a password or a message body.
@@ -1787,39 +1559,34 @@ def main() -> None:
             f'}}\n',
             encoding="utf-8",
         )
-        if mod["kind"] == "smtp":
-            (STDLIB / f"{name}.rs.template").write_text(SMTP_RUNTIME, encoding="utf-8")
-            (STDLIB / f"{name}_native.rs.template").write_text(SMTP_NATIVE, encoding="utf-8")
-            (STDLIB / f"{name}.crates.template").write_text("", encoding="utf-8")
+        runtime = fill(REST_RUNTIME, mod)
+        if mod["kind"] == "email":
+            runtime += email_functions(mod)
         else:
-            runtime = fill(REST_RUNTIME, mod)
-            if mod["kind"] == "email":
-                runtime += email_functions(mod)
-            else:
-                runtime += rest_functions(mod, ops)
-            (STDLIB / f"{name}.rs.template").write_text(runtime, encoding="utf-8")
-            (STDLIB / f"{name}_native.rs.template").write_text(fill(NATIVE_REST, mod), encoding="utf-8")
-            (STDLIB / f"{name}.crates.template").write_text(
-                'reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }\n',
-                encoding="utf-8",
+            runtime += rest_functions(mod, ops)
+        (STDLIB / f"{name}.rs.template").write_text(runtime, encoding="utf-8")
+        (STDLIB / f"{name}_native.rs.template").write_text(fill(NATIVE_REST, mod), encoding="utf-8")
+        (STDLIB / f"{name}.crates.template").write_text(
+            'reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }\n',
+            encoding="utf-8",
+        )
+        (STDLIB / f"{name}_worker.rs.template").write_text(fill(WORKER_RS, mod), encoding="utf-8")
+        (STDLIB / f"{name}_worker.mjs.template").write_text(fill(WORKER_JS, mod), encoding="utf-8")
+        if name == "fastmail":
+            native = (STDLIB / "fastmail_native.rs.template").read_text(encoding="utf-8")
+            native = native.replace(
+                '    let url = format!("{}{}", blasto_fastmail_base(request.url_env)?, request.path);\n'
+                "    let client = blasto_fastmail_client().ok_or(\"could not start the HTTP client\")?;",
+                FASTMAIL_NATIVE_PREP,
             )
-            (STDLIB / f"{name}_worker.rs.template").write_text(fill(WORKER_RS, mod), encoding="utf-8")
-            (STDLIB / f"{name}_worker.mjs.template").write_text(fill(WORKER_JS, mod), encoding="utf-8")
-            if name == "fastmail":
-                native = (STDLIB / "fastmail_native.rs.template").read_text(encoding="utf-8")
-                native = native.replace(
-                    '    let url = format!("{}{}", blasto_fastmail_base(request.url_env)?, request.path);\n'
-                    "    let client = blasto_fastmail_client().ok_or(\"could not start the HTTP client\")?;",
-                    FASTMAIL_NATIVE_PREP,
-                )
-                native = native.replace(".body(request.body.clone());", ".body(body);")
-                (STDLIB / "fastmail_native.rs.template").write_text(native, encoding="utf-8")
-                worker = (STDLIB / "fastmail_worker.mjs.template").read_text(encoding="utf-8")
-                worker = worker.replace(
-                    "  if (body) headers['Content-Type'] = 'application/json'\n  try {\n    const response = await fetch(root + path, {\n      method,\n      headers,\n      body: body || undefined,",
-                    FASTMAIL_WORKER_PREP,
-                )
-                (STDLIB / "fastmail_worker.mjs.template").write_text(worker, encoding="utf-8")
+            native = native.replace(".body(request.body.clone());", ".body(body);")
+            (STDLIB / "fastmail_native.rs.template").write_text(native, encoding="utf-8")
+            worker = (STDLIB / "fastmail_worker.mjs.template").read_text(encoding="utf-8")
+            worker = worker.replace(
+                "  if (body) headers['Content-Type'] = 'application/json'\n  try {\n    const response = await fetch(root + path, {\n      method,\n      headers,\n      body: body || undefined,",
+                FASTMAIL_WORKER_PREP,
+            )
+            (STDLIB / "fastmail_worker.mjs.template").write_text(worker, encoding="utf-8")
         (DOCS / f"{name}.md").write_text(write_docs(mod, ops), encoding="utf-8")
         print("wrote", name)
     subprocess.check_call(["rustfmt", "--edition", "2021", str(STDLIB / "mod.rs")])
