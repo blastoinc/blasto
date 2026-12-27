@@ -85,7 +85,9 @@ fn blasto_sdkrest_call(base: String, request: BlastoSdkRestRequest) -> Result<St
     if let Some(kind) = blasto_http_uploads(&request.headers) {
         if let Some((kind, bytes)) = blasto_http_upload(kind, &request.body)? {
             options.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
-            let body = BlastoHttpBody { bytes, kind, limit: BLASTO_HTTP_LARGE };
+            // An empty file keeps its kind too, so name it as a header.
+            options.headers.push(("Content-Type", kind));
+            let body = BlastoHttpBody { bytes, kind: String::new(), limit: BLASTO_HTTP_LARGE };
             let shape = if request.bytes { BlastoHttpShape::FullBase64 } else { BlastoHttpShape::Text };
             let reply = blasto_http_send(request.method, url, body, shape, options);
             let reply = reply.map_err(blasto_sdkrest_error)?;

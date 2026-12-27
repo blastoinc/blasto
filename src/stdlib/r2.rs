@@ -45,7 +45,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(&["put", "request", "requestBytes"]),
         },
         OptionField {
             name: "maxRetries",

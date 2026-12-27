@@ -592,7 +592,7 @@
     },
     {
       "id": "stdlib.uploads",
-      "rule": "request and requestBytes in a module that takes headers can send a file. A Content-Type that ends in ;base64, such as image/png;base64, says that the body is base64 text. The service gets the bytes and the kind without the mark. A Content-Type of multipart/form-data without a boundary says that the body is a JSON list of parts, as for postMultipart in blasto:http, and Blasto adds the boundary. A broken base64 text, a missing kind or a wrong part stops the call before anything is sent. A signature covers the real bytes. A file can hold 16 MiB, or 4 MiB in a Worker. A GET sends no file. put in blasto:s3 follows the same rule. Native programs and Workers send the same bytes.",
+      "rule": "request and requestBytes in a module that takes headers can send a file. A Content-Type that ends in ;base64, such as image/png;base64, says that the body is base64 text. The service gets the bytes and the kind without the mark. A Content-Type of multipart/form-data without a boundary says that the body is a JSON list of parts, as for postMultipart in blasto:http, and Blasto adds the boundary. A broken base64 text, a missing kind or a wrong part stops the call before anything is sent. A signature covers the real bytes. A file can hold 16 MiB, or 4 MiB in a Worker. A GET sends no file. put in blasto:s3 and blasto:r2 follows the same rule, also through an R2 binding. Native programs and Workers send the same bytes.",
       "severity": "must"
     },
     {

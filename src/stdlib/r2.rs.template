@@ -55,7 +55,10 @@ fn blasto_r2_object(
     options: BlastoR2Options,
 ) -> Result<String, String> {
     let path = format!("/BUCKET/{}", blasto_sign_key(&key)?);
-    blasto_rest_text(&body)?;
+    // A file can be larger than text. The check of its bytes comes later.
+    if blasto_http_uploads(&options.headers).is_none() {
+        blasto_rest_text(&body)?;
+    }
     let kind = if action == "put" { "text/plain; charset=utf-8" } else { "" };
     let sign = blasto_r2_sign(action, method, path, body, kind, options)?;
     blasto_r2_transport(BlastoR2Request { action, key, sign })
