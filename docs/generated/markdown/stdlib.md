@@ -234,6 +234,8 @@ Guide: `docs/language/digitalocean.md`
 | `spacesGet(bucket: string, key: string): string` | `string` | Read a text file from Spaces. Fail if there is none. |
 | `spacesPut(bucket: string, key: string, body: string): string` | `string` | Save text in Spaces. Replace an older file with the same key. |
 | `spacesDelete(bucket: string, key: string): string` | `string` | Delete a Spaces object. Succeed even if it was already gone. |
+| `spacesRequest(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Send any method and path to Spaces and return the reply as text. The path starts with the bucket. |
+| `spacesRequestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Send any method and path to Spaces and return a file as base64. |
 | `apiGet(path: string): string` | `string` | Call the DigitalOcean API with GET and return the reply as text. |
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the DigitalOcean API with POST. Return OK if the reply is empty. |
 | `apiDelete(path: string): string` | `string` | Call the DigitalOcean API with DELETE. Return OK if the reply is empty. |

@@ -15,7 +15,7 @@
 | `blasto:aws` | yes | yes | no | no |
 | `blasto:gcp` | yes | yes | no | no |
 | `blasto:azure` | yes | yes | no | no |
-| `blasto:digitalocean` | yes | no | no | no |
+| `blasto:digitalocean` | yes | yes | no | no |
 | `blasto:cloudflare` | yes | yes | no | no |
 | `blasto:bunny` | yes | yes | no | no |
 | `blasto:dropbox` | yes | yes | no | no |
