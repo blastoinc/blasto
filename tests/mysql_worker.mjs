@@ -131,6 +131,19 @@ try {
     // One value of each kind, then NULL in every column.
     await same('queryOne', 'SELECT ? AS a, ? AS b, ? AS c, 5-? AS d', '[1.5, null, 9007199254740991, -2]',
       '{"a":1.5,"b":null,"c":9007199254740991,"d":7}')
+    // A decimal stays a decimal, even if it ends in .0.
+    for (const [value, wanted] of [['1', '"0.3333"'], ['1.0', '0.3333333333333333'], ['1e0', '0.3333333333333333'],
+      ['10E-1', '0.3333333333333333'], ['-0.0', '-0.0'], ['1e300', '3.3333333333333335e+299'], ['1.5', '0.5']]) {
+      await same('queryOne', 'SELECT ? / 3 AS part', `[${value}]`, `{"part":${wanted}}`)
+    }
+    for (const [value, wanted] of [['1e15', '1000000000000000.0'], ['-1e16', '-1e+16'], ['1.5e300', '1.5e+300'],
+      ['0.00001', '0.00001'], ['0.000001', '1e-6'], ['-1.5e-7', '-1.5e-7'], ['5e-324', '5e-324'], ['0.1', '0.1']]) {
+      await same('queryOne', 'SELECT ? + 0e0 AS v', `[${value}]`, `{"v":${wanted}}`)
+    }
+    await same('queryOne', 'SELECT ? AS a', '[1e400]',
+      '!write the values as a JSON array of text, numbers, true, false or null')
+    await same('transaction', '', '[{"sql": "SELECT 1", "changes": 1.0}]',
+      '!write the statements as a JSON array of objects with sql, params and changes')
     const kinds = [
       ['tiny', 'TINYINT', '-5', '-5'], ['flag', 'BOOLEAN', '1', 'true'], ['small', 'SMALLINT', '7', '7'],
       ['big', 'BIGINT', '-9223372036854775808', '-9223372036854775808'],

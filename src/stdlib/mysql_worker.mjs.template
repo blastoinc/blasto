@@ -30,12 +30,21 @@ async function host_mysql(request, env) {
 const mysqlLimit = 1024 * 1024
 const mysqlTooLarge = 'the reply exceeds 1 MiB. Add a LIMIT to the query'
 
+// JSON.parse reads 1.0 as 1, but MySQL divides them differently. Wrap a number
+// that was written as a decimal, as native programs do.
+function mysqlNumber(_, value, { source = '' } = {}) {
+  if (typeof value !== 'number') return value
+  if (Number.isInteger(value) && !/[.e]/i.test(source) && !Object.is(value, -0)) return value
+  if (!Number.isFinite(value)) throw new Error('too large')
+  return new Number(value)
+}
+
 // Check every statement before the first one runs.
 function mysqlStatements({ action, sql, values }) {
   const badValues = 'write the values as a JSON array of text, numbers, true, false or null'
   const badStatements = 'write the statements as a JSON array of objects with sql, params and changes'
   let list
-  try { list = JSON.parse(values) } catch { throw action === 'transaction' ? badStatements : badValues }
+  try { list = JSON.parse(values, mysqlNumber) } catch { throw action === 'transaction' ? badStatements : badValues }
   if (action !== 'transaction') return [{ sql: mysqlFill(sql, list, badValues) }]
   if (!Array.isArray(list) || !list.length) throw badStatements
   return list.map(item => {
@@ -58,8 +67,11 @@ function mysqlFill(sql, values, badValues) {
   const written = values.map(value => {
     if (value === null) return 'NULL'
     if (typeof value === 'boolean') return value ? '1' : '0'
+    if (value instanceof Number) {
+      const digits = Object.is(+value, -0) ? '-0' : `${value}`
+      return ` ${digits}${/e/.test(digits) ? '' : 'e0'}`
+    }
     if (typeof value === 'number') {
-      if (!Number.isInteger(value)) return ` ${value}${/e/.test(value) ? '' : 'e0'}`
       if (!Number.isSafeInteger(value)) throw 'a whole number in the values is too large'
       return ` ${value}`
     }
@@ -306,10 +318,14 @@ function mysqlCell({ type, charset, size }, bytes, text) {
       return size === 1 ? String(value() !== '0') : String(BigInt(value()))
     case 2: case 3: case 8: case 9: case 13:
       return String(BigInt(value()))
-    case 4: case 5:
-      // A padded column starts with zeros, which JSON does not allow. Drop
-      // empty digits at the end too, as native programs do.
-      return value().replace(/^(-?)0+(?=\d)/, '$1').replace(/(\.\d*?)0+$/, '$1').replace(/^(-?\d+)\.?$/, '$1.0')
+    case 4: case 5: {
+      // A padded column starts with zeros, which JSON does not allow. Write
+      // very large and very small numbers as native programs do.
+      const number = Number(value())
+      const distance = Math.abs(number)
+      if (distance && (distance < 1e-5 || distance >= 1e16)) return number.toExponential()
+      return `${Object.is(number, -0) ? '-0' : number}${Number.isInteger(number) ? '.0' : ''}`
+    }
     case 7: case 10: case 12:
       // MySQL can save an empty date. It is not a real day.
       if (/^0000|-00/.test(value())) break
