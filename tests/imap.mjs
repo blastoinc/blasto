@@ -310,6 +310,12 @@ try {
   assert.deepEqual(copied.sent, [
     ...find('1', 'Drafts'), ['UID', 'FETCH', '1001', '(BODY.PEEK[])'], ['APPEND', 'Sent', tricky.toString('latin1')], ...drop('1'),
   ])
+  // The name of a folder can come on a line of its own, after its length. It
+  // must not take the place of the message.
+  const post = ['() "/" INBOX', '(\\Trash) "/" {3}\r\nBin', '(\\Sent) "/" {5}\r\nCaf\xc3\xa9', '(\\Archive) "/" {3}\r\nOld']
+  const posted = await ask({ ...more, folders: post }, 'sendDraft', '1')
+  assert.equal(posted.said, 'OK')
+  assert.deepEqual(posted.sent.filter(([name]) => name === 'APPEND'), [['APPEND', 'Caf\xc3\xa9', tricky.toString('latin1')]])
   // An old ID stops before anything is saved, moved or deleted.
   for (const [action, second] of [['sendDraft', ''], ['updateDraft', tea], ['deleteDraft', ''], ['deleteMessage', ''], ['addLabel', 'Orders'], ['trash', ''], ['copyMessage', 'Orders']]) {
     const { said, sent } = await ask(imaps, action, '7', second)

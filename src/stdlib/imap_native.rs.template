@@ -216,22 +216,22 @@ impl BlastoImapLine {
         }
         let extended = self.offered("LIST-EXTENDED")?;
         let reply = self.run(if extended { "LIST \"\" \"*\" RETURN (SPECIAL-USE)" } else { "LIST \"\" \"*\"" })?;
-        let text = String::from_utf8_lossy(&reply.all);
+        // One letter for each byte, since a server can give the length of a name.
+        let text: String = reply.all.iter().map(|byte| char::from(*byte)).collect();
         let use_name = format!("\\{name}");
-        for line in text.lines() {
-            let found = line.strip_prefix("* LIST (").and_then(|line| line.split_once(") "));
-            let Some((uses, rest)) = found else { continue };
+        let mut rest = text.as_str();
+        while let Some(at) = rest.find("* LIST (") {
+            let first = at == 0 || rest[..at].ends_with('\n');
+            rest = &rest[at + "* LIST (".len()..];
+            let Some((uses, mut place)) = rest.split_once(") ").filter(|_| first) else { continue };
             if !uses.split(' ').any(|word| word.eq_ignore_ascii_case(&use_name)) {
                 continue;
             }
             // The mark between folder levels comes before the name.
-            let mut rest = rest;
-            blasto_imap_value(&mut rest, 0);
-            let line = format!("{}\r\n", rest.trim_start());
-            let mut rest = line.as_str();
-            match blasto_imap_value(&mut rest, 0) {
-                Some(BlastoImapItem::Text(folder) | BlastoImapItem::Word(folder)) => return Ok(folder),
-                _ => continue,
+            blasto_imap_value(&mut place, 0);
+            place = place.trim_start_matches(' ');
+            if let Some(BlastoImapItem::Text(folder) | BlastoImapItem::Word(folder)) = blasto_imap_value(&mut place, 0) {
+                return Ok(String::from_utf8_lossy(&blasto_imap_raw(&folder)).into_owned());
             }
         }
         Ok(name.to_owned())

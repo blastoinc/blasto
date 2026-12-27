@@ -279,6 +279,25 @@ try {
   target = 'one.shop.test'
   assert.equal(await worker(short, pad(['countDocuments', 'orders', {}])), '!could not find the servers of the database')
   globalThis.fetch = fetch
+
+  // Once the time is up, a call must not try the next server or send anything.
+  const calm = globalThis.setTimeout
+  const reached = []
+  const silent = net.createServer(socket => { reached.push('silent'); socket.on('error', () => {}) })
+  const later = net.createServer(socket => { reached.push('later'); socket.on('error', () => {}) })
+  await Promise.all([silent, later].map(server => new Promise(done => server.listen(0, '127.0.0.1', done))))
+  try {
+    // The whole call ends before the first server had its full time.
+    globalThis.setTimeout = (work, time, ...rest) => calm(work, time === 30000 ? 200 : time, ...rest)
+    const slow = { ...env, MONGODB_URI: `mongodb://127.0.0.1:${silent.address().port},127.0.0.1:${later.address().port}/` }
+    assert.equal(await worker(slow, pad(['deleteMany', 'orders', {}])), '!the database took too long to answer')
+    await wait(300)
+    assert.deepEqual(reached, ['silent'])
+  } finally {
+    globalThis.setTimeout = calm
+    silent.close()
+    later.close()
+  }
   console.log('MongoDB calls passed as a native program and as a Worker')
 } finally {
   server.kill()

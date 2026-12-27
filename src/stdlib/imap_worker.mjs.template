@@ -84,6 +84,8 @@ async function imapRun(request, env, opened) {
       ready.push(kind === 'folder' ? ['text', await imapFolder(line, text, offered)] : [kind, text])
     }
     last = await line.ask(ready)
+    // Only a step reads a message. Looking for a folder must not replace it.
+    line.keep()
     if (find) line.found(imapFind(last, find, request.uid))
   }
   await line.write('z LOGOUT\r\n').catch(() => {})
@@ -107,10 +109,13 @@ function imapPlace(url, name) {
 async function imapFolder(line, name, offered) {
   if (!await offered('SPECIAL-USE')) return name
   const reply = await line.run(`LIST "" "*"${await offered('LIST-EXTENDED') ? ' RETURN (SPECIAL-USE)' : ''}`)
-  for (const text of reply.split(/\r?\n/)) {
-    const parts = /^\* LIST \(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|\S+) (?:"((?:[^"\\]|\\.)*)"|([^\s{]+))$/.exec(text)
-    if (parts?.[1].toLowerCase().split(' ').includes('\\' + name.toLowerCase())) {
-      return new TextDecoder().decode(imapBytes(parts[3] ?? parts[2].replace(/\\(.)/g, '$1')))
+  // A server can also send a name on its own line, after its length.
+  const lines = /^\* LIST \(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|\S+) (?:"((?:[^"\\]|\\.)*)"|\{(\d+)\}\r?\n|([^\s{]+)\r?$)/gm
+  for (const parts of reply.matchAll(lines)) {
+    if (parts[1].toLowerCase().split(' ').includes('\\' + name.toLowerCase())) {
+      const end = parts.index + parts[0].length
+      const text = parts[4] ?? parts[2]?.replace(/\\(.)/g, '$1') ?? reply.slice(end, end + Number(parts[3]))
+      return new TextDecoder().decode(imapBytes(text))
     }
   }
   return name
@@ -147,6 +152,7 @@ function imapLine(socket, sent = 0) {
   let held = ''
   let uid = ''
   let kept = null
+  let found = null
   let sender = ''
   const fill = async () => {
     if (held.length > imapLimit) throw imapLarge
@@ -165,6 +171,7 @@ function imapLine(socket, sent = 0) {
     held: () => held,
     sent: () => sent,
     found: number => { uid = number },
+    keep: () => { kept = found ?? kept },
     sender: address => { sender = address },
     write: text => writer.write(imapBytes(text)),
     async line() {
@@ -216,7 +223,7 @@ function imapLine(socket, sent = 0) {
         all += text
         if (text.startsWith(tag)) {
           if (!/^ok\s/i.test(text.slice(tag.length))) throw imapRefused
-          if (mail !== null) kept = mail
+          found = mail
           return all
         }
         // Skip over a message by its length, so its text is never read as an

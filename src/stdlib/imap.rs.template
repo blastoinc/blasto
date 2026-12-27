@@ -697,9 +697,22 @@ fn blasto_imap_unbase64(text: &[u8]) -> Vec<u8> {
     out
 }
 
+/// Letters that Windows puts where the older table has only control codes.
+const BLASTO_IMAP_WINDOWS: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“',
+    '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
 fn blasto_imap_letters(bytes: &[u8], charset: &str) -> String {
     match charset.to_ascii_lowercase().as_str() {
-        "iso-8859-1" | "latin1" | "windows-1252" => bytes.iter().map(|byte| char::from(*byte)).collect(),
+        // Browsers read all of these with the Windows table too.
+        "iso-8859-1" | "latin1" | "us-ascii" | "windows-1252" | "cp1252" => {
+            let letter = |byte: &u8| match byte {
+                0x80..=0x9f => BLASTO_IMAP_WINDOWS[usize::from(byte - 0x80)],
+                _ => char::from(*byte),
+            };
+            bytes.iter().map(letter).collect()
+        }
         _ => String::from_utf8_lossy(bytes).into_owned(),
     }
 }

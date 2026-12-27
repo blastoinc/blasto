@@ -69,6 +69,8 @@ async function mongodbServer(request, read) {
     return '!' + (typeof error === 'string' ? error : 'could not connect to the database')
   } finally {
     clearTimeout(timer)
+    // The call is over, so it must not try another server or change anything.
+    lines.over = true
     for (const line of lines) line.close()
   }
 }
@@ -291,7 +293,7 @@ async function mongodbOpen(place, lines) {
   const tried = new Set()
   const queue = [...hosts]
   let answered = false
-  while (queue.length && tried.size < 10) {
+  while (queue.length && tried.size < 10 && !lines.over) {
     const host = queue.shift()
     const name = `${host.hostname}:${host.port}`.toLowerCase()
     if (tried.has(name)) continue
@@ -311,6 +313,7 @@ async function mongodbOpen(place, lines) {
     } finally {
       clearTimeout(timer)
     }
+    if (lines.over) break
     answered = true
     if (reply.get('isWritablePrimary') || place.direct) {
       if (user) await mongodbSign(line, place, reply.get('saslSupportedMechs'))
@@ -385,6 +388,7 @@ function mongodbLine(socket) {
   writer.closed.catch(() => {})
   let held = new Uint8Array(0)
   let count = 0
+  let closed = false
   const take = async size => {
     const parts = [held]
     let length = held.length
@@ -400,9 +404,11 @@ function mongodbLine(socket) {
   }
   return {
     close() {
+      closed = true
       try { socket.close()?.catch(() => {}) } catch {}
     },
     async ask(database, command) {
+      if (closed) throw new Error('closed')
       const body = mongodbBytes(new Map([...command, ['$db', database]]))
       const head = new DataView(new ArrayBuffer(21))
       for (const [at, value] of [[0, 21 + body.length], [4, ++count], [12, 2013]]) head.setInt32(at, value, true)

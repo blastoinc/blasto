@@ -299,6 +299,10 @@ mod runtime {
         for text in ["", "=?", "=?a?", "=?a?b?c", "50% =?x"] {
             assert_eq!(blasto_imap_words(text), text);
         }
+        for set in ["windows-1252", "ISO-8859-1"] {
+            let text = format!("=?{set}?Q?cost_=80_=93caf=E9=94.csv?=");
+            assert_eq!(blasto_imap_words(&text), "cost € “café”.csv");
+        }
     }
 
     #[test]
