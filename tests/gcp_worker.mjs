@@ -52,6 +52,8 @@ function google(method, url, headers, body) {
     if (pathname.endsWith('/busy') && seen.length < 3) return fail(503, 'UNAVAILABLE')
     if (pathname.endsWith('/empty')) return [200, '']
     if (pathname.endsWith('/bytes')) return [200, Buffer.from([0xff, 0xfe, 0])]
+    if (pathname.endsWith('/moved')) return [302, '', { location: '/any/bytes' }]
+    if (pathname.endsWith('/astray')) return [302, '', { location: '/any/none' }]
     return [200, `reply to ${pathname + search}`]
   }
   if (pathname.startsWith('/upload/')) {
@@ -85,8 +87,8 @@ function google(method, url, headers, body) {
 const server = createServer(async (request, response) => {
   const chunks = []
   for await (const chunk of request) chunks.push(chunk)
-  const [status, reply] = google(request.method, request.url, request.headers, Buffer.concat(chunks))
-  response.writeHead(status).end(reply)
+  const [status, reply, headers] = google(request.method, request.url, request.headers, Buffer.concat(chunks))
+  response.writeHead(status, headers).end(reply)
 })
 
 const real = globalThis.fetch
@@ -156,6 +158,10 @@ try {
   assert.deepEqual([made.type, made.body, made.why, made.sign], ['application/json', '{"name":"été"}', 'tea', 'Bearer local-token'])
   await same('OK', 'GET', `${any}/empty`)
   await same('//4A', 'bytes', `${any}/bytes`)
+  // A download can move. The token stays behind.
+  const hops = await same('//4A', 'bytes', `${any}/moved`)
+  assert.deepEqual(hops.map(hop => hop.sign), ['Bearer local-token', undefined])
+  await same('!Google Cloud has nothing at this address', 'bytes', `${any}/astray`)
   await same('!the reply is not UTF-8 text', 'GET', `${any}/bytes`)
   await same('!Google Cloud has nothing at this address', 'GET', `${any}/none`)
   await same('!Google Cloud rejected the request with HTTP 400', 'GET', `${any}/old`)

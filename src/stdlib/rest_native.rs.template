@@ -373,9 +373,18 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             }
         };
         // The reason needs the code in the reply, which only signed services send.
+        // Google and Microsoft can send a download on to another address. AWS
+        // redirects only when the bucket is in another region.
+        let file = request.method == "GET" && (request.bytes || request.action == "download");
+        let moved = |status: u16| file && matches!(status, 301 | 302 | 303 | 307 | 308);
+        let follows = matches!(request.module, "gcp" | "azure");
         let mut code = None;
         let reply = match reply {
-            Some(reply) if request.auth == "signed" && !reply.status().is_success() => {
+            Some(reply)
+                if request.auth == "signed"
+                    && !reply.status().is_success()
+                    && !(follows && moved(reply.status().as_u16())) =>
+            {
                 let names = ["x-amzn-errortype", "x-ms-error-code"];
                 let header = names.iter().find_map(|name| reply.headers().get(*name));
                 let header = header.and_then(|code| code.to_str().ok()).unwrap_or("").to_owned();
@@ -406,15 +415,18 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             });
         };
         let status = status.unwrap();
-        let file = request.method == "GET" && (request.bytes || request.action == "download");
-        let (status, reply) = if file && matches!(status, 301 | 302 | 303 | 307 | 308) {
+        let (status, reply) = if moved(status) {
             let reply = blasto_rest_follow(client, &parsed, reply, end)?;
             (reply.status().as_u16(), reply)
         } else {
             (status, reply)
         };
         if !(200..300).contains(&status) {
-            return Err(blasto_rest_rejected(request.label, status));
+            return Err(if follows {
+                format!("HTTP {status}")
+            } else {
+                blasto_rest_rejected(request.label, status)
+            });
         }
         // A message of 1 MiB can take several times the room as JSON.
         let large = request.bytes || request.action == "receive";
