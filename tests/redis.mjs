@@ -90,6 +90,7 @@ try {
   await same('["3",null]', 'command', 'HMGET', ['menu', 'tea', 'none'])
   await same('!no value is saved for this key', 'command', 'HGET', ['menu', 'none'])
   await same(' Tea ', 'command', 'EVAL', ['return redis.status_reply(" Tea ")', 0])
+  await same('!the reply is not text that Blasto can read', 'command', 'EVAL', ['return redis.status_reply("\\255")', 0])
   await same('[]', 'command', 'KEYS', ['nothing*'])
   await same('[1,"a",["b\\n\\"\\u0001é",null],"OK"]', 'command', 'EVAL', '["return {1,\\"a\\",{\\"b\\\\n\\\\\\"\\\\1\\\\195\\\\169\\",false},redis.status_reply(\\"OK\\")}", 0]')
   assert.equal(await worker(['command', 'INCRBY', '["long", 9007199254740993]']), '9007199254740993')
@@ -119,6 +120,10 @@ try {
   const without = { ...settings, REDIS_URL: `redis://127.0.0.1:${port}` }
   await same('!the cache refused the user name or password', 'ping', '', '', without)
   await same('!the cache refused the user name or password', 'ping', '', '', { REDIS_URL: `redis://:wrong@127.0.0.1:${port}` })
+  // A user without a password still has to sign in.
+  await same('OK', 'command', 'ACL SETUSER', ['guest', 'on', 'nopass', '~*', '+@all'])
+  await same('guest', 'command', 'ACL WHOAMI', [], { REDIS_URL: `redis://guest:@127.0.0.1:${port}` })
+  await same('guest', 'command', 'ACL WHOAMI', [], { REDIS_URL: `redis://guest@127.0.0.1:${port}` })
   await same('!environment variable REDIS_URL must start with redis:// or rediss://', 'ping', '', '', { REDIS_URL: 'https://cache.test' })
   await same('!environment variable REDIS_URL is not a valid Redis address', 'ping', '', '', { REDIS_URL: 'redis://127.0.0.1/tea' })
   await same('!missing environment variable REDIS_URL', 'ping', '', '', {})
