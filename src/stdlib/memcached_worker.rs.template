@@ -1,0 +1,41 @@
+// The Worker opens the connection and signs in, so this program never sees the
+// address or the password. Later calls use the same connection.
+struct BlastoMemcachedHost {
+    url_env: &'static str,
+    binary: bool,
+}
+
+fn blasto_memcached_transport(request: BlastoMemcachedRequest) -> Result<String, String> {
+    let form = blasto_std_host(&format!(
+        r#"{{"module":"memcached","url":{}}}"#,
+        quoted(request.url_env)
+    ))?;
+    let mut wire = BlastoMemcachedHost {
+        url_env: request.url_env,
+        binary: form == "binary",
+    };
+    let reply = blasto_memcached_run(&request, &mut wire).inspect_err(|_| {
+        // It may hold half a reply, so the next call needs a new one.
+        blasto_std_host(&format!(
+            r#"{{"module":"memcached","shape":"close","url":{}}}"#,
+            quoted(request.url_env)
+        ))
+        .ok();
+    })?;
+    blasto_memcached_answer(&request, reply)
+}
+
+impl BlastoMemcachedWire for BlastoMemcachedHost {
+    fn binary(&self) -> bool {
+        self.binary
+    }
+
+    fn step(&mut self, out: &[u8], least: usize) -> Result<Vec<u8>, String> {
+        let reply = blasto_std_host(&format!(
+            r#"{{"module":"memcached","shape":"next","url":{},"bytes":{},"least":{least}}}"#,
+            quoted(self.url_env),
+            quoted(&blasto_wire_base64(out))
+        ))?;
+        blasto_wire_unbase64(&reply).ok_or_else(|| "the cache call failed".into())
+    }
+}

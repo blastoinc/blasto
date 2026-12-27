@@ -174,11 +174,11 @@ jobs:
         run: |
           command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
           node --no-warnings tests/redis.mjs "$CLI"
-      - name: Use real Memcached servers from a native program
+      - name: Use real Memcached servers from a native program and a Worker
         if: runner.os == 'Linux'
         run: |
           command -v memcached || (sudo apt-get update && sudo apt-get install -y memcached)
-          node tests/memcached.mjs "$CLI"
+          node --no-warnings tests/memcached.mjs "$CLI"
       - name: Use a real MongoDB server from a native program and a Worker
         if: runner.os == 'Linux'
         run: |

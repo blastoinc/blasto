@@ -8,7 +8,7 @@
 | `blasto:mysql` | yes | yes | no | no |
 | `blasto:mongodb` | yes | yes | no | no |
 | `blasto:redis` | yes | yes | no | no |
-| `blasto:memcached` | yes | no | no | no |
+| `blasto:memcached` | yes | yes | no | no |
 | `blasto:kafka` | yes | yes | no | no |
 | `blasto:rabbitmq` | yes | yes | no | no |
 | `blasto:sqs` | yes | yes | no | no |

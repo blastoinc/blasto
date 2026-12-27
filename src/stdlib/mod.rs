@@ -378,7 +378,7 @@ fn uses_sign_chain(modules: &[&Module]) -> bool {
 pub(crate) fn uses_words(modules: &[&Module]) -> bool {
     modules
         .iter()
-        .any(|module| ["redis", "memcached", "imap"].contains(&module.name))
+        .any(|module| ["redis", "imap"].contains(&module.name))
         || uses_wire(modules)
 }
 
@@ -386,7 +386,7 @@ pub(crate) fn uses_words(modules: &[&Module]) -> bool {
 pub(crate) fn uses_wire(modules: &[&Module]) -> bool {
     modules
         .iter()
-        .any(|module| ["kafka", "rabbitmq"].contains(&module.name))
+        .any(|module| ["kafka", "rabbitmq", "memcached"].contains(&module.name))
 }
 
 pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");
@@ -987,10 +987,10 @@ function main(): void { console.log(page()); }"#;
     #[test]
     fn a_target_error_points_to_the_module_that_cannot_run_there() {
         let source = r#"import { query } from "blasto:sql";
-import { get } from "blasto:memcached";
+import { readText } from "blasto:fs";
 @GET("/menu") function menu(): string {
     const rows = query("SELECT 1") ?? "";
-    return get("menu") ?? rows;
+    return readText("menu.txt") ?? rows;
 }
 function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
@@ -1000,7 +1000,7 @@ function main(): void {}"#;
         assert_eq!(error.line(), Some(5));
         assert_eq!(
             error.message(),
-            "`blasto:memcached` does not support Cloudflare Workers. \
+            "`blasto:fs` does not support Cloudflare Workers. \
              Use a native program or a native server"
         );
         assert_eq!(link(&mut code, Host::Server).len(), 2);
@@ -1022,13 +1022,7 @@ function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
         let worker = std::iter::once("--emit=worker".to_string());
         let opt = Options::parse("build", worker).unwrap();
-        let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(5));
-        assert_eq!(
-            error.message(),
-            "`blasto:memcached` does not support Cloudflare Workers. \
-             Use a native program or a native server"
-        );
+        check_target(&code, &opt).unwrap();
         assert_eq!(link(&mut code, Host::Server).len(), 2);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
@@ -1412,6 +1406,12 @@ function main(): void {}"#,
 function main(): void {}"#,
             ),
             (
+                "memcached",
+                r#"import { get } from "blasto:memcached";
+@GET("/menu") function menu(): string { return get("today") ?? "none"; }
+function main(): void {}"#,
+            ),
+            (
                 "kafka",
                 r#"import { produce } from "blasto:kafka";
 @GET("/menu") function menu(): string { return produce("orders", "Tea") ?? "none"; }
@@ -1508,7 +1508,7 @@ function main(): void {}"#,
             } else {
                 name
             };
-            let start = format!("async function host_{host}(request, env) {{");
+            let start = format!("async function host_{host}(request, env");
             assert_eq!(script.matches(&start).count(), 1, "{name}");
             assert!(!script.contains("sqlx"), "{name}");
             assert_eq!(code.lines.len(), code.rust.lines().count(), "{name}");

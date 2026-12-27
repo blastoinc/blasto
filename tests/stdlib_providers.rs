@@ -90,11 +90,11 @@ function main(): void {
 "#;
 
 // A module that cannot run in a Worker.
-const MEMCACHED: &str = r#"import { get } from "blasto:memcached";
+const FILES: &str = r#"import { readText } from "blasto:fs";
 
 @GET("/menu")
 function menu(): string {
-    return get("menu") ?? "Tea";
+    return readText("menu.txt") ?? "Tea";
 }
 
 function main(): void {
@@ -319,11 +319,11 @@ fn a_wrong_type_points_to_the_call() {
 
 #[test]
 fn a_worker_build_stops_before_it_needs_any_tools() {
-    let work = Work::new(MEMCACHED);
+    let work = Work::new(FILES);
     let output = work.run(&["build", "cafe.blasto", "--emit=worker", "-o", "worker"]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let problem = "`blasto:memcached` does not support Cloudflare Workers";
+    let problem = "`blasto:fs` does not support Cloudflare Workers";
     assert!(stderr.contains(problem), "{stderr}");
     assert!(
         stderr.contains("Use a native program or a native server"),
@@ -335,7 +335,7 @@ fn a_worker_build_stops_before_it_needs_any_tools() {
 
 #[test]
 fn other_unsupported_builds_explain_where_each_module_works() {
-    for (source, has_worker) in [(AZURE, true), (MEMCACHED, false), (DIGITALOCEAN, true)] {
+    for (source, has_worker) in [(AZURE, true), (FILES, false), (DIGITALOCEAN, true)] {
         let work = Work::new(source);
         for (args, place) in [
             (&["--emit=cgi"][..], "CGI builds"),

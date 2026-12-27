@@ -1,13 +1,18 @@
-// Use real Memcached servers from a native program.
+// Use real Memcached servers from a native program and from a Worker.
 // Usage: node tests/memcached.mjs <blasto>
 // It needs `memcached` and starts it on this computer only. A small server in
-// this file stands in for one that speaks the older binary form.
+// this file stands in for one that speaks the older binary form, and another one
+// adds encryption.
 import assert from 'node:assert/strict'
-import { execFile, spawn } from 'node:child_process'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync, spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
 import net from 'node:net'
 import { tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
+import { Duplex } from 'node:stream'
+import tls from 'node:tls'
+import { pathToFileURL } from 'node:url'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-memcached-'))
@@ -16,8 +21,9 @@ const calls = {
   append: 'append(a, b)', prepend: 'prepend(a, b)', del: 'del(a)', incr: 'incr(a)', five: 'incr(a, { amount: 5 })',
   decr: 'decr(a)', four: 'decr(a, { amount: 4 })', touch: 'touch(a, { ttlSeconds: 1 })', keep: 'getAndTouch(a, { ttlSeconds: 60 })',
   many: 'getMany([a, b, "none"])', gets: 'gets(a)', cas: 'cas(a, b, c)', flush: 'flush()', stats: 'stats()', group: 'stats(a)', version: 'version()',
+  file: 'getBytes(a)', save: 'setBytes(a, b)', word: 'command(a)', command: 'command(a, b)', send: 'command(a, b, c)', photo: 'command(a, b, c, { base64: true })',
 }
-const names = ['get', 'set', 'add', 'replace', 'append', 'prepend', 'del', 'incr', 'decr', 'touch', 'getAndTouch', 'getMany', 'gets', 'cas', 'flush', 'stats', 'version']
+const names = ['get', 'set', 'add', 'replace', 'append', 'prepend', 'del', 'incr', 'decr', 'touch', 'getAndTouch', 'getMany', 'gets', 'cas', 'flush', 'stats', 'version', 'getBytes', 'setBytes', 'command']
 writeFileSync(join(folder, 'cafe.blasto'), `import { ${names.join(', ')} } from "blasto:memcached";
 function main(action: string, a: string, b: string, c: string): void {
 ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
@@ -30,8 +36,40 @@ ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
         console.log(incr(a) ?? "no number");
         console.log(get(a) ?? "failed");
     }
+    if (action === "often") {
+        for (let i: u32 = 0; i < 19; i++) { console.log(incr(a) ?? "failed"); }
+    }
 }
 `)
+
+// Stand in for the sockets of a Worker, with the same methods.
+let trust
+let connected = 0
+let left = 0
+globalThis.blastoTestConnect = ({ hostname, port }, options) => {
+  connected++
+  left++
+  const socket = options.secureTransport === 'on' ? tls.connect({ host: hostname, port, ca: trust }) : net.connect(port, hostname)
+  socket.on('error', () => {})
+  const { readable, writable } = Duplex.toWeb(socket)
+  const closed = new Promise(done => socket.on('close', done))
+  closed.then(() => { left-- })
+  const opened = new Promise((done, fail) => {
+    socket.once(options.secureTransport === 'on' ? 'secureConnect' : 'connect', done)
+    socket.once('error', fail)
+  })
+  return { readable, writable, closed, opened, close: async () => { socket.destroy() } }
+}
+registerHooks({
+  resolve: (name, context, next) => name === 'cloudflare:sockets'
+    ? { url: 'data:text/javascript,export const connect = (...all) => globalThis.blastoTestConnect(...all)', shortCircuit: true }
+    : next(name, context),
+})
+const certificate = (name, ...extra) => execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
+  '-subj', `/CN=${name}`, '-keyout', `${name}.key`, '-out', `${name}.pem`, ...extra], { cwd: folder, stdio: 'ignore' })
+certificate('signer')
+certificate('cache', '-CA', 'signer.pem', '-CAkey', 'signer.key', '-addext', 'subjectAltName=IP:127.0.0.1', '-addext', 'basicConstraints=critical,CA:FALSE')
+trust = readFileSync(join(folder, 'signer.pem'))
 
 const free = () => new Promise(done => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)) })
@@ -111,6 +149,7 @@ const binary = net.createServer(socket => {
   })
 })
 const store = new Map()
+let secure
 let version = 0n
 
 try {
@@ -118,91 +157,174 @@ try {
   const plain = await start()
   const guarded = await start('-Y', join(folder, 'people'))
   await new Promise(done => binary.listen(0, '127.0.0.1', done))
-  await Promise.race([...failed, new Promise((done, fail) => execFile(cli, ['build', 'cafe.blasto', '-o', 'cafe'], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))])
-  const call = (url, action, a = '', b = '', c = '') => new Promise((done, fail) => execFile(join(folder, 'cafe'), [action, a, b, c], { env: { MEMCACHED_URL: url }, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1))))
-
-  const person = 'sam:pa%40ss%3A%C3%A91'
-  const places = {
-    plain: `memcache://127.0.0.1:${plain}`,
-    'text password': `memcache://${person}@127.0.0.1:${guarded}?protocol=ascii`,
-    'binary password': `memcache://${person}@127.0.0.1:${binary.address().port}`,
+  secure = tls.createServer({ key: readFileSync(join(folder, 'cache.key')), cert: readFileSync(join(folder, 'cache.pem')) }, socket => {
+    const inner = net.connect(plain, '127.0.0.1')
+    for (const side of [socket, inner]) side.on('error', () => { socket.destroy(); inner.destroy() })
+    socket.pipe(inner).pipe(socket)
+  }).on('tlsClientError', () => {})
+  await new Promise(done => secure.listen(0, '127.0.0.1', done))
+  const build = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'cafe.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
+  await Promise.race([...failed, Promise.all([build('-o', 'cafe'), build('--emit=worker-module', '-o', 'worker')])])
+  const { run } = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
+  const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
+  const sides = {
+    native: (env, args) => new Promise((done, fail) => execFile(join(folder, 'cafe'), args, { env: { SSL_CERT_FILE: join(folder, 'signer.pem'), ...env }, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1)))),
+    worker: async (env, args) => (await run(program, args, env, { maxBytes: 1 << 24 })).replace(/\n$/, ''),
   }
-  for (const [place, url] of Object.entries(places)) {
-    const is = async (expected, ...words) => assert.equal(await call(url, ...words), expected, `${place}: ${words.join(' ').slice(0, 200)}`)
-    for (let tries = 0; !/^\d/.test(await call(url, 'version')); tries++) {
-      assert(tries < 50, `${place} did not start: ${await call(url, 'version')}`)
-      await wait(100)
+
+  for (const [side, use] of Object.entries(sides)) {
+    const call = (url, action, a = '', b = '', c = '') => use({ MEMCACHED_URL: url }, [action, a, b, c])
+    const person = 'sam:pa%40ss%3A%C3%A91'
+    const places = {
+      plain: `memcache://127.0.0.1:${plain}`,
+      'text password': `memcache://${person}@127.0.0.1:${guarded}?protocol=ascii`,
+      'binary password': `memcache://${person}@127.0.0.1:${binary.address().port}`,
+      encrypted: `memcache+tls://127.0.0.1:${secure.address().port}`,
     }
-    const text = 'Tea "3"\r\nflush_all\r\nEND\r\n\\ für 5 😀'
-    const missing = '!no value is saved for this key'
-    await is('OK', 'flush')
-    await is(missing, 'get', 'été')
-    await is(missing, 'replace', 'été', 'x')
-    await is(missing, 'append', 'été', 'x')
-    await is(missing, 'cas', 'été', 'x', '1')
-    await is(missing, 'touch', 'été')
-    await is(missing, 'decr', 'été')
-    await is('0', 'del', 'été')
-    await is('OK', 'add', 'été', text)
-    await is('!this key already has a value', 'add', 'été', 'x')
-    await is(text, 'get', 'été')
-    await is('OK', 'replace', 'été', 'Tea')
-    await is('OK', 'append', 'été', ' 3')
-    await is('OK', 'prepend', 'été', 'Hot ')
-    await is('Hot Tea 3', 'get', 'été')
-    await is('OK', 'set', 'empty', '')
-    await is('', 'get', 'empty')
-    await is('{"été":"Hot Tea 3","empty":""}', 'many', 'été', 'empty')
-    await is('{}', 'many', 'x', 'y')
-    await is('!the saved value is not a whole number', 'incr', 'été')
+    for (const [place, url] of Object.entries(places)) {
+      const is = async (expected, ...words) => assert.equal(await call(url, ...words), expected, `${side} ${place}: ${words.join(' ').slice(0, 200)}`)
+      for (let tries = 0; !/^\d/.test(await call(url, 'version')); tries++) {
+        assert(tries < 50, `${place} did not start: ${await call(url, 'version')}`)
+        await wait(100)
+      }
+      const text = 'Tea "3"\r\nflush_all\r\nEND\r\n\\ für 5 😀'
+      const missing = '!no value is saved for this key'
+      await is('OK', 'flush')
+      await is(missing, 'get', 'été')
+      await is(missing, 'replace', 'été', 'x')
+      await is(missing, 'append', 'été', 'x')
+      await is(missing, 'cas', 'été', 'x', '1')
+      await is(missing, 'touch', 'été')
+      await is(missing, 'decr', 'été')
+      await is('0', 'del', 'été')
+      await is('OK', 'add', 'été', text)
+      await is('!this key already has a value', 'add', 'été', 'x')
+      await is(text, 'get', 'été')
+      await is('OK', 'replace', 'été', 'Tea')
+      await is('OK', 'append', 'été', ' 3')
+      await is('OK', 'prepend', 'été', 'Hot ')
+      await is('Hot Tea 3', 'get', 'été')
+      await is('OK', 'set', 'empty', '')
+      await is('', 'get', 'empty')
+      await is('{"été":"Hot Tea 3","empty":""}', 'many', 'été', 'empty')
+      await is('{}', 'many', 'x', 'y')
+      await is('!the saved value is not a whole number', 'incr', 'été')
 
-    const read = JSON.parse(await call(url, 'gets', 'été'))
-    assert.equal(read.value, 'Hot Tea 3')
-    assert.match(read.version, /^[1-9]\d*$/)
-    await is('OK', 'cas', 'été', 'first', read.version)
-    await is('!another program changed this value', 'cas', 'été', 'second', read.version)
-    await is('!use the version that gets returned', 'cas', 'été', 'x', '')
-    await is('!use the version that gets returned', 'cas', 'été', 'x', '0')
-    await is('first', 'get', 'été')
+      const read = JSON.parse(await call(url, 'gets', 'été'))
+      assert.equal(read.value, 'Hot Tea 3')
+      assert.match(read.version, /^[1-9]\d*$/)
+      await is('OK', 'cas', 'été', 'first', read.version)
+      await is('!another program changed this value', 'cas', 'été', 'second', read.version)
+      await is('!use the version that gets returned', 'cas', 'été', 'x', '')
+      await is('!use the version that gets returned', 'cas', 'été', 'x', '0')
+      await is('first', 'get', 'été')
 
-    await is('5', 'five', 'cups')
-    await is('6', 'incr', 'cups')
-    await is('2', 'four', 'cups')
-    await is('0', 'four', 'cups')
-    await is('1', 'del', 'cups')
-    // Each call in one program uses the same connection.
-    await is('OK\ntaken\nTea\nno number\nTea', 'reuse', 'drink', 'Tea')
+      await is('5', 'five', 'cups')
+      await is('6', 'incr', 'cups')
+      await is('2', 'four', 'cups')
+      await is('0', 'four', 'cups')
+      await is('1', 'del', 'cups')
+      // Each call in one program uses the same connection.
+      await is('OK\ntaken\nTea\nno number\nTea', 'reuse', 'drink', 'Tea')
 
-    const facts = JSON.parse(await call(url, 'stats'))
-    assert(Number(facts.curr_items) >= 3 && facts.version, place)
-    await is('!use the name of one group, such as items', 'group', 'a b')
-    await is('!use a key of 1 to 250 bytes without spaces', 'get', 'a\r\nflush_all')
-    const large = 'x'.repeat(100000)
-    await is('OK', 'set', 'large', large)
-    await is(large, 'get', 'large')
+      const facts = JSON.parse(await call(url, 'stats'))
+      assert(Number(facts.curr_items) >= 3 && facts.version, place)
+      await is('!use the name of one group, such as items', 'group', 'a b')
+      await is('!use a key of 1 to 250 bytes without spaces', 'get', 'a\r\nflush_all')
+      const large = 'x'.repeat(100000)
+      await is('OK', 'set', 'large', large)
+      await is(large, 'get', 'large')
+
+      // A file can hold any bytes.
+      const photo = Buffer.from([0, 255, 13, 10, 128, ...Buffer.from('END\r\n')]).toString('base64')
+      await is('OK', 'save', 'photo', photo)
+      await is(photo, 'file', 'photo')
+      await is('!the saved value is not UTF-8 text', 'get', 'photo')
+      await is('!write the file as base64 text', 'save', 'photo', 'not base64!')
+      await is(missing, 'file', 'none')
+      if (place === 'binary password') {
+        await is('!this cache uses the older form, which has no other commands. Try ?protocol=ascii at the end of the address', 'word', 'version')
+        continue
+      }
+
+      // Any other command, with its reply as JSON.
+      const said = (reply, words = [], more = {}) => JSON.stringify({ reply, words, ...more })
+      const list = JSON.stringify
+      await is(said('HD'), 'send', 'ms', list(['tea', 'T60', 'F5']), 'Mint tea')
+      await is(said('VA', ['f5', 's8'], { value: 'Mint tea' }), 'command', 'mg', list(['tea', 'v', 'f', 's']))
+      await is(said('EN'), 'command', 'mg', list(['none', 'v']))
+      await is(said('', []), 'command', 'mg', list(['none', 'v', 'q']))
+      await is(said('VA', [], { value: 'Mint tea' }), 'command', 'mg', list(['tea', 'v', 'q']))
+      await is(said('', []), 'send', 'ms', list(['quiet', 'q']), 'Tea')
+      await is(said('HD'), 'photo', 'ms', list(['photo']), photo)
+      await is(said('VA', [], { valueBase64: photo }), 'command', 'mg', list(['photo', 'v']))
+      await is(said('NS'), 'send', 'ms', list(['tea', 'ME']), 'x')
+      await is(said('HD'), 'send', 'ms', list(['tea', 'MA']), ' 3')
+      await is(said('END', [], { values: [{ key: 'tea', flags: 5, value: 'Mint tea 3' }] }), 'command', 'get', list(['tea', 'none']))
+      await is(said('STORED'), 'send', 'set', list(['sum', '0', '0']), '7')
+      await is(said('VA', [], { value: '10' }), 'command', 'ma', list(['sum', 'v', 'D3']))
+      await is(said('10'), 'command', 'incr', list(['sum', '0']))
+      await is(said('HD'), 'command', 'md', list(['sum']))
+      await is(said('NF'), 'command', 'md', list(['sum']))
+      await is(said('MN'), 'word', 'mn')
+      assert.equal(JSON.parse(await call(url, 'word', 'version')).reply, 'VERSION')
+      assert.match(await call(url, 'command', 'me', list(['tea'])), /^{"reply":"ME","words":\["tea","exp=/)
+      assert.match(await call(url, 'command', 'stats', list(['settings'])), /"STAT maxbytes \d+"/)
+      assert.match(await call(url, 'command', 'lru_crawler metadump', list(['all'])), /"key=tea exp=/)
+      // Memcached 1.6.14 does not know this one yet. The unit tests read its reply.
+      assert.match(await call(url, 'command', 'lru_crawler mgdump', list(['all'])), /"mg tea"|^!the cache does not know this command/)
+      await is(said('OK'), 'command', 'verbosity', list(['0']))
+      await is('!the cache does not know this command, or it needs more words', 'word', 'brew')
+      await is('!write each word of the command on its own, without spaces', 'command', 'mg', list(['tea\r\nflush_all']))
+      await is('!this command needs a key', 'command', 'mg', '[]')
+      await is('!this command needs a key, and set also needs flags and a time', 'send', 'set', list(['tea']), 'x')
+      await is('!only commands that save, such as ms, take a value', 'send', 'mg', list(['tea']), 'x')
+      await is('!this command waits for messages, and a call returns only one reply', 'word', 'watch')
+      await is('Mint tea 3', 'get', 'tea')
+    }
+    const url = places.plain
+    await call(url, 'brief', 'soon', 'Tea')
+    await call(url, 'brief', 'kept', 'Tea')
+    await call(url, 'set', 'short', 'Tea')
+    assert.equal(await call(url, 'keep', 'kept'), 'Tea')
+    assert.equal(await call(url, 'touch', 'short'), 'OK')
+    await wait(2500)
+    assert.equal(await call(url, 'many', 'soon', 'kept'), '{"kept":"Tea"}')
+    assert.equal(await call(url, 'get', 'short'), '!no value is saved for this key')
+    assert.match(await call(url, 'group', 'settings'), /"maxbytes":"\d+"/)
+    await call(url, 'del', 'count')
+    assert.equal(await call(url, 'often', 'count'), Array.from({ length: 19 }, (_, i) => i + 1).join('\n'))
+    assert(seen.includes(0x21) && seen.includes(0x1c) && seen.includes(0x0f))
+
+    const refused = '!the cache refused the user name or password'
+    assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${guarded}?protocol=ascii`, 'get', 'a'), refused)
+    assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${binary.address().port}`, 'get', 'a'), refused)
+    assert.equal(await call(`memcache://127.0.0.1:${guarded}`, 'get', 'a'), '!the cache needs a user name and password')
+    assert.equal(await call(`memcache://127.0.0.1:${await free()}`, 'get', 'a'), '!could not connect to the cache')
+    const looks = side === 'native' ? 'memcache://127.0.0.1:11211' : 'memcache+tls://cache.example.com:11211'
+    for (const wrong of ['https://cache.test', 'memcache://', 'memcache://cache.test#main', 'memcache://sam:%zz@cache.test']) {
+      assert.equal(await call(wrong, 'get', 'a'), `!environment variable MEMCACHED_URL must look like ${looks}`, wrong)
+    }
+    assert.equal(await call('', 'get', 'a'), '!missing environment variable MEMCACHED_URL')
+    if (side === 'worker') {
+      assert.equal(await call('memcache://192.0.2.1:11211', 'get', 'a'), '!use memcache+tls:// for a server away from this computer, so the values stay private')
+      connected = 0
+      await call(url, 'often', 'count')
+      assert.equal(connected, 1)
+      trust = undefined
+      assert.equal(await call(places.encrypted, 'get', 'a'), '!could not connect to the cache')
+      trust = readFileSync(join(folder, 'signer.pem'))
+      for (let tries = 0; left && tries < 50; tries++) await wait(20)
+      assert.equal(left, 0, 'a connection stayed open')
+    } else {
+      const reason = await use({ MEMCACHED_URL: places.encrypted, SSL_CERT_FILE: '/dev/null' }, ['get', 'a', '', ''])
+      assert.equal(reason, '!could not make a safe connection to the cache')
+    }
   }
-  const url = places.plain
-  await call(url, 'brief', 'soon', 'Tea')
-  await call(url, 'brief', 'kept', 'Tea')
-  await call(url, 'set', 'short', 'Tea')
-  assert.equal(await call(url, 'keep', 'kept'), 'Tea')
-  assert.equal(await call(url, 'touch', 'short'), 'OK')
-  await wait(2500)
-  assert.equal(await call(url, 'many', 'soon', 'kept'), '{"kept":"Tea"}')
-  assert.equal(await call(url, 'get', 'short'), '!no value is saved for this key')
-  assert.match(await call(url, 'group', 'settings'), /"maxbytes":"\d+"/)
-  assert(seen.includes(0x21) && seen.includes(0x1c) && seen.includes(0x0f))
-
-  const refused = '!the cache refused the user name or password'
-  assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${guarded}?protocol=ascii`, 'get', 'a'), refused)
-  assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${binary.address().port}`, 'get', 'a'), refused)
-  assert.equal(await call(`memcache://127.0.0.1:${guarded}`, 'get', 'a'), '!the cache needs a user name and password')
-  assert.equal(await call(`memcache://127.0.0.1:${await free()}`, 'get', 'a'), '!could not connect to the cache')
-  assert.equal(await call('https://cache.test', 'get', 'a'), '!environment variable MEMCACHED_URL must look like memcache://127.0.0.1:11211')
-  assert.equal(await call('', 'get', 'a'), '!missing environment variable MEMCACHED_URL')
-  console.log('Memcached calls passed with real servers and the older binary form')
+  console.log('Memcached calls passed with real servers, encryption and the older binary form')
 } finally {
   for (const server of servers) server.kill()
   binary.close()
+  secure?.close()
   rmSync(folder, { recursive: true, force: true })
 }

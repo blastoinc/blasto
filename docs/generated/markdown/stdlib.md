@@ -151,6 +151,9 @@ Guide: `docs/language/memcached.md`
 | `flush(): string` | `string` | Forget every value on this server. |
 | `stats(group?: string): string` | `string` | Read facts about the server as a JSON object, such as how many values it holds. |
 | `version(): string` | `string` | Read the version of the server. |
+| `getBytes(key: string): string` | `string` | Read a saved file, such as a photo, as base64 text. |
+| `setBytes(key: string, valueBase64: string): string` | `string` | Save a file that comes as base64 text. |
+| `command(name: string, words?: list \| string, value?: string): string` | `string` | Send any Memcached command and return its reply as JSON. |
 
 ## blasto:kafka
 

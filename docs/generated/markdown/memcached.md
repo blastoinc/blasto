@@ -4,7 +4,7 @@ Keep text for a short time so a program can reuse it.
 
 Example: `get("drink")`
 
-Native: yes. Workers: no. WASI: no. Browser: no.
+Native: yes. Workers: yes. WASI: no. Browser: no.
 
 ## get
 
@@ -141,3 +141,27 @@ Example: `stats()`
 Read the version of the server.
 
 Example: `version()`
+
+## getBytes
+
+`getBytes(key: string): string`
+
+Read a saved file, such as a photo, as base64 text.
+
+Example: `getBytes("photo")`
+
+## setBytes
+
+`setBytes(key: string, valueBase64: string): string`
+
+Save a file that comes as base64 text.
+
+Example: `setBytes("photo", "/wA=")`
+
+## command
+
+`command(name: string, words?: list | string, value?: string): string`
+
+Send any Memcached command and return its reply as JSON.
+
+Example: `command("mg", ["drink", "v", "t"])`

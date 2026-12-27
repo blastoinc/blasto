@@ -216,6 +216,9 @@ Example: `get("drink")`
 - `flush(): string`: Forget every value on this server. Example: `flush()`
 - `stats(group?: string): string`: Read facts about the server as a JSON object, such as how many values it holds. Example: `stats()`
 - `version(): string`: Read the version of the server. Example: `version()`
+- `getBytes(key: string): string`: Read a saved file, such as a photo, as base64 text. Example: `getBytes("photo")`
+- `setBytes(key: string, valueBase64: string): string`: Save a file that comes as base64 text. Example: `setBytes("photo", "/wA=")`
+- `command(name: string, words?: list | string, value?: string): string`: Send any Memcached command and return its reply as JSON. Example: `command("mg", ["drink", "v", "t"])`
 
 ### blasto:kafka
 

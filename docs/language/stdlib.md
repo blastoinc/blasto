@@ -26,7 +26,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:mysql`](mysql.md) | Reads and changes rows in MySQL, alone or several at once. | `sqlx` | A Cloudflare Hyperdrive binding |
 | [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | The same database, or a REST gateway named by `MONGODB_REST_URL` |
 | [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for text |
-| [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | None | Not supported |
+| [`blasto:memcached`](memcached.md) | Keeps text or a file for a short time so you can reuse it. `command` sends any other command. | `rustls` for an encrypted connection | The same server over an encrypted connection |
 | [`blasto:kafka`](kafka.md) | Sends and reads messages with Kafka, and manages topics and groups. `command` sends any other request. | `rustls` for an encrypted connection | The same servers, or a REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages with RabbitMQ, and manages queues. `command` sends any other command. | `rustls` for an encrypted connection | The same server, or a REST gateway named by `RABBITMQ_REST_URL` |
 | [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. `run` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |
@@ -235,11 +235,11 @@ The program reads the value of `MENU_TOKEN` when it runs. The compiler rejects t
 
 ## Where modules work
 
-| Build | `blasto:http`, `blasto:sql`, `blasto:postgres`, `blasto:mysql`, `blasto:mongodb`, `blasto:redis`, `blasto:kafka`, `blasto:rabbitmq`, `blasto:sqs`, `blasto:aws`, `blasto:gcp`, `blasto:azure`, `blasto:digitalocean`, `blasto:crypto`, `blasto:cloudflare`, `blasto:bunny`, `blasto:dropbox`, `blasto:gdrive`, `blasto:supabase`, `blasto:firebase`, `blasto:auth0`, `blasto:clerk`, `blasto:s3`, `blasto:r2`, `blasto:datadog`, `blasto:sentry`, `blasto:pagerduty`, the [web service modules](sdks.md), the mail, shop, social and office REST modules, `blasto:smtp`, `blasto:imap`, the [service modules](services.md), `blasto:path`, `blasto:env`, `blasto:time`, `blasto:json`, `blasto:regex`, `blasto:url` and `blasto:compress` | `blasto:memcached`, `blasto:fs`, `blasto:process` and `blasto:sync` |
+| Build | `blasto:http`, `blasto:sql`, `blasto:postgres`, `blasto:mysql`, `blasto:mongodb`, `blasto:redis`, `blasto:memcached`, `blasto:kafka`, `blasto:rabbitmq`, `blasto:sqs`, `blasto:aws`, `blasto:gcp`, `blasto:azure`, `blasto:digitalocean`, `blasto:crypto`, `blasto:cloudflare`, `blasto:bunny`, `blasto:dropbox`, `blasto:gdrive`, `blasto:supabase`, `blasto:firebase`, `blasto:auth0`, `blasto:clerk`, `blasto:s3`, `blasto:r2`, `blasto:datadog`, `blasto:sentry`, `blasto:pagerduty`, the [web service modules](sdks.md), the mail, shop, social and office REST modules, `blasto:smtp`, `blasto:imap`, the [service modules](services.md), `blasto:path`, `blasto:env`, `blasto:time`, `blasto:json`, `blasto:regex`, `blasto:url` and `blasto:compress` | `blasto:fs`, `blasto:process` and `blasto:sync` |
 | --- | --- | --- |
 | `run`, `build` and `build --emit=rust` | Yes | Yes |
 | `serve` and `build --emit=server` | Yes | Yes, except [`exit`](core-modules.md#in-a-server) |
-| `build --emit=worker` | Yes. SQL calls use D1, MySQL calls use Hyperdrive, Redis calls use a Redis address or Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. MongoDB, Kafka, RabbitMQ and mail calls connect to the server itself. Other database, queue, S3 and R2 calls use REST or a binding. | No |
+| `build --emit=worker` | Yes. SQL calls use D1, MySQL calls use Hyperdrive, Redis calls use a Redis address or Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. MongoDB, Memcached, Kafka, RabbitMQ and mail calls connect to the server itself. Other database, queue, S3 and R2 calls use REST or a binding. | No |
 | `build --emit=worker-module` ([source preview](worker.md#let-your-own-program-make-calls)) | Yes, in the same way as `--emit=worker`, from a program with its own `main` | No |
 | `check` and `doc` | Yes | Yes |
 | `test` | Offline | Offline |
@@ -260,7 +260,7 @@ A native program that calls a module with a Rust package uses [Cargo](https://do
 
 - Build once with `build`, then start the finished program. `run` builds again each time.
 - Cargo picks the newest matching versions of these packages. Two builds on different days can use different versions.
-- The AWS, Google, Azure and Dropbox packages stay at fixed versions that work with Rust 1.88. The packages they depend on can still change. Memcached keeps a pool package at a version that still builds with Rust 1.88.
+- The AWS, Google, Azure and Dropbox packages stay at fixed versions that work with Rust 1.88. The packages they depend on can still change.
 - The offline SDK cannot download packages, so it cannot build native programs that need them. It can still build a Worker.
 - A program that calls no module builds as before and downloads nothing. The same is true if it calls only `blasto:fs`, `blasto:path`, `blasto:env`, `blasto:process`, `blasto:sync`, `blasto:csv`, `blasto:yaml` and `blasto:toml`. Those programs also build with the offline SDK.
 

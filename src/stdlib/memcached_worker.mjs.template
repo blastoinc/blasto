@@ -1,0 +1,149 @@
+const memcachedLate = 'the cache took too long to answer'
+const memcachedRefused = 'the cache refused the user name or password'
+
+// Carry bytes over one connection for each address. The program reads and
+// writes the commands. A reply starts with "=" for bytes or "!" for a reason.
+async function host_memcached(request, env, run) {
+  const name = `memcached ${request.url}`
+  let line = run.open.get(name)
+  if (request.shape === 'close') {
+    run.open.delete(name)
+    line?.close()
+    return '='
+  }
+  // A string is a fixed reason. Anything else could hold private details.
+  try {
+    if (request.shape === 'next') {
+      if (!line) throw 'the cache closed the connection'
+      return '=' + memcachedText(await line.step(memcachedBytes(request.bytes), request.least))
+    }
+    if (!line?.ready()) {
+      run.open.delete(name)
+      line?.close()
+      line = await memcachedOpen(memcachedPlace(env?.[request.url], request.url))
+      run.open.set(name, line)
+    }
+    return line.binary ? '=binary' : '=text'
+  } catch (error) {
+    run.open.delete(name)
+    line?.close()
+    return '!' + (typeof error === 'string' ? error : 'the cache call failed')
+  }
+}
+
+const memcachedBytes = text => Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
+
+function memcachedText(bytes) {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
+  return btoa(text)
+}
+
+function memcachedPlace(url, key) {
+  if (typeof url !== 'string' || !url) throw `missing environment variable ${key}`
+  const wrong = `environment variable ${key} must look like memcache+tls://cache.example.com:11211`
+  const [, scheme, sign, host, port, form] =
+    /^memcache(\+tls)?:\/\/(?:([^/?#]*)@)?(\[[\da-f.:]+\]|[a-z\d._-]+)(?::(\d{1,5}))?\/?(\?protocol=ascii|\?)?$/i.exec(url) ?? []
+  if (!host) throw wrong
+  const place = { hostname: host.replace(/^\[|\]$/g, ''), port: Number(port ?? 11211), secure: !!scheme }
+  if (!place.port || place.port > 65535) throw wrong
+  if (sign !== undefined) {
+    const cut = sign.indexOf(':')
+    try {
+      place.user = decodeURIComponent(cut < 0 ? sign : sign.slice(0, cut))
+      place.password = cut < 0 ? '' : decodeURIComponent(sign.slice(cut + 1))
+    } catch {
+      throw wrong
+    }
+    place.binary = form !== '?protocol=ascii'
+  }
+  if (!place.secure && !['127.0.0.1', '::1', 'localhost'].includes(place.hostname)) {
+    throw 'use memcache+tls:// for a server away from this computer, so the values stay private'
+  }
+  return place
+}
+
+async function memcachedOpen(place) {
+  // Only Workers have this module, so load it when a program needs it.
+  const { connect } = await import('cloudflare:sockets')
+  const socket = connect({ hostname: place.hostname, port: place.port }, { secureTransport: place.secure ? 'on' : 'off', allowHalfOpen: false })
+  const line = memcachedLine(socket, !!place.binary)
+  try {
+    await line.opened()
+    if (place.user !== undefined) await memcachedSign(line, place)
+    return line
+  } catch (error) {
+    line.close()
+    throw error
+  }
+}
+
+async function memcachedSign(line, { user, password, binary }) {
+  const text = words => new TextEncoder().encode(words)
+  if (binary) {
+    const secret = text(`PLAIN\0${user}\0${password}`)
+    const packet = new Uint8Array(24 + secret.length)
+    packet.set([0x80, 0x21, 0, 5])
+    new DataView(packet.buffer).setUint32(8, secret.length)
+    packet.set(secret, 24)
+    let reply = await line.step(packet, 24)
+    const view = new DataView(reply.buffer, reply.byteOffset, reply.length)
+    if (reply.length < 24 || reply[0] !== 0x81) throw memcachedRefused
+    const rest = 24 + view.getUint32(8) - reply.length
+    if (rest > 0 && rest < 65536) await line.step(new Uint8Array(0), rest)
+    if (view.getUint16(6)) throw memcachedRefused
+    return
+  }
+  const secret = text(`${user} ${password}`)
+  const reply = await line.step(new Uint8Array([...text(`set auth 0 0 ${secret.length}\r\n`), ...secret, 13, 10]), 8)
+  if (new TextDecoder().decode(reply) !== 'STORED\r\n') throw memcachedRefused
+}
+
+function memcachedLine(socket, binary) {
+  let over = false
+  const end = () => { over = true }
+  socket.closed?.then(end, end)
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  reader.closed.then(end, end)
+  writer.closed.catch(() => {})
+  const within = async (work, time) => {
+    let timer
+    const late = new Promise((_, fail) => { timer = setTimeout(() => fail(memcachedLate), time) })
+    try {
+      return await Promise.race([work, late])
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  return {
+    binary,
+    ready: () => !over,
+    close() { try { socket.close()?.catch(() => {}) } catch {} },
+    opened: () => within(Promise.resolve(socket.opened).catch(() => { throw 'could not connect to the cache' }), 10000),
+    // Send bytes, then wait for this many or more. Nothing means that the
+    // server closed the connection.
+    step(bytes, least) {
+      // The read below reports a write that fails.
+      if (bytes.length) writer.write(bytes).catch(() => {})
+      const read = async () => {
+        const parts = []
+        let size = 0
+        while (size < least) {
+          const { value, done } = await reader.read().catch(() => ({ done: true }))
+          if (done) return new Uint8Array(0)
+          parts.push(value)
+          size += value.length
+        }
+        const all = new Uint8Array(size)
+        let at = 0
+        for (const part of parts) {
+          all.set(part, at)
+          at += part.length
+        }
+        return all
+      }
+      return within(read(), 30000)
+    },
+  }
+}
