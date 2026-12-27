@@ -93,7 +93,7 @@ fn generated_rust_uses_reqwest_and_reads_secrets_when_it_runs() {
         "from_secs(30)",
         "std::env::var(key)",
         "set_sensitive(true)",
-        "status.is_success()",
+        "status().is_success()",
         "error.is_timeout()",
         "\"MENU_TOKEN\"",
         "\"MENU_KEY\"",

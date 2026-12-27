@@ -20,7 +20,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 
 | Module | What it does | Native programs and servers | Cloudflare Workers |
 | --- | --- | --- | --- |
-| [`blasto:http`](http.md) | Sends text, forms and files to web services and returns the reply. | `reqwest` | Cloudflare's `fetch` |
+| [`blasto:http`](http.md) | Sends text, forms and files to web services and returns the reply, all at once or as it arrives. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:sql`](sql.md) | Reads and changes rows in a SQL database, alone or several at once. | `sqlx` with PostgreSQL, MySQL or SQLite | A Cloudflare D1 binding |
 | [`blasto:postgres`](postgres.md) | Reads and changes rows in PostgreSQL. | `sqlx` | A REST gateway named by `POSTGRES_REST_URL` |
 | [`blasto:mysql`](mysql.md) | Reads and changes rows in MySQL, alone or several at once. | `sqlx` | A Cloudflare Hyperdrive binding |

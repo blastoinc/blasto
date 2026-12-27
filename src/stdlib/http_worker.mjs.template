@@ -1,7 +1,13 @@
 // Send one checked request with Workers fetch. A reply starts with "=" for
 // text or "!" for a reason. Reasons never repeat an address or a secret.
-async function host_http(request, env) {
+async function host_http(request, env, run) {
   const { shape, maxBytes } = request
+  if (shape === 'next') return run.open.get(request.stream)?.next() ?? '='
+  if (shape === 'close') {
+    run.open.get(request.stream)?.close()
+    run.open.delete(request.stream)
+    return '=OK'
+  }
   const full = shape === 'full' || shape === 'fullBase64'
   const secrets = []
   for (const [name, prefix, key] of request.secrets) {
@@ -44,7 +50,11 @@ async function host_http(request, env) {
     : bodyText || undefined
   // One limit covers every try, redirect and wait.
   const end = Date.now() + request.timeoutMs
-  const signal = AbortSignal.timeout(request.timeoutMs)
+  // A stream may take longer than one limit. Its limit covers the start and
+  // then each wait for more text.
+  const control = shape === 'stream' ? new AbortController() : null
+  const signal = control?.signal ?? AbortSignal.timeout(request.timeoutMs)
+  const timer = control && setTimeout(() => control.abort(), request.timeoutMs)
   const problem = (reason, again = false) => ({ reason: '!' + reason, again })
 
   async function attempt() {
@@ -93,6 +103,11 @@ async function host_http(request, env) {
     if (!ok && !full) {
       await response.body?.cancel()
       return { ...problem(`HTTP ${status}`, again), retryAfter }
+    }
+    if (control) {
+      clearTimeout(timer)
+      run.open.set(request.stream, blastoHttpStream(request, run, response.body, control))
+      return { text: '=' }
     }
     const chunks = []
     let size = 0
@@ -154,8 +169,78 @@ async function host_http(request, env) {
     }
     const wait = hint(result.retryAfter) ?? Math.min(request.retryDelayMs * 2 ** tries, 30000)
     if (!result.again || tries === request.retries || Date.now() + wait >= end) {
+      clearTimeout(timer)
       return result.text ?? result.reason
     }
     await new Promise(resolve => setTimeout(resolve, wait))
+  }
+}
+
+// Read ahead a little, so one answer holds all the text that has arrived.
+function blastoHttpStream({ stream, maxBytes, timeoutMs }, run, body, control) {
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  const ahead = 262144
+  let text = ''
+  let size = 0
+  let done = body ? null : '='
+  let wake = () => {}
+  let resume = () => {}
+  const read = async () => {
+    try {
+      for await (const chunk of body) {
+        size += chunk.byteLength
+        if (size > maxBytes) return `!the reply exceeds ${maxBytes / 1048576} MiB`
+        let part
+        try {
+          part = decoder.decode(chunk, { stream: true })
+        } catch {}
+        if (part === undefined || part.includes('\0')) return '!the reply is not UTF-8 text'
+        text += part
+        // A part can hold only the start of a character.
+        if (text) wake()
+        if (text.length > ahead) await new Promise(ready => { resume = ready })
+      }
+    } catch {
+      return '!could not read the reply'
+    }
+    try {
+      decoder.decode()
+      return '='
+    } catch {
+      return '!the reply is not UTF-8 text'
+    }
+  }
+  if (body) {
+    read().then(result => {
+      done ??= result
+      wake()
+    })
+  }
+  const close = () => {
+    control.abort()
+    resume()
+  }
+  return {
+    close,
+    async next() {
+      if (!text && done === null) {
+        const timer = setTimeout(() => {
+          done ??= '!request timed out'
+          close()
+          wake()
+        }, timeoutMs)
+        await new Promise(ready => { wake = ready })
+        clearTimeout(timer)
+      }
+      if (text) {
+        const part = '=' + text
+        text = ''
+        resume()
+        return part
+      }
+      // Leaving the loop early cancels the rest of the reply.
+      run.open.delete(stream)
+      return done
+    },
   }
 }

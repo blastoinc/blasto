@@ -106,7 +106,7 @@ If the website replies with `Mint tea`, the page shows `Today's drink: Mint tea`
 - **Stay within the limits.** One run can make up to 20 calls and return up to 4 MiB of text. Change the text limit with `run(program, inputs, env, { maxBytes: 1000 })`.
 - **Check who is asking.** Your Worker decides who may start the program. Never let a visitor choose an address that the program calls.
 
-The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`, WebSockets or a direct database connection. A program gets each reply as a whole, not piece by piece. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
+The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`, WebSockets or a direct database connection. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
 
 ### Show text while the program works
 
@@ -140,7 +140,8 @@ The visitor sees `We have your order`, then a moment later `Mint tea is ready`. 
 `stream` takes the same inputs and has the same limits as `run`. Every line keeps its line break.
 
 - **A failure comes late.** The page already has a success status when the first line goes out. If the program stops after that, the connection ends with an error. Print a clear message with `??` or an `else` block instead.
-- **A visitor can leave.** The program then stops at a later line or call. One more call may still go out.
+- **A visitor can leave.** The program then stops at a later line or call. One more call may still go out. An open reply closes.
+- **Pass on an answer as it is written.** A program can [read a reply while it arrives](http.md#read-a-reply-while-it-arrives), such as text from an AI service, and print each part.
 
 ## What Blasto builds
 

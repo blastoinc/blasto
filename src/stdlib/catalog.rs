@@ -1143,6 +1143,12 @@ const NOTES: &[Note] = &[
     n("http", "getFull", "string", "Fetch a URL with GET and return the whole reply as JSON, whatever the status is.", "getFull(\"https://example.com/menu.txt\")", None),
     n("http", "postFull", "string", "Send a POST body and return the whole reply as JSON, whatever the status is.", "postFull(\"https://example.com/orders\", \"Tea\")", None),
     n("http", "requestFull", "string", "Send a named method and return the whole reply as JSON, whatever the status is.", "requestFull(\"PUT\", \"https://example.com/menu\", \"Tea\")", None),
+    n("http", "getStream", "string", "Start a GET request and return a value for reading the reply while it arrives.", "getStream(\"https://example.com/news\")", None),
+    n("http", "postStream", "string", "POST a string body and return a value for reading the reply while it arrives.", "postStream(\"https://example.com/chat\", \"{}\")", None),
+    n("http", "requestStream", "string", "Send a named method and return a value for reading the reply while it arrives.", "requestStream(\"PUT\", \"https://example.com/menu\", \"Tea\")", None),
+    n("http", "next", "string", "Wait for more text of an open reply and return all of it that has arrived. Empty text means the reply has ended.", "next(reply)", None),
+    n("http", "nextEvent", "string", "Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended.", "nextEvent(reply)", None),
+    n("http", "close", "string", "Stop reading an open reply before its end. Returns OK.", "close(reply)", None),
     n("http", "getBytes", "string", "Fetch a URL with GET and return the body as base64.", "getBytes(\"https://example.com/tea.png\")", None),
     n("http", "postBytes", "string", "Send POST bytes written as base64 and return the reply as text.", "postBytes(\"https://example.com/photos\", \"VGVh\")", None),
     n("http", "requestBytes", "string", "Send bytes with a named method and return the whole reply as JSON.", "requestBytes(\"PUT\", \"https://example.com/photos\", \"VGVh\")", None),
@@ -1848,6 +1854,7 @@ fn input_label(input: &Input) -> String {
             };
             format!("{name}: {ty}")
         }
+        Input::Open(name) => format!("{name}: string"),
         Input::Bytes(name) => format!("{name}: bytes"),
         Input::Optional(name, _) => format!("{name}?: string"),
         Input::Values(name) => format!("{name}?: list | string"),

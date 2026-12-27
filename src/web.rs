@@ -185,11 +185,15 @@ impl Route {
 fn dispatch(program: &mut Translation, signature: &str) {
     // Each handler runs synchronously on one thread. A new request starts
     // with a full budget even after the previous handler panicked.
-    let reset = if program.uses_loop_budget {
-        "BLASTO_REMAINING.set(BLASTO_LIMIT); "
-    } else {
-        ""
-    };
+    let mut reset = String::new();
+    if program.uses_loop_budget {
+        reset += "BLASTO_REMAINING.set(BLASTO_LIMIT); ";
+    }
+    // A handler can leave a reply open.
+    let http = |usage: &crate::stdlib::Usage| usage.modules.iter().any(|m| m.name == "http");
+    if program.stdlib.as_ref().is_some_and(http) {
+        reset += "let _visit = BlastoHttpVisit; ";
+    }
     program.emit(
         1,
         &format!(

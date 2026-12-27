@@ -330,6 +330,9 @@ pub(crate) enum Input {
     Values(&'static str),
     /// A whole number, as a `u32`.
     Count(&'static str),
+    /// The value that stands for an open reply. A function that takes one has
+    /// no options, since the request has already gone out.
+    Open(&'static str),
     /// One fixed string from a list, checked at compile time.
     Choice(&'static str, &'static [&'static str]),
 }
@@ -397,6 +400,16 @@ impl Module {
         self.functions.iter().find(|f| f.name == name)
     }
 
+    /// The options of this function. Reading an open reply takes none.
+    pub fn options_for(&self, function: &Function) -> &'static [OptionField] {
+        let open = |input: &Input| matches!(input, Input::Open(_));
+        if function.inputs.iter().any(open) {
+            &[]
+        } else {
+            self.options
+        }
+    }
+
     /// The option that a call to this function must set, if there is one.
     pub fn key_option(&self, function: &Function) -> Option<&'static str> {
         let mut options = self.options.iter();
@@ -431,7 +444,7 @@ impl OptionKind {
 impl Input {
     pub fn name(&self) -> &'static str {
         match self {
-            Self::Text(name) | Self::Bytes(name) | Self::Count(name) => name,
+            Self::Text(name) | Self::Bytes(name) | Self::Count(name) | Self::Open(name) => name,
             Self::Values(name) | Self::Optional(name, _) | Self::Choice(name, _) => name,
         }
     }
@@ -909,7 +922,8 @@ function main(): void {}"#;
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // They share one HTTP client with `blasto:http`, on the same terms.
-        let line = http::MODULE.crates.trim_end();
+        let line = http::MODULE.crates.lines().next().unwrap();
+        assert!(line.starts_with("reqwest = "));
         for module in &modules {
             assert!(module.crates.lines().any(|other| other == line));
         }

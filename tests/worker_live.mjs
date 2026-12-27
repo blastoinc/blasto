@@ -49,10 +49,25 @@ const programs = {
         console.log(reply);
         rust { print!("Bye"); }
     }`,
+  words: `import { getStream, next, nextEvent, close } from "blasto:http";
+    function main(url: string, kind: string): void {
+        const reply = getStream(url, { timeoutMs: 1000 });
+        let part = "start";
+        while (part !== "") {
+            if (kind === "event") {
+                part = nextEvent(reply) ?? "";
+            } else {
+                part = next(reply) ?? "";
+            }
+            console.log("[" + part + "]");
+        }
+        console.log(close(reply));
+    }`,
   quiet: 'function main(): void {}',
 }
 
 let release
+let cut = 0
 let seen = []
 const server = createServer(async (request, response) => {
   let body = ''
@@ -61,6 +76,22 @@ const server = createServer(async (request, response) => {
   if (request.url === '/slow') {
     await new Promise(ready => { release = ready })
     return response.end('Mint tea')
+  }
+  if (request.url === '/words') {
+    response.write('Mint ')
+    await new Promise(ready => { release = ready })
+    return response.end('tea')
+  }
+  if (request.url === '/events') {
+    for (const byte of Buffer.from('data: caf\u00e9\r\n\r\ndata: a\ndata: b\n\n')) {
+      response.write(Buffer.of(byte))
+      await wait(1)
+    }
+    return response.end()
+  }
+  if (request.url === '/stuck') {
+    response.on('close', () => cut++)
+    return response.write('One')
   }
   if (request.url === '/drink') return response.end('Tea')
   if (request.url === '/echo') return response.end(body)
@@ -150,6 +181,22 @@ try {
       release = undefined
     }
     assert(seen.length < 4, `${seen.length} calls went out after the visitor left`)
+
+    // Part of a reply shows up while the service still writes the rest.
+    let words = ''
+    for await (const text of await lines('words', pause, [site + '/words', 'text'])) {
+      if (!words) await finishDrink()
+      words += text
+    }
+    assert.equal(words, '[Mint ]\n[tea]\n[]\nOK\n')
+    assert.equal(await text('words', 'run', [site + '/events', 'event']), '[caf\u00e9]\n[a\nb]\n[]\nOK')
+    assert.equal(await text('words', 'run', [site + '/stuck', 'text']), '[One]\n[]\nOK')
+    // The connection to the service closes when a wait ends or a visitor leaves.
+    const reader = await lines('words', pause, [site + '/stuck', 'text'])
+    await new Promise(ready => reader.once('data', ready))
+    reader.destroy()
+    for (let i = 0; cut < (pause ? 2 : 4) && i < 300; i++) await wait(10)
+    assert.equal(cut, pause ? 2 : 4)
 
     // Text cannot pass for a request or a reply, and long text stays whole.
     const long = 'é😀\n'.repeat(20000)

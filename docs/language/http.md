@@ -151,6 +151,34 @@ Blasto tries again after `HTTP 429`, any status from 500 to 599, or a broken con
 postJson("https://example.com/orders", order, { maxRetries: 3, idempotencyKey: "order-1042" });
 ```
 
+## Read a reply while it arrives
+
+An AI service writes an answer over several seconds. With `postStream` your program can show each part right away.
+
+```text
+import { postStream, nextEvent } from "blasto:http";
+import { get } from "blasto:json";
+
+function main(url: string, question: string): void {
+    const request = `{"stream":true,"question":${JSON.stringify(question)}}`;
+    const reply = postStream(url, request);
+    let message = nextEvent(reply);
+    while (message !== "") {
+        const words = get(message, "/text") ?? "";
+        console.log(words);
+        message = nextEvent(reply);
+    }
+}
+```
+
+The [small example](https://github.com/blastoinc/blasto/tree/main/examples/streaming) runs this with a pretend service on your computer. It prints `Tea takes`, `about three` and `minutes.` one second apart.
+
+`postStream` sends the request and returns once the service starts to answer. `nextEvent` waits for the next message. When the answer is complete, it returns an empty string.
+
+**When AI is involved.** Blasto only passes the text along. The service you call decides whether a model writes it, and it may charge you. Each service picks its own address, request and place for the words. OpenAI chat, for example, puts them at `/choices/0/delta/content` and sends `[DONE]` as its last message. That message is not JSON, so the `?? ""` above skips it.
+
+Use `next` in place of `nextEvent` for plain text. It returns all the text that has arrived since the last call, so where one part stops and the next begins can differ each time. Call `close(reply)` to stop early.
+
 ## Use a key
 
 Many services ask for a key. Keep it in an environment variable and give Blasto the name of that variable.
@@ -237,7 +265,18 @@ These return the body of the reply as a `string`. A status outside 200 to 299 is
 | `requestFull("PUT", url, body)` | The same with the method you name. |
 | `requestBytes("PUT", url, bodyBase64)` | Sends bytes. The whole reply comes back with its body always in `bodyBase64`. |
 
-Every input is a `string`. Each function accepts options in braces at the end.
+These read a reply while it arrives.
+
+| Function | Result |
+| --- | --- |
+| `getStream(url)` | A value that stands for the open reply. |
+| `postStream(url, body)` | The same after a POST. |
+| `requestStream("PUT", url, body)` | The same with the method you name. |
+| `next(reply)` | The text that has arrived since the last call. It waits if there is none. Empty text means the reply has ended. |
+| `nextEvent(reply)` | The `data` of the next [server-sent event](https://html.spec.whatwg.org/multipage/server-sent-events.html). Empty text means the reply has ended. |
+| `close(reply)` | `OK`. It stops the reply early. |
+
+Every input is a `string`. Each function accepts options in braces at the end, except `next`, `nextEvent` and `close`.
 
 | Option | Example | Use |
 | --- | --- | --- |
@@ -258,6 +297,9 @@ Every input is a `string`. Each function accepts options in braces at the end.
 - Requests and replies can hold up to 1 MiB of UTF-8 text. The functions with `Full`, `Bytes` or `Multipart` in their name can send up to 16 MiB. Those with `Full` in their name, `getBytes` and `requestBytes` can also receive that much. In a Worker the larger limit is 4 MiB.
 - Joining text with `+` or a template stops at 1 MiB, and so does `blasto:json`. Pass a larger file straight from one call to the next.
 - A call stops after 30 seconds in a program or Worker unless you set `timeoutMs`. In a server it always stops after 4 seconds.
+- An open reply has its own limits. `timeoutMs` covers the wait for the start and then each wait for more text, so a long answer can take longer in total. In a server the whole reply still has 4 seconds. `maxRetries` only repeats the start.
+- A program can keep 8 replies open at a time, each up to 16 MiB, or 4 MiB in a Worker. A message can hold up to 1 MiB. A Worker can read up to 10,000 parts in one visit, and these do not count as calls. Open replies close when the program ends.
+- After a failure or `close`, reading on returns empty text. `nextEvent` skips messages without text and one that was cut off at the end.
 - Without `followRedirects`, a page that has moved fails with a reason such as `HTTP 301`. With it, your keys stay on the first site. Blasto drops them as soon as a redirect leads to another site, and it never goes from `https://` to `http://`. Plain `headers` still travel along, and so does the body of a 307 or 308 redirect.
 - After a 301, 302 or 303 redirect, a POST continues as a GET without a body, as in a browser.
 - A request with a body is sent as `application/json`. `postBytes` and `requestBytes` use `application/octet-stream`. Set `"Content-Type"` in `headers` to change that.
@@ -274,6 +316,9 @@ Every input is a `string`. Each function accepts options in braces at the end.
 | `missing environment variable NAME` | The variable is set where the program runs. |
 | `the reply exceeds 1 MiB` | Ask the service for less at a time, or use `getBytes`. |
 | `the reply is not UTF-8 text` | The address returns text. For a file, use `getBytes`. |
+| `8 replies are open. Read one to its end or close it first` | Close the replies you no longer need. |
+| `use the value that getStream, postStream or requestStream returned` | The value you pass to `next`, `nextEvent` or `close`. Inside `parallelMap`, read a reply in the same step that opened it. |
+| `could not read the reply` | The service stopped before the end. |
 | `the reply is not JSON` | The address belongs to an API and not to a web page. |
 | `too many redirects` | The address leads back to itself, or `maxRedirects` is too low. |
 | `a redirect leads to an address that is not safe to open` | The new address leaves `https://` or holds a password. |

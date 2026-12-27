@@ -79,7 +79,7 @@ fn usage(module: &Module, function: &Function) -> String {
     }
     // A module that only has options for keys has none for this function.
     let only_keys = |option: &OptionField| matches!(option.kind, OptionKind::KeyEnv { .. });
-    if module.options.is_empty() || module.options.iter().all(only_keys) {
+    if module.options_for(function).iter().all(only_keys) {
         let inputs = inputs.join(", ");
         return format!("use `{name}({inputs})` from `{module:?}`");
     }
@@ -162,9 +162,11 @@ impl<'a> Parser<'a> {
                 return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
             }
             args.push(match input {
-                Input::Text(_) | Input::Bytes(_) | Input::Count(_) | Input::Optional(..) => {
-                    self.expression(depth + 1)?
-                }
+                Input::Text(_)
+                | Input::Bytes(_)
+                | Input::Count(_)
+                | Input::Open(_)
+                | Input::Optional(..) => self.expression(depth + 1)?,
                 Input::Values(_) => match self.std_values(depth)? {
                     Some(values) => values,
                     None => self.expression(depth + 1)?,
@@ -179,7 +181,8 @@ impl<'a> Parser<'a> {
         } else {
             self.take(",") && !self.rest.starts_with(')')
         };
-        if options && module.options.is_empty() {
+        let known = module.options_for(function);
+        if options && known.is_empty() {
             return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
         }
         if !options && module.key_option(function).is_some() {
@@ -187,7 +190,7 @@ impl<'a> Parser<'a> {
         }
         if options {
             args.push(self.std_options((module, function), depth)?);
-        } else if !module.options.is_empty() {
+        } else if !known.is_empty() {
             args.push(format!("{}::default()", module.options_type));
         }
         if options {
@@ -457,7 +460,7 @@ mod tests {
     use crate::modules::Project;
     use std::path::Path;
 
-    const IMPORT: &str = "import { get, post, put, patch, del, request, requestFull, postForm } from \"blasto:http\";\n";
+    const IMPORT: &str = "import { get, post, put, patch, del, request, requestFull, postForm, next } from \"blasto:http\";\n";
 
     fn project(entry: &str, library: &str) -> Result<Translation, Failure> {
         let path = Path::new("main.blasto");
@@ -575,6 +578,11 @@ mod tests {
             ("get()", "use `get(url, { options })` from `blasto:http`"),
             ("post(url)", "use `post(url, body, { options })`"),
             ("get(url, url)", "write options in braces"),
+            ("next()", "use `next(reply)` from `blasto:http`"),
+            (
+                "next(url, { timeoutMs: 5 })",
+                "use `next(reply)` from `blasto:http`",
+            ),
             ("get(url, { retry: 3 })", "unknown option `retry`"),
             (
                 "postForm(url)",

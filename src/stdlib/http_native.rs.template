@@ -6,6 +6,306 @@ fn blasto_http_transport(request: BlastoHttpRequest) -> Result<String, String> {
         .unwrap_or_else(|_| Err("request failed".into()))
 }
 
+// A task reads the reply ahead of the program. Dropping this ends the task,
+// which closes the connection at once.
+struct BlastoHttpSource {
+    parts: std::sync::Arc<BlastoHttpParts>,
+    task: tokio::task::AbortHandle,
+    wait: std::time::Duration,
+    end: Option<std::time::Instant>,
+    // The first bytes of a character that has not fully arrived.
+    rest: Vec<u8>,
+    size: usize,
+}
+
+struct BlastoHttpParts {
+    // Bytes that arrived, and how the reply ended.
+    state: std::sync::Mutex<(Vec<u8>, Option<Result<(), String>>)>,
+    arrived: std::sync::Condvar,
+    taken: tokio::sync::Notify,
+}
+
+fn blasto_http_start(_id: u32, request: BlastoHttpRequest) -> Result<BlastoHttpSource, String> {
+    let wait = blasto_http_time(&request);
+    // A server has to answer soon, so there the limit covers the whole reply.
+    let end = __BLASTO_SERVER__.then(|| std::time::Instant::now() + wait);
+    // Wait on another thread, away from a server's own Tokio threads.
+    let opening = std::thread::spawn(move || {
+        let runtime = blasto_http_runtime().ok_or("could not start the HTTP client")?;
+        let (reply, body) = blasto_http_tries(runtime, request)?;
+        blasto_http_finish(BlastoHttpShape::Stream, reply)?;
+        let body = body.ok_or("could not read the reply")?;
+        Ok::<_, String>((runtime, body))
+    });
+    let (runtime, body) = opening
+        .join()
+        .unwrap_or_else(|_| Err("request failed".into()))?;
+    let parts = std::sync::Arc::new(BlastoHttpParts {
+        state: Default::default(),
+        arrived: Default::default(),
+        taken: Default::default(),
+    });
+    let task = runtime.runtime.spawn(blasto_http_pump(body, parts.clone()));
+    Ok(BlastoHttpSource {
+        parts,
+        task: task.abort_handle(),
+        wait,
+        end,
+        rest: Vec::new(),
+        size: 0,
+    })
+}
+
+async fn blasto_http_pump(mut body: reqwest::Response, parts: std::sync::Arc<BlastoHttpParts>) {
+    const AHEAD: usize = 256 * 1024;
+
+    loop {
+        let part = body.chunk().await;
+        let ahead = {
+            let Ok(mut state) = parts.state.lock() else {
+                return;
+            };
+            match part {
+                Ok(Some(bytes)) => state.0.extend_from_slice(&bytes),
+                Ok(None) => state.1 = Some(Ok(())),
+                Err(_) => state.1 = Some(Err("could not read the reply".into())),
+            }
+            parts.arrived.notify_one();
+            if state.1.is_some() {
+                return;
+            }
+            state.0.len()
+        };
+        if ahead > AHEAD {
+            parts.taken.notified().await;
+        }
+    }
+}
+
+impl BlastoHttpSource {
+    fn pull(&mut self) -> Result<Option<String>, String> {
+        let limit = std::time::Instant::now() + self.wait;
+        let limit = self.end.map_or(limit, |end| end.min(limit));
+        loop {
+            let (bytes, done) = self.take(limit)?;
+            self.size += bytes.len();
+            if self.size > BLASTO_HTTP_LARGE {
+                let limit = blasto_http_mib(BLASTO_HTTP_LARGE);
+                return Err(format!("the reply exceeds {limit}"));
+            }
+            self.rest.extend(bytes);
+            let whole = match std::str::from_utf8(&self.rest) {
+                Ok(text) => text.len(),
+                Err(error) if error.error_len().is_none() => error.valid_up_to(),
+                Err(_) => return Err("the reply is not UTF-8 text".into()),
+            };
+            if whole > 0 {
+                let rest = self.rest.split_off(whole);
+                let text = String::from_utf8(std::mem::replace(&mut self.rest, rest));
+                let text = text.ok().filter(|text| !text.contains('\0'));
+                return text
+                    .map(Some)
+                    .ok_or_else(|| "the reply is not UTF-8 text".into());
+            }
+            if let Some(done) = done {
+                done?;
+                return if self.rest.is_empty() {
+                    Ok(None)
+                } else {
+                    Err("the reply is not UTF-8 text".into())
+                };
+            }
+        }
+    }
+
+    // Take what has arrived. The end counts only after all the text.
+    fn take(
+        &self,
+        limit: std::time::Instant,
+    ) -> Result<(Vec<u8>, Option<Result<(), String>>), String> {
+        let broken = "could not read the reply";
+        let mut state = self.parts.state.lock().map_err(|_| broken)?;
+        loop {
+            if !state.0.is_empty() {
+                self.parts.taken.notify_one();
+                return Ok((std::mem::take(&mut state.0), None));
+            }
+            if state.1.is_some() {
+                return Ok((Vec::new(), state.1.clone()));
+            }
+            let left = limit.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err("request timed out".into());
+            }
+            let waited = self.parts.arrived.wait_timeout(state, left);
+            state = waited.map_err(|_| broken)?.0;
+        }
+    }
+
+    // Dropping the source does the work.
+    fn close(self) {}
+}
+
+impl Drop for BlastoHttpSource {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+// Streams need a client whose reads can be cancelled. It has its own runtime.
+struct BlastoHttpRuntime {
+    runtime: tokio::runtime::Runtime,
+    client: reqwest::Client,
+}
+
+fn blasto_http_runtime() -> Option<&'static BlastoHttpRuntime> {
+    static RUNTIME: std::sync::OnceLock<Option<BlastoHttpRuntime>> = std::sync::OnceLock::new();
+    RUNTIME
+        .get_or_init(|| {
+            let runtime = tokio::runtime::Builder::new_multi_thread()
+                .worker_threads(1)
+                .enable_all()
+                .build();
+            let client = reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::none())
+                .build();
+            Some(BlastoHttpRuntime {
+                runtime: runtime.ok()?,
+                client: client.ok()?,
+            })
+        })
+        .as_ref()
+}
+
+type BlastoHttpHeaders = Vec<(&'static str, reqwest::header::HeaderValue)>;
+
+// Both clients follow the same rules for retries, redirects and secrets.
+trait BlastoHttpClient {
+    type Reply;
+    type Body;
+
+    fn send(
+        &self,
+        method: reqwest::Method,
+        url: reqwest::Url,
+        headers: BlastoHttpHeaders,
+        body: Option<Vec<u8>>,
+        left: std::time::Duration,
+    ) -> Result<Self::Reply, BlastoHttpProblem>;
+
+    fn head(reply: &Self::Reply) -> (reqwest::StatusCode, &reqwest::header::HeaderMap);
+
+    fn read(
+        reply: Self::Reply,
+        shape: BlastoHttpShape,
+        end: std::time::Instant,
+    ) -> Result<Self::Body, BlastoHttpProblem>;
+}
+
+impl BlastoHttpClient for reqwest::blocking::Client {
+    type Reply = reqwest::blocking::Response;
+    type Body = Vec<u8>;
+
+    fn send(
+        &self,
+        method: reqwest::Method,
+        url: reqwest::Url,
+        headers: BlastoHttpHeaders,
+        body: Option<Vec<u8>>,
+        left: std::time::Duration,
+    ) -> Result<Self::Reply, BlastoHttpProblem> {
+        let mut call = self.request(method, url).timeout(left);
+        for (name, value) in headers {
+            call = call.header(name, value);
+        }
+        if let Some(body) = body {
+            call = call.body(body);
+        }
+        call.send().map_err(|error| blasto_http_reason(&error))
+    }
+
+    fn head(reply: &Self::Reply) -> (reqwest::StatusCode, &reqwest::header::HeaderMap) {
+        (reply.status(), reply.headers())
+    }
+
+    fn read(
+        reply: Self::Reply,
+        shape: BlastoHttpShape,
+        end: std::time::Instant,
+    ) -> Result<Self::Body, BlastoHttpProblem> {
+        use std::io::Read;
+
+        let mut body = Vec::new();
+        // Skip the page behind an error unless the caller asked for it.
+        if reply.status().is_success() || shape.full() {
+            let read = reply.take(shape.limit() as u64 + 1).read_to_end(&mut body);
+            if read.is_err() {
+                let late = std::time::Instant::now() >= end;
+                let reason = if late {
+                    "request timed out"
+                } else {
+                    "could not read the reply"
+                };
+                return Err(BlastoHttpProblem(reason.into(), !late));
+            }
+        }
+        Ok(body)
+    }
+}
+
+impl BlastoHttpClient for BlastoHttpRuntime {
+    type Reply = reqwest::Response;
+    type Body = Option<reqwest::Response>;
+
+    fn send(
+        &self,
+        method: reqwest::Method,
+        url: reqwest::Url,
+        headers: BlastoHttpHeaders,
+        body: Option<Vec<u8>>,
+        left: std::time::Duration,
+    ) -> Result<Self::Reply, BlastoHttpProblem> {
+        let mut call = self.client.request(method, url);
+        for (name, value) in headers {
+            call = call.header(name, value);
+        }
+        if let Some(body) = body {
+            call = call.body(body);
+        }
+        self.runtime
+            .block_on(async { tokio::time::timeout(left, call.send()).await })
+            .map_err(|_| BlastoHttpProblem("request timed out".into(), true))?
+            .map_err(|error| blasto_http_reason(&error))
+    }
+
+    fn head(reply: &Self::Reply) -> (reqwest::StatusCode, &reqwest::header::HeaderMap) {
+        (reply.status(), reply.headers())
+    }
+
+    // Leave the text of a good reply for later.
+    fn read(
+        reply: Self::Reply,
+        _shape: BlastoHttpShape,
+        _end: std::time::Instant,
+    ) -> Result<Self::Body, BlastoHttpProblem> {
+        Ok(Some(reply).filter(|reply| reply.status().is_success()))
+    }
+}
+
+// One limit covers every try, redirect and wait. A server has to answer
+// before its own limit, so it never waits longer than usual.
+fn blasto_http_time(request: &BlastoHttpRequest) -> std::time::Duration {
+    let usual = std::time::Duration::from_secs(__BLASTO_SECONDS__);
+    let limit = request
+        .timeout_ms
+        .map_or(usual, std::time::Duration::from_millis);
+    if __BLASTO_SERVER__ {
+        limit.min(usual)
+    } else {
+        limit
+    }
+}
+
 fn blasto_http_client() -> Option<&'static reqwest::blocking::Client> {
     static CLIENT: std::sync::OnceLock<Option<reqwest::blocking::Client>> =
         std::sync::OnceLock::new();
@@ -31,7 +331,18 @@ impl From<&str> for BlastoHttpProblem {
     }
 }
 
-fn blasto_http_exchange(mut request: BlastoHttpRequest) -> Result<String, String> {
+fn blasto_http_exchange(request: BlastoHttpRequest) -> Result<String, String> {
+    let shape = request.shape;
+    let client = blasto_http_client().ok_or("could not start the HTTP client")?;
+    let (mut reply, body) = blasto_http_tries(client, request)?;
+    reply.body = body;
+    blasto_http_finish(shape, reply)
+}
+
+fn blasto_http_tries<C: BlastoHttpClient>(
+    client: &C,
+    mut request: BlastoHttpRequest,
+) -> Result<(BlastoHttpReply, C::Body), String> {
     use std::time::{Duration, Instant};
 
     let mut secrets = Vec::new();
@@ -67,19 +378,12 @@ fn blasto_http_exchange(mut request: BlastoHttpRequest) -> Result<String, String
     if !request.query_env.is_empty() {
         request.url = blasto_http_with_query(&request.url, &request.query_env)?;
     }
-    // One limit covers every try, redirect and wait. A server has to answer
-    // before its own limit, so it never waits longer than usual.
-    let usual = Duration::from_secs(__BLASTO_SECONDS__);
-    let mut limit = request.timeout_ms.map_or(usual, Duration::from_millis);
-    if __BLASTO_SERVER__ {
-        limit = limit.min(usual);
-    }
-    let end = Instant::now() + limit;
+    let end = Instant::now() + blasto_http_time(&request);
     let mut attempt = 0;
     loop {
-        let result = blasto_http_attempt(&request, &secrets, end);
+        let result = blasto_http_attempt(client, &request, &secrets, end);
         let (again, header) = match &result {
-            Ok(reply) => {
+            Ok((reply, _)) => {
                 let header = reply.headers.iter().find(|(name, _)| name == "retry-after");
                 (
                     blasto_http_transient(reply.status),
@@ -97,20 +401,19 @@ fn blasto_http_exchange(mut request: BlastoHttpRequest) -> Result<String, String
         let wait = Duration::from_millis(wait);
         let left = end.saturating_duration_since(Instant::now());
         if !again || attempt == request.retries || wait >= left {
-            let reply = result.map_err(|problem| problem.0)?;
-            return blasto_http_finish(request.shape, reply);
+            return result.map_err(|problem| problem.0);
         }
         std::thread::sleep(wait);
         attempt += 1;
     }
 }
 
-fn blasto_http_attempt(
+fn blasto_http_attempt<C: BlastoHttpClient>(
+    client: &C,
     request: &BlastoHttpRequest,
     secrets: &[(&'static str, reqwest::header::HeaderValue)],
     end: std::time::Instant,
-) -> Result<BlastoHttpReply, BlastoHttpProblem> {
-    let client = blasto_http_client().ok_or("could not start the HTTP client")?;
+) -> Result<(BlastoHttpReply, C::Body), BlastoHttpProblem> {
     let mut method = reqwest::Method::from_bytes(request.method.as_bytes())
         .map_err(|_| "unsupported HTTP method")?;
     let mut url = reqwest::Url::parse(&request.url).map_err(|_| "invalid request")?;
@@ -123,26 +426,32 @@ fn blasto_http_attempt(
         if left.is_zero() {
             return Err("request timed out".into());
         }
-        let mut call = client.request(method.clone(), url.clone()).timeout(left);
+        let mut headers = Vec::new();
         for (name, value) in &request.headers {
             if !(dropped && name.eq_ignore_ascii_case("Content-Type")) {
-                call = call.header(*name, value);
+                let value = reqwest::header::HeaderValue::from_str(value);
+                headers.push((*name, value.map_err(|_| "invalid request")?));
             }
         }
         if trusted {
-            for (name, value) in secrets {
-                call = call.header(*name, value.clone());
-            }
+            headers.extend(secrets.iter().cloned());
         }
-        if let Some(body) = body {
-            call = call.body(body.clone());
-        }
-        let reply = call.send().map_err(|error| blasto_http_reason(&error))?;
-        let status = reply.status();
-        let place = reply.headers().get(reqwest::header::LOCATION);
+        let reply = client.send(method.clone(), url.clone(), headers, body.cloned(), left)?;
+        let (status, headers) = C::head(&reply);
+        let place = headers.get(reqwest::header::LOCATION);
         let moved = matches!(status.as_u16(), 301 | 302 | 303 | 307 | 308);
         let Some(place) = place.filter(|_| moved && request.redirects > 0) else {
-            return blasto_http_read(request.shape, reply, url.into(), end);
+            let headers = headers.iter().map(|(name, value)| {
+                let value = String::from_utf8_lossy(value.as_bytes());
+                (name.as_str().to_owned(), value.into_owned())
+            });
+            let head = BlastoHttpReply {
+                status: status.as_u16(),
+                headers: headers.collect(),
+                body: Vec::new(),
+                url: url.into(),
+            };
+            return Ok((head, C::read(reply, request.shape, end)?));
         };
         if followed == request.redirects {
             return Err("too many redirects".into());
@@ -167,42 +476,6 @@ fn blasto_http_attempt(
         }
         url = next;
     }
-}
-
-fn blasto_http_read(
-    shape: BlastoHttpShape,
-    reply: reqwest::blocking::Response,
-    url: String,
-    end: std::time::Instant,
-) -> Result<BlastoHttpReply, BlastoHttpProblem> {
-    use std::io::Read;
-
-    let status = reply.status();
-    let headers = reply.headers().iter().map(|(name, value)| {
-        let value = String::from_utf8_lossy(value.as_bytes());
-        (name.as_str().to_owned(), value.into_owned())
-    });
-    let headers = headers.collect();
-    let mut body = Vec::new();
-    // Skip the page behind an error unless the caller asked for it.
-    if status.is_success() || shape.full() {
-        let read = reply.take(shape.limit() as u64 + 1).read_to_end(&mut body);
-        if read.is_err() {
-            let late = std::time::Instant::now() >= end;
-            let reason = if late {
-                "request timed out"
-            } else {
-                "could not read the reply"
-            };
-            return Err(BlastoHttpProblem(reason.into(), !late));
-        }
-    }
-    Ok(BlastoHttpReply {
-        status: status.as_u16(),
-        headers,
-        body,
-        url,
-    })
 }
 
 // Never print the error itself. It can contain the full address.

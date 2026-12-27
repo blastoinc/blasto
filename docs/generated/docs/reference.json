@@ -2383,6 +2383,105 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Start a GET request and return a value for reading the reply while it arrives.",
+          "example": "getStream(\"https://example.com/news\")",
+          "inputs": [
+            "url: string"
+          ],
+          "name": "getStream",
+          "result": "string",
+          "signature": "getStream(url: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "POST a string body and return a value for reading the reply while it arrives.",
+          "example": "postStream(\"https://example.com/chat\", \"{}\")",
+          "inputs": [
+            "url: string",
+            "body: string"
+          ],
+          "name": "postStream",
+          "result": "string",
+          "signature": "postStream(url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send a named method and return a value for reading the reply while it arrives.",
+          "example": "requestStream(\"PUT\", \"https://example.com/menu\", \"Tea\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestStream",
+          "result": "string",
+          "signature": "requestStream(method: GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for more text of an open reply and return all of it that has arrived. Empty text means the reply has ended.",
+          "example": "next(reply)",
+          "inputs": [
+            "reply: string"
+          ],
+          "name": "next",
+          "result": "string",
+          "signature": "next(reply: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended.",
+          "example": "nextEvent(reply)",
+          "inputs": [
+            "reply: string"
+          ],
+          "name": "nextEvent",
+          "result": "string",
+          "signature": "nextEvent(reply: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Stop reading an open reply before its end. Returns OK.",
+          "example": "close(reply)",
+          "inputs": [
+            "reply: string"
+          ],
+          "name": "close",
+          "result": "string",
+          "signature": "close(reply: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/http.md",
