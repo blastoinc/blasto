@@ -2,13 +2,27 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Email from a Worker
+
+Source preview. `blasto:smtp` now works in a Cloudflare Worker, and its native version was rewritten. The old version sent the password without encryption and looked for JSON values by searching for quotes, so a quote cut the text short. A line break in a value could add a header or a recipient. It also dropped `cc`, `bcc` and every address after the first.
+
+The program now reads the JSON and writes the whole message in shared Rust, so both targets send the same one. Text travels as base64, which cannot hold a header, a command or a line that starts with a dot. Both targets use an encrypted connection and check the certificate before signing in. Only a server on the same computer can skip that, for practice. A server that never offers encryption now fails instead of getting the password, which can stop an old setup from working.
+
+`tests/smtp_worker.mjs` sends from a native build and a Worker to local mail servers, and Python's mail reader checks what arrived. It covers both kinds of encryption, two ways to sign in, untrusted certificates, a forged reply, refused recipients and a lost confirmation. The [example](examples/worker-mail/) and both kinds of encryption also ran under Wrangler 4.176.0. No real mail account was used and no email left this computer. The native test moved here from `tests/stdlib_saas.rs`, since the module now needs a package. It runs on Linux only. `blasto:imap` still signs in without encryption and needs its own change. [language.blastospec](spec/language.blastospec) revision 18 adds the rule for owner review. No website or package was published.
+
 ## MySQL from a Worker
 
 Source preview. A Worker could reach MySQL only through a web gateway. `blasto:mysql` now talks to a Cloudflare Hyperdrive binding with a small client written for this module, so no package or `nodejs_compat` flag is needed. Hyperdrive has no prepared statements for MySQL, so the client writes each value as quoted text, hex or a number. It finds placeholders only outside quotes and comments, and it works the same whether or not the server treats a backslash as special. The client never allows two statements in one message.
 
 `transaction` is new on both targets. `changes` sets how many rows a statement must match, so a program can refuse a sale or a lost update without keeping a connection open. Native programs now return columns the way `blasto:sql` does. That changes `BOOLEAN` from a number to `true` or `false`, and adds decimals, dates, bytes and JSON, which failed before. The reference example for `transaction` in `blasto:sql` used a form that the module rejects. It is corrected.
 
-The MySQL driver sends extra values without a warning, and MySQL then reads the wrong bytes. A native `UPDATE` with one value too many could save a number nobody sent. `blasto:mysql` now counts the `?` marks before it runs a statement. `blasto:sql` still needs the same fix in its own change.
+The MySQL driver sends extra values without a warning, and MySQL then reads the wrong bytes. A native `UPDATE` with one value too many could save a number nobody sent. `blasto:mysql` now counts the `?` marks before it runs a statement. `blasto:sql` had the same mistake, and two more. All three are fixed.
+
+- SQLite treated a missing value as empty, so `UPDATE menu SET price = ?` with no values erased every price.
+- PostgreSQL ignored an extra value.
+- PostgreSQL also remembered the type of the first value. Sending 5 and later 2.5 through the same SQL saved 4612811918334230528. The program now forgets the statement when the types change.
+
+`tests/sql_values.mjs` sends too many and too few values to SQLite, MySQL and PostgreSQL and checks that no row changes. It also covers the D1 reason.
 
 `tests/mysql_worker.mjs` runs one program as a native build and as a Worker against a real MySQL 8.0 server and compares every reply. It covers sign-in, awkward text under three server settings, 35 kinds of column, undone transactions and limits. MySQL rounds `FLOAT` to six digits in text replies, the only kind Hyperdrive allows, so the guide shows how to ask for every digit. The [example](examples/worker-mysql/) also ran under Wrangler 4.176.0 with a local MySQL. No Cloudflare account or live Hyperdrive was used. Hyperdrive caches reads for about a minute by default, and the guide says when to turn that off. [language.blastospec](spec/language.blastospec) revision 17 adds the rule for owner review. No website or package was published.
 
@@ -18,7 +32,7 @@ Source preview. In a native program, `blasto:postgres` could not read an `INTEGE
 
 Two mistakes could change data without a warning. The driver remembers the type of the first value, so sending 5 and later 2.5 through the same SQL turned 2.5 into 4612811918334230528. The program now forgets the statement when a type changes. PostgreSQL also ignored an extra value. The call now fails before it runs. A rejected statement now shows its short PostgreSQL code.
 
-`tests/postgres_native.mjs` checks 19 columns and these cases against a real server. Workers still need a web gateway for PostgreSQL.
+`tests/postgres_native.mjs` checks 19 columns and these cases against a real server. Workers still need a web gateway for PostgreSQL. [language.blastospec](spec/language.blastospec) revision 20 adds the rule for owner review.
 
 ## Calls from a program inside a Worker
 
