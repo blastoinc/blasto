@@ -543,6 +543,9 @@ Example: `listMessages("tea")`
 - `archive(id: string): string`: Archive a message. Example: `archive("msg-1")`
 - `trash(id: string): string`: Move a message to trash. Example: `trash("msg-1")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("msg-1")`
+- `run(method: string, json: string): string`: Run any Fastmail method with fields from JSON. Example: `run("Mailbox/get", "{\"ids\":null}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Fastmail with your token and return the reply as text. Example: `request("GET", "/jmap/session", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Fastmail with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:shopify
 
@@ -626,6 +629,8 @@ Example: `searchPosts("tea")`
 - `createPost(json: string): string`: Publish a post from JSON. Example: `createPost("{\"text\":\"Tea today\"}")`
 - `deletePost(id: string): string`: Delete a post. Example: `deletePost("post-1")`
 - `getUser(id: string): string`: Read the signed-in user or a named user. Example: `getUser("me")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of X with your token and return the reply as text. Example: `request("GET", "/2/users/me", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of X with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:meta
 

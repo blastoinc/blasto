@@ -1,0 +1,425 @@
+// One checked message for every mail module. Reading the JSON is separate from
+// writing the message, because Outlook wants some messages as plain fields.
+const BLASTO_MAIL_LIMIT: usize = 1024 * 1024;
+const BLASTO_MAIL_FIELDS: &str = "write a JSON object with to, subject and body. It can also have from, cc, bcc, replyTo, html, inReplyTo and attachments";
+const BLASTO_MAIL_ADDRESS: &str = "write each address as sam@cafe.test or Sam <sam@cafe.test>";
+
+struct BlastoMailPerson {
+    name: String,
+    address: String,
+}
+
+/// `data` is checked base64.
+struct BlastoMailFile {
+    name: String,
+    kind: String,
+    data: String,
+}
+
+struct BlastoMail {
+    from: Vec<BlastoMailPerson>,
+    reply_to: Vec<BlastoMailPerson>,
+    to: Vec<BlastoMailPerson>,
+    cc: Vec<BlastoMailPerson>,
+    bcc: Vec<BlastoMailPerson>,
+    subject: String,
+    body: String,
+    html: Option<String>,
+    /// The ID of the message that this one answers, without angle brackets.
+    in_reply_to: Option<String>,
+    files: Vec<BlastoMailFile>,
+}
+
+/// Check every field first. A value can never add a header, a person or a
+/// command, and a misspelled field is an error instead of a lost part.
+fn blasto_mail_read(json: &str) -> Result<BlastoMail, String> {
+    if json.len() > BLASTO_MAIL_LIMIT {
+        return Err("the message exceeds 1 MiB".into());
+    }
+    let Some(BlastoMailJson::Object(fields)) = blasto_mail_json(json) else {
+        return Err(BLASTO_MAIL_FIELDS.into());
+    };
+    let known = [
+        "to", "subject", "body", "from", "cc", "bcc", "replyTo", "html", "inReplyTo", "attachments",
+    ];
+    let unique = |at: usize| fields[..at].iter().all(|(name, _)| *name != fields[at].0);
+    if !(0..fields.len()).all(|at| known.contains(&fields[at].0.as_str()) && unique(at)) {
+        return Err(BLASTO_MAIL_FIELDS.into());
+    }
+    let text = |name: &str| blasto_mail_text(&fields, name).ok_or(BLASTO_MAIL_FIELDS);
+    let (Some(subject), Some(body)) = (text("subject")?, text("body")?) else {
+        return Err(BLASTO_MAIL_FIELDS.into());
+    };
+    let mail = BlastoMail {
+        from: blasto_mail_people(&fields, "from")?,
+        reply_to: blasto_mail_people(&fields, "replyTo")?,
+        to: blasto_mail_people(&fields, "to")?,
+        cc: blasto_mail_people(&fields, "cc")?,
+        bcc: blasto_mail_people(&fields, "bcc")?,
+        subject: subject.to_owned(),
+        body: body.to_owned(),
+        html: text("html")?.map(str::to_owned),
+        in_reply_to: match text("inReplyTo")?.filter(|id| !id.is_empty()) {
+            None => None,
+            Some(id) => {
+                let id = id.strip_prefix('<').and_then(|id| id.strip_suffix('>')).unwrap_or(id);
+                let safe = |c: char| c.is_ascii_graphic() && !matches!(c, '<' | '>');
+                if id.is_empty() || id.len() > 900 || !id.chars().all(safe) {
+                    return Err("write inReplyTo as the ID of one message".into());
+                }
+                Some(id.to_owned())
+            }
+        },
+        files: blasto_mail_files(&fields)?,
+    };
+    if mail.from.len() > 1 || mail.reply_to.len() > 1 {
+        return Err(BLASTO_MAIL_ADDRESS.into());
+    }
+    if mail.to.is_empty() {
+        return Err(BLASTO_MAIL_FIELDS.into());
+    }
+    if mail.subject.chars().any(char::is_control) {
+        return Err("write the subject on one line".into());
+    }
+    Ok(mail)
+}
+
+/// Write the whole message. Text becomes base64, so it can never look like a
+/// header or an SMTP command, and no line can start with a dot. Set `bcc` only
+/// when the service itself reads that header and takes it out.
+fn blasto_mail_write(mail: &BlastoMail, bcc: bool) -> String {
+    let mut headers = String::new();
+    let hidden: &[BlastoMailPerson] = if bcc { &mail.bcc } else { &[] };
+    for (header, people) in [
+        ("From", mail.from.as_slice()),
+        ("Reply-To", &mail.reply_to),
+        ("To", &mail.to),
+        ("Cc", &mail.cc),
+        ("Bcc", hidden),
+    ] {
+        if !people.is_empty() {
+            let list: Vec<_> = people.iter().map(blasto_mail_shown).collect();
+            headers.push_str(&format!("{header}: {}\r\n", list.join(",\r\n ")));
+        }
+    }
+    headers.push_str(&format!("Subject: {}\r\n", blasto_mail_words(&mail.subject)));
+    if let Some(id) = &mail.in_reply_to {
+        headers.push_str(&format!("In-Reply-To: <{id}>\r\nReferences: <{id}>\r\n"));
+    }
+    // Boundaries hold a "-", which never appears in base64.
+    let mut content = blasto_mail_part("text/plain; charset=utf-8", "", mail.body.as_bytes());
+    if let Some(html) = &mail.html {
+        let html = blasto_mail_part("text/html; charset=utf-8", "", html.as_bytes());
+        content = blasto_mail_parts("alternative", &[content, html]);
+    }
+    if !mail.files.is_empty() {
+        let mut parts = vec![content];
+        parts.extend(mail.files.iter().map(blasto_mail_file));
+        content = blasto_mail_parts("mixed", &parts);
+    }
+    format!("{headers}MIME-Version: 1.0\r\n{content}")
+}
+
+fn blasto_mail_find<'a>(fields: &'a [(String, BlastoMailJson)], name: &str) -> Option<&'a BlastoMailJson> {
+    fields.iter().find(|(key, _)| key == name).map(|(_, value)| value)
+}
+
+/// `None` means the value is not text. `Some(None)` means it is missing.
+fn blasto_mail_text<'a>(fields: &'a [(String, BlastoMailJson)], name: &str) -> Option<Option<&'a str>> {
+    match blasto_mail_find(fields, name) {
+        None | Some(BlastoMailJson::Null) => Some(None),
+        Some(BlastoMailJson::Text(text)) => Some(Some(text)),
+        Some(_) => None,
+    }
+}
+
+/// Read one address or a list.
+fn blasto_mail_people(fields: &[(String, BlastoMailJson)], name: &str) -> Result<Vec<BlastoMailPerson>, String> {
+    let list = match blasto_mail_find(fields, name) {
+        None | Some(BlastoMailJson::Null) => return Ok(Vec::new()),
+        Some(BlastoMailJson::List(list)) => list.iter().collect(),
+        Some(one) => vec![one],
+    };
+    let person = |value: &BlastoMailJson| {
+        let BlastoMailJson::Text(text) = value else { return None };
+        let text = text.trim_matches(' ');
+        let (name, address) = match text.strip_suffix('>') {
+            Some(text) => text.split_once('<')?,
+            None => ("", text),
+        };
+        let name = name.trim_matches([' ', '"']);
+        if !blasto_mail_address(address) || name.len() > 200 || name.chars().any(char::is_control) {
+            return None;
+        }
+        Some(BlastoMailPerson { name: name.to_owned(), address: address.to_owned() })
+    };
+    let people: Option<Vec<_>> = list.into_iter().map(person).collect();
+    people.ok_or_else(|| BLASTO_MAIL_ADDRESS.into())
+}
+
+/// Write one address the way a header shows it.
+fn blasto_mail_shown(person: &BlastoMailPerson) -> String {
+    let BlastoMailPerson { name, address } = person;
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '\'' | ',' | '&');
+    if name.is_empty() {
+        address.clone()
+    } else if name.chars().all(plain) {
+        format!("\"{name}\" <{address}>")
+    } else {
+        format!("{} <{address}>", blasto_mail_encoded(name))
+    }
+}
+
+fn blasto_mail_address(address: &str) -> bool {
+    let safe = |c: char| c.is_ascii_alphanumeric() || ".!#$%&'*+/=?^_`{|}~-".contains(c);
+    let host = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-');
+    address.len() <= 254
+        && address.split_once('@').is_some_and(|(name, domain)| {
+            !name.is_empty() && name.chars().all(safe) && !domain.is_empty() && domain.chars().all(host)
+        })
+}
+
+fn blasto_mail_files(fields: &[(String, BlastoMailJson)]) -> Result<Vec<BlastoMailFile>, String> {
+    let bad = "write attachments as a list of objects with filename, mimeType and contentBase64";
+    let list = match blasto_mail_find(fields, "attachments") {
+        None | Some(BlastoMailJson::Null) => return Ok(Vec::new()),
+        Some(BlastoMailJson::List(list)) => list,
+        Some(_) => return Err(bad.into()),
+    };
+    let file = |value: &BlastoMailJson| {
+        let BlastoMailJson::Object(file) = value else { return None };
+        if !file.iter().all(|(name, _)| matches!(name.as_str(), "filename" | "mimeType" | "contentBase64")) {
+            return None;
+        }
+        let name = blasto_mail_text(file, "filename")??;
+        let kind = blasto_mail_text(file, "mimeType")?.unwrap_or("application/octet-stream");
+        let data = blasto_mail_text(file, "contentBase64")??;
+        let token = |part: &str| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || "!#$&^_.+-".contains(c))
+        };
+        let (family, form) = kind.split_once('/')?;
+        let known = token(family) && token(form) && kind.len() <= 100 && !family.eq_ignore_ascii_case("multipart");
+        if !known || name.is_empty() || name.len() > 200 || name.chars().any(char::is_control) {
+            return None;
+        }
+        let digits = data.trim_end_matches('=');
+        let right = |c: char| c.is_ascii_alphanumeric() || matches!(c, '+' | '/');
+        if data.len() % 4 != 0 || data.len() - digits.len() > 2 || !digits.chars().all(right) {
+            return None;
+        }
+        Some(BlastoMailFile { name: name.to_owned(), kind: kind.to_owned(), data: data.to_owned() })
+    };
+    let files: Option<Vec<_>> = list.iter().map(file).collect();
+    files.ok_or_else(|| bad.into())
+}
+
+fn blasto_mail_file(file: &BlastoMailFile) -> String {
+    let name = &file.name;
+    // Percent signs keep quotes and other alphabets out of the header.
+    let mut written = String::new();
+    for byte in name.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_') {
+            written.push(char::from(byte));
+        } else {
+            written.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    let shown = if written == *name { format!("filename=\"{name}\"") } else { format!("filename*=UTF-8''{written}") };
+    let place = format!("Content-Disposition: attachment;\r\n {shown}\r\n");
+    blasto_mail_encoded_part(&file.kind, &place, &file.data)
+}
+
+fn blasto_mail_part(kind: &str, headers: &str, bytes: &[u8]) -> String {
+    blasto_mail_encoded_part(kind, headers, &blasto_mail_base64(bytes))
+}
+
+fn blasto_mail_encoded_part(kind: &str, headers: &str, base64: &str) -> String {
+    let mut part = format!("Content-Type: {kind}\r\n{headers}Content-Transfer-Encoding: base64\r\n\r\n");
+    for (at, digit) in base64.chars().enumerate() {
+        if at > 0 && at % 76 == 0 {
+            part.push_str("\r\n");
+        }
+        part.push(digit);
+    }
+    part + "\r\n"
+}
+
+fn blasto_mail_parts(kind: &str, parts: &[String]) -> String {
+    let mut all = format!("Content-Type: multipart/{kind}; boundary=\"blasto-{kind}\"\r\n\r\n");
+    for part in parts {
+        all.push_str(&format!("--blasto-{kind}\r\n{part}"));
+    }
+    format!("{all}--blasto-{kind}--\r\n")
+}
+
+/// Header text with other alphabets needs a special form. So does a long line.
+fn blasto_mail_words(text: &str) -> String {
+    if text.is_ascii() && text.len() <= 70 && !text.contains("=?") {
+        return text.to_owned();
+    }
+    blasto_mail_encoded(text)
+}
+
+fn blasto_mail_encoded(text: &str) -> String {
+    let mut words = Vec::new();
+    let mut word = String::new();
+    for c in text.chars() {
+        if word.len() + c.len_utf8() > 42 {
+            words.push(std::mem::take(&mut word));
+        }
+        word.push(c);
+    }
+    words.push(word);
+    let written: Vec<_> = words
+        .iter()
+        .map(|word| format!("=?UTF-8?B?{}?=", blasto_mail_base64(word.as_bytes())))
+        .collect();
+    written.join("\r\n ")
+}
+
+fn blasto_mail_base64(bytes: &[u8]) -> String {
+    const DIGITS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let byte = |at: usize| u32::from(chunk.get(at).copied().unwrap_or(0));
+        let bits = (byte(0) << 16) | (byte(1) << 8) | byte(2);
+        for at in 0..4 {
+            if at > chunk.len() {
+                out.push('=');
+            } else {
+                out.push(char::from(DIGITS[(bits >> (18 - 6 * at) & 63) as usize]));
+            }
+        }
+    }
+    out
+}
+
+/// The JSON that a message can hold. Numbers, true and false never fit.
+enum BlastoMailJson {
+    Null,
+    Text(String),
+    List(Vec<BlastoMailJson>),
+    Object(Vec<(String, BlastoMailJson)>),
+}
+
+fn blasto_mail_json(json: &str) -> Option<BlastoMailJson> {
+    let mut rest = json;
+    let value = blasto_mail_value(&mut rest, 0)?;
+    blasto_mail_space(rest).is_empty().then_some(value)
+}
+
+fn blasto_mail_space(rest: &str) -> &str {
+    rest.trim_start_matches([' ', '\t', '\r', '\n'])
+}
+
+fn blasto_mail_take(rest: &mut &str, mark: char) -> bool {
+    let after = blasto_mail_space(rest).strip_prefix(mark);
+    *rest = after.unwrap_or(rest);
+    after.is_some()
+}
+
+fn blasto_mail_value(rest: &mut &str, depth: usize) -> Option<BlastoMailJson> {
+    if depth > 3 {
+        return None;
+    }
+    if blasto_mail_take(rest, '"') {
+        return blasto_mail_string(rest).map(BlastoMailJson::Text);
+    }
+    if blasto_mail_take(rest, '[') {
+        let mut list = Vec::new();
+        while !blasto_mail_take(rest, ']') {
+            if !list.is_empty() && !blasto_mail_take(rest, ',') {
+                return None;
+            }
+            list.push(blasto_mail_value(rest, depth + 1)?);
+        }
+        return Some(BlastoMailJson::List(list));
+    }
+    if blasto_mail_take(rest, '{') {
+        let mut fields = Vec::new();
+        while !blasto_mail_take(rest, '}') {
+            if !fields.is_empty() && !blasto_mail_take(rest, ',') {
+                return None;
+            }
+            if !blasto_mail_take(rest, '"') {
+                return None;
+            }
+            let name = blasto_mail_string(rest)?;
+            if !blasto_mail_take(rest, ':') {
+                return None;
+            }
+            fields.push((name, blasto_mail_value(rest, depth + 1)?));
+        }
+        return Some(BlastoMailJson::Object(fields));
+    }
+    *rest = blasto_mail_space(rest).strip_prefix("null")?;
+    Some(BlastoMailJson::Null)
+}
+
+fn blasto_mail_string(rest: &mut &str) -> Option<String> {
+    let mut out = String::new();
+    let mut chars = rest.chars();
+    loop {
+        match chars.next()? {
+            '"' => {
+                *rest = chars.as_str();
+                return Some(out);
+            }
+            '\\' => out.push(match chars.next()? {
+                c @ ('"' | '\\' | '/') => c,
+                'b' => '\u{8}',
+                'f' => '\u{c}',
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                'u' => {
+                    let first = blasto_mail_unit(&mut chars)?;
+                    if !(0xd800..0xdc00).contains(&first) {
+                        char::from_u32(first)?
+                    } else if chars.next()? == '\\' && chars.next()? == 'u' {
+                        // Two halves make one character, such as an emoji.
+                        let second = blasto_mail_unit(&mut chars)?.checked_sub(0xdc00).filter(|low| *low < 0x400)?;
+                        char::from_u32(0x10000 + ((first - 0xd800) << 10) + second)?
+                    } else {
+                        return None;
+                    }
+                }
+                _ => return None,
+            }),
+            c if c < ' ' => return None,
+            c => out.push(c),
+        }
+    }
+}
+
+fn blasto_mail_unit(chars: &mut std::str::Chars<'_>) -> Option<u32> {
+    (0..4).try_fold(0, |unit, _| Some(unit * 16 + chars.next()?.to_digit(16)?))
+}
+
+/// Write the date in UTC and an ID that no other message has. Pass a mark that
+/// tells apart two messages from the same moment.
+fn blasto_mail_stamp(from: &str, mark: &str) -> String {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let (days, second) = (now.as_secs() / 86400, now.as_secs() % 86400);
+    // Count from March 1 of year 0, so a leap day is the last day of a year.
+    let shifted = days + 719468;
+    let (era, day_of_era) = (shifted / 146097, shifted % 146097);
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = (shifted_month + 2) % 12;
+    let year = era * 400 + year_of_era + u64::from(month < 2);
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let weekdays = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    let domain = from.rsplit('@').next().unwrap_or("blasto.invalid");
+    format!(
+        "Date: {}, {day:02} {} {year} {:02}:{:02}:{:02} +0000\r\nMessage-ID: <{:x}.{mark}@{domain}>\r\n",
+        weekdays[(days % 7) as usize],
+        months[month as usize],
+        second / 3600,
+        second / 60 % 60,
+        second % 60,
+        now.as_nanos(),
+    )
+}

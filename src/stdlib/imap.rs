@@ -135,6 +135,7 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code, non_snake_case)]
 mod runtime {
+    include!("mail.rs.template");
     include!("imap.rs.template");
 
     fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
@@ -151,7 +152,7 @@ mod runtime {
     #[test]
     fn a_draft_is_a_real_message() {
         let mail = draft(r#"{"bcc":"lee@b.c","from":"Zoë <z@b.c>","to":["a@b.c","d@b.c"],"subject":"Say \"hi\"","body":"One \"to\":\"x\"\r\nBcc: y","inReplyTo":"<1>"}"#).unwrap();
-        let body = blasto_imap_base64("One \"to\":\"x\"\r\nBcc: y".as_bytes());
+        let body = blasto_mail_base64("One \"to\":\"x\"\r\nBcc: y".as_bytes());
         assert_eq!(
             mail,
             format!(

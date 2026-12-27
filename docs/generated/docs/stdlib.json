@@ -4728,6 +4728,59 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Run any Fastmail method with fields from JSON.",
+          "example": "run(\"Mailbox/get\", \"{\\\"ids\\\":null}\")",
+          "inputs": [
+            "method: string",
+            "json: string"
+          ],
+          "name": "run",
+          "result": "string",
+          "signature": "run(method: string, json: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Fastmail with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/jmap/session\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Fastmail with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/fastmail.md",
@@ -4740,6 +4793,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read the café inbox, save a draft and send a reply from Fastmail.",
@@ -5614,6 +5679,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of X with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/2/users/me\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of X with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/x.md",
@@ -5626,6 +5727,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Search posts and publish a short update on X.",

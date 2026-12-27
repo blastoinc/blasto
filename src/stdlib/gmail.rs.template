@@ -42,139 +42,12 @@ fn blasto_gmail_call(
     Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
 }
 
-fn blasto_gmail_mail(json: &str) -> Result<String, String> {
-    blasto_rest_json(json)?;
-    if !json.contains("\"to\"") || !json.contains("\"subject\"") || !json.contains("\"body\"") {
-        return Err("write JSON with to, subject and body".into());
-    }
-    Ok(json.to_owned())
-}
-
-fn blasto_gmail_field(json: &str, name: &str) -> String {
-    let key = format!("\"{name}\"");
-    let Some(at) = json.find(&key) else { return String::new() };
-    let rest = json[at + key.len()..].trim_start_matches([':', ' ', '\n', '\r']);
-    if let Some(text) = rest.strip_prefix('"') {
-        let mut out = String::new();
-        let mut chars = text.chars();
-        while let Some(ch) = chars.next() {
-            if ch == '\\' {
-                if let Some(next) = chars.next() {
-                    out.push(next);
-                }
-            } else if ch == '"' {
-                break;
-            } else {
-                out.push(ch);
-            }
-        }
-        out
-    } else {
-        String::new()
-    }
-}
-
-fn blasto_gmail_escape(text: &str) -> String {
-    text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n").replace('\r', "")
-}
-
-fn blasto_gmail_b64url(bytes: &[u8]) -> String {
-    const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let n = (u32::from(chunk[0]) << 16)
-            | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-            | u32::from(*chunk.get(2).unwrap_or(&0));
-        out.push(char::from(TABLE[((n >> 18) & 63) as usize]));
-        out.push(char::from(TABLE[((n >> 12) & 63) as usize]));
-        if chunk.len() > 1 {
-            out.push(char::from(TABLE[((n >> 6) & 63) as usize]));
-        }
-        if chunk.len() > 2 {
-            out.push(char::from(TABLE[(n & 63) as usize]));
-        }
-    }
-    out
-}
-
-fn blasto_gmail_mime(json: &str) -> Result<String, String> {
-    let to = blasto_gmail_field(json, "to");
-    let subject = blasto_gmail_field(json, "subject");
-    let body = blasto_gmail_field(json, "body");
-    let reply = blasto_gmail_field(json, "inReplyTo");
-    if to.is_empty() || subject.is_empty() {
-        return Err("write JSON with to, subject and body".into());
-    }
-    let mut mime = format!("To: {to}\r\nSubject: {subject}\r\nMIME-Version: 1.0\r\n");
-    if !reply.is_empty() {
-        mime.push_str(&format!("In-Reply-To: {reply}\r\nReferences: {reply}\r\n"));
-    }
-    if json.contains("\"attachments\"") {
-        mime.push_str("Content-Type: multipart/mixed; boundary=blasto\r\n\r\n");
-        mime.push_str("--blasto\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n");
-        mime.push_str(&body);
-        mime.push_str("\r\n");
-        let filename = blasto_gmail_field(json, "filename");
-        let mime_type = blasto_gmail_field(json, "mimeType");
-        let content = blasto_gmail_field(json, "contentBase64");
-        if !filename.is_empty() && !content.is_empty() {
-            let kind = if mime_type.is_empty() { "application/octet-stream".into() } else { mime_type };
-            mime.push_str(&format!(
-                "--blasto\r\nContent-Type: {kind}; name=\"{filename}\"\r\nContent-Disposition: attachment; filename=\"{filename}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{content}\r\n"
-            ));
-        }
-        mime.push_str("--blasto--\r\n");
-    } else {
-        mime.push_str("Content-Type: text/plain; charset=utf-8\r\n\r\n");
-        mime.push_str(&body);
-    }
-    Ok(mime)
-}
-
-fn blasto_gmail_gmail_raw(json: &str) -> Result<String, String> {
-    Ok(blasto_gmail_b64url(blasto_gmail_mime(json)?.as_bytes()))
-}
-
-fn blasto_gmail_gmail_send_body(json: &str) -> Result<String, String> {
-    Ok(format!("{{\"raw\":\"{}\"}}", blasto_gmail_gmail_raw(json)?))
-}
-
-fn blasto_gmail_gmail_draft_body(json: &str) -> Result<String, String> {
-    Ok(format!("{{\"message\":{{\"raw\":\"{}\"}}}}", blasto_gmail_gmail_raw(json)?))
-}
-
-fn blasto_gmail_outlook_message(json: &str) -> Result<String, String> {
-    let to = blasto_gmail_escape(&blasto_gmail_field(json, "to"));
-    let subject = blasto_gmail_escape(&blasto_gmail_field(json, "subject"));
-    let body = blasto_gmail_escape(&blasto_gmail_field(json, "body"));
-    let reply = blasto_gmail_escape(&blasto_gmail_field(json, "inReplyTo"));
-    let mut message = format!(
-        "{{\"subject\":\"{subject}\",\"body\":{{\"contentType\":\"Text\",\"content\":\"{body}\"}},\"toRecipients\":[{{\"emailAddress\":{{\"address\":\"{to}\"}}}}]"
-    );
-    if !reply.is_empty() {
-        message.push_str(&format!(",\"internetMessageHeaders\":[{{\"name\":\"In-Reply-To\",\"value\":\"{reply}\"}}]"));
-    }
-    let filename = blasto_gmail_escape(&blasto_gmail_field(json, "filename"));
-    let mime_type = blasto_gmail_escape(&blasto_gmail_field(json, "mimeType"));
-    let content = blasto_gmail_field(json, "contentBase64");
-    if !filename.is_empty() && !content.is_empty() {
-        let kind = if mime_type.is_empty() { "application/octet-stream".into() } else { mime_type };
-        message.push_str(&format!(
-            ",\"attachments\":[{{\"@odata.type\":\"#microsoft.graph.fileAttachment\",\"name\":\"{filename}\",\"contentType\":\"{kind}\",\"contentBytes\":\"{content}\"}}]"
-        ));
-    }
-    message.push('}');
-    Ok(message)
-}
-
-fn blasto_gmail_outlook_send_body(json: &str) -> Result<String, String> {
-    Ok(format!("{{\"message\":{},\"saveToSentItems\":true}}", blasto_gmail_outlook_message(json)?))
-}
-
-fn blasto_gmail_jmap(method: &str, args: String) -> String {
-    format!(
-        "{{\"using\":[\"urn:ietf:params:jmap:core\",\"urn:ietf:params:jmap:mail\",\"urn:ietf:params:jmap:submission\"],\"methodCalls\":[[\"{method}\",{args},\"c1\"]]}}"
-    )
+/// Gmail reads the whole message as base64 that is safe in an address. It takes
+/// the Bcc header out before it sends the message.
+fn blasto_gmail_raw(json: &str) -> Result<String, String> {
+    let mail = blasto_mail_write(&blasto_mail_read(json)?, true);
+    let raw = blasto_mail_base64(mail.as_bytes()).replace('+', "-").replace('/', "_");
+    Ok(format!("{{\"raw\":\"{}\"}}", raw.trim_end_matches('=')))
 }
 
 fn blasto_gmail_list_messages(query: String, options: BlastoGmailOptions) -> Result<String, String> {
@@ -200,13 +73,11 @@ fn blasto_gmail_list_drafts(options: BlastoGmailOptions) -> Result<String, Strin
 }
 
 fn blasto_gmail_create_draft(json: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_rest_json(&json)?;
-    blasto_gmail_call("createDraft", "POST", "/gmail/v1/users/me/drafts".into(), blasto_gmail_gmail_draft_body(&blasto_gmail_mail(&json)?)?, options)
+    blasto_gmail_call("createDraft", "POST", "/gmail/v1/users/me/drafts".into(), format!("{{\"message\":{}}}", blasto_gmail_raw(&json)?), options)
 }
 
 fn blasto_gmail_update_draft(id: String, json: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_rest_json(&json)?;
-    blasto_gmail_call("updateDraft", "PUT", format!("/gmail/v1/users/me/drafts/{}", blasto_rest_id(&id)?), blasto_gmail_gmail_draft_body(&blasto_gmail_mail(&json)?)?, options)
+    blasto_gmail_call("updateDraft", "PUT", format!("/gmail/v1/users/me/drafts/{}", blasto_rest_id(&id)?), format!("{{\"message\":{}}}", blasto_gmail_raw(&json)?), options)
 }
 
 fn blasto_gmail_delete_draft(id: String, options: BlastoGmailOptions) -> Result<String, String> {
@@ -214,8 +85,7 @@ fn blasto_gmail_delete_draft(id: String, options: BlastoGmailOptions) -> Result<
 }
 
 fn blasto_gmail_send(json: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_rest_json(&json)?;
-    blasto_gmail_call("send", "POST", "/gmail/v1/users/me/messages/send".into(), blasto_gmail_gmail_send_body(&blasto_gmail_mail(&json)?)?, options)
+    blasto_gmail_call("send", "POST", "/gmail/v1/users/me/messages/send".into(), blasto_gmail_raw(&json)?, options)
 }
 
 fn blasto_gmail_send_draft(id: String, options: BlastoGmailOptions) -> Result<String, String> {
@@ -229,7 +99,7 @@ fn blasto_gmail_list_labels(options: BlastoGmailOptions) -> Result<String, Strin
 fn blasto_gmail_create_label(name: String, options: BlastoGmailOptions) -> Result<String, String> {
     blasto_rest_text(&name)?;
     if name.trim().is_empty() { return Err("use a name of 1 or more bytes".into()); }
-    blasto_gmail_call("createLabel", "POST", "/gmail/v1/users/me/labels".into(), format!("{{\"name\":\"{}\"}}", name.replace('"', "")), options)
+    blasto_gmail_call("createLabel", "POST", "/gmail/v1/users/me/labels".into(), format!("{{\"name\":{}}}", blasto_rest_quote(&name)), options)
 }
 
 fn blasto_gmail_delete_label(id: String, options: BlastoGmailOptions) -> Result<String, String> {

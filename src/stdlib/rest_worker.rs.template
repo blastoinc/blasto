@@ -34,3 +34,7 @@ fn blasto_rest_message(request: &BlastoRestRequest) -> String {
         request.bytes
     )
 }
+
+fn blasto_rest_time(timeout_ms: Option<u32>) -> std::time::Duration {
+    std::time::Duration::from_millis(timeout_ms.unwrap_or(30_000).into())
+}

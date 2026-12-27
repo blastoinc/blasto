@@ -53,6 +53,7 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code, non_snake_case)]
 mod runtime {
+    include!("mail.rs.template");
     include!("smtp.rs.template");
 
     fn blasto_smtp_transport(request: BlastoSmtpRequest) -> Result<String, String> {
@@ -66,7 +67,7 @@ mod runtime {
     #[test]
     fn text_with_quotes_and_line_breaks_stays_whole() {
         let mail = send(r#"{"to":"sam@cafe.test","subject":"Say \"hi\"","body":"One \"tea\"\r\n.\r\nQUIT\u2615\ud83c\udf75"}"#).unwrap();
-        let body = blasto_smtp_base64("One \"tea\"\r\n.\r\nQUIT\u{2615}\u{1f375}".as_bytes());
+        let body = blasto_mail_base64("One \"tea\"\r\n.\r\nQUIT\u{2615}\u{1f375}".as_bytes());
         assert!(mail.contains("Subject: Say \"hi\"\r\n"), "{mail}");
         assert!(mail.ends_with(&format!("\r\n\r\n{body}\r\n")), "{mail}");
     }
@@ -124,7 +125,7 @@ mod runtime {
         assert!(blasto_smtp_reply(reply.into(), Default::default()).is_err());
         let full = format!(
             r#"{{"to":"a@b.c","subject":"Hi","body":"{}"}}"#,
-            "x".repeat(BLASTO_SMTP_LIMIT)
+            "x".repeat(BLASTO_MAIL_LIMIT)
         );
         assert!(send(&full).is_err());
     }
