@@ -77,6 +77,7 @@ try {
   // The same SQL can take another kind of value the next time.
   check('{"a":"5"}\n{"a":"2.5"}', 'queryOne', 'SELECT $1::text AS a', '[5]', '[2.5]')
   check('{"a":"2.5"}\n{"a":"5"}', 'queryOne', 'SELECT $1::text AS a', '[2.5]', '[5]')
+  check(wrong, 'query', "SELECT '$1' AS a /* $1 */", '[1]')
   check('{"a":1,"b":1}', 'queryOne', 'SELECT $1 AS a, $01 AS b', '[1]')
   check('{"a":null}\n{"a":"5"}', 'queryOne', 'SELECT $1::text AS a', '[null]', '["5"]')
 

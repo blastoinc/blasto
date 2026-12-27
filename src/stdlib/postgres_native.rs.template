@@ -202,15 +202,6 @@ impl sqlx::Encode<'_, sqlx::Postgres> for BlastoPostgresUnknown {
 
 const BLASTO_POSTGRES_COUNT: &str = "give one value for each placeholder in the SQL";
 
-// PostgreSQL ignores a value if the SQL never mentions its placeholder.
-fn blasto_postgres_unused(sql: &str, count: usize) -> bool {
-    let number = |rest: &str| {
-        let end = rest.find(|c: char| !c.is_ascii_digit());
-        rest[..end.unwrap_or(rest.len())].parse() == Ok(count)
-    };
-    count > 0 && !sql.split('$').skip(1).any(number)
-}
-
 // Check the values against the statement before it runs.
 async fn blasto_postgres_check(
     connection: &mut sqlx::PgConnection,

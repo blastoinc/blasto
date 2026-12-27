@@ -78,6 +78,32 @@ mod runtime {
     }
 
     #[test]
+    fn placeholders_are_found_outside_quotes_and_comments() {
+        for (sql, count, unused) in [
+            ("SELECT 1", 0, false),
+            ("SELECT 1", 1, true),
+            ("SELECT $1, $2", 2, false),
+            ("SELECT $01", 1, false),
+            ("SELECT $10", 1, true),
+            ("SELECT 9 /* $1 /* a */ $1 */ -- $1", 1, true),
+            (
+                "SELECT '$1', \"$1\", E'\\'$1', a$1, $$ $1 $$, $q$ $1 $$ $q$",
+                1,
+                true,
+            ),
+            (
+                "SELECT 'it''s', E'\\\\', $$a$$, /* é * / */ b$, $1::text",
+                1,
+                false,
+            ),
+            ("SELECT '$1", 1, true),
+            ("/* $1", 1, true),
+        ] {
+            assert_eq!(blasto_postgres_unused(sql, count), unused, "{sql}");
+        }
+    }
+
+    #[test]
     fn mistakes_give_a_reason() {
         let none = BlastoPostgresOptions::default;
         assert!(blasto_postgres_query(" ".into(), "[]".into(), none()).is_err());

@@ -103,3 +103,61 @@ fn blasto_postgres_prepare(
 fn blasto_postgres_address_ok(url: &str) -> bool {
     url.starts_with("postgres://") || url.starts_with("postgresql://")
 }
+
+// PostgreSQL counts a value even if the SQL never mentions its placeholder. Look
+// for the last one outside quotes and comments.
+fn blasto_postgres_unused(sql: &str, count: usize) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '$' || !c.is_ascii();
+    let mut rest = sql;
+    while let Some(first) = rest.chars().next() {
+        let after = &rest[first.len_utf8()..];
+        let skip = |end: &str| after.split_once(end).map_or("", |(_, rest)| rest);
+        rest = match first {
+            '\'' | '"' => skip(first.encode_utf8(&mut [0; 4])),
+            // E'...' is the only text where a backslash hides a quote.
+            'e' | 'E' if after.starts_with('\'') => {
+                let mut hidden = false;
+                let end = after[1..].find(|c: char| {
+                    let end = c == '\'' && !hidden;
+                    hidden = c == '\\' && !hidden;
+                    end
+                });
+                end.map_or("", |end| &after[end + 2..])
+            }
+            '-' if after.starts_with('-') => skip("\n"),
+            '/' if after.starts_with('*') => {
+                // PostgreSQL allows a comment inside a comment.
+                let (mut inside, mut depth) = (&after[1..], 1);
+                while depth > 0 {
+                    let Some(at) = inside.find(['/', '*']) else {
+                        return count > 0;
+                    };
+                    let mark = inside.get(at..at + 2);
+                    depth += i32::from(mark == Some("/*")) - i32::from(mark == Some("*/"));
+                    let size = if matches!(mark, Some("/*" | "*/")) { 2 } else { 1 };
+                    inside = &inside[at + size..];
+                }
+                inside
+            }
+            '$' => {
+                let end = after.find(|c: char| !c.is_ascii_digit());
+                let (digits, next) = after.split_at(end.unwrap_or(after.len()));
+                if digits.parse() == Ok(count) {
+                    return false;
+                }
+                // $$text$$ and $name$text$name$ are quotes too.
+                let tag = after.find(|c: char| !word(c) || c == '$');
+                match tag {
+                    Some(at) if digits.is_empty() && after[at..].starts_with('$') => {
+                        let tag = &rest[..at + 2];
+                        after[at + 1..].split_once(tag).map_or("", |(_, rest)| rest)
+                    }
+                    _ => next,
+                }
+            }
+            c if word(c) => after.trim_start_matches(word),
+            _ => after,
+        };
+    }
+    count > 0
+}
