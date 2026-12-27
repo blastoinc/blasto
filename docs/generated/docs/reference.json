@@ -2441,11 +2441,11 @@
           "example": "query(\"SELECT name FROM drinks\", \"[]\")",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "query",
           "result": "string",
-          "signature": "query(sql: string, params?: string): string",
+          "signature": "query(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2455,14 +2455,14 @@
         },
         {
           "description": "Return the first row as a JSON object. Fail if there is none.",
-          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", \"[1]\")",
+          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", [1])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "queryOne",
           "result": "string",
-          "signature": "queryOne(sql: string, params?: string): string",
+          "signature": "queryOne(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2472,14 +2472,14 @@
         },
         {
           "description": "Run a change and return how many rows changed, as text.",
-          "example": "execute(\"UPDATE drinks SET price = ?\", \"[3]\")",
+          "example": "execute(\"UPDATE drinks SET price = ?\", [3])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "execute",
           "result": "string",
-          "signature": "execute(sql: string, params?: string): string",
+          "signature": "execute(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2532,11 +2532,11 @@
           "example": "query(\"SELECT name FROM drinks\")",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "query",
           "result": "string",
-          "signature": "query(sql: string, params?: string): string",
+          "signature": "query(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2546,14 +2546,14 @@
         },
         {
           "description": "Return the first row as a JSON object. Fail if there is none.",
-          "example": "queryOne(\"SELECT name FROM drinks WHERE id = $1\", \"[1]\")",
+          "example": "queryOne(\"SELECT name FROM drinks WHERE id = $1\", [1])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "queryOne",
           "result": "string",
-          "signature": "queryOne(sql: string, params?: string): string",
+          "signature": "queryOne(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2563,14 +2563,14 @@
         },
         {
           "description": "Run a change and return how many rows changed, as text.",
-          "example": "execute(\"UPDATE drinks SET price = $1\", \"[3]\")",
+          "example": "execute(\"UPDATE drinks SET price = $1\", [3])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "execute",
           "result": "string",
-          "signature": "execute(sql: string, params?: string): string",
+          "signature": "execute(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2607,11 +2607,11 @@
           "example": "query(\"SELECT name FROM drinks\")",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "query",
           "result": "string",
-          "signature": "query(sql: string, params?: string): string",
+          "signature": "query(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2621,14 +2621,14 @@
         },
         {
           "description": "Return the first row as a JSON object. Fail if there is none.",
-          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", \"[1]\")",
+          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", [1])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "queryOne",
           "result": "string",
-          "signature": "queryOne(sql: string, params?: string): string",
+          "signature": "queryOne(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -2638,14 +2638,14 @@
         },
         {
           "description": "Run a change and return how many rows changed, as text.",
-          "example": "execute(\"UPDATE drinks SET price = ?\", \"[3]\")",
+          "example": "execute(\"UPDATE drinks SET price = ?\", [3])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "execute",
           "result": "string",
-          "signature": "execute(sql: string, params?: string): string",
+          "signature": "execute(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5874,7 +5874,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -5890,7 +5890,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -5906,7 +5906,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -5918,7 +5918,7 @@
           "name": "tokenEnv"
         },
         {
-          "description": "The variable with the base address.",
+          "description": "The variable with the mail server address.",
           "name": "urlEnv"
         },
         {
@@ -5931,7 +5931,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {

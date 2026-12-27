@@ -1,7 +1,7 @@
 //! `blasto:sql`: checked statements through sqlx or a Cloudflare D1 binding.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
-const INPUTS: &[Input] = &[Input::Text("sql"), Input::Optional("params", "[]")];
+const INPUTS: &[Input] = &[Input::Text("sql"), Input::Values("params")];
 
 pub(super) static MODULE: Module = Module {
     name: "sql",
@@ -69,6 +69,7 @@ mod runtime {
 
     include!("sql.rs.template");
     include!("sql_worker.rs.template");
+    include!("values.rs.template");
 
     // Stand in for the Worker so a message can be inspected here.
     fn blasto_std_host(request: &str) -> Result<String, String> {
@@ -104,6 +105,19 @@ mod runtime {
     }
 
     #[test]
+    fn a_list_of_values_becomes_json() {
+        let text = "\"Té\" \\ \n\0".to_string();
+        let list = blasto_database_values(&[&text, &3_000_000_000_i64, &2.0, &false, &()]);
+        let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+        assert_eq!(
+            list,
+            serde_json::json!([text, 3_000_000_000_i64, 2.0, false, null])
+        );
+        assert!(list[2].is_f64());
+        assert_eq!(blasto_database_values(&[]), "[]");
+    }
+
+    #[test]
     fn a_transaction_travels_as_one_call() {
         let none = BlastoSqlOptions::default;
         let list = r#"[{"sql":"DELETE FROM menu"},{"sql":"SELECT ?","params":[1]}]"#;
@@ -133,6 +147,64 @@ mod runtime {
             ("", false),
         ] {
             assert_eq!(blasto_sql_control(sql), control, "{sql:?}");
+        }
+    }
+
+    #[test]
+    fn placeholders_are_counted_outside_quotes_and_comments() {
+        for (sql, needed) in [
+            ("SELECT 1", 0),
+            ("INSERT INTO menu VALUES (?, ?)", 2),
+            ("SELECT ?1, ?1", 1),
+            ("SELECT ?2", 2),
+            ("SELECT ?1, ?03", 3),
+            ("SELECT? LIMIT?", 2),
+            ("INSERT INTO a VALUES (?1); INSERT INTO a VALUES (?1)", 1),
+            ("CREATE TABLE a (b); INSERT INTO a VALUES (?); SELECT ?", 2),
+            ("SELECT 'it''s ?', \"?\", `?`, [?], ?", 1),
+            ("SELECT ? -- ?\n, ? /* ? ' */, ?", 3),
+            ("SELECT cost$1, é$2, 5 - ?", 1),
+            ("SELECT 💰$1, cafe\u{301}$1", 0),
+            ("SELECT '?", 0),
+        ] {
+            assert_eq!(blasto_sql_needed(sql), Some(needed), "{sql}");
+        }
+        assert_eq!(blasto_sql_needed("SELECT ?1, ?"), None);
+        assert_eq!(blasto_sql_needed("SELECT ?1; SELECT ?, ?"), Some(2));
+        assert_eq!(blasto_sql_needed("SELECT ?2; SELECT ?; SELECT ?"), Some(3));
+        assert_eq!(blasto_sql_needed("SELECT $2, $1; SELECT ?, ?"), Some(2));
+        assert_eq!(blasto_sql_needed("SELECT ?3, $1, $2"), None);
+        assert_eq!(blasto_sql_needed("SELECT ?0, ?1"), Some(1));
+        for (sql, count, unused) in [
+            ("SELECT 1", 0, false),
+            ("SELECT 1", 1, true),
+            ("SELECT $1, $2", 2, false),
+            ("SELECT $01", 1, false),
+            ("SELECT $10", 1, true),
+            ("SELECT 9 /* $1 /* a */ $1 */ -- $1", 1, true),
+            (
+                "SELECT '$1', \"$1\", E'\\'$1', a$1, $$ $1 $$, $q$ $1 $$ $q$",
+                1,
+                true,
+            ),
+            (
+                "SELECT 'it''s', E'\\\\', $$a$$, /* é * / */ b$, $1::text",
+                1,
+                false,
+            ),
+            ("SELECT E'foo''bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo''bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo'\n'bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo' -- a'\r\t-- b\n 'bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo'\n'bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo' AS a, 'bar\\', $1::int AS b", 1, false),
+            ("SELECT 'foo'\n'bar\\', $1::int AS b", 1, false),
+            ("SELECT 1 -- a\r, $1::int AS b", 1, false),
+            ("SELECT 1 -- a $1\n", 1, true),
+            ("SELECT '$1", 1, true),
+            ("/* $1", 1, true),
+        ] {
+            assert_eq!(blasto_sql_unused(sql, count), unused, "{sql}");
         }
     }
 

@@ -1,14 +1,16 @@
 const BLASTO_SMTP_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
+const BLASTO_SMTP_FAILED: &str = "could not connect to the mail server";
+const BLASTO_SMTP_LATE: &str = "the mail server took too long to answer. The message may still have been sent";
 
 fn blasto_smtp_transport(request: BlastoSmtpRequest) -> Result<String, String> {
     use std::sync::mpsc::RecvTimeoutError;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_smtp_exchange(request));
+        let _ = sender.send(blasto_smtp_exchange(&request));
     });
     receiver.recv_timeout(BLASTO_SMTP_WAIT).unwrap_or_else(|error| match error {
-        RecvTimeoutError::Timeout => Err("SMTP took too long to answer".into()),
-        RecvTimeoutError::Disconnected => Err("the SMTP call failed".into()),
+        RecvTimeoutError::Timeout => Err(BLASTO_SMTP_LATE.into()),
+        RecvTimeoutError::Disconnected => Err("the mail call failed".into()),
     })
 }
 
@@ -19,105 +21,221 @@ fn blasto_smtp_env(key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing environment variable {key}"))
 }
 
-fn blasto_smtp_field(json: &str, name: &str) -> String {
-    let key = format!("\"{name}\"");
-    let Some(at) = json.find(&key) else { return String::new() };
-    let rest = json[at + key.len()..].trim_start_matches([':', ' ', '\n']);
-    if let Some(text) = rest.strip_prefix('"') {
-        text.split('"').next().unwrap_or("").to_owned()
-    } else {
-        String::new()
+trait BlastoSmtpStream: std::io::Read + std::io::Write {}
+impl<T: std::io::Read + std::io::Write> BlastoSmtpStream for T {}
+
+struct BlastoSmtpLine {
+    stream: Box<dyn BlastoSmtpStream>,
+    /// Bytes that arrived after the last reply.
+    held: Vec<u8>,
+}
+
+impl BlastoSmtpLine {
+    fn write(&mut self, text: &str) -> Result<(), String> {
+        let sent = self.stream.write_all(text.as_bytes());
+        sent.and_then(|()| self.stream.flush()).map_err(|_| BLASTO_SMTP_FAILED.into())
+    }
+
+    /// Read one reply, which can have several lines. Return its code and text.
+    fn read(&mut self) -> Result<(u16, String), String> {
+        let mut text = String::new();
+        loop {
+            while let Some(end) = self.held.iter().position(|byte| *byte == b'\n') {
+                let line: Vec<u8> = self.held.drain(..=end).collect();
+                let line = String::from_utf8_lossy(&line).trim_end().to_owned();
+                text.push_str(&line);
+                text.push('\n');
+                let code = line.get(..3).and_then(|code| code.parse().ok());
+                match (code, line.as_bytes().get(3)) {
+                    (Some(_), Some(b'-')) => {}
+                    (Some(code), None | Some(b' ')) => return Ok((code, text)),
+                    _ => return Err("the address did not answer like a mail server".into()),
+                }
+            }
+            let mut part = [0; 4096];
+            let read = self.stream.read(&mut part).map_err(|_| BLASTO_SMTP_FAILED)?;
+            if read == 0 || text.len() + self.held.len() > 65536 {
+                return Err(BLASTO_SMTP_FAILED.into());
+            }
+            self.held.extend_from_slice(&part[..read]);
+        }
+    }
+
+    fn ask(&mut self, text: &str) -> Result<(u16, String), String> {
+        self.write(text)?;
+        self.read()
+    }
+
+    /// Say hello and return what the server offers, in capitals.
+    fn hello(&mut self) -> Result<String, String> {
+        match self.ask("EHLO blasto.invalid\r\n")? {
+            (250, offers) => Ok(offers.to_ascii_uppercase()),
+            _ => Err("the address did not answer like a mail server".into()),
+        }
     }
 }
 
-fn blasto_smtp_exchange(request: BlastoSmtpRequest) -> Result<String, String> {
-    use std::io::{BufRead, BufReader, Write};
-    let url = blasto_smtp_env(request.url_env.unwrap_or(BLASTO_SMTP_URL))?;
-    let user = blasto_smtp_env(request.user_env.unwrap_or(BLASTO_SMTP_USER))?;
-    let pass = blasto_smtp_env(request.token_env.unwrap_or(BLASTO_SMTP_TOKEN))?;
-    let url = url.trim().trim_start_matches("smtp://");
-    let (host, port) = match url.rsplit_once(':') {
-        Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
-            (host.to_owned(), port.parse::<u16>().unwrap_or(25))
-        }
-        _ => (url.to_owned(), 25),
+/// Read `smtps://host`, `smtp://host:587` or `host:587`. Port 465 is encrypted
+/// from the start.
+fn blasto_smtp_place(url: &str, name: &str) -> Result<(String, u16, bool), String> {
+    let bad = || format!("write {name} as smtps://mail.example.com or smtp://mail.example.com:587");
+    let url = url.trim().trim_end_matches('/');
+    let (secure, rest) = match url.split_once("://") {
+        Some(("smtps", rest)) => (true, rest),
+        Some(("smtp", rest)) => (false, rest),
+        Some(_) => return Err(bad()),
+        None => (false, url),
     };
-    let stream = std::net::TcpStream::connect((host.as_str(), port))
-        .map_err(|_| "could not connect to SMTP")?;
+    let (host, port) = match rest.rsplit_once(':') {
+        Some((host, port)) if !rest.ends_with(']') => (host, port.parse().map_err(|_| bad())?),
+        _ => (rest, if secure { 465 } else { 587 }),
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':');
+    if host.is_empty() || !host.chars().all(safe) || port == 0 {
+        return Err(bad());
+    }
+    Ok((host.to_owned(), port, secure || port == 465))
+}
+
+fn blasto_smtp_tls(stream: std::net::TcpStream, host: &str) -> Result<Box<dyn BlastoSmtpStream>, String> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
+    let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    // A company can name its own certificates with the usual variable.
+    if let Ok(path) = std::env::var("SSL_CERT_FILE") {
+        if let Ok(list) = CertificateDer::pem_file_iter(path) {
+            roots.add_parsable_certificates(list.flatten());
+        }
+    }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| BLASTO_SMTP_FAILED)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_owned()).map_err(|_| BLASTO_SMTP_FAILED)?;
+    let client = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|_| BLASTO_SMTP_FAILED)?;
+    let mut stream = rustls::StreamOwned::new(client, stream);
+    // Check the certificate now, before anything private is written.
+    while stream.conn.is_handshaking() {
+        if stream.conn.complete_io(&mut stream.sock).is_err() {
+            return Err("could not make a safe connection to the mail server".into());
+        }
+    }
+    Ok(Box::new(stream))
+}
+
+fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
+    let url = blasto_smtp_env(request.url_env)?;
+    let user = blasto_smtp_env(request.user_env)?;
+    let password = blasto_smtp_env(request.token_env)?;
+    let from = if request.from.is_empty() { user.clone() } else { request.from.clone() };
+    if !blasto_smtp_address(&from) {
+        return Err("add from to the message, since the user name is not an address".into());
+    }
+    let (host, port, secure) = blasto_smtp_place(&url, request.url_env)?;
+    let local = matches!(host.as_str(), "127.0.0.1" | "::1" | "localhost");
+
+    let stream = std::net::TcpStream::connect((host.as_str(), port)).map_err(|_| BLASTO_SMTP_FAILED)?;
     stream.set_read_timeout(Some(BLASTO_SMTP_WAIT)).ok();
     stream.set_write_timeout(Some(BLASTO_SMTP_WAIT)).ok();
-    let mut reader = BufReader::new(stream);
-    let mut read = |reader: &mut BufReader<std::net::TcpStream>| -> Result<String, String> {
-        let mut line = String::new();
-        reader.read_line(&mut line).map_err(|_| "could not read the SMTP reply")?;
-        Ok(line)
-    };
-    let mut expect = |reader: &mut BufReader<std::net::TcpStream>, code: &str| -> Result<(), String> {
-        let line = {
-            let mut line = String::new();
-            reader.read_line(&mut line).map_err(|_| "could not read the SMTP reply")?;
-            line
-        };
-        if line.starts_with(code) { Ok(()) } else { Err("SMTP rejected the request".into()) }
-    };
-    expect(&mut reader, "220")?;
-    write!(reader.get_mut(), "EHLO blasto\r\n").map_err(|_| "the SMTP call failed")?;
-    loop {
-        let line = read(&mut reader)?;
-        if line.len() < 4 || line.as_bytes()[3] != b'-' { break; }
+    let plain = stream.try_clone().map_err(|_| BLASTO_SMTP_FAILED)?;
+    let stream = if secure { blasto_smtp_tls(stream, &host)? } else { Box::new(stream) };
+    let mut line = BlastoSmtpLine { stream, held: Vec::new() };
+    if line.read()?.0 != 220 {
+        return Err("the mail server is not ready".into());
     }
-    write!(reader.get_mut(), "AUTH PLAIN {}\r\n", {
-        let raw = format!("\0{user}\0{pass}");
-        // The password never appears in a reason.
-        let mut out = String::new();
-        const TABLE: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        for chunk in raw.as_bytes().chunks(3) {
-            let n = (u32::from(chunk[0]) << 16)
-                | (u32::from(*chunk.get(1).unwrap_or(&0)) << 8)
-                | u32::from(*chunk.get(2).unwrap_or(&0));
-            out.push(char::from(TABLE[((n >> 18) & 63) as usize]));
-            out.push(char::from(TABLE[((n >> 12) & 63) as usize]));
-            out.push(if chunk.len() > 1 { char::from(TABLE[((n >> 6) & 63) as usize]) } else { '=' });
-            out.push(if chunk.len() > 2 { char::from(TABLE[(n & 63) as usize]) } else { '=' });
+    let mut offers = line.hello()?;
+    if !secure {
+        if offers.lines().any(|offer| offer.get(4..) == Some("STARTTLS")) {
+            // Anything sent before the safe connection could be forged.
+            if line.ask("STARTTLS\r\n")?.0 != 220 || !line.held.is_empty() {
+                return Err("could not make a safe connection to the mail server".into());
+            }
+            line.stream = blasto_smtp_tls(plain, &host)?;
+            offers = line.hello()?;
+        } else if !local {
+            return Err("the mail server does not offer a safe connection, so nothing was sent".into());
         }
-        out
-    }).map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "235")?;
-    let mut from = blasto_smtp_field(&request.body, "from");
-    if from.is_empty() {
-        from = user.clone();
     }
-    let to = blasto_smtp_field(&request.body, "to");
-    let subject = blasto_smtp_field(&request.body, "subject");
-    let body = blasto_smtp_field(&request.body, "body");
-    let reply_to = blasto_smtp_field(&request.body, "inReplyTo");
-    let filename = blasto_smtp_field(&request.body, "filename");
-    let mime_type = blasto_smtp_field(&request.body, "mimeType");
-    let content = blasto_smtp_field(&request.body, "contentBase64");
-    write!(reader.get_mut(), "MAIL FROM:<{from}>\r\n").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "250")?;
-    write!(reader.get_mut(), "RCPT TO:<{to}>\r\n").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "250")?;
-    write!(reader.get_mut(), "DATA\r\n").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "354")?;
-    let mut message = format!("From: {from}\r\nTo: {to}\r\nSubject: {subject}\r\n");
-    if !reply_to.is_empty() {
-        message.push_str(&format!("In-Reply-To: {reply_to}\r\nReferences: {reply_to}\r\n"));
-    }
-    if request.action == "forward" {
-        message.push_str("X-Blasto-Forward: yes\r\n");
-    }
-    if !filename.is_empty() && !content.is_empty() {
-        let kind = if mime_type.is_empty() { "application/octet-stream" } else { mime_type.as_str() };
-        message.push_str(&format!(
-            "MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=blasto\r\n\r\n--blasto\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{body}\r\n--blasto\r\nContent-Type: {kind}; name=\"{filename}\"\r\nContent-Disposition: attachment; filename=\"{filename}\"\r\nContent-Transfer-Encoding: base64\r\n\r\n{content}\r\n--blasto--\r\n"
-        ));
+
+    let ways = offers.lines().find_map(|offer| offer.get(4..)?.strip_prefix("AUTH ")).unwrap_or("");
+    let offered = |way: &str| ways.split(' ').any(|offer| offer == way);
+    let signed_in = if offered("PLAIN") {
+        let secret = blasto_smtp_base64(format!("\0{user}\0{password}").as_bytes());
+        line.ask(&format!("AUTH PLAIN {secret}\r\n"))?.0
+    } else if offered("LOGIN") {
+        let mut code = line.ask("AUTH LOGIN\r\n")?.0;
+        for text in [&user, &password] {
+            if code == 334 {
+                code = line.ask(&format!("{}\r\n", blasto_smtp_base64(text.as_bytes())))?.0;
+            }
+        }
+        code
+    } else if local {
+        235
     } else {
-        message.push_str(&format!("\r\n{body}\r\n"));
+        return Err("the mail server does not accept a user name and password".into());
+    };
+    if signed_in != 235 {
+        return Err("the mail server refused the user name or password".into());
     }
-    message.push_str(".\r\n");
-    write!(reader.get_mut(), "{message}").map_err(|_| "the SMTP call failed")?;
-    expect(&mut reader, "250")?;
-    write!(reader.get_mut(), "QUIT\r\n").ok();
+
+    let refused = |what: &str, code: u16| Err(format!("the mail server refused {what} with code {code}"));
+    let (code, _) = line.ask(&format!("MAIL FROM:<{from}>\r\n"))?;
+    if code != 250 {
+        return refused("the sender", code);
+    }
+    // Send to everyone or to nobody.
+    for to in &request.to {
+        let (code, _) = line.ask(&format!("RCPT TO:<{to}>\r\n"))?;
+        if !matches!(code, 250 | 251) {
+            return refused("a recipient", code);
+        }
+    }
+    let (code, _) = line.ask("DATA\r\n")?;
+    if code != 354 {
+        return refused("the message", code);
+    }
+    let sender = if request.from.is_empty() { format!("From: {from}\r\n") } else { String::new() };
+    let mail = format!("{}{sender}{}.\r\n", blasto_smtp_stamp(&from), request.mail);
+    let Ok((code, _)) = line.ask(&mail) else {
+        return Err("the mail server did not confirm the message. It may still have been sent".into());
+    };
+    if code != 250 {
+        return refused("the message", code);
+    }
+    line.write("QUIT\r\n").ok();
     Ok("OK".into())
+}
+
+/// Write the date in UTC and an ID that no other message has.
+fn blasto_smtp_stamp(from: &str) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let (days, second) = (now.as_secs() / 86400, now.as_secs() % 86400);
+    // Count from March 1 of year 0, so a leap day is the last day of a year.
+    let shifted = days + 719468;
+    let (era, day_of_era) = (shifted / 146097, shifted % 146097);
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36524 - day_of_era / 146096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = (shifted_month + 2) % 12;
+    let year = era * 400 + year_of_era + u64::from(month < 2);
+    let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    let weekdays = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    let random = || std::collections::hash_map::RandomState::new().build_hasher().finish();
+    let domain = from.rsplit('@').next().unwrap_or("blasto.invalid");
+    format!(
+        "Date: {}, {day:02} {} {year} {:02}:{:02}:{:02} +0000\r\nMessage-ID: <{:x}.{:016x}{:016x}@{domain}>\r\n",
+        weekdays[(days % 7) as usize],
+        months[month as usize],
+        second / 3600,
+        second / 60 % 60,
+        second % 60,
+        now.as_nanos(),
+        random(),
+        random(),
+    )
 }

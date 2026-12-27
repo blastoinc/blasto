@@ -1,0 +1,58 @@
+// A value that a database call can send. Write each one as JSON so native
+// programs and Workers read the same list.
+trait BlastoDatabaseValue {
+    fn append_value(&self, out: &mut String);
+}
+
+macro_rules! blasto_database_numbers {
+    ($($ty:ty),+) => {$(
+        impl BlastoDatabaseValue for $ty {
+            fn append_value(&self, out: &mut String) {
+                out.push_str(&self.to_string());
+            }
+        }
+    )+};
+}
+
+blasto_database_numbers!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, bool);
+
+impl BlastoDatabaseValue for f64 {
+    fn append_value(&self, out: &mut String) {
+        // Keep 2.0 a decimal, or `price / ?` would drop the fraction.
+        out.push_str(&format!("{self:?}"));
+    }
+}
+
+impl BlastoDatabaseValue for String {
+    fn append_value(&self, out: &mut String) {
+        out.push('"');
+        for c in self.chars() {
+            match c {
+                '"' => out.push_str("\\\""),
+                '\\' => out.push_str("\\\\"),
+                c if (c as u32) < 32 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                c => out.push(c),
+            }
+        }
+        out.push('"');
+    }
+}
+
+// `null` in a list.
+impl BlastoDatabaseValue for () {
+    fn append_value(&self, out: &mut String) {
+        out.push_str("null");
+    }
+}
+
+fn blasto_database_values(values: &[&dyn BlastoDatabaseValue]) -> String {
+    let mut out = String::from("[");
+    for (index, value) in values.iter().enumerate() {
+        if index != 0 {
+            out.push(',');
+        }
+        value.append_value(&mut out);
+    }
+    out.push(']');
+    out
+}
