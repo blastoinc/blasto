@@ -36,6 +36,12 @@ const programs = {
         console.log("Before");
         console.log(get(url));
     }`,
+  last: `import { post } from "blasto:http";
+    function main(url: string): void {
+        console.log("Before");
+        const reply = post(url, "Tea") ?? "failed";
+        if (reply === "failed") { console.log(reply); }
+    }`,
   quiet: 'function main(): void {}',
 }
 
@@ -151,6 +157,9 @@ try {
     const total = Array.from({ length: 20 }, (_, i) => `${i} Tea`).join('\n')
     assert.equal(await text('many', 'run', [site + '/drink', '20']), total)
     assert.match(await text('many', 'run', [site + '/drink', '21']), /Too many outside calls/)
+    // Nothing is printed after the last call.
+    assert.equal(await text('last', 'run', [site + '/echo'], { maxBytes: 6 }), 'Before')
+    assert.equal(await text('last', 'stream', [site + '/echo']), 'Before\n')
     assert.equal(await text('quiet', 'run'), '')
     assert.equal(await text('quiet', 'stream'), '')
     assert.equal(await text('echo', 'run', [site + '/echo', 'Tea', ''], { maxBytes: 4 }), 'Tea\n')

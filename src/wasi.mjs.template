@@ -58,8 +58,8 @@ function wasi(program, values, variables, clock, print, more = {}) {
   return { instance, exit, finish, memory }
 }
 
-// Give each invocation fresh memory, argv and stdout.
-function invoke(program, values, maxBytes = Infinity, variables = [], clock = null, more = {}) {
+// Give each invocation fresh memory, argv and stdout. Return everything it prints.
+function capture(program, values, maxBytes = Infinity, variables = [], clock = null, more = {}) {
   let output = ''
   let remaining = maxBytes + 1 // Include the final newline from println!
   const { instance, exit, finish } = wasi(program, values, variables, clock, (text, size) => {
@@ -73,6 +73,12 @@ function invoke(program, values, maxBytes = Infinity, variables = [], clock = nu
     if (error !== exit) throw error
   }
   finish()
+  return output
+}
+
+// Return the text without the last line break.
+function invoke(program, values, maxBytes, variables, clock) {
+  const output = capture(program, values, maxBytes, variables, clock)
   if (!output && clock) return '' // A program with its own main may print nothing.
   if (!output.endsWith('\n')) throw new Error('Missing output')
   return output.slice(0, -1)

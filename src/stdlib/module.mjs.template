@@ -112,9 +112,9 @@ async function restarted(program, args, maxBytes, send, answer) {
   const variables = [`BLASTO_HOST=${mark}`]
   let sent = 0
   for (let calls = 0; ; calls++) {
-    const output = invoke(program, args, maxBytes + maxRequest, variables, clock, { fd_read: () => 8 })
+    const output = capture(program, args, maxBytes + maxRequest, variables, clock, { fd_read: () => 8 })
     const at = output.indexOf(mark)
-    if (at === -1) return send(output && output.slice(sent) + '\n')
+    if (at === -1) return send(output.slice(sent))
     send(output.slice(sent, at))
     sent = at
     // A variable ends at the first NUL, so never pass on part of a reply.
