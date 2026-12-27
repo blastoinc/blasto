@@ -2,6 +2,9 @@
 // rules. Reasons are fixed text. They never repeat an address, a key or a value.
 const BLASTO_REDIS_LIMIT: usize = 1024 * 1024;
 const BLASTO_REDIS_MISSING: &str = "no value is saved for this key";
+const BLASTO_REDIS_LIST: &str = r#"write the values as a list of text and numbers, such as ["menu", 3]"#;
+const BLASTO_REDIS_GROUP: &str =
+    r#"write the commands as a list of lists, such as [["INCR", "visits"], ["EXPIRE", "visits", 60]]"#;
 
 #[derive(Default)]
 struct BlastoRedisOptions {
@@ -18,7 +21,10 @@ struct BlastoRedisRequest {
     ttl_seconds: Option<u32>,
     // Native programs read the variable. Workers read the binding.
     url_env: &'static str,
-    binding: &'static str,
+    // None unless the call names one.
+    binding: Option<&'static str>,
+    // One command for command, more for transaction and none for the others.
+    commands: Vec<Vec<String>>,
 }
 
 fn blasto_redis_get(key: String, options: BlastoRedisOptions) -> Result<String, String> {
@@ -75,8 +81,163 @@ fn blasto_redis_prepare(
         value,
         ttl_seconds: options.ttl_seconds,
         url_env: options.url_env.unwrap_or("REDIS_URL"),
-        binding: options.binding.unwrap_or("CACHE"),
+        binding: options.binding,
+        commands: Vec::new(),
     })
+}
+
+/// Send any command. Text and numbers come back as they are. A list comes back
+/// as JSON.
+fn blasto_redis_command(
+    name: String,
+    values: String,
+    options: BlastoRedisOptions,
+) -> Result<String, String> {
+    let mut command = blasto_redis_name(&name)?;
+    if values.len() > BLASTO_REDIS_LIMIT {
+        return Err("the command exceeds 1 MiB".into());
+    }
+    let mut rest = values.trim();
+    command.append(&mut blasto_redis_list(&mut rest).ok_or(BLASTO_REDIS_LIST)?);
+    if !rest.is_empty() {
+        return Err(BLASTO_REDIS_LIST.into());
+    }
+    blasto_redis_transport(blasto_redis_commands("command", vec![command], options))
+}
+
+/// Run every command together. No other program can change a value in between.
+fn blasto_redis_transaction(
+    commands: String,
+    options: BlastoRedisOptions,
+) -> Result<String, String> {
+    if commands.len() > BLASTO_REDIS_LIMIT {
+        return Err("the commands exceed 1 MiB".into());
+    }
+    let mut rest = commands.trim();
+    let list = blasto_redis_items(&mut rest, blasto_redis_list)
+        .filter(|list| rest.is_empty() && !list.is_empty())
+        .ok_or(BLASTO_REDIS_GROUP)?;
+    let mut checked = Vec::new();
+    for values in list {
+        let mut values = values.into_iter();
+        let mut command = blasto_redis_name(&values.next().ok_or(BLASTO_REDIS_GROUP)?)?;
+        command.extend(values);
+        checked.push(command);
+    }
+    blasto_redis_transport(blasto_redis_commands("transaction", checked, options))
+}
+
+fn blasto_redis_commands(
+    action: &'static str,
+    commands: Vec<Vec<String>>,
+    options: BlastoRedisOptions,
+) -> BlastoRedisRequest {
+    BlastoRedisRequest {
+        action,
+        key: String::new(),
+        value: String::new(),
+        ttl_seconds: None,
+        url_env: options.url_env.unwrap_or("REDIS_URL"),
+        binding: None,
+        commands,
+    }
+}
+
+/// Split a name such as CONFIG GET. A later call can use the same connection,
+/// so refuse a command that would leave it changed or busy.
+fn blasto_redis_name(name: &str) -> Result<Vec<String>, String> {
+    let safe = |c: char| c.is_ascii_alphanumeric() || " .-_|".contains(c);
+    let words: Vec<String> = name.split_whitespace().map(str::to_ascii_uppercase).collect();
+    if words.is_empty() || name.len() > 64 || !name.chars().all(safe) {
+        return Err("use the name of one Redis command, such as HSET".into());
+    }
+    match words[0].as_str() {
+        "SUBSCRIBE" | "PSUBSCRIBE" | "SSUBSCRIBE" | "UNSUBSCRIBE" | "PUNSUBSCRIBE"
+        | "SUNSUBSCRIBE" | "MONITOR" | "SYNC" | "PSYNC" => {
+            Err("this command waits for messages, and a call returns only one reply".into())
+        }
+        "MULTI" | "EXEC" | "DISCARD" | "WATCH" | "UNWATCH" => {
+            Err("use transaction to run commands together".into())
+        }
+        "AUTH" | "HELLO" | "SELECT" => {
+            Err("put the user name, password and database number in the address".into())
+        }
+        "CLIENT" | "QUIT" | "RESET" | "ASKING" | "READONLY" | "READWRITE" => {
+            Err("this command would change the connection for later calls".into())
+        }
+        _ => Ok(words),
+    }
+}
+
+fn blasto_redis_list(rest: &mut &str) -> Option<Vec<String>> {
+    blasto_redis_items(rest, blasto_redis_word)
+}
+
+/// Read a JSON list and move past it.
+fn blasto_redis_items<T>(rest: &mut &str, item: fn(&mut &str) -> Option<T>) -> Option<Vec<T>> {
+    let mut items = Vec::new();
+    *rest = rest.strip_prefix('[')?.trim_start();
+    if let Some(after) = rest.strip_prefix(']') {
+        *rest = after;
+        return Some(items);
+    }
+    loop {
+        items.push(item(rest)?);
+        *rest = rest.trim_start();
+        if let Some(after) = rest.strip_prefix(']') {
+            *rest = after;
+            return Some(items);
+        }
+        *rest = rest.strip_prefix(',')?.trim_start();
+    }
+}
+
+/// Read text in quotes, or a number exactly as it is written. A number never
+/// passes through a float, so a long one keeps every digit.
+fn blasto_redis_word(rest: &mut &str) -> Option<String> {
+    let Some(text) = rest.strip_prefix('"') else {
+        let number = |c: char| c.is_ascii_digit() || "+-.eE".contains(c);
+        let end = rest.find(|c| !number(c)).unwrap_or(rest.len());
+        let (word, after) = rest.split_at(end);
+        word.parse::<f64>().ok().filter(|value| value.is_finite())?;
+        *rest = after;
+        return Some(word.to_owned());
+    };
+    let mut out = String::new();
+    let mut units = Vec::new();
+    let mut letters = text.char_indices();
+    loop {
+        let (at, letter) = letters.next()?;
+        let escape = if letter == '\\' { Some(letters.next()?.1) } else { None };
+        if escape == Some('u') {
+            let mut unit = 0;
+            for _ in 0..4 {
+                unit = unit * 16 + letters.next()?.1.to_digit(16)?;
+            }
+            // Two of these in a row can make one letter, such as an emoji.
+            units.push(u16::try_from(unit).ok()?);
+            continue;
+        }
+        if !units.is_empty() {
+            out.push_str(&String::from_utf16(&units).ok()?);
+            units.clear();
+        }
+        out.push(match (letter, escape) {
+            ('"', _) => {
+                *rest = &text[at + 1..];
+                return Some(out);
+            }
+            (_, Some('n')) => '\n',
+            (_, Some('r')) => '\r',
+            (_, Some('t')) => '\t',
+            (_, Some('b')) => '\u{8}',
+            (_, Some('f')) => '\u{c}',
+            (_, Some(same @ ('"' | '\\' | '/'))) => same,
+            (_, Some(_)) => return None,
+            (letter, None) if letter < ' ' => return None,
+            (letter, None) => letter,
+        });
+    }
 }
 
 fn blasto_redis_address(url: &str) -> bool {
@@ -84,10 +245,22 @@ fn blasto_redis_address(url: &str) -> bool {
 }
 
 // A code is safe to show. The message beside it can quote names and values.
-fn blasto_redis_rejected(action: &str, code: Option<&str>) -> String {
+fn blasto_redis_rejected(action: &str, code: Option<&str>, detail: &str) -> String {
+    // Redis has one code for many mistakes. Name the usual ones.
+    let mistake = |text: &str| code == Some("ERR") && detail.contains(text);
     match code {
         Some("ERR") if action == "incr" => {
             "the saved value is not a whole number or is too large to count".into()
+        }
+        Some("ERR") if detail.starts_with("unknown ") => {
+            "the cache does not know this command".into()
+        }
+        _ if mistake("wrong number of arguments") => {
+            "this command needs more or fewer values".into()
+        }
+        _ if mistake("syntax error") => "a value of this command is in the wrong place".into(),
+        _ if mistake("is not an integer or out of range") => {
+            "a value is not a whole number or is too large to count".into()
         }
         Some("NOAUTH" | "WRONGPASS") => "the cache refused the user name or password".into(),
         Some("NOPERM") => "this cache user may not do that".into(),

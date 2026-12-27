@@ -873,7 +873,7 @@
           }
         },
         {
-          "description": "Add one to a stored number and return the new value. Native programs and servers only.",
+          "description": "Add one to a stored number and return the new value. A Worker needs a Redis address.",
           "example": "incr(\"visits\")",
           "inputs": [
             "key: string"
@@ -885,7 +885,40 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any Redis command and return its reply. A list comes back as JSON.",
+          "example": "command(\"HSET\", [\"menu\", \"tea\", 3])",
+          "inputs": [
+            "name: string",
+            "values?: list | string"
+          ],
+          "name": "command",
+          "result": "string",
+          "signature": "command(name: string, values?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Run several commands together and return their replies as a JSON list.",
+          "example": "transaction(\"[[\\\"INCR\\\", \\\"visits\\\"], [\\\"EXPIRE\\\", \\\"visits\\\", 60]]\")",
+          "inputs": [
+            "commands: string"
+          ],
+          "name": "transaction",
+          "result": "string",
+          "signature": "transaction(commands: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         }
       ],
@@ -893,11 +926,11 @@
       "name": "blasto:redis",
       "options": [
         {
-          "description": "The variable with the Redis address. Native programs only.",
+          "description": "The variable with the Redis address. A Worker that has it uses Redis.",
           "name": "urlEnv"
         },
         {
-          "description": "The KV binding name. Workers only.",
+          "description": "The KV binding name for get, set, del and exists. Workers only.",
           "name": "binding"
         },
         {
@@ -905,7 +938,7 @@
           "name": "ttlSeconds"
         }
       ],
-      "summary": "Save small pieces of text under a name, or use Workers KV.",
+      "summary": "Save small pieces of text under a name, or send any Redis command.",
       "targets": {
         "browser": false,
         "native": true,

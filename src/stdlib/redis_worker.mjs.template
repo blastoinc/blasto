@@ -1,9 +1,17 @@
-// Read or change one key in a Workers KV namespace. A reply starts with "="
-// for text or "!" for a reason. Reasons never repeat a key, a value or a KV
-// message.
+// Use a real Redis server when the Worker has its address, or one key of a
+// Workers KV namespace. A reply starts with "=" for text or "!" for a reason.
+// Reasons never repeat a key, a value or a message of the store.
 async function host_redis(request, env) {
   const maxBytes = 1024 * 1024
-  const { action, key, value, ttl, binding } = request
+  const { action, key, value, ttl } = request
+  // A call that names a binding always means KV.
+  const url = request.binding ? '' : env?.[request.url]
+  if (typeof url === 'string' && url) return redisServer(request, url)
+  if (action === 'incr') return `!Workers KV cannot count safely. Set ${request.url} to count with Redis`
+  if (request.commands.length) return `!missing environment variable ${request.url}`
+  if (key === '.' || key === '..') return '!Workers KV cannot use . or .. as a key'
+  if (ttl && ttl < 60) return '!Workers KV needs a ttlSeconds of 60 or more'
+  const binding = request.binding || 'CACHE'
   const store = env?.[binding]
   if (typeof store?.getWithMetadata !== 'function') return `!missing KV binding ${binding}`
   // Look for a key without loading its value.
@@ -36,5 +44,206 @@ async function host_redis(request, env) {
     return text.includes('\0') ? '!the saved value is not UTF-8 text' : '=' + text
   } catch {
     return '!the cache rejected the request'
+  }
+}
+
+async function redisServer(request, url) {
+  let open
+  let timer
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject('the cache took too long to answer'), 30000)
+  })
+  // A string is a fixed reason. Anything else could hold private details.
+  try {
+    return '=' + await Promise.race([redisRun(request, url, socket => { open = socket }), late])
+  } catch (error) {
+    return '!' + (typeof error === 'string' ? error : 'could not connect to the cache')
+  } finally {
+    clearTimeout(timer)
+    try { open?.close()?.catch(() => {}) } catch {}
+  }
+}
+
+async function redisRun({ action, key, value, ttl, url: name, commands }, url, opened) {
+  if (!/^rediss?:\/\//.test(url)) throw `environment variable ${name} must start with redis:// or rediss://`
+  let place, user, password, database
+  try {
+    place = new URL(url)
+    user = decodeURIComponent(place.username)
+    password = decodeURIComponent(place.password)
+    database = place.pathname.replace(/^\//, '')
+  } catch {}
+  if (!place?.hostname || place.hash || !/^\d*$/.test(database)) {
+    throw `environment variable ${name} is not a valid Redis address`
+  }
+
+  // Only Workers have this module, so load it when a program needs it.
+  const { connect } = await import('cloudflare:sockets')
+  const at = { hostname: place.hostname.replace(/^\[|\]$/g, ''), port: Number(place.port || 6379) }
+  const socket = connect(at, { secureTransport: place.protocol === 'rediss:' ? 'on' : 'off', allowHalfOpen: false })
+  opened(socket)
+  const line = redisLine(socket)
+  const ask = async words => {
+    const reply = await line.ask(words)
+    if (reply?.code !== undefined) throw redisRejected(action, reply)
+    return reply
+  }
+  if (user || password) await ask(user ? ['AUTH', user, password] : ['AUTH', password])
+  if (Number(database)) await ask(['SELECT', database])
+
+  if (action === 'transaction') {
+    await ask(['MULTI'])
+    // A refused command closes the connection, and Redis then forgets the
+    // whole group.
+    for (const words of commands) await ask(words)
+    const replies = await ask(['EXEC'])
+    const failed = redisError(replies)
+    if (failed) throw redisRejected(action, failed) + '. The other commands took effect'
+    return redisJson(replies)
+  }
+  const reply = await ask({
+    get: ['GET', key],
+    set: ['SET', key, value, ...ttl ? ['EX', String(ttl)] : []],
+    del: ['DEL', key],
+    exists: ['EXISTS', key],
+    incr: ['INCR', key],
+  }[action] ?? commands[0])
+  if (reply === null) throw 'no value is saved for this key'
+  if (Array.isArray(reply)) {
+    const failed = redisError(reply)
+    if (failed) throw redisRejected(action, failed)
+    return redisJson(reply)
+  }
+  const text = redisText(reply)
+  if (text.includes('\0')) throw 'the saved value is not UTF-8 text'
+  return text
+}
+
+// Find the first refusal in a list of replies.
+function redisError(reply) {
+  if (!Array.isArray(reply)) return reply?.code === undefined ? undefined : reply
+  for (const item of reply) {
+    const failed = redisError(item)
+    if (failed) return failed
+  }
+}
+
+function redisText(reply) {
+  if (typeof reply === 'string') {
+    if (new TextEncoder().encode(reply).length > 1024 * 1024) throw 'the saved value exceeds 1 MiB'
+    return reply
+  }
+  if (reply.number !== undefined) return reply.number
+  if (reply.length > 1024 * 1024) throw 'the saved value exceeds 1 MiB'
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(reply)
+  } catch {
+    throw 'the saved value is not UTF-8 text'
+  }
+}
+
+function redisJson(reply) {
+  const write = item => {
+    if (item === null) return 'null'
+    if (Array.isArray(item)) return `[${item.map(write).join(',')}]`
+    return item.number ?? JSON.stringify(redisText(item))
+  }
+  const text = write(reply)
+  if (new TextEncoder().encode(text).length > 1024 * 1024) throw 'the reply exceeds 1 MiB'
+  return text
+}
+
+function redisRejected(action, { code, detail }) {
+  if (code === 'ERR') {
+    if (action === 'incr') return 'the saved value is not a whole number or is too large to count'
+    if (detail.startsWith('unknown ')) return 'the cache does not know this command'
+    if (detail.includes('wrong number of arguments')) return 'this command needs more or fewer values'
+    if (detail.includes('syntax error')) return 'a value of this command is in the wrong place'
+    if (detail.includes('is not an integer or out of range')) return 'a value is not a whole number or is too large to count'
+  }
+  if (code === 'NOAUTH' || code === 'WRONGPASS') return 'the cache refused the user name or password'
+  if (code === 'NOPERM') return 'this cache user may not do that'
+  if (code === 'WRONGTYPE') return 'the key holds a list or another kind of value'
+  if (code === 'OOM') return 'the cache is full'
+  return /^[A-Z]{1,16}$/.test(code) ? `the cache rejected the request with code ${code}` : 'the cache rejected the request'
+}
+
+// Send commands and read replies. A reply is text, bytes, { number }, null, a
+// list or { code, detail } for a refusal.
+function redisLine(socket) {
+  // A failed connection also rejects these. The read below reports it.
+  socket.opened?.catch(() => {})
+  socket.closed?.catch(() => {})
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  reader.closed.catch(() => {})
+  writer.closed.catch(() => {})
+  let held = new Uint8Array(0)
+  let used = 0
+  let total = 0
+  const fill = async () => {
+    const { value, done } = await reader.read()
+    if (done) throw new Error('closed')
+    total += value.length
+    if (total > 4 * 1024 * 1024) throw 'the reply exceeds 1 MiB'
+    const rest = held.subarray(used)
+    held = new Uint8Array(rest.length + value.length)
+    held.set(rest)
+    held.set(value, rest.length)
+    used = 0
+  }
+  const line = async () => {
+    for (;;) {
+      const end = held.indexOf(10, used)
+      if (end !== -1) {
+        const bytes = held.subarray(used, end)
+        used = end + 1
+        try {
+          return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes).replace(/\r$/, '')
+        } catch {
+          throw 'the reply is not text that Blasto can read'
+        }
+      }
+      await fill()
+    }
+  }
+  const read = async () => {
+    const text = await line()
+    const rest = text.slice(1)
+    switch (text[0]) {
+      case '+': return rest
+      case ':': return { number: rest }
+      case '-': {
+        const [code] = rest.split(' ', 1)
+        return { code, detail: rest.slice(code.length + 1) }
+      }
+      case '$': {
+        const size = Number(rest)
+        if (size === -1) return null
+        if (!(size <= 4 * 1024 * 1024)) throw 'the reply exceeds 1 MiB'
+        while (held.length - used < size + 2) await fill()
+        const bytes = held.slice(used, used + size)
+        used += size + 2
+        return bytes
+      }
+      case '*': {
+        const size = Number(rest)
+        if (size === -1) return null
+        if (!(size <= 1024 * 1024)) throw 'the reply exceeds 1 MiB'
+        const items = []
+        while (items.length < size) items.push(await read())
+        return items
+      }
+      default: throw 'the address did not answer like a Redis server'
+    }
+  }
+  return {
+    ask(words) {
+      const text = words.map(word => `$${new TextEncoder().encode(word).length}\r\n${word}\r\n`).join('')
+      total = 0
+      // The read below reports a write that fails.
+      writer.write(new TextEncoder().encode(`*${words.length}\r\n${text}`)).catch(() => {})
+      return read()
+    },
   }
 }

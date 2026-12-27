@@ -1,6 +1,7 @@
 //! `blasto:redis`: small text values through Redis or a Workers KV binding.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
+const KV: &[&str] = &["get", "set", "del", "exists", "incr"];
 const KEY: &[Input] = &[Input::Text("key")];
 
 pub(super) static MODULE: Module = Module {
@@ -32,6 +33,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_redis_incr",
             inputs: KEY,
         },
+        Function {
+            name: "command",
+            rust: "blasto_redis_command",
+            inputs: &[Input::Text("name"), Input::Values("values")],
+        },
+        Function {
+            name: "transaction",
+            rust: "blasto_redis_transaction",
+            inputs: &[Input::Text("commands")],
+        },
     ],
     options: &[
         OptionField {
@@ -42,7 +53,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "binding",
             rust: "binding",
-            kind: OptionKind::Name { dash: false },
+            kind: OptionKind::BindingFor(KV),
         },
         OptionField {
             name: "ttlSeconds",
@@ -56,6 +67,10 @@ pub(super) static MODULE: Module = Module {
         ("increment", "incr"),
         ("put", "set"),
         ("setEx", "set"),
+        ("call", "command"),
+        ("sendCommand", "command"),
+        ("multi", "transaction"),
+        ("pipeline", "transaction"),
     ],
     runtime: include_str!("redis.rs.template"),
     offline: include_str!("redis_offline.rs.template"),
@@ -107,7 +122,9 @@ mod runtime {
             assert_eq!(data["key"], key());
             assert_eq!(data["value"], "");
             assert_eq!(data["ttl"], 0);
-            assert_eq!(data["binding"], "CACHE");
+            assert_eq!(data["url"], "REDIS_URL");
+            assert_eq!(data["binding"], "");
+            assert_eq!(data["commands"], serde_json::json!([]));
         }
         let options = BlastoRedisOptions {
             binding: Some("MENU_KV"),
@@ -121,14 +138,100 @@ mod runtime {
     }
 
     #[test]
-    fn a_worker_explains_what_kv_cannot_do() {
+    fn a_command_travels_as_separate_words() {
         let none = BlastoRedisOptions::default;
-        let count = blasto_redis_incr("visits".into(), none());
-        assert!(count.unwrap_err().contains("Cloudflare Workers"));
-        let short = blasto_redis_set("menu".into(), "Tea".into(), lasting(59));
-        assert!(short.unwrap_err().contains("60 or more"));
-        for key in [".", ".."] {
-            assert!(blasto_redis_get(key.into(), none()).is_err());
+        let send =
+            |name: &str, values: &str| blasto_redis_command(name.into(), values.into(), none());
+        let words = |name: &str, values: &str| message(send(name, values))["commands"].clone();
+        assert_eq!(words("ping", "[]"), serde_json::json!([["PING"]]));
+        assert_eq!(
+            words("config get", r#" ["maxmemory"] "#),
+            serde_json::json!([["CONFIG", "GET", "maxmemory"]])
+        );
+        // Every number keeps its digits, and text keeps every letter.
+        let list =
+            r#"["a b\r\nDEL x", 9007199254740993, -1.50, "\ud83c\udf75\u00e9\"\\\/\b\f\t", ""]"#;
+        assert_eq!(
+            words("RPUSH", list),
+            serde_json::json!([[
+                "RPUSH",
+                "a b\r\nDEL x",
+                "9007199254740993",
+                "-1.50",
+                "\u{1f375}é\"\\/\u{8}\u{c}\t",
+                ""
+            ]])
+        );
+        for values in [
+            "",
+            "tea",
+            "[",
+            "[1",
+            "[1,]",
+            "[,1]",
+            "[1 2]",
+            "[true]",
+            "[null]",
+            "[[1]]",
+            "[1]]",
+            "[1] x",
+            "[-]",
+            "[1e999]",
+            r#"["a]"#,
+            r#"["\x"]"#,
+            r#"["\ud83c"]"#,
+            "[\"a\nb\"]",
+        ] {
+            assert_eq!(
+                send("SET", values).unwrap_err(),
+                BLASTO_REDIS_LIST,
+                "{values}"
+            );
+        }
+        let large = format!("[\"{}\"]", "x".repeat(BLASTO_REDIS_LIMIT));
+        assert!(send("SET", &large).unwrap_err().contains("1 MiB"));
+    }
+
+    #[test]
+    fn a_group_of_commands_travels_as_one_call() {
+        let send = |list: &str| blasto_redis_transaction(list.into(), Default::default());
+        let data = message(send(r#" [ ["incr", "visits"] , ["EXPIRE","visits",60] ] "#));
+        assert_eq!(data["action"], "transaction");
+        assert_eq!(
+            data["commands"],
+            serde_json::json!([["INCR", "visits"], ["EXPIRE", "visits", "60"]])
+        );
+        for list in [
+            "",
+            "[]",
+            "[[]]",
+            r#"["INCR"]"#,
+            r#"[["INCR"]"#,
+            r#"[["INCR"]] x"#,
+        ] {
+            assert_eq!(send(list).unwrap_err(), BLASTO_REDIS_GROUP, "{list}");
+        }
+        assert!(send(r#"[["GET","a"],["EXEC"]]"#).is_err());
+    }
+
+    #[test]
+    fn a_command_cannot_change_the_connection() {
+        let send = |name: &str| blasto_redis_command(name.into(), "[]".into(), Default::default());
+        for (name, reason) in [
+            ("subscribe", "only one reply"),
+            ("MONITOR", "only one reply"),
+            ("multi", "use transaction"),
+            ("WATCH", "use transaction"),
+            ("SELECT", "in the address"),
+            (" auth", "in the address"),
+            ("CLIENT REPLY", "later calls"),
+            ("", "name of one Redis command"),
+            ("GET\r\nDEL", "name of one Redis command"),
+        ] {
+            assert!(send(name).unwrap_err().contains(reason), "{name}");
+        }
+        for name in ["JSON.SET", "FT.SEARCH", "FCALL_RO", "acl whoami"] {
+            assert!(send(name).is_ok(), "{name}");
         }
     }
 
@@ -186,11 +289,30 @@ mod runtime {
             ("set", "OOM", "is full"),
             ("set", "READONLY", "with code READONLY"),
         ] {
-            let text = blasto_redis_rejected(action, Some(code));
+            let text = blasto_redis_rejected(action, Some(code), "");
+            assert!(text.ends_with(reason), "{text}");
+        }
+        for (detail, reason) in [
+            (
+                "unknown command 'TEA', with args",
+                "does not know this command",
+            ),
+            (
+                "wrong number of arguments for 'set'",
+                "more or fewer values",
+            ),
+            ("syntax error", "in the wrong place"),
+            (
+                "value is not an integer or out of range",
+                "too large to count",
+            ),
+            ("private-detail", "with code ERR"),
+        ] {
+            let text = blasto_redis_rejected("command", Some("ERR"), detail);
             assert!(text.ends_with(reason), "{text}");
         }
         for code in [None, Some("sam:pw@cache.test")] {
-            let text = blasto_redis_rejected("get", code);
+            let text = blasto_redis_rejected("get", code, "sam:pw");
             assert_eq!(text, "the cache rejected the request");
         }
     }

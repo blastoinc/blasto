@@ -167,6 +167,11 @@ jobs:
       - name: Read and save mail on local IMAP servers
         if: runner.os == 'Linux'
         run: node tests/imap.mjs "$CLI"
+      - name: Use a real Redis server from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: |
+          command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
+          node --no-warnings tests/redis.mjs "$CLI"
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"

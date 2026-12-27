@@ -295,13 +295,13 @@ mod tests {
         dispatch(&mut code, &routes);
         assert_eq!(code.rust.lines().count(), code.lines.len());
         assert!(code.rust.contains("Some(\"MENU_KV\")"));
-        assert!(code.rust.contains("unwrap_or(\"CACHE\")"));
         for native in ["redis::", "rustls::", "std::env::var("] {
             assert!(!code.rust.contains(native), "{native}");
         }
 
         let script = adapter(&modules);
         assert!(script.contains("const hosts = { redis: host_redis }"));
+        assert!(script.contains("request.binding || 'CACHE'"));
         assert!(script.contains("env?.[binding]"));
         for call in [
             "store.get(key, 'arrayBuffer')",
