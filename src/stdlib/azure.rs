@@ -1,6 +1,6 @@
 //! `blasto:azure`: Blob Storage, Queue Storage and Key Vault through the
 //! official Azure SDK for Rust.
-use super::{Function, Input, Module, OptionField, OptionKind};
+use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const BLOB: &[Input] = &[Input::Text("container"), Input::Text("blob")];
 const STORAGE: &[&str] = &["blobGet", "blobPut", "blobDelete", "queueSend"];
@@ -64,8 +64,11 @@ pub(super) static MODULE: Module = Module {
     offline: include_str!("azure_offline.rs.template"),
     native: include_str!("azure_native.rs.template"),
     crates: include_str!("azure.crates.template"),
-    // The SDK opens its own TLS connections from Rust. A Worker cannot run it.
-    worker: None,
+    // The SDK cannot run in a Worker, so the host calls the REST services.
+    worker: Some(WorkerHost {
+        rust: include_str!("azure_worker.rs.template"),
+        javascript: include_str!("azure_worker.mjs.template"),
+    }),
 };
 
 // Compile the same request checks that go into every generated program.

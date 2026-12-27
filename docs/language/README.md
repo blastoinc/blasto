@@ -125,7 +125,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Use a cloud account
 
-**Source preview.** Your files or passwords may already live with a cloud provider. With a source build, [`blasto:aws`](aws.md) saves text in Amazon S3, sends messages with SQS and reads secrets. [`blasto:gcp`](gcp.md) does the same with Google Cloud and [`blasto:azure`](azure.md) with Azure. [`blasto:digitalocean`](digitalocean.md) saves text in Spaces and calls the DigitalOcean API. These four work in native programs and servers. `blasto:aws` and `blasto:gcp` also work in a Cloudflare Worker.
+**Source preview.** Your files or passwords may already live with a cloud provider. With a source build, [`blasto:aws`](aws.md) saves text in Amazon S3, sends messages with SQS and reads secrets. [`blasto:gcp`](gcp.md) does the same with Google Cloud and [`blasto:azure`](azure.md) with Azure. [`blasto:digitalocean`](digitalocean.md) saves text in Spaces and calls the DigitalOcean API. These four work in native programs and servers. `blasto:aws`, `blasto:gcp` and `blasto:azure` also work in a Cloudflare Worker.
 
 [`blasto:cloudflare`](cloudflare.md) saves text in R2 or Workers KV and calls the Cloudflare API. It works in native programs and servers, and in Cloudflare Workers.
 

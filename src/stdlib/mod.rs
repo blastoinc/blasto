@@ -960,12 +960,12 @@ function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
         let worker = std::iter::once("--emit=worker".to_string());
         let opt = Options::parse("build", worker).unwrap();
-        // The Cloudflare call on line 5 can run there. The next one cannot.
+        // The Azure and Cloudflare calls can run there. The last one cannot.
         let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(6));
+        assert_eq!(error.line(), Some(7));
         assert_eq!(
             error.message(),
-            "`blasto:azure` does not support Cloudflare Workers. \
+            "`blasto:digitalocean` does not support Cloudflare Workers. \
              Use a native program or a native server"
         );
         let modules = link(&mut code, Host::Server);
