@@ -14,6 +14,7 @@ const TOKEN: &[&str] = &[
     "apiPost",
     "request",
     "requestBytes",
+    "requestFull",
 ];
 const ACCOUNT: &[&str] = &[
     "r2Get",
@@ -24,6 +25,7 @@ const ACCOUNT: &[&str] = &[
     "kvDelete",
     "request",
     "requestBytes",
+    "requestFull",
 ];
 
 pub(super) static MODULE: Module = Module {
@@ -78,6 +80,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "requestBytes",
             rust: "blasto_cloudflare_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestFull",
+            rust: "blasto_cloudflare_request_full",
             inputs: super::REST_REQUEST,
         },
     ],

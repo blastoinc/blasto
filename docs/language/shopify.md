@@ -49,7 +49,7 @@ listProducts("tea", { urlEnv: "SHOPIFY_STORE_URL", tokenEnv: "SHOPIFY_ACCESS_TOK
 request("GET", "/admin/api/2026-10/shop.json", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 ## Function reference
 
@@ -64,6 +64,7 @@ The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is 
 | `getOrder` | Read one order by ID. |
 | `request` | Call any path of Shopify with your token and return the reply as text. |
 | `requestBytes` | Call any path of Shopify with your token and return a file as base64. |
+| `requestFull` | Call any path of Shopify with your token and return the status, the headers and the body as JSON. |
 
 Every function returns the reply as text, or `OK` when the reply is empty. It accepts options in braces at the end.
 

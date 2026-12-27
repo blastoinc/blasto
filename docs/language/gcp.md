@@ -117,7 +117,7 @@ request("PATCH", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics/order
 
 The [guide of each service](https://cloud.google.com/apis/docs/overview) shows its addresses and fields. Only addresses that end with `.googleapis.com` work, so your sign-in never goes to another site.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 A token of Google is good for the scope it names. Blasto asks for the one that covers Google Cloud. If the guide of a service names another, add it, such as `{ scope: "https://www.googleapis.com/auth/analytics.readonly" }`. A sign-in made with `gcloud` keeps the scopes you chose there.
 
@@ -165,6 +165,7 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `getSecret(name)` | The latest value of the secret. |
 | `request(method, url, body)` | The reply of any Google Cloud service as text, or `OK` if it is empty. |
 | `requestBytes(method, url, body)` | A file as base64. |
+| `requestFull(method, url, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In Cloud Storage, an object is a file inside a bucket.
 
@@ -172,7 +173,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `projectEnv` | `"GOOGLE_CLOUD_PROJECT"` | The variable with the project ID. Only short topic and secret names, and `PROJECT` in an address, need it. |
 | `scope` | All of Google Cloud | What the token of `request` is good for. |
-| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 

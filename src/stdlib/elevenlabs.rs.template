@@ -12,14 +12,14 @@ fn blasto_elevenlabs_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoElevenlabsOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.elevenlabs.io",
         base_env: options.base_url_env.unwrap_or("ELEVENLABS_BASE_URL"),
         auth: BlastoSdkRestAuth::Header("xi-api-key", options.token_env.unwrap_or("ELEVENLABS_KEY")),
@@ -37,7 +37,7 @@ fn blasto_elevenlabs_request(
     body: String,
     options: BlastoElevenlabsOptions,
 ) -> Result<String, String> {
-    blasto_elevenlabs_call(method, path, body, false, options)
+    blasto_elevenlabs_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_elevenlabs_request_bytes(
@@ -46,24 +46,33 @@ fn blasto_elevenlabs_request_bytes(
     body: String,
     options: BlastoElevenlabsOptions,
 ) -> Result<String, String> {
-    blasto_elevenlabs_call(method, path, body, true, options)
+    blasto_elevenlabs_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_elevenlabs_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoElevenlabsOptions,
+) -> Result<String, String> {
+    blasto_elevenlabs_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_elevenlabs_text_to_speech(id: String, json: String, options: BlastoElevenlabsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/v1/text-to-speech/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_elevenlabs_call("POST", path, json, true, options)
+    blasto_elevenlabs_call("POST", path, json, BlastoAnswer::Bytes, options)
 }
 
 fn blasto_elevenlabs_list_voices(options: BlastoElevenlabsOptions) -> Result<String, String> {
     let path = "/v1/voices".to_owned();
-    blasto_elevenlabs_call("GET", path, String::new(), false, options)
+    blasto_elevenlabs_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_elevenlabs_get_voice(id: String, options: BlastoElevenlabsOptions) -> Result<String, String> {
     let mut path = "/v1/voices/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_elevenlabs_call("GET", path, String::new(), false, options)
+    blasto_elevenlabs_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 

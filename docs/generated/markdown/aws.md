@@ -61,3 +61,11 @@ Example: `request("GET", "https://sts.REGION.amazonaws.com/?Action=GetCallerIden
 Call any AWS service with a signed request and return a file as base64.
 
 Example: `requestBytes("GET", "https://s3.REGION.amazonaws.com/cafe/menu.pdf", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15", "")`

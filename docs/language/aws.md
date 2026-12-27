@@ -114,7 +114,7 @@ request("POST", "https://dynamodb.REGION.amazonaws.com/", "{\"TableName\":\"menu
 
 Blasto reads the name of the service from the address and signs with it. Only addresses of Amazon work, so a key never signs a request for another site. If a new service signs with another name, give that name in `signAs`.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 These calls can change, delete or buy anything your key may. Never let a visitor choose the address.
 
@@ -161,14 +161,15 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `getSecret(secretId)` | The current value of the secret. |
 | `request(method, url, body)` | The reply of any AWS service as text, or `OK` if it is empty. |
 | `requestBytes(method, url, body)` | A file as base64. |
+| `requestFull(method, url, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In S3, a key is the name of a file inside a bucket. It is not a password.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `regionEnv` | The SDK looks for `AWS_REGION` first | The variable with the region. |
-| `signAs` | The name in the address | The service name for the signature of `request` and `requestBytes`. |
-| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `signAs` | The name in the address | The service name for the signature of `request`, `requestBytes` and `requestFull`. |
+| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 

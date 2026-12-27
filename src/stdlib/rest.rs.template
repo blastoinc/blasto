@@ -23,8 +23,7 @@ struct BlastoRestRequest {
     user_env: &'static str,
     retries: u32,
     timeout_ms: Option<u32>,
-    // Return the reply as base64, for a picture, sound or PDF.
-    bytes: bool,
+    answer: BlastoAnswer,
 }
 
 fn blasto_rest_retries(max_retries: Option<u32>) -> Result<u32, String> {

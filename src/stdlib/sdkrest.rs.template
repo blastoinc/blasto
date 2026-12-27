@@ -25,8 +25,7 @@ struct BlastoSdkRestRequest {
     headers_env: Vec<(&'static str, &'static str)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    // Return the reply as base64, for a picture, sound or PDF.
-    bytes: bool,
+    answer: BlastoAnswer,
 }
 
 // Check a request before it goes out. This also runs in tests.
@@ -64,7 +63,7 @@ fn blasto_sdkrest_ready(
         blasto_http_upload(kind, &request.body)?;
     }
     // Some services answer with XML unless a program asks for JSON.
-    let accept = request.bytes || given("Accept");
+    let accept = request.answer == BlastoAnswer::Bytes || given("Accept");
     if !kind {
         blasto_sdkrest_json(&request.body)?;
         if !request.body.is_empty() {
@@ -82,25 +81,41 @@ fn blasto_sdkrest_ready(
 fn blasto_sdkrest_call(base: String, request: BlastoSdkRestRequest) -> Result<String, String> {
     let mut options = blasto_sdkrest_options(&request);
     let url = base + &request.path;
-    if let Some(kind) = blasto_http_uploads(&request.headers) {
-        if let Some((kind, bytes)) = blasto_http_upload(kind, &request.body)? {
+    let file = match blasto_http_uploads(&request.headers) {
+        Some(kind) => blasto_http_upload(kind, &request.body)?,
+        None => None,
+    };
+    let reply = match file {
+        Some((kind, bytes)) => {
             options.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
             // An empty file keeps its kind too, so name it as a header.
             options.headers.push(("Content-Type", kind));
             let body = BlastoHttpBody { bytes, kind: String::new(), limit: BLASTO_HTTP_LARGE };
-            let shape = if request.bytes { BlastoHttpShape::FullBase64 } else { BlastoHttpShape::Text };
-            let reply = blasto_http_send(request.method, url, body, shape, options);
-            let reply = reply.map_err(blasto_sdkrest_error)?;
-            return if request.bytes { blasto_sdkrest_bytes_reply(reply) } else { Ok(reply) };
+            let shape = match request.answer {
+                BlastoAnswer::Text => BlastoHttpShape::Text,
+                BlastoAnswer::Bytes => BlastoHttpShape::FullBase64,
+                BlastoAnswer::Full => BlastoHttpShape::Full,
+            };
+            blasto_http_send(request.method, url, body, shape, options)
         }
-    }
-    if request.bytes {
-        let body = blasto_http_encode(request.body.as_bytes());
-        let reply = blasto_http_request_bytes(request.method, url, body, options);
-        blasto_sdkrest_bytes_reply(reply.map_err(blasto_sdkrest_error)?)
-    } else {
-        blasto_http_request(request.method, url, request.body, options)
-            .map_err(blasto_sdkrest_error)
+        None => match request.answer {
+            BlastoAnswer::Text => blasto_http_request(request.method, url, request.body, options),
+            BlastoAnswer::Bytes => {
+                let body = blasto_http_encode(request.body.as_bytes());
+                blasto_http_request_bytes(request.method, url, body, options)
+            }
+            BlastoAnswer::Full => blasto_http_request_full(request.method, url, request.body, options),
+        },
+    };
+    let reply = reply.map_err(blasto_sdkrest_error)?;
+    match request.answer {
+        BlastoAnswer::Text => Ok(reply),
+        BlastoAnswer::Bytes => blasto_sdkrest_bytes_reply(reply),
+        // Leave out the address, which can hold a key. It is the last field.
+        BlastoAnswer::Full => Ok(match reply.rfind(",\"url\":\"") {
+            Some(end) => format!("{}}}", &reply[..end]),
+            None => reply,
+        }),
     }
 }
 

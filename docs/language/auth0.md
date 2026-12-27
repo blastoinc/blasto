@@ -41,7 +41,7 @@ This module works in native programs, native servers and Cloudflare Workers.
 request("GET", "/api/v2/roles", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 ## Function reference
 
@@ -54,6 +54,7 @@ The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is 
 | `deleteUser(id)` | What the service answers, or `OK`. The user is gone for good. |
 | `request(method, path, body)` | The reply of any path of Auth0 as text. |
 | `requestBytes(method, path, body)` | A file as base64. |
+| `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every function returns a `string` and accepts options in braces at the end.
 

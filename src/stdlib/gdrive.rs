@@ -38,6 +38,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_gdrive_request_bytes",
             inputs: super::REST_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_gdrive_request_full",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // The option names a variable. No option holds a token.
     options: &[

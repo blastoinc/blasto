@@ -85,6 +85,24 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Do the same as request and return the status, the headers and the body as JSON.",
+      "example": "requestFull(\"GET\", \"/BUCKET?list-type=2&prefix=menus/\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestFull",
+      "result": "string",
+      "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/r2.md",
@@ -99,7 +117,7 @@
       "name": "restEnv"
     },
     {
-      "description": "Extra headers for put, request and requestBytes, such as Cache-Control. Never put a key here.",
+      "description": "Extra headers for put, request, requestBytes and requestFull, such as Cache-Control. Never put a key here.",
       "name": "headers"
     },
     {

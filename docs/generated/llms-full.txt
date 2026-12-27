@@ -273,6 +273,7 @@ Example: `publish("orders", "Tea")`
 - `listQueues(): string`: Read every queue from the management API as a JSON list. Example: `listQueues()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of the management API and return the reply as text. Example: `request("GET", "/api/overview", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of the management API and return a file as base64. Example: `requestBytes("GET", "/api/definitions", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/api/overview", "")`
 
 ### blasto:sqs
 
@@ -298,6 +299,7 @@ Example: `s3Get("cafe", "menu.txt")`
 - `getSecret(secretId: string): string`: Read the current value of an AWS secret. Example: `getSecret("cafe/menu-token")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any AWS service with a signed request and return the reply as text. Example: `request("GET", "https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any AWS service with a signed request and return a file as base64. Example: `requestBytes("GET", "https://s3.REGION.amazonaws.com/cafe/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15", "")`
 
 ### blasto:gcp
 
@@ -312,6 +314,7 @@ Example: `storageGet("cafe", "menu.txt")`
 - `getSecret(name: string): string`: Read the latest value of a Google Cloud secret. Example: `getSecret("menu-token")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any Google Cloud service with your sign-in and return the reply as text. Example: `request("GET", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any Google Cloud service with your sign-in and return a file as base64. Example: `requestBytes("GET", "https://storage.googleapis.com/storage/v1/b/cafe/o/menu.pdf?alt=media", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics", "")`
 
 ### blasto:azure
 
@@ -326,6 +329,7 @@ Example: `blobGet("cafe", "menu.txt")`
 - `getSecret(secretName: string): string`: Read the current value of a Key Vault secret. Example: `getSecret("menu-token")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any Azure service with your sign-in and return the reply as text. Example: `request("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Call any Azure service with your sign-in and return a file as base64. Example: `requestBytes("GET", "https://cafemenu.blob.core.windows.net/cafe/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", "")`
 
 ### blasto:digitalocean
 
@@ -338,11 +342,13 @@ Example: `spacesGet("cafe", "menu.txt")`
 - `spacesDelete(bucket: string, key: string): string`: Delete a Spaces object. Succeed even if it was already gone. Example: `spacesDelete("cafe", "menu.txt")`
 - `spacesRequest(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Send any method and path to Spaces and return the reply as text. The path starts with the bucket. Example: `spacesRequest("GET", "/cafe-menu?list-type=2", "")`
 - `spacesRequestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Send any method and path to Spaces and return a file as base64. Example: `spacesRequestBytes("GET", "/cafe-menu/menu.pdf", "")`
+- `spacesRequestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as spacesRequest and return the status, the headers and the body as JSON. Example: `spacesRequestFull("GET", "/cafe-menu?list-type=2", "")`
 - `apiGet(path: string): string`: Call the DigitalOcean API with GET and return the reply as text. Example: `apiGet("/v2/account")`
 - `apiPost(path: string, bodyJson: string): string`: Call the DigitalOcean API with POST. Return OK if the reply is empty. Example: `apiPost("/v2/tags", "{\"name\":\"cafe\"}")`
 - `apiDelete(path: string): string`: Call the DigitalOcean API with DELETE. Return OK if the reply is empty. Example: `apiDelete("/v2/tags/cafe")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DigitalOcean with your token and return the reply as text. Example: `request("GET", "/v2/droplets", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DigitalOcean with your token and return a file as base64. Example: `requestBytes("GET", "/v2/kubernetes/clusters/id/kubeconfig", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/v2/droplets", "")`
 
 ### blasto:cloudflare
 
@@ -360,6 +366,7 @@ Example: `r2Get("menu.txt")`
 - `apiPost(path: string, bodyJson: string): string`: Call the Cloudflare API with POST. Return OK if the reply is empty. Example: `apiPost("/zones", "{\"name\":\"cafe.example\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudflare with your token and return the reply as text. Example: `request("GET", "/zones", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudflare with your token and return a file as base64. Example: `requestBytes("GET", "/accounts/ACCOUNT/images/v1/tea/blob", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/zones", "")`
 
 ### blasto:bunny
 
@@ -374,6 +381,7 @@ Example: `getFile("menu.txt")`
 - `purgeCache(url: string): string`: Drop saved copies of one web address from the CDN. Example: `purgeCache("https://example.com/menu.txt")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of bunny.net with your token and return the reply as text. Example: `request("GET", "/pullzone", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of bunny.net with your token and return a file as base64. Example: `requestBytes("GET", "/videolibrary", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/pullzone", "")`
 
 ### blasto:dropbox
 
@@ -387,6 +395,7 @@ Example: `download("/menu.txt")`
 - `listFolder(path: string): string`: List a folder as JSON with the name, path and type of each entry. Example: `listFolder("/")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Dropbox with your token and return the reply as text. Example: `request("POST", "/2/sharing/create_shared_link_with_settings", "{\"path\":\"/menu.txt\"}")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Dropbox with your token and return a file as base64. Example: `requestBytes("POST", "/2/files/download", "{\"path\":\"/menu.pdf\"}")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("POST", "/2/sharing/create_shared_link_with_settings", "{\"path\":\"/menu.txt\"}")`
 
 ### blasto:gdrive
 
@@ -400,6 +409,7 @@ Example: `download("file-id")`
 - `listFiles(query: string): string`: Find files and return JSON with the id, name and mimeType of each. Example: `listFiles("name = 'menu.txt'")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Drive with your token and return the reply as text. Example: `request("GET", "/drive/v3/about?fields=user", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Drive with your token and return a file as base64. Example: `requestBytes("GET", "/drive/v3/files/file-id?alt=media", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/drive/v3/about?fields=user", "")`
 
 ### blasto:gmail
 
@@ -429,6 +439,7 @@ Example: `listMessages("tea")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("msg-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Gmail with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Gmail with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:gdocs
 
@@ -441,6 +452,7 @@ Example: `getDocument("doc-1")`
 - `updateDocument(id: string, json: string): string`: Update a document from JSON. Example: `updateDocument("doc-1", "{\"title\":\"Menu\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Docs with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Docs with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:gsheets
 
@@ -454,6 +466,7 @@ Example: `getSpreadsheet("sheet-1")`
 - `createSpreadsheet(json: string): string`: Create a spreadsheet from JSON. Example: `createSpreadsheet("{\"title\":\"Prices\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Sheets with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Sheets with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:gslides
 
@@ -466,6 +479,7 @@ Example: `getPresentation("deck-1")`
 - `updatePresentation(id: string, json: string): string`: Update a slide deck from JSON. Example: `updatePresentation("deck-1", "{\"title\":\"Specials\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Slides with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Slides with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:gcalendar
 
@@ -480,6 +494,7 @@ Example: `listEvents("today")`
 - `deleteEvent(id: string): string`: Delete an event. Example: `deleteEvent("event-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Calendar with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Calendar with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:gcontacts
 
@@ -494,6 +509,7 @@ Example: `listContacts("Sam")`
 - `deleteContact(id: string): string`: Delete a contact. Example: `deleteContact("contact-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Contacts with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Contacts with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:outlook
 
@@ -523,6 +539,7 @@ Example: `listMessages("tea")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("msg-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Outlook with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Outlook with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:onedrive
 
@@ -536,6 +553,7 @@ Example: `listFiles("menu")`
 - `deleteFile(id: string): string`: Delete a file by its ID. Example: `deleteFile("01MENU")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OneDrive with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OneDrive with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:teams
 
@@ -549,6 +567,7 @@ Example: `listTeams()`
 - `sendMessage(teamId: string, channelId: string, json: string): string`: Send a message to a channel. Example: `sendMessage("team-1", "channel-1", "{\"text\":\"Tea\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Teams with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Teams with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:mscalendar
 
@@ -563,6 +582,7 @@ Example: `listEvents("tasting")`
 - `deleteEvent(id: string): string`: Delete an event. Example: `deleteEvent("event-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Calendar with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Microsoft Calendar with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:imap
 
@@ -636,6 +656,7 @@ Example: `listMessages("tea")`
 - `run(method: string, json: string): string`: Run any Fastmail method with fields from JSON. Example: `run("Mailbox/get", "{\"ids\":null}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Fastmail with your token and return the reply as text. Example: `request("GET", "/jmap/session", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Fastmail with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/jmap/session", "")`
 
 ### blasto:shopify
 
@@ -652,6 +673,7 @@ Example: `listProducts("tea")`
 - `getOrder(id: string): string`: Read one order by ID. Example: `getOrder("order-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Shopify with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Shopify with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:woocommerce
 
@@ -668,6 +690,7 @@ Example: `listProducts("tea")`
 - `getOrder(id: string): string`: Read one order by ID. Example: `getOrder("order-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of WooCommerce with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of WooCommerce with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:square
 
@@ -682,6 +705,7 @@ Example: `listPayments("limit=10")`
 - `listCatalog(query: string): string`: List catalog items. Example: `listCatalog("")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Square with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Square with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:paypal
 
@@ -694,6 +718,7 @@ Example: `createOrder("{\"intent\":\"CAPTURE\",\"purchase_units\":[{\"amount\":{
 - `captureOrder(id: string): string`: Capture payment for an order. Example: `captureOrder("order-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PayPal with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PayPal with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:amazon
 
@@ -707,6 +732,7 @@ Example: `listOrders("createdAfter=2026-12-01T00:00:00Z")`
 - `getCatalogItem(id: string): string`: Read one catalog item by its Amazon ID. Example: `getCatalogItem("B000000000")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Amazon Selling Partner with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Amazon Selling Partner with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:x
 
@@ -721,6 +747,7 @@ Example: `searchPosts("tea")`
 - `getUser(id: string): string`: Read the signed-in user or a named user. Example: `getUser("me")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of X with your token and return the reply as text. Example: `request("GET", "/2/users/me", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of X with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/2/users/me", "")`
 
 ### blasto:meta
 
@@ -734,6 +761,7 @@ Example: `listPosts("page-1")`
 - `deletePost(id: string): string`: Delete a post. Example: `deletePost("post-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Meta with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Meta with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:linkedin
 
@@ -747,6 +775,7 @@ Example: `getProfile()`
 - `deletePost(id: string): string`: Delete a post by its LinkedIn name. Example: `deletePost("urn:li:share:1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of LinkedIn with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of LinkedIn with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:youtube
 
@@ -759,6 +788,7 @@ Example: `search("tea")`
 - `listPlaylists(query: string): string`: List the playlists of one channel, or your own when the text is empty. Example: `listPlaylists("")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of YouTube with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of YouTube with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:tiktok
 
@@ -770,6 +800,7 @@ Example: `listVideos("")`
 - `getVideo(id: string): string`: Read one video by ID. Example: `getVideo("video-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of TikTok with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of TikTok with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:reddit
 
@@ -783,6 +814,7 @@ Example: `listPosts("tea")`
 - `comment(json: string): string`: Add a comment from JSON. Example: `comment("{\"thing_id\":\"t3_abc\",\"text\":\"Thanks\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Reddit with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Reddit with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:airtable
 
@@ -797,6 +829,7 @@ Example: `listRecords("base-1", "Menu")`
 - `deleteRecord(base: string, table: string, id: string): string`: Delete a record. Example: `deleteRecord("base-1", "Menu", "rec-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Airtable with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Airtable with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:asana
 
@@ -811,6 +844,7 @@ Example: `listTasks("project=123")`
 - `deleteTask(id: string): string`: Delete a task. Example: `deleteTask("task-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Asana with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Asana with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:jira
 
@@ -826,6 +860,7 @@ Example: `searchIssues("project = CAFE")`
 - `deleteIssue(id: string): string`: Delete an issue. Example: `deleteIssue("CAFE-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Jira with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Jira with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:clickup
 
@@ -840,6 +875,7 @@ Example: `listTasks("list-1")`
 - `deleteTask(id: string): string`: Delete a task. Example: `deleteTask("task-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of ClickUp with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of ClickUp with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:trello
 
@@ -855,6 +891,7 @@ Example: `listBoards()`
 - `deleteCard(id: string): string`: Delete a card. Example: `deleteCard("card-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Trello with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Trello with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:calendly
 
@@ -869,6 +906,7 @@ Example: `getUser()`
 - `cancelEvent(id: string, json: string): string`: Cancel an event. Example: `cancelEvent("event-1", "{\"reason\":\"Closed\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Calendly with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Calendly with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:docusign
 
@@ -882,6 +920,7 @@ Example: `listEnvelopes("from_date=2026-12-01")`
 - `updateEnvelope(id: string, json: string): string`: Update an envelope from JSON. Example: `updateEnvelope("env-1", "{\"status\":\"sent\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DocuSign with your token and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DocuSign with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:supabase
 
@@ -895,6 +934,7 @@ Example: `select("menu", "select=name")`
 - `remove(table: string, query: string): string`: Delete matching rows from a table. Example: `remove("menu", "name=eq.Tea")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Supabase with your token and return the reply as text. Example: `request("GET", "/rest/v1/menu?select=name", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Supabase with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/rest/v1/menu?select=name", "")`
 
 ### blasto:firebase
 
@@ -909,6 +949,7 @@ Example: `get("menus/today")`
 - `push(path: string, value: string): string`: Add a value under a path and return its new name. Example: `push("orders", "{\"item\":\"Tea\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Firebase with your token and return the reply as text. Example: `request("GET", "/menus.json?shallow=true", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Firebase with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menus.json?shallow=true", "")`
 
 ### blasto:auth0
 
@@ -923,6 +964,7 @@ Example: `getUser("auth0|1")`
 - `deleteUser(id: string): string`: Delete one user for good. Example: `deleteUser("auth0|1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Auth0 with your token and return the reply as text. Example: `request("GET", "/api/v2/roles", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Auth0 with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/api/v2/roles", "")`
 
 ### blasto:clerk
 
@@ -937,6 +979,7 @@ Example: `getUser("user_1")`
 - `deleteUser(id: string): string`: Delete one user for good. Example: `deleteUser("user_1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Clerk with your token and return the reply as text. Example: `request("GET", "/v1/organizations", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Clerk with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/v1/organizations", "")`
 
 ### blasto:s3
 
@@ -949,6 +992,7 @@ Example: `get("cafe", "menu.txt")`
 - `delete(bucket: string, key: string): string`: Delete an S3 object. Succeed even if it was already gone. Example: `delete("cafe", "menu.txt")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return the reply as text. Example: `request("GET", "/cafe?list-type=2&prefix=menus/", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return a file as base64. Example: `requestBytes("GET", "/cafe/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/cafe?list-type=2&prefix=menus/", "")`
 
 ### blasto:r2
 
@@ -961,6 +1005,7 @@ Example: `get("menu.txt")`
 - `delete(key: string): string`: Delete an R2 object. Example: `delete("menu.txt")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of R2 with a signed request and return the reply as text. Example: `request("GET", "/BUCKET?list-type=2&prefix=menus/", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of R2 with a signed request and return a file as base64. Example: `requestBytes("GET", "/BUCKET/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/BUCKET?list-type=2&prefix=menus/", "")`
 
 ### blasto:datadog
 
@@ -973,6 +1018,7 @@ Example: `metric("cafe.cups", "3")`
 - `event(title: string, text: string): string`: Send one event with a title and text. Example: `event("Oven", "The oven is down")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Datadog with your token and return the reply as text. Example: `request("GET", "/api/v1/monitor", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Datadog with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/api/v1/monitor", "")`
 
 ### blasto:sentry
 
@@ -984,6 +1030,7 @@ Example: `capture("menu missing")`
 - `event(body: string): string`: Send one JSON event. Example: `event("{\"message\":\"menu missing\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Sentry with your token and return the reply as text. Example: `request("GET", "/api/0/organizations/", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Sentry with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/api/0/organizations/", "")`
 
 ### blasto:pagerduty
 
@@ -996,6 +1043,7 @@ Example: `trigger("oven down")`
 - `acknowledge(dedupKey: string): string`: Acknowledge an alert with its dedup key. Example: `acknowledge("oven-1")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PagerDuty with your token and return the reply as text. Example: `request("GET", "/incidents", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of PagerDuty with your token and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/incidents", "")`
 
 ### blasto:appstore
 
@@ -1009,6 +1057,7 @@ Example: `getTransaction("123")`
 - `lookupOrder(id: string): string`: Look up order on the App Store and return the reply as text. Example: `lookupOrder("123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of the App Store with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of the App Store with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:apns
 
@@ -1019,6 +1068,7 @@ Example: `send("123", "{}")`
 - `send(id: string, json: string): string`: Send items on Apple Push Notification service and return the reply as text. Example: `send("123", "{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Apple Push Notification service with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Apple Push Notification service with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:applepay
 
@@ -1029,6 +1079,7 @@ Example: `startSession("{}")`
 - `startSession(json: string): string`: Start session on Apple Pay and return the reply as text. Example: `startSession("{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Apple Pay with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Apple Pay with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:cloudkit
 
@@ -1041,6 +1092,7 @@ Example: `queryRecords("123", "{}")`
 - `modifyRecords(id: string, json: string): string`: Change records on CloudKit and return the reply as text. Example: `modifyRecords("123", "{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of CloudKit with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of CloudKit with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:quickbooks
 
@@ -1054,6 +1106,7 @@ Example: `getCompany("123")`
 - `query(id: string, query: string): string`: Run a query on QuickBooks and return the reply as text. Example: `query("123", "tea")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of QuickBooks with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of QuickBooks with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:xero
 
@@ -1067,6 +1120,7 @@ Example: `getOrganisation()`
 - `getContacts(): string`: Read contacts on Xero and return the reply as text. Example: `getContacts()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Xero with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Xero with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:plaid
 
@@ -1080,6 +1134,7 @@ Example: `createLinkToken("{}")`
 - `getTransactions(json: string): string`: Read transactions on Plaid and return the reply as text. Example: `getTransactions("{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Plaid with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Plaid with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:coinbase
 
@@ -1093,6 +1148,7 @@ Example: `getAccounts()`
 - `getExchangeRates(): string`: Read exchange rates on Coinbase and return the reply as text. Example: `getExchangeRates()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Coinbase with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Coinbase with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:zendesk
 
@@ -1106,6 +1162,7 @@ Example: `getTicket("123")`
 - `updateTicket(id: string, json: string): string`: Change ticket on Zendesk and return the reply as text. Example: `updateTicket("123", "{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Zendesk with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Zendesk with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:intercom
 
@@ -1119,6 +1176,7 @@ Example: `getContact("123")`
 - `reply(id: string, json: string): string`: Reply with items on Intercom and return the reply as text. Example: `reply("123", "{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Intercom with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Intercom with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:freshdesk
 
@@ -1132,6 +1190,7 @@ Example: `getTicket("123")`
 - `updateTicket(id: string, json: string): string`: Change ticket on Freshdesk and return the reply as text. Example: `updateTicket("123", "{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Freshdesk with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Freshdesk with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:shippo
 
@@ -1145,6 +1204,7 @@ Example: `createShipment("{}")`
 - `getTracking(id: string, id2: string): string`: Read tracking on Shippo and return the reply as text. Example: `getTracking("123", "abc")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Shippo with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Shippo with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:easypost
 
@@ -1158,6 +1218,7 @@ Example: `createShipment("{}")`
 - `createTracker(json: string): string`: Create tracker on EasyPost and return the reply as text. Example: `createTracker("{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of EasyPost with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of EasyPost with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:ups
 
@@ -1170,6 +1231,7 @@ Example: `track("123")`
 - `ship(json: string): string`: Ship items on UPS and return the reply as text. Example: `ship("{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of UPS with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of UPS with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:fedex
 
@@ -1182,6 +1244,7 @@ Example: `track("{}")`
 - `ship(json: string): string`: Ship items on FedEx and return the reply as text. Example: `ship("{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of FedEx with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of FedEx with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:usps
 
@@ -1194,6 +1257,7 @@ Example: `track("123")`
 - `createLabel(json: string): string`: Create label on USPS and return the reply as text. Example: `createLabel("{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of USPS with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of USPS with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:mux
 
@@ -1207,6 +1271,7 @@ Example: `createAsset("{}")`
 - `getLiveStream(id: string): string`: Read live stream on Mux and return the reply as text. Example: `getLiveStream("123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Mux with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Mux with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:cloudinary
 
@@ -1219,6 +1284,7 @@ Example: `upload("123", "{}")`
 - `deleteResource(id: string, id2: string): string`: Delete one image by its public ID and return the reply as text. Example: `deleteResource("cafe", "menu/tea")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudinary with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudinary with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:elevenlabs
 
@@ -1231,6 +1297,7 @@ Example: `textToSpeech("123", "{}")`
 - `getVoice(id: string): string`: Read voice on ElevenLabs and return the reply as text. Example: `getVoice("123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of ElevenLabs with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of ElevenLabs with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:spotify
 
@@ -1244,6 +1311,7 @@ Example: `getTrack("123")`
 - `getMe(): string`: Read the signed-in Spotify account. Example: `getMe()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Spotify with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Spotify with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:figma
 
@@ -1257,6 +1325,7 @@ Example: `getFile("123")`
 - `postComment(id: string, json: string): string`: Post comment on Figma and return the reply as text. Example: `postComment("123", "{}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Figma with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Figma with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:gmaps
 
@@ -1274,6 +1343,7 @@ Example: `geocode("1 Main St")`
 - `getPlace(id: string): string`: Read the name and address of a place by its ID. Example: `getPlace("abc123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Maps with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Maps with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:mapbox
 
@@ -1286,6 +1356,7 @@ Example: `geocode("123")`
 - `directions(id: string): string`: Call directions on Mapbox and return the reply as text. Example: `directions("123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Mapbox with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Mapbox with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:openweather
 
@@ -1298,6 +1369,7 @@ Example: `current("tea")`
 - `geocode(q: string): string`: Look up items on OpenWeather and return the reply as text. Example: `geocode("tea")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OpenWeather with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OpenWeather with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:stripe
 
@@ -1336,6 +1408,7 @@ Example: `createCustomer("{\"name\":\"Tea\"}")`
 - `createConnectionToken(): string`: Create a short-lived token that a Stripe card reader app needs. Example: `createConnectionToken()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Stripe with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Stripe with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:slack
 
@@ -1349,6 +1422,7 @@ Example: `postMessage("cafe", "Tea is ready")`
 - `getUser(id: string): string`: Read a Slack user by ID. Example: `getUser("U123")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Slack with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Slack with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:twilio
 
@@ -1375,6 +1449,7 @@ Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 - `checkVerification(serviceSid: string, to: string, code: string): string`: Check the code that someone typed. Example: `checkVerification("VA123", "+15555550100", "123456")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Twilio with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Twilio with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:sendgrid
 
@@ -1385,6 +1460,7 @@ Example: `sendEmail("{\"personalizations\":[]}")`
 - `sendEmail(mailJson: string): string`: Send an email with SendGrid from a JSON body. Example: `sendEmail("{\"personalizations\":[]}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of SendGrid with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of SendGrid with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:resend
 
@@ -1396,6 +1472,7 @@ Example: `sendEmail("{\"from\":\"cafe@example.com\",\"to\":[\"guest@example.com\
 - `getEmail(id: string): string`: Read a Resend email by ID. Example: `getEmail("email_tea")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Resend with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Resend with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:discord
 
@@ -1410,6 +1487,7 @@ Example: `sendMessage("123", "Tea is ready")`
 - `getMe(): string`: Read the Discord bot that owns the token. Example: `getMe()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Discord with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Discord with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:openai
 
@@ -1422,6 +1500,7 @@ Example: `chat("{\"model\":\"gpt-4.1-mini\",\"messages\":[]}")`
 - `listModels(): string`: List OpenAI models as JSON. Example: `listModels()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OpenAI with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OpenAI with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:anthropic
 
@@ -1432,6 +1511,7 @@ Example: `messages("{\"model\":\"claude-3-5-haiku-latest\",\"max_tokens\":32,\"m
 - `messages(bodyJson: string): string`: Send a message request to Anthropic as JSON. Example: `messages("{\"model\":\"claude-3-5-haiku-latest\",\"max_tokens\":32,\"messages\":[]}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Anthropic with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Anthropic with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:xai
 
@@ -1443,6 +1523,7 @@ Example: `chat("{\"model\":\"grok-2\",\"messages\":[]}")`
 - `listModels(): string`: List xAI models as JSON. Example: `listModels()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of xAI with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of xAI with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:github
 
@@ -1457,6 +1538,7 @@ Example: `getRepo("cafe", "menu")`
 - `listPulls(owner: string, repo: string): string`: List pull requests in a GitHub repository. Example: `listPulls("cafe", "menu")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of GitHub with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of GitHub with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:linear
 
@@ -1469,6 +1551,7 @@ Example: `query("{\"query\":\"{ viewer { id } }\"}")`
 - `getIssue(id: string): string`: Read a Linear issue by ID. Example: `getIssue("issue-id")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Linear with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Linear with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:notion
 
@@ -1482,6 +1565,7 @@ Example: `getPage("page-id")`
 - `search(bodyJson: string): string`: Search Notion with a JSON body. Example: `search("{\"query\":\"Tea\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Notion with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Notion with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:hubspot
 
@@ -1495,6 +1579,7 @@ Example: `getContact("123")`
 - `listContacts(): string`: List HubSpot contacts as JSON. Example: `listContacts()`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of HubSpot with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of HubSpot with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:salesforce
 
@@ -1508,6 +1593,7 @@ Example: `query("SELECT Id FROM Account")`
 - `updateRecord(sobject: string, id: string, bodyJson: string): string`: Update a Salesforce record from a JSON body. Example: `updateRecord("Account", "001", "{\"Name\":\"Tea\"}")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Salesforce with your key and return the reply as text. Example: `request("GET", "/menu", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Salesforce with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
+- `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/menu", "")`
 
 ### blasto:cgi
 

@@ -90,6 +90,24 @@
       }
     },
     {
+      "description": "Do the same as spacesRequest and return the status, the headers and the body as JSON.",
+      "example": "spacesRequestFull(\"GET\", \"/cafe-menu?list-type=2\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "spacesRequestFull",
+      "result": "string",
+      "signature": "spacesRequestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Call the DigitalOcean API with GET and return the reply as text.",
       "example": "apiGet(\"/v2/account\")",
       "inputs": [
@@ -167,6 +185,24 @@
       "name": "requestBytes",
       "result": "string",
       "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Do the same as request and return the status, the headers and the body as JSON.",
+      "example": "requestFull(\"GET\", \"/v2/droplets\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestFull",
+      "result": "string",
+      "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
       "targets": {
         "browser": false,
         "native": true,

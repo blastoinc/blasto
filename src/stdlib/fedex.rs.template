@@ -12,14 +12,14 @@ fn blasto_fedex_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoFedexOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://apis.fedex.com",
         base_env: options.base_url_env.unwrap_or("FEDEX_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("FEDEX_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_fedex_request(
     body: String,
     options: BlastoFedexOptions,
 ) -> Result<String, String> {
-    blasto_fedex_call(method, path, body, false, options)
+    blasto_fedex_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_fedex_request_bytes(
@@ -46,24 +46,33 @@ fn blasto_fedex_request_bytes(
     body: String,
     options: BlastoFedexOptions,
 ) -> Result<String, String> {
-    blasto_fedex_call(method, path, body, true, options)
+    blasto_fedex_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_fedex_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoFedexOptions,
+) -> Result<String, String> {
+    blasto_fedex_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_fedex_track(json: String, options: BlastoFedexOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/track/v1/trackingnumbers".to_owned();
-    blasto_fedex_call("POST", path, json, false, options)
+    blasto_fedex_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_fedex_rate(json: String, options: BlastoFedexOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/rate/v1/rates/quotes".to_owned();
-    blasto_fedex_call("POST", path, json, false, options)
+    blasto_fedex_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_fedex_ship(json: String, options: BlastoFedexOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/ship/v1/shipments".to_owned();
-    blasto_fedex_call("POST", path, json, false, options)
+    blasto_fedex_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

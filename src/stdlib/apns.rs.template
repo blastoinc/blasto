@@ -13,14 +13,14 @@ fn blasto_apns_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoApnsOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.push.apple.com",
         base_env: options.base_url_env.unwrap_or("APNS_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("APNS_TOKEN")),
@@ -38,7 +38,7 @@ fn blasto_apns_request(
     body: String,
     options: BlastoApnsOptions,
 ) -> Result<String, String> {
-    blasto_apns_call(method, path, body, false, options)
+    blasto_apns_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_apns_request_bytes(
@@ -47,7 +47,16 @@ fn blasto_apns_request_bytes(
     body: String,
     options: BlastoApnsOptions,
 ) -> Result<String, String> {
-    blasto_apns_call(method, path, body, true, options)
+    blasto_apns_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_apns_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoApnsOptions,
+) -> Result<String, String> {
+    blasto_apns_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_apns_send(id: String, json: String, mut options: BlastoApnsOptions) -> Result<String, String> {
@@ -55,6 +64,6 @@ fn blasto_apns_send(id: String, json: String, mut options: BlastoApnsOptions) ->
     let mut path = "/3/device/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
     blasto_sdkrest_header(&mut options.headers, "apns-push-type", "alert");
-    blasto_apns_call("POST", path, json, false, options)
+    blasto_apns_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

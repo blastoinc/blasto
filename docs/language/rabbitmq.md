@@ -197,6 +197,7 @@ You can also set `RABBITMQ_REST_URL` to a small web service of your own that pas
 | `listQueues()` | Every queue as a JSON list, from the management plugin. |
 | `request(method, path, body)` | The reply of the management plugin as text, or `OK` if it is empty. |
 | `requestBytes(method, path, body)` | The same reply as base64. |
+| `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every function also takes `urlEnv`, the name of another variable for the address. `restEnv` does the same for the web service of `publish` and `get`, and `apiEnv` for the management plugin.
 

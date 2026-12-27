@@ -12,14 +12,14 @@ fn blasto_applepay_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoApplepayOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://apple-pay-gateway.apple.com",
         base_env: options.base_url_env.unwrap_or("APPLEPAY_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("APPLEPAY_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_applepay_request(
     body: String,
     options: BlastoApplepayOptions,
 ) -> Result<String, String> {
-    blasto_applepay_call(method, path, body, false, options)
+    blasto_applepay_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_applepay_request_bytes(
@@ -46,12 +46,21 @@ fn blasto_applepay_request_bytes(
     body: String,
     options: BlastoApplepayOptions,
 ) -> Result<String, String> {
-    blasto_applepay_call(method, path, body, true, options)
+    blasto_applepay_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_applepay_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoApplepayOptions,
+) -> Result<String, String> {
+    blasto_applepay_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_applepay_start_session(json: String, options: BlastoApplepayOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/paymentservices/paymentSession".to_owned();
-    blasto_applepay_call("POST", path, json, false, options)
+    blasto_applepay_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

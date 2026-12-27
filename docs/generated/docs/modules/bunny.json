@@ -117,6 +117,24 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Do the same as request and return the status, the headers and the body as JSON.",
+      "example": "requestFull(\"GET\", \"/pullzone\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestFull",
+      "result": "string",
+      "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/bunny.md",
@@ -139,11 +157,11 @@
       "name": "regionEnv"
     },
     {
-      "description": "The variable with the key of a Bunny Stream library. For request and requestBytes.",
+      "description": "The variable with the key of a Bunny Stream library. For request, requestBytes and requestFull.",
       "name": "streamKeyEnv"
     },
     {
-      "description": "Extra headers for request and requestBytes. Never put a token here.",
+      "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
       "name": "headers"
     },
     {

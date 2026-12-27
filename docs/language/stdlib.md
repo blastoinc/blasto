@@ -170,6 +170,35 @@ function main(): void {
 | `the file exceeds 16 MiB` | Send a smaller file, or send it in parts if the service can join them. |
 | `the file exceeds 4 MiB, the limit in a Worker` | The same, or send it from a native program. |
 
+## Read the whole reply
+
+**Source preview.** `request` returns only the body of a good reply. A service can say more than that. A header can name the next page of a list. A refusal often explains what to change. `requestFull` returns all of it as JSON, even when the service says no.
+
+This asks GitHub for the first issue and shows where to find the next one.
+
+```text
+import { get } from "blasto:json";
+import { requestFull } from "blasto:github";
+
+function main(): void {
+    const reply = requestFull("GET", "/repos/blastoinc/blasto/issues?per_page=1", "");
+    console.log(get(reply, "/status"));
+    console.log(get(reply, "/headers/link") ?? "This is the last page");
+}
+```
+
+| Field | What it holds |
+| --- | --- |
+| `status` | The number that says how it went. `200` is good, and `404` means that nothing is there. |
+| `headers` | Each header with its name in lowercase letters. A header that came more than once has its values joined with a comma. |
+| `body` | The text of the reply. |
+| `bodyBase64` | The same as base64, if the reply is not text. |
+
+- Every module with `requestBytes` has it, in a native program and in a Worker.
+- `requestFull` fails only if no reply came or the reply is too large. Check `status` yourself.
+- It never opens another address by itself. If the service moved something, the `location` header says where.
+- A reply can hold up to 16 MiB. In a Worker, modules that go through `blasto:http` stop at 4 MiB.
+
 ## Keep secrets out of the code
 
 Never write a password or key in a `.blasto` file. Save it in an environment variable. That is a named value your computer or host keeps for the program. Give Blasto only the name.

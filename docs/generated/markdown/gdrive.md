@@ -53,3 +53,11 @@ Example: `request("GET", "/drive/v3/about?fields=user", "")`
 Call any path of Google Drive with your token and return a file as base64.
 
 Example: `requestBytes("GET", "/drive/v3/files/file-id?alt=media", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "/drive/v3/about?fields=user", "")`

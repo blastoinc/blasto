@@ -13,14 +13,14 @@ fn blasto_plaid_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoPlaidOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://production.plaid.com",
         base_env: options.base_url_env.unwrap_or("PLAID_BASE_URL"),
         auth: BlastoSdkRestAuth::Json(vec![("client_id", options.client_id_env.unwrap_or("PLAID_CLIENT_ID")), ("secret", options.token_env.unwrap_or("PLAID_SECRET"))]),
@@ -38,7 +38,7 @@ fn blasto_plaid_request(
     body: String,
     options: BlastoPlaidOptions,
 ) -> Result<String, String> {
-    blasto_plaid_call(method, path, body, false, options)
+    blasto_plaid_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_plaid_request_bytes(
@@ -47,30 +47,39 @@ fn blasto_plaid_request_bytes(
     body: String,
     options: BlastoPlaidOptions,
 ) -> Result<String, String> {
-    blasto_plaid_call(method, path, body, true, options)
+    blasto_plaid_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_plaid_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoPlaidOptions,
+) -> Result<String, String> {
+    blasto_plaid_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_plaid_create_link_token(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/link/token/create".to_owned();
-    blasto_plaid_call("POST", path, json, false, options)
+    blasto_plaid_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_plaid_exchange_public_token(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/item/public_token/exchange".to_owned();
-    blasto_plaid_call("POST", path, json, false, options)
+    blasto_plaid_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_plaid_get_accounts(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/accounts/get".to_owned();
-    blasto_plaid_call("POST", path, json, false, options)
+    blasto_plaid_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_plaid_get_transactions(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/transactions/get".to_owned();
-    blasto_plaid_call("POST", path, json, false, options)
+    blasto_plaid_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

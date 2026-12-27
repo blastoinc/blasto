@@ -58,7 +58,7 @@ Turn on the Google Drive API in your Google Cloud project for both.
 
 The compiler rejects anything in `tokenEnv` that does not look like a variable name and does not repeat it in the error. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `GOOGLE_DRIVE_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request` and `requestBytes` read `GOOGLE_DRIVE_API_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to Google Drive.
+To try a native program against a server on this computer, set `GOOGLE_DRIVE_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request`, `requestBytes` and `requestFull` read `GOOGLE_DRIVE_API_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to Google Drive.
 
 ## Plan for a failure
 
@@ -149,7 +149,7 @@ request("PATCH", "/upload/drive/v3/files/FILE_ID?uploadType=media", "Tea 4", {
 
 These two calls need `GOOGLE_DRIVE_ACCESS_TOKEN` or your own `tokenEnv`. They do not use the Google sign-in on your computer.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 These calls can change or delete anything your token may touch. Never let a visitor choose the path.
 
@@ -163,6 +163,7 @@ These calls can change or delete anything your token may touch. Never let a visi
 | `listFiles(query)` | JSON text with the `id`, `name` and `mimeType` of each file. |
 | `request(method, path, body)` | The reply of any path of Google Drive as text, or `OK` if it is empty. |
 | `requestBytes(method, path, body)` | A file as base64. |
+| `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 **`deleteFile` is permanent.** It skips the trash, so nobody can bring the file back. The ID of a folder deletes the files in it too.
 
@@ -171,7 +172,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"GOOGLE_DRIVE_ACCESS_TOKEN"` | The variable with the access token. |
-| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 

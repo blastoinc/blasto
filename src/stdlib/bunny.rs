@@ -40,6 +40,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_bunny_request_bytes",
             inputs: super::REST_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_bunny_request_full",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // Every option names a variable. No option holds a key.
     options: &[

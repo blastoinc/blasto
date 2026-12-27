@@ -4356,6 +4356,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/api/overview\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/rabbitmq.md",
@@ -4636,6 +4654,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"https://sts.REGION.amazonaws.com/?Action=GetCallerIdentity&Version=2011-06-15\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/aws.md",
@@ -4650,7 +4686,7 @@
           "name": "signAs"
         },
         {
-          "description": "Extra headers for request and requestBytes, such as Cache-Control. Never put a key here.",
+          "description": "Extra headers for request, requestBytes and requestFull, such as Cache-Control. Never put a key here.",
           "name": "headers"
         },
         {
@@ -4793,6 +4829,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"https://pubsub.googleapis.com/v1/projects/PROJECT/topics\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gcp.md",
@@ -4807,7 +4861,7 @@
           "name": "scope"
         },
         {
-          "description": "Extra headers for request and requestBytes, such as Accept. Never put a key here.",
+          "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
           "name": "headers"
         },
         {
@@ -4950,6 +5004,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"https://management.azure.com/subscriptions?api-version=2022-12-01\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/azure.md",
@@ -4968,7 +5040,7 @@
           "name": "scope"
         },
         {
-          "description": "Extra headers for request and requestBytes, such as Accept. Never put a key here.",
+          "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
           "name": "headers"
         },
         {
@@ -5080,6 +5152,24 @@
           }
         },
         {
+          "description": "Do the same as spacesRequest and return the status, the headers and the body as JSON.",
+          "example": "spacesRequestFull(\"GET\", \"/cafe-menu?list-type=2\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "spacesRequestFull",
+          "result": "string",
+          "signature": "spacesRequestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
           "description": "Call the DigitalOcean API with GET and return the reply as text.",
           "example": "apiGet(\"/v2/account\")",
           "inputs": [
@@ -5157,6 +5247,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/v2/droplets\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5366,6 +5474,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/zones\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/cloudflare.md",
@@ -5392,7 +5518,7 @@
           "name": "binding"
         },
         {
-          "description": "Extra headers for request and requestBytes. Never put a token here.",
+          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -5531,6 +5657,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/pullzone\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/bunny.md",
@@ -5553,11 +5697,11 @@
           "name": "regionEnv"
         },
         {
-          "description": "The variable with the key of a Bunny Stream library. For request and requestBytes.",
+          "description": "The variable with the key of a Bunny Stream library. For request, requestBytes and requestFull.",
           "name": "streamKeyEnv"
         },
         {
-          "description": "Extra headers for request and requestBytes. Never put a token here.",
+          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -5680,6 +5824,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"POST\", \"/2/sharing/create_shared_link_with_settings\", \"{\\\"path\\\":\\\"/menu.txt\\\"}\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/dropbox.md",
@@ -5690,7 +5852,7 @@
           "name": "tokenEnv"
         },
         {
-          "description": "Extra headers for request and requestBytes. Never put a token here.",
+          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -5813,6 +5975,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/drive/v3/about?fields=user\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gdrive.md",
@@ -5823,7 +6003,7 @@
           "name": "tokenEnv"
         },
         {
-          "description": "Extra headers for request and requestBytes. Never put a token here.",
+          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -6201,6 +6381,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gmail.md",
@@ -6316,6 +6514,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -6461,6 +6677,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gsheets.md",
@@ -6576,6 +6810,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -6735,6 +6987,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gcalendar.md",
@@ -6882,6 +7152,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -7280,6 +7568,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/outlook.md",
@@ -7417,6 +7723,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/onedrive.md",
@@ -7548,6 +7872,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -7701,6 +8043,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -8653,6 +9013,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/jmap/session\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/fastmail.md",
@@ -8832,6 +9210,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -9023,6 +9419,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/woocommerce.md",
@@ -9175,6 +9589,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/square.md",
@@ -9289,6 +9721,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -9425,6 +9875,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -9587,6 +10055,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/2/users/me\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/x.md",
@@ -9718,6 +10204,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -9858,6 +10362,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/linkedin.md",
@@ -9978,6 +10500,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/youtube.md",
@@ -10076,6 +10616,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -10212,6 +10770,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -10380,6 +10956,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/airtable.md",
@@ -10527,6 +11121,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -10703,6 +11315,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/jira.md",
@@ -10851,6 +11481,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -11024,6 +11672,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/trello.md",
@@ -11179,6 +11845,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/calendly.md",
@@ -11310,6 +11994,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -11455,6 +12157,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/rest/v1/menu?select=name\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -11620,6 +12340,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menus.json?shallow=true\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/firebase.md",
@@ -11767,6 +12505,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/api/v2/roles\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -11926,6 +12682,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/v1/organizations\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/clerk.md",
@@ -12044,6 +12818,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/cafe?list-type=2&prefix=menus/\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12171,6 +12963,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/BUCKET?list-type=2&prefix=menus/\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/r2.md",
@@ -12185,7 +12995,7 @@
           "name": "restEnv"
         },
         {
-          "description": "Extra headers for put, request and requestBytes, such as Cache-Control. Never put a key here.",
+          "description": "Extra headers for put, request, requestBytes and requestFull, such as Cache-Control. Never put a key here.",
           "name": "headers"
         },
         {
@@ -12287,6 +13097,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/api/v1/monitor\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12395,6 +13223,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/api/0/organizations/\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12519,6 +13365,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/incidents\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12665,6 +13529,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -12748,6 +13630,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12840,6 +13740,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -12963,6 +13881,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -13112,6 +14048,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -13236,6 +14190,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -13382,6 +14354,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -13519,6 +14509,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -13648,6 +14656,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -13793,6 +14819,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -13922,6 +14966,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -14065,6 +15127,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -14202,6 +15282,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -14316,6 +15414,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -14442,6 +15558,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -14556,6 +15690,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -14702,6 +15854,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -14825,6 +15995,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -14938,6 +16126,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -15078,6 +16284,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -15210,6 +16434,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -15418,6 +16660,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -15538,6 +16798,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -15652,6 +16930,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -16199,6 +17495,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -16342,6 +17656,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -16696,6 +18028,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -16786,6 +18136,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -16890,6 +18258,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -17050,6 +18436,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -17168,6 +18572,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -17250,6 +18672,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -17352,6 +18792,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -17515,6 +18973,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -17629,6 +19105,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -17772,6 +19266,24 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -17901,6 +19413,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -18041,6 +19571,24 @@
           "name": "requestBytes",
           "result": "string",
           "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Do the same as request and return the status, the headers and the body as JSON.",
+          "example": "requestFull(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestFull",
+          "result": "string",
+          "signature": "requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,

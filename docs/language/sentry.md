@@ -40,7 +40,7 @@ This module works in native programs, native servers and Cloudflare Workers.
 request("GET", "/api/0/projects/", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 This part needs an auth token in `SENTRY_TOKEN`. The DSN can only send events.
 
@@ -52,14 +52,15 @@ This part needs an auth token in `SENTRY_TOKEN`. The DSN can only send events.
 | `event(body)` | The ID of the new event. `body` is a JSON object. |
 | `request(method, path, body)` | The reply of any path of Sentry as text. |
 | `requestBytes(method, path, body)` | A file as base64. |
+| `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every function returns a `string` and accepts options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `extraEnv` | `"SENTRY_DSN"` | The variable with the DSN, for `capture` and `event`. |
-| `tokenEnv` | `"SENTRY_TOKEN"` | The variable with the auth token, for `request` and `requestBytes`. |
-| `endpointEnv` | `"SENTRY_URL"` | The variable with another address for `request` and `requestBytes`. Without it, Blasto uses `https://sentry.io`. |
+| `tokenEnv` | `"SENTRY_TOKEN"` | The variable with the auth token, for `request`, `requestBytes` and `requestFull`. |
+| `endpointEnv` | `"SENTRY_URL"` | The variable with another address for `request`, `requestBytes` and `requestFull`. Without it, Blasto uses `https://sentry.io`. |
 | `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a key here. |
 | `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |

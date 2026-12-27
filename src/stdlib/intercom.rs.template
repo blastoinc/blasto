@@ -12,14 +12,14 @@ fn blasto_intercom_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoIntercomOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.intercom.io",
         base_env: options.base_url_env.unwrap_or("INTERCOM_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("INTERCOM_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_intercom_request(
     body: String,
     options: BlastoIntercomOptions,
 ) -> Result<String, String> {
-    blasto_intercom_call(method, path, body, false, options)
+    blasto_intercom_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_intercom_request_bytes(
@@ -46,30 +46,39 @@ fn blasto_intercom_request_bytes(
     body: String,
     options: BlastoIntercomOptions,
 ) -> Result<String, String> {
-    blasto_intercom_call(method, path, body, true, options)
+    blasto_intercom_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_intercom_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoIntercomOptions,
+) -> Result<String, String> {
+    blasto_intercom_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_intercom_get_contact(id: String, options: BlastoIntercomOptions) -> Result<String, String> {
     let mut path = "/contacts/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_intercom_call("GET", path, String::new(), false, options)
+    blasto_intercom_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_intercom_create_contact(json: String, options: BlastoIntercomOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/contacts".to_owned();
-    blasto_intercom_call("POST", path, json, false, options)
+    blasto_intercom_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_intercom_list_conversations(options: BlastoIntercomOptions) -> Result<String, String> {
     let path = "/conversations".to_owned();
-    blasto_intercom_call("GET", path, String::new(), false, options)
+    blasto_intercom_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_intercom_reply(id: String, json: String, options: BlastoIntercomOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/conversations/{id}/reply".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_intercom_call("POST", path, json, false, options)
+    blasto_intercom_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

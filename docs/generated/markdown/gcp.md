@@ -61,3 +61,11 @@ Example: `request("GET", "https://pubsub.googleapis.com/v1/projects/PROJECT/topi
 Call any Google Cloud service with your sign-in and return a file as base64.
 
 Example: `requestBytes("GET", "https://storage.googleapis.com/storage/v1/b/cafe/o/menu.pdf?alt=media", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics", "")`

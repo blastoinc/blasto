@@ -12,14 +12,14 @@ fn blasto_figma_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoFigmaOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.figma.com",
         base_env: options.base_url_env.unwrap_or("FIGMA_BASE_URL"),
         auth: BlastoSdkRestAuth::Header("X-Figma-Token", options.token_env.unwrap_or("FIGMA_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_figma_request(
     body: String,
     options: BlastoFigmaOptions,
 ) -> Result<String, String> {
-    blasto_figma_call(method, path, body, false, options)
+    blasto_figma_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_figma_request_bytes(
@@ -46,32 +46,41 @@ fn blasto_figma_request_bytes(
     body: String,
     options: BlastoFigmaOptions,
 ) -> Result<String, String> {
-    blasto_figma_call(method, path, body, true, options)
+    blasto_figma_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_figma_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoFigmaOptions,
+) -> Result<String, String> {
+    blasto_figma_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_figma_get_file(id: String, options: BlastoFigmaOptions) -> Result<String, String> {
     let mut path = "/v1/files/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_figma_call("GET", path, String::new(), false, options)
+    blasto_figma_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_figma_get_file_nodes(id: String, ids: String, options: BlastoFigmaOptions) -> Result<String, String> {
     let mut path = "/v1/files/{id}/nodes".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
     path.push_str(&blasto_sdkrest_query(&[("ids", ids.as_str())]));
-    blasto_figma_call("GET", path, String::new(), false, options)
+    blasto_figma_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_figma_get_comments(id: String, options: BlastoFigmaOptions) -> Result<String, String> {
     let mut path = "/v1/files/{id}/comments".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_figma_call("GET", path, String::new(), false, options)
+    blasto_figma_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_figma_post_comment(id: String, json: String, options: BlastoFigmaOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/v1/files/{id}/comments".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_figma_call("POST", path, json, false, options)
+    blasto_figma_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

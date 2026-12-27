@@ -12,14 +12,14 @@ fn blasto_spotify_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoSpotifyOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.spotify.com",
         base_env: options.base_url_env.unwrap_or("SPOTIFY_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("SPOTIFY_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_spotify_request(
     body: String,
     options: BlastoSpotifyOptions,
 ) -> Result<String, String> {
-    blasto_spotify_call(method, path, body, false, options)
+    blasto_spotify_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_spotify_request_bytes(
@@ -46,29 +46,38 @@ fn blasto_spotify_request_bytes(
     body: String,
     options: BlastoSpotifyOptions,
 ) -> Result<String, String> {
-    blasto_spotify_call(method, path, body, true, options)
+    blasto_spotify_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_spotify_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoSpotifyOptions,
+) -> Result<String, String> {
+    blasto_spotify_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_spotify_get_track(id: String, options: BlastoSpotifyOptions) -> Result<String, String> {
     let mut path = "/v1/tracks/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_spotify_call("GET", path, String::new(), false, options)
+    blasto_spotify_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_spotify_search(q: String, options: BlastoSpotifyOptions) -> Result<String, String> {
     let mut path = "/v1/search".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("q", q.as_str()), ("type", "track")]));
-    blasto_spotify_call("GET", path, String::new(), false, options)
+    blasto_spotify_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_spotify_get_playlist(id: String, options: BlastoSpotifyOptions) -> Result<String, String> {
     let mut path = "/v1/playlists/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_spotify_call("GET", path, String::new(), false, options)
+    blasto_spotify_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_spotify_get_me(options: BlastoSpotifyOptions) -> Result<String, String> {
     let path = "/v1/me".to_owned();
-    blasto_spotify_call("GET", path, String::new(), false, options)
+    blasto_spotify_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 

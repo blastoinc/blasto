@@ -128,7 +128,7 @@ request("PUT", "https://cafemenu.blob.core.windows.net/cafe-menu/prices.csv", "T
 
 The [guide of each service](https://learn.microsoft.com/en-us/rest/api/azure/) shows its addresses, fields and headers. Only addresses of Microsoft's own services work, so your sign-in never goes to another site. For storage, Blasto adds the version and the time that Azure wants. You can name another version in an `x-ms-version` header.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 Each Azure service wants a token of its own. Blasto knows the right one for these.
 
@@ -192,6 +192,7 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `getSecret(secretName)` | The current value of the secret. |
 | `request(method, url, body)` | The reply of any Azure service as text, or `OK` if it is empty. |
 | `requestBytes(method, url, body)` | A file as base64. |
+| `requestFull(method, url, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In Azure, a blob is a file inside a container.
 
@@ -200,7 +201,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `accountEnv` | `"AZURE_STORAGE_ACCOUNT"` | The variable with the name of the storage account. For blobs and queues only. |
 | `vaultUrlEnv` | `"AZURE_KEYVAULT_URL"` | The variable with the address of the vault. For `getSecret` only. |
 | `scope` | The one for the address | What the token of `request` is good for. |
-| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 

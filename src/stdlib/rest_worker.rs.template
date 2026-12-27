@@ -24,7 +24,7 @@ fn blasto_rest_message(request: &BlastoRestRequest) -> String {
         .map(|(name, value)| format!("[{},{}]", quoted(name), quoted(value)))
         .collect();
     format!(
-        r#"{{"module":{},"action":{},"method":{},"path":{},"body":{},"contentType":{},"defaultBase":{},"baseEnv":{},"tokenEnv":{},"auth":{},"authHeader":{},"extra":[{}],"userEnv":{},"retries":{},"timeoutMs":{},"bytes":{}}}"#,
+        r#"{{"module":{},"action":{},"method":{},"path":{},"body":{},"contentType":{},"defaultBase":{},"baseEnv":{},"tokenEnv":{},"auth":{},"authHeader":{},"extra":[{}],"userEnv":{},"retries":{},"timeoutMs":{},"bytes":{},"full":{}}}"#,
         quoted(request.module),
         quoted(request.action),
         quoted(request.method),
@@ -40,7 +40,8 @@ fn blasto_rest_message(request: &BlastoRestRequest) -> String {
         quoted(request.user_env),
         request.retries,
         request.timeout_ms.map_or("null".into(), |time| time.to_string()),
-        request.bytes
+        request.answer == BlastoAnswer::Bytes,
+        request.answer == BlastoAnswer::Full
     )
 }
 

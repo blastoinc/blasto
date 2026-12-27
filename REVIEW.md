@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read the whole reply of a service
+
+Source preview. A service module returned only the body of a good reply. A program could not see the next page in a `Link` header, a request limit, or why a service refused. [`requestFull`](docs/language/stdlib.md#read-the-whole-reply) now returns the status, the headers and the body.
+
+- All 85 modules with `requestBytes` have it. The inputs, options and checks are the same.
+- A refusal such as 422 is a normal reply here, with the words of the service in `body`. `request` still turns it into a short reason without those words.
+- The address is left out, because Firebase, Google Maps and others carry the key there.
+- For signed services, `requestFull` tries again after 429 and 5xx. It does not try again after an AWS 400 that means "slow down", as `request` does.
+- [The reply check](tests/replies.mjs) compares both targets for one module of each kind of sender, with refusals, files, empty replies, repeated headers and a reply that is too large.
+- Not tested: a real account at any service.
+
+[language.blastospec](spec/language.blastospec) revision 48 changes the rules for owner review. No website or package was published.
+
 ## Reach all of Memcached, also from a Worker
 
 Source preview. [Memcached](docs/language/memcached.md) had a function for each everyday command, but not the newer ones that start with `m`. It also had no encryption and no Worker support. It now has all three.

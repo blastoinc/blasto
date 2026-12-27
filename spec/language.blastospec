@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 47,
+  "revision": 48,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -597,7 +597,12 @@
     },
     {
       "id": "stdlib.uploads",
-      "rule": "request and requestBytes in a module that takes headers can send a file. A Content-Type that ends in ;base64, such as image/png;base64, says that the body is base64 text. The service gets the bytes and the kind without the mark. A Content-Type of multipart/form-data without a boundary says that the body is a JSON list of parts, as for postMultipart in blasto:http, and Blasto adds the boundary. A broken base64 text, a missing kind or a wrong part stops the call before anything is sent. A signature covers the real bytes. A file can hold 16 MiB, or 4 MiB in a Worker. A GET sends no file. put in blasto:s3 and blasto:r2 follows the same rule, also through an R2 binding. Native programs and Workers send the same bytes.",
+      "rule": "request, requestBytes and requestFull in a module that takes headers can send a file. A Content-Type that ends in ;base64, such as image/png;base64, says that the body is base64 text. The service gets the bytes and the kind without the mark. A Content-Type of multipart/form-data without a boundary says that the body is a JSON list of parts, as for postMultipart in blasto:http, and Blasto adds the boundary. A broken base64 text, a missing kind or a wrong part stops the call before anything is sent. A signature covers the real bytes. A file can hold 16 MiB, or 4 MiB in a Worker. A GET sends no file. put in blasto:s3 and blasto:r2 follows the same rule, also through an R2 binding. Native programs and Workers send the same bytes.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.replies",
+      "rule": "Every module with request and requestBytes also has requestFull with the same inputs, options and checks. digitalocean has spacesRequestFull too. It returns JSON text with status, headers, body and bodyBase64 for any status, so a refusal is a normal reply. Header names are lowercase, and repeated values are joined with a comma. body is empty and bodyBase64 is set when the reply is not UTF-8 text. It leaves out the address, because that can hold a key. It never follows a redirect. It fails only when no reply came, the reply is too large or a check stopped the request. Native programs and Workers return the same fields.",
       "severity": "must"
     },
     {

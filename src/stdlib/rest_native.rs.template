@@ -313,6 +313,12 @@ fn blasto_rest_slow(code: &str) -> bool {
     CODES.contains(&code)
 }
 
+// Header names are lowercase, as they arrive.
+fn blasto_rest_headers(headers: &reqwest::header::HeaderMap) -> Vec<(String, String)> {
+    let text = |value: &reqwest::header::HeaderValue| String::from_utf8_lossy(value.as_bytes()).into_owned();
+    headers.iter().map(|(name, value)| (name.as_str().to_owned(), text(value))).collect()
+}
+
 fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String> {
     use std::io::Read;
     use std::time::{Duration, Instant};
@@ -402,13 +408,15 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         // The reason needs the code in the reply, which only signed services send.
         // Google and Microsoft can send a download on to another address. AWS
         // redirects only when the bucket is in another region.
-        let file = request.method == "GET" && (request.bytes || request.action == "download");
+        let file = request.method == "GET" && (request.answer == BlastoAnswer::Bytes || request.action == "download");
         let moved = |status: u16| file && matches!(status, 301 | 302 | 303 | 307 | 308);
         let follows = matches!(request.module, "gcp" | "azure");
+        let full = request.answer == BlastoAnswer::Full;
         let mut code = None;
         let reply = match reply {
             Some(reply)
-                if request.auth == "signed"
+                if !full
+                    && request.auth == "signed"
                     && !reply.status().is_success()
                     && !(follows && moved(reply.status().as_u16())) =>
             {
@@ -448,7 +456,7 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         } else {
             (status, reply)
         };
-        if !(200..300).contains(&status) {
+        if !full && !(200..300).contains(&status) {
             return Err(if follows {
                 format!("HTTP {status}")
             } else {
@@ -456,10 +464,11 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             });
         }
         // A message of 1 MiB can take several times the room as JSON.
-        let large = request.bytes || request.action == "receive";
+        let large = request.answer != BlastoAnswer::Text || request.action == "receive";
         let limit = if large { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
         let id = reply.headers().get("x-restli-id").and_then(|id| id.to_str().ok());
         let id = id.map(|id| format!("{{\"id\":{}}}", blasto_rest_quote(id)));
+        let headers = if full { blasto_rest_headers(reply.headers()) } else { vec![] };
         let mut bytes = Vec::new();
         reply
             .take(limit as u64 + 1)
@@ -468,8 +477,13 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         if bytes.len() > limit {
             return Err(format!("the reply exceeds {} MiB", limit >> 20));
         }
-        if request.bytes {
-            return Ok(blasto_rest_b64(&bytes));
+        match request.answer {
+            BlastoAnswer::Text => {}
+            BlastoAnswer::Bytes => return Ok(blasto_rest_b64(&bytes)),
+            BlastoAnswer::Full => {
+                let whole = blasto_http_whole(status, headers, &bytes, false);
+                return Ok(format!("{{{whole}}}"));
+            }
         }
         // LinkedIn names a new post in a header and leaves the reply empty.
         if let (true, Some(id)) = (bytes.is_empty(), id) {

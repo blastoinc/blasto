@@ -48,6 +48,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_azure_request_bytes",
             inputs: super::CLOUD_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_azure_request_full",
+            inputs: super::CLOUD_REQUEST,
+        },
     ],
     // No option holds a key. The sign-in comes from the standard variables.
     options: &[

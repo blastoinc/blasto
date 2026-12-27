@@ -48,7 +48,7 @@ fn blasto_sign_request(
         user_env: "",
         retries: 0,
         timeout_ms: None,
-        bytes: false,
+        answer: BlastoAnswer::Text,
     }
 }
 

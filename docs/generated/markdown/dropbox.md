@@ -53,3 +53,11 @@ Example: `request("POST", "/2/sharing/create_shared_link_with_settings", "{\"pat
 Call any path of Dropbox with your token and return a file as base64.
 
 Example: `requestBytes("POST", "/2/files/download", "{\"path\":\"/menu.pdf\"}")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("POST", "/2/sharing/create_shared_link_with_settings", "{\"path\":\"/menu.txt\"}")`

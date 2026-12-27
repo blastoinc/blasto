@@ -12,14 +12,14 @@ fn blasto_mux_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoMuxOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.mux.com",
         base_env: options.base_url_env.unwrap_or("MUX_BASE_URL"),
         auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("MUX_BASIC")),
@@ -37,7 +37,7 @@ fn blasto_mux_request(
     body: String,
     options: BlastoMuxOptions,
 ) -> Result<String, String> {
-    blasto_mux_call(method, path, body, false, options)
+    blasto_mux_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_mux_request_bytes(
@@ -46,30 +46,39 @@ fn blasto_mux_request_bytes(
     body: String,
     options: BlastoMuxOptions,
 ) -> Result<String, String> {
-    blasto_mux_call(method, path, body, true, options)
+    blasto_mux_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_mux_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoMuxOptions,
+) -> Result<String, String> {
+    blasto_mux_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_mux_create_asset(json: String, options: BlastoMuxOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/video/v1/assets".to_owned();
-    blasto_mux_call("POST", path, json, false, options)
+    blasto_mux_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_mux_get_asset(id: String, options: BlastoMuxOptions) -> Result<String, String> {
     let mut path = "/video/v1/assets/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_mux_call("GET", path, String::new(), false, options)
+    blasto_mux_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_mux_create_live_stream(json: String, options: BlastoMuxOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/video/v1/live-streams".to_owned();
-    blasto_mux_call("POST", path, json, false, options)
+    blasto_mux_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_mux_get_live_stream(id: String, options: BlastoMuxOptions) -> Result<String, String> {
     let mut path = "/video/v1/live-streams/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_mux_call("GET", path, String::new(), false, options)
+    blasto_mux_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 

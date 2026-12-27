@@ -7,7 +7,7 @@ struct BlastoS3Options {
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    bytes: bool,
+    answer: BlastoAnswer,
 }
 
 fn blasto_s3_send(
@@ -24,7 +24,7 @@ fn blasto_s3_send(
         blasto_sign_request("Amazon S3", action, method, path, body, content_type, base, base_env);
     request.retries = blasto_rest_retries(options.max_retries)?;
     request.timeout_ms = options.timeout_ms;
-    request.bytes = options.bytes;
+    request.answer = options.answer;
     let sign = BlastoSign {
         request,
         service: "s3".into(),
@@ -78,9 +78,9 @@ fn blasto_s3_request(
 ) -> Result<String, String> {
     let kind = blasto_sign_file(method, &body, &mut options.headers)?;
     options.max_retries.get_or_insert(0);
-    let bytes = options.bytes;
+    let answer = options.answer;
     let reply = blasto_s3_send("request", method, path, body, kind, options)?;
-    Ok(if reply.is_empty() && !bytes { "OK".into() } else { reply })
+    Ok(if reply.is_empty() && answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
 fn blasto_s3_request_bytes(
@@ -89,6 +89,16 @@ fn blasto_s3_request_bytes(
     body: String,
     mut options: BlastoS3Options,
 ) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_s3_request(method, path, body, options)
+}
+
+fn blasto_s3_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoS3Options,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_s3_request(method, path, body, options)
 }

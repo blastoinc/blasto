@@ -61,3 +61,11 @@ Example: `request("GET", "https://management.azure.com/subscriptions?api-version
 Call any Azure service with your sign-in and return a file as base64.
 
 Example: `requestBytes("GET", "https://cafemenu.blob.core.windows.net/cafe/menu.pdf", "")`
+
+## requestFull
+
+`requestFull(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Do the same as request and return the status, the headers and the body as JSON.
+
+Example: `requestFull("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", "")`

@@ -9,14 +9,24 @@ const SPACES: &[&str] = &[
     "spacesDelete",
     "spacesRequest",
     "spacesRequestBytes",
+    "spacesRequestFull",
 ];
 const GENERAL: &[&str] = &[
     "request",
     "requestBytes",
+    "requestFull",
     "spacesRequest",
     "spacesRequestBytes",
+    "spacesRequestFull",
 ];
-const API: &[&str] = &["apiGet", "apiPost", "apiDelete", "request", "requestBytes"];
+const API: &[&str] = &[
+    "apiGet",
+    "apiPost",
+    "apiDelete",
+    "request",
+    "requestBytes",
+    "requestFull",
+];
 
 pub(super) static MODULE: Module = Module {
     name: "digitalocean",
@@ -52,6 +62,11 @@ pub(super) static MODULE: Module = Module {
             inputs: super::REST_REQUEST,
         },
         Function {
+            name: "spacesRequestFull",
+            rust: "blasto_digitalocean_spaces_request_full",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
             name: "apiGet",
             rust: "blasto_digitalocean_api_get",
             inputs: &[Input::Text("path")],
@@ -74,6 +89,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "requestBytes",
             rust: "blasto_digitalocean_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestFull",
+            rust: "blasto_digitalocean_request_full",
             inputs: super::REST_REQUEST,
         },
     ],

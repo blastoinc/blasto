@@ -341,3 +341,72 @@ fn blasto_http_json_text(rest: &mut &str) -> Option<String> {
     *rest = chars.as_str();
     Some(out)
 }
+
+// What a general call to a service returns.
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+enum BlastoAnswer {
+    #[default]
+    Text,
+    // The body as base64, for a picture, sound or PDF.
+    Bytes,
+    // The status, the headers and the body, even if the service refused.
+    Full,
+}
+
+// The fields of a whole reply, without the braces around them.
+#[allow(dead_code)]
+fn blasto_http_whole(
+    status: u16,
+    given: Vec<(String, String)>,
+    body: &[u8],
+    base64: bool,
+) -> String {
+    let text = std::str::from_utf8(body)
+        .ok()
+        .filter(|text| !base64 && !text.contains('\0'));
+    let bytes = match text {
+        Some(_) => String::new(),
+        None => blasto_http_encode(body),
+    };
+    // A header can arrive more than once. Join the values, as `fetch` does.
+    let mut headers: Vec<(String, String)> = Vec::new();
+    for (name, value) in given {
+        match headers.iter_mut().find(|(other, _)| *other == name) {
+            Some((_, all)) => {
+                all.push_str(", ");
+                all.push_str(&value);
+            }
+            None => headers.push((name, value)),
+        }
+    }
+    let headers: Vec<_> = headers
+        .iter()
+        .map(|(name, value)| format!("{}:{}", blasto_http_quote(name), blasto_http_quote(value)))
+        .collect();
+    format!(
+        r#""status":{status},"headers":{{{}}},"body":{},"bodyBase64":{}"#,
+        headers.join(","),
+        blasto_http_quote(text.unwrap_or_default()),
+        blasto_http_quote(&bytes)
+    )
+}
+
+#[allow(dead_code)]
+fn blasto_http_quote(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for c in text.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\0'..='\u{1f}' => out.push_str(&format!("\\u{:04x}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}

@@ -521,7 +521,7 @@ const REST_REQUEST: &[Input] = &[
 ];
 /// The functions that send through the shared REST transport in a module whose
 /// other functions have a transport of their own.
-const GENERAL: &[&str] = &["request", "requestBytes"];
+const GENERAL: &[&str] = &["request", "requestBytes", "requestFull"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Host {

@@ -30,6 +30,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_r2_request_bytes",
             inputs: super::REST_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_r2_request_full",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -45,7 +50,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(&["put", "request", "requestBytes"]),
+            kind: OptionKind::HeadersFor(&["put", "request", "requestBytes", "requestFull"]),
         },
         OptionField {
             name: "maxRetries",

@@ -8,8 +8,8 @@ struct BlastoFastmailOptions {
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    // Set by requestBytes, never by a program.
-    bytes: bool,
+    // Set by requestBytes and requestFull, never by a program.
+    answer: BlastoAnswer,
 }
 
 const BLASTO_FASTMAIL_HOST: &str = "https://api.fastmail.com";
@@ -72,7 +72,7 @@ fn blasto_fastmail_send_one(
         user_env: "",
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: Some(left.min(300_000) as u32),
-        bytes: options.bytes || action == "getAttachment",
+        answer: if action == "getAttachment" { BlastoAnswer::Bytes } else { options.answer },
     };
     blasto_rest_transport(blasto_rest_ready(request, options.headers.clone())?)
 }
@@ -613,7 +613,7 @@ fn blasto_fastmail_request(
     let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
     let end = std::time::Instant::now() + blasto_rest_time(options.timeout_ms);
     let reply = blasto_fastmail_send_one(&options, end, ("request", method, &path), (kind, body))?;
-    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+    Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
 fn blasto_fastmail_request_bytes(
@@ -622,6 +622,16 @@ fn blasto_fastmail_request_bytes(
     body: String,
     mut options: BlastoFastmailOptions,
 ) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_fastmail_request(method, path, body, options)
+}
+
+fn blasto_fastmail_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoFastmailOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_fastmail_request(method, path, body, options)
 }
