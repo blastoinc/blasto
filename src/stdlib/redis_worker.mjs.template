@@ -129,7 +129,10 @@ function redisError(reply) {
 }
 
 function redisText(reply) {
-  if (typeof reply === 'string') return reply
+  if (typeof reply === 'string') {
+    if (new TextEncoder().encode(reply).length > 1024 * 1024) throw 'the saved value exceeds 1 MiB'
+    return reply
+  }
   if (reply.number !== undefined) return reply.number
   if (reply.length > 1024 * 1024) throw 'the saved value exceeds 1 MiB'
   try {

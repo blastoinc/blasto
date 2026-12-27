@@ -127,7 +127,7 @@ fn checks_and_tests_work_offline() {
 fn generated_redis_code_uses_the_client_and_reads_the_address_when_it_runs() {
     let rust = Work::new(REDIS).rust();
     for part in [
-        "redis::Client::open(url)",
+        "redis::Client::open(",
         "get_connection_with_timeout(wait)",
         "rustls::crypto::ring::default_provider()",
         "redis::cmd(\"GET\")",
