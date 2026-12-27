@@ -96,7 +96,6 @@ A few things differ in a Worker.
 - MySQL rounds a `FLOAT` column to six digits, so 1234567 arrives as 1234570. Write `size + 0e0` in the `SELECT` to get every digit, or use a `DOUBLE` or `DECIMAL` column. A native program gets every digit without this.
 - Send text that contains a backslash as a value. A backslash inside quotes in the SQL fails when the call also has values.
 - Use `CONCAT` to join text in SQL. `||` means "or" to MySQL, but joins text in a native program.
-- A Worker cannot send a whole number above 9007199254740991. Send it as text. Reading a larger one keeps every digit.
 
 ## Function reference
 

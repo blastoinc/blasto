@@ -243,6 +243,23 @@ fn blasto_mysql_bind<'a>(
     query
 }
 
+// The driver sends extra values without a warning, and MySQL then reads the
+// wrong ones. Ask how many it expects before anything runs.
+async fn blasto_mysql_check(
+    connection: &mut sqlx::MySqlConnection,
+    sql: &str,
+    values: &[BlastoMysqlValue],
+) -> Result<(), String> {
+    use sqlx::{Executor, Statement};
+
+    let statement = connection.prepare(sql).await;
+    let statement = statement.map_err(|error| blasto_mysql_reason(&error))?;
+    match statement.parameters() {
+        Some(sqlx::Either::Right(count)) if count == values.len() => Ok(()),
+        _ => Err("give one value for each ? in the SQL".into()),
+    }
+}
+
 async fn blasto_mysql_run(request: &BlastoMysqlRequest) -> Result<String, String> {
     let reason = |error: sqlx::Error| blasto_mysql_reason(&error);
     if request.action == "transaction" {
@@ -251,15 +268,23 @@ async fn blasto_mysql_run(request: &BlastoMysqlRequest) -> Result<String, String
         let mut transaction = pool.begin().await.map_err(reason)?;
         let mut counts = Vec::new();
         for (index, statement) in statements.iter().enumerate() {
-            let query = blasto_mysql_bind(&statement.sql, &statement.values);
-            let failed = match query.execute(&mut *transaction).await {
+            let BlastoMysqlStatement { sql, values, .. } = statement;
+            let checked = blasto_mysql_check(&mut transaction, sql, values).await;
+            let done = match checked {
+                Ok(()) => blasto_mysql_bind(sql, values)
+                    .execute(&mut *transaction)
+                    .await
+                    .map_err(reason),
+                Err(failed) => Err(failed),
+            };
+            let failed = match done {
                 Ok(done) => {
                     let count = done.rows_affected();
                     counts.push(count.to_string());
                     let wanted = statement.changes.filter(|wanted| *wanted != count);
                     wanted.map(|wanted| format!("changed {count} rows instead of {wanted}"))
                 }
-                Err(error) => Some(blasto_mysql_reason(&error)),
+                Err(failed) => Some(failed),
             };
             if let Some(failed) = failed {
                 // Dropping the transaction would undo it too, but later.
@@ -273,18 +298,20 @@ async fn blasto_mysql_run(request: &BlastoMysqlRequest) -> Result<String, String
     let values = serde_json::from_str(request.values.trim()).map_err(|_| BLASTO_MYSQL_VALUES)?;
     let values = blasto_mysql_values(values)?;
     let pool = blasto_mysql_pool(request.url_env)?;
+    let mut connection = pool.acquire().await.map_err(reason)?;
+    blasto_mysql_check(&mut connection, &request.sql, &values).await?;
     let query = blasto_mysql_bind(&request.sql, &values);
     let text = match request.action {
         "execute" => {
-            let done = query.execute(&pool).await.map_err(reason)?;
+            let done = query.execute(&mut *connection).await.map_err(reason)?;
             return Ok(done.rows_affected().to_string());
         }
         "queryOne" => {
-            let row = query.fetch_optional(&pool).await.map_err(reason)?;
+            let row = query.fetch_optional(&mut *connection).await.map_err(reason)?;
             blasto_mysql_row(&row.ok_or("no row matched")?)?.to_string()
         }
         _ => {
-            let rows = query.fetch_all(&pool).await.map_err(reason)?;
+            let rows = query.fetch_all(&mut *connection).await.map_err(reason)?;
             let rows: Result<Vec<_>, String> = rows.iter().map(blasto_mysql_row).collect();
             serde_json::Value::Array(rows?).to_string()
         }
