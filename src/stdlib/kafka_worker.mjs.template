@@ -84,7 +84,17 @@ async function kafkaOpen(at, sign, lines) {
     const line = kafkaLine(socket)
     lines.push(line)
     // Nothing was sent yet, so another server can still take the request.
-    await socket.opened
+    // Leave time for the next server in the list.
+    let timer
+    const slow = new Promise((_, reject) => { timer = setTimeout(() => reject(kafkaLost), 10000) })
+    try {
+      await Promise.race([socket.opened, slow])
+    } catch (error) {
+      line.close()
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
     return line
   }
   let line = await start()

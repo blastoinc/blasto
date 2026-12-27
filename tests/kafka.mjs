@@ -49,6 +49,11 @@ let trust
 let connected = 0
 globalThis.blastoTestConnect = ({ hostname, port }, options) => {
   connected++
+  // A server that never answers.
+  if (hostname === 'silent.test') {
+    const wait = new Promise(() => {})
+    return { readable: new ReadableStream(), writable: new WritableStream(), closed: wait, opened: wait, close: async () => {} }
+  }
   const socket = options.secureTransport === 'on' ? tls.connect({ host: hostname, port, ca: trust }) : net.connect(port, hostname)
   socket.on('error', () => {})
   const { readable, writable } = Duplex.toWeb(socket)
@@ -146,6 +151,8 @@ try {
 
   for (const [side, use] of Object.entries(sides)) {
     const ask = (...args) => use(plain, ...args)
+    // A Worker goes on to the next server when the first one stays silent.
+    const patient = side === 'worker' ? use({ KAFKA_BROKERS: `silent.test:9092,${plain.KAFKA_BROKERS}` }, 'command', 'DescribeCluster', '{}') : null
     const is = async (wanted, ...args) => {
       const said = await ask(...args)
       const what = `${side}: ${args.map(text).join(' ').slice(0, 300)}`
@@ -235,11 +242,12 @@ try {
     // Every request works by name. This one saves four messages, and undoes two.
     const books = `${side}-books`
     await is('OK', 'createTopic', books)
-    // Code 51 means that the last transaction is still ending.
+    // Code 51 means that the last transaction is still ending. With 14 to 16
+    // the server is still getting ready for its first one.
     const ready = async (code, ...args) => {
       for (;;) {
         const reply = await json('command', ...args)
-        if (code(reply) !== 51) return reply
+        if (![14, 15, 16, 51].includes(code(reply))) return reply
         await wait(100)
       }
     }
@@ -267,6 +275,7 @@ try {
     await is(['after'], 'few', books, group)
     // The steps inside a function do not use up the 20 calls of a Worker.
     await is(Array(6).fill('[]').join('\n'), 'often', books, group)
+    if (patient) assert.equal(JSON.parse(await patient).brokers.length, 2)
     const cluster = await json('command', 'DescribeCluster', {})
     assert.deepEqual(cluster.brokers.map(({ port }) => port).sort(), ports.map(([open]) => open).sort())
     assert.equal((await json('there', 'ApiVersions', {})).errorCode, 0)
@@ -275,6 +284,11 @@ try {
     await is('!a value in this request has the wrong form', 'command', 'Metadata', { topics: 'tea' })
     const raw = await json('command', 'Fetch', { maxWaitMs: 0, minBytes: 1, topics: [{ topic, partitions: [{ partition: 0, fetchOffset: 0, partitionMaxBytes: 1000000 }] }] })
     assert.equal(raw.responses[0].partitions[0].records.map(({ value }) => value)[1], 'Pie')
+    // Only isolation level 1 leaves the undone transaction out.
+    for (const [isolationLevel, wanted] of [[0, ['undone0', 'undone1', 'paid0', 'paid1', 'after']], [1, ['paid0', 'paid1', 'after']]]) {
+      const { responses } = await json('command', 'Fetch', { maxWaitMs: 0, minBytes: 1, isolationLevel, topics: [{ topic: books, partitions: [{ partition: 0, fetchOffset: 0, partitionMaxBytes: 1000000 }] }] })
+      assert.deepEqual(responses[0].partitions[0].records.map(({ value }) => value), wanted)
+    }
 
     // Several servers can hold one topic. Each partition has its own leader.
     for (const { partition, first, next } of await json('describeTopic', lunch)) {
