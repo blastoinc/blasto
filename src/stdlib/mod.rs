@@ -1151,6 +1151,12 @@ function main(): void {}"#;
                 assert!(script.contains("slack: host_slack"));
             } else {
                 assert!(code.rust.contains("reqwest::blocking::Client"));
+                // A long `timeoutMs` must not hold up a server.
+                let cap = format!(
+                    "    if {} {{\n        limit.min(BLASTO_REST_WAIT)",
+                    host == Host::Server
+                );
+                assert!(code.rust.contains(&cap), "{host:?}");
             }
             assert_eq!(code.lines.len(), code.rust.lines().count());
         }
