@@ -45,3 +45,19 @@ Example: `deletePost("post-1")`
 Read the signed-in user or a named user.
 
 Example: `getUser("me")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of X with your token and return the reply as text.
+
+Example: `request("GET", "/2/users/me", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of X with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

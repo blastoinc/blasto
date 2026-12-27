@@ -2,9 +2,8 @@
 """Generate Phase 3 and 4A standard library modules.
 
 REST modules share one checked HTTP runtime so native programs and Workers
-send the same requests. IMAP and SMTP are written by hand, so this script
-leaves src/stdlib/imap*, src/stdlib/smtp* and their guides alone. The other
-modules now share src/stdlib/rest*.template, so it writes only x and fastmail.
+send the same requests. IMAP and SMTP are written by hand. The other modules
+now share src/stdlib/rest*.template. Running this file only prints a reason.
 """
 from __future__ import annotations
 
@@ -1544,6 +1543,7 @@ Reasons never include a token, a password or a message body.
 
 
 def main() -> None:
+    raise SystemExit("Every module now lives in src/stdlib. Edit it there.")
     for mod in MODULES:
         name = mod["name"]
         if name not in ("x", "fastmail"):

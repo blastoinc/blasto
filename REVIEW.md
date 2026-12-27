@@ -2,11 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Make Fastmail work, and reach all of X
+
+Source preview. [Fastmail](docs/language/fastmail.md) could not have worked with a real account. It called an address and a method that Fastmail does not have, never named a sender, and reported a refused change as a success. It is now written from the mail standards, [RFC 8620](https://www.rfc-editor.org/rfc/rfc8620.html) and [RFC 8621](https://www.rfc-editor.org/rfc/rfc8621.html). It uses the shared mail writer and the shared REST transport. `run` calls any Fastmail method. [X](docs/language/x.md) moved to the same transport and gained `request` and `requestBytes`, so every module for mail, shops, social apps and office tools now has them.
+
+`tests/fastmail.mjs` runs every call from a native program and a Worker against a local server that follows the standards. The server refuses a change to a missing message, a second identical message and a folder that still has mail. The test checks that a token never goes to an unsafe address and that a failed send stays in Drafts. No Fastmail or X account was used. `scripts/generate_phase34_sdks.py` wrote the old versions and now stops with a reason. [language.blastospec](spec/language.blastospec) revision 34 changes the rule for owner review. No website or package was published.
+
 ## Write one safe email in every mail module
 
 Source preview. [Gmail](docs/language/gmail.md) and [Outlook](docs/language/outlook.md) built a message by looking for field names in the text. A name inside the body could be taken for a field. Only the first attachment was sent, a list of people failed, and `cc`, `bcc`, `html` and other alphabets in a subject did not work. A line break in `to` or `subject` could add a header, such as a hidden copy to someone else.
 
 The careful writer from `blasto:smtp` and `blasto:imap` is now one file, `src/stdlib/mail.rs.template`, and all four modules use it. Outlook gets a new message as a whole email, because it accepts the link to an earlier message only that way. It changes a draft through plain fields, and says so when a draft has files. A label name with a quote or a backslash now stays whole.
+
+Tests on a local server compare the exact message with two people, a copy, a blind copy, a reply, a web page and two files. No account was used. Microsoft documents `BCC` in a whole email for drafts, but does not mention it for sending. [language.blastospec](spec/language.blastospec) revision 32 changes the rule for owner review. No website or package was published.
 
 Tests on a local server compare the exact message with two people, a copy, a blind copy, a reply, a web page and two files. No account was used. Microsoft documents `BCC` in a whole email for drafts, but does not mention it for sending. `blasto:fastmail` keeps its old writer until its own rewrite. [language.blastospec](spec/language.blastospec) revision 33 changes the rule for owner review. No website or package was published.
 
@@ -25,6 +33,8 @@ Checking the calls against each service's guide showed that many could not have 
 - Asana tasks get the `data` wrapper. Reddit posts go as a form. TikTok names the fields that it wants back.
 - A OneDrive download follows the service to the file, without the token. IDs from Outlook, Teams and OneDrive are no longer refused.
 - `listOrders` in `blasto:paypal` is gone, since PayPal has no such call.
+
+`tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 31 changes the rule for owner review. No website or package was published.
 
 `tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 32 changes the rule for owner review. No website or package was published.
 

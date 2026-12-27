@@ -246,14 +246,14 @@ fn every_new_module_checks_and_stays_offline_in_tests() {
 
 #[test]
 fn email_rest_modules_cover_inbox_drafts_and_send() {
-    for module in ["gmail", "outlook", "fastmail"] {
+    // tests/fastmail.mjs checks Fastmail, which needs a server that answers.
+    for module in ["gmail", "outlook"] {
         let dir = work(module);
         let mock = HttpMock::new();
         let program = rust_program(&dir, &email_source(module));
         let (token, url_env) = match module {
             "gmail" => ("GMAIL_ACCESS_TOKEN", "GMAIL_API_URL"),
-            "outlook" => ("OUTLOOK_ACCESS_TOKEN", "OUTLOOK_API_URL"),
-            _ => ("FASTMAIL_ACCESS_TOKEN", "FASTMAIL_API_URL"),
+            _ => ("OUTLOOK_ACCESS_TOKEN", "OUTLOOK_API_URL"),
         };
         for (action, _) in email_calls() {
             // Outlook cannot change the files of a draft. Another test checks
@@ -280,7 +280,6 @@ fn email_rest_modules_cover_inbox_drafts_and_send() {
                 body.contains("sam@cafe.test")
                     || body.contains("raw")
                     || body.contains("draft")
-                    || body.contains("Email/set")
                     || path.contains("sendMail")
             }),
             "{module} {seen:?}"
@@ -325,6 +324,10 @@ const FIELDS: &str = "fields=id,title,video_description,create_time,duration,sha
 
 #[rustfmt::skip]
 const CALLS: &[Call] = &[
+    call("x", r#"searchPosts("tea & cake")"#, "GET /2/tweets/search/recent?query=tea%20%26%20cake", "", BEARER),
+    call("x", r#"createPost("{\"text\":\"Tea\"}")"#, "POST /2/tweets", r#"{"text":"Tea"}"#, BEARER),
+    call("x", r#"getUser("me")"#, "GET /2/users/me", "", BEARER),
+    call("x", r#"request("DELETE", "/2/tweets/9", "")"#, "DELETE /2/tweets/9", "", BEARER),
     call("airtable", r#"createRecord("base1", "Café menu", "{\"fields\":{}}")"#, "POST /v0/base1/Caf%C3%A9%20menu", r#"{"fields":{}}"#, BEARER),
     call("amazon", r#"listOrders("createdAfter=2026-12-01T00:00:00Z")"#, "GET /orders/2026-01-01/orders?createdAfter=2026-12-01T00:00:00Z", "", ("x-amz-access-token", "sample-token")),
     call("amazon", r#"getOrder("111-222")"#, "GET /orders/2026-01-01/orders/111-222", "", ("x-amz-access-token", "sample-token")),
@@ -427,6 +430,7 @@ fn office_run(program: &Path, index: usize, url: &str, token: &str) -> String {
         .env("AMAZON_MARKETPLACE_ID", "SHOP1");
     for name in [
         "AIRTABLE",
+        "X",
         "AMAZON",
         "ASANA",
         "CALENDLY",
