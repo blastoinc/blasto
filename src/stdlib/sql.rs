@@ -180,6 +180,13 @@ mod runtime {
             ),
             ("SELECT E'foo''bar\\'' AS a, $1::int AS b", 1, false),
             ("SELECT E'foo''bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo'\n'bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo' -- a'\r\t-- b\n 'bar\\'$1' IS NULL", 1, true),
+            ("SELECT E'foo'\n'bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo' AS a, 'bar\\', $1::int AS b", 1, false),
+            ("SELECT 'foo'\n'bar\\', $1::int AS b", 1, false),
+            ("SELECT 1 -- a\r, $1::int AS b", 1, false),
+            ("SELECT 1 -- a $1\n", 1, true),
             ("SELECT '$1", 1, true),
             ("/* $1", 1, true),
         ] {
