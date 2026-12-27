@@ -73,6 +73,10 @@ Splitting the file would not have helped, since each part would still be version
 
 A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 168 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 31 updates three format rules for owner review. No website or package was published.
 
+## Check every spec file on each pull request
+
+The test that checks every file under `spec/` is part of the build workflow. That workflow now starts only by hand, so a broken or oversized spec could reach `main` unnoticed. The BlastoSpec coverage workflow still runs on each ready pull request, and it now also runs `node spec/check-files.mjs`. This uses the two existing Node checkers with the same rules and size limits, so it needs no Rust build. `spec/check-files.test.mjs` tries broken, oversized and unmatched files. The native test stays in the build workflow. The language and the command did not change. No website or package was published.
+
 ## Keep the old mail code out of the module script
 
 `scripts/generate_phase34_sdks.py` still held the first version of `blasto:smtp`, which sent the password without encryption. Running the script replaced the safe module and its guide with that version. The script no longer writes SMTP files, as it already does for IMAP. It also left out `uses_http`, so none of the modules it wrote would compile. A full run now changes no files. The language and the modules stay the same. No website or package was published.

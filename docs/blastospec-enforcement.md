@@ -15,7 +15,15 @@ Each check is `off`, `warn` or `required`. A check missing from the settings use
 
 ## Check that every file is valid
 
-The coverage script looks for missing routes and commands. It does not check the format of a file. `cargo test --test spec_cli` does that on Linux, macOS and Windows for every pull request. It runs `blasto spec check` on each `.blastospec` and `.json` file under `spec/`, including subfolders. Saved reports and proposals are checked against the spec for the same operation. A new file is picked up without a list to update.
+The coverage script looks for missing routes and commands. It does not check the format of a file. The same workflow runs a second command for that on every pull request that is ready for review:
+
+```sh
+node spec/check-files.mjs
+```
+
+It reads each `.blastospec` and `.json` file under `spec/`, including subfolders, and names every file that is broken or too large. Saved reports and proposals are checked against the spec for the same operation. A new file is picked up without a list to update. It needs Node 22 or later and no Blasto build.
+
+`cargo test --test spec_cli` checks the same files with the native `blasto spec check`. That test is part of the build workflow, which a person starts by hand.
 
 ## What counts in a Blasto file
 

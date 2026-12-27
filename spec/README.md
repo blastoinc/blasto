@@ -983,6 +983,7 @@ Expect `{"state":"contracts-match","services":["class-api","class-website"],"che
 | --- | --- |
 | Check one file | `node spec/contracts.mjs check SPEC` |
 | Check that several apps agree | `node spec/contracts.mjs check SPEC MORE...` |
+| Check every file under `spec/`, as each pull request does | `node spec/check-files.mjs` |
 | Also fail when a needed service has no file in the list | Add `--strict-all` |
 | Find changes that could break existing callers | `node spec/contracts.mjs check SPEC --against BASE` |
 
