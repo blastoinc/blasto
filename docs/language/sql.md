@@ -14,7 +14,7 @@ import { execute, query } from "blasto:sql";
 function main(): void {
     execute("CREATE TABLE IF NOT EXISTS menu (name TEXT, price INTEGER)");
     execute("DELETE FROM menu");
-    execute("INSERT INTO menu VALUES (?, ?)", `["Tea", 3]`);
+    execute("INSERT INTO menu VALUES (?, ?)", ["Tea", 3]);
     console.log(query("SELECT name, price FROM menu"));
 }
 ```
@@ -60,20 +60,21 @@ The compiler rejects an address in that spot and does not repeat it in the error
 
 A visitor types the name of a drink. Never join that text to your SQL. Someone could type SQL of their own and change your data.
 
-Put a placeholder in the SQL and send the value beside it. `JSON.stringify` turns a list into the JSON text that the call expects.
+Put a placeholder in the SQL and send a list of values beside it.
 
 ```text
 function find(name: string): string {
-    return query("SELECT price FROM menu WHERE name = ?", JSON.stringify([name]));
+    return query("SELECT price FROM menu WHERE name = ?", [name]);
 }
 ```
 
-For text and numbers together, build the list with a template. Use `JSON.stringify` for every piece of text.
+A value can be text, a number, `true`, `false` or `null`. One list can mix them.
 
 ```text
-const values = `[${JSON.stringify(name)}, ${price}]`;
-execute("INSERT INTO menu VALUES (?, ?)", values);
+execute("INSERT INTO menu VALUES (?, ?)", [name, price]);
 ```
+
+You can also send the list as JSON text, such as `["Tea", 3]` in a string. That helps when the list comes from somewhere else.
 
 | Database | Placeholders |
 | --- | --- |
@@ -81,7 +82,7 @@ execute("INSERT INTO menu VALUES (?, ?)", values);
 | MySQL | `?` |
 | SQLite and D1 | `?` or `?1`, `?2` |
 
-A value can be text, a number, `true`, `false` or `null`. PostgreSQL does not turn text into a date by itself. Name the type, as in `$1::date`.
+PostgreSQL does not turn text into a date by itself. Name the type, as in `$1::date`.
 
 ## Change two things together
 
@@ -177,7 +178,7 @@ Your route is public. Return only what every visitor may see. Browsers and searc
 | `execute(sql, params)` | How many rows changed, as text such as `1`. |
 | `transaction(statements)` | How many rows each statement changed, as a JSON list. All of them take effect or none does. |
 
-`sql` is a string. `params` is a JSON list in a string. Leave it out when the SQL has no placeholders. `statements` is a JSON list in a string. Each item has `sql` and can have `params`. Every function returns a `string` and accepts options in braces at the end.
+`sql` is a string. `params` is a list in brackets with up to 64 values, or a JSON list in a string. Leave it out when the SQL has no placeholders. `statements` is a JSON list in a string. Each item has `sql` and can have `params`. Every function returns a `string` and accepts options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |

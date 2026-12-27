@@ -39,9 +39,9 @@ Guide: `docs/language/sql.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `query(sql: string, params?: string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
-| `queryOne(sql: string, params?: string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
-| `execute(sql: string, params?: string): string` | `string` | Run a change and return how many rows changed, as text. |
+| `query(sql: string, params?: list \| string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
+| `queryOne(sql: string, params?: list \| string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
+| `execute(sql: string, params?: list \| string): string` | `string` | Run a change and return how many rows changed, as text. |
 | `transaction(statements: string): string` | `string` | Run a list of statements together. Return how many rows each one changed. |
 
 ## blasto:postgres
@@ -54,9 +54,9 @@ Guide: `docs/language/postgres.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `query(sql: string, params?: string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
-| `queryOne(sql: string, params?: string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
-| `execute(sql: string, params?: string): string` | `string` | Run a change and return how many rows changed, as text. |
+| `query(sql: string, params?: list \| string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
+| `queryOne(sql: string, params?: list \| string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
+| `execute(sql: string, params?: list \| string): string` | `string` | Run a change and return how many rows changed, as text. |
 
 ## blasto:mysql
 
@@ -68,9 +68,9 @@ Guide: `docs/language/mysql.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `query(sql: string, params?: string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
-| `queryOne(sql: string, params?: string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
-| `execute(sql: string, params?: string): string` | `string` | Run a change and return how many rows changed, as text. |
+| `query(sql: string, params?: list \| string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
+| `queryOne(sql: string, params?: list \| string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
+| `execute(sql: string, params?: list \| string): string` | `string` | Run a change and return how many rows changed, as text. |
 | `transaction(statements: string): string` | `string` | Run a list of statements together. All of them take effect or none does. |
 
 ## blasto:mongodb

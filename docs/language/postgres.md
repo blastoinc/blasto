@@ -28,6 +28,14 @@ It prints the rows as JSON text. You can also use [`blasto:sql`](sql.md) for Pos
 
 The default variable is `POSTGRES_URL`. For tests, set `POSTGRES_REST_URL` to a local gateway. The compiler rejects an address in the source.
 
+## Send values separately
+
+Put `$1` and `$2` in the SQL and send a list of values beside it. Text from a visitor then stays text and cannot change your SQL.
+
+```text
+execute("INSERT INTO menu VALUES ($1, $2)", [name, price]);
+```
+
 ## Where it runs
 
 Native programs use `sqlx`. Workers call the REST gateway named by `POSTGRES_REST_URL`. `blasto test` stays offline.
