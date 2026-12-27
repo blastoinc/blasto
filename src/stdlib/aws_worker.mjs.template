@@ -1,0 +1,129 @@
+// Send one checked request to AWS with Workers fetch. AWS accepts a request
+// only with a signature, made here with Web Crypto. Reasons never repeat a
+// name, a key or a value.
+async function host_aws(request, env) {
+  const read = name => (typeof env?.[name] === 'string' ? env[name] : '')
+  const { action, target, key, regionEnv } = request
+  const region = regionEnv ? read(regionEnv) : read('AWS_REGION') || read('AWS_DEFAULT_REGION')
+  if (!region) return `!missing environment variable ${regionEnv || 'AWS_REGION'}`
+  // The region becomes part of the address that receives the signed request.
+  if (!/^[a-z0-9-]{1,63}$/.test(region)) {
+    return `!environment variable ${regionEnv || 'AWS_REGION'} must hold a region such as us-east-1`
+  }
+  const id = read('AWS_ACCESS_KEY_ID')
+  const secret = read('AWS_SECRET_ACCESS_KEY')
+  const token = read('AWS_SESSION_TOKEN')
+  if (!id) return '!missing environment variable AWS_ACCESS_KEY_ID'
+  if (!secret) return '!missing environment variable AWS_SECRET_ACCESS_KEY'
+
+  const storage = action.startsWith('s3')
+  const service = storage ? 's3' : action === 'sqsSend' ? 'sqs' : 'secretsmanager'
+  const headers = {}
+  let method = 'POST'
+  let body = ''
+  let path = '/'
+  let host = ''
+  if (storage) {
+    method = { s3Get: 'GET', s3Put: 'PUT', s3Delete: 'DELETE' }[action]
+    // AWS signs every character except these. encodeURIComponent leaves five more.
+    const encode = text => encodeURIComponent(text).replace(/[!'()*]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())
+    path = '/' + key.split('/').map(encode).join('/')
+    // A secure address covers one name in front, so a name with a dot goes in the path.
+    if (/^[a-z0-9-]+$/.test(target) && !read('AWS_ENDPOINT_URL')) host = target + '.'
+    else path = `/${target}${path}`
+    if (action === 's3Put') {
+      body = request.body
+      headers['content-type'] = 'text/plain; charset=utf-8'
+    }
+  } else if (service === 'sqs') {
+    body = JSON.stringify({ QueueUrl: target, MessageBody: request.body })
+    headers['content-type'] = 'application/x-amz-json-1.0'
+    headers['x-amz-target'] = 'AmazonSQS.SendMessage'
+  } else {
+    body = JSON.stringify({ SecretId: target })
+    headers['content-type'] = 'application/x-amz-json-1.1'
+    headers['x-amz-target'] = 'secretsmanager.GetSecretValue'
+  }
+  const domain = region.startsWith('cn-') ? 'amazonaws.com.cn' : region.startsWith('eusc-') ? 'amazonaws.eu' : 'amazonaws.com'
+  const base = read('AWS_ENDPOINT_URL') || `https://${host}${service}.${region}.${domain}`
+  let url
+  try {
+    url = new URL(base.replace(/\/+$/, '') + path)
+  } catch {
+    return '!environment variable AWS_ENDPOINT_URL must hold an address'
+  }
+  const local = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
+  if (url.protocol !== 'https:' && !local) return '!use an https address, or http on this computer for tests'
+  // fetch would turn a/../b into b and ask for another file.
+  if (!url.pathname.endsWith(path)) return '!a Worker cannot use a key with a part that is only dots'
+
+  const encoder = new TextEncoder()
+  const hex = bytes => Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2, '0')).join('')
+  const hash = async text => hex(await crypto.subtle.digest('SHA-256', encoder.encode(text)))
+  const hmac = async (key, text) => {
+    const signer = await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+    return crypto.subtle.sign('HMAC', signer, encoder.encode(text))
+  }
+  async function signed() {
+    const time = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '')
+    const all = { ...headers, host: url.host, 'x-amz-content-sha256': await hash(body), 'x-amz-date': time }
+    if (token) all['x-amz-security-token'] = token
+    const names = Object.keys(all).sort()
+    const lines = names.map(name => `${name}:${all[name]}\n`).join('')
+    const text = [method, url.pathname, '', lines, names.join(';'), all['x-amz-content-sha256']].join('\n')
+    const scope = `${time.slice(0, 8)}/${region}/${service}/aws4_request`
+    let signer = encoder.encode('AWS4' + secret)
+    for (const part of scope.split('/')) signer = await hmac(signer, part)
+    const signature = hex(await hmac(signer, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${await hash(text)}`))
+    all.authorization = `AWS4-HMAC-SHA256 Credential=${id}/${scope}, SignedHeaders=${names.join(';')}, Signature=${signature}`
+    delete all.host // fetch adds it.
+    return all
+  }
+
+  // Read up to 1 MiB, so a huge object cannot fill the memory.
+  async function text(response) {
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+    let size = 0
+    let result = ''
+    const add = (...part) => {
+      try { result += decoder.decode(...part) } catch { throw '!the object is not UTF-8 text' }
+    }
+    for await (const chunk of response.body ?? []) {
+      size += chunk.byteLength
+      if (size > 1048576) throw '!the object exceeds 1 MiB'
+      add(chunk, { stream: true })
+    }
+    add()
+    return result
+  }
+
+  // One limit covers every try and wait.
+  const signal = AbortSignal.timeout(30000)
+  try {
+    for (let tries = 1; ; tries++) {
+      const response = await fetch(url.href, { method, headers: await signed(), body: body || undefined, redirect: 'manual', signal })
+      if (response.ok) {
+        const reply = await text(response)
+        if (action === 's3Get') return '=' + reply
+        if (storage) return '=OK'
+        const data = JSON.parse(reply)
+        if (service === 'sqs') return '=' + (data.MessageId ?? '')
+        return typeof data.SecretString === 'string' ? '=' + data.SecretString : '!the secret is not text'
+      }
+      const problem = await text(response).catch(() => '')
+      let code = /<Code>([^<]*)<\/Code>/.exec(problem)?.[1]
+      if (!storage) {
+        try {
+          const data = JSON.parse(problem)
+          code = String(data.__type ?? data.code ?? '').split('#').pop().split(':')[0]
+        } catch {}
+      }
+      const busy = response.status >= 500 || response.status === 429 || /^(Throttl|RequestThrottled|SlowDown|TooManyRequests)/.test(code ?? '')
+      if (!busy || tries === 3) return `!code ${code ?? ''}`
+      await new Promise(done => setTimeout(done, 200 * tries))
+    }
+  } catch (error) {
+    if (signal.aborted) return '!AWS took too long to answer'
+    return typeof error === 'string' ? error : '!the AWS call failed'
+  }
+}

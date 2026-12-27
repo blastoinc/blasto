@@ -37,7 +37,7 @@ The first build downloads Rust packages and can take several minutes. No AI is i
 
 ## Sign in without a key in the code
 
-Blasto never accepts an AWS key in a `.blasto` file. There is no option for one. The AWS SDK finds your sign-in when the program runs. It checks these variables first.
+Blasto never accepts an AWS key in a `.blasto` file. There is no option for one. A native program finds your sign-in through the AWS SDK when it runs. It checks these variables first. A Worker checks only these.
 
 | Variable | What it holds |
 | --- | --- |
@@ -96,18 +96,34 @@ Use the name of the secret or its ARN, which is its full AWS name. Do not print 
 
 ## Where it runs
 
-Use this module in a native program or a native server. It does not run on Cloudflare Workers. The AWS SDK for Rust opens its own secure connections, and a Blasto program in a Worker cannot do that. The compiler stops before it builds anything.
+Use this module in a native program, a native server or a [Cloudflare Worker](worker.md). The same `menu.blasto` works in all three.
 
-```text
-`blasto:aws` does not support Cloudflare Workers. Use a native program or a native server
+Build it for a Worker with `target/release/blasto build menu.blasto --emit=worker-module -o menu`.
+
+In a Worker, pass the variables that the calls need. Save the two keys and the token with `wrangler secret put`, never in a file you share.
+
+```js
+import program from './menu/program.wasm'
+import { run } from './menu/host.mjs'
+
+export default {
+  async fetch(request, env) {
+    const { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY } = env
+    return new Response(await run(program, [], { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY }))
+  },
+}
 ```
 
-Blasto does not sign AWS requests with code of its own. In a Worker, you have two other choices.
+A few things differ in a Worker.
 
-- Put the AWS call in a small native server and call that server with [`blasto:http`](http.md#use-it-in-a-cloudflare-worker). Check who is asking before the server answers.
-- Keep the file in Cloudflare R2, which also stores files. Read it in your Worker with [`blasto:cloudflare`](cloudflare.md#save-a-file-in-r2).
+- It needs `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. It cannot use a saved profile or the role of a server. Make a key for this Worker alone and allow only the actions it needs.
+- `host.mjs` signs each request with Web Crypto. The keys stay there and are not passed to your calls.
+- It cannot use a file name with a part that is only dots, such as `a/../b`.
+- It tries up to three times when AWS is busy. It does not try again after a lost connection.
 
-Browser, CGI, assembly and non-desktop `--target` builds do not support these calls either. See [where modules work](stdlib.md#where-modules-work).
+For a local test, set `AWS_ENDPOINT_URL` to the address of a stand-in server. It must use https, or http on this computer.
+
+Browser, CGI, assembly and non-desktop `--target` builds do not support these calls. See [where modules work](stdlib.md#where-modules-work).
 
 ## Function reference
 
@@ -130,12 +146,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 - Files and messages hold UTF-8 text up to 1 MiB. A queue can have a lower limit of its own. `s3Put` marks the file as plain text.
 - `getSecret` reads text secrets. It fails for a secret saved as bytes.
 - `blasto:gcp` and `blasto:azure` also have a `getSecret`. Import each one in its own file.
-- A call stops after 30 seconds in a native program and after 4 seconds in a native server. Finding your sign-in counts too.
+- A call stops after 30 seconds in a native program or a Worker and after 4 seconds in a native server. Finding your sign-in counts too.
 - The AWS SDK can try again after a short network problem. A call that ran out of time may still have changed something.
 
 | Reason | What to check |
 | --- | --- |
 | `missing environment variable AWS_REGION` | The region is set where the program runs. |
+| `missing environment variable AWS_ACCESS_KEY_ID` | A Worker needs both keys in the settings you pass. |
 | `could not sign the request. Check the AWS credentials` | The program can find your sign-in. |
 | `AWS refused the credentials` | The key is active and has no typing mistakes. |
 | `the AWS credentials have expired` | Get a new temporary key. |
