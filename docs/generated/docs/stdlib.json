@@ -382,7 +382,7 @@
         },
         {
           "description": "Run a list of statements together. Return how many rows each one changed.",
-          "example": "transaction(\"[\\\"UPDATE drinks SET stock = stock - 1\\\",\\\"INSERT INTO sales (name) VALUES ('Tea')\\\"]\")",
+          "example": "transaction(`[{\"sql\": \"UPDATE drinks SET stock = stock - 1\"}, {\"sql\": \"INSERT INTO sales VALUES (?)\", \"params\": [\"Tea\"]}]`)",
           "inputs": [
             "statements: string"
           ],
@@ -545,6 +545,22 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Run a list of statements together. All of them take effect or none does.",
+          "example": "transaction(`[{\"sql\": \"UPDATE drinks SET stock = stock - 1\"}, {\"sql\": \"INSERT INTO sales VALUES (?)\", \"params\": [\"Tea\"]}]`)",
+          "inputs": [
+            "statements: string"
+          ],
+          "name": "transaction",
+          "result": "string",
+          "signature": "transaction(statements: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/mysql.md",
@@ -557,9 +573,13 @@
         {
           "description": "The variable with the REST gateway address.",
           "name": "restEnv"
+        },
+        {
+          "description": "The Hyperdrive binding name. Workers only.",
+          "name": "binding"
         }
       ],
-      "summary": "Read and change rows in MySQL, or through a REST gateway.",
+      "summary": "Read and change rows in MySQL, from your computer or a Worker.",
       "targets": {
         "browser": false,
         "native": true,

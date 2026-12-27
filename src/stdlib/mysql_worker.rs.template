@@ -9,12 +9,12 @@ fn blasto_mysql_transport(request: BlastoMysqlRequest) -> Result<String, String>
 
 fn blasto_mysql_message(request: &BlastoMysqlRequest) -> String {
     format!(
-        r#"{{"module":"mysql","action":{},"sql":{}, "values":{}, "endpoint":{}, "token":{}, "extra":{}}}"#,
+        r#"{{"module":"mysql","action":{},"sql":{},"values":{},"endpoint":{},"extra":{},"binding":{}}}"#,
         quoted(request.action),
         quoted(&request.sql),
         quoted(&request.values),
         quoted(request.rest_env),
-        quoted(""),
-        quoted(request.url_env)
+        quoted(request.url_env),
+        quoted(request.binding)
     )
 }

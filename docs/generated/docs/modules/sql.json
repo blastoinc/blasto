@@ -57,7 +57,7 @@
     },
     {
       "description": "Run a list of statements together. Return how many rows each one changed.",
-      "example": "transaction(\"[\\\"UPDATE drinks SET stock = stock - 1\\\",\\\"INSERT INTO sales (name) VALUES ('Tea')\\\"]\")",
+      "example": "transaction(`[{\"sql\": \"UPDATE drinks SET stock = stock - 1\"}, {\"sql\": \"INSERT INTO sales VALUES (?)\", \"params\": [\"Tea\"]}]`)",
       "inputs": [
         "statements: string"
       ],

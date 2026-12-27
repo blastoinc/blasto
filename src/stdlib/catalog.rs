@@ -86,7 +86,7 @@ const MODULES: &[(&str, &str)] = &[
     ),
     (
         "mysql",
-        "Read and change rows in MySQL, or through a REST gateway.",
+        "Read and change rows in MySQL, from your computer or a Worker.",
     ),
     ("mongodb", "Read and change documents in MongoDB."),
     (
@@ -376,6 +376,11 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "mysql",
         "restEnv",
         "The variable with the REST gateway address.",
+    ),
+    (
+        "mysql",
+        "binding",
+        "The Hyperdrive binding name. Workers only.",
     ),
     (
         "mongodb",
@@ -1148,13 +1153,14 @@ const NOTES: &[Note] = &[
     n("sql", "query", "string", "Run a statement and return every row as a JSON list of objects.", "query(\"SELECT name FROM drinks\", \"[]\")", None),
     n("sql", "queryOne", "string", "Return the first row as a JSON object. Fail if there is none.", "queryOne(\"SELECT name FROM drinks WHERE id = ?\", \"[1]\")", None),
     n("sql", "execute", "string", "Run a change and return how many rows changed, as text.", "execute(\"UPDATE drinks SET price = ?\", \"[3]\")", None),
-    n("sql", "transaction", "string", "Run a list of statements together. Return how many rows each one changed.", "transaction(\"[\\\"UPDATE drinks SET stock = stock - 1\\\",\\\"INSERT INTO sales (name) VALUES ('Tea')\\\"]\")", None),
+    n("sql", "transaction", "string", "Run a list of statements together. Return how many rows each one changed.", "transaction(`[{\"sql\": \"UPDATE drinks SET stock = stock - 1\"}, {\"sql\": \"INSERT INTO sales VALUES (?)\", \"params\": [\"Tea\"]}]`)", None),
     n("postgres", "query", "string", "Run a statement and return every row as a JSON list of objects.", "query(\"SELECT name FROM drinks\")", None),
     n("postgres", "queryOne", "string", "Return the first row as a JSON object. Fail if there is none.", "queryOne(\"SELECT name FROM drinks WHERE id = $1\", \"[1]\")", None),
     n("postgres", "execute", "string", "Run a change and return how many rows changed, as text.", "execute(\"UPDATE drinks SET price = $1\", \"[3]\")", None),
     n("mysql", "query", "string", "Run a statement and return every row as a JSON list of objects.", "query(\"SELECT name FROM drinks\")", None),
     n("mysql", "queryOne", "string", "Return the first row as a JSON object. Fail if there is none.", "queryOne(\"SELECT name FROM drinks WHERE id = ?\", \"[1]\")", None),
     n("mysql", "execute", "string", "Run a change and return how many rows changed, as text.", "execute(\"UPDATE drinks SET price = ?\", \"[3]\")", None),
+    n("mysql", "transaction", "string", "Run a list of statements together. All of them take effect or none does.", "transaction(`[{\"sql\": \"UPDATE drinks SET stock = stock - 1\"}, {\"sql\": \"INSERT INTO sales VALUES (?)\", \"params\": [\"Tea\"]}]`)", None),
     n("mongodb", "find", "string", "Return every matching document as a JSON list.", "find(\"drinks\")", None),
     n("mongodb", "findOne", "string", "Return the first matching document as JSON. Fail if there is none.", "findOne(\"drinks\", \"{\\\"name\\\":\\\"Tea\\\"}\")", None),
     n("mongodb", "insertOne", "string", "Insert one document and return its ID.", "insertOne(\"drinks\", \"{\\\"name\\\":\\\"Tea\\\"}\")", None),

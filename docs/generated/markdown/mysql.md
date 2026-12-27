@@ -1,6 +1,6 @@
 # blasto:mysql
 
-Read and change rows in MySQL, or through a REST gateway.
+Read and change rows in MySQL, from your computer or a Worker.
 
 Example: `query("SELECT name FROM drinks")`
 
@@ -29,3 +29,11 @@ Example: `queryOne("SELECT name FROM drinks WHERE id = ?", "[1]")`
 Run a change and return how many rows changed, as text.
 
 Example: `execute("UPDATE drinks SET price = ?", "[3]")`
+
+## transaction
+
+`transaction(statements: string): string`
+
+Run a list of statements together. All of them take effect or none does.
+
+Example: `transaction(`[{"sql": "UPDATE drinks SET stock = stock - 1"}, {"sql": "INSERT INTO sales VALUES (?)", "params": ["Tea"]}]`)`

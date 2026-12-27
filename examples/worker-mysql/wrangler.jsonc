@@ -1,0 +1,15 @@
+{
+  "name": "blasto-worker-mysql",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-09-01",
+  "dev": { "ip": "127.0.0.1", "port": 8844 },
+  // The address is for practice on your computer. Online, Cloudflare keeps the
+  // real address and password. Put your own Hyperdrive ID here.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "your-hyperdrive-id",
+      "localConnectionString": "mysql://cafe:practice@127.0.0.1:3306/cafe"
+    }
+  ]
+}

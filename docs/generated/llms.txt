@@ -14,7 +14,7 @@
 - [blasto:http](docs/modules/http.json): Send requests to web services and return the reply as text.
 - [blasto:sql](docs/modules/sql.json): Read and change rows in PostgreSQL, MySQL, SQLite or Cloudflare D1.
 - [blasto:postgres](docs/modules/postgres.json): Read and change rows in PostgreSQL, or through a REST gateway.
-- [blasto:mysql](docs/modules/mysql.json): Read and change rows in MySQL, or through a REST gateway.
+- [blasto:mysql](docs/modules/mysql.json): Read and change rows in MySQL, from your computer or a Worker.
 - [blasto:mongodb](docs/modules/mongodb.json): Read and change documents in MongoDB.
 - [blasto:redis](docs/modules/redis.json): Save small pieces of text under a name, or use Workers KV.
 - [blasto:memcached](docs/modules/memcached.json): Keep text for a short time so a program can reuse it.

@@ -1,0 +1,6 @@
+import { query } from "blasto:mysql";
+
+/// Show every drink and how many cups are left.
+function main(): void {
+    console.log(query("SELECT name, cups FROM stock ORDER BY name"));
+}

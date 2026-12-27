@@ -1,4 +1,4 @@
-//! `blasto:mysql`: checked statements through sqlx, or a REST gateway on Workers.
+//! `blasto:mysql`: checked statements through sqlx, Hyperdrive on Workers, or a REST gateway.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 pub(super) static MODULE: Module = Module {
@@ -20,6 +20,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_mysql_execute",
             inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
         },
+        Function {
+            name: "transaction",
+            rust: "blasto_mysql_transaction",
+            inputs: &[Input::Text("statements")],
+        },
     ],
     options: &[
         OptionField {
@@ -32,9 +37,23 @@ pub(super) static MODULE: Module = Module {
             rust: "rest_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "binding",
+            rust: "binding",
+            kind: OptionKind::Name { dash: false },
+        },
     ],
     options_type: "BlastoMysqlOptions",
-    renamed: &[("all", "query"), ("first", "queryOne"), ("exec", "execute")],
+    renamed: &[
+        ("all", "query"),
+        ("first", "queryOne"),
+        ("exec", "execute"),
+        ("run", "execute"),
+        ("batch", "transaction"),
+        ("begin", "transaction"),
+        ("commit", "transaction"),
+        ("rollback", "transaction"),
+    ],
     runtime: include_str!("mysql.rs.template"),
     offline: include_str!("mysql_offline.rs.template"),
     native: include_str!("mysql_native.rs.template"),
@@ -75,6 +94,24 @@ mod runtime {
         assert_eq!(data["module"], "mysql");
         assert_eq!(data["action"], "query");
         assert_eq!(data["sql"], "SELECT name FROM menu WHERE name = $1");
+    }
+
+    #[test]
+    fn a_transaction_travels_as_one_list() {
+        let list = r#"[{"sql":"DELETE FROM menu","changes":1}]"#;
+        let data = message(blasto_mysql_transaction(
+            list.into(),
+            BlastoMysqlOptions::default(),
+        ));
+        assert_eq!(data["action"], "transaction");
+        assert_eq!(data["values"], list);
+        assert_eq!(data["binding"], "HYPERDRIVE");
+        let none = BlastoMysqlOptions::default();
+        assert!(blasto_mysql_transaction("DELETE FROM menu".into(), none).is_err());
+        for sql in ["commit", " -- x\n COMMIT", "/* x */ rollback", "# x\nbegin"] {
+            assert!(blasto_mysql_control(sql), "{sql:?}");
+        }
+        assert!(!blasto_mysql_control("UPDATE menu SET name = 'commit'"));
     }
 
     #[test]

@@ -36,7 +36,6 @@
 **Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. The [three examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
 
 - Read a reply as it arrives, such as text from an AI model, and support WebSockets.
-- Connect to MySQL through Hyperdrive with transactions. Today `blasto:mysql` needs a web gateway in a Worker.
 - Send email from a Worker, and use the AWS, Google Cloud and Azure modules there.
 
 **Language decision.** One Rust parser accepts one language in `.blasto` files. The earlier grammar is gone. There is no fallback parser, compatibility flag or optional TypeScript frontend. When adding a feature, start with how a TypeScript developer would write it. Keep Blasto’s precise integers, checked operations and explicit handling of missing values. The parser generates safe Rust and Rust builds native code or WebAssembly. Compiling a Blasto program requires no Node.js installation. We never execute model-generated JavaScript.

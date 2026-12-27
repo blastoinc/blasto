@@ -153,67 +153,256 @@ fn blasto_mysql_pool(key: &'static str) -> Result<sqlx::MySqlPool, String> {
     Ok(pool)
 }
 
-async fn blasto_mysql_run(request: &BlastoMysqlRequest) -> Result<String, String> {
-    let pool = blasto_mysql_pool(request.url_env)?;
-    let values: Vec<serde_json::Value> =
-        serde_json::from_str(request.values.trim()).map_err(|_| BLASTO_MYSQL_VALUES)?;
-    let mut query = sqlx::query::<sqlx::MySql>(&request.sql);
-    for value in values {
-        query = match value {
-            serde_json::Value::Null => query.bind(None::<String>),
-            serde_json::Value::Bool(value) => query.bind(value),
+enum BlastoMysqlValue {
+    Null,
+    Bool(bool),
+    Whole(i64),
+    Decimal(f64),
+    Text(String),
+}
+
+fn blasto_mysql_values(values: Vec<serde_json::Value>) -> Result<Vec<BlastoMysqlValue>, String> {
+    let value = |value| {
+        Ok(match value {
+            serde_json::Value::Null => BlastoMysqlValue::Null,
+            serde_json::Value::Bool(value) => BlastoMysqlValue::Bool(value),
+            serde_json::Value::String(value) => BlastoMysqlValue::Text(value),
             serde_json::Value::Number(number) => {
                 if let Some(value) = number.as_i64() {
-                    query.bind(value)
-                } else if let Some(value) = number.as_f64() {
-                    query.bind(value)
+                    BlastoMysqlValue::Whole(value)
+                } else if let Some(value) = number.as_f64().filter(|_| number.is_f64()) {
+                    BlastoMysqlValue::Decimal(value)
                 } else {
-                    return Err("a whole number in the values is too large".to_string());
+                    return Err("a whole number in the values is too large".into());
                 }
             }
-            serde_json::Value::String(value) => query.bind(value),
             _ => return Err(BLASTO_MYSQL_VALUES.into()),
+        })
+    };
+    values.into_iter().map(value).collect()
+}
+
+struct BlastoMysqlStatement {
+    sql: String,
+    values: Vec<BlastoMysqlValue>,
+    // How many rows it must change. Any other count undoes everything.
+    changes: Option<u64>,
+}
+
+// Read the whole list first. A mistake in the last item stops the first one.
+fn blasto_mysql_statements(text: &str) -> Result<Vec<BlastoMysqlStatement>, String> {
+    let list: Vec<serde_json::Value> =
+        serde_json::from_str(text).map_err(|_| BLASTO_MYSQL_STATEMENTS)?;
+    if list.is_empty() {
+        return Err(BLASTO_MYSQL_STATEMENTS.into());
+    }
+    let mut statements = Vec::new();
+    for item in list {
+        let serde_json::Value::Object(mut item) = item else {
+            return Err(BLASTO_MYSQL_STATEMENTS.into());
+        };
+        let params = match item.remove("params") {
+            Some(serde_json::Value::Array(params)) => params,
+            Some(_) => return Err(BLASTO_MYSQL_VALUES.into()),
+            None => Vec::new(),
+        };
+        let changes = match item.remove("changes") {
+            Some(count) => Some(count.as_u64().ok_or(BLASTO_MYSQL_STATEMENTS)?),
+            None => None,
+        };
+        let Some(serde_json::Value::String(sql)) = item.remove("sql") else {
+            return Err(BLASTO_MYSQL_STATEMENTS.into());
+        };
+        if !item.is_empty() || sql.trim().is_empty() || sql.contains('\0') {
+            return Err(BLASTO_MYSQL_STATEMENTS.into());
+        }
+        if blasto_mysql_control(&sql) {
+            return Err(BLASTO_MYSQL_CONTROL.into());
+        }
+        let values = blasto_mysql_values(params)?;
+        statements.push(BlastoMysqlStatement { sql, values, changes });
+    }
+    Ok(statements)
+}
+
+// Values travel beside the SQL. They never become part of its text.
+fn blasto_mysql_bind<'a>(
+    sql: &'a str,
+    values: &'a [BlastoMysqlValue],
+) -> sqlx::query::Query<'a, sqlx::MySql, sqlx::mysql::MySqlArguments> {
+    let mut query = sqlx::query::<sqlx::MySql>(sql);
+    for value in values {
+        query = match value {
+            BlastoMysqlValue::Null => query.bind(None::<String>),
+            BlastoMysqlValue::Bool(value) => query.bind(value),
+            BlastoMysqlValue::Whole(value) => query.bind(value),
+            BlastoMysqlValue::Decimal(value) => query.bind(value),
+            BlastoMysqlValue::Text(value) => query.bind(value),
         };
     }
-    let reason = |_| "the database rejected the statement".to_string();
-    match request.action {
+    query
+}
+
+async fn blasto_mysql_run(request: &BlastoMysqlRequest) -> Result<String, String> {
+    let reason = |error: sqlx::Error| blasto_mysql_reason(&error);
+    if request.action == "transaction" {
+        let statements = blasto_mysql_statements(&request.values)?;
+        let pool = blasto_mysql_pool(request.url_env)?;
+        let mut transaction = pool.begin().await.map_err(reason)?;
+        let mut counts = Vec::new();
+        for (index, statement) in statements.iter().enumerate() {
+            let query = blasto_mysql_bind(&statement.sql, &statement.values);
+            let failed = match query.execute(&mut *transaction).await {
+                Ok(done) => {
+                    let count = done.rows_affected();
+                    counts.push(count.to_string());
+                    let wanted = statement.changes.filter(|wanted| *wanted != count);
+                    wanted.map(|wanted| format!("changed {count} rows instead of {wanted}"))
+                }
+                Err(error) => Some(blasto_mysql_reason(&error)),
+            };
+            if let Some(failed) = failed {
+                // Dropping the transaction would undo it too, but later.
+                let _ = transaction.rollback().await;
+                return Err(format!("statement {}: {failed}", index + 1));
+            }
+        }
+        transaction.commit().await.map_err(reason)?;
+        return Ok(format!("[{}]", counts.join(",")));
+    }
+    let values = serde_json::from_str(request.values.trim()).map_err(|_| BLASTO_MYSQL_VALUES)?;
+    let values = blasto_mysql_values(values)?;
+    let pool = blasto_mysql_pool(request.url_env)?;
+    let query = blasto_mysql_bind(&request.sql, &values);
+    let text = match request.action {
         "execute" => {
             let done = query.execute(&pool).await.map_err(reason)?;
-            Ok(done.rows_affected().to_string())
+            return Ok(done.rows_affected().to_string());
         }
         "queryOne" => {
             let row = query.fetch_optional(&pool).await.map_err(reason)?;
-            let row = row.ok_or("no row matched")?;
-            blasto_mysql_text(blasto_mysql_row(&row)?.to_string().into_bytes())
+            blasto_mysql_row(&row.ok_or("no row matched")?)?.to_string()
         }
         _ => {
             let rows = query.fetch_all(&pool).await.map_err(reason)?;
-            let mut list = Vec::new();
-            for row in &rows {
-                list.push(blasto_mysql_row(row)?);
-            }
-            blasto_mysql_text(serde_json::Value::Array(list).to_string().into_bytes())
+            let rows: Result<Vec<_>, String> = rows.iter().map(blasto_mysql_row).collect();
+            serde_json::Value::Array(rows?).to_string()
         }
+    };
+    if text.len() > BLASTO_MYSQL_LIMIT {
+        return Err("the reply exceeds 1 MiB. Add a LIMIT to the query".into());
+    }
+    Ok(text)
+}
+
+fn blasto_mysql_row(row: &sqlx::mysql::MySqlRow) -> Result<serde_json::Value, String> {
+    use sqlx::{Column, Row, ValueRef};
+
+    let mut fields = serde_json::Map::new();
+    for (index, column) in row.columns().iter().enumerate() {
+        let raw = row.try_get_raw(index).map_err(|_| BLASTO_MYSQL_COLUMN)?;
+        let value = if raw.is_null() {
+            serde_json::Value::Null
+        } else {
+            blasto_mysql_cell(row, index).ok_or(BLASTO_MYSQL_COLUMN)?
+        };
+        fields.insert(column.name().to_owned(), value);
+    }
+    Ok(serde_json::Value::Object(fields))
+}
+
+fn blasto_mysql_cell(row: &sqlx::mysql::MySqlRow, index: usize) -> Option<serde_json::Value> {
+    use sqlx::types::chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+    use sqlx::{Row, TypeInfo, ValueRef};
+
+    let raw = row.try_get_raw(index).ok()?;
+    let info = raw.type_info().into_owned();
+    macro_rules! read {
+        ($kind:ty) => {
+            row.try_get_unchecked::<$kind, _>(index).ok()?
+        };
+    }
+    Some(match info.name() {
+        // MySQL saves BOOLEAN as TINYINT(1).
+        "BOOLEAN" => read!(bool).into(),
+        "TINYINT" | "SMALLINT" | "MEDIUMINT" | "INT" | "BIGINT" => read!(i64).into(),
+        "YEAR" | "BIT" => read!(u64).into(),
+        name if name.ends_with(" UNSIGNED") => read!(u64).into(),
+        "FLOAT" => blasto_mysql_short(read!(f32)),
+        "DOUBLE" => blasto_mysql_decimal(read!(f64)),
+        "DATE" => read!(NaiveDate).to_string().into(),
+        "TIME" => read!(sqlx::mysql::types::MySqlTime).to_string().into(),
+        "DATETIME" => blasto_mysql_moment(read!(NaiveDateTime)).into(),
+        "TIMESTAMP" => (blasto_mysql_moment(read!(DateTime<Utc>).naive_utc()) + "Z").into(),
+        "DECIMAL" | "CHAR" | "VARCHAR" | "TINYTEXT" | "TEXT" | "MEDIUMTEXT" | "LONGTEXT"
+        | "ENUM" | "SET" | "JSON" => read!(String).into(),
+        "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" => {
+            blasto_mysql_base64(read!(&[u8]))
+        }
+        _ => return None,
+    })
+}
+
+fn blasto_mysql_base64(bytes: &[u8]) -> serde_json::Value {
+    use base64::Engine;
+
+    base64::engine::general_purpose::STANDARD
+        .encode(bytes)
+        .into()
+}
+
+// JSON has no way to write these three as numbers.
+fn blasto_mysql_decimal(value: f64) -> serde_json::Value {
+    if value.is_nan() {
+        "NaN".into()
+    } else if value.is_infinite() {
+        let sign = if value < 0.0 { "-" } else { "" };
+        format!("{sign}Infinity").into()
+    } else {
+        value.into()
     }
 }
 
-fn blasto_mysql_row(row: &<sqlx::MySql as sqlx::Database>::Row) -> Result<serde_json::Value, String> {
-    use sqlx::Column;
-    use sqlx::Row;
-    let mut object = serde_json::Map::new();
-    for (index, column) in row.columns().iter().enumerate() {
-        let value = if let Ok(value) = row.try_get::<Option<String>, _>(index) {
-            value.map(serde_json::Value::String).unwrap_or(serde_json::Value::Null)
-        } else if let Ok(value) = row.try_get::<Option<i64>, _>(index) {
-            value.map(|n| serde_json::json!(n)).unwrap_or(serde_json::Value::Null)
-        } else if let Ok(value) = row.try_get::<Option<f64>, _>(index) {
-            value.map(|n| serde_json::json!(n)).unwrap_or(serde_json::Value::Null)
-        } else if let Ok(value) = row.try_get::<Option<bool>, _>(index) {
-            value.map(serde_json::Value::Bool).unwrap_or(serde_json::Value::Null)
-        } else {
-            return Err("a column has a type this module cannot read. Cast it to text in the query".to_string());
-        };
-        object.insert(column.name().to_owned(), value);
+// Read the short spelling again, so 1.1 does not become 1.100000023841858.
+fn blasto_mysql_short(value: f32) -> serde_json::Value {
+    blasto_mysql_decimal(value.to_string().parse().unwrap_or(value.into()))
+}
+
+fn blasto_mysql_moment(moment: sqlx::types::chrono::NaiveDateTime) -> String {
+    moment.format("%Y-%m-%dT%H:%M:%S%.f").to_string()
+}
+
+// Never print the error itself. It can contain the address, SQL or a value.
+fn blasto_mysql_reason(error: &sqlx::Error) -> String {
+    use sqlx::error::ErrorKind;
+
+    let reason = match error {
+        sqlx::Error::Database(problem) => match problem.kind() {
+            ErrorKind::UniqueViolation
+            | ErrorKind::ForeignKeyViolation
+            | ErrorKind::NotNullViolation
+            | ErrorKind::CheckViolation => "the change breaks a rule of the table",
+            _ => return blasto_mysql_refused(problem.code().as_deref()),
+        },
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => BLASTO_MYSQL_COLUMN,
+        sqlx::Error::PoolTimedOut | sqlx::Error::Io(_) | sqlx::Error::Tls(_) => {
+            "could not connect to the database"
+        }
+        sqlx::Error::Configuration(_) => "the database address is not valid",
+        _ => "the database call failed",
+    };
+    reason.into()
+}
+
+// A code is safe to show. The message beside it can quote names and values.
+fn blasto_mysql_refused(code: Option<&str>) -> String {
+    match code {
+        Some(code) if code.len() == 5 && code.starts_with("28") => {
+            "the database refused the user name or password".into()
+        }
+        Some(code) if code.len() == 5 && code.bytes().all(|b| b.is_ascii_alphanumeric()) => {
+            format!("the database rejected the statement with code {code}")
+        }
+        _ => "the database rejected the statement".into(),
     }
-    Ok(serde_json::Value::Object(object))
 }

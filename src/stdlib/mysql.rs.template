@@ -48,11 +48,18 @@ fn blasto_mysql_quote(text: &str) -> String {
 
 const BLASTO_MYSQL_VALUES: &str =
     "write the values as a JSON array of text, numbers, true, false or null";
+const BLASTO_MYSQL_STATEMENTS: &str =
+    "write the statements as a JSON array of objects with sql, params and changes";
+const BLASTO_MYSQL_CONTROL: &str =
+    "leave out BEGIN, COMMIT and ROLLBACK. transaction adds them for you";
+const BLASTO_MYSQL_COLUMN: &str =
+    "a column has a type this module cannot read. Cast it to text in the query";
 
 #[derive(Default)]
 struct BlastoMysqlOptions {
     url_env: Option<&'static str>,
     rest_env: Option<&'static str>,
+    binding: Option<&'static str>,
 }
 
 struct BlastoMysqlRequest {
@@ -61,6 +68,8 @@ struct BlastoMysqlRequest {
     values: String,
     url_env: &'static str,
     rest_env: &'static str,
+    // Workers read the binding. Native programs read the variable.
+    binding: &'static str,
 }
 
 fn blasto_mysql_query(sql: String, values: String, options: BlastoMysqlOptions) -> Result<String, String> {
@@ -73,6 +82,38 @@ fn blasto_mysql_query_one(sql: String, values: String, options: BlastoMysqlOptio
 
 fn blasto_mysql_execute(sql: String, values: String, options: BlastoMysqlOptions) -> Result<String, String> {
     blasto_mysql_transport(blasto_mysql_prepare("execute", sql, values, options)?)
+}
+
+// Every statement takes effect, or none does. The whole list travels in one
+// call because two calls can use different connections.
+fn blasto_mysql_transaction(
+    statements: String,
+    options: BlastoMysqlOptions,
+) -> Result<String, String> {
+    let list = statements.trim();
+    if !(list.starts_with('[') && list.ends_with(']')) {
+        return Err(BLASTO_MYSQL_STATEMENTS.into());
+    }
+    if statements.len() > BLASTO_MYSQL_LIMIT {
+        return Err("the statements and their values exceed 1 MiB".into());
+    }
+    blasto_mysql_transport(blasto_mysql_request("transaction", String::new(), statements, options))
+}
+
+fn blasto_mysql_request(
+    action: &'static str,
+    sql: String,
+    values: String,
+    options: BlastoMysqlOptions,
+) -> BlastoMysqlRequest {
+    BlastoMysqlRequest {
+        action,
+        sql,
+        values,
+        url_env: options.url_env.unwrap_or("MYSQL_URL"),
+        rest_env: options.rest_env.unwrap_or("MYSQL_REST_URL"),
+        binding: options.binding.unwrap_or("HYPERDRIVE"),
+    }
 }
 
 fn blasto_mysql_prepare(
@@ -91,13 +132,26 @@ fn blasto_mysql_prepare(
     if sql.len() + values.len() > BLASTO_MYSQL_LIMIT {
         return Err("the statement and its values exceed 1 MiB".into());
     }
-    Ok(BlastoMysqlRequest {
-        action,
-        sql,
-        values,
-        url_env: options.url_env.unwrap_or("MYSQL_URL"),
-        rest_env: options.rest_env.unwrap_or("MYSQL_REST_URL"),
-    })
+    Ok(blasto_mysql_request(action, sql, values, options))
+}
+
+// One of these inside a list would end the transaction early.
+fn blasto_mysql_control(sql: &str) -> bool {
+    let mut rest = sql.trim_start();
+    loop {
+        let after = if let Some(line) = rest.strip_prefix("--").or_else(|| rest.strip_prefix('#')) {
+            line.split_once('\n').map(|(_, rest)| rest)
+        } else if let Some(comment) = rest.strip_prefix("/*") {
+            comment.split_once("*/").map(|(_, rest)| rest)
+        } else {
+            break;
+        };
+        rest = after.unwrap_or_default().trim_start();
+    }
+    let word = rest.split(|c: char| !c.is_ascii_alphabetic()).next().unwrap_or_default();
+    ["BEGIN", "START", "COMMIT", "END", "ROLLBACK", "ABORT", "SAVEPOINT", "RELEASE"]
+        .iter()
+        .any(|control| word.eq_ignore_ascii_case(control))
 }
 
 fn blasto_mysql_address_ok(url: &str) -> bool {
