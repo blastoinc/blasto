@@ -15,13 +15,20 @@ const folder = mkdtempSync(join(tmpdir(), 'blasto-azure-'))
 const call = (name, inputs) => `    if (action === "${name}") {
         if (const text = ${name}(${inputs})) { return text; } else (const reason) { return "!" + reason; }
     }`
-writeFileSync(join(folder, 'cafe.blasto'), `import { blobDelete, blobGet, blobPut, getSecret, queueSend } from "blasto:azure";
+const other = (name, code) => call(name, '').replace(`${name}()`, code)
+writeFileSync(join(folder, 'cafe.blasto'), `import { blobDelete, blobGet, blobPut, getSecret, queueSend, request, requestBytes } from "blasto:azure";
 function answer(action: string, target: string, blob: string, body: string): string {
 ${call('blobGet', 'target, blob')}
 ${call('blobPut', 'target, blob, body')}
 ${call('blobDelete', 'target, blob')}
 ${call('queueSend', 'target, body')}
 ${call('getSecret', 'target, { vaultUrlEnv: "CAFE_VAULT" }')}
+${other('GET', 'request("GET", target, "")')}
+${other('POST', 'request("POST", target, body, { headers: { "Accept": blob } })')}
+${other('version', 'request("GET", target, "", { headers: { "x-ms-version": "2026-01-01", "x-ms-date": "now" } })')}
+${other('bytes', 'requestBytes("GET", target, "")')}
+${other('scoped', 'request("GET", target, "", { scope: "https://cafe.documents.azure.com/.default" })')}
+${other('again', 'request("GET", target, "", { maxRetries: 2, timeoutMs: 20000 })')}
     if (action === "twice") { return getSecret(target, { vaultUrlEnv: "CAFE_VAULT" }) + getSecret(target, { vaultUrlEnv: "CAFE_VAULT" }); }
     return "?";
 }
@@ -39,6 +46,21 @@ function azure(method, url, headers, body) {
   const item = { method, path, sign: headers.authorization, body: body.toString() }
   seen.push(item)
   const fail = (status, code) => [status, `<Error><Code>${code}</Code><Message>practice-detail</Message></Error>`, { 'x-ms-error-code': code }]
+  if (path.startsWith('/any')) {
+    const date = headers['x-ms-date']
+    if (date && date !== 'now') {
+      assert(Math.abs(Date.parse(date) - Date.now()) < 5000, date)
+      assert.equal(new Date(date).toUTCString(), date)
+    }
+    Object.assign(item, { version: headers['x-ms-version'], dated: !!date, intent: headers['x-ms-file-request-intent'], type: body.length ? headers['content-type'] : undefined, accept: headers.accept === '*/*' ? undefined : headers.accept })
+    if (path.endsWith('/none')) return [404, '']
+    if (path.endsWith('/gone')) return [404, '{"error":{"code":"ResourceNotFound","message":"practice-detail"}}']
+    if (path.endsWith('/denied')) return fail(403, 'AuthorizationFailed')
+    if (path.endsWith('/busy') && seen.length < 3) return fail(503, 'ServerBusy')
+    if (path.endsWith('/empty')) return [200, '']
+    if (path.endsWith('/bytes')) return [200, Buffer.from([0xff, 0xfe, 0])]
+    return [200, `reply to ${pathname + search}`]
+  }
   if (path.startsWith('/secrets/')) {
     assert.equal(search, '?api-version=2025-07-01')
     const problem = (status, code) => [status, JSON.stringify({ error: { code, message: 'practice-detail' } })]
@@ -93,7 +115,7 @@ try {
   const host = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
   const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
   const address = `http://127.0.0.1:${server.address().port}`
-  const settings = { AZURE_STORAGE_BLOB_URL: address, AZURE_STORAGE_QUEUE_URL: `${address}/`, CAFE_VAULT: address }
+  const settings = { AZURE_STORAGE_BLOB_URL: address, AZURE_STORAGE_QUEUE_URL: `${address}/`, CAFE_VAULT: address, AZURE_API_URL: address }
   const targets = {
     native: (args, env) => run(join(folder, 'cafe'), args, { PATH: process.env.PATH, HOME: folder, ...env }),
     worker: (args, env) => host.run(program, args, env),
@@ -146,6 +168,30 @@ try {
   await same('!the secret has no value', 'getSecret', 'empty')
   await same('!Azure sent an unexpected reply', 'getSecret', 'odd')
 
+  // Every other service, with the headers that each one wants.
+  const manage = 'https://management.azure.com/any'
+  const [listed] = await same('reply to /any?api-version=2022-12-01', 'GET', `${manage}?api-version=2022-12-01`)
+  assert.deepEqual([listed.sign, listed.version, listed.dated], ['Bearer local-token', undefined, false])
+  const [made] = await same('reply to /any', 'POST', manage, 'application/json', '{"name":"été"}')
+  assert.deepEqual([made.type, made.body, made.accept], ['application/json', '{"name":"été"}', 'application/json'])
+  const [stored] = await same('reply to /any?comp=list', 'GET', 'https://cafemenu.blob.core.windows.net/any?comp=list')
+  assert.deepEqual([stored.version, stored.dated], ['2021-12-02', true])
+  const [named] = await same('reply to /any', 'version', 'https://cafemenu.table.core.windows.net/any')
+  assert.equal(named.version, '2026-01-01')
+  const [shared] = await same('reply to /any', 'GET', 'https://cafemenu.file.core.windows.net/any')
+  assert.deepEqual([shared.version, shared.intent], ['2024-11-04', 'backup'])
+  const [cosmos] = await same('reply to /any', 'scoped', 'https://cafe.documents.azure.com/any')
+  assert.equal(cosmos.sign, 'type%3Daad%26ver%3D1.0%26sig%3Dlocal-token')
+  await same('OK', 'GET', `${manage}/empty`)
+  await same('//4A', 'bytes', `${manage}/bytes`)
+  await same('!Azure has nothing at this address', 'GET', `${manage}/none`)
+  await same('!Azure rejected the request with code ResourceNotFound', 'GET', `${manage}/gone`)
+  await same('!this Azure identity may not do that', 'GET', `${manage}/denied`)
+  await same('!Azure is busy. Try again later', 'GET', `${manage}/busy`)
+  assert.equal((await same('reply to /any/busy', 'again', `${manage}/busy`)).length, 3)
+  await same('!environment variable AZURE_API_URL must be a local http address', 'GET', manage, '', '', { AZURE_API_URL: 'https://cafe.example' })
+  await same('!missing environment variable AZURE_TENANT_ID', 'GET', manage, '', '', { AZURE_CLIENT_SECRET: 'x' })
+
   await same('!missing environment variable AZURE_STORAGE_ACCOUNT', 'blobGet', 'cafe-menu', 'a', '', {})
   await same('!missing environment variable CAFE_VAULT', 'getSecret', 'menu-key', '', '', {})
   await same('!environment variable AZURE_STORAGE_ACCOUNT must hold the name of a storage account', 'blobGet', 'cafe-menu', 'a', '', { AZURE_STORAGE_ACCOUNT: 'cafe.example/' })
@@ -161,7 +207,9 @@ try {
   let hosts = []
   let login = () => ({ access_token: `token-${logins.length}`, expires_in: 3600 })
   let accept = () => true
-  globalThis.fetch = async (url, { method, headers, body = '', redirect }) => {
+  globalThis.fetch = async (url, { method, headers, body, redirect }) => {
+    body ??= ''
+    headers = Object.fromEntries(new Headers(headers))
     assert.equal(redirect, 'manual')
     if (url.includes('/oauth2/')) {
       const form = Object.fromEntries(new URLSearchParams(body))
@@ -194,6 +242,12 @@ try {
   await worker('!Azure rejected the request with code BadParameter', ['getSecret', 'off', '', ''])
   await worker('pass "wörd"\n', ['getSecret', 'busy', '', ''])
   assert.equal(seen.length, 3)
+
+  await worker('reply to /any', ['GET', 'https://cafemenu.dfs.core.windows.net/any', '', ''])
+  assert.deepEqual([seen[0].sign, logins.length], ['Bearer token-2', 2], 'one token serves every kind of storage')
+  await worker('reply to /any', ['scoped', 'https://cafe.documents.azure.com/any', '', ''])
+  assert.equal(seen[0].sign, 'type%3Daad%26ver%3D1.0%26sig%3Dtoken-3')
+  assert.deepEqual(logins.pop(), [page, 'https://cafe.documents.azure.com/.default'])
 
   accept = () => false
   await worker('!Azure refused the credentials', key)

@@ -1,6 +1,6 @@
 # Google Cloud
 
-**Source preview.** Your café keeps today's menu in Cloud Storage, Google's service for storing files online. This program saves the menu there and reads it back. The same module can also publish a message and read a secret.
+**Source preview.** Your café keeps today's menu in Cloud Storage, Google's service for storing files online. This program saves the menu there and reads it back. The same module can also publish a message, read a secret and call any other Google Cloud service.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 
@@ -101,6 +101,28 @@ const password = getSecret("database-password");
 
 To read one version, write the full name, such as `projects/cafe-project/secrets/database-password/versions/2`. Do not print the value or put it in a web page.
 
+## Reach the rest of Google Cloud
+
+`request` calls any Google Cloud service with the same sign-in and returns the reply as text. This one lists the topics of your project.
+
+```text
+request("GET", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics", "")
+```
+
+Write `projects/PROJECT` or `project=PROJECT` and Blasto puts in the project ID from `GOOGLE_CLOUD_PROJECT`. To send something, put JSON in the body. This one puts a label on a topic.
+
+```text
+request("PATCH", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics/orders", "{\"topic\":{\"labels\":{\"team\":\"cafe\"}},\"updateMask\":\"labels\"}")
+```
+
+The [guide of each service](https://cloud.google.com/apis/docs/overview) shows its addresses and fields. Only addresses that end with `.googleapis.com` work, so your sign-in never goes to another site.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+A token of Google is good for the scope it names. Blasto asks for the one that covers Google Cloud. If the guide of a service names another, add it, such as `{ scope: "https://www.googleapis.com/auth/analytics.readonly" }`. A sign-in made with `gcloud` keeps the scopes you chose there.
+
+These calls can change, delete or buy anything your account may. Never let a visitor choose the address.
+
 ## Where it runs
 
 Use this module in a native program, a native server or a [Cloudflare Worker](worker.md). The same `menu.blasto` works in all three.
@@ -141,12 +163,18 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `storageDelete(bucket, object)` | `OK`. It fails if there is no such file. |
 | `pubsubPublish(topic, message)` | The ID of the message. |
 | `getSecret(name)` | The latest value of the secret. |
+| `request(method, url, body)` | The reply of any Google Cloud service as text, or `OK` if it is empty. |
+| `requestBytes(method, url, body)` | A file as base64. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In Cloud Storage, an object is a file inside a bucket.
 
 | Option | Default | Use |
 | --- | --- | --- |
-| `projectEnv` | `"GOOGLE_CLOUD_PROJECT"` | The variable with the project ID. Only short topic and secret names need it. |
+| `projectEnv` | `"GOOGLE_CLOUD_PROJECT"` | The variable with the project ID. Only short topic and secret names, and `PROJECT` in an address, need it. |
+| `scope` | All of Google Cloud | What the token of `request` is good for. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
@@ -162,6 +190,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `could not sign in with the Google credentials` | Sign in again with `gcloud` or replace the key file. |
 | `missing environment variable GOOGLE_CLOUD_PROJECT` | The project ID is set, or the code uses a full name. |
 | `these Google credentials may not do that` | The roles of the account, and that the service is turned on in the project. |
+| `Google Cloud has nothing at this address` | The address and the names in it. |
 | `Google Cloud took too long to answer` | The network. The libraries may also be looking for a sign-in that is not there. |
 | `Google Cloud rejected the request with code FAILED_PRECONDITION` | For a secret, the latest version is not disabled or destroyed. |
 

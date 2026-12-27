@@ -31,8 +31,8 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages on a RabbitMQ queue. | `lapin` | A REST gateway named by `RABBITMQ_REST_URL` |
 | [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. `run` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |
 | [`blasto:aws`](aws.md) | Saves files in S3, sends messages with SQS and reads secrets on AWS. `request` reaches every other AWS service. | The official AWS SDK for Rust | Signed calls with `fetch` and Web Crypto |
-| [`blasto:gcp`](gcp.md) | Saves files, sends messages and reads secrets on Google Cloud. | The official Google Cloud libraries for Rust | REST calls with `fetch` and Web Crypto |
-| [`blasto:azure`](azure.md) | Saves files, sends messages and reads secrets on Azure. | The official Azure SDK for Rust | REST calls with `fetch` |
+| [`blasto:gcp`](gcp.md) | Saves files, sends messages and reads secrets on Google Cloud. `request` reaches every other Google Cloud service. | The official Google Cloud libraries for Rust | REST calls with `fetch` and Web Crypto |
+| [`blasto:azure`](azure.md) | Saves files, sends messages and reads secrets on Azure. `request` reaches every other Azure service. | The official Azure SDK for Rust | REST calls with `fetch` |
 | [`blasto:digitalocean`](digitalocean.md) | Saves files in Spaces and calls the DigitalOcean API. `request` reaches the rest of the service. | `aws-sdk-s3` for Spaces and `reqwest` for the API | Not supported |
 | [`blasto:cloudflare`](cloudflare.md) | Saves files in R2 and text in Workers KV, and calls the Cloudflare API. `request` reaches the rest of the service. | `aws-sdk-s3` for R2 and `reqwest` for the rest | R2 and KV bindings, and Cloudflare's `fetch` |
 | [`blasto:bunny`](bunny.md) | Saves files in Bunny Storage and clears old copies from its delivery network. `request` reaches the rest of the service. | `reqwest` | Cloudflare's `fetch` |

@@ -1,6 +1,6 @@
 # Azure
 
-**Source preview.** Your café keeps today's menu in Azure Blob Storage, a service that stores files online. This program saves the menu there and reads it back. The same module can also send a message to a queue and read a secret.
+**Source preview.** Your café keeps today's menu in Azure Blob Storage, a service that stores files online. This program saves the menu there and reads it back. The same module can also send a message to a queue, read a secret and call any other Azure service.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 
@@ -64,7 +64,7 @@ blobGet("cafe-menu", "today.txt", { accountEnv: "CAFE_ACCOUNT" })
 
 The compiler rejects anything that does not look like a variable name and does not repeat it in the error. This check cannot spot every secret, so review your code before you share it.
 
-To try a program against a server on this computer, set `AZURE_STORAGE_BLOB_URL` or `AZURE_STORAGE_QUEUE_URL` to a local address such as `http://127.0.0.1:8080`. Those local storage calls skip credentials, because the Azure SDK requires HTTPS when credentials are present. `AZURE_KEYVAULT_URL` can hold the same kind of address. A local vault call sends `Authorization: Bearer local-token`. Any other local HTTP vault is refused. Production still uses the usual Azure HTTPS addresses.
+To try a program against a server on this computer, set `AZURE_STORAGE_BLOB_URL` or `AZURE_STORAGE_QUEUE_URL` to a local address such as `http://127.0.0.1:8080`. Those local storage calls skip credentials, because the Azure SDK requires HTTPS when credentials are present. `AZURE_KEYVAULT_URL` can hold the same kind of address. For `request`, use `AZURE_API_URL`. A local vault call and a local `request` send `Authorization: Bearer local-token`. Any other local HTTP vault is refused. Production still uses the usual Azure HTTPS addresses.
 
 ## Plan for a failure
 
@@ -110,6 +110,46 @@ const password = getSecret("database-password");
 
 To read the address from another variable, add `{ vaultUrlEnv: "CAFE_VAULT" }`. Do not print the secret or put it in a web page.
 
+## Reach the rest of Azure
+
+`request` calls any Azure service with the same sign-in and returns the reply as text. This one lists your subscriptions.
+
+```text
+request("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", "")
+```
+
+To send something, put JSON in the body. Some services want another kind of text, which you name in a header. This one saves a price list as a spreadsheet file.
+
+```text
+request("PUT", "https://cafemenu.blob.core.windows.net/cafe-menu/prices.csv", "Tea,3", {
+    headers: { "Content-Type": "text/csv", "x-ms-blob-type": "BlockBlob" },
+})
+```
+
+The [guide of each service](https://learn.microsoft.com/en-us/rest/api/azure/) shows its addresses, fields and headers. Only addresses of Microsoft's own services work, so your sign-in never goes to another site. For storage, Blasto adds the version and the time that Azure wants. You can name another version in an `x-ms-version` header.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+Each Azure service wants a token of its own. Blasto knows the right one for these.
+
+- Azure itself at `management.azure.com`, Microsoft Graph and Azure DevOps
+- Blobs, files, queues, tables and Data Lake
+- Key Vault, App Configuration, Service Bus and Event Grid
+- Azure OpenAI, Azure AI services and AI Search
+- Azure Monitor, Data Explorer, Synapse, Databricks, Batch, Digital Twins and Communication Services
+
+For these, name the token in the `scope` option. The guide of the service shows it, and it often ends with `/.default`.
+
+- Cosmos DB, Microsoft Foundry and Managed HSM
+- SignalR, Web PubSub, Power BI and Fabric
+- Event Hubs, which shares its address with Service Bus and uses `https://eventhubs.azure.net/.default`
+
+```text
+request("GET", "https://cafe.servicebus.windows.net/orders", "", { scope: "https://eventhubs.azure.net/.default" })
+```
+
+These calls can change, delete or buy anything your identity may. Never let a visitor choose the address.
+
 ## Where it runs
 
 Use this module in a native program, a native server or a [Cloudflare Worker](worker.md). The same `menu.blasto` works in all three.
@@ -150,6 +190,8 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `blobDelete(container, blob)` | `OK`. It fails if there is no such file. |
 | `queueSend(queue, message)` | The ID of the message. |
 | `getSecret(secretName)` | The current value of the secret. |
+| `request(method, url, body)` | The reply of any Azure service as text, or `OK` if it is empty. |
+| `requestBytes(method, url, body)` | A file as base64. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In Azure, a blob is a file inside a container.
 
@@ -157,6 +199,10 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `accountEnv` | `"AZURE_STORAGE_ACCOUNT"` | The variable with the name of the storage account. For blobs and queues only. |
 | `vaultUrlEnv` | `"AZURE_KEYVAULT_URL"` | The variable with the address of the vault. For `getSecret` only. |
+| `scope` | The one for the address | What the token of `request` is good for. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
@@ -178,6 +224,8 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `this Azure identity may not do that` | The role of the identity, and the network rules of the account or vault. |
 | `no container has this name in this account` | Create the container first. |
 | `could not connect to Azure` | The network, and the spelling of the account name. |
+| `name the scope of this service in the scope option` | Blasto does not know which token this service wants. Its guide names the scope. |
+| `Azure has nothing at this address` | The address and the names in it. |
 | `Azure took too long to answer` | The network. The program may also be waiting for a sign-in that is not there. |
 
 Reasons never include the name of a file, a message, a secret or a credential.

@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of Google Cloud and Azure
+
+Source preview. [Google Cloud](docs/language/gcp.md) and [Azure](docs/language/azure.md) gained `request` and `requestBytes`. They use the same sign-in as the older calls and the shared REST transport.
+
+- A token goes only to `.googleapis.com` or to a fixed list of Microsoft's own addresses. A site that anyone can open, such as `.azurewebsites.net`, is not on it.
+- Each Azure service wants a token of its own. The list holds only names that Microsoft's guides state. For the other services the program has to give the `scope` option.
+- Cosmos DB reads the token in a form of its own. Storage also wants a version and the time, and Azure Files wants one more header. Blasto adds all of these.
+- `timeoutMs` covers the sign-in and the call together.
+
+`tests/gcp_worker.mjs` and `tests/azure_worker.mjs` make the same calls from a native program and a Worker and compare them. They also check that a Worker keeps one token for each scope and drops one that is refused. No account was used, so the scopes are read from the guides and not tried. [language.blastospec](spec/language.blastospec) revision 38 changes the rules for owner review. No website or package was published.
+
 ## Sign every request to S3, R2 and SQS, and reach all of AWS
 
 Source preview. [S3](docs/language/s3.md), [R2](docs/language/r2.md), [SQS](docs/language/sqs.md) and [AWS](docs/language/aws.md) now share one signer. S3, R2 and AWS gained `request` and `requestBytes`. SQS gained `run`, because every SQS action takes one JSON object.
