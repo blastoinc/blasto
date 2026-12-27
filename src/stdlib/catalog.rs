@@ -614,7 +614,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "tokenEnv",
         "The variable with the access token or password.",
     ),
-    ("smtp", "urlEnv", "The variable with the base address."),
+    ("smtp", "urlEnv", "The variable with the mail server address."),
     (
         "smtp",
         "userEnv",

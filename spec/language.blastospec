@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 17,
+  "revision": 18,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -466,6 +466,11 @@
       "severity": "must"
     },
     {
+      "id": "stdlib.smtp",
+      "rule": "blasto:smtp sends one JSON message with to, subject and body, and optional from, cc, bcc, replyTo, html, inReplyTo and attachments. Any other field, or a line break in an address, name, subject, ID or file name, is refused before a connection opens. bcc never appears in the message. The password is sent only after an encrypted connection with a trusted certificate, by smtps or STARTTLS. Only 127.0.0.1, ::1 and localhost can skip encryption. If one recipient is refused, nobody gets the message. A message is never sent twice by itself, and a lost confirmation says that it may still have been sent. Native programs and Workers send the same message. Workers cannot use port 25. Reasons never include an address, a password, message text or the server's words.",
+      "severity": "must"
+    },
+    {
       "id": "stdlib.mysql",
       "rule": "blasto:mysql has query, queryOne, execute and transaction. Native programs use the address in MYSQL_URL. Workers use a Hyperdrive binding named HYPERDRIVE unless binding names another. If the variable named by restEnv is set, calls go to that web gateway instead. transaction takes a JSON list of objects with sql and optional params and changes. If a statement does not match exactly changes rows, nothing in the list takes effect. Counts are rows matched. Native programs and Workers return the same JSON, except that a Worker reports TIMESTAMP in the time zone of the database without a Z and reads a FLOAT column rounded to six digits. In a Worker, values are written as quoted text, hex or numbers, never as raw SQL, and one message holds one statement. Reasons never include the address, SQL or a value.",
       "severity": "must"
@@ -487,7 +492,7 @@
     },
     {
       "id": "stdlib.targets",
-      "rule": "Standard library modules run in run, build, serve and build --emit=server. On Workers, http, sql (D1), redis (Workers KV, without incr), crypto (Web Crypto, without password hashing), postgres, mysql, mongodb, kafka, rabbitmq, sqs, cloudflare, bunny, dropbox, gdrive, the mail and office REST modules such as gmail, outlook, fastmail, shopify and docusign, supabase, firebase, auth0, clerk, s3, r2, datadog, sentry, pagerduty, the service modules stripe, slack, twilio, sendgrid, resend, discord, openai, anthropic, xai, github, linear, notion, hubspot and salesforce, and the Hybrid SDK modules appstore, apns, applepay, cloudkit, quickbooks, xero, plaid, coinbase, zendesk, intercom, freshdesk, shippo, easypost, ups, fedex, usps, mux, cloudinary, elevenlabs, spotify, figma, gmaps, mapbox and openweather run. Native database, queue and object-storage crates stay out of the Worker build. memcached, imap and smtp stop with a target error. check and doc never connect. In test every module call fails offline, with the network is off in tests or, for crypto, crypto calls are off in tests. Desktop --target builds for Windows, macOS and Linux support native modules. --emit=browser, --emit=asm, other --target builds and CGI route builds do not support the modules. With no routes and a blasto:cgi formField call, --emit=cgi runs main with cgi, env and fs available. Read one URL-encoded POST body up to 8192 bytes and reject malformed or duplicate fields. csv, yaml and toml only work with text, so they are the exception and run in tests and in every build.",
+      "rule": "Standard library modules run in run, build, serve and build --emit=server. On Workers, http, sql (D1), redis (Workers KV, without incr), crypto (Web Crypto, without password hashing), postgres, mysql, mongodb, kafka, rabbitmq, sqs, cloudflare, bunny, dropbox, gdrive, smtp, the mail and office REST modules such as gmail, outlook, fastmail, shopify and docusign, supabase, firebase, auth0, clerk, s3, r2, datadog, sentry, pagerduty, the service modules stripe, slack, twilio, sendgrid, resend, discord, openai, anthropic, xai, github, linear, notion, hubspot and salesforce, and the Hybrid SDK modules appstore, apns, applepay, cloudkit, quickbooks, xero, plaid, coinbase, zendesk, intercom, freshdesk, shippo, easypost, ups, fedex, usps, mux, cloudinary, elevenlabs, spotify, figma, gmaps, mapbox and openweather run. Native database, queue and object-storage crates stay out of the Worker build. memcached and imap stop with a target error. check and doc never connect. In test every module call fails offline, with the network is off in tests or, for crypto, crypto calls are off in tests. Desktop --target builds for Windows, macOS and Linux support native modules. --emit=browser, --emit=asm, other --target builds and CGI route builds do not support the modules. With no routes and a blasto:cgi formField call, --emit=cgi runs main with cgi, env and fs available. Read one URL-encoded POST body up to 8192 bytes and reject malformed or duplicate fields. csv, yaml and toml only work with text, so they are the exception and run in tests and in every build.",
       "severity": "must"
     },
     {
@@ -547,7 +552,7 @@
     },
     {
       "id": "stdlib.saas",
-      "rule": "The source preview adds REST modules for mail, shops, social apps and office tools. blasto:gmail, blasto:outlook and blasto:fastmail list and search messages and threads, read a message and an attachment, create, update and delete drafts, send a message or a draft, manage labels or folders, mark read or unread, archive, trash and delete. blasto:imap does the same mailbox jobs on a native IMAP server. blasto:smtp sends a message, a reply or a forward, including attachments. Tokens and passwords come from environment variables such as GMAIL_ACCESS_TOKEN. urlEnv can name a local http://127.0.0.1 address for tests. REST modules work in native programs, native servers and Workers. IMAP and SMTP work only in native programs and servers.",
+      "rule": "The source preview adds REST modules for mail, shops, social apps and office tools. blasto:gmail, blasto:outlook and blasto:fastmail list and search messages and threads, read a message and an attachment, create, update and delete drafts, send a message or a draft, manage labels or folders, mark read or unread, archive, trash and delete. blasto:imap does the same mailbox jobs on a native IMAP server. blasto:smtp sends a message, a reply or a forward, including attachments. Tokens and passwords come from environment variables such as GMAIL_ACCESS_TOKEN. urlEnv can name a local http://127.0.0.1 address for tests. REST modules work in native programs, native servers and Workers. IMAP works only in native programs and servers.",
       "severity": "must"
     },
     {

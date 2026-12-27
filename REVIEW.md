@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Email from a Worker
+
+Source preview. `blasto:smtp` now works in a Cloudflare Worker, and its native version was rewritten. The old version sent the password without encryption and looked for JSON values by searching for quotes, so a quote cut the text short. A line break in a value could add a header or a recipient. It also dropped `cc`, `bcc` and every address after the first.
+
+The program now reads the JSON and writes the whole message in shared Rust, so both targets send the same one. Text travels as base64, which cannot hold a header, a command or a line that starts with a dot. Both targets use an encrypted connection and check the certificate before signing in. Only a server on the same computer can skip that, for practice. A server that never offers encryption now fails instead of getting the password, which can stop an old setup from working.
+
+`tests/smtp_worker.mjs` sends from a native build and a Worker to local mail servers, and Python's mail reader checks what arrived. It covers both kinds of encryption, two ways to sign in, untrusted certificates, a forged reply, refused recipients and a lost confirmation. The [example](examples/worker-mail/) and both kinds of encryption also ran under Wrangler 4.176.0. No real mail account was used and no email left this computer. The native test moved here from `tests/stdlib_saas.rs`, since the module now needs a package. It runs on Linux only. `blasto:imap` still signs in without encryption and needs its own change. [language.blastospec](spec/language.blastospec) revision 18 adds the rule for owner review. No website or package was published.
+
 ## MySQL from a Worker
 
 Source preview. A Worker could reach MySQL only through a web gateway. `blasto:mysql` now talks to a Cloudflare Hyperdrive binding with a small client written for this module, so no package or `nodejs_compat` flag is needed. Hyperdrive has no prepared statements for MySQL, so the client writes each value as quoted text, hex or a number. It finds placeholders only outside quotes and comments, and it works the same whether or not the server treats a backslash as special. The client never allows two statements in one message.

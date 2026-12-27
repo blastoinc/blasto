@@ -31,7 +31,7 @@
 | `blasto:teams` | yes | yes | no | no |
 | `blasto:mscalendar` | yes | yes | no | no |
 | `blasto:imap` | yes | no | no | no |
-| `blasto:smtp` | yes | no | no | no |
+| `blasto:smtp` | yes | yes | no | no |
 | `blasto:fastmail` | yes | yes | no | no |
 | `blasto:shopify` | yes | yes | no | no |
 | `blasto:woocommerce` | yes | yes | no | no |
