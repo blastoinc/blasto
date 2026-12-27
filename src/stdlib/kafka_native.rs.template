@@ -1,173 +1,343 @@
-fn blasto_kafka_transport(request: BlastoKafkaRequest) -> Result<String, String> {
-    std::thread::spawn(move || blasto_kafka_exchange(request))
-        .join()
-        .unwrap_or_else(|_| Err("the Kafka call failed".to_string()))
-}
-
-fn blasto_kafka_runtime() -> Option<&'static tokio::runtime::Runtime> {
-    static RUNTIME: std::sync::OnceLock<Option<tokio::runtime::Runtime>> =
-        std::sync::OnceLock::new();
-    RUNTIME
-        .get_or_init(|| {
-            tokio::runtime::Builder::new_multi_thread()
-                .worker_threads(1)
-                .enable_all()
-                .build()
-                .ok()
-        })
-        .as_ref()
-}
-
-
-fn blasto_kafka_client() -> Option<&'static reqwest::blocking::Client> {
-    static CLIENT: std::sync::OnceLock<Option<reqwest::blocking::Client>> =
-        std::sync::OnceLock::new();
-    CLIENT
-        .get_or_init(|| {
-            reqwest::blocking::Client::builder()
-                .timeout(std::time::Duration::from_secs(__BLASTO_SECONDS__))
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .ok()
-        })
-        .as_ref()
-}
+const BLASTO_KAFKA_LOST: &str = "could not connect to Kafka";
+const BLASTO_KAFKA_UNSAFE: &str = "could not make a safe connection to Kafka";
+const BLASTO_KAFKA_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
 
 fn blasto_kafka_env(key: &str) -> Result<String, String> {
-    std::env::var(key)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("missing environment variable {key}"))
+    blasto_kafka_optional(key).ok_or_else(|| format!("missing environment variable {key}"))
 }
 
 fn blasto_kafka_optional(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|value| !value.is_empty())
 }
 
-fn blasto_kafka_address(base: &str, path: &str) -> Result<String, String> {
-    let base = base.trim_end_matches('/');
-    let local = base.starts_with("http://127.0.0.1")
-        || base.starts_with("http://localhost")
-        || base.starts_with("http://[::1]");
-    if !(base.starts_with("https://") || local) {
-        return Err("use an https address, or http on this computer for tests".to_string());
-    }
-    if path.starts_with("http://") || path.starts_with("https://") {
-        return Ok(path.to_owned());
-    }
-    Ok(format!("{base}{path}"))
+/// A server to connect to, and how to sign in there.
+struct BlastoKafkaDoor {
+    places: Vec<(String, u16)>,
+    secure: bool,
+    user: String,
+    password: String,
+    token: String,
+    name: &'static str,
+    until: std::time::Instant,
 }
 
-fn blasto_kafka_send(
-    method: &str,
-    url: &str,
-    headers: &[(&str, String)],
-    body: &str,
-) -> Result<(u16, String), String> {
+// Each exchange waits on its own thread, so a slow name lookup cannot outlast
+// the limit of the whole call.
+fn blasto_kafka_wire(call: &BlastoKafkaCall, place: &str, wait: u32, frames: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
+    use std::sync::mpsc::RecvTimeoutError;
+
+    if blasto_kafka_optional(call.rest_env).is_some() {
+        return Err(BLASTO_KAFKA_GATEWAY.into());
+    }
+    let left = BLASTO_KAFKA_WAIT.checked_sub(call.started.elapsed()).ok_or(BLASTO_KAFKA_LATE)?;
+    let pause = std::time::Duration::from_millis(wait.into());
+    if pause >= left {
+        return Err(BLASTO_KAFKA_LATE.into());
+    }
+    std::thread::sleep(pause);
+    if frames.is_empty() {
+        return Ok(Vec::new());
+    }
+    let door = blasto_kafka_door(call, place)?;
+    let frames = frames.to_vec();
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(blasto_kafka_exchange(&door, &frames));
+    });
+    receiver.recv_timeout(left - pause).unwrap_or_else(|error| match error {
+        RecvTimeoutError::Timeout => Err(BLASTO_KAFKA_LATE.into()),
+        RecvTimeoutError::Disconnected => Err(BLASTO_KAFKA_FAILED.into()),
+    })
+}
+
+fn blasto_kafka_door(call: &BlastoKafkaCall, place: &str) -> Result<BlastoKafkaDoor, String> {
+    let wrong = || format!("write {} as host:9092, with commas between several servers", call.url_env);
+    let read = |text: &str| {
+        let (host, port) = match text.strip_prefix('[') {
+            Some(rest) => {
+                let (host, port) = rest.split_once(']')?;
+                (host, port.strip_prefix(':').or(port.is_empty().then_some("9092"))?)
+            }
+            None => text.split_once(':').unwrap_or((text, "9092")),
+        };
+        let plain = |c: char| c.is_ascii_alphanumeric() || ".-_:".contains(c);
+        let good = !host.is_empty() && host.chars().all(plain) && port.bytes().all(|byte| byte.is_ascii_digit());
+        let port = port.parse().ok().filter(|port| good && *port > 0)?;
+        Some((host.to_owned(), port))
+    };
+    let list = blasto_kafka_env(call.url_env)?;
+    let mut secure = false;
+    let mut places = Vec::new();
+    for item in list.split(',').map(str::trim).filter(|item| !item.is_empty()) {
+        let item = item.strip_suffix('/').unwrap_or(item);
+        let safe = item.strip_prefix("kafka+ssl://");
+        secure |= safe.is_some();
+        places.push(read(safe.or(item.strip_prefix("kafka://")).unwrap_or(item)).ok_or_else(wrong)?);
+    }
+    if places.is_empty() {
+        return Err(wrong());
+    }
+    if !place.is_empty() {
+        places = vec![read(place).ok_or(BLASTO_KAFKA_STRANGE)?];
+    }
+    let token = call.token_env.map_or(Ok(String::new()), blasto_kafka_env)?;
+    let user = if !token.is_empty() {
+        String::new()
+    } else if call.sign_in {
+        blasto_kafka_env(call.user_env)?
+    } else {
+        blasto_kafka_optional(call.user_env).unwrap_or_default()
+    };
+    let password = if user.is_empty() { String::new() } else { blasto_kafka_env(call.password_env)? };
+    if [&token, &user, &password].iter().any(|text| text.contains(['\0', '\r', '\n'])) {
+        return Err("write the user name, password and access token on one line".into());
+    }
+    let until = call.started + BLASTO_KAFKA_WAIT;
+    Ok(BlastoKafkaDoor { places, secure, user, password, token, name: call.url_env, until })
+}
+
+trait BlastoKafkaStream: std::io::Read + std::io::Write {}
+impl<T: std::io::Read + std::io::Write> BlastoKafkaStream for T {}
+type BlastoKafkaLine = Box<dyn BlastoKafkaStream>;
+
+fn blasto_kafka_exchange(door: &BlastoKafkaDoor, frames: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
+    let mut last = BLASTO_KAFKA_LOST.to_owned();
+    // Try the next server only if one never got the request, and never after
+    // the program was told that the time is up.
+    for place in &door.places {
+        if std::time::Instant::now() >= door.until {
+            break;
+        }
+        match blasto_kafka_enter(door, place) {
+            Ok(_) if std::time::Instant::now() >= door.until => break,
+            Ok(mut line) => return frames.iter().map(|frame| blasto_kafka_ask(&mut line, frame)).collect(),
+            Err(reason) if reason == BLASTO_KAFKA_REFUSED => return Err(reason),
+            Err(reason) => last = reason,
+        }
+    }
+    Err(last)
+}
+
+fn blasto_kafka_ask(line: &mut BlastoKafkaLine, frame: &[u8]) -> Result<Vec<u8>, String> {
+    let mut all = (frame.len() as i32).to_be_bytes().to_vec();
+    all.extend(frame);
+    line.write_all(&all).and_then(|()| line.flush()).map_err(|_| BLASTO_KAFKA_FAILED)?;
+    let mut size = [0; 4];
+    line.read_exact(&mut size).map_err(|_| BLASTO_KAFKA_FAILED)?;
+    let size = u32::from_be_bytes(size) as usize;
+    if !(4..=0x2000_0000).contains(&size) {
+        return Err(BLASTO_KAFKA_STRANGE.into());
+    }
+    if size > 8 * BLASTO_KAFKA_LIMIT {
+        return Err(BLASTO_KAFKA_LARGE.into());
+    }
+    let mut reply = vec![0; size];
+    line.read_exact(&mut reply).map_err(|_| BLASTO_KAFKA_FAILED)?;
+    Ok(reply)
+}
+
+fn blasto_kafka_connect(place: &(String, u16), secure: bool) -> Result<BlastoKafkaLine, String> {
+    use std::net::ToSocketAddrs;
+    // Leave time for the next server in the list.
+    let wait = BLASTO_KAFKA_WAIT / 3;
+    let places = (place.0.as_str(), place.1).to_socket_addrs().map_err(|_| BLASTO_KAFKA_LOST)?;
+    let stream = places.into_iter().find_map(|place| std::net::TcpStream::connect_timeout(&place, wait).ok());
+    let stream = stream.ok_or(BLASTO_KAFKA_LOST)?;
+    stream.set_nodelay(true).ok();
+    stream.set_read_timeout(Some(BLASTO_KAFKA_WAIT)).ok();
+    stream.set_write_timeout(Some(BLASTO_KAFKA_WAIT)).ok();
+    if secure { blasto_kafka_tls(stream, &place.0) } else { Ok(Box::new(stream)) }
+}
+
+// Rustls would rather have its larger provider, which needs a C compiler and
+// other tools. This one checks certificates just as well.
+#[allow(deprecated)]
+fn blasto_kafka_tls(stream: std::net::TcpStream, host: &str) -> Result<BlastoKafkaLine, String> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
+    let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    // A company can name its own certificates with the usual variable.
+    if let Ok(path) = std::env::var("SSL_CERT_FILE") {
+        if let Ok(list) = CertificateDer::pem_file_iter(path) {
+            roots.add_parsable_certificates(list.flatten());
+        }
+    }
+    let provider = std::sync::Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|_| BLASTO_KAFKA_UNSAFE)?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    let name = ServerName::try_from(host.to_owned()).map_err(|_| BLASTO_KAFKA_UNSAFE)?;
+    let client = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|_| BLASTO_KAFKA_UNSAFE)?;
+    let mut stream = rustls::StreamOwned::new(client, stream);
+    // Check the certificate now, before anything private is written.
+    while stream.conn.is_handshaking() {
+        if stream.conn.complete_io(&mut stream.sock).is_err() {
+            return Err(BLASTO_KAFKA_UNSAFE.into());
+        }
+    }
+    Ok(Box::new(stream))
+}
+
+/// The kind of sign-in that a server accepted before, by the name of its variable.
+static BLASTO_KAFKA_WAYS: std::sync::Mutex<Vec<(&'static str, &'static str)>> = std::sync::Mutex::new(Vec::new());
+
+/// Connect and sign in. The name of the strongest way comes first.
+fn blasto_kafka_enter(door: &BlastoKafkaDoor, place: &(String, u16)) -> Result<BlastoKafkaLine, String> {
+    const WAYS: [&str; 3] = ["SCRAM-SHA-512", "SCRAM-SHA-256", "PLAIN"];
+    let local = matches!(place.0.as_str(), "127.0.0.1" | "::1" | "localhost");
+    let private = !door.user.is_empty() || !door.token.is_empty();
+    let secure = door.secure || (private && !local);
+    let mut line = blasto_kafka_connect(place, secure)?;
+    if !private {
+        return Ok(line);
+    }
+    let shake = |line: &mut BlastoKafkaLine, way: &str| -> Result<(i64, String), String> {
+        let mut body = (way.len() as i16).to_be_bytes().to_vec();
+        body.extend(way.as_bytes());
+        let reply = blasto_kafka_ask(line, &blasto_kafka_small(17, 1, &body))?;
+        let code = reply.get(4..6).map_or(-1, |code| i64::from(code[0]) << 8 | i64::from(code[1]));
+        Ok((code, String::from_utf8_lossy(reply.get(10..).unwrap_or_default()).into_owned()))
+    };
+    let known = BLASTO_KAFKA_WAYS.lock().ok().and_then(|ways| ways.iter().find(|way| way.0 == door.name).map(|way| way.1));
+    let mut way = if door.token.is_empty() { known.unwrap_or(WAYS[0]) } else { "OAUTHBEARER" };
+    let (code, list) = shake(&mut line, way)?;
+    if code == 33 {
+        if !door.token.is_empty() {
+            return Err("Kafka does not accept an access token".into());
+        }
+        let list: Vec<_> = list.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').collect();
+        let found = WAYS.iter().find(|way| list.contains(way));
+        way = found.ok_or("Kafka does not accept a user name and password")?;
+        // The server hangs up after a way that it does not know.
+        line = blasto_kafka_connect(place, secure)?;
+        if shake(&mut line, way)?.0 != 0 {
+            return Err(BLASTO_KAFKA_FAILED.into());
+        }
+    } else if code != 0 {
+        return Err(BLASTO_KAFKA_FAILED.into());
+    }
+    blasto_kafka_sign(&mut line, way, door)?;
+    if let (true, Ok(mut ways)) = (door.token.is_empty(), BLASTO_KAFKA_WAYS.lock()) {
+        ways.retain(|way| way.0 != door.name);
+        ways.push((door.name, way));
+    }
+    Ok(line)
+}
+
+/// A request without compact numbers. The shared code writes all others.
+fn blasto_kafka_small(key: u8, version: u8, body: &[u8]) -> Vec<u8> {
+    let mut frame = vec![0, key, 0, version, 0, 0, 0, 0, 0, 6];
+    frame.extend(b"blasto");
+    frame.extend(body);
+    frame
+}
+
+/// Prove the password without sending it, and check that the server knows it
+/// too. Only PLAIN sends it, inside the encrypted connection.
+fn blasto_kafka_sign(line: &mut BlastoKafkaLine, way: &str, door: &BlastoKafkaDoor) -> Result<(), String> {
+    use ring::{digest, hmac, pbkdf2, rand::SecureRandom};
+    let mut ask = |text: String| -> Result<String, String> {
+        let mut body = (text.len() as i32).to_be_bytes().to_vec();
+        body.extend(text.as_bytes());
+        let reply = blasto_kafka_ask(line, &blasto_kafka_small(36, 0, &body))?;
+        let mut reply = BlastoKafkaReader { version: 0, compact: false, rest: &reply };
+        let mut read = || {
+            reply.take(4)?;
+            let code = reply.whole(2)?;
+            let reason = reply.size(true)?.unwrap_or(0);
+            reply.take(reason)?;
+            let size = reply.size(false)?.unwrap_or(0);
+            Some((code, String::from_utf8_lossy(reply.take(size)?).into_owned()))
+        };
+        match read() {
+            Some((0, text)) => Ok(text),
+            Some(_) => Err(BLASTO_KAFKA_REFUSED.into()),
+            None => Err(BLASTO_KAFKA_STRANGE.into()),
+        }
+    };
+    if way == "PLAIN" {
+        return ask(format!("\0{}\0{}", door.user, door.password)).map(|_| ());
+    }
+    if way == "OAUTHBEARER" {
+        // An answer holds the reason for a refusal.
+        let refused = "Kafka refused the access token";
+        let reply = ask(format!("n,,\u{1}auth=Bearer {}\u{1}\u{1}", door.token));
+        return match reply {
+            Ok(text) if text.is_empty() => Ok(()),
+            Err(reason) if reason != BLASTO_KAFKA_REFUSED => Err(reason),
+            _ => Err(refused.into()),
+        };
+    }
+    let (hash, sign, derive) = if way.ends_with("512") {
+        (&digest::SHA512, hmac::HMAC_SHA512, pbkdf2::PBKDF2_HMAC_SHA512)
+    } else {
+        (&digest::SHA256, hmac::HMAC_SHA256, pbkdf2::PBKDF2_HMAC_SHA256)
+    };
+    let mut random = [0; 24];
+    ring::rand::SystemRandom::new().fill(&mut random).map_err(|_| BLASTO_KAFKA_FAILED)?;
+    let nonce = blasto_kafka_base64(&random);
+    let start = format!("n={},r={nonce}", door.user.replace('=', "=3D").replace(',', "=2C"));
+    let first = ask(format!("n,,{start}"))?;
+    let part = |name: &str| first.split(',').find_map(|part| part.strip_prefix(name)).unwrap_or_default();
+    let (both, salt) = (part("r="), blasto_kafka_unbase64(part("s=")));
+    let rounds = part("i=").parse().ok().filter(|rounds: &std::num::NonZeroU32| rounds.get() >= 4096);
+    let (Some(salt), Some(rounds), true) = (salt, rounds, both.starts_with(&nonce)) else {
+        return Err(BLASTO_KAFKA_REFUSED.into());
+    };
+    let mut salted = vec![0; hash.output_len()];
+    pbkdf2::derive(derive, rounds, &salt, door.password.as_bytes(), &mut salted);
+    let mac = |key: &[u8], text: &str| hmac::sign(&hmac::Key::new(sign, key), text.as_bytes());
+    let client = mac(&salted, "Client Key");
+    let all = format!("{start},{first},c=biws,r={both}");
+    let mask = mac(digest::digest(hash, client.as_ref()).as_ref(), &all);
+    let proof: Vec<u8> = client.as_ref().iter().zip(mask.as_ref()).map(|(one, two)| one ^ two).collect();
+    let last = ask(format!("c=biws,r={both},p={}", blasto_kafka_base64(&proof)))?;
+    let expected = blasto_kafka_base64(mac(mac(&salted, "Server Key").as_ref(), &all).as_ref());
+    let good = last.split(',').any(|part| part.strip_prefix("v=") == Some(expected.as_str()));
+    if good { Ok(()) } else { Err(BLASTO_KAFKA_REFUSED.into()) }
+}
+
+fn blasto_kafka_gateway(call: &BlastoKafkaCall, action: &str, topic: &str, message: &str) -> Result<String, String> {
+    let rest = blasto_kafka_env(call.rest_env)?;
+    let url = format!("{}/{action}", rest.trim_end_matches('/'));
+    let body = format!("{{\"topic\":{},\"message\":{}}}", blasto_kafka_quote(topic), blasto_kafka_quote(message));
+    // The blocking client cannot start inside a server handler's own runtime.
+    std::thread::spawn(move || blasto_kafka_post(&url, body)).join().unwrap_or_else(|_| Err(BLASTO_KAFKA_FAILED.into()))
+}
+
+fn blasto_kafka_post(url: &str, body: String) -> Result<String, String> {
     use std::io::Read;
-    let client = blasto_kafka_client().ok_or("could not start the HTTP client")?;
-    let parsed =
-        reqwest::Method::from_bytes(method.as_bytes()).map_err(|_| "unsupported HTTP method")?;
-    let address = reqwest::Url::parse(url).map_err(|_| "invalid request")?;
-    let mut call = client.request(parsed, address).header("User-Agent", reqwest::header::HeaderValue::from_str("blasto").map_err(|_| "invalid request")?);
-    for (name, value) in headers {
-        let mut header = reqwest::header::HeaderValue::from_str(value)
-            .map_err(|_| "a header value is not valid text")?;
-        header.set_sensitive(true);
-        call = call.header(*name, header);
+    let url = reqwest::Url::parse(url).map_err(|_| "invalid request")?;
+    let local = url.scheme() == "http" && matches!(url.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
+    if url.scheme() != "https" && !local {
+        return Err("use an https address, or http on this computer for tests".into());
     }
-    if !body.is_empty() || matches!(method, "POST" | "PUT" | "PATCH") {
-        call = call
-            .header("Content-Type", reqwest::header::HeaderValue::from_str("application/json").map_err(|_| "invalid request")?)
-            .body(body.as_bytes().to_vec());
-    }
+    let client = reqwest::blocking::Client::builder()
+        .timeout(BLASTO_KAFKA_WAIT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(|_| "could not start the HTTP client")?;
+    let call = client.post(url).header("User-Agent", "blasto").header("Content-Type", "application/json").body(body);
     let reply = call.send().map_err(|error| {
         if error.is_timeout() {
-            "Kafka took too long to answer".to_string()
+            BLASTO_KAFKA_LATE
         } else if error.is_connect() {
-            "could not connect to Kafka".to_string()
+            BLASTO_KAFKA_LOST
         } else {
-            "the Kafka call failed".to_string()
+            BLASTO_KAFKA_FAILED
         }
     })?;
-    let status = reply.status().as_u16();
-    let mut bytes = Vec::new();
-    reply
-        .take(BLASTO_KAFKA_LIMIT as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "could not read the reply")?;
-    Ok((status, blasto_kafka_text(bytes)?))
-}
-
-
-fn blasto_kafka_exchange(request: BlastoKafkaRequest) -> Result<String, String> {
-    if let Some(rest) = blasto_kafka_optional(request.rest_env) {
-        return blasto_kafka_rest(&request, &rest);
+    let status = reply.status();
+    if !status.is_success() {
+        return Err(blasto_kafka_rejected(status.as_u16()));
     }
-    let runtime = blasto_kafka_runtime().ok_or("could not start the Kafka client")?;
-    let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
-    runtime
-        .block_on(async { tokio::time::timeout(limit, blasto_kafka_run(&request)).await })
-        .unwrap_or_else(|_| Err("Kafka took too long to answer".to_string()))
-}
-
-fn blasto_kafka_rest(request: &BlastoKafkaRequest, rest: &str) -> Result<String, String> {
-    let path = if request.action == "produce" { "/produce" } else { "/consume" };
-    let url = blasto_kafka_address(rest, path)?;
-    let body = format!(
-        "{{\"topic\":{},\"message\":{}}}",
-        blasto_kafka_quote(&request.target),
-        blasto_kafka_quote(&request.body)
-    );
-    let (status, text) = blasto_kafka_send("POST", &url, &[], &body)?;
-    if !(200..300).contains(&status) {
-        return Err(blasto_kafka_rejected(request.action, status));
+    let mut text = Vec::new();
+    reply.take(BLASTO_KAFKA_LIMIT as u64 + 1).read_to_end(&mut text).map_err(|_| "could not read the reply")?;
+    if text.len() > BLASTO_KAFKA_LIMIT {
+        return Err(BLASTO_KAFKA_LARGE.into());
     }
-    Ok(if text.is_empty() { "OK".to_string() } else { text })
-}
-
-async fn blasto_kafka_run(request: &BlastoKafkaRequest) -> Result<String, String> {
-    use rskafka::client::partition::{Compression, UnknownTopicHandling};
-    use rskafka::client::ClientBuilder;
-    use rskafka::record::Record;
-    use std::collections::BTreeMap;
-
-    let brokers = blasto_kafka_env(request.url_env)?;
-    let list: Vec<String> = brokers.split(',').map(|item| item.trim().to_owned()).filter(|item| !item.is_empty()).collect();
-    if list.is_empty() {
-        return Err(format!("environment variable {} must hold a broker such as localhost:9092", request.url_env));
-    }
-    let client = ClientBuilder::new(list)
-        .build()
-        .await
-        .map_err(|_| "could not connect to Kafka")?;
-    let partition = client
-        .partition_client(request.target.clone(), 0, UnknownTopicHandling::Retry)
-        .await
-        .map_err(|_| "Kafka could not open this topic")?;
-    if request.action == "produce" {
-        let record = Record {
-            key: None,
-            value: Some(request.body.as_bytes().to_vec()),
-            headers: BTreeMap::new(),
-            timestamp: chrono::Utc::now(),
-        };
-        partition
-            .produce(vec![record], Compression::NoCompression)
-            .await
-            .map_err(|_| "Kafka rejected the message")?;
-        return Ok("OK".to_string());
-    }
-    let (records, _) = partition
-        .fetch_records(0, 1..1_000_000, 1_000)
-        .await
-        .map_err(|_| "Kafka could not read this topic")?;
-    let mut list = Vec::new();
-    for item in records {
-        if let Some(value) = item.record.value {
-            let text = String::from_utf8(value).map_err(|_| "the reply is not UTF-8 text")?;
-            list.push(serde_json::Value::String(text));
-        }
-    }
-    blasto_kafka_text(serde_json::Value::Array(list).to_string().into_bytes())
+    let text = String::from_utf8(text).ok().filter(|text| !text.contains('\0'));
+    let text = text.ok_or("the reply is not UTF-8 text")?;
+    Ok(if text.is_empty() { "OK".into() } else { text })
 }

@@ -1,0 +1,659 @@
+// Open data that another program compressed. Everything here only reads, and
+// stops with None when the data is broken or grows past the limit.
+fn blasto_unpack_gzip(data: &[u8], limit: usize) -> Option<Vec<u8>> {
+    if data.get(..3)? != [0x1f, 0x8b, 8] {
+        return None;
+    }
+    let flags = data[3..].first()?;
+    let mut rest = data.get(10..)?;
+    if flags & 4 != 0 {
+        let size = usize::from(u16::from_le_bytes(rest.get(..2)?.try_into().ok()?));
+        rest = rest.get(2 + size..)?;
+    }
+    // A file name and a comment each end in a zero.
+    for flag in [8, 16] {
+        if flags & flag != 0 {
+            rest = &rest[rest.iter().position(|byte| *byte == 0)? + 1..];
+        }
+    }
+    blasto_unpack_deflate(rest.get(if flags & 2 != 0 { 2 } else { 0 }..)?, limit)
+}
+
+/// Bits from the lowest to the highest, as gzip and the tables of zstd use them.
+struct BlastoUnpackBits<'a> {
+    data: &'a [u8],
+    at: usize,
+}
+
+impl BlastoUnpackBits<'_> {
+    fn peek(&self, count: usize) -> usize {
+        let bit = |at: usize| self.data.get(at / 8).map_or(0, |byte| usize::from(byte >> (at % 8) & 1));
+        (0..count).fold(0, |all, step| all | bit(self.at + step) << step)
+    }
+
+    fn take(&mut self, count: usize) -> Option<usize> {
+        let found = self.peek(count);
+        self.at += count;
+        (self.at <= self.data.len() * 8).then_some(found)
+    }
+}
+
+/// How many codes have each length, then the values in the order of their codes.
+struct BlastoUnpackCodes {
+    counts: [usize; 16],
+    values: Vec<usize>,
+}
+
+impl BlastoUnpackCodes {
+    fn new(sizes: &[usize]) -> Self {
+        let mut counts = [0; 16];
+        let mut values = Vec::new();
+        for (size, count) in counts.iter_mut().enumerate().skip(1) {
+            values.extend((0..sizes.len()).filter(|value| sizes[*value] == size));
+            *count = sizes.iter().filter(|other| **other == size).count();
+        }
+        Self { counts, values }
+    }
+
+    fn read(&self, bits: &mut BlastoUnpackBits) -> Option<usize> {
+        let (mut code, mut first, mut index) = (0, 0, 0);
+        for count in &self.counts[1..] {
+            code |= bits.take(1)?;
+            if code < first + count {
+                return self.values.get(index + (code - first)).copied();
+            }
+            index += count;
+            first = (first + count) << 1;
+            code <<= 1;
+        }
+        None
+    }
+}
+
+fn blasto_unpack_deflate(data: &[u8], limit: usize) -> Option<Vec<u8>> {
+    const ORDER: [usize; 19] = [16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15];
+    let mut bits = BlastoUnpackBits { data, at: 0 };
+    let mut out = Vec::new();
+    loop {
+        let last = bits.take(1)? == 1;
+        let kind = bits.take(2)?;
+        if kind == 0 {
+            let start = bits.at.div_ceil(8);
+            let size = usize::from(u16::from_le_bytes(data.get(start..start + 2)?.try_into().ok()?));
+            out.extend_from_slice(data.get(start + 4..start + 4 + size)?);
+            bits.at = (start + 4 + size) * 8;
+        } else {
+            let (letters, places) = if kind == 1 {
+                let sizes: Vec<_> = (0..288).map(|at| if at < 144 { 8 } else if at < 256 { 9 } else if at < 280 { 7 } else { 8 }).collect();
+                (BlastoUnpackCodes::new(&sizes), BlastoUnpackCodes::new(&[5; 30]))
+            } else if kind == 2 {
+                let (letters, places, count) = (bits.take(5)? + 257, bits.take(5)? + 1, bits.take(4)? + 4);
+                let mut sizes = [0; 19];
+                for place in &ORDER[..count] {
+                    sizes[*place] = bits.take(3)?;
+                }
+                let codes = BlastoUnpackCodes::new(&sizes);
+                let mut sizes = Vec::new();
+                while sizes.len() < letters + places {
+                    let (value, count) = match codes.read(&mut bits)? {
+                        16 => (*sizes.last()?, bits.take(2)? + 3),
+                        17 => (0, bits.take(3)? + 3),
+                        18 => (0, bits.take(7)? + 11),
+                        size => (size, 1),
+                    };
+                    sizes.extend(std::iter::repeat_n(value, count));
+                }
+                if sizes.len() > letters + places {
+                    return None;
+                }
+                (BlastoUnpackCodes::new(&sizes[..letters]), BlastoUnpackCodes::new(&sizes[letters..]))
+            } else {
+                return None;
+            };
+            loop {
+                let value = letters.read(&mut bits)?;
+                if value < 256 {
+                    out.push(value as u8);
+                } else if value == 256 {
+                    break;
+                } else {
+                    // Longer copies have more bits that say how long exactly.
+                    let step = value - 257;
+                    let size = match step {
+                        0..8 => step + 3,
+                        8..28 => ((4 + step % 4) << (step / 4 - 1)) + 3 + bits.take(step / 4 - 1)?,
+                        28 => 258,
+                        _ => return None,
+                    };
+                    let step = places.read(&mut bits)?;
+                    let back = if step < 4 { step + 1 } else { ((2 + step % 2) << (step / 2 - 1)) + 1 + bits.take(step / 2 - 1)? };
+                    blasto_unpack_copy(&mut out, back, size, limit)?;
+                }
+                if out.len() > limit {
+                    return None;
+                }
+            }
+        }
+        if out.len() > limit {
+            return None;
+        }
+        if last {
+            return Some(out);
+        }
+    }
+}
+
+/// Repeat bytes that came before. The copy can read what it just wrote.
+fn blasto_unpack_copy(out: &mut Vec<u8>, back: usize, size: usize, limit: usize) -> Option<()> {
+    if back == 0 || back > out.len() || out.len() + size > limit {
+        return None;
+    }
+    for _ in 0..size {
+        out.push(out[out.len() - back]);
+    }
+    Some(())
+}
+
+/// Take bytes from the front.
+fn blasto_unpack_take<'a>(rest: &mut &'a [u8], size: usize) -> Option<&'a [u8]> {
+    let (found, after) = rest.split_at_checked(size)?;
+    *rest = after;
+    Some(found)
+}
+
+/// A number of up to eight bytes, the lowest byte first.
+fn blasto_unpack_number(rest: &mut &[u8], size: usize) -> Option<usize> {
+    Some(blasto_unpack_take(rest, size)?.iter().rev().fold(0, |all, byte| all << 8 | usize::from(*byte)))
+}
+
+/// Java programs cut the data into blocks. Others send one block without a frame.
+fn blasto_unpack_snappy(data: &[u8], limit: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    let Some(framed) = data.strip_prefix(b"\x82SNAPPY\0") else {
+        blasto_unpack_snappy_block(data, limit, &mut out)?;
+        return Some(out);
+    };
+    let mut rest = framed.get(8..)?;
+    while !rest.is_empty() {
+        let size = u32::from_be_bytes(blasto_unpack_take(&mut rest, 4)?.try_into().ok()?);
+        let mut block = Vec::new();
+        blasto_unpack_snappy_block(blasto_unpack_take(&mut rest, size as usize)?, limit - out.len(), &mut block)?;
+        out.append(&mut block);
+    }
+    Some(out)
+}
+
+fn blasto_unpack_snappy_block(mut rest: &[u8], limit: usize, out: &mut Vec<u8>) -> Option<()> {
+    let (mut size, mut shift) = (0, 0);
+    loop {
+        let byte = blasto_unpack_number(&mut rest, 1)?;
+        size |= (byte & 127) << shift;
+        shift += 7;
+        if byte < 128 {
+            break;
+        }
+        if shift > 28 {
+            return None;
+        }
+    }
+    while !rest.is_empty() {
+        let tag = blasto_unpack_number(&mut rest, 1)?;
+        let long = tag >> 2;
+        if tag & 3 == 0 {
+            let count = if long < 60 { long } else { blasto_unpack_number(&mut rest, long - 59)? };
+            if out.len() + count >= limit.saturating_add(1) {
+                return None;
+            }
+            out.extend_from_slice(blasto_unpack_take(&mut rest, count + 1)?);
+            continue;
+        }
+        let (back, count) = match tag & 3 {
+            1 => ((tag >> 5) << 8 | blasto_unpack_number(&mut rest, 1)?, (long & 7) + 4),
+            2 => (blasto_unpack_number(&mut rest, 2)?, long + 1),
+            _ => (blasto_unpack_number(&mut rest, 4)?, long + 1),
+        };
+        blasto_unpack_copy(out, back, count, limit)?;
+    }
+    (out.len() == size).then_some(())
+}
+
+fn blasto_unpack_lz4(data: &[u8], limit: usize) -> Option<Vec<u8>> {
+    let mut rest = data.strip_prefix(&[4, 0x22, 0x4d, 0x18])?;
+    let flags = blasto_unpack_number(&mut rest, 1)?;
+    // Skip the block size, the length, the name of a dictionary and a checksum.
+    let skip = 2 + if flags & 8 != 0 { 8 } else { 0 } + if flags & 1 != 0 { 4 } else { 0 };
+    blasto_unpack_take(&mut rest, skip)?;
+    let mut out = Vec::new();
+    loop {
+        let size = blasto_unpack_number(&mut rest, 4)?;
+        if size == 0 {
+            return Some(out);
+        }
+        let block = blasto_unpack_take(&mut rest, size & 0x7fff_ffff)?;
+        if size >> 31 == 0 {
+            blasto_unpack_lz4_block(block, limit, &mut out)?;
+        } else if out.len() + block.len() <= limit {
+            out.extend_from_slice(block);
+        } else {
+            return None;
+        }
+        if flags & 16 != 0 {
+            blasto_unpack_take(&mut rest, 4)?;
+        }
+    }
+}
+
+fn blasto_unpack_lz4_block(mut rest: &[u8], limit: usize, out: &mut Vec<u8>) -> Option<()> {
+    let long = |rest: &mut &[u8], mut size: usize| {
+        if size == 15 {
+            loop {
+                let more = blasto_unpack_number(rest, 1)?;
+                size += more;
+                if more < 255 {
+                    break;
+                }
+            }
+        }
+        Some(size)
+    };
+    loop {
+        let token = blasto_unpack_number(&mut rest, 1)?;
+        let size = long(&mut rest, token >> 4)?;
+        if out.len() + size > limit {
+            return None;
+        }
+        out.extend_from_slice(blasto_unpack_take(&mut rest, size)?);
+        if rest.is_empty() {
+            return Some(());
+        }
+        let back = blasto_unpack_number(&mut rest, 2)?;
+        let size = long(&mut rest, token & 15)? + 4;
+        blasto_unpack_copy(out, back, size, limit)?;
+    }
+}
+
+/// Bits from the end of the data to its start, as zstd writes most values.
+struct BlastoUnpackBack<'a> {
+    data: &'a [u8],
+    /// The bits that are left. It goes below zero when a read passes the start,
+    /// and the missing bits count as zero.
+    left: isize,
+}
+
+impl<'a> BlastoUnpackBack<'a> {
+    /// The highest bit that is set marks the start.
+    fn new(data: &'a [u8]) -> Option<Self> {
+        let last = *data.last()?;
+        let top = last.checked_ilog2()? as isize;
+        Some(Self { data, left: (data.len() as isize - 1) * 8 + top })
+    }
+
+    fn take(&mut self, count: usize) -> usize {
+        let mut found = 0;
+        for _ in 0..count {
+            self.left -= 1;
+            let bit = usize::try_from(self.left).map_or(0, |at| self.data[at / 8] >> (at % 8) & 1);
+            found = found << 1 | usize::from(bit);
+        }
+        found
+    }
+}
+
+/// One row holds a value, then the bits to read and the number to add to them
+/// for the next row.
+#[derive(Clone)]
+struct BlastoUnpackTable {
+    log: usize,
+    rows: Vec<(u8, usize, usize)>,
+}
+
+impl BlastoUnpackTable {
+    fn new(shares: &[i32], log: usize) -> Option<Self> {
+        let size = 1 << log;
+        let mut rows = vec![(0, 0, 0); size];
+        let mut next: Vec<usize> = shares.iter().map(|share| share.unsigned_abs() as usize).collect();
+        let mut high = size;
+        for (value, _) in shares.iter().enumerate().filter(|(_, share)| **share < 0) {
+            high = high.checked_sub(1)?;
+            rows[high].0 = value as u8;
+        }
+        let mut at = 0;
+        for (value, share) in shares.iter().enumerate() {
+            for _ in 0..*share {
+                rows[at].0 = value as u8;
+                loop {
+                    at = (at + (size >> 1) + (size >> 3) + 3) & (size - 1);
+                    if at < high {
+                        break;
+                    }
+                }
+            }
+        }
+        if at != 0 {
+            return None;
+        }
+        for row in &mut rows {
+            let step = next.get_mut(usize::from(row.0))?;
+            row.1 = log - step.checked_ilog2()? as usize;
+            row.2 = (*step << row.1) - size;
+            *step += 1;
+        }
+        Some(Self { log, rows })
+    }
+
+    /// Read how often each value comes up, and move past that list.
+    fn read(rest: &mut &[u8], most: usize, values: usize) -> Option<Self> {
+        let mut bits = BlastoUnpackBits { data: rest, at: 0 };
+        let log = bits.take(4)? + 5;
+        if log > most {
+            return None;
+        }
+        let mut left = 1i32 << log;
+        let mut shares = Vec::new();
+        while left > 0 && shares.len() < values {
+            let size = (left + 1).ilog2() as usize + 1;
+            let mut value = bits.peek(size) as i32;
+            let low = (1 << (size - 1)) - 1;
+            let edge = (1 << size) - 1 - (left + 1);
+            if value & low < edge {
+                bits.at += size - 1;
+                value &= low;
+            } else {
+                bits.at += size;
+                if value > low {
+                    value -= edge;
+                }
+            }
+            let share = value - 1;
+            left -= share.abs();
+            shares.push(share);
+            while share == 0 {
+                let more = bits.take(2)?;
+                shares.extend(std::iter::repeat_n(0, more));
+                if more < 3 {
+                    break;
+                }
+            }
+        }
+        if left != 0 || shares.len() > values {
+            return None;
+        }
+        blasto_unpack_take(rest, bits.at.div_ceil(8))?;
+        Self::new(&shares, log)
+    }
+}
+
+/// Codes for single bytes. The next bits are the number of a row, which holds
+/// the byte and the length of its code.
+#[derive(Clone)]
+struct BlastoUnpackBytes {
+    log: usize,
+    rows: Vec<(u8, usize)>,
+}
+
+impl BlastoUnpackBytes {
+    fn read(rest: &mut &[u8]) -> Option<Self> {
+        let head = blasto_unpack_number(rest, 1)?;
+        let mut weights = Vec::new();
+        if head >= 128 {
+            let count = head - 127;
+            for byte in blasto_unpack_take(rest, count.div_ceil(2))? {
+                weights.extend([byte >> 4, byte & 15]);
+            }
+            weights.truncate(count);
+        } else {
+            let mut part = blasto_unpack_take(rest, head)?;
+            let table = BlastoUnpackTable::read(&mut part, 6, 13)?;
+            let mut bits = BlastoUnpackBack::new(part)?;
+            let mut states = [bits.take(table.log), bits.take(table.log)];
+            // Two states take turns until the bits run out.
+            loop {
+                let (value, size, base) = table.rows[states[0]];
+                weights.push(value);
+                states[0] = base + bits.take(size);
+                states.swap(0, 1);
+                if bits.left < 0 {
+                    weights.push(table.rows[states[0]].0);
+                    break;
+                }
+                if weights.len() > 255 {
+                    return None;
+                }
+            }
+        }
+        let sum: usize = weights.iter().filter(|weight| **weight > 0).map(|weight| 1 << (weight - 1)).sum();
+        let log = sum.checked_ilog2()? as usize + 1;
+        let left = (1 << log) - sum;
+        if log > 11 || !left.is_power_of_two() || weights.len() > 255 {
+            return None;
+        }
+        // The last weight fills the table, so nobody sends it.
+        weights.push(left.ilog2() as u8 + 1);
+        let mut rows = Vec::with_capacity(1 << log);
+        for weight in 1..=log {
+            for (value, _) in weights.iter().enumerate().filter(|(_, other)| usize::from(**other) == weight) {
+                rows.extend(std::iter::repeat_n((value as u8, log + 1 - weight), 1 << (weight - 1)));
+            }
+        }
+        (rows.len() == 1 << log).then_some(Self { log, rows })
+    }
+
+    fn open(&self, data: &[u8], out: &mut Vec<u8>, most: usize) -> Option<()> {
+        let mut bits = BlastoUnpackBack::new(data)?;
+        let mut state = bits.take(self.log);
+        while bits.left > -(self.log as isize) {
+            let (value, size) = self.rows[state];
+            out.push(value);
+            if out.len() > most {
+                return None;
+            }
+            state = (state << size | bits.take(size)) & ((1 << self.log) - 1);
+        }
+        (bits.left == -(self.log as isize)).then_some(())
+    }
+}
+
+/// What a block can use again from the block before it.
+struct BlastoUnpackZstd {
+    bytes: Option<BlastoUnpackBytes>,
+    /// For the lengths of new text, the places and the lengths of copies.
+    tables: [Option<BlastoUnpackTable>; 3],
+    places: [usize; 3],
+}
+
+fn blasto_unpack_zstd(mut rest: &[u8], limit: usize) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    while !rest.is_empty() {
+        let magic = blasto_unpack_number(&mut rest, 4)?;
+        if magic >> 4 == 0x184_d2a5 {
+            let size = blasto_unpack_number(&mut rest, 4)?;
+            blasto_unpack_take(&mut rest, size)?;
+            continue;
+        }
+        if magic != 0xfd2f_b528 {
+            return None;
+        }
+        let flags = blasto_unpack_number(&mut rest, 1)?;
+        let single = flags & 32 != 0;
+        let window = usize::from(!single);
+        let dictionary = [0, 1, 2, 4][flags & 3];
+        let size = [usize::from(single), 2, 4, 8][flags >> 6];
+        blasto_unpack_take(&mut rest, window + dictionary + size)?;
+        let mut frame = Vec::new();
+        let mut state = BlastoUnpackZstd { bytes: None, tables: [None, None, None], places: [1, 4, 8] };
+        loop {
+            let head = blasto_unpack_number(&mut rest, 3)?;
+            let (kind, size) = (head >> 1 & 3, head >> 3);
+            let most = limit.checked_sub(out.len())?;
+            match kind {
+                0 => frame.extend_from_slice(blasto_unpack_take(&mut rest, size)?),
+                1 => {
+                    let byte = blasto_unpack_take(&mut rest, 1)?[0];
+                    frame.extend(std::iter::repeat_n(byte, size));
+                }
+                2 => state.block(blasto_unpack_take(&mut rest, size)?, &mut frame, most)?,
+                _ => return None,
+            }
+            if frame.len() > most {
+                return None;
+            }
+            if head & 1 == 1 {
+                break;
+            }
+        }
+        if flags & 4 != 0 {
+            blasto_unpack_take(&mut rest, 4)?;
+        }
+        out.append(&mut frame);
+    }
+    Some(out)
+}
+
+impl BlastoUnpackZstd {
+    fn block(&mut self, mut rest: &[u8], out: &mut Vec<u8>, limit: usize) -> Option<()> {
+        let text = self.text(&mut rest)?;
+        let mut text = text.as_slice();
+        let mut count = blasto_unpack_number(&mut rest, 1)?;
+        if count == 255 {
+            count = blasto_unpack_number(&mut rest, 2)? + 0x7f00;
+        } else if count >= 128 {
+            count = (count - 128) << 8 | blasto_unpack_number(&mut rest, 1)?;
+        }
+        if count > 0 {
+            let modes = blasto_unpack_number(&mut rest, 1)?;
+            for at in 0..3 {
+                self.table(at, modes >> (6 - at * 2) & 3, &mut rest)?;
+            }
+            let [Some(texts), Some(places), Some(copies)] = &self.tables else { return None };
+            let mut bits = BlastoUnpackBack::new(rest)?;
+            let mut states = [bits.take(texts.log), bits.take(places.log), bits.take(copies.log)];
+            for step in 0..count {
+                let rows = [texts.rows[states[0]], places.rows[states[1]], copies.rows[states[2]]];
+                let place = usize::from(rows[1].0);
+                if place > 31 {
+                    return None;
+                }
+                let place = (1 << place) + bits.take(place);
+                let (base, size) = blasto_unpack_copy_size(rows[2].0)?;
+                let copy = base + bits.take(size);
+                let (base, size) = blasto_unpack_text_size(rows[0].0)?;
+                let new = base + bits.take(size);
+                if step + 1 < count {
+                    for at in [0, 2, 1] {
+                        states[at] = rows[at].2 + bits.take(rows[at].1);
+                    }
+                }
+                if bits.left < 0 || out.len() + new > limit {
+                    return None;
+                }
+                out.extend_from_slice(blasto_unpack_take(&mut text, new)?);
+                let back = blasto_unpack_place(&mut self.places, place, new == 0)?;
+                blasto_unpack_copy(out, back, copy, limit)?;
+            }
+            if bits.left != 0 {
+                return None;
+            }
+        }
+        if out.len() + text.len() > limit {
+            return None;
+        }
+        out.extend_from_slice(text);
+        Some(())
+    }
+
+    fn table(&mut self, at: usize, mode: usize, rest: &mut &[u8]) -> Option<()> {
+        const USUAL: [(usize, &[i32]); 3] = [
+            (6, &[4, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 2, 1, 1, 1, 1, 1, -1, -1, -1, -1]),
+            (5, &[1, 1, 1, 1, 1, 1, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1]),
+            (6, &[
+                1, 4, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+                1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1,
+            ]),
+        ];
+        self.tables[at] = Some(match mode {
+            0 => BlastoUnpackTable::new(USUAL[at].1, USUAL[at].0)?,
+            1 => BlastoUnpackTable { log: 0, rows: vec![(blasto_unpack_take(rest, 1)?[0], 0, 0)] },
+            2 => BlastoUnpackTable::read(rest, [9, 8, 9][at], [36, 32, 53][at])?,
+            _ => return self.tables[at].is_some().then_some(()),
+        });
+        Some(())
+    }
+
+    fn text(&mut self, rest: &mut &[u8]) -> Option<Vec<u8>> {
+        let kind = rest.first()? & 3;
+        let form = usize::from(rest.first()? >> 2 & 3);
+        if kind < 2 {
+            let head = [1, 2, 1, 3][form];
+            let size = blasto_unpack_number(rest, head)? >> if head == 1 { 3 } else { 4 };
+            return Some(if kind == 0 {
+                blasto_unpack_take(rest, size)?.to_vec()
+            } else {
+                vec![blasto_unpack_take(rest, 1)?[0]; size]
+            });
+        }
+        let (head, bits) = [(3, 10), (3, 10), (4, 14), (5, 18)][form];
+        // Five bytes do not fit into a number of a Worker program.
+        let sizes = blasto_unpack_take(rest, head)?.iter().rev().fold(0, |all, byte| all << 8 | u64::from(*byte)) >> 4;
+        let (size, packed) = ((sizes & ((1 << bits) - 1)) as usize, (sizes >> bits) as usize);
+        let mut part = blasto_unpack_take(rest, packed)?;
+        if kind == 2 {
+            self.bytes = Some(BlastoUnpackBytes::read(&mut part)?);
+        }
+        let bytes = self.bytes.as_ref()?;
+        let mut out = Vec::new();
+        if form == 0 {
+            bytes.open(part, &mut out, size)?;
+        } else {
+            let mut ends = [0; 3];
+            for end in &mut ends {
+                *end = blasto_unpack_number(&mut part, 2)?;
+            }
+            for end in ends {
+                bytes.open(blasto_unpack_take(&mut part, end)?, &mut out, size)?;
+            }
+            bytes.open(part, &mut out, size)?;
+        }
+        (out.len() == size).then_some(out)
+    }
+}
+
+/// The three last places have short numbers of their own.
+fn blasto_unpack_place(places: &mut [usize; 3], place: usize, empty: bool) -> Option<usize> {
+    let [one, two, three] = *places;
+    *places = match place.checked_sub(4) {
+        Some(more) => [more + 1, one, two],
+        None => match place - 1 + usize::from(empty) {
+            0 => [one, two, three],
+            1 => [two, one, three],
+            2 => [three, one, two],
+            _ => [one.checked_sub(1).filter(|place| *place > 0)?, one, two],
+        },
+    };
+    Some(places[0])
+}
+
+/// The smallest length that a code stands for, and the bits to add.
+fn blasto_unpack_text_size(code: u8) -> Option<(usize, usize)> {
+    Some(match code {
+        0..16 => (usize::from(code), 0),
+        16..20 => (16 + usize::from(code - 16) * 2, 1),
+        20 | 21 => (24 + usize::from(code - 20) * 4, 2),
+        22 | 23 => (32 + usize::from(code - 22) * 8, 3),
+        24 => (48, 4),
+        25..36 => (1 << (code - 19), usize::from(code - 19)),
+        _ => return None,
+    })
+}
+
+fn blasto_unpack_copy_size(code: u8) -> Option<(usize, usize)> {
+    Some(match code {
+        0..32 => (3 + usize::from(code), 0),
+        32..36 => (35 + usize::from(code - 32) * 2, 1),
+        36 | 37 => (43 + usize::from(code - 36) * 4, 2),
+        38 | 39 => (51 + usize::from(code - 38) * 8, 3),
+        40 | 41 => (67 + usize::from(code - 40) * 16, 4),
+        42 => (99, 5),
+        43..53 => (3 + (1 << (code - 36)), usize::from(code - 36)),
+        _ => return None,
+    })
+}

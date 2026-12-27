@@ -41,7 +41,7 @@ function main(): void { console.log(query("SELECT 1") ?? "[]"); }
 function main(): void { console.log(produce("orders", "Tea") ?? "none"); }
 "#,
         native: &[
-            "rskafka::client::ClientBuilder",
+            "rustls::ClientConnection::new",
             "KAFKA_REST_URL",
             "KAFKA_BROKERS",
         ],
@@ -140,10 +140,10 @@ function main(): void { console.log(trigger("oven down") ?? "none"); }
 
 /// Services that share one transport have no copy of their own.
 fn transport(module: &str) -> String {
-    let own = matches!(
-        module,
-        "kafka" | "rabbitmq" | "r2" | "postgres" | "mysql" | "mongodb"
-    );
+    if module == "kafka" {
+        return "fn blasto_kafka_wire(".into();
+    }
+    let own = matches!(module, "rabbitmq" | "r2" | "postgres" | "mysql" | "mongodb");
     format!("fn blasto_{}_transport(", if own { module } else { "rest" })
 }
 
@@ -274,7 +274,7 @@ fn worker_builds_use_the_portable_host() {
             "sqlx::",
             "reqwest::",
             "aws_sdk_",
-            "rskafka::",
+            "rustls::",
             "lapin::",
             "mongodb::",
         ] {

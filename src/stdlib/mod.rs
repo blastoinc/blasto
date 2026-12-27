@@ -367,7 +367,7 @@ fn uses_sign_chain(modules: &[&Module]) -> bool {
 pub(crate) fn uses_words(modules: &[&Module]) -> bool {
     modules
         .iter()
-        .any(|module| ["redis", "memcached", "imap"].contains(&module.name))
+        .any(|module| ["redis", "memcached", "imap", "kafka"].contains(&module.name))
 }
 
 pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");

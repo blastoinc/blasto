@@ -1,4 +1,5 @@
-//! `blasto:kafka`: Kafka through a native client, or REST on Workers.
+//! `blasto:kafka`: Send and read messages, manage topics and groups, and send
+//! any other request that a Kafka client can make.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 pub(super) static MODULE: Module = Module {
@@ -11,9 +12,87 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("topic"), Input::Text("message")],
         },
         Function {
+            name: "produceMany",
+            rust: "blasto_kafka_produce_many",
+            inputs: &[Input::Text("topic"), Input::Values("messages")],
+        },
+        Function {
             name: "consume",
             rust: "blasto_kafka_consume",
             inputs: &[Input::Text("topic")],
+        },
+        Function {
+            name: "readMessages",
+            rust: "blasto_kafka_read_messages",
+            inputs: &[Input::Text("topic")],
+        },
+        Function {
+            name: "listTopics",
+            rust: "blasto_kafka_list_topics",
+            inputs: &[],
+        },
+        Function {
+            name: "describeTopic",
+            rust: "blasto_kafka_describe_topic",
+            inputs: &[Input::Text("topic")],
+        },
+        Function {
+            name: "createTopic",
+            rust: "blasto_kafka_create_topic",
+            inputs: &[Input::Text("topic")],
+        },
+        Function {
+            name: "deleteTopic",
+            rust: "blasto_kafka_delete_topic",
+            inputs: &[Input::Text("topic")],
+        },
+        Function {
+            name: "setPartitions",
+            rust: "blasto_kafka_set_partitions",
+            inputs: &[Input::Text("topic"), Input::Count("count")],
+        },
+        Function {
+            name: "getSettings",
+            rust: "blasto_kafka_get_settings",
+            inputs: &[Input::Text("topic")],
+        },
+        Function {
+            name: "setSetting",
+            rust: "blasto_kafka_set_setting",
+            inputs: &[
+                Input::Text("topic"),
+                Input::Text("name"),
+                Input::Text("value"),
+            ],
+        },
+        Function {
+            name: "listGroups",
+            rust: "blasto_kafka_list_groups",
+            inputs: &[],
+        },
+        Function {
+            name: "getOffsets",
+            rust: "blasto_kafka_get_offsets",
+            inputs: &[Input::Text("group")],
+        },
+        Function {
+            name: "saveOffset",
+            rust: "blasto_kafka_save_offset",
+            inputs: &[
+                Input::Text("group"),
+                Input::Text("topic"),
+                Input::Text("offset"),
+            ],
+        },
+        Function {
+            name: "deleteGroup",
+            rust: "blasto_kafka_delete_group",
+            inputs: &[Input::Text("group")],
+        },
+        Function {
+            name: "command",
+            rust: "blasto_kafka_command",
+            inputs: &[Input::Text("name"), Input::Text("fields")],
         },
     ],
     options: &[
@@ -27,10 +106,96 @@ pub(super) static MODULE: Module = Module {
             rust: "rest_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "userEnv",
+            rust: "user_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "passwordEnv",
+            rust: "password_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "accessTokenEnv",
+            rust: "access_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "key",
+            rust: "key",
+            kind: OptionKind::TextFor(&["produce"]),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::TextFor(&["produce"]),
+        },
+        OptionField {
+            name: "partition",
+            rust: "partition",
+            kind: OptionKind::CountFor(&[
+                "produce",
+                "produceMany",
+                "consume",
+                "readMessages",
+                "saveOffset",
+            ]),
+        },
+        OptionField {
+            name: "offset",
+            rust: "offset",
+            kind: OptionKind::TextFor(&["consume", "readMessages"]),
+        },
+        OptionField {
+            name: "group",
+            rust: "group",
+            kind: OptionKind::TextFor(&["consume", "readMessages"]),
+        },
+        OptionField {
+            name: "limit",
+            rust: "limit",
+            kind: OptionKind::CountFor(&["consume", "readMessages"]),
+        },
+        OptionField {
+            name: "waitMs",
+            rust: "wait_ms",
+            kind: OptionKind::CountFor(&["consume", "readMessages"]),
+        },
+        OptionField {
+            name: "partitions",
+            rust: "partitions",
+            kind: OptionKind::CountFor(&["createTopic"]),
+        },
+        OptionField {
+            name: "copies",
+            rust: "copies",
+            kind: OptionKind::CountFor(&["createTopic"]),
+        },
+        OptionField {
+            name: "server",
+            rust: "server",
+            kind: OptionKind::CountFor(&["command"]),
+        },
     ],
     options_type: "BlastoKafkaOptions",
-    renamed: &[("send", "produce"), ("read", "consume")],
-    runtime: include_str!("kafka.rs.template"),
+    renamed: &[
+        ("send", "produce"),
+        ("sendMany", "produceMany"),
+        ("read", "consume"),
+        ("request", "command"),
+        ("commit", "saveOffset"),
+        ("addPartitions", "setPartitions"),
+    ],
+    runtime: concat!(
+        include_str!("unpack.rs.template"),
+        include_str!("kafka.rs.template"),
+        "/// Every request that a client can send, for all versions of Kafka. Blasto's\n",
+        "/// scripts/kafka-schema.py explains the form.\n",
+        "const BLASTO_KAFKA_SCHEMA: &str = r#\"",
+        include_str!("kafka_schema.txt"),
+        "\"#;\n"
+    ),
     offline: include_str!("kafka_offline.rs.template"),
     native: include_str!("kafka_native.rs.template"),
     crates: include_str!("kafka.crates.template"),
@@ -45,34 +210,170 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("words.rs.template");
+    include!("unpack.rs.template");
     include!("kafka.rs.template");
     include!("kafka_worker.rs.template");
+    const BLASTO_KAFKA_SCHEMA: &str = include_str!("kafka_schema.txt");
 
+    // Stand in for the Worker so a request can be inspected here.
     fn blasto_std_host(request: &str) -> Result<String, String> {
+        if request.contains("GATEWAY") && request.contains("wire") {
+            return Err("#gateway".into());
+        }
         if request.contains("missing") {
             return Err("HTTP 404".into());
         }
-        Ok(request.to_owned())
+        Err(request.to_owned())
     }
 
-    fn message(result: Result<String, String>) -> serde_json::Value {
-        serde_json::from_str(&result.unwrap()).unwrap()
+    fn json(text: &str) -> BlastoKafkaJson {
+        BlastoKafkaJson::parse(text).unwrap()
     }
 
     #[test]
-    fn a_call_names_its_queue_and_message() {
+    fn a_request_names_variables_and_never_their_values() {
         let none = BlastoKafkaOptions::default();
-        let data = message(blasto_kafka_produce("orders".into(), "Tea".into(), none));
+        let sent = blasto_kafka_produce("orders".into(), "Tea".into(), none).unwrap_err();
+        let data: serde_json::Value = serde_json::from_str(&sent).unwrap();
         assert_eq!(data["module"], "kafka");
-        assert_eq!(data["action"], "produce");
-        assert_eq!(data["target"], "orders");
+        assert_eq!(data["url"], "KAFKA_BROKERS");
+        assert_eq!(data["password"], "KAFKA_PASSWORD");
+        assert_eq!(data["signIn"], false);
+        assert_eq!(data["frames"].as_array().unwrap().len(), 2);
+        assert!(!sent.contains("Tea"));
     }
 
     #[test]
-    fn empty_names_give_a_reason() {
-        let none = BlastoKafkaOptions::default;
-        assert!(blasto_kafka_plain("", "name").is_err());
-        let missing = blasto_kafka_produce("missing".into(), "Tea".into(), none());
+    fn a_gateway_gets_only_the_basic_calls() {
+        let options = || BlastoKafkaOptions {
+            rest_env: Some("GATEWAY"),
+            ..Default::default()
+        };
+        let sent = blasto_kafka_produce("orders".into(), "Tea".into(), options()).unwrap_err();
+        let data: serde_json::Value = serde_json::from_str(&sent).unwrap();
+        assert_eq!(
+            (&data["action"], &data["target"], &data["body"]),
+            (&"produce".into(), &"orders".into(), &"Tea".into())
+        );
+        let missing = blasto_kafka_produce("missing".into(), "Tea".into(), options());
         assert!(missing.unwrap_err().contains("nothing was found"));
+        let keyed = BlastoKafkaOptions {
+            key: Some("1".into()),
+            ..options()
+        };
+        for reply in [
+            blasto_kafka_produce("orders".into(), "Tea".into(), keyed),
+            blasto_kafka_list_topics(options()),
+        ] {
+            assert!(reply
+                .unwrap_err()
+                .starts_with("a REST gateway has only produce"));
+        }
+    }
+
+    #[test]
+    fn wrong_input_is_refused_before_a_connection() {
+        let none = BlastoKafkaOptions::default;
+        let command =
+            |name: &str, fields: &str| blasto_kafka_command(name.into(), fields.into(), none());
+        for (reply, reason) in [
+            (
+                blasto_kafka_produce("".into(), "Tea".into(), none()),
+                "use a topic",
+            ),
+            (
+                blasto_kafka_consume("a\nb".into(), none()),
+                "use a topic of 1 to 249",
+            ),
+            (
+                blasto_kafka_produce_many("orders".into(), "[]".into(), none()),
+                "write the messages",
+            ),
+            (command("Teapot", "{}"), "Kafka has no request"),
+            (command("SaslHandshake", "{}"), "Blasto signs in"),
+            (command("Metadata", "[]"), "write the fields"),
+            (command("Produce", r#"{"acks":0}"#), "set acks"),
+        ] {
+            let found = reply.unwrap_err();
+            assert!(found.starts_with(reason), "{found}");
+        }
+    }
+
+    #[test]
+    fn every_request_and_reply_can_be_read_in_every_version() {
+        for line in BLASTO_KAFKA_SCHEMA.lines() {
+            let name = line.split(' ').nth(1).unwrap();
+            let api = blasto_kafka_api(name).unwrap();
+            assert!(!api.reply.is_empty(), "{name}");
+            for version in api.span.0..=api.span.1 {
+                let empty = BlastoKafkaJson::Map(Vec::new());
+                let mut out = BlastoKafkaWriter {
+                    version,
+                    compact: api.compact.has(version),
+                    out: Vec::new(),
+                };
+                // Zeros are a valid value for almost every field.
+                out.fields(&api.reply, &empty).unwrap();
+                let mut frame = 1i32.to_be_bytes().to_vec();
+                if out.compact && api.key != 18 {
+                    frame.push(0);
+                }
+                frame.extend(out.out);
+                let reply = blasto_kafka_answer(&api, version, 1, &frame).unwrap();
+                assert!(matches!(reply, BlastoKafkaJson::Map(_)));
+                blasto_kafka_frame(&api, version, 1, &empty).unwrap();
+            }
+        }
+    }
+
+    #[test]
+    fn messages_come_back_as_they_were_sent() {
+        let list = json(
+            r#"["Tea",{"key":"1","value":null,"headers":{"shop":"é","none":null},"timestamp":5},{"valueBase64":"AP8="}]"#,
+        );
+        let mut packed = blasto_kafka_pack(&list).unwrap();
+        packed.extend(blasto_kafka_pack(&json(r#"["Pie"]"#)).unwrap());
+        let opened = blasto_kafka_open_messages(&packed, &[]).unwrap();
+        assert_eq!((opened.messages.len(), opened.next), (4, 1));
+        let shown = |at: usize| {
+            let mut out = String::new();
+            opened.messages[at].show().write(&mut out);
+            out
+        };
+        assert_eq!(
+            shown(1),
+            r#"{"offset":1,"timestamp":5,"key":"1","value":null,"headers":{"shop":"é","none":null}}"#
+        );
+        assert!(shown(2).contains(r#""key":null,"valueBase64":"AP8=""#));
+        // A reply can end in the middle of a group.
+        let cut = blasto_kafka_open_messages(&packed[..packed.len() - 3], &[]).unwrap();
+        assert_eq!((cut.messages.len(), cut.next), (3, 3));
+        // One changed bit is noticed.
+        packed[70] ^= 1;
+        assert!(blasto_kafka_open_messages(&packed, &[]).is_err());
+    }
+
+    #[test]
+    fn a_key_goes_where_the_java_client_puts_it() {
+        // Values from Kafka's own test of its hash.
+        for (key, hash) in [
+            ("21", -973_932_308_i32),
+            ("foobar", -790_332_482),
+            ("a-little-bit-long-string", -985_981_536),
+            ("a-little-bit-longer-string", -1_486_304_829),
+            (
+                "lkjh234lh9fiuh90y23oiuhsafujhadof229phr9h19h89h8",
+                -58_897_971,
+            ),
+            ("abc", 479_470_107),
+        ] {
+            assert_eq!(
+                blasto_kafka_spread(key.as_bytes()),
+                i64::from(hash & 0x7fff_ffff),
+                "{key}"
+            );
+        }
+        assert_eq!(blasto_kafka_checksum(b"123456789"), 0xe306_9283);
     }
 }

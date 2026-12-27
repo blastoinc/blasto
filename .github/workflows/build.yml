@@ -187,6 +187,14 @@ jobs:
           echo "379af0b4faeb8d5263ed4024ff0781021578fbbc0744b368c245fa8045824155  $RUNNER_TEMP/mongodb.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/mongodb.tgz" -C "$RUNNER_TEMP"
           node --no-warnings tests/mongodb.mjs "$CLI" "$RUNNER_TEMP/$name/bin/mongod"
+      - name: Use real Kafka servers from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: |
+          name=kafka_2.13-4.4.0
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kafka.tgz" "https://archive.apache.org/dist/kafka/4.4.0/$name.tgz"
+          echo "f5ceba8a265ab6bb2d68362b1f6859a95e15d60ef92ba83b43fdf065b557dc18e98d6383c15b9977320e25b3a2c8b6f11decb17b0fa6c0f163423793a0eb95cb  $RUNNER_TEMP/kafka.tgz" | sha512sum -c -
+          tar -xzf "$RUNNER_TEMP/kafka.tgz" -C "$RUNNER_TEMP"
+          node --no-warnings tests/kafka.mjs "$CLI" "$RUNNER_TEMP/$name"
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"

@@ -1,20 +1,30 @@
-fn blasto_kafka_transport(request: BlastoKafkaRequest) -> Result<String, String> {
-    blasto_std_host(&blasto_kafka_message(&request)).map_err(|reason| {
-        match reason.strip_prefix("HTTP ").map(str::parse::<u16>) {
-            Some(Ok(status)) => blasto_kafka_rejected(request.action, status),
-            _ => reason,
-        }
-    })
+fn blasto_kafka_wire(call: &BlastoKafkaCall, place: &str, wait: u32, frames: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
+    let frames: Vec<_> = frames.iter().map(|frame| quoted(&blasto_kafka_base64(frame))).collect();
+    let reply = blasto_std_host(&format!(
+        r#"{{"module":"kafka","action":"wire","place":{},"wait":{wait},"frames":[{}],"url":{},"rest":{},"user":{},"password":{},"token":{},"signIn":{}}}"#,
+        quoted(place),
+        frames.join(","),
+        quoted(call.url_env),
+        quoted(call.rest_env),
+        quoted(call.user_env),
+        quoted(call.password_env),
+        quoted(call.token_env.unwrap_or_default()),
+        call.sign_in
+    ))?;
+    let parts = reply.split(',').filter(|part| !part.is_empty());
+    parts.map(blasto_kafka_unbase64).collect::<Option<_>>().ok_or_else(|| BLASTO_KAFKA_FAILED.into())
 }
 
-fn blasto_kafka_message(request: &BlastoKafkaRequest) -> String {
-    format!(
-        r#"{{"module":"kafka","action":{},"target":{}, "body":{}, "endpoint":{}, "token":{}, "extra":{}}}"#,
-        quoted(request.action),
-        quoted(&request.target),
-        quoted(&request.body),
-        quoted(request.rest_env),
-        quoted(""),
-        quoted(request.url_env)
-    )
+fn blasto_kafka_gateway(call: &BlastoKafkaCall, action: &str, topic: &str, message: &str) -> Result<String, String> {
+    let sent = blasto_std_host(&format!(
+        r#"{{"module":"kafka","action":{},"target":{},"body":{},"rest":{}}}"#,
+        quoted(action),
+        quoted(topic),
+        quoted(message),
+        quoted(call.rest_env)
+    ));
+    sent.map_err(|reason| match reason.strip_prefix("HTTP ").map(str::parse) {
+        Some(Ok(status)) => blasto_kafka_rejected(status),
+        _ => reason,
+    })
 }

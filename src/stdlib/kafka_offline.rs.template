@@ -1,3 +1,7 @@
-fn blasto_kafka_transport(_request: BlastoKafkaRequest) -> Result<String, String> {
+fn blasto_kafka_wire(_call: &BlastoKafkaCall, _place: &str, _wait: u32, _frames: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
+    Err("the network is off in tests".into())
+}
+
+fn blasto_kafka_gateway(_call: &BlastoKafkaCall, _action: &str, _topic: &str, _message: &str) -> Result<String, String> {
     Err("the network is off in tests".into())
 }

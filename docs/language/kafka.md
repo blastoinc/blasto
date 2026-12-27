@@ -1,18 +1,25 @@
 # Kafka
 
-**Source preview.** Your café sends each order to a Kafka topic so another program can cook it. This program writes one message.
+**Source preview.** Your café sends each order to Kafka, a program that keeps messages in line until another program is ready for them. The kitchen can then read the orders at its own speed.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 
-## Send an order
+The same program runs on your computer and in a [Cloudflare Worker](#use-it-in-a-cloudflare-worker).
 
-Save this program as `order.blasto`.
+## Send an order and read it
+
+Kafka keeps messages in **topics**. A topic is a named list, such as `orders`. Save this program as `order.blasto`.
 
 ```text
-import { produce } from "blasto:kafka";
+import { produce, consume } from "blasto:kafka";
 
 function main(): void {
-    console.log(produce("orders", "Tea"));
+    if (const sent = produce("orders", "Tea")) {
+        console.log(sent);
+    } else (const reason) {
+        console.log(`Not sent: ${reason}`);
+    }
+    console.log(consume("orders") ?? "[]");
 }
 ```
 
@@ -22,15 +29,136 @@ export KAFKA_BROKERS='127.0.0.1:9092'
 ./order
 ```
 
-It prints `OK`. For a Worker or a local test, set `KAFKA_REST_URL` to a REST gateway.
+With a new topic, it prints `OK` and then `["Tea"]`. No AI is involved.
 
-## Where it runs
+`KAFKA_BROKERS` can name several servers with commas between them. Blasto asks the first one that answers where everything is.
 
-Native programs use `rskafka`. Workers call the REST gateway. `blasto test` stays offline.
+## Read each message once
+
+Reading does not remove a message. Run the program again and `consume` returns every order from the start. Name a **group** so Kafka remembers how far you got.
+
+```text
+consume("orders", { group: "kitchen", limit: 10, waitMs: 2000 })
+```
+
+This returns up to 10 new orders and saves the place of `kitchen` for next time. If there are none, it waits up to two seconds. The place is saved before your program does anything with the orders. If it stops halfway, move the group back with `saveOffset`.
+
+Let one program at a time read for a group. Two that read at once can get the same messages.
+
+## See where a message is
+
+A topic is split into numbered parts, called **partitions**. Within one partition, each message has a number, its **offset**, that counts up from 0. `readMessages` shows both, and never saves a place.
+
+```text
+readMessages("orders", { partition: 0, offset: "42", limit: 5 })
+```
+
+```json
+[{"partition":0,"offset":42,"timestamp":1767225600000,"key":null,"value":"Tea","headers":{}}]
+```
+
+Write an offset in quotes, because it can grow larger than a Blasto number. A key or value that is not text comes back as `keyBase64` or `valueBase64`. `consume` gives a reason for such a message instead.
+
+One call returns at most 1 MiB. Read the rest with another call and the same group, or with a higher offset.
+
+## Keep orders from one person in line
+
+Kafka keeps the order of messages inside one partition. Messages with the same `key` always go to the same partition, the one that Kafka's own Java program would pick.
+
+```text
+produce("orders", "Tea", { key: "table-4", headers: "{\"shop\":\"north\"}" })
+```
+
+Send several at once with `produceMany`. Each one is text, or an object with `value`, `key`, `headers`, `partition` or `timestamp`.
+
+```text
+produceMany("orders", ["Tea", "Pie"])
+produceMany("orders", "[{\"key\":\"table-4\",\"value\":\"Cake\"}]")
+```
+
+The answer tells where each one was saved, such as `[{"partition":0,"offset":1},{"partition":0,"offset":2}]`.
+
+If a call runs out of time, Kafka may still have saved the message. The reason says so. Send it again only if a second copy does no harm.
+
+## Set up topics and groups
+
+```text
+createTopic("orders", { partitions: 3, copies: 2 })
+setSetting("orders", "retention.ms", "86400000")
+saveOffset("kitchen", "orders", "0", { partition: 0 })
+```
+
+The first line makes a topic in three partitions, each kept on two servers. The second keeps orders for one day. The third lets the kitchen read partition 0 from the start again.
+
+## Sign in
+
+Put the user name and password in `KAFKA_USER` and `KAFKA_PASSWORD`. Without them, Blasto does not sign in.
+
+| Your server | What to write |
+| --- | --- |
+| On your own computer, without encryption | `127.0.0.1:9092` |
+| Away from your computer, with a password | `kafka.example.com:9092`. Blasto turns on encryption by itself. |
+| Encrypted, without a password | `kafka+ssl://kafka.example.com:9093` |
+
+Blasto never sends a password or token to another computer without encryption. It uses SCRAM if the server offers it, which proves the password without sending it. The other choice is PLAIN, which many hosted services use. If your company signs its own certificates, put the path to its certificate file in `SSL_CERT_FILE`.
+
+Some services want an access token. Name its variable with `accessTokenEnv`. Blasto does not renew a token.
+
+```text
+consume("orders", { accessTokenEnv: "KAFKA_TOKEN" })
+```
+
+Amazon's own sign-in for Kafka and client certificates are not supported.
+
+## Send any other request
+
+Kafka knows more requests than this page lists. `command` sends any of them by its name, with its fields as JSON, and returns the whole reply.
+
+```text
+command("DescribeCluster", "{}")
+command("DeleteRecords", "{\"timeoutMs\":5000,\"topics\":[{\"name\":\"orders\",\"partitions\":[{\"partitionIndex\":0,\"offset\":10}]}]}")
+```
+
+The second line removes the first ten orders from partition 0. Names and fields are the ones in the [Kafka protocol guide](https://kafka.apache.org/protocol.html), with a small first letter for fields. Blasto picks the newest version that your server knows and finds the server that must answer. Choose one yourself with `server`.
+
+The reply can hold an `errorCode`. A code of 0 means that it worked. `command` returns the other codes as part of the reply, so check them.
+
+## Use it in a Cloudflare Worker
+
+Save the variables in your Worker, with `wrangler secret put KAFKA_PASSWORD` for the password. A Worker that [runs your own program](worker.md#let-your-own-program-make-calls) must also pass them in `env`.
+
+Kafka answers with the addresses of its servers, so the Worker must be able to reach each of those. A Worker trusts only certificates from a public authority. `SSL_CERT_FILE` has no effect there.
+
+You can also set `KAFKA_REST_URL` to a small web service of your own that passes messages on. Blasto then sends `POST /produce` and `POST /consume` with a JSON `topic` and `message`. Only `produce` and `consume` without options work this way.
 
 ## Function reference
 
 | Function | Result |
 | --- | --- |
-| `produce(topic, message)` | `OK` when Kafka accepts the message. |
-| `consume(topic)` | Waiting messages as a JSON list of text. |
+| `produce(topic, message)` | `OK` when Kafka has saved the message. |
+| `produceMany(topic, messages)` | The partition and offset of each message as a JSON list. |
+| `consume(topic)` | The text of the messages as a JSON list. Leaves out messages without a value. |
+| `readMessages(topic)` | Messages with their partition, offset, time, key and headers as a JSON list. |
+| `listTopics()` | The names of the topics as a JSON list. |
+| `describeTopic(topic)` | Each partition with its first and next offset, its leading server and the servers with a copy. |
+| `createTopic(topic)` | `OK` when the topic exists. |
+| `deleteTopic(topic)` | `OK` when the topic and its messages are deleted. |
+| `setPartitions(topic, count)` | `OK` when the topic has that many partitions. The number can only grow. |
+| `getSettings(topic)` | The settings of a topic as a JSON object. |
+| `setSetting(topic, name, value)` | `OK` when the setting has changed. An empty value goes back to the usual one. |
+| `listGroups()` | The names of the groups as a JSON list. |
+| `getOffsets(group)` | The next offset of a group in each partition as a JSON list. |
+| `saveOffset(group, topic, offset)` | `OK` when the group starts there next time. It uses partition 0 unless you add `partition`. |
+| `deleteGroup(group)` | `OK` when Kafka has forgotten the group. |
+| `command(name, fields)` | The whole reply to any request as JSON. |
+
+Every function also takes these options.
+
+| Option | Use |
+| --- | --- |
+| `urlEnv` | Another variable for the servers, in place of `KAFKA_BROKERS`. |
+| `userEnv` and `passwordEnv` | Other variables for the user name and password. |
+| `accessTokenEnv` | The variable with an access token. |
+| `restEnv` | Another variable for the web service, in place of `KAFKA_REST_URL`. |
+
+`blasto test` stays offline.
