@@ -71,11 +71,11 @@ fn stdlib_cli_errors_and_reference_dumps_are_complete() {
             );
         }
     }
-    let aws = modules
+    let digitalocean = modules
         .iter()
-        .find(|module| module["name"] == "blasto:aws")
+        .find(|module| module["name"] == "blasto:digitalocean")
         .unwrap();
-    assert_eq!(aws["targets"]["workers"], false);
+    assert_eq!(digitalocean["targets"]["workers"], false);
 
     let cli: Value = serde_json::from_str(&doc(&["--cli", "--json"])).unwrap();
     assert_eq!(cli["schema"], "blasto.cli.v1");

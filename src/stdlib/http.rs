@@ -2,6 +2,7 @@
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const URL: Input = Input::Text("url");
+const REPLY: Input = Input::Open("reply");
 const BODY: Input = Input::Text("body");
 const BYTES: Input = Input::Text("bodyBase64");
 const METHOD: Input = Input::Choice("method", METHODS);
@@ -90,6 +91,36 @@ pub(super) static MODULE: Module = Module {
             name: "postMultipart",
             rust: "blasto_http_post_multipart",
             inputs: &[URL, Input::Text("parts")],
+        },
+        Function {
+            name: "getStream",
+            rust: "blasto_http_get_stream",
+            inputs: &[URL],
+        },
+        Function {
+            name: "postStream",
+            rust: "blasto_http_post_stream",
+            inputs: &[URL, BODY],
+        },
+        Function {
+            name: "requestStream",
+            rust: "blasto_http_request_stream",
+            inputs: &[METHOD, URL, BODY],
+        },
+        Function {
+            name: "next",
+            rust: "blasto_http_next",
+            inputs: &[REPLY],
+        },
+        Function {
+            name: "nextEvent",
+            rust: "blasto_http_next_event",
+            inputs: &[REPLY],
+        },
+        Function {
+            name: "close",
+            rust: "blasto_http_close",
+            inputs: &[REPLY],
         },
     ],
     options: &[
@@ -255,6 +286,94 @@ mod runtime {
         assert!(blasto_http_text((large + "x").into()).is_err());
         assert!(blasto_http_text(vec![0xff]).is_err());
         assert!(blasto_http_text(b"a\0b".to_vec()).is_err());
+    }
+
+    fn open() -> BlastoHttpStream {
+        BlastoHttpStream {
+            source: BlastoHttpSource(1),
+            text: String::new(),
+            scanned: 0,
+            data: String::new(),
+            skip: false,
+            started: false,
+        }
+    }
+
+    #[test]
+    fn messages_have_the_same_text_however_they_arrive() {
+        let text = "\u{feff}: hi\ndata: Mint\n\ndata:tea\r\nid: 1\r\n\r\ndata: a\rdata:  b\r\rdata:\n\ndata\ndata: c\n\ndata: cut";
+        let read = |size: usize| {
+            let mut stream = open();
+            let letters: Vec<char> = text.chars().collect();
+            let mut found = Vec::new();
+            for part in letters.chunks(size) {
+                stream.text.extend(part);
+                while let Some(message) = stream.event().unwrap() {
+                    found.push(message);
+                }
+            }
+            found
+        };
+        for size in [1, 2, 3, 7, 1000] {
+            assert_eq!(read(size), ["Mint", "tea", "a\n b", "\nc"], "{size}");
+        }
+    }
+
+    #[test]
+    fn the_size_of_a_message_does_not_depend_on_its_parts() {
+        for (size, fits) in [(BLASTO_HTTP_LIMIT, true), (BLASTO_HTTP_LIMIT + 1, false)] {
+            let text = format!("data: a\ndata: {}\n\n", "x".repeat(size - 2));
+            for split in [0, 8, 14, 20, text.len() - 2, text.len() - 1, text.len()] {
+                let mut stream = open();
+                stream.text = text[..split].into();
+                let mut found = stream.event();
+                if found == Ok(None) {
+                    stream.text.push_str(&text[split..]);
+                    found = stream.event();
+                }
+                let found = found.map(|message| message.unwrap().len());
+                let expected = if fits {
+                    Ok(size)
+                } else {
+                    Err("a message exceeds 1 MiB".into())
+                };
+                assert_eq!(found, expected, "{split}");
+            }
+        }
+        // A line with only `data` adds an empty line to the message.
+        for (size, fits) in [(BLASTO_HTTP_LIMIT - 1, true), (BLASTO_HTTP_LIMIT, false)] {
+            let mut stream = open();
+            stream.text = format!("data: {}\ndata\n\n", "x".repeat(size));
+            assert_eq!(stream.event().is_ok(), fits, "{size}");
+        }
+    }
+
+    #[test]
+    fn a_stream_starts_once_and_reads_by_number() {
+        let none = BlastoHttpOptions::default;
+        let first = blasto_http_get_stream(URL.into(), none()).unwrap();
+        // The stand-in answers each read with the request itself.
+        let read = |reply: &str| blasto_http_next(reply.into());
+        assert_eq!(
+            read(&first).unwrap(),
+            format!(r#"{{"module":"http","shape":"next","stream":{first}}}"#)
+        );
+        for _ in 1..BLASTO_HTTP_OPEN {
+            blasto_http_post_stream(URL.into(), "{}".into(), none()).unwrap();
+        }
+        assert!(blasto_http_get_stream(URL.into(), none()).is_err());
+        assert_eq!(blasto_http_close(first.clone()).unwrap(), "OK");
+        assert_eq!(read(&first).unwrap(), "");
+        let last = blasto_http_get_stream(URL.into(), none()).unwrap();
+        for wrong in ["", "0", "-1", "99", "Tea"] {
+            assert!(read(wrong).is_err(), "{wrong}");
+        }
+        // A reply from another thread is never mistaken for one of these.
+        let other = std::thread::spawn(move || blasto_http_get_stream(URL.into(), none()));
+        assert!(read(&other.join().unwrap().unwrap()).is_err());
+        drop(BlastoHttpVisit);
+        assert!(read(&last).is_err());
+        assert!(blasto_http_get_stream("example.com".into(), none()).is_err());
     }
 
     fn data(result: Result<String, String>) -> serde_json::Value {

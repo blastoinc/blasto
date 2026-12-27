@@ -26,6 +26,14 @@ impl Error {
     }
 }
 
+impl std::fmt::Display for Error {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(out, "{self:?}")
+    }
+}
+
+impl std::error::Error for Error {}
+
 impl From<std::io::Error> for Error {
     fn from(error: std::io::Error) -> Self {
         use std::io::ErrorKind::{TimedOut, WouldBlock};
@@ -211,6 +219,7 @@ pub mod header {
         }
     }
 
+    #[derive(Clone)]
     pub struct HeaderName(pub(crate) String);
 
     impl HeaderName {
@@ -219,6 +228,7 @@ pub mod header {
         }
     }
 
+    #[derive(Clone)]
     pub struct HeaderMap(pub(crate) Vec<(HeaderName, HeaderValue)>);
 
     impl HeaderMap {
@@ -351,6 +361,9 @@ pub mod blocking {
         pub fn headers(&self) -> &header::HeaderMap {
             &self.headers
         }
+        pub(crate) fn socket(&self) -> std::io::Result<TcpStream> {
+            self.reader.get_ref().try_clone()
+        }
     }
 
     impl Read for Response {
@@ -363,5 +376,107 @@ pub mod blocking {
             self.left -= count as u64;
             Ok(count)
         }
+    }
+}
+
+// The part of the package that a program can stop at any time. Each wait runs
+// on its own thread.
+pub struct Client(blocking::Client);
+pub struct ClientBuilder(blocking::ClientBuilder);
+pub struct RequestBuilder(blocking::RequestBuilder);
+
+impl Client {
+    pub fn builder() -> ClientBuilder {
+        ClientBuilder(blocking::Client::builder())
+    }
+    pub fn request(&self, method: Method, url: impl IntoUrl) -> RequestBuilder {
+        RequestBuilder(self.0.request(method, url).timeout(Duration::from_secs(600)))
+    }
+}
+
+impl ClientBuilder {
+    pub fn redirect(self, policy: redirect::Policy) -> Self {
+        Self(self.0.redirect(policy))
+    }
+    pub fn build(self) -> Result<Client, Error> {
+        self.0.build().map(Client)
+    }
+}
+
+impl RequestBuilder {
+    pub fn header(self, name: &str, value: impl Into<header::HeaderValue>) -> Self {
+        Self(self.0.header(name, value))
+    }
+    pub fn body(self, body: impl Into<Vec<u8>>) -> Self {
+        Self(self.0.body(body))
+    }
+    pub async fn send(self) -> Result<Response, Error> {
+        let (send, reply) = std::sync::mpsc::channel();
+        std::thread::spawn(move || send.send(self.0.send()));
+        let reply = std::sync::Mutex::new(reply);
+        let reply = receive(&reply).await.unwrap_or(Err(Error::Broken))?;
+        let (status, headers) = (reply.status(), reply.headers().clone());
+        let socket = reply.socket()?;
+        let (send, parts) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut reply = reply;
+            loop {
+                let mut part = vec![0; 8192];
+                let read = reply.read(&mut part).map(|size| {
+                    part.truncate(size);
+                    part
+                });
+                let last = !matches!(&read, Ok(part) if !part.is_empty());
+                if send.send(read).is_err() || last {
+                    return;
+                }
+            }
+        });
+        Ok(Response {
+            status,
+            headers,
+            socket,
+            parts: std::sync::Mutex::new(parts),
+        })
+    }
+}
+
+async fn receive<T>(from: &std::sync::Mutex<std::sync::mpsc::Receiver<T>>) -> Option<T> {
+    use std::sync::mpsc::TryRecvError;
+    use std::task::Poll;
+
+    std::future::poll_fn(|_| match from.lock().unwrap().try_recv() {
+        Ok(value) => Poll::Ready(Some(value)),
+        Err(TryRecvError::Disconnected) => Poll::Ready(None),
+        Err(TryRecvError::Empty) => Poll::Pending,
+    })
+    .await
+}
+
+pub struct Response {
+    status: StatusCode,
+    headers: header::HeaderMap,
+    socket: TcpStream,
+    parts: std::sync::Mutex<std::sync::mpsc::Receiver<std::io::Result<Vec<u8>>>>,
+}
+
+impl Response {
+    pub fn status(&self) -> StatusCode {
+        StatusCode(self.status.0)
+    }
+    pub fn headers(&self) -> &header::HeaderMap {
+        &self.headers
+    }
+    pub async fn chunk(&mut self) -> Result<Option<Vec<u8>>, Error> {
+        match receive(&self.parts).await {
+            Some(part) => Ok(Some(part?).filter(|part| !part.is_empty())),
+            None => Ok(None),
+        }
+    }
+}
+
+impl Drop for Response {
+    fn drop(&mut self) {
+        let _ = self.socket.shutdown(std::net::Shutdown::Both);
     }
 }

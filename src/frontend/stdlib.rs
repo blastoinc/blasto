@@ -1,6 +1,6 @@
 //! Calls to functions imported from `blasto:` modules. The registry in
 //! `crate::stdlib` decides what exists. Nothing here loads a crate by name.
-use super::{Hint, Mode, Parsed, Parser, Translation};
+use super::{enums::after_brackets, Hint, Mode, Parsed, Parser, Translation};
 use crate::interop;
 use crate::stdlib::{self, Function, Input, Module, OptionField, OptionKind};
 
@@ -79,13 +79,13 @@ fn usage(module: &Module, function: &Function) -> String {
     }
     // A module that only has options for keys has none for this function.
     let only_keys = |option: &OptionField| matches!(option.kind, OptionKind::KeyEnv { .. });
-    if module.options.is_empty() || module.options.iter().all(only_keys) {
+    if module.options_for(function).iter().all(only_keys) {
         let inputs = inputs.join(", ");
         return format!("use `{name}({inputs})` from `{module:?}`");
     }
     inputs.push("{ options }");
     let inputs = inputs.join(", ");
-    let optional = |input: &&Input| matches!(input, Input::Optional(..));
+    let optional = |input: &&Input| input.default().is_some();
     let optional = match function.inputs.iter().find(optional) {
         Some(input) => format!("`{}` and options are optional", input.name()),
         None => "Options are optional".into(),
@@ -150,7 +150,7 @@ impl<'a> Parser<'a> {
         }
         let mut args = Vec::new();
         for (index, input) in function.inputs.iter().enumerate() {
-            if let Input::Optional(_, default) = input {
+            if let Some(default) = input.default() {
                 // A brace after the comma starts the options, never this text.
                 let mut probe = self.look_ahead();
                 if !probe.take(",") || probe.rest.starts_with([',', ')', '{']) {
@@ -162,9 +162,15 @@ impl<'a> Parser<'a> {
                 return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
             }
             args.push(match input {
-                Input::Text(_) | Input::Bytes(_) | Input::Count(_) | Input::Optional(..) => {
-                    self.expression(depth + 1)?
-                }
+                Input::Text(_)
+                | Input::Bytes(_)
+                | Input::Count(_)
+                | Input::Open(_)
+                | Input::Optional(..) => self.expression(depth + 1)?,
+                Input::Values(_) => match self.std_values(depth)? {
+                    Some(values) => values,
+                    None => self.expression(depth + 1)?,
+                },
                 Input::Choice(name, choices) => self.std_choice(name, choices)?,
             });
         }
@@ -175,7 +181,8 @@ impl<'a> Parser<'a> {
         } else {
             self.take(",") && !self.rest.starts_with(')')
         };
-        if options && module.options.is_empty() {
+        let known = module.options_for(function);
+        if options && known.is_empty() {
             return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
         }
         if !options && module.key_option(function).is_some() {
@@ -183,7 +190,7 @@ impl<'a> Parser<'a> {
         }
         if options {
             args.push(self.std_options((module, function), depth)?);
-        } else if !module.options.is_empty() {
+        } else if !known.is_empty() {
             args.push(format!("{}::default()", module.options_type));
         }
         if options {
@@ -197,6 +204,45 @@ impl<'a> Parser<'a> {
         let required = format!("blasto_std_require({name:?}, {call})");
         self.std_result = Some(call);
         Ok(self.mark_operator(offset, required))
+    }
+
+    /// Read a list of database values such as `[name, 3, null]`. The items can
+    /// have different types, so this never becomes an ordinary list. Leave a
+    /// longer expression such as `[a, b].join(",")` alone.
+    fn std_values(&mut self, depth: usize) -> Parsed<Option<String>> {
+        let ends = |rest: &str| rest.starts_with([',', ')']);
+        if !self.rest.starts_with('[') || !after_brackets(self.rest).is_some_and(ends) {
+            return Ok(None);
+        }
+        self.expect("[")?;
+        self.database_values = true;
+        let mut values = Vec::new();
+        while !self.take("]") {
+            if values.len() == 64 {
+                return self.error("a list supports at most 64 items");
+            }
+            let mut probe = self.look_ahead();
+            let value = if probe.ident().is_ok_and(|word| word == "null")
+                && probe.rest.starts_with([',', ']'])
+            {
+                self.ident()?;
+                "()".into()
+            } else {
+                let mut value = self.expression(depth + 1)?;
+                // A lone whole number would otherwise have to fit an i32.
+                if let Some(end) = Self::decimal_literal_end(&value) {
+                    value.insert_str(end, "i64");
+                }
+                value
+            };
+            values.push(format!("&({value})"));
+            if self.take("]") {
+                break;
+            }
+            self.expect(",")?;
+        }
+        let values = values.join(", ");
+        Ok(Some(format!("blasto_database_values(&[{values}])")))
     }
 
     fn std_choice(&mut self, name: &str, choices: &[&str]) -> Parsed<String> {
@@ -414,7 +460,7 @@ mod tests {
     use crate::modules::Project;
     use std::path::Path;
 
-    const IMPORT: &str = "import { get, post, put, patch, del, request, requestFull, postForm } from \"blasto:http\";\n";
+    const IMPORT: &str = "import { get, post, put, patch, del, request, requestFull, postForm, next } from \"blasto:http\";\n";
 
     fn project(entry: &str, library: &str) -> Result<Translation, Failure> {
         let path = Path::new("main.blasto");
@@ -532,6 +578,11 @@ mod tests {
             ("get()", "use `get(url, { options })` from `blasto:http`"),
             ("post(url)", "use `post(url, body, { options })`"),
             ("get(url, url)", "write options in braces"),
+            ("next()", "use `next(reply)` from `blasto:http`"),
+            (
+                "next(url, { timeoutMs: 5 })",
+                "use `next(reply)` from `blasto:http`",
+            ),
             ("get(url, { retry: 3 })", "unknown option `retry`"),
             (
                 "postForm(url)",
@@ -722,6 +773,38 @@ mod tests {
             assert!(rust.contains(&format!(", {function}")), "{call}");
             assert!(rust.contains(&format!("{middle}{options}")), "{call}");
         }
+    }
+
+    #[test]
+    fn a_list_of_values_can_mix_types() {
+        for (values, rust) in [
+            ("[]", "&[]"),
+            (
+                "[text, 3, -2, true, null,]",
+                "&[&(v_text), &(3i64), &(- 2i64), &(true), &(())]",
+            ),
+            ("[text] // one value\n", "&[&(v_text)]"),
+        ] {
+            let code = database(&format!("query(text, {values})")).unwrap().rust;
+            let code = code.replace(".blasto_read()", "");
+            let wanted = format!("blasto_database_values({rust})");
+            assert!(code.contains(&wanted), "{values}: {code}");
+        }
+        // Text still works, even if a list starts the expression.
+        for text in ["text", "`[${text}]`", "[text, text].join(text)"] {
+            let code = database(&format!("query(text, {text})")).unwrap().rust;
+            assert!(!code.contains("blasto_database_values"), "{text}");
+        }
+        for (values, problem) in [
+            ("[1,,2]", "expected an expression"),
+            ("[1 2]", "expected `,`"),
+            ("[null + 1]", "`null` cannot be used in an expression"),
+        ] {
+            let error = database(&format!("query(text, {values})")).unwrap_err();
+            assert!(error.message().contains(problem), "{}", error.message());
+        }
+        let many = vec!["1"; 65].join(", ");
+        assert!(database(&format!("query(text, [{many}])")).is_err());
     }
 
     #[test]

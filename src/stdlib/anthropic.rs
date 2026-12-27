@@ -4,11 +4,23 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 pub(super) static MODULE: Module = Module {
     name: "anthropic",
     uses_http: false,
-    functions: &[Function {
-        name: "messages",
-        rust: "blasto_anthropic_messages",
-        inputs: &[Input::Text("bodyJson")],
-    }],
+    functions: &[
+        Function {
+            name: "messages",
+            rust: "blasto_anthropic_messages",
+            inputs: &[Input::Text("bodyJson")],
+        },
+        Function {
+            name: "request",
+            rust: "blasto_anthropic_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_anthropic_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
+    ],
     options: &[
         OptionField {
             name: "tokenEnv",
@@ -23,6 +35,16 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "maxRetries",
             rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
             kind: OptionKind::Count,
         },
     ],
@@ -72,6 +94,7 @@ mod runtime {
             token_env: Some("CAFE_TOKEN"),
             base_url_env: Some("CAFE_BASE"),
             max_retries: Some(0),
+            ..none()
         };
         let data = message(blasto_anthropic_messages(
             "{\"model\":\"claude\"}".into(),

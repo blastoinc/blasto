@@ -2,53 +2,75 @@
 struct BlastoCloudkitOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    web_auth_token_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_cloudkit_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoCloudkitOptions,
+) -> Result<String, String> {
+    let mut sign_in = vec![("ckAPIToken", options.token_env.unwrap_or("CLOUDKIT_TOKEN"))];
+    // Private records also need the token of a signed-in person.
+    sign_in.extend(options.web_auth_token_env.map(|key| ("ckWebAuthToken", key)));
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.apple-cloudkit.com",
+        base_env: options.base_url_env.unwrap_or("CLOUDKIT_BASE_URL"),
+        auth: BlastoSdkRestAuth::Query(sign_in),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_cloudkit_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_cloudkit_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoCloudkitOptions,
+) -> Result<String, String> {
+    blasto_cloudkit_call(method, path, body, false, options)
+}
+
+fn blasto_cloudkit_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoCloudkitOptions,
+) -> Result<String, String> {
+    blasto_cloudkit_call(method, path, body, true, options)
 }
 
 fn blasto_cloudkit_query_records(id: String, json: String, options: BlastoCloudkitOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/database/1/{id}/production/public/records/query".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_cloudkit_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.apple-cloudkit.com",
-        base_env: options.base_url_env.unwrap_or("CLOUDKIT_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("CLOUDKIT_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_cloudkit_call("POST", path, json, false, options)
 }
 
 fn blasto_cloudkit_lookup_records(id: String, json: String, options: BlastoCloudkitOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/database/1/{id}/production/public/records/lookup".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_cloudkit_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.apple-cloudkit.com",
-        base_env: options.base_url_env.unwrap_or("CLOUDKIT_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("CLOUDKIT_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_cloudkit_call("POST", path, json, false, options)
 }
 
 fn blasto_cloudkit_modify_records(id: String, json: String, options: BlastoCloudkitOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/database/1/{id}/production/public/records/modify".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_cloudkit_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.apple-cloudkit.com",
-        base_env: options.base_url_env.unwrap_or("CLOUDKIT_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("CLOUDKIT_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_cloudkit_call("POST", path, json, false, options)
 }
 

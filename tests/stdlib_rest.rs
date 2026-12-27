@@ -2,6 +2,9 @@
 //!
 //! `cargo test --offline` compiles the generated Rust with the small `reqwest`
 //! stand-in in `tests/support`. No test calls an outside service.
+#[path = "support/standin.rs"]
+mod standin;
+
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -162,13 +165,25 @@ if (action === "updateRecord") { if (const reply = updateRecord("Account", "001"
 fn source(module: &str, names: &str, calls: &str) -> String {
     let cafe = "{ tokenEnv: \"CAFE_TOKEN\", baseUrlEnv: \"CAFE_BASE\", maxRetries: 0 }";
     let twilio = "{ tokenEnv: \"CAFE_TOKEN\", baseUrlEnv: \"CAFE_BASE\", accountEnv: \"CAFE_ACCOUNT\", maxRetries: 0 }";
+    let own = if module == "twilio" { twilio } else { cafe };
+    let extra = own.replace(
+        "maxRetries: 0",
+        "maxRetries: 0, headers: { \"X-Table\": \"4\" }, timeoutMs: 3000",
+    );
+    let any = format!(
+        r#"if (action === "change") {{ if (const reply = request("PATCH", "/cafe/menu?day=today", text, {extra})) {{ return reply; }} else (const reason) {{ return "failed " + reason; }} }}
+if (action === "photo") {{ if (const reply = requestBytes("GET", text, "", {own})) {{ return reply; }} else (const reason) {{ return "failed " + reason; }} }}
+if (action === "once") {{ if (const reply = request("PUT", "/cafe", text, {})) {{ return reply; }} else (const reason) {{ return "failed " + reason; }} }}
+"#,
+        own.replace(", maxRetries: 0", "")
+    );
     let calls = calls
         .replace("twilio)", &format!("{twilio})"))
         .replace("cafe)", &format!("{cafe})"));
     format!(
-        "import {{ {names} }} from \"blasto:{module}\";\n\
+        "import {{ request, requestBytes, {names} }} from \"blasto:{module}\";\n\
          export function {module}(action: string, text: string): string {{\n\
-             {calls}\n\
+             {any}{calls}\n\
              return \"unknown\";\n\
          }}\n"
     )
@@ -216,28 +231,7 @@ fn program() -> &'static Path {
             &dir,
             &["build", "main.blasto", "--emit=rust", "-o", "main.rs"],
         );
-        let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/reqwest.rs");
-        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-        let mut command = Command::new(&rustc);
-        command
-            .current_dir(&dir)
-            .args(["--edition=2021", "--crate-type=rlib"]);
-        finish(
-            command
-                .args(["--cap-lints=allow", "--crate-name=reqwest"])
-                .arg(library),
-        );
-        let program = format!("main{}", std::env::consts::EXE_SUFFIX);
-        let mut command = Command::new(&rustc);
-        command
-            .current_dir(&dir)
-            .args(["--edition=2021", "main.rs", "-o"]);
-        finish(
-            command
-                .arg(&program)
-                .args(["--extern", "reqwest=libreqwest.rlib"]),
-        );
-        dir.join(program)
+        standin::compile(&dir)
     })
 }
 
@@ -879,4 +873,51 @@ fn a_text_message_is_sent_once_when_the_reply_is_lost() {
         mock.only().text(),
         "To=%2B15551212&From=%2B15550000&Body=Tea%20is%20ready"
     );
+}
+
+#[test]
+fn every_service_has_a_general_request() {
+    for (module, _, _) in MODULES {
+        let mock = Mock::always("{\"ok\":true}");
+        let menu = "{\"item\":\"Tea\",\"sizes\":[\"S\",\"L\"]}";
+        assert_eq!(
+            call(module, "change", menu, &mock).unwrap(),
+            "{\"ok\":true}"
+        );
+        let seen = mock.only();
+        assert_eq!(seen.method, "PATCH", "{module}");
+        assert_eq!(seen.path, "/cafe/menu?day=today", "{module}");
+        assert_eq!(seen.header("x-table"), "4", "{module}");
+        let (kind, body) = match *module {
+            "stripe" => (
+                "application/x-www-form-urlencoded",
+                "item=Tea&sizes%5B0%5D=S&sizes%5B1%5D=L",
+            ),
+            "twilio" => (
+                "application/x-www-form-urlencoded",
+                "item=Tea&sizes=S&sizes=L",
+            ),
+            _ => ("application/json", menu),
+        };
+        assert_eq!(seen.header("content-type"), kind, "{module}");
+        assert_eq!(seen.text(), body, "{module}");
+        let key = if *module == "anthropic" {
+            "x-api-key"
+        } else {
+            "authorization"
+        };
+        assert!(!seen.header(key).is_empty(), "{module}");
+
+        let mock = Mock::always("Tea");
+        assert_eq!(call(module, "photo", "/menu.pdf", &mock).unwrap(), "VGVh");
+        assert_eq!(mock.only().path, "/menu.pdf");
+        let reason = call(module, "photo", "/menu/../secret", &mock).unwrap_err();
+        assert!(reason.contains("start the path with one /"), "{reason}");
+        assert_eq!(mock.seen().len(), 1);
+
+        // A change is sent once, even when the service is busy.
+        let mock = Mock::new(|_, _| (503, "busy"));
+        call(module, "once", "{\"item\":\"Tea\"}", &mock).unwrap_err();
+        assert_eq!(mock.seen().len(), 1, "{module}");
+    }
 }

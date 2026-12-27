@@ -1,8 +1,9 @@
-// A WASI program cannot wait for a Worker's network. Ask host.mjs for the next
-// reply and stop. It starts the same program again with the same inputs, the
-// same time and every reply so far. Replies arrive as environment variables,
-// which inputs cannot set. A request follows a random mark, which the program
-// never sees as text, so printed text cannot pass for a request.
+// A WASI program cannot make a network call. Write the request for host.mjs
+// after a random mark, which the program never sees as text, so printed text
+// cannot pass for a request. Then read the reply from stdin while host.mjs
+// keeps the program paused. A runtime that cannot pause starts the same program
+// again instead. Replies then arrive as environment variables, which inputs
+// cannot set.
 fn blasto_std_host(request: &str) -> Result<String, String> {
     std::thread_local! {
         static BLASTO_STD_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
@@ -10,16 +11,39 @@ fn blasto_std_host(request: &str) -> Result<String, String> {
     let Ok(mark) = std::env::var("BLASTO_HOST") else {
         return Err("run this program with run from host.mjs to make calls".into());
     };
+    if std::env::var_os("BLASTO_PAUSE").is_some() {
+        println!("{mark}{request}");
+        let reply = blasto_std_read().ok_or("invalid reply")?;
+        return blasto_std_reply(&reply);
+    }
     let call = BLASTO_STD_CALLS.get();
     BLASTO_STD_CALLS.set(call + 1);
     match std::env::var(format!("BLASTO_HOST_{call}")) {
-        Ok(reply) => match reply.strip_prefix('=') {
-            Some(text) => Ok(text.to_owned()),
-            None => Err(reply.strip_prefix('!').unwrap_or("invalid reply").to_owned()),
-        },
+        Ok(reply) => blasto_std_reply(&reply),
         Err(_) => {
             println!("{mark}{request}");
             std::process::exit(0)
         }
+    }
+}
+
+// The size of the reply in bytes comes first, on its own line.
+fn blasto_std_read() -> Option<String> {
+    use std::io::{BufRead as _, Read as _};
+    let mut input = std::io::stdin().lock();
+    let mut size = String::new();
+    input.read_line(&mut size).ok()?;
+    let mut reply = vec![0; size.trim_end().parse().ok()?];
+    input.read_exact(&mut reply).ok()?;
+    String::from_utf8(reply).ok()
+}
+
+fn blasto_std_reply(reply: &str) -> Result<String, String> {
+    match reply.strip_prefix('=') {
+        Some(text) => Ok(text.to_owned()),
+        None => Err(reply
+            .strip_prefix('!')
+            .unwrap_or("invalid reply")
+            .to_owned()),
     }
 }

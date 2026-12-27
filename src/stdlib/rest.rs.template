@@ -1,6 +1,9 @@
 // Shared checks and request shapes for REST service modules. Native programs
 // and Workers follow the same rules. Reasons never repeat a key or an address.
 const BLASTO_REST_LIMIT: usize = 1024 * 1024;
+const BLASTO_REST_BYTES_LIMIT: usize = 16 * 1024 * 1024;
+const BLASTO_REST_FIELDS: &str =
+    "write the fields as a JSON object of text, numbers, true or false";
 
 struct BlastoRestRequest {
     module: &'static str,
@@ -9,7 +12,7 @@ struct BlastoRestRequest {
     path: String,
     body: String,
     content_type: &'static str,
-    default_base: &'static str,
+    default_base: String,
     base_env: &'static str,
     token_env: &'static str,
     auth: &'static str,
@@ -17,6 +20,9 @@ struct BlastoRestRequest {
     extra: Vec<(&'static str, String)>,
     user_env: &'static str,
     retries: u32,
+    timeout_ms: Option<u32>,
+    // Return the reply as base64, for a picture, sound or PDF.
+    bytes: bool,
 }
 
 fn blasto_rest_retries(max_retries: Option<u32>) -> Result<u32, String> {
@@ -25,6 +31,68 @@ fn blasto_rest_retries(max_retries: Option<u32>) -> Result<u32, String> {
         return Err("maxRetries can be from 0 to 10".into());
     }
     Ok(retries)
+}
+
+// Check a request before it goes out, and add the headers of the program. A
+// header of the program replaces one of the module, but never the sign-in.
+fn blasto_rest_ready(
+    mut request: BlastoRestRequest,
+    headers: Vec<(&'static str, String)>,
+) -> Result<BlastoRestRequest, String> {
+    blasto_rest_path(&request.path)?;
+    if request.timeout_ms.is_some_and(|time| !(1..=300_000).contains(&time)) {
+        return Err("use 1 to 300000 milliseconds for timeoutMs".into());
+    }
+    for (name, value) in headers {
+        if name.eq_ignore_ascii_case(request.auth_header) {
+            return Err(format!("leave the {name} header out. The module adds it"));
+        }
+        if !value.bytes().all(|b| b == b'\t' || (b' '..=b'~').contains(&b)) {
+            return Err(format!("use ordinary letters, digits and signs in the {name} header"));
+        }
+        if name.eq_ignore_ascii_case("Content-Type") {
+            request.content_type = "";
+        }
+        request.extra.retain(|(other, _)| !other.eq_ignore_ascii_case(name));
+        request.extra.push((name, value));
+    }
+    Ok(request)
+}
+
+// The body of a general request, with its kind. The body is JSON unless the
+// program names another kind in a Content-Type header.
+fn blasto_rest_body(
+    method: &str,
+    body: String,
+    headers: &[(&'static str, String)],
+) -> Result<(String, &'static str), String> {
+    blasto_rest_text(&body)?;
+    if body.is_empty() {
+        return Ok((body, ""));
+    }
+    if method == "GET" {
+        return Err("a GET request has no body. Put its values in the path".into());
+    }
+    if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-Type")) {
+        blasto_rest_json(&body)?;
+    }
+    Ok((body, "application/json"))
+}
+
+// Keep a call below the base address, on the same site.
+fn blasto_rest_path(path: &str) -> Result<(), String> {
+    let plain = |b: u8| b.is_ascii_graphic() && !matches!(b, b'#' | b'\\');
+    let folder = path.split('?').next().unwrap_or("");
+    let up = |part: &str| matches!(part.to_ascii_lowercase().replace("%2e", ".").as_str(), "." | "..");
+    if !path.starts_with('/')
+        || path.starts_with("//")
+        || path.len() > 8192
+        || !path.bytes().all(plain)
+        || folder.split('/').any(up)
+    {
+        return Err("start the path with one / and use encode from blasto:url for other text".into());
+    }
+    Ok(())
 }
 
 fn blasto_rest_text(text: &str) -> Result<(), String> {
@@ -91,32 +159,50 @@ fn blasto_rest_encode(text: &str) -> String {
     encoded
 }
 
-fn blasto_rest_form(json: &str) -> Result<String, String> {
+// Write a JSON object as a web form. Stripe names an inner field with brackets,
+// as in items[0][price]. Twilio repeats the name for each item in a list.
+fn blasto_rest_form(json: &str, nested: bool) -> Result<String, String> {
     blasto_rest_text(json)?;
-    let value = blasto_rest_parse(json.trim())?;
-    let BlastoRestJson::Object(fields) = value else {
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
+    let BlastoRestJson::Object(fields) = blasto_rest_parse(json.trim())? else {
+        return Err(BLASTO_REST_FIELDS.into());
     };
     let mut parts = Vec::new();
     for (name, value) in fields {
-        let text = match value {
-            BlastoRestJson::Text(text) => text,
-            BlastoRestJson::Number(text) => text,
-            BlastoRestJson::Bool(true) => "true".into(),
-            BlastoRestJson::Bool(false) => "false".into(),
-            _ => {
-                return Err(
-                    "write the fields as a JSON object of text, numbers, true or false".into(),
-                )
-            }
-        };
-        parts.push(format!(
-            "{}={}",
-            blasto_rest_encode(&name),
-            blasto_rest_encode(&text)
-        ));
+        blasto_rest_field(&mut parts, name, value, nested)?;
     }
     Ok(parts.join("&"))
+}
+
+fn blasto_rest_field(
+    parts: &mut Vec<String>,
+    name: String,
+    value: BlastoRestJson,
+    nested: bool,
+) -> Result<(), String> {
+    let text = match value {
+        BlastoRestJson::Text(text) | BlastoRestJson::Number(text) => text,
+        BlastoRestJson::Bool(value) => value.to_string(),
+        BlastoRestJson::Array(items) => {
+            for (index, item) in items.into_iter().enumerate() {
+                let list = matches!(item, BlastoRestJson::Array(_));
+                if list && !nested {
+                    return Err(BLASTO_REST_FIELDS.into());
+                }
+                let name = if nested { format!("{name}[{index}]") } else { name.clone() };
+                blasto_rest_field(parts, name, item, nested)?;
+            }
+            return Ok(());
+        }
+        BlastoRestJson::Object(fields) if nested => {
+            for (inner, value) in fields {
+                blasto_rest_field(parts, format!("{name}[{inner}]"), value, nested)?;
+            }
+            return Ok(());
+        }
+        BlastoRestJson::Object(_) | BlastoRestJson::Null => return Err(BLASTO_REST_FIELDS.into()),
+    };
+    parts.push(format!("{}={}", blasto_rest_encode(&name), blasto_rest_encode(&text)));
+    Ok(())
 }
 
 enum BlastoRestJson {
@@ -125,83 +211,91 @@ enum BlastoRestJson {
     Bool(bool),
     Null,
     Object(Vec<(String, BlastoRestJson)>),
-    Array,
+    Array(Vec<BlastoRestJson>),
 }
 
 fn blasto_rest_parse(text: &str) -> Result<BlastoRestJson, String> {
     let mut rest = text;
-    let value = blasto_rest_value(&mut rest)?;
+    let value = blasto_rest_value(&mut rest, 0)?;
     if !rest.trim().is_empty() {
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
+        return Err(BLASTO_REST_FIELDS.into());
     }
     Ok(value)
 }
 
-fn blasto_rest_value(rest: &mut &str) -> Result<BlastoRestJson, String> {
-    *rest = rest.trim_start();
-    let Some(first) = rest.chars().next() else {
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
-    };
-    match first {
-        '"' => Ok(BlastoRestJson::Text(blasto_rest_string(rest)?)),
-        '{' => blasto_rest_object(rest),
-        '[' => {
-            blasto_rest_skip_array(rest)?;
-            Ok(BlastoRestJson::Array)
-        }
-        't' if rest.starts_with("true") => {
-            *rest = &rest[4..];
-            Ok(BlastoRestJson::Bool(true))
-        }
-        'f' if rest.starts_with("false") => {
-            *rest = &rest[5..];
-            Ok(BlastoRestJson::Bool(false))
-        }
-        'n' if rest.starts_with("null") => {
-            *rest = &rest[4..];
-            Ok(BlastoRestJson::Null)
-        }
-        '-' | '0'..='9' => blasto_rest_number(rest),
-        _ => Err("write the fields as a JSON object of text, numbers, true or false".into()),
+fn blasto_rest_value(rest: &mut &str, depth: usize) -> Result<BlastoRestJson, String> {
+    if depth > 16 {
+        return Err("write the fields at most 16 levels deep".into());
     }
+    *rest = rest.trim_start();
+    let word = |word: &str| rest.starts_with(word).then_some(word.len());
+    let (value, length) = if let Some(length) = word("true") {
+        (BlastoRestJson::Bool(true), length)
+    } else if let Some(length) = word("false") {
+        (BlastoRestJson::Bool(false), length)
+    } else if let Some(length) = word("null") {
+        (BlastoRestJson::Null, length)
+    } else {
+        return match rest.chars().next() {
+            Some('"') => Ok(BlastoRestJson::Text(blasto_rest_string(rest)?)),
+            Some('{') => blasto_rest_object(rest, depth),
+            Some('[') => blasto_rest_array(rest, depth),
+            Some('-' | '0'..='9') => blasto_rest_number(rest),
+            _ => Err(BLASTO_REST_FIELDS.into()),
+        };
+    };
+    *rest = &rest[length..];
+    Ok(value)
 }
 
-fn blasto_rest_object(rest: &mut &str) -> Result<BlastoRestJson, String> {
-    *rest = rest[1..].trim_start();
+fn blasto_rest_object(rest: &mut &str, depth: usize) -> Result<BlastoRestJson, String> {
     let mut fields = Vec::new();
-    if rest.starts_with('}') {
-        *rest = &rest[1..];
-        return Ok(BlastoRestJson::Object(fields));
+    blasto_rest_items(rest, '}', |rest| {
+        *rest = rest.trim_start();
+        let name = blasto_rest_string(rest)?;
+        let after = rest.trim_start().strip_prefix(':');
+        *rest = after.ok_or(BLASTO_REST_FIELDS)?;
+        fields.push((name, blasto_rest_value(rest, depth + 1)?));
+        Ok(())
+    })?;
+    Ok(BlastoRestJson::Object(fields))
+}
+
+fn blasto_rest_array(rest: &mut &str, depth: usize) -> Result<BlastoRestJson, String> {
+    let mut items = Vec::new();
+    blasto_rest_items(rest, ']', |rest| {
+        items.push(blasto_rest_value(rest, depth + 1)?);
+        Ok(())
+    })?;
+    Ok(BlastoRestJson::Array(items))
+}
+
+// Read the parts of an object or a list, with a comma between each two.
+fn blasto_rest_items(
+    rest: &mut &str,
+    end: char,
+    mut read: impl FnMut(&mut &str) -> Result<(), String>,
+) -> Result<(), String> {
+    *rest = rest[1..].trim_start();
+    if let Some(after) = rest.strip_prefix(end) {
+        *rest = after;
+        return Ok(());
     }
     loop {
+        read(rest)?;
         *rest = rest.trim_start();
-        if !rest.starts_with('"') {
-            return Err("write the fields as a JSON object of text, numbers, true or false".into());
-        }
-        let name = blasto_rest_string(rest)?;
-        *rest = rest.trim_start();
-        let Some(after) = rest.strip_prefix(':') else {
-            return Err("write the fields as a JSON object of text, numbers, true or false".into());
-        };
-        *rest = after;
-        fields.push((name, blasto_rest_value(rest)?));
-        *rest = rest.trim_start();
-        if let Some(after) = rest.strip_prefix(',') {
+        if let Some(after) = rest.strip_prefix(end) {
             *rest = after;
-            continue;
+            return Ok(());
         }
-        if let Some(after) = rest.strip_prefix('}') {
-            *rest = after;
-            return Ok(BlastoRestJson::Object(fields));
-        }
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
+        *rest = rest.strip_prefix(',').ok_or(BLASTO_REST_FIELDS)?;
     }
 }
 
 fn blasto_rest_string(rest: &mut &str) -> Result<String, String> {
     let mut chars = rest.chars();
     if chars.next() != Some('"') {
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
+        return Err(BLASTO_REST_FIELDS.into());
     }
     let mut text = String::new();
     while let Some(c) = chars.next() {
@@ -218,37 +312,38 @@ fn blasto_rest_string(rest: &mut &str) -> Result<String, String> {
                 Some('r') => text.push('\r'),
                 Some('t') => text.push('\t'),
                 Some('u') => {
-                    let mut hex = String::new();
-                    for _ in 0..4 {
-                        hex.push(chars.next().ok_or_else(|| {
-                            "write the fields as a JSON object of text, numbers, true or false"
-                                .to_string()
-                        })?);
+                    let mut code = blasto_rest_hex(&mut chars)?;
+                    // JSON writes an emoji as two codes in a row.
+                    if (0xD800..0xDC00).contains(&code) {
+                        let pair = chars.next() == Some('\\') && chars.next() == Some('u');
+                        let low = if pair { blasto_rest_hex(&mut chars)? } else { 0 };
+                        if !(0xDC00..0xE000).contains(&low) {
+                            return Err(BLASTO_REST_FIELDS.into());
+                        }
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
                     }
-                    let code = u32::from_str_radix(&hex, 16).map_err(|_| {
-                        "write the fields as a JSON object of text, numbers, true or false"
-                            .to_string()
-                    })?;
-                    text.push(char::from_u32(code).ok_or_else(|| {
-                        "write the fields as a JSON object of text, numbers, true or false"
-                            .to_string()
-                    })?);
+                    text.push(char::from_u32(code).ok_or(BLASTO_REST_FIELDS)?);
                 }
                 _ => {
-                    return Err(
-                        "write the fields as a JSON object of text, numbers, true or false".into(),
-                    )
+                    return Err(BLASTO_REST_FIELDS.into())
                 }
             },
             c if (c as u32) < 0x20 => {
-                return Err(
-                    "write the fields as a JSON object of text, numbers, true or false".into(),
-                )
+                return Err(BLASTO_REST_FIELDS.into())
             }
             c => text.push(c),
         }
     }
-    Err("write the fields as a JSON object of text, numbers, true or false".into())
+    Err(BLASTO_REST_FIELDS.into())
+}
+
+fn blasto_rest_hex(chars: &mut std::str::Chars) -> Result<u32, String> {
+    let mut code = 0;
+    for _ in 0..4 {
+        let digit = chars.next().and_then(|c| c.to_digit(16));
+        code = code * 16 + digit.ok_or(BLASTO_REST_FIELDS)?;
+    }
+    Ok(code)
 }
 
 fn blasto_rest_number(rest: &mut &str) -> Result<BlastoRestJson, String> {
@@ -262,7 +357,7 @@ fn blasto_rest_number(rest: &mut &str) -> Result<BlastoRestJson, String> {
         end += 1;
     }
     if end == start {
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
+        return Err(BLASTO_REST_FIELDS.into());
     }
     if bytes.get(end) == Some(&b'.') {
         end += 1;
@@ -271,33 +366,12 @@ fn blasto_rest_number(rest: &mut &str) -> Result<BlastoRestJson, String> {
             end += 1;
         }
         if end == frac {
-            return Err("write the fields as a JSON object of text, numbers, true or false".into());
+            return Err(BLASTO_REST_FIELDS.into());
         }
     }
     let text = rest[..end].to_owned();
     *rest = &rest[end..];
     Ok(BlastoRestJson::Number(text))
-}
-
-fn blasto_rest_skip_array(rest: &mut &str) -> Result<(), String> {
-    *rest = rest[1..].trim_start();
-    if rest.starts_with(']') {
-        *rest = &rest[1..];
-        return Ok(());
-    }
-    loop {
-        blasto_rest_value(rest)?;
-        *rest = rest.trim_start();
-        if let Some(after) = rest.strip_prefix(',') {
-            *rest = after;
-            continue;
-        }
-        if let Some(after) = rest.strip_prefix(']') {
-            *rest = after;
-            return Ok(());
-        }
-        return Err("write the fields as a JSON object of text, numbers, true or false".into());
-    }
 }
 
 fn blasto_rest_rejected(module: &str, status: u16) -> String {
@@ -335,8 +409,6 @@ fn blasto_rest_join(base: &str, path: &str) -> Result<String, String> {
     if !blasto_rest_base_ok(base) {
         return Err("use an https address, or http on this computer for a local test".into());
     }
-    if !path.starts_with('/') || path.contains(['\0', '\r', '\n', ' ']) {
-        return Err("the request path is not valid".into());
-    }
+    blasto_rest_path(path)?;
     Ok(format!("{}{path}", base.trim_end_matches('/')))
 }

@@ -8,17 +8,17 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "query",
             rust: "blasto_mysql_query",
-            inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
+            inputs: &[Input::Text("sql"), Input::Values("params")],
         },
         Function {
             name: "queryOne",
             rust: "blasto_mysql_query_one",
-            inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
+            inputs: &[Input::Text("sql"), Input::Values("params")],
         },
         Function {
             name: "execute",
             rust: "blasto_mysql_execute",
-            inputs: &[Input::Text("sql"), Input::Optional("params", "[]")],
+            inputs: &[Input::Text("sql"), Input::Values("params")],
         },
         Function {
             name: "transaction",

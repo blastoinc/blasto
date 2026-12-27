@@ -4,6 +4,10 @@ struct BlastoSalesforceOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_salesforce_options(
@@ -25,14 +29,14 @@ fn blasto_salesforce_call(
     options: BlastoSalesforceOptions,
 ) -> Result<String, String> {
     let (token_env, base_env, user_env, retries) = blasto_salesforce_options(&options)?;
-    blasto_salesforce_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "salesforce",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "",
+        default_base: "".into(),
         base_env,
         token_env,
         auth: "bearer",
@@ -40,7 +44,10 @@ fn blasto_salesforce_call(
         extra: vec![],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_salesforce_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_salesforce_query(soql: String, options: BlastoSalesforceOptions) -> Result<String, String> {
@@ -71,4 +78,29 @@ fn blasto_salesforce_update_record(sobject: String, id: String, body_json: Strin
     let body = blasto_rest_json(&body_json)?;
     let path = format!("/services/data/v59.0/sobjects/{e0}/{e1}");
     blasto_salesforce_call("updateRecord", "PATCH", path, body, "application/json", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_salesforce_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoSalesforceOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_salesforce_call("request", method, path, body, kind, options)
+}
+
+fn blasto_salesforce_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoSalesforceOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_salesforce_request(method, path, body, options)
 }

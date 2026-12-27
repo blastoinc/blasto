@@ -284,6 +284,8 @@ To share a calculation between files, [try the market example](examples/market/)
 
 **Source preview.** [Make pickup labels for cafe orders](examples/apps/cloudflare-worker-api/) with a Cloudflare Worker or [collect messages in a guestbook](examples/apps/cgi-guestbook/) with a CGI form. Both examples include local tests.
 
+**Source preview.** [Show an answer while an AI service is still writing it](examples/streaming/). A small program prints each part as it arrives. The practice service sends fixed text on your computer, so you need no key and no AI is involved.
+
 **Source preview.** [Show today's drink from another website](examples/worker-calls/) inside a Cloudflare Worker you already have. Three short programs ask for a drink, save a note and send an order. They run on your computer without a Cloudflare account. Another example [sells the last cup of tea once](examples/worker-mysql/) with MySQL. A third [emails a customer](examples/worker-mail/) when their drink is ready.
 
 On a shared host that allows native CGI, [build a small upload folder](examples/browser/cgi/) with the page and a compiled price program. The host starts the program when a customer asks for a price. On your own server, [use Apache or Nginx](examples/browser/proxy/) to send price requests to a running Blasto program. Both use the same [price code](examples/browser/server/quote.blasto).
@@ -362,7 +364,7 @@ The first command shows that the tests called `seats`. They still missed the gro
 
 Three items at $5 each should cost $15. The [cart example](examples/cart.blasto) adds `5 + 3` and returns $8. A test catches the mistake.
 
-[GitHub Actions](docs/GITHUB_ACTIONS.md#from-ci-to-a-reviewed-fix) tests five examples on every pull request. An eligible failure on `main` links to the owner’s repair workflow. When the owner requests a fix for a real failure, [Auto PR](docs/GITHUB_ACTIONS.md#open-a-draft-pr-for-a-real-regression) proposes the verified change as a draft by default. The demo never opens a PR. Tests alone need no model or API key. The [setup script](.github/Blasto-Models.py) suggests model IDs and saves the owner’s chosen API keys in GitHub environment secrets.
+[GitHub Actions](docs/GITHUB_ACTIONS.md#from-ci-to-a-reviewed-fix) tests five examples when you run the build workflow. An eligible failure on `main` links to the owner’s repair workflow. When the owner requests a fix for a real failure, [Auto PR](docs/GITHUB_ACTIONS.md#open-a-draft-pr-for-a-real-regression) proposes the verified change as a draft by default. The demo never opens a PR. Tests alone need no model or API key. The [setup script](.github/Blasto-Models.py) suggests model IDs and saves the owner’s chosen API keys in GitHub environment secrets.
 
 To try a correction **offline**, install Node.js 22 or newer and add Rust’s WebAssembly target once. Then use the saved reply. No model is needed.
 
@@ -450,7 +452,7 @@ Want to make a game? Try the [Blasto Bug Rush prompt for Roblox Studio](examples
 
 ## Installers and testing
 
-Run `cargo test --locked` from the repository root to test the compiler. The [build workflow](.github/workflows/build.yml) also checks installations and examples. To try a sandbox account, follow the [sandbox guide](docs/live-sandbox-testing.md). See [package details](packaging/REGISTRY-COPY.md), [Windows installation](packaging/windows/) and [release instructions](packaging/release/). Maintainers [sign the Mac, Linux and Windows packages](docs/CODE_SIGNING.md) for a release build. Pull request and CI builds stay unsigned. A version tag fails if signing cannot run.
+Run `cargo test --locked` from the repository root to test the compiler. The [build workflow](.github/workflows/build.yml) also checks installations and examples. To try a sandbox account, follow the [sandbox guide](docs/live-sandbox-testing.md). See [package details](packaging/REGISTRY-COPY.md), [Windows installation](packaging/windows/) and [release instructions](packaging/release/). Maintainers [sign the Mac, Linux and Windows packages](docs/CODE_SIGNING.md) for a release build. Unsigned runs need no settings. Workflows start only by hand. A run on a version tag fails if signing cannot run.
 
 [Project goals](GOALS.md) · [Brainstorm and research](BRAINSTORM.md) · [Engineering plan](PLAN.md) · [Development review](REVIEW.md)
 

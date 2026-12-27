@@ -25,6 +25,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_appstore_lookup_order",
             inputs: &[Input::Text("id")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_appstore_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_appstore_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -36,6 +46,21 @@ pub(super) static MODULE: Module = Module {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoAppstoreOptions",
@@ -58,9 +83,7 @@ mod runtime {
     include!("appstore.rs.template");
     include!("appstore_offline.rs.template");
 
-    fn blasto_http_transport(_request: BlastoHttpRequest) -> Result<String, String> {
-        Err("the network is off in tests".into())
-    }
+    include!("http_offline.rs.template");
 
     #[test]
     fn every_call_stays_offline_and_rejects_bad_input() {

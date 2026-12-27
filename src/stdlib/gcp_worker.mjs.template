@@ -1,0 +1,139 @@
+// Send one checked request to Google Cloud with Workers fetch. A key signs a
+// short note with Web Crypto, and Google trades the note for a token that lasts
+// up to an hour. Reasons never repeat a name, a key or a value.
+async function host_gcp(request, env) {
+  const read = name => (typeof env?.[name] === 'string' ? env[name] : '')
+  const { action, object, body, projectEnv } = request
+  let { target } = request
+  if (target.startsWith('projects//')) {
+    const project = read(projectEnv)
+    if (!project) return `!missing environment variable ${projectEnv}`
+    if (!/^(?=.*[A-Za-z0-9])[A-Za-z0-9_.~+:-]{1,255}$/.test(project)) return `!environment variable ${projectEnv} is not a project ID`
+    target = target.replace('//', () => `/${project}/`)
+  }
+
+  // Tests can use a server on this computer. It never gets a real token.
+  let local = ''
+  for (const name of ['GOOGLE_CLOUD_API_URL', 'STORAGE_EMULATOR_HOST']) {
+    const value = read(name).trim().replace(/\/+$/, '')
+    if (!read(name)) continue
+    local = /^http:\/\//.test(value) ? value : `http://${value}`
+    if (!/^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?$/.test(local)) return `!environment variable ${name} must be a local http address`
+    break
+  }
+
+  const encoder = new TextEncoder()
+  const base64 = bytes => {
+    let text = ''
+    for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
+    return btoa(text)
+  }
+  const bytes = text => Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
+  const decode = data => {
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data) } catch { throw '!the reply is not UTF-8 text' }
+  }
+  // Read up to 1 MiB, so a huge object cannot fill the memory.
+  async function receive(response) {
+    const parts = []
+    let size = 0
+    for await (const part of response.body ?? []) {
+      size += part.byteLength
+      if (size > 1048576) throw '!the object exceeds 1 MiB'
+      parts.push(part)
+    }
+    const all = new Uint8Array(size)
+    let at = 0
+    for (const part of parts) { all.set(part, at); at += part.byteLength }
+    return all
+  }
+
+  // One limit covers the sign-in, every try and every wait.
+  const signal = AbortSignal.timeout(30000)
+
+  async function token() {
+    if (local) return 'local-token'
+    const text = read('GOOGLE_SERVICE_ACCOUNT_KEY')
+    if (!text) throw '!missing environment variable GOOGLE_SERVICE_ACCOUNT_KEY'
+    // Keep the token for later calls. Another key never gets it.
+    const saved = host_gcp.saved
+    if (saved?.text === text && saved.until > Date.now()) return saved.token
+    let email, signer
+    try {
+      const key = JSON.parse(text)
+      email = key.client_email
+      if (typeof email !== 'string' || !email) throw 0
+      const der = bytes(key.private_key.replace(/-----[A-Z ]+-----|\s/g, ''))
+      signer = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign'])
+    } catch {
+      throw '!could not load the Google credentials. Check GOOGLE_SERVICE_ACCOUNT_KEY'
+    }
+    const safe = data => base64(data).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+    const now = Math.floor(Date.now() / 1000)
+    const claims = { iss: email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }
+    const note = [{ alg: 'RS256', typ: 'JWT' }, claims].map(part => safe(encoder.encode(JSON.stringify(part)))).join('.')
+    const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', signer, encoder.encode(note))
+    // The address is fixed. The one inside the key file is not used.
+    const response = await fetch(claims.aud, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: `${note}.${safe(new Uint8Array(signature))}` }).toString(),
+      redirect: 'manual',
+      signal,
+    })
+    const reply = await receive(response)
+    let result
+    try { result = JSON.parse(decode(reply)) } catch {}
+    if (!response.ok || typeof result?.access_token !== 'string') throw '!could not sign in with the Google credentials'
+    // Stop using it five minutes early.
+    host_gcp.saved = { text, token: result.access_token, until: Date.now() + ((Number(result.expires_in) || 0) - 300) * 1000 }
+    return result.access_token
+  }
+
+  // encodeURIComponent leaves five characters that Google wants encoded.
+  const encode = text => encodeURIComponent(text).replace(/[!'()*]/g, letter => '%' + letter.charCodeAt(0).toString(16).toUpperCase())
+  const storage = local || 'https://storage.googleapis.com'
+  const [method, url, type, data] = {
+    storageGet: () => ['GET', `${storage}/storage/v1/b/${encode(target)}/o/${encode(object)}?alt=media`],
+    storagePut: () => ['POST', `${storage}/upload/storage/v1/b/${encode(target)}/o?uploadType=media&name=${encode(object)}`, 'text/plain; charset=utf-8', body],
+    storageDelete: () => ['DELETE', `${storage}/storage/v1/b/${encode(target)}/o/${encode(object)}`],
+    pubsubPublish: () => ['POST', `${local || 'https://pubsub.googleapis.com'}/v1/${target}:publish`, 'application/json', JSON.stringify({ messages: [{ data: base64(encoder.encode(body)) }] })],
+    getSecret: () => ['GET', `${local || 'https://secretmanager.googleapis.com'}/v1/${target}:access`],
+  }[action]()
+
+  try {
+    for (let tries = 1; ; tries++) {
+      const headers = { authorization: `Bearer ${await token()}`, 'user-agent': 'blasto' }
+      if (type) headers['content-type'] = type
+      const response = await fetch(url, { method, headers, body: data, redirect: 'manual', signal })
+      if (response.ok) {
+        const reply = await receive(response)
+        if (action === 'storageGet') return '=' + decode(reply)
+        if (action.startsWith('storage')) return '=OK'
+        let result
+        try { result = JSON.parse(decode(reply)) } catch { return '!Google Cloud sent an unexpected reply' }
+        if (action === 'pubsubPublish') {
+          const id = result?.messageIds?.[0]
+          return typeof id === 'string' ? '=' + id : '!Google Cloud sent an unexpected reply'
+        }
+        const value = result?.payload?.data
+        if (typeof value !== 'string') return '!the secret has no value'
+        let secret
+        try { secret = bytes(value.replace(/-/g, '+').replace(/_/g, '/')) } catch { return '!Google Cloud sent an unexpected reply' }
+        return '=' + decode(secret)
+      }
+      // Google can end a token early, so sign in again next time.
+      if (response.status === 401) host_gcp.saved = undefined
+      const busy = response.status === 429 || response.status >= 500
+      if (!busy || tries === 3) {
+        let code
+        try { code = JSON.parse(decode(await receive(response))).error.status } catch {}
+        return `!code ${response.status} ${/^[A-Z_]{1,40}$/.test(code) ? code : ''}`
+      }
+      await response.body?.cancel()
+      await new Promise(done => setTimeout(done, 200 * tries))
+    }
+  } catch (error) {
+    if (signal.aborted) return '!Google Cloud took too long to answer'
+    return typeof error === 'string' ? error : '!the Google Cloud call failed'
+  }
+}

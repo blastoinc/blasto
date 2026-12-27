@@ -20,6 +20,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_usps_create_label",
             inputs: &[Input::Text("json")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_usps_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_usps_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -31,6 +41,26 @@ pub(super) static MODULE: Module = Module {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "paymentTokenEnv",
+            rust: "payment_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoUspsOptions",
@@ -53,9 +83,7 @@ mod runtime {
     include!("usps.rs.template");
     include!("usps_offline.rs.template");
 
-    fn blasto_http_transport(_request: BlastoHttpRequest) -> Result<String, String> {
-        Err("the network is off in tests".into())
-    }
+    include!("http_offline.rs.template");
 
     #[test]
     fn every_call_stays_offline_and_rejects_bad_input() {

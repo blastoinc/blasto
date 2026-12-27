@@ -150,6 +150,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_stripe_create_connection_token",
             inputs: &[],
         },
+        Function {
+            name: "request",
+            rust: "blasto_stripe_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_stripe_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -181,6 +191,16 @@ pub(super) static MODULE: Module = Module {
             name: "apiVersion",
             rust: "api_version",
             kind: OptionKind::Header("Stripe-Version"),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoStripeOptions",
@@ -299,5 +319,84 @@ mod runtime {
         };
         let err = blasto_stripe_create_customer("{\"name\":\"Tea\"}".into(), options).unwrap_err();
         assert!(err.contains("maxRetries"), "{err}");
+    }
+    #[test]
+    fn a_general_request_keeps_the_form_and_the_headers_of_stripe() {
+        let send = |method, path: &str, body: &str, options| {
+            blasto_stripe_request(method, path.into(), body.into(), options)
+        };
+        let none = BlastoStripeOptions::default;
+        let order = r#"{"items":[{"price":"tea","quantity":2}],"metadata":{"to":"\ud83c\udf75"}}"#;
+        let data = message(send("POST", "/v1/subscriptions", order, none()));
+        assert_eq!(
+            data["body"],
+            "items%5B0%5D%5Bprice%5D=tea&items%5B0%5D%5Bquantity%5D=2&metadata%5Bto%5D=%F0%9F%8D%B5"
+        );
+        assert_eq!(data["retries"], 0);
+        assert_eq!(data["bytes"], false);
+        let keyed = BlastoStripeOptions {
+            idempotency_key: Some("order-1".into()),
+            headers: vec![("stripe-version", "2025-01-27.acacia".into())],
+            timeout_ms: Some(900),
+            ..none()
+        };
+        let data = message(send("POST", "/v2/core/events", "{\"a\":[1]}", keyed));
+        assert_eq!(data["body"], "{\"a\":[1]}");
+        assert_eq!(data["contentType"], "application/json");
+        assert_eq!(data["retries"], 2);
+        assert_eq!(data["timeoutMs"], 900);
+        let with = |name, value: &str| BlastoStripeOptions {
+            headers: vec![(name, value.into())],
+            ..none()
+        };
+        let data = message(send(
+            "POST",
+            "/v1/files",
+            "tea",
+            with("content-type", "text/plain"),
+        ));
+        assert_eq!(
+            (&data["body"], &data["contentType"]),
+            (&"tea".into(), &"".into())
+        );
+        let deep = format!("{{\"a\":{}{}}}", "[".repeat(5000), "]".repeat(5000));
+        for (method, path, body, options, part) in [
+            ("GET", "/v1/charges", "{}", none(), "no body"),
+            ("GET", "//example.com", "", none(), "one /"),
+            ("GET", "/v1/%2E%2e/x", "", none(), "one /"),
+            ("POST", "/v1/charges", "tea", none(), "JSON"),
+            (
+                "POST",
+                "/v1/charges",
+                "{\"a\":null}",
+                none(),
+                "write the fields",
+            ),
+            (
+                "POST",
+                "/v1/charges",
+                "{\"a\":\"\\ud83c\"}",
+                none(),
+                "write the fields",
+            ),
+            ("POST", "/v1/charges", deep.as_str(), none(), "16 levels"),
+            (
+                "GET",
+                "/v1/charges",
+                "",
+                with("AUTHORIZATION", "x"),
+                "leave the",
+            ),
+            (
+                "GET",
+                "/v1/charges",
+                "",
+                with("X-Tea", "a\r\nb"),
+                "ordinary letters",
+            ),
+        ] {
+            let reason = send(method, path, body, options).unwrap_err();
+            assert!(reason.contains(part), "{reason}");
+        }
     }
 }

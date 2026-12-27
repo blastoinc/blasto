@@ -37,3 +37,19 @@ Example: `getTracker("123")`
 Create tracker on EasyPost and return the reply as text.
 
 Example: `createTracker("{}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of EasyPost with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of EasyPost with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

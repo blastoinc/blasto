@@ -29,3 +29,19 @@ Example: `reverseGeocode("123")`
 Call directions on Mapbox and return the reply as text.
 
 Example: `directions("123")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Mapbox with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Mapbox with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

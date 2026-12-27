@@ -79,13 +79,35 @@ Each module returns the service reply as text. Bodies you send are JSON text, ex
 | `blasto:hubspot` | `getContact`, `createContact`, `updateContact`, `listContacts` | `HUBSPOT_ACCESS_TOKEN` |
 | `blasto:salesforce` | `query`, `getRecord`, `createRecord`, `updateRecord` | `SALESFORCE_ACCESS_TOKEN` and `SALESFORCE_INSTANCE_URL` |
 
-Stripe calls that create or change something take a JSON object of text, numbers, true or false. Twilio `sendSms` takes the destination, the sender and the message. The other Twilio calls that send fields take a JSON object like Stripe.
+Every module also has `request` and `requestBytes`, which [reach the rest of the service](#use-any-part-of-a-service).
+
+Stripe calls that create or change something take a JSON object of fields. A field can also hold a list or another object. Twilio `sendSms` takes the destination, the sender and the message. The other Twilio calls that send fields take a JSON object like Stripe.
 
 Salesforce has no default address. Set `SALESFORCE_INSTANCE_URL` to your instance, such as `https://cafe.my.salesforce.com`.
 
 Some modules share a name, such as `chat`, `query`, `sendEmail`, `createIssue` or `getUser`. Use [local names](stdlib.md) or import those in separate files.
 
 All of these modules work in native programs, native servers and Cloudflare Workers. A native program uses `reqwest`. A Worker uses Cloudflare's `fetch`.
+
+## Use any part of a service
+
+The named functions cover common jobs. `request` covers everything else. Give it a method, a path from the service's own guide and a JSON body. The module adds your key.
+
+```text
+import { request } from "blasto:slack";
+
+function main(): void {
+    console.log(request("POST", "/reactions.add", "{\"channel\":\"C123\",\"timestamp\":\"1.2\",\"name\":\"tea\"}"));
+}
+```
+
+- The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body.
+- A `GET` has no body, so put its values in the path, as in `/v1/customers?limit=3`.
+- `requestBytes` returns a picture, sound or PDF as base64. It can be up to 16 MiB. A text reply can be up to 1 MiB.
+- Stripe and Twilio take fields in a form, and Blasto writes it from your JSON. For another kind of body, add a `Content-Type` header.
+- A request that can change something is sent once, unless you set `maxRetries` or give Stripe an `idempotencyKey`.
+
+Every function also takes `headers` for extra headers, such as `{ headers: { "anthropic-beta": "..." } }`, and `timeoutMs` for the time limit in milliseconds, up to 300,000. A server always stops after 4 seconds.
 
 ## Charge a customer once
 
@@ -99,7 +121,7 @@ With a key, Blasto tries again up to twice. Without one, a call that creates or 
 
 ## Every Stripe call
 
-Use Stripe's own field names. Write a field inside another one with brackets, such as `items[0][price]`.
+Use Stripe's own field names. A field can hold a list or another object, as in `{"items":[{"price":"price_tea"}]}`. Stripe's bracket names, such as `items[0][price]`, work too.
 
 | Job | Functions |
 | --- | --- |
@@ -149,9 +171,10 @@ Use Twilio's own field names, such as `To`, `From` and `Body`.
 | Messaging services | `createMessagingService`, `listMessagingServices`, `addServiceNumber` |
 | Sign-in codes | `startVerification`, `checkVerification` |
 
-- To send a picture, add `MediaUrl` to `sendMessage`. One message can hold one picture for now.
+- To send pictures, add `MediaUrl` to `sendMessage`. Use a list for more than one.
 - `searchNumbers("US", "415")` lists numbers for sale. Use `""` for any area code.
 - `buyNumber` costs money each time it works.
+- `request` reaches `api.twilio.com`. Name another Twilio product with `product`, as in `request("GET", "/v2/PhoneNumbers/+15555550100", "", { product: "lookups" })`. In a path under `/2010-04-01/Accounts/`, write `ACCOUNT` where your account ID goes.
 - To use a local test server, set `TWILIO_API_BASE`, `TWILIO_MESSAGING_BASE` or `TWILIO_VERIFY_BASE`, or name your own variable in `baseUrlEnv`.
 
 ## Ask a model

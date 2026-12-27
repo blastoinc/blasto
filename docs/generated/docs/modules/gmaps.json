@@ -34,7 +34,7 @@
       }
     },
     {
-      "description": "Call directions on Google Maps and return the reply as text.",
+      "description": "Ask the older Directions service for a route and return the reply as text. New Google projects should use computeRoutes.",
       "example": "directions(\"Rochester\", \"Buffalo\")",
       "inputs": [
         "origin: string",
@@ -51,7 +51,7 @@
       }
     },
     {
-      "description": "Call distanceMatrix on Google Maps and return the reply as text.",
+      "description": "Ask the older Distance Matrix service for travel times and return the reply as text. New Google projects should use computeRouteMatrix.",
       "example": "distanceMatrix(\"Rochester\", \"Buffalo\")",
       "inputs": [
         "origins: string",
@@ -60,6 +60,106 @@
       "name": "distanceMatrix",
       "result": "string",
       "signature": "distanceMatrix(origins: string, destinations: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Find a route between two places. The reply holds the time, distance and line to draw.",
+      "example": "computeRoutes(\"{}\")",
+      "inputs": [
+        "json: string"
+      ],
+      "name": "computeRoutes",
+      "result": "string",
+      "signature": "computeRoutes(json: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Compare travel times between several places and return the reply as text.",
+      "example": "computeRouteMatrix(\"{}\")",
+      "inputs": [
+        "json: string"
+      ],
+      "name": "computeRouteMatrix",
+      "result": "string",
+      "signature": "computeRouteMatrix(json: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Find places that match a few words. The reply holds each ID, name and address.",
+      "example": "searchPlaces(\"tea in Rochester\")",
+      "inputs": [
+        "text: string"
+      ],
+      "name": "searchPlaces",
+      "result": "string",
+      "signature": "searchPlaces(text: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Read the name and address of a place by its ID.",
+      "example": "getPlace(\"abc123\")",
+      "inputs": [
+        "id: string"
+      ],
+      "name": "getPlace",
+      "result": "string",
+      "signature": "getPlace(id: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Google Maps with your key and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Google Maps with your key and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -78,6 +178,18 @@
     {
       "description": "The variable with another Google Maps address, such as a local test server.",
       "name": "baseUrlEnv"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a key here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Call Google Maps from a Blasto program.",

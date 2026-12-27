@@ -5,6 +5,11 @@ struct BlastoTwilioOptions {
     base_url_env: Option<&'static str>,
     account_env: Option<&'static str>,
     max_retries: Option<u32>,
+    product: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 // Each part of Twilio has its own address, and its own variable for tests.
@@ -41,7 +46,18 @@ fn blasto_twilio_send(
     if method == "POST" && options.max_retries.is_none() {
         retries = 0;
     }
-    blasto_twilio_transport(BlastoRestRequest {
+    // Each Twilio product has its own address, such as lookups.twilio.com.
+    let default_base = match options.product {
+        Some(name) => {
+            let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
+            if name.is_empty() || name.len() > 63 || !name.bytes().all(plain) {
+                return Err("use a Twilio product name in small letters, such as lookups".into());
+            }
+            format!("https://{name}.twilio.com")
+        }
+        None => default_base.into(),
+    };
+    let request = BlastoRestRequest {
         module: "twilio",
         action,
         method,
@@ -56,7 +72,10 @@ fn blasto_twilio_send(
         extra: vec![],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_twilio_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_twilio_send_sms(to: String, from: String, body: String, options: BlastoTwilioOptions) -> Result<String, String> {
@@ -83,13 +102,13 @@ fn blasto_twilio_list_messages(options: BlastoTwilioOptions) -> Result<String, S
 }
 
 fn blasto_twilio_send_message(fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let path = "/2010-04-01/Accounts/ACCOUNT/Messages.json".to_owned();
     blasto_twilio_send(BLASTO_TWILIO_API, "sendMessage", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_twilio_create_call(fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let path = "/2010-04-01/Accounts/ACCOUNT/Calls.json".to_owned();
     blasto_twilio_send(BLASTO_TWILIO_API, "createCall", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -101,7 +120,7 @@ fn blasto_twilio_get_call(sid: String, options: BlastoTwilioOptions) -> Result<S
 }
 
 fn blasto_twilio_update_call(sid: String, fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let e0 = blasto_rest_id(&sid)?;
     let path = format!("/2010-04-01/Accounts/ACCOUNT/Calls/{e0}.json");
     blasto_twilio_send(BLASTO_TWILIO_API, "updateCall", "POST", path, body, "application/x-www-form-urlencoded", options)
@@ -122,7 +141,7 @@ fn blasto_twilio_search_numbers(country: String, area_code: String, options: Bla
 }
 
 fn blasto_twilio_buy_number(fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let path = "/2010-04-01/Accounts/ACCOUNT/IncomingPhoneNumbers.json".to_owned();
     blasto_twilio_send(BLASTO_TWILIO_API, "buyNumber", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -133,7 +152,7 @@ fn blasto_twilio_list_numbers(options: BlastoTwilioOptions) -> Result<String, St
 }
 
 fn blasto_twilio_update_number(sid: String, fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let e0 = blasto_rest_id(&sid)?;
     let path = format!("/2010-04-01/Accounts/ACCOUNT/IncomingPhoneNumbers/{e0}.json");
     blasto_twilio_send(BLASTO_TWILIO_API, "updateNumber", "POST", path, body, "application/x-www-form-urlencoded", options)
@@ -146,7 +165,7 @@ fn blasto_twilio_release_number(sid: String, options: BlastoTwilioOptions) -> Re
 }
 
 fn blasto_twilio_create_messaging_service(fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let path = "/v1/Services".to_owned();
     blasto_twilio_send(BLASTO_TWILIO_MESSAGING, "createMessagingService", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -157,7 +176,7 @@ fn blasto_twilio_list_messaging_services(options: BlastoTwilioOptions) -> Result
 }
 
 fn blasto_twilio_add_service_number(service_sid: String, fields_json: String, options: BlastoTwilioOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, false)?;
     let e0 = blasto_rest_id(&service_sid)?;
     let path = format!("/v1/Services/{e0}/PhoneNumbers");
     blasto_twilio_send(BLASTO_TWILIO_MESSAGING, "addServiceNumber", "POST", path, body, "application/x-www-form-urlencoded", options)
@@ -183,4 +202,40 @@ fn blasto_twilio_check_verification(service_sid: String, to: String, code: Strin
     }
     let body = format!("To={}&Code={}", blasto_rest_encode(&to), blasto_rest_encode(&code));
     blasto_twilio_send(BLASTO_TWILIO_VERIFY, "checkVerification", "POST", path, body, "application/x-www-form-urlencoded", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_twilio_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoTwilioOptions,
+) -> Result<String, String> {
+    // The body becomes a form unless the program names another kind.
+    let named = options.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-Type"));
+    let (mut body, mut kind) = blasto_rest_body(method, body, &options.headers)?;
+    if !named && !body.is_empty() {
+        body = blasto_rest_form(&body, false)?;
+        kind = "application/x-www-form-urlencoded";
+    }
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    let host = match options.product {
+        Some("messaging") => BLASTO_TWILIO_MESSAGING,
+        Some("verify") => BLASTO_TWILIO_VERIFY,
+        _ => BLASTO_TWILIO_API,
+    };
+    blasto_twilio_send(host, "request", method, path, body, kind, options)
+}
+
+fn blasto_twilio_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoTwilioOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_twilio_request(method, path, body, options)
 }

@@ -1,0 +1,18 @@
+fn blasto_azure_transport(request: BlastoAzureRequest) -> Result<String, String> {
+    let message = format!(
+        r#"{{"module":"azure","action":{},"target":{},"blob":{},"body":{},"placeEnv":{}}}"#,
+        quoted(request.action),
+        quoted(&request.target),
+        quoted(&request.blob),
+        quoted(&request.body),
+        quoted(request.place_env)
+    );
+    blasto_std_host(&message).map_err(|reason| {
+        // A rejection arrives as "code 404 BlobNotFound".
+        let Some(rest) = reason.strip_prefix("code ") else {
+            return reason;
+        };
+        let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
+        blasto_azure_rejected(request.action, status.parse().unwrap_or(0), code)
+    })
+}

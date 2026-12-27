@@ -8,7 +8,79 @@ Source preview. `blasto spec check spec/language.blastospec` failed because the 
 
 Splitting the file would not have helped, since each part would still be version 5. The 64 KiB limit arrived with the first checker. The commit gives no reason, but `spec/data.mjs`, the AI tools and exact boundary tests share it, so it stays for versions 1 to 4, reports and proposals. Version 5 now has the 256 KiB limit that `spec/contracts.mjs` already used. `blasto spec check` and the editor apply the same rules as that file to one service spec. Comparing services and finding breaking changes still need the Node command. The coverage script and `blastospec.enforcement.json` are unchanged and still read one language file.
 
-A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 164 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 20 updates three format rules for owner review. No website or package was published.
+A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 168 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 31 updates three format rules for owner review. No website or package was published.
+
+## Reach every part of the main services
+
+Source preview. The 14 modules in [Payments, messages and other services](docs/language/services.md) had between 1 and 29 named calls each. `request` and `requestBytes` now reach the rest of each service with the same key, in native programs and Workers.
+
+- Every function also takes `headers` and `timeoutMs`. A program cannot replace the sign-in or leave the service's address. A server still stops after 4 seconds.
+- A general request that can change something is sent once, unless the program sets `maxRetries` or a Stripe `idempotencyKey`.
+- Stripe fields can hold lists and other objects. Twilio fields can hold lists, so one message can carry several pictures.
+- Twilio has one address per product. `product` names it, such as `lookups`.
+- Text written as `\ud83c\udf75` in the fields now becomes one emoji instead of an error.
+
+`tests/stdlib_rest.rs` and `tests/stdlib_rest_worker.mjs` check these on a local server. No account was used. These modules cannot upload a binary file yet. [language.blastospec](spec/language.blastospec) revision 30 changes the rule for owner review. No website or package was published.
+
+## Match the services' current guides
+
+Source preview. Several calls in the [SDK modules](docs/language/sdks.md) did not do what they said, because a service had changed or the call was wrong from the start. Each fix follows the service's own guide.
+
+- `deleteResource` in `blasto:cloudinary` updated an image and deleted nothing. It now deletes it, and no longer takes JSON.
+- App Store history uses version 2 at Apple's current address. Apple Pay uses the documented path but still needs a certificate that the module cannot send.
+- CloudKit sends its token in the address, as Apple asks. Push messages go over HTTP/2 with a push type.
+- UPS uses version 2409 and sends the two headers that tracking requires. USPS labels send a payment token.
+- Zendesk accepts an OAuth token. Google Maps gains routes and places, since the older route calls are legacy.
+
+`tests/stdlib_sdks_mock.rs` checks every path, header and body on a local server. A native build also reached Apple's push server, which refused a made-up token as expected. No account was used. FedEx, Coinbase and the retirement date of USPS tracking 3.0 could not be confirmed, so those calls are unchanged. [language.blastospec](spec/language.blastospec) revision 29 changes the rule for owner review. No website or package was published.
+
+## Reach a whole service from the SDK modules
+
+Source preview. The 24 modules in [the SDK guide](docs/language/sdks.md) named only one to four calls each. Every one now also has `request(method, path, body)` and `requestBytes`, so a program can use any part of the service with the module's own address and sign-in. Every function takes `headers`, `maxRetries` and `timeoutMs`. The [language spec](spec/language.blastospec) is at revision 28.
+
+- One shared check keeps the path on the service, rejects a header or address part that would replace the sign-in, and runs in tests too.
+- Text calls now ask for JSON. Xero answers with XML otherwise.
+- ElevenLabs speech requests now say that they send JSON. A body on `DELETE` is no longer dropped.
+- Each module builds its request in one place, not once per function.
+
+`tests/stdlib_sdks_mock.rs` sends the general calls through all 24 modules to a local server. No real service or account was used. Some named calls no longer match the services' guides. Those fixes are separate.
+
+## Read a reply while it arrives
+
+Source preview. `blasto:http` has `getStream`, `postStream` and `requestStream`, which return once a reply starts. `next` returns the text that has arrived and `nextEvent` the next server-sent event. Empty text means the end, so an ordinary `while` loop reads a whole reply. No new syntax was needed. The [language spec](spec/language.blastospec) is at revision 27.
+
+- The rules for messages live in shared Rust, so native programs and Workers split them the same way. Each host only supplies text and never cuts a character in half.
+- A native program reads in a task that `close` stops at once, even while the service is silent. A Worker reads a little ahead with `fetch`. A Worker that cannot pause gets the saved parts again after each restart, so a long reply costs more work there.
+- Reading does not count toward the 20 calls of one Worker visit. There is a separate limit of 10,000 parts.
+- A server closes what a handler left open as soon as that handler ends. A reply opened in one `parallelMap` thread cannot be read in another. A Worker closes them when the program ends or the visitor leaves.
+
+`tests/http_stream.mjs` runs the same programs natively, in a restarted Worker and behind web routes. `tests/worker_live.mjs` compares a paused and a restarted Worker in Cloudflare's local runtime. A local server sends text one byte at a time, stops halfway, stays silent or sends bytes that are not text. No AI service, account or deployed Worker was used.
+
+## Azure from a Worker
+
+Source preview. `blasto:azure` now works in a Cloudflare Worker with the same five calls. A Worker cannot run the Azure SDK, so `host.mjs` calls the REST services with `fetch`. Native programs still use the SDK. A Worker signs in with a client secret, because it has no `az login` or managed identity. The secret can go only to four fixed Microsoft addresses.
+
+`tests/azure_worker.mjs` runs one program both ways against a local server and expects the same requests and replies. It covers odd file names, an empty and a long file, queue text with markup, missing items and bad settings. The test then answers in place of Azure to check the sign-in, the addresses, token reuse, a refused token and a busy service. No Azure account was used, and sign-in for Azure China and Azure Government was not tried against the real services. [language.blastospec](spec/language.blastospec) revision 26 changes the rule for owner review. No website or package was published.
+
+## Google Cloud from a Worker
+
+Source preview. `blasto:gcp` now works in a Cloudflare Worker with the same five calls. A Worker cannot run Google's Rust libraries, so `host.mjs` calls the REST services with `fetch`. Native programs still use the libraries. A Worker signs in with the JSON key of a service account from `GOOGLE_SERVICE_ACCOUNT_KEY`, because it has no `gcloud` sign-in to read.
+
+`tests/gcp_worker.mjs` runs one program both ways against a local server. Both send the same requests and give the same replies for odd file names, long text, short and full topic names, missing items and bad settings. The test then answers in place of Google to check the signed note with the public key, the addresses, token reuse, a refused token, a busy service and broken keys. No Google account was used. [language.blastospec](spec/language.blastospec) revision 25 changes the rule for owner review. No website or package was published.
+
+## AWS from a Worker
+
+Source preview. `blasto:aws` now works in a Cloudflare Worker with the same five calls. A Worker cannot run the AWS SDK, so `host.mjs` signs each request with Web Crypto. Native programs still use the SDK.
+
+`tests/aws_worker.mjs` runs one program both ways against a local server. The server follows Amazon's published steps to check each signature, and it accepts the SDK and the Worker. Both send the same request and give the same reply for file names with spaces, accents and symbols, long text, a busy service, missing files and refused keys. Two things differ and are in the guide. A Worker looks for keys only in its own settings, and `fetch` cannot ask for a name with a part that is only dots. No AWS account was used. The older `blasto:s3` and `blasto:sqs` modules were not changed. [language.blastospec](spec/language.blastospec) revision 24 changes the rule for owner review. No website or package was published.
+
+## Live text from a Worker program
+
+Source preview. A program built with `--emit=worker-module` could only answer after its last call. `stream(program, inputs, env)` in `host.mjs` now sends each line as the program prints it.
+
+The program also no longer starts again for each call when the runtime can pause WebAssembly. `host.mjs` checks for `WebAssembly.Suspending` and `WebAssembly.promising`. If they exist, the program writes its request after the random mark and waits for the reply on stdin. If not, it restarts as before. Node.js 22 takes the second path. Cloudflare's local runtime takes the first. Its public guide says Workers support the same WebAssembly features as Chrome but does not name this one, so no live Worker has confirmed it.
+
+`tests/worker_live.mjs` runs both paths in Cloudflare's local runtime and expects the same text. It checks that the first line arrives while a call is still open, plus forged text, long text, limits, failures, parallel runs and a visitor who leaves. That runtime reports a lost visitor at the next line, so one more call can go out. Reading a reply piece by piece and WebSockets are still open. [language.blastospec](spec/language.blastospec) revision 23 changes the rule for owner review. No website or package was published.
 
 ## Safe sign-in for IMAP
 
@@ -36,9 +108,29 @@ Source preview. A Worker could reach MySQL only through a web gateway. `blasto:m
 
 `transaction` is new on both targets. `changes` sets how many rows a statement must match, so a program can refuse a sale or a lost update without keeping a connection open. Native programs now return columns the way `blasto:sql` does. That changes `BOOLEAN` from a number to `true` or `false`, and adds decimals, dates, bytes and JSON, which failed before. The reference example for `transaction` in `blasto:sql` used a form that the module rejects. It is corrected.
 
-The MySQL driver sends extra values without a warning, and MySQL then reads the wrong bytes. A native `UPDATE` with one value too many could save a number nobody sent. `blasto:mysql` now counts the `?` marks before it runs a statement. `blasto:sql` still needs the same fix in its own change.
+The MySQL driver sends extra values without a warning, and MySQL then reads the wrong bytes. A native `UPDATE` with one value too many could save a number nobody sent. `blasto:mysql` now counts the `?` marks before it runs a statement. `blasto:sql` had the same mistake, and two more. All three are fixed.
+
+- SQLite treated a missing value as empty, so `UPDATE menu SET price = ?` with no values erased every price.
+- PostgreSQL ignored an extra value.
+- PostgreSQL also remembered the type of the first value. Sending 5 and later 2.5 through the same SQL saved 4612811918334230528. The program now forgets the statement when the types change.
+
+`tests/sql_values.mjs` sends too many and too few values to SQLite, MySQL and PostgreSQL and checks that no row changes. It also covers the D1 reason.
 
 `tests/mysql_worker.mjs` runs one program as a native build and as a Worker against a real MySQL 8.0 server and compares every reply. It covers sign-in, awkward text under three server settings, 35 kinds of column, undone transactions and limits. MySQL rounds `FLOAT` to six digits in text replies, the only kind Hyperdrive allows, so the guide shows how to ask for every digit. The [example](examples/worker-mysql/) also ran under Wrangler 4.176.0 with a local MySQL. No Cloudflare account or live Hyperdrive was used. Hyperdrive caches reads for about a minute by default, and the guide says when to turn that off. [language.blastospec](spec/language.blastospec) revision 17 adds the rule for owner review. No website or package was published.
+
+## Lists of database values
+
+Source preview. A database call needed its values as JSON text, so mixing a name and a price meant building that text by hand with `JSON.stringify`. `query`, `queryOne` and `execute` in `blasto:sql`, `blasto:mysql` and `blasto:postgres` now take `[name, price]`. Ordinary Blasto lists still hold one type. Only this list can mix text, numbers, booleans and `null`. Bytes, objects and nested lists stop at compile time with a hint.
+
+JSON text still works, and so does an expression that starts with a list, such as `[a, b].join(",")`. A decimal such as 2.0 stays a decimal, so `price / ?` keeps its fraction. `transaction` still takes JSON text. [language.blastospec](spec/language.blastospec) revision 22 adds the rule for owner review.
+
+## PostgreSQL columns and values
+
+Source preview. In a native program, `blasto:postgres` could not read an `INTEGER`, `SMALLINT`, `NUMERIC`, `DATE`, `TIMESTAMP`, `UUID` or `JSONB` column, and it refused `null` for a number. It now reads the columns `blasto:sql` reads. This only adds results. Columns that worked before return the same JSON.
+
+Two mistakes could change data without a warning. The driver remembers the type of the first value, so sending 5 and later 2.5 through the same SQL turned 2.5 into 4612811918334230528. The program now forgets the statement when a type changes. PostgreSQL also ignored an extra value. The call now fails before it runs. A rejected statement now shows its short PostgreSQL code.
+
+`tests/postgres_native.mjs` checks 19 columns and these cases against a real server. Workers still need a web gateway for PostgreSQL. [language.blastospec](spec/language.blastospec) revision 21 adds the rule for owner review.
 
 ## Calls from a program inside a Worker
 

@@ -276,6 +276,105 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Start a GET request and return a value for reading the reply while it arrives.",
+          "example": "getStream(\"https://example.com/news\")",
+          "inputs": [
+            "url: string"
+          ],
+          "name": "getStream",
+          "result": "string",
+          "signature": "getStream(url: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "POST a string body and return a value for reading the reply while it arrives.",
+          "example": "postStream(\"https://example.com/chat\", \"{}\")",
+          "inputs": [
+            "url: string",
+            "body: string"
+          ],
+          "name": "postStream",
+          "result": "string",
+          "signature": "postStream(url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send a named method and return a value for reading the reply while it arrives.",
+          "example": "requestStream(\"PUT\", \"https://example.com/menu\", \"Tea\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestStream",
+          "result": "string",
+          "signature": "requestStream(method: GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for more text of an open reply and return all of it that has arrived. Empty text means the reply has ended.",
+          "example": "next(reply)",
+          "inputs": [
+            "reply: string"
+          ],
+          "name": "next",
+          "result": "string",
+          "signature": "next(reply: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended.",
+          "example": "nextEvent(reply)",
+          "inputs": [
+            "reply: string"
+          ],
+          "name": "nextEvent",
+          "result": "string",
+          "signature": "nextEvent(reply: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Stop reading an open reply before its end. Returns OK.",
+          "example": "close(reply)",
+          "inputs": [
+            "reply: string"
+          ],
+          "name": "close",
+          "result": "string",
+          "signature": "close(reply: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/http.md",
@@ -334,11 +433,11 @@
           "example": "query(\"SELECT name FROM drinks\", \"[]\")",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "query",
           "result": "string",
-          "signature": "query(sql: string, params?: string): string",
+          "signature": "query(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -348,14 +447,14 @@
         },
         {
           "description": "Return the first row as a JSON object. Fail if there is none.",
-          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", \"[1]\")",
+          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", [1])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "queryOne",
           "result": "string",
-          "signature": "queryOne(sql: string, params?: string): string",
+          "signature": "queryOne(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -365,14 +464,14 @@
         },
         {
           "description": "Run a change and return how many rows changed, as text.",
-          "example": "execute(\"UPDATE drinks SET price = ?\", \"[3]\")",
+          "example": "execute(\"UPDATE drinks SET price = ?\", [3])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "execute",
           "result": "string",
-          "signature": "execute(sql: string, params?: string): string",
+          "signature": "execute(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -425,11 +524,11 @@
           "example": "query(\"SELECT name FROM drinks\")",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "query",
           "result": "string",
-          "signature": "query(sql: string, params?: string): string",
+          "signature": "query(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -439,14 +538,14 @@
         },
         {
           "description": "Return the first row as a JSON object. Fail if there is none.",
-          "example": "queryOne(\"SELECT name FROM drinks WHERE id = $1\", \"[1]\")",
+          "example": "queryOne(\"SELECT name FROM drinks WHERE id = $1\", [1])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "queryOne",
           "result": "string",
-          "signature": "queryOne(sql: string, params?: string): string",
+          "signature": "queryOne(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -456,14 +555,14 @@
         },
         {
           "description": "Run a change and return how many rows changed, as text.",
-          "example": "execute(\"UPDATE drinks SET price = $1\", \"[3]\")",
+          "example": "execute(\"UPDATE drinks SET price = $1\", [3])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "execute",
           "result": "string",
-          "signature": "execute(sql: string, params?: string): string",
+          "signature": "execute(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -500,11 +599,11 @@
           "example": "query(\"SELECT name FROM drinks\")",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "query",
           "result": "string",
-          "signature": "query(sql: string, params?: string): string",
+          "signature": "query(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -514,14 +613,14 @@
         },
         {
           "description": "Return the first row as a JSON object. Fail if there is none.",
-          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", \"[1]\")",
+          "example": "queryOne(\"SELECT name FROM drinks WHERE id = ?\", [1])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "queryOne",
           "result": "string",
-          "signature": "queryOne(sql: string, params?: string): string",
+          "signature": "queryOne(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -531,14 +630,14 @@
         },
         {
           "description": "Run a change and return how many rows changed, as text.",
-          "example": "execute(\"UPDATE drinks SET price = ?\", \"[3]\")",
+          "example": "execute(\"UPDATE drinks SET price = ?\", [3])",
           "inputs": [
             "sql: string",
-            "params?: string"
+            "params?: list | string"
           ],
           "name": "execute",
           "result": "string",
-          "signature": "execute(sql: string, params?: string): string",
+          "signature": "execute(sql: string, params?: list | string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -1108,7 +1207,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1126,7 +1225,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1143,7 +1242,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1160,7 +1259,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1176,7 +1275,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -1193,7 +1292,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {
@@ -1213,7 +1312,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1231,7 +1330,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1248,7 +1347,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1265,7 +1364,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1281,7 +1380,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -1298,7 +1397,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {
@@ -1318,7 +1417,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1336,7 +1435,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1353,7 +1452,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1370,7 +1469,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -1386,7 +1485,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -1407,7 +1506,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {
@@ -6733,6 +6832,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of the App Store with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of the App Store with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -6745,6 +6880,18 @@
         {
           "description": "The variable with another the App Store address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call the App Store from a Blasto program.",
@@ -6774,6 +6921,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Apple Push Notification service with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Apple Push Notification service with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -6790,6 +6973,18 @@
         {
           "description": "The variable with the app bundle ID sent as the push topic.",
           "name": "topicEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Apple Push Notification service from a Blasto program.",
@@ -6818,6 +7013,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Apple Pay with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Apple Pay with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -6830,6 +7061,18 @@
         {
           "description": "The variable with another Apple Pay address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Apple Pay from a Blasto program.",
@@ -6893,6 +7136,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of CloudKit with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of CloudKit with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -6905,6 +7184,22 @@
         {
           "description": "The variable with another CloudKit address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "The variable with the web token of a signed-in person, for private records.",
+          "name": "webAuthTokenEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call CloudKit from a Blasto program.",
@@ -6984,6 +7279,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of QuickBooks with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of QuickBooks with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -6996,6 +7327,18 @@
         {
           "description": "The variable with another QuickBooks address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call QuickBooks from a Blasto program.",
@@ -7066,6 +7409,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Xero with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Xero with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7082,6 +7461,18 @@
         {
           "description": "The variable with the Xero tenant ID.",
           "name": "tenantEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Xero from a Blasto program.",
@@ -7158,6 +7549,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Plaid with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Plaid with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7174,6 +7601,18 @@
         {
           "description": "The variable with the Plaid client ID.",
           "name": "clientIdEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Plaid from a Blasto program.",
@@ -7247,6 +7686,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Coinbase with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Coinbase with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7259,6 +7734,18 @@
         {
           "description": "The variable with another Coinbase address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Coinbase from a Blasto program.",
@@ -7334,6 +7821,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Zendesk with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Zendesk with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7346,6 +7869,22 @@
         {
           "description": "The variable with another Zendesk address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "The variable with an OAuth access token, used in place of the Basic value.",
+          "name": "oauthTokenEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Zendesk from a Blasto program.",
@@ -7421,6 +7960,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Intercom with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Intercom with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7433,6 +8008,18 @@
         {
           "description": "The variable with another Intercom address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Intercom from a Blasto program.",
@@ -7508,6 +8095,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Freshdesk with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Freshdesk with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7520,6 +8143,18 @@
         {
           "description": "The variable with another Freshdesk address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Freshdesk from a Blasto program.",
@@ -7597,6 +8232,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Shippo with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Shippo with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7609,6 +8280,18 @@
         {
           "description": "The variable with another Shippo address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Shippo from a Blasto program.",
@@ -7686,6 +8369,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of EasyPost with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of EasyPost with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7698,6 +8417,18 @@
         {
           "description": "The variable with another EasyPost address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call EasyPost from a Blasto program.",
@@ -7758,6 +8489,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of UPS with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of UPS with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7770,6 +8537,18 @@
         {
           "description": "The variable with another UPS address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call UPS from a Blasto program.",
@@ -7830,6 +8609,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of FedEx with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of FedEx with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7842,6 +8657,18 @@
         {
           "description": "The variable with another FedEx address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call FedEx from a Blasto program.",
@@ -7902,6 +8729,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of USPS with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of USPS with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -7914,6 +8777,22 @@
         {
           "description": "The variable with another USPS address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "The variable with the payment token that a label needs. The default is USPS_PAYMENT_TOKEN.",
+          "name": "paymentTokenEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call USPS from a Blasto program.",
@@ -7990,6 +8869,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Mux with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Mux with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -8002,6 +8917,18 @@
         {
           "description": "The variable with another Mux address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Mux from a Blasto program.",
@@ -8050,16 +8977,51 @@
           }
         },
         {
-          "description": "Delete resource on Cloudinary and return the reply as text.",
-          "example": "deleteResource(\"123\", \"abc\", \"{}\")",
+          "description": "Delete one image by its public ID and return the reply as text.",
+          "example": "deleteResource(\"cafe\", \"menu/tea\")",
           "inputs": [
             "id: string",
-            "id2: string",
-            "json: string"
+            "id2: string"
           ],
           "name": "deleteResource",
           "result": "string",
-          "signature": "deleteResource(id: string, id2: string, json: string): string",
+          "signature": "deleteResource(id: string, id2: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Cloudinary with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Cloudinary with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -8078,6 +9040,18 @@
         {
           "description": "The variable with another Cloudinary address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Cloudinary from a Blasto program.",
@@ -8137,6 +9111,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of ElevenLabs with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of ElevenLabs with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -8149,6 +9159,18 @@
         {
           "description": "The variable with another ElevenLabs address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call ElevenLabs from a Blasto program.",
@@ -8223,6 +9245,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Spotify with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Spotify with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -8235,6 +9293,18 @@
         {
           "description": "The variable with another Spotify address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Spotify from a Blasto program.",
@@ -8313,6 +9383,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Figma with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Figma with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -8325,6 +9431,18 @@
         {
           "description": "The variable with another Figma address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Figma from a Blasto program.",
@@ -8371,7 +9489,7 @@
           }
         },
         {
-          "description": "Call directions on Google Maps and return the reply as text.",
+          "description": "Ask the older Directions service for a route and return the reply as text. New Google projects should use computeRoutes.",
           "example": "directions(\"Rochester\", \"Buffalo\")",
           "inputs": [
             "origin: string",
@@ -8388,7 +9506,7 @@
           }
         },
         {
-          "description": "Call distanceMatrix on Google Maps and return the reply as text.",
+          "description": "Ask the older Distance Matrix service for travel times and return the reply as text. New Google projects should use computeRouteMatrix.",
           "example": "distanceMatrix(\"Rochester\", \"Buffalo\")",
           "inputs": [
             "origins: string",
@@ -8397,6 +9515,106 @@
           "name": "distanceMatrix",
           "result": "string",
           "signature": "distanceMatrix(origins: string, destinations: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Find a route between two places. The reply holds the time, distance and line to draw.",
+          "example": "computeRoutes(\"{}\")",
+          "inputs": [
+            "json: string"
+          ],
+          "name": "computeRoutes",
+          "result": "string",
+          "signature": "computeRoutes(json: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Compare travel times between several places and return the reply as text.",
+          "example": "computeRouteMatrix(\"{}\")",
+          "inputs": [
+            "json: string"
+          ],
+          "name": "computeRouteMatrix",
+          "result": "string",
+          "signature": "computeRouteMatrix(json: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Find places that match a few words. The reply holds each ID, name and address.",
+          "example": "searchPlaces(\"tea in Rochester\")",
+          "inputs": [
+            "text: string"
+          ],
+          "name": "searchPlaces",
+          "result": "string",
+          "signature": "searchPlaces(text: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the name and address of a place by its ID.",
+          "example": "getPlace(\"abc123\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "getPlace",
+          "result": "string",
+          "signature": "getPlace(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Maps with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Maps with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -8415,6 +9633,18 @@
         {
           "description": "The variable with another Google Maps address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Google Maps from a Blasto program.",
@@ -8475,6 +9705,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Mapbox with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Mapbox with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -8487,6 +9753,18 @@
         {
           "description": "The variable with another Mapbox address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call Mapbox from a Blasto program.",
@@ -8547,6 +9825,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of OpenWeather with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of OpenWeather with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/sdks.md",
@@ -8559,6 +9873,18 @@
         {
           "description": "The variable with another OpenWeather address, such as a local test server.",
           "name": "baseUrlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Call OpenWeather from a Blasto program.",
@@ -9040,6 +10366,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Stripe with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Stripe with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9068,6 +10430,14 @@
         {
           "description": "The Stripe API version that shapes the reply.",
           "name": "apiVersion"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Take card payments, run subscriptions and send invoices with Stripe.",
@@ -9145,6 +10515,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Slack with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Slack with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9161,6 +10567,14 @@
         {
           "description": "How many more times to try after a failed Slack call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Post, update and read messages in Slack.",
@@ -9449,6 +10863,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Twilio with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Twilio with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9469,6 +10919,18 @@
         {
           "description": "How many more times to try after a failed Twilio call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "The start of the address of another Twilio product, such as lookups for lookups.twilio.com.",
+          "name": "product"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send texts, make calls, manage numbers and check sign-in codes.",
@@ -9497,6 +10959,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of SendGrid with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of SendGrid with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9513,6 +11011,14 @@
         {
           "description": "How many more times to try after a failed SendGrid call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send an email with SendGrid.",
@@ -9557,6 +11063,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Resend with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Resend with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9573,6 +11115,14 @@
         {
           "description": "How many more times to try after a failed Resend call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send an email with Resend and read the saved message.",
@@ -9667,6 +11217,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Discord with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Discord with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9683,6 +11269,14 @@
         {
           "description": "How many more times to try after a failed Discord call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Send, edit and delete messages in Discord.",
@@ -9741,6 +11335,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of OpenAI with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of OpenAI with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9757,6 +11387,14 @@
         {
           "description": "How many more times to try after a failed OpenAI call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Ask OpenAI for a chat reply, embeddings or the model list.",
@@ -9785,6 +11423,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Anthropic with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Anthropic with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9801,6 +11475,14 @@
         {
           "description": "How many more times to try after a failed Anthropic call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Ask Anthropic for a message reply.",
@@ -9843,6 +11525,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of xAI with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of xAI with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9859,6 +11577,14 @@
         {
           "description": "How many more times to try after a failed xAI call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Ask xAI for a chat reply or the model list.",
@@ -9956,6 +11682,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of GitHub with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of GitHub with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -9972,6 +11734,14 @@
         {
           "description": "How many more times to try after a failed GitHub call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read a GitHub repository, issues, pull requests and users.",
@@ -10032,6 +11802,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Linear with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Linear with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -10048,6 +11854,14 @@
         {
           "description": "How many more times to try after a failed Linear call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Query Linear and create or read an issue.",
@@ -10125,6 +11939,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Notion with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Notion with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -10141,6 +11991,14 @@
         {
           "description": "How many more times to try after a failed Notion call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read, search and create Notion pages.",
@@ -10216,6 +12074,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of HubSpot with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of HubSpot with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -10232,6 +12126,14 @@
         {
           "description": "How many more times to try after a failed HubSpot call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read, create and update HubSpot contacts.",
@@ -10312,6 +12214,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Salesforce with your key and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Salesforce with your key and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/services.md",
@@ -10328,6 +12266,14 @@
         {
           "description": "How many more times to try after a failed Salesforce call.",
           "name": "maxRetries"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Query Salesforce and read, create or update a record.",

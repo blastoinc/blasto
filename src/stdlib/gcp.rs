@@ -1,6 +1,6 @@
 //! `blasto:gcp`: Cloud Storage, Pub/Sub and Secret Manager through the
-//! official Google Cloud client libraries.
-use super::{Function, Input, Module, OptionField, OptionKind};
+//! official Google Cloud client libraries, or with REST calls in a Worker.
+use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("object")];
 
@@ -58,7 +58,10 @@ pub(super) static MODULE: Module = Module {
     crates: include_str!("gcp.crates.template"),
     // The libraries open their own TLS connections from Rust. A Worker cannot
     // run them.
-    worker: None,
+    worker: Some(WorkerHost {
+        rust: include_str!("gcp_worker.rs.template"),
+        javascript: include_str!("gcp_worker.mjs.template"),
+    }),
 };
 
 // Compile the same request checks that go into every generated program.

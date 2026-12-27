@@ -44,7 +44,7 @@ Blasto never accepts an Azure key in a `.blasto` file. There is no option for on
 3. **A managed identity.** Azure App Service, Functions and Container Apps set `IDENTITY_ENDPOINT` for you. On an Azure virtual machine, set `AZURE_TOKEN_CREDENTIALS` to `ManagedIdentityCredential`. To choose an identity you created yourself, set `AZURE_CLIENT_ID` too.
 4. **Your own computer.** Run `az login` with the [Azure command line tool](https://learn.microsoft.com/en-us/cli/azure/authenticate-azure-cli) first. The Azure Developer CLI works too.
 
-Use a managed identity when the program runs on Azure, because it has no secret to look after. Account keys, connection strings and SAS links do not work here.
+Use a managed identity when the program runs on Azure, because it has no secret to look after. A Worker can use [only the first choice](#where-it-runs). Account keys, connection strings and SAS links do not work here.
 
 Signing in is not enough by itself. The identity also needs a role for each service. Owning the storage account does not include reading its files.
 
@@ -64,7 +64,7 @@ blobGet("cafe-menu", "today.txt", { accountEnv: "CAFE_ACCOUNT" })
 
 The compiler rejects anything that does not look like a variable name and does not repeat it in the error. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `AZURE_STORAGE_BLOB_URL` or `AZURE_STORAGE_QUEUE_URL` to a local address such as `http://127.0.0.1:8080`. Those local storage calls skip credentials, because the Azure SDK requires HTTPS when credentials are present. `AZURE_KEYVAULT_URL` can hold the same kind of address. A local vault call sends `Authorization: Bearer local-token`. Any other local HTTP vault is refused. Production still uses the usual Azure HTTPS addresses.
+To try a program against a server on this computer, set `AZURE_STORAGE_BLOB_URL` or `AZURE_STORAGE_QUEUE_URL` to a local address such as `http://127.0.0.1:8080`. Those local storage calls skip credentials, because the Azure SDK requires HTTPS when credentials are present. `AZURE_KEYVAULT_URL` can hold the same kind of address. A local vault call sends `Authorization: Bearer local-token`. Any other local HTTP vault is refused. Production still uses the usual Azure HTTPS addresses.
 
 ## Plan for a failure
 
@@ -112,15 +112,34 @@ To read the address from another variable, add `{ vaultUrlEnv: "CAFE_VAULT" }`. 
 
 ## Where it runs
 
-Use this module in a native program or a native server. It does not run on Cloudflare Workers. The Azure SDK for Rust opens its own secure connections, and a Blasto program in a Worker cannot do that. The compiler stops before it builds anything.
+Use this module in a native program, a native server or a [Cloudflare Worker](worker.md). The same `menu.blasto` works in all three.
 
-```text
-`blasto:azure` does not support Cloudflare Workers. Use a native program or a native server
+A Worker cannot use `az login` or a managed identity, so it needs a client secret. [Register an app in Azure](https://learn.microsoft.com/en-us/entra/identity-platform/quickstart-register-app), create a client secret for it and give it the roles above. Then build the program and save the secret.
+
+```sh
+target/release/blasto build menu.blasto --emit=worker-module -o menu
+wrangler secret put AZURE_CLIENT_SECRET
 ```
 
-Blasto does not replace the SDK with code of its own. For a Worker, put the Azure call in a small native server and call that server with [`blasto:http`](http.md#use-it-in-a-cloudflare-worker). Check who is asking before the server answers. To keep files next to a Worker, use R2 with [`blasto:cloudflare`](cloudflare.md).
+Save the other three as plain settings. Then pass the ones that the calls need.
 
-Browser, CGI, assembly and non-desktop `--target` builds do not support these calls either. See [where modules work](stdlib.md#where-modules-work).
+```js
+import program from './menu/program.wasm'
+import { run } from './menu/host.mjs'
+
+export default {
+  async fetch(request, env) {
+    const { AZURE_STORAGE_ACCOUNT, AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET } = env
+    return new Response(await run(program, [], { AZURE_STORAGE_ACCOUNT, AZURE_TENANT_ID, AZURE_CLIENT_ID, AZURE_CLIENT_SECRET }))
+  },
+}
+```
+
+- `host.mjs` calls Azure's REST services with `fetch`. It sends the secret only to Microsoft's sign-in address, and your program never sees it.
+- Azure gives the Worker a token that lasts about an hour. Later calls use it again.
+- A call tries up to three times when Azure is busy. A message can then arrive twice.
+
+Browser, CGI, assembly and non-desktop `--target` builds do not support these calls. See [where modules work](stdlib.md#where-modules-work).
 
 ## Function reference
 
@@ -145,7 +164,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 - A queue message holds up to 64 KiB. It cannot be empty or contain control characters, apart from tabs and new lines.
 - Blobs and queues work in the public Azure cloud only. `getSecret` also accepts vault addresses from Azure China and Azure Government. For a client secret there, set `AZURE_AUTHORITY_HOST` to the sign-in address of that cloud.
 - `blasto:aws` and `blasto:gcp` also have a `getSecret`. Import each one in its own file.
-- A call stops after 30 seconds in a native program and after 4 seconds in a native server. Finding your sign-in counts too.
+- A call stops after 30 seconds in a native program or a Worker and after 4 seconds in a native server. Finding your sign-in counts too.
 - The Azure SDK can try again after a short network problem. A call that ran out of time may still have changed something.
 
 | Reason | What to check |
@@ -153,7 +172,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `missing environment variable AZURE_STORAGE_ACCOUNT` | The variable is set where the program runs. |
 | `environment variable NAME must hold the name of a storage account` | Use only the name, such as `cafemenu`, without `https://`. |
 | `environment variable NAME must hold an address such as https://cafe.vault.azure.net` | The address of the vault, with nothing after it. |
-| `could not load the Azure credentials. Check the AZURE_ variables` | Every variable for your sign-in is set. |
+| `could not load the Azure credentials. Check the AZURE_ variables` | Every variable for your sign-in is set. In a Worker, `AZURE_AUTHORITY_HOST` must be a Microsoft sign-in address. |
 | `could not sign in to Azure. Check the Azure credentials` | Run `az login` again, or check that the client secret has not expired. |
 | `Azure refused the credentials` | The storage account or vault belongs to the same Azure tenant as your sign-in. |
 | `this Azure identity may not do that` | The role of the identity, and the network rules of the account or vault. |

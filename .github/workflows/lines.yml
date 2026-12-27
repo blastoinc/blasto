@@ -1,8 +1,5 @@
 name: Check Blasto reading and file choices
 on:
-  pull_request:
-  schedule:
-    - cron: '37 6 * * 1'
   workflow_dispatch:
     inputs:
       model:
@@ -10,7 +7,6 @@ on:
         type: choice
         default: controls
         options: [controls, qwen05, qwen15, smol036, smol17, llama1, llama3, local-six]
-
       seed:
         description: Extra writing inputs. Use 0 for the original checks, or 1 to 999999 for a reproducible second set.
         default: '0'

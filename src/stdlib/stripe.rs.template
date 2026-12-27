@@ -7,6 +7,10 @@ struct BlastoStripeOptions {
     idempotency_key: Option<String>,
     account: Option<String>,
     api_version: Option<String>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_stripe_options(
@@ -45,14 +49,14 @@ fn blasto_stripe_call(
         }
         extra.push((header, value));
     }
-    blasto_stripe_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "stripe",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "https://api.stripe.com",
+        default_base: "https://api.stripe.com".into(),
         base_env,
         token_env,
         auth: "bearer",
@@ -60,11 +64,14 @@ fn blasto_stripe_call(
         extra,
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_stripe_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_stripe_create_customer(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/customers".to_owned();
     blasto_stripe_call("createCustomer", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -76,7 +83,7 @@ fn blasto_stripe_get_customer(id: String, options: BlastoStripeOptions) -> Resul
 }
 
 fn blasto_stripe_create_payment_intent(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/payment_intents".to_owned();
     blasto_stripe_call("createPaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -88,41 +95,41 @@ fn blasto_stripe_get_payment_intent(id: String, options: BlastoStripeOptions) ->
 }
 
 fn blasto_stripe_create_refund(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/refunds".to_owned();
     blasto_stripe_call("createRefund", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_update_customer(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/customers/{e0}");
     blasto_stripe_call("updateCustomer", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_confirm_payment_intent(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/payment_intents/{e0}/confirm");
     blasto_stripe_call("confirmPaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_capture_payment_intent(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/payment_intents/{e0}/capture");
     blasto_stripe_call("capturePaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_cancel_payment_intent(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/payment_intents/{e0}/cancel");
     blasto_stripe_call("cancelPaymentIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_create_setup_intent(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/setup_intents".to_owned();
     blasto_stripe_call("createSetupIntent", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -146,7 +153,7 @@ fn blasto_stripe_list_payment_methods(id: String, options: BlastoStripeOptions) 
 }
 
 fn blasto_stripe_attach_payment_method(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/payment_methods/{e0}/attach");
     blasto_stripe_call("attachPaymentMethod", "POST", path, body, "application/x-www-form-urlencoded", options)
@@ -159,7 +166,7 @@ fn blasto_stripe_detach_payment_method(id: String, options: BlastoStripeOptions)
 }
 
 fn blasto_stripe_create_checkout_session(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/checkout/sessions".to_owned();
     blasto_stripe_call("createCheckoutSession", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -171,13 +178,13 @@ fn blasto_stripe_get_checkout_session(id: String, options: BlastoStripeOptions) 
 }
 
 fn blasto_stripe_create_portal_session(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/billing_portal/sessions".to_owned();
     blasto_stripe_call("createPortalSession", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_create_subscription(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/subscriptions".to_owned();
     blasto_stripe_call("createSubscription", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -189,7 +196,7 @@ fn blasto_stripe_get_subscription(id: String, options: BlastoStripeOptions) -> R
 }
 
 fn blasto_stripe_update_subscription(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/subscriptions/{e0}");
     blasto_stripe_call("updateSubscription", "POST", path, body, "application/x-www-form-urlencoded", options)
@@ -202,13 +209,13 @@ fn blasto_stripe_cancel_subscription(id: String, options: BlastoStripeOptions) -
 }
 
 fn blasto_stripe_create_invoice_item(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/invoiceitems".to_owned();
     blasto_stripe_call("createInvoiceItem", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_create_invoice(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/invoices".to_owned();
     blasto_stripe_call("createInvoice", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -226,14 +233,14 @@ fn blasto_stripe_finalize_invoice(id: String, options: BlastoStripeOptions) -> R
 }
 
 fn blasto_stripe_pay_invoice(id: String, fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/v1/invoices/{e0}/pay");
     blasto_stripe_call("payInvoice", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
 
 fn blasto_stripe_create_transfer(fields_json: String, options: BlastoStripeOptions) -> Result<String, String> {
-    let body = blasto_rest_form(&fields_json)?;
+    let body = blasto_rest_form(&fields_json, true)?;
     let path = "/v1/transfers".to_owned();
     blasto_stripe_call("createTransfer", "POST", path, body, "application/x-www-form-urlencoded", options)
 }
@@ -241,4 +248,37 @@ fn blasto_stripe_create_transfer(fields_json: String, options: BlastoStripeOptio
 fn blasto_stripe_create_connection_token(options: BlastoStripeOptions) -> Result<String, String> {
     let path = "/v1/terminal/connection_tokens".to_owned();
     blasto_stripe_call("createConnectionToken", "POST", path, String::new(), "application/x-www-form-urlencoded", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_stripe_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoStripeOptions,
+) -> Result<String, String> {
+    // The body becomes a form unless the program names another kind.
+    // Version 2 of Stripe takes JSON.
+    let named = path.starts_with("/v2/")
+        || options.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-Type"));
+    let (mut body, mut kind) = blasto_rest_body(method, body, &options.headers)?;
+    if !named && !body.is_empty() {
+        body = blasto_rest_form(&body, true)?;
+        kind = "application/x-www-form-urlencoded";
+    }
+    if method != "GET" && options.idempotency_key.is_none() {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_stripe_call("request", method, path, body, kind, options)
+}
+
+fn blasto_stripe_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoStripeOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_stripe_request(method, path, body, options)
 }

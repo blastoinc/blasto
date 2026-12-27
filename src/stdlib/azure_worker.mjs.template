@@ -1,0 +1,136 @@
+// Send one checked request to Azure with Workers fetch. The client secret goes
+// only to Microsoft's sign-in address, which returns a token for one service.
+// Reasons never repeat a name, a secret or a value.
+async function host_azure(request, env) {
+  const read = name => (typeof env?.[name] === 'string' ? env[name] : '')
+  const { action, target, blob, body, placeEnv } = request
+  // Tests can use a server on this computer. It never gets a real token.
+  const isLocal = url => /^http:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d{1,5})?\/?$/.test(url)
+
+  const service = { getSecret: 'vault', queueSend: 'queue' }[action] ?? 'blob'
+  let base, scope
+  const localName = `AZURE_STORAGE_${service.toUpperCase()}_URL`
+  if (service !== 'vault' && read(localName)) {
+    base = read(localName)
+    if (!isLocal(base)) return `!environment variable ${localName} must be a local http address`
+  } else {
+    const place = read(placeEnv)
+    if (!place) return `!missing environment variable ${placeEnv}`
+    if (service === 'vault') {
+      const cloud = /^https:\/\/[A-Za-z0-9-]+\.(vault\.azure\.net|vault\.azure\.cn|vault\.usgovcloudapi\.net)\/?$/.exec(place)?.[1]
+      if (!cloud && !isLocal(place)) return `!environment variable ${placeEnv} must hold an address such as https://cafe.vault.azure.net`
+      base = place
+      if (cloud) scope = `https://${cloud}/.default`
+    } else {
+      if (!/^[a-z0-9]{3,24}$/.test(place)) return `!environment variable ${placeEnv} must hold the name of a storage account`
+      base = `https://${place}.${service}.core.windows.net`
+      scope = 'https://storage.azure.com/.default'
+    }
+  }
+  base = base.replace(/\/$/, '')
+
+  const decode = data => {
+    try { return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data) } catch { throw '!the blob is not UTF-8 text' }
+  }
+  // Read up to 1 MiB, so a huge blob cannot fill the memory.
+  async function receive(response) {
+    const parts = []
+    let size = 0
+    for await (const part of response.body ?? []) {
+      size += part.byteLength
+      if (size > 1048576) throw action === 'blobGet' ? '!the blob exceeds 1 MiB' : '!Azure sent an unexpected reply'
+      parts.push(part)
+    }
+    const all = new Uint8Array(size)
+    let at = 0
+    for (const part of parts) { all.set(part, at); at += part.byteLength }
+    return all
+  }
+
+  // One limit covers the sign-in, every try and every wait.
+  const signal = AbortSignal.timeout(30000)
+
+  async function token() {
+    const [tenant, client, secret] = ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'].map(name => {
+      if (!read(name)) throw `!missing environment variable ${name}`
+      return read(name)
+    })
+    // The secret can go only to Microsoft's own sign-in addresses.
+    const authority = (read('AZURE_AUTHORITY_HOST') || 'https://login.microsoftonline.com').replace(/\/$/, '')
+    const known = ['https://login.microsoftonline.com', 'https://login.microsoftonline.us', 'https://login.partner.microsoftonline.cn', 'https://login.chinacloudapi.cn']
+    if (!known.includes(authority) || !/^[A-Za-z0-9][A-Za-z0-9.-]*$/.test(tenant)) throw '!could not load the Azure credentials. Check the AZURE_ variables'
+    // Keep one token per service for later calls. Another sign-in never gets it.
+    const owner = JSON.stringify([authority, tenant, client, secret])
+    const saved = host_azure.saved?.[scope]
+    if (saved?.owner === owner && saved.until > Date.now()) return saved.token
+    const response = await fetch(`${authority}/${tenant}/oauth2/v2.0/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'client_credentials', client_id: client, client_secret: secret, scope }).toString(),
+      redirect: 'manual',
+      signal,
+    })
+    const reply = await receive(response)
+    let result
+    try { result = JSON.parse(decode(reply)) } catch {}
+    if (!response.ok || typeof result?.access_token !== 'string') throw '!could not sign in to Azure. Check the Azure credentials'
+    // Stop using it five minutes early.
+    host_azure.saved = { ...host_azure.saved, [scope]: { owner, token: result.access_token, until: Date.now() + ((Number(result.expires_in) || 0) - 300) * 1000 } }
+    return result.access_token
+  }
+
+  // A whole name is one part of the address, so ".." inside it stays a name.
+  const encode = text => encodeURIComponent(text).replace(/[!'()*]/g, letter => '%' + letter.charCodeAt(0).toString(16).toUpperCase())
+  // An XML reader turns a bare carriage return into a new line.
+  const xml = text => text.replace(/[&<>\r]/g, letter => `&#${letter.charCodeAt(0)};`)
+  const file = `${base}/${target}/${encode(blob)}`
+  const [method, url, type, data] = {
+    blobGet: () => ['GET', file],
+    blobPut: () => ['PUT', file, 'text/plain; charset=utf-8', body],
+    blobDelete: () => ['DELETE', file],
+    queueSend: () => ['POST', `${base}/${target}/messages`, 'application/xml', `<?xml version="1.0" encoding="utf-8"?><QueueMessage><MessageText>${xml(body)}</MessageText></QueueMessage>`],
+    getSecret: () => ['GET', `${base}/secrets/${target}?api-version=2025-07-01`],
+  }[action]()
+
+  try {
+    for (let tries = 1; ; tries++) {
+      const headers = { 'user-agent': 'blasto' }
+      if (scope) headers.authorization = `Bearer ${await token()}`
+      else if (service === 'vault') headers.authorization = 'Bearer local-token'
+      if (service !== 'vault') {
+        headers['x-ms-version'] = '2021-12-02'
+        headers['x-ms-date'] = new Date().toUTCString()
+      }
+      if (type) headers['content-type'] = type
+      if (action === 'blobPut') headers['x-ms-blob-type'] = 'BlockBlob'
+      const response = await fetch(url, { method, headers, body: data, redirect: 'manual', signal })
+      if (response.ok) {
+        const reply = await receive(response)
+        if (action === 'blobGet') return '=' + decode(reply)
+        if (service === 'blob') return '=OK'
+        let text
+        try { text = decode(reply) } catch { return '!Azure sent an unexpected reply' }
+        if (service === 'queue') {
+          const id = /<MessageId>([^<&]+)<\/MessageId>/.exec(text)?.[1]
+          return id ? '=' + id : '!Azure sent an unexpected reply'
+        }
+        try { text = JSON.parse(text) } catch { return '!Azure sent an unexpected reply' }
+        return typeof text?.value === 'string' ? '=' + text.value : '!the secret has no value'
+      }
+      // Azure can end a token early, so sign in again next time.
+      if (response.status === 401 && scope) delete host_azure.saved?.[scope]
+      const busy = response.status === 429 || response.status >= 500
+      if (!busy || tries === 3) {
+        let code = response.headers.get('x-ms-error-code')
+        if (service === 'vault') try { code = JSON.parse(decode(await receive(response))).error.code } catch {}
+        else await response.body?.cancel()
+        return `!code ${response.status} ${typeof code === 'string' && /^[A-Za-z][A-Za-z0-9]{0,63}$/.test(code) ? code : ''}`
+      }
+      await response.body?.cancel()
+      await new Promise(done => setTimeout(done, 200 * tries))
+    }
+  } catch (error) {
+    if (signal.aborted) return '!Azure took too long to answer'
+    return typeof error === 'string' ? error : '!the Azure call failed'
+  }
+}

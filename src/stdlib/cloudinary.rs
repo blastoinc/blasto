@@ -18,7 +18,17 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "deleteResource",
             rust: "blasto_cloudinary_delete_resource",
-            inputs: &[Input::Text("id"), Input::Text("id2"), Input::Text("json")],
+            inputs: &[Input::Text("id"), Input::Text("id2")],
+        },
+        Function {
+            name: "request",
+            rust: "blasto_cloudinary_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_cloudinary_request_bytes",
+            inputs: super::REST_REQUEST,
         },
     ],
     options: &[
@@ -31,6 +41,21 @@ pub(super) static MODULE: Module = Module {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoCloudinaryOptions",
@@ -53,9 +78,7 @@ mod runtime {
     include!("cloudinary.rs.template");
     include!("cloudinary_offline.rs.template");
 
-    fn blasto_http_transport(_request: BlastoHttpRequest) -> Result<String, String> {
-        Err("the network is off in tests".into())
-    }
+    include!("http_offline.rs.template");
 
     #[test]
     fn every_call_stays_offline_and_rejects_bad_input() {
@@ -90,39 +113,20 @@ mod runtime {
                 .contains("resource name")
         );
         assert_eq!(
-            blasto_cloudinary_delete_resource(
-                "abc123".into(),
-                "folder/today".into(),
-                r#"{"ok":true}"#.into(),
-                none()
-            )
-            .unwrap_err(),
+            blasto_cloudinary_delete_resource("abc123".into(), "folder/today".into(), none())
+                .unwrap_err(),
             "the network is off in tests"
         );
-        assert!(blasto_cloudinary_delete_resource(
-            "bad id".into(),
-            "folder/today".into(),
-            r#"{"ok":true}"#.into(),
-            none()
-        )
-        .unwrap_err()
-        .contains("use an id"));
-        assert!(blasto_cloudinary_delete_resource(
-            "abc123".into(),
-            "../today".into(),
-            r#"{"ok":true}"#.into(),
-            none()
-        )
-        .unwrap_err()
-        .contains("resource name"));
-        assert!(blasto_cloudinary_delete_resource(
-            "abc123".into(),
-            "folder/today".into(),
-            "not-json".into(),
-            none()
-        )
-        .unwrap_err()
-        .contains("JSON"));
+        assert!(
+            blasto_cloudinary_delete_resource("bad id".into(), "folder/today".into(), none())
+                .unwrap_err()
+                .contains("use an id")
+        );
+        assert!(
+            blasto_cloudinary_delete_resource("abc123".into(), "../today".into(), none())
+                .unwrap_err()
+                .contains("resource name")
+        );
         let _ = none;
     }
 }

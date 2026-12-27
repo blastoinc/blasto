@@ -6,6 +6,9 @@
 //! first build needs a network connection. No test calls an outside service.
 //!
 //! cargo test --locked --offline --test stdlib_mock_server -- --ignored
+#[path = "support/standin.rs"]
+mod standin;
+
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::fs;
@@ -276,28 +279,7 @@ fn offline() -> &'static Path {
             &dir,
             &["build", "main.blasto", "--emit=rust", "-o", "main.rs"],
         );
-        let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/reqwest.rs");
-        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-        let mut command = Command::new(&rustc);
-        command
-            .current_dir(&dir)
-            .args(["--edition=2021", "--crate-type=rlib"]);
-        finish(
-            command
-                .args(["--cap-lints=allow", "--crate-name=reqwest"])
-                .arg(library),
-        );
-        let program = format!("main{}", std::env::consts::EXE_SUFFIX);
-        let mut command = Command::new(&rustc);
-        command
-            .current_dir(&dir)
-            .args(["--edition=2021", "main.rs", "-o"]);
-        finish(
-            command
-                .arg(&program)
-                .args(["--extern", "reqwest=libreqwest.rlib"]),
-        );
-        dir.join(program)
+        standin::compile(&dir)
     })
 }
 
@@ -1058,40 +1040,19 @@ fn rest_env(url: &str) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn compile_standin(dir: &Path) {
+fn compile_standin(dir: &Path) -> PathBuf {
     blasto(
         dir,
         &["build", "main.blasto", "--emit=rust", "-o", "main.rs"],
     );
-    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/reqwest.rs");
-    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let mut command = Command::new(&rustc);
-    command
-        .current_dir(dir)
-        .args(["--edition=2021", "--crate-type=rlib"]);
-    finish(
-        command
-            .args(["--cap-lints=allow", "--crate-name=reqwest"])
-            .arg(library),
-    );
-    let program = format!("main{}", std::env::consts::EXE_SUFFIX);
-    let mut command = Command::new(&rustc);
-    command
-        .current_dir(dir)
-        .args(["--edition=2021", "main.rs", "-o"]);
-    finish(
-        command
-            .arg(&program)
-            .args(["--extern", "reqwest=libreqwest.rlib"]),
-    );
+    standin::compile(dir)
 }
 
 fn rest_offline() -> &'static Path {
     static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
     PROGRAM.get_or_init(|| {
         let dir = project("phase2 rest", REST);
-        compile_standin(&dir);
-        dir.join(format!("main{}", std::env::consts::EXE_SUFFIX))
+        compile_standin(&dir)
     })
 }
 

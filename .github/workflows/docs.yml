@@ -1,9 +1,6 @@
 name: Documentation
 
 on:
-  pull_request:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -36,14 +33,14 @@ jobs:
           "$CLI" doc --reference --json | python3 -c 'import json,sys; data=json.load(sys.stdin); assert data["schema"]=="blasto.reference.v1" and data["ok"]'
           python3 scripts/generate-docs.py --blasto "$CLI" --check
       - name: Upload the docs bundle
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4
         with:
           name: blasto-docs
           path: docs/generated
           if-no-files-found: error
       - name: Notify the website repository
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         env:
           WEBSITE_DISPATCH_TOKEN: ${{ secrets.WEBSITE_DISPATCH_TOKEN }}
         run: |

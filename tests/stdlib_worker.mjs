@@ -127,6 +127,9 @@ const server = createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk)
   answer(request, Buffer.concat(chunks), response, server.address().port)
 })
+// A build blocks this process. On a busy computer that takes longer than the
+// usual five seconds, and the next call would reuse a closed connection.
+server.keepAliveTimeout = 0
 
 try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))

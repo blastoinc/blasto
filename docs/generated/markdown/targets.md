@@ -12,9 +12,9 @@
 | `blasto:kafka` | yes | yes | no | no |
 | `blasto:rabbitmq` | yes | yes | no | no |
 | `blasto:sqs` | yes | yes | no | no |
-| `blasto:aws` | yes | no | no | no |
-| `blasto:gcp` | yes | no | no | no |
-| `blasto:azure` | yes | no | no | no |
+| `blasto:aws` | yes | yes | no | no |
+| `blasto:gcp` | yes | yes | no | no |
+| `blasto:azure` | yes | yes | no | no |
 | `blasto:digitalocean` | yes | no | no | no |
 | `blasto:cloudflare` | yes | yes | no | no |
 | `blasto:bunny` | yes | yes | no | no |

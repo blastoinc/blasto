@@ -709,6 +709,9 @@ fn generate_with_text(
     if parser.conversions {
         output.runtime(include_str!("conversions.rs.template"));
     }
+    if parser.database_values {
+        output.runtime(include_str!("stdlib/values.rs.template"));
+    }
     if parser.last_slice.is_some() {
         output.runtime(include_str!("slice.rs.template"));
     }
@@ -1035,6 +1038,7 @@ struct Parser<'a> {
     // needs the owner when this list covers the entire selected branch.
     temporary_list: Option<(std::ops::Range<usize>, String)>,
     conversions: bool,
+    database_values: bool,
     numeric_only: bool,
     encodes_json: bool,
     decodes_json: bool,
@@ -1123,6 +1127,7 @@ impl<'a> Parser<'a> {
             last_slice: None,
             temporary_list: None,
             conversions: false,
+            database_values: false,
             numeric_only: mode == Mode::Replacement,
             encodes_json: false,
             decodes_json: false,

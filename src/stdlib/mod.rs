@@ -325,8 +325,14 @@ pub(crate) enum Input {
     /// Text that a call can leave out, with the text used instead. List it
     /// after the required inputs.
     Optional(&'static str, &'static str),
+    /// A list of database values in brackets, or the same list as JSON text.
+    /// A call can leave it out.
+    Values(&'static str),
     /// A whole number, as a `u32`.
     Count(&'static str),
+    /// The value that stands for an open reply. A function that takes one has
+    /// no options, since the request has already gone out.
+    Open(&'static str),
     /// One fixed string from a list, checked at compile time.
     Choice(&'static str, &'static [&'static str]),
 }
@@ -374,6 +380,14 @@ pub(crate) struct Usage {
     pub transport: (usize, usize),
 }
 
+/// The inputs of `request` in a service module. It reaches every part of the
+/// service, so a program never has to wait for a named function.
+const REST_REQUEST: &[Input] = &[
+    Input::Choice("method", &["GET", "POST", "PUT", "PATCH", "DELETE"]),
+    Input::Text("path"),
+    Input::Text("body"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Host {
     Cli,
@@ -392,6 +406,16 @@ impl std::fmt::Debug for Module {
 impl Module {
     pub fn function(&self, name: &str) -> Option<&'static Function> {
         self.functions.iter().find(|f| f.name == name)
+    }
+
+    /// The options of this function. Reading an open reply takes none.
+    pub fn options_for(&self, function: &Function) -> &'static [OptionField] {
+        let open = |input: &Input| matches!(input, Input::Open(_));
+        if function.inputs.iter().any(open) {
+            &[]
+        } else {
+            self.options
+        }
     }
 
     /// The option that a call to this function must set, if there is one.
@@ -428,8 +452,17 @@ impl OptionKind {
 impl Input {
     pub fn name(&self) -> &'static str {
         match self {
-            Self::Text(name) | Self::Bytes(name) | Self::Count(name) => name,
-            Self::Optional(name, _) | Self::Choice(name, _) => name,
+            Self::Text(name) | Self::Bytes(name) | Self::Count(name) | Self::Open(name) => name,
+            Self::Values(name) | Self::Optional(name, _) | Self::Choice(name, _) => name,
+        }
+    }
+
+    /// The text to use if a call leaves this input out.
+    pub fn default(&self) -> Option<&'static str> {
+        match self {
+            Self::Values(_) => Some("[]"),
+            Self::Optional(_, default) => Some(default),
+            _ => None,
         }
     }
 }
@@ -577,17 +610,21 @@ pub(crate) fn link(code: &mut Translation, host: Host) -> Vec<&'static Module> {
 /// Add the crates used by these modules to a generated Cargo.toml.
 pub(crate) fn manifest(base: &str, modules: &[&Module]) -> String {
     let name = |line: &str| line.split('=').next().unwrap_or_default().trim().to_owned();
-    let mut listed: Vec<_> = base.lines().map(name).collect();
-    let mut crates = String::new();
+    let listed: Vec<_> = base.lines().map(name).collect();
+    let mut crates: Vec<&str> = Vec::new();
     for line in modules.iter().flat_map(|module| module.crates.lines()) {
         // Two modules, or a module and the server, can need the same crate.
-        // TOML allows each name once.
-        if !listed.contains(&name(line)) {
-            listed.push(name(line));
-            crates.push_str(line);
-            crates.push('\n');
+        // TOML allows each name once, so keep the line with more features.
+        if listed.contains(&name(line)) {
+            continue;
+        }
+        match crates.iter_mut().find(|other| name(other) == name(line)) {
+            Some(other) if line.len() > other.len() => *other = line,
+            Some(_) => {}
+            None => crates.push(line),
         }
     }
+    let crates: String = crates.iter().map(|line| format!("{line}\n")).collect();
     let needle = if base.contains("[dependencies]\r\n") {
         "[dependencies]\r\n"
     } else {
@@ -860,15 +897,6 @@ import { storageGet } from "blasto:gcp";
 }
 function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
-        let worker = std::iter::once("--emit=worker".to_string());
-        let opt = Options::parse("build", worker).unwrap();
-        let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(4));
-        assert_eq!(
-            error.message(),
-            "`blasto:aws` does not support Cloudflare Workers. \
-             Use a native program or a native server"
-        );
         let modules = link(&mut code, Host::Server);
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));
@@ -906,7 +934,8 @@ function main(): void {}"#;
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // They share one HTTP client with `blasto:http`, on the same terms.
-        let line = http::MODULE.crates.trim_end();
+        let line = http::MODULE.crates.lines().next().unwrap();
+        assert!(line.starts_with("reqwest = "));
         for module in &modules {
             assert!(module.crates.lines().any(|other| other == line));
         }
@@ -957,12 +986,12 @@ function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
         let worker = std::iter::once("--emit=worker".to_string());
         let opt = Options::parse("build", worker).unwrap();
-        // The Cloudflare call on line 5 can run there. The next one cannot.
+        // The Azure and Cloudflare calls can run there. The last one cannot.
         let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(6));
+        assert_eq!(error.line(), Some(7));
         assert_eq!(
             error.message(),
-            "`blasto:azure` does not support Cloudflare Workers. \
+            "`blasto:digitalocean` does not support Cloudflare Workers. \
              Use a native program or a native server"
         );
         let modules = link(&mut code, Host::Server);
@@ -987,9 +1016,20 @@ function main(): void {}"#;
         for line in MODULES.iter().flat_map(|module| module.crates.lines()) {
             let (name, rest) = line.split_once(" = ").unwrap();
             if let Some((_, other)) = seen.iter().find(|(other, _)| *other == name) {
-                assert_eq!(*other, rest, "{name}");
+                // One may ask for more features. The longer line is the one kept.
+                let start = |text: &str| text.trim_end_matches(['"', ']', ' ', '}']).to_owned();
+                let (one, two) = (start(other), start(rest));
+                assert!(one.starts_with(&two) || two.starts_with(&one), "{name}");
             }
             seen.push((name, rest));
+        }
+        for modules in [
+            [&http::MODULE, &apns::MODULE],
+            [&apns::MODULE, &http::MODULE],
+        ] {
+            let text = manifest(MANIFEST, &modules);
+            assert_eq!(text.matches("reqwest = ").count(), 1);
+            assert!(text.contains("\"http2\""));
         }
     }
 
@@ -1111,6 +1151,12 @@ function main(): void {}"#;
                 assert!(script.contains("slack: host_slack"));
             } else {
                 assert!(code.rust.contains("reqwest::blocking::Client"));
+                // A long `timeoutMs` must not hold up a server.
+                let cap = format!(
+                    "    if {} {{\n        limit.min(BLASTO_REST_WAIT)",
+                    host == Host::Server
+                );
+                assert!(code.rust.contains(&cap), "{host:?}");
             }
             assert_eq!(code.lines.len(), code.rust.lines().count());
         }
@@ -1330,7 +1376,7 @@ function main(): void {}"#,
                 let definition = format!("fn {}(", function.rust);
                 assert!(module.runtime.contains(&definition));
                 // Nothing required can follow an input that a call leaves out.
-                let optional = |input: &Input| matches!(input, Input::Optional(..));
+                let optional = |input: &Input| input.default().is_some();
                 let first = function.inputs.iter().position(optional);
                 let first = first.unwrap_or(function.inputs.len());
                 assert!(function.inputs[first..].iter().all(optional));

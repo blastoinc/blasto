@@ -2,22 +2,59 @@
 struct BlastoApnsOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
     topic_env: Option<&'static str>,
 }
 
-fn blasto_apns_send(id: String, json: String, options: BlastoApnsOptions) -> Result<String, String> {
-    blasto_sdkrest_json(&json)?;
-    let mut path = "/3/device/{id}".to_owned();
-    path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_apns_transport(BlastoSdkRestRequest {
-        method: "POST",
+// Every call goes to one address with the same sign-in.
+fn blasto_apns_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoApnsOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
         path,
-        body: json,
+        body,
+        bytes,
         default_base: "https://api.push.apple.com",
         base_env: options.base_url_env.unwrap_or("APNS_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("APNS_TOKEN")),
-        headers: Vec::new(),
         headers_env: vec![("apns-topic", options.topic_env.unwrap_or("APNS_TOPIC"))],
-    })
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_apns_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_apns_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoApnsOptions,
+) -> Result<String, String> {
+    blasto_apns_call(method, path, body, false, options)
+}
+
+fn blasto_apns_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoApnsOptions,
+) -> Result<String, String> {
+    blasto_apns_call(method, path, body, true, options)
+}
+
+fn blasto_apns_send(id: String, json: String, mut options: BlastoApnsOptions) -> Result<String, String> {
+    blasto_sdkrest_json(&json)?;
+    let mut path = "/3/device/{id}".to_owned();
+    path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
+    blasto_sdkrest_header(&mut options.headers, "apns-push-type", "alert");
+    blasto_apns_call("POST", path, json, false, options)
 }
 

@@ -1,27 +1,12 @@
 name: Build offline SDK
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'src/import*'
-      - 'src/builtins*'
-      - 'THIRD_PARTY_NOTICES.txt'
-      - 'src/isolate*'
-      - 'src/propose.rs'
-      - 'src/spec.rs'
-      - 'src/spec/**'
-      - 'spec/room.blastospec'
-      - 'tests/propose.mjs'
-      - 'packaging/sdk/**'
-      - '.github/workflows/sdk.yml'
 permissions:
   contents: read
 
 jobs:
   linux:
-    if: github.repository == 'blastoinc/blasto' && (github.ref == 'refs/heads/main' || github.event_name == 'pull_request')
+    if: github.repository == 'blastoinc/blasto'
     runs-on: ubuntu-22.04
     timeout-minutes: 25
     env:

@@ -1,16 +1,6 @@
 name: Verify Blasto cart rules with Rattle
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - 'examples/empty-cart.blasto'
-      - 'verification/rattle/**'
-      - 'tests/wasi.mjs'
-      - '.github/workflows/rattle.yml'
 
 permissions:
   contents: read

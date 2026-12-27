@@ -31,12 +31,12 @@
 
 **[Rebuild and test from Spec](#rebuild-and-test-from-spec).** Start with one rule. Work toward rebuilding a whole app without its old code. Use independent tests to catch a rewrite that makes the same mistake. Require a separate review before changing a rule or shipping new code.
 
-**Web service modules.** The source preview adds REST modules for Apple, finance, support, shipping, media, maps and weather. Each call goes through `blasto:http`, so a native program and a Cloudflare Worker send the same request. Keys stay in environment variables. A base URL variable can point a module at a mock server. See [web service modules](docs/language/sdks.md). Next, add more operations only when a sample program needs them.
+**Web service modules.** The source preview adds REST modules for Apple, finance, support, shipping, media, maps and weather. Each call goes through `blasto:http`, so a native program and a Cloudflare Worker send the same request. `request` in each of these modules reaches the rest of its service. Next, give the other service modules the same call. Keys stay in environment variables. A base URL variable can point a module at a mock server. See [web service modules](docs/language/sdks.md). Next, add more operations only when a sample program needs them.
 
-**Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. The [three examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
+**Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. `stream` sends each line as the program prints it. The [examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
 
-- Read a reply as it arrives, such as text from an AI model, and support WebSockets.
-- Use the AWS, Google Cloud and Azure modules in a Worker.
+- Support WebSockets.
+- Let each service module reach its whole service. Start with one general `request` in every module, then add named calls for common jobs.
 
 **Language decision.** One Rust parser accepts one language in `.blasto` files. The earlier grammar is gone. There is no fallback parser, compatibility flag or optional TypeScript frontend. When adding a feature, start with how a TypeScript developer would write it. Keep Blasto’s precise integers, checked operations and explicit handling of missing values. The parser generates safe Rust and Rust builds native code or WebAssembly. Compiling a Blasto program requires no Node.js installation. We never execute model-generated JavaScript.
 

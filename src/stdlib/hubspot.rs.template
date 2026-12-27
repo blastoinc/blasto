@@ -4,6 +4,10 @@ struct BlastoHubspotOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_hubspot_options(
@@ -25,14 +29,14 @@ fn blasto_hubspot_call(
     options: BlastoHubspotOptions,
 ) -> Result<String, String> {
     let (token_env, base_env, user_env, retries) = blasto_hubspot_options(&options)?;
-    blasto_hubspot_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "hubspot",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "https://api.hubapi.com",
+        default_base: "https://api.hubapi.com".into(),
         base_env,
         token_env,
         auth: "bearer",
@@ -40,7 +44,10 @@ fn blasto_hubspot_call(
         extra: vec![],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_hubspot_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_hubspot_get_contact(id: String, options: BlastoHubspotOptions) -> Result<String, String> {
@@ -65,4 +72,29 @@ fn blasto_hubspot_update_contact(id: String, body_json: String, options: BlastoH
 fn blasto_hubspot_list_contacts(options: BlastoHubspotOptions) -> Result<String, String> {
     let path = "/crm/v3/objects/contacts".to_owned();
     blasto_hubspot_call("listContacts", "GET", path, String::new(), "", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_hubspot_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoHubspotOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_hubspot_call("request", method, path, body, kind, options)
+}
+
+fn blasto_hubspot_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoHubspotOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_hubspot_request(method, path, body, options)
 }

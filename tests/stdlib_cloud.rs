@@ -224,24 +224,6 @@ fn a_wrong_type_points_to_the_call() {
 }
 
 #[test]
-fn a_worker_build_stops_before_it_needs_any_tools() {
-    for (source, module) in [(AWS, "aws"), (GCP, "gcp")] {
-        let work = Work::new(source);
-        let output = work.run(&["build", "cafe.blasto", "--emit=worker", "-o", "worker"]);
-        assert_eq!(output.status.code(), Some(1));
-        let stderr = String::from_utf8(output.stderr).unwrap();
-        let problem = format!("`blasto:{module}` does not support Cloudflare Workers");
-        assert!(stderr.contains(&problem), "{stderr}");
-        assert!(
-            stderr.contains("Use a native program or a native server"),
-            "{stderr}"
-        );
-        assert!(stderr.contains("cafe.blasto:5"), "{stderr}");
-        assert!(!work.0.join("worker").exists());
-    }
-}
-
-#[test]
 fn other_unsupported_builds_explain_where_each_module_works() {
     for source in [AWS, GCP] {
         let work = Work::new(source);
