@@ -153,67 +153,318 @@ fn blasto_postgres_pool(key: &'static str) -> Result<sqlx::PgPool, String> {
     Ok(pool)
 }
 
-async fn blasto_postgres_run(request: &BlastoPostgresRequest) -> Result<String, String> {
-    let pool = blasto_postgres_pool(request.url_env)?;
-    let values: Vec<serde_json::Value> =
-        serde_json::from_str(request.values.trim()).map_err(|_| BLASTO_POSTGRES_VALUES)?;
-    let mut query = sqlx::query::<sqlx::Postgres>(&request.sql);
-    for value in values {
-        query = match value {
-            serde_json::Value::Null => query.bind(None::<String>),
-            serde_json::Value::Bool(value) => query.bind(value),
+enum BlastoPostgresValue {
+    Null,
+    Bool(bool),
+    Whole(i64),
+    Decimal(f64),
+    Text(String),
+}
+
+fn blasto_postgres_values(values: Vec<serde_json::Value>) -> Result<Vec<BlastoPostgresValue>, String> {
+    let value = |value| {
+        Ok(match value {
+            serde_json::Value::Null => BlastoPostgresValue::Null,
+            serde_json::Value::Bool(value) => BlastoPostgresValue::Bool(value),
+            serde_json::Value::String(value) => BlastoPostgresValue::Text(value),
             serde_json::Value::Number(number) => {
                 if let Some(value) = number.as_i64() {
-                    query.bind(value)
-                } else if let Some(value) = number.as_f64() {
-                    query.bind(value)
+                    BlastoPostgresValue::Whole(value)
+                } else if let Some(value) = number.as_f64().filter(|_| number.is_f64()) {
+                    BlastoPostgresValue::Decimal(value)
                 } else {
-                    return Err("a whole number in the values is too large".to_string());
+                    return Err("a whole number in the values is too large".into());
                 }
             }
-            serde_json::Value::String(value) => query.bind(value),
             _ => return Err(BLASTO_POSTGRES_VALUES.into()),
+        })
+    };
+    values.into_iter().map(value).collect()
+}
+
+// PostgreSQL works out the type of an empty value from its place in the SQL.
+struct BlastoPostgresUnknown;
+
+impl sqlx::Type<sqlx::Postgres> for BlastoPostgresUnknown {
+    fn type_info() -> sqlx::postgres::PgTypeInfo {
+        sqlx::postgres::PgTypeInfo::with_oid(sqlx::postgres::types::Oid(705))
+    }
+}
+
+impl sqlx::Encode<'_, sqlx::Postgres> for BlastoPostgresUnknown {
+    fn encode_by_ref(
+        &self,
+        _buffer: &mut sqlx::postgres::PgArgumentBuffer,
+    ) -> Result<sqlx::encode::IsNull, sqlx::error::BoxDynError> {
+        Ok(sqlx::encode::IsNull::Yes)
+    }
+}
+
+const BLASTO_POSTGRES_COUNT: &str = "give one value for each placeholder in the SQL";
+
+// PostgreSQL ignores a value if the SQL never mentions its placeholder.
+fn blasto_postgres_unused(sql: &str, count: usize) -> bool {
+    let digit = |rest: &str| rest.starts_with(|next: char| next.is_ascii_digit());
+    let last = format!("${count}");
+    count > 0 && sql.split(&last).skip(1).all(digit)
+}
+
+// Check the values against the statement before it runs.
+async fn blasto_postgres_check(
+    connection: &mut sqlx::PgConnection,
+    sql: &str,
+    values: &[BlastoPostgresValue],
+) -> Result<(), String> {
+    use sqlx::{Connection, Either, Executor, Postgres, Statement, Type};
+
+    if blasto_postgres_unused(sql, values.len()) {
+        return Err(BLASTO_POSTGRES_COUNT.into());
+    }
+    let reason = |error: sqlx::Error| blasto_postgres_reason(&error);
+    let kind = |value: &BlastoPostgresValue| match value {
+        BlastoPostgresValue::Null => BlastoPostgresUnknown::type_info(),
+        BlastoPostgresValue::Bool(_) => <bool as Type<Postgres>>::type_info(),
+        BlastoPostgresValue::Whole(_) => <i64 as Type<Postgres>>::type_info(),
+        BlastoPostgresValue::Decimal(_) => <f64 as Type<Postgres>>::type_info(),
+        BlastoPostgresValue::Text(_) => <String as Type<Postgres>>::type_info(),
+    };
+    let kinds: Vec<_> = values.iter().map(kind).collect();
+    let statement = connection.prepare_with(sql, &kinds).await.map_err(reason)?;
+    let Some(Either::Left(needed)) = statement.parameters() else {
+        return Ok(());
+    };
+    if needed.len() != kinds.len() {
+        return Err(BLASTO_POSTGRES_COUNT.into());
+    }
+    // The connection remembers a statement with the types it had first. Forget
+    // it if they changed, or it reads 2.5 as a whole number.
+    let changed = needed.iter().zip(&kinds).zip(values).any(|((needed, kind), value)| {
+        needed != kind && !matches!(value, BlastoPostgresValue::Null)
+    });
+    if changed {
+        connection.clear_cached_statements().await.map_err(reason)?;
+    }
+    Ok(())
+}
+
+async fn blasto_postgres_run(request: &BlastoPostgresRequest) -> Result<String, String> {
+    let pool = blasto_postgres_pool(request.url_env)?;
+    let values =
+        serde_json::from_str(request.values.trim()).map_err(|_| BLASTO_POSTGRES_VALUES)?;
+    let values = blasto_postgres_values(values)?;
+    let reason = |error: sqlx::Error| blasto_postgres_reason(&error);
+    let mut connection = pool.acquire().await.map_err(reason)?;
+    blasto_postgres_check(&mut connection, &request.sql, &values).await?;
+    let mut query = sqlx::query::<sqlx::Postgres>(&request.sql);
+    for value in &values {
+        query = match value {
+            BlastoPostgresValue::Null => query.bind(BlastoPostgresUnknown),
+            BlastoPostgresValue::Bool(value) => query.bind(value),
+            BlastoPostgresValue::Whole(value) => query.bind(value),
+            BlastoPostgresValue::Decimal(value) => query.bind(value),
+            BlastoPostgresValue::Text(value) => query.bind(value),
         };
     }
-    let reason = |_| "the database rejected the statement".to_string();
     match request.action {
         "execute" => {
-            let done = query.execute(&pool).await.map_err(reason)?;
+            let done = query.execute(&mut *connection).await.map_err(reason)?;
             Ok(done.rows_affected().to_string())
         }
         "queryOne" => {
-            let row = query.fetch_optional(&pool).await.map_err(reason)?;
+            let row = query.fetch_optional(&mut *connection).await.map_err(reason)?;
             let row = row.ok_or("no row matched")?;
             blasto_postgres_text(blasto_postgres_row(&row)?.to_string().into_bytes())
         }
         _ => {
-            let rows = query.fetch_all(&pool).await.map_err(reason)?;
-            let mut list = Vec::new();
-            for row in &rows {
-                list.push(blasto_postgres_row(row)?);
-            }
-            blasto_postgres_text(serde_json::Value::Array(list).to_string().into_bytes())
+            let rows = query.fetch_all(&mut *connection).await.map_err(reason)?;
+            let rows: Result<Vec<_>, String> = rows.iter().map(blasto_postgres_row).collect();
+            blasto_postgres_text(serde_json::Value::Array(rows?).to_string().into_bytes())
         }
     }
 }
 
-fn blasto_postgres_row(row: &<sqlx::Postgres as sqlx::Database>::Row) -> Result<serde_json::Value, String> {
-    use sqlx::Column;
-    use sqlx::Row;
-    let mut object = serde_json::Map::new();
+const BLASTO_POSTGRES_COLUMN: &str =
+    "a column has a type this module cannot read. Cast it to text in the query";
+
+fn blasto_postgres_row(row: &sqlx::postgres::PgRow) -> Result<serde_json::Value, String> {
+    use sqlx::{Column, Row, ValueRef};
+
+    let mut fields = serde_json::Map::new();
     for (index, column) in row.columns().iter().enumerate() {
-        let value = if let Ok(value) = row.try_get::<Option<String>, _>(index) {
-            value.map(serde_json::Value::String).unwrap_or(serde_json::Value::Null)
-        } else if let Ok(value) = row.try_get::<Option<i64>, _>(index) {
-            value.map(|n| serde_json::json!(n)).unwrap_or(serde_json::Value::Null)
-        } else if let Ok(value) = row.try_get::<Option<f64>, _>(index) {
-            value.map(|n| serde_json::json!(n)).unwrap_or(serde_json::Value::Null)
-        } else if let Ok(value) = row.try_get::<Option<bool>, _>(index) {
-            value.map(serde_json::Value::Bool).unwrap_or(serde_json::Value::Null)
+        let raw = row.try_get_raw(index).map_err(|_| BLASTO_POSTGRES_COLUMN)?;
+        let value = if raw.is_null() {
+            serde_json::Value::Null
         } else {
-            return Err("a column has a type this module cannot read. Cast it to text in the query".to_string());
+            blasto_postgres_cell(row, index).ok_or(BLASTO_POSTGRES_COLUMN)?
         };
-        object.insert(column.name().to_owned(), value);
+        fields.insert(column.name().to_owned(), value);
     }
-    Ok(serde_json::Value::Object(object))
+    Ok(serde_json::Value::Object(fields))
+}
+
+// This returns nothing for a type that JSON has no clear way to write.
+fn blasto_postgres_cell(
+    row: &sqlx::postgres::PgRow,
+    index: usize,
+) -> Option<serde_json::Value> {
+    use sqlx::postgres::PgTypeKind;
+    use sqlx::types::chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
+    use sqlx::{Row, TypeInfo, ValueRef};
+
+    let raw = row.try_get_raw(index).ok()?;
+    let info = raw.type_info().into_owned();
+    macro_rules! read {
+        ($kind:ty) => {
+            row.try_get_unchecked::<$kind, _>(index).ok()?
+        };
+    }
+    Some(match info.name() {
+        "BOOL" => read!(bool).into(),
+        "INT2" => read!(i16).into(),
+        "INT4" => read!(i32).into(),
+        "INT8" => read!(i64).into(),
+        "OID" => read!(sqlx::postgres::types::Oid).0.into(),
+        "FLOAT4" => blasto_postgres_short(read!(f32)),
+        "FLOAT8" => blasto_postgres_decimal(read!(f64)),
+        "NUMERIC" => blasto_postgres_numeric(raw.as_bytes().ok()?)?.into(),
+        "TEXT" | "VARCHAR" | "CHAR" | "NAME" | "UNKNOWN" | "citext" => read!(String).into(),
+        "BYTEA" => blasto_postgres_base64(raw.as_bytes().ok()?),
+        "UUID" => blasto_postgres_uuid(raw.as_bytes().ok()?)?.into(),
+        "DATE" => read!(NaiveDate).to_string().into(),
+        "TIME" => read!(NaiveTime).to_string().into(),
+        "TIMESTAMP" => blasto_postgres_moment(read!(NaiveDateTime)).into(),
+        "TIMESTAMPTZ" => (blasto_postgres_moment(read!(DateTime<Utc>).naive_utc()) + "Z").into(),
+        "JSON" => read!(String).into(),
+        "JSONB" => {
+            // The first byte is a version number.
+            let text = raw.as_bytes().ok()?.strip_prefix(&[1])?;
+            std::str::from_utf8(text).ok()?.into()
+        }
+        _ if matches!(info.kind(), PgTypeKind::Enum(_)) => read!(String).into(),
+        _ => return None,
+    })
+}
+
+// PostgreSQL sends NUMERIC as groups of four digits. Write every digit, since
+// a JSON number could round a price.
+fn blasto_postgres_numeric(bytes: &[u8]) -> Option<String> {
+    let mut parts = bytes
+        .chunks_exact(2)
+        .map(|pair| u16::from_be_bytes([pair[0], pair[1]]));
+    let count = usize::from(parts.next()?);
+    let weight = i32::from(parts.next()? as i16);
+    let sign = parts.next()?;
+    let scale = usize::from(parts.next()?);
+    let sign = match sign {
+        0 => "",
+        0x4000 => "-",
+        0xC000 => return Some("NaN".into()),
+        0xD000 => return Some("Infinity".into()),
+        0xF000 => return Some("-Infinity".into()),
+        _ => return None,
+    };
+    let digits: Vec<u16> = parts.collect();
+    if digits.len() != count || digits.iter().any(|group| *group > 9999) {
+        return None;
+    }
+    let group = |place: i32| {
+        let index = usize::try_from(weight - place).ok();
+        index
+            .and_then(|index| digits.get(index))
+            .copied()
+            .unwrap_or(0)
+    };
+    let mut whole = String::new();
+    for place in (0..=weight.max(0)).rev() {
+        whole.push_str(&format!("{:04}", group(place)));
+    }
+    let whole = whole.trim_start_matches('0');
+    let whole = if whole.is_empty() { "0" } else { whole };
+    let mut fraction = String::new();
+    let mut place = -1;
+    while fraction.len() < scale {
+        fraction.push_str(&format!("{:04}", group(place)));
+        place -= 1;
+    }
+    fraction.truncate(scale);
+    let point = if scale > 0 { "." } else { "" };
+    Some(format!("{sign}{whole}{point}{fraction}"))
+}
+
+fn blasto_postgres_uuid(bytes: &[u8]) -> Option<String> {
+    if bytes.len() != 16 {
+        return None;
+    }
+    let mut out = String::new();
+    for (index, byte) in bytes.iter().enumerate() {
+        if matches!(index, 4 | 6 | 8 | 10) {
+            out.push('-');
+        }
+        out.push_str(&format!("{byte:02x}"));
+    }
+    Some(out)
+}
+
+fn blasto_postgres_base64(bytes: &[u8]) -> serde_json::Value {
+    use base64::Engine;
+
+    base64::engine::general_purpose::STANDARD
+        .encode(bytes)
+        .into()
+}
+
+// JSON has no way to write these three as numbers.
+fn blasto_postgres_decimal(value: f64) -> serde_json::Value {
+    if value.is_nan() {
+        "NaN".into()
+    } else if value.is_infinite() {
+        let sign = if value < 0.0 { "-" } else { "" };
+        format!("{sign}Infinity").into()
+    } else {
+        value.into()
+    }
+}
+
+// Read the short spelling again, so 1.1 does not become 1.100000023841858.
+fn blasto_postgres_short(value: f32) -> serde_json::Value {
+    blasto_postgres_decimal(value.to_string().parse().unwrap_or(value.into()))
+}
+
+fn blasto_postgres_moment(moment: sqlx::types::chrono::NaiveDateTime) -> String {
+    moment.format("%Y-%m-%dT%H:%M:%S%.f").to_string()
+}
+
+// Never print the error itself. It can contain the address, SQL or a value.
+fn blasto_postgres_reason(error: &sqlx::Error) -> String {
+    use sqlx::error::ErrorKind;
+
+    let reason = match error {
+        sqlx::Error::Database(problem) => match problem.kind() {
+            ErrorKind::UniqueViolation
+            | ErrorKind::ForeignKeyViolation
+            | ErrorKind::NotNullViolation
+            | ErrorKind::CheckViolation => "the change breaks a rule of the table",
+            _ => return blasto_postgres_code(problem.code().as_deref()),
+        },
+        sqlx::Error::ColumnDecode { .. } | sqlx::Error::Decode(_) => BLASTO_POSTGRES_COLUMN,
+        sqlx::Error::PoolTimedOut | sqlx::Error::Io(_) | sqlx::Error::Tls(_) => {
+            "could not connect to the database"
+        }
+        sqlx::Error::Configuration(_) => "the database address is not valid",
+        _ => "the database call failed",
+    };
+    reason.into()
+}
+
+// A code is safe to show. The message beside it can quote names and values.
+fn blasto_postgres_code(code: Option<&str>) -> String {
+    match code {
+        Some(code) if code.len() == 5 && code.starts_with("28") => {
+            "the database refused the user name or password".into()
+        }
+        Some(code) if code.len() <= 8 && code.bytes().all(|b| b.is_ascii_alphanumeric()) => {
+            format!("the database rejected the statement with code {code}")
+        }
+        _ => "the database rejected the statement".into(),
+    }
 }

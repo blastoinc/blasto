@@ -12,6 +12,14 @@ The MySQL driver sends extra values without a warning, and MySQL then reads the 
 
 `tests/mysql_worker.mjs` runs one program as a native build and as a Worker against a real MySQL 8.0 server and compares every reply. It covers sign-in, awkward text under three server settings, 35 kinds of column, undone transactions and limits. MySQL rounds `FLOAT` to six digits in text replies, the only kind Hyperdrive allows, so the guide shows how to ask for every digit. The [example](examples/worker-mysql/) also ran under Wrangler 4.176.0 with a local MySQL. No Cloudflare account or live Hyperdrive was used. Hyperdrive caches reads for about a minute by default, and the guide says when to turn that off. [language.blastospec](spec/language.blastospec) revision 17 adds the rule for owner review. No website or package was published.
 
+## PostgreSQL columns and values
+
+Source preview. In a native program, `blasto:postgres` could not read an `INTEGER`, `SMALLINT`, `NUMERIC`, `DATE`, `TIMESTAMP`, `UUID` or `JSONB` column, and it refused `null` for a number. It now reads the columns `blasto:sql` reads. This only adds results. Columns that worked before return the same JSON.
+
+Two mistakes could change data without a warning. The driver remembers the type of the first value, so sending 5 and later 2.5 through the same SQL turned 2.5 into 4612811918334230528. The program now forgets the statement when a type changes. PostgreSQL also ignored an extra value. The call now fails before it runs. A rejected statement now shows its short PostgreSQL code.
+
+`tests/postgres_native.mjs` checks 19 columns and these cases against a real server. Workers still need a web gateway for PostgreSQL.
+
 ## Calls from a program inside a Worker
 
 Source preview. Programs with their own `main` could not use modules such as `blasto:http` in WebAssembly. `blasto build --emit=worker-module` now writes `program.wasm`, `host.mjs` and `host.d.mts`. An existing Worker calls `run(program, inputs, env)`. The host makes one call at a time and starts the program again with the same inputs, a fixed time and all replies. Replies travel as WASI environment variables, which inputs cannot set. Requests follow a random mark that changes on every run, so printed text cannot pass for a request. The generated Rust still forbids unsafe code. A run can make 20 calls. Modules without a Worker version stop the build with the usual target error.
