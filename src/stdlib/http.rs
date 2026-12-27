@@ -189,6 +189,7 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("upload.rs.template");
     include!("http.rs.template");
     include!("http_worker.rs.template");
 

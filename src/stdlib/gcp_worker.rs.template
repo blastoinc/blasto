@@ -31,6 +31,7 @@ fn blasto_gcp_transport(request: BlastoGcpRequest) -> Result<String, String> {
 
 // The host signs in, fills in the project and sends the call.
 fn blasto_gcp_call(call: BlastoGcpCall) -> Result<String, String> {
+    blasto_rest_fits(&call.request)?;
     blasto_std_host(&blasto_gcp_message(&call))
 }
 

@@ -237,6 +237,7 @@ mod runtime {
 
     include!("words.rs.template");
     include!("wire.rs.template");
+    include!("upload.rs.template");
     include!("rest.rs.template");
     include!("rabbitmq.rs.template");
     include!("rabbitmq_worker.rs.template");

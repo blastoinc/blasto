@@ -379,7 +379,7 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             call = call.header(*name, value.clone());
         }
         if !request.body.is_empty() || matches!(request.method, "POST" | "PUT" | "PATCH") {
-            call = call.body(request.body.clone().into_bytes());
+            call = call.body(blasto_rest_sent(&request.body));
         }
         let result = call.send();
         let (again, status, reply) = match result {

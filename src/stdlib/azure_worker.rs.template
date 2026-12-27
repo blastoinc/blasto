@@ -19,6 +19,7 @@ fn blasto_azure_transport(request: BlastoAzureRequest) -> Result<String, String>
 
 // The host signs in and sends the call.
 fn blasto_azure_call(call: BlastoAzureCall) -> Result<String, String> {
+    blasto_rest_fits(&call.request)?;
     blasto_std_host(&blasto_azure_message(&call))
 }
 

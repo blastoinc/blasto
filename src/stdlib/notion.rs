@@ -79,6 +79,7 @@ pub(super) static MODULE: Module = Module {
 #[allow(dead_code)]
 mod runtime {
     use crate::json::quoted;
+    include!("upload.rs.template");
     include!("rest.rs.template");
     include!("notion.rs.template");
     include!("notion_worker.rs.template");

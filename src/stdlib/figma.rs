@@ -78,6 +78,7 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("upload.rs.template");
     include!("http.rs.template");
     include!("sdkrest.rs.template");
     include!("figma.rs.template");

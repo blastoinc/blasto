@@ -60,6 +60,9 @@ fn blasto_sdkrest_ready(
     }
     // A program can send another kind of body when it names the kind.
     let kind = given("Content-Type");
+    if let Some(kind) = blasto_http_uploads(&request.headers) {
+        blasto_http_upload(kind, &request.body)?;
+    }
     // Some services answer with XML unless a program asks for JSON.
     let accept = request.bytes || given("Accept");
     if !kind {
@@ -77,8 +80,18 @@ fn blasto_sdkrest_ready(
 }
 
 fn blasto_sdkrest_call(base: String, request: BlastoSdkRestRequest) -> Result<String, String> {
-    let options = blasto_sdkrest_options(&request);
+    let mut options = blasto_sdkrest_options(&request);
     let url = base + &request.path;
+    if let Some(kind) = blasto_http_uploads(&request.headers) {
+        if let Some((kind, bytes)) = blasto_http_upload(kind, &request.body)? {
+            options.headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+            let body = BlastoHttpBody { bytes, kind, limit: BLASTO_HTTP_LARGE };
+            let shape = if request.bytes { BlastoHttpShape::FullBase64 } else { BlastoHttpShape::Text };
+            let reply = blasto_http_send(request.method, url, body, shape, options);
+            let reply = reply.map_err(blasto_sdkrest_error)?;
+            return if request.bytes { blasto_sdkrest_bytes_reply(reply) } else { Ok(reply) };
+        }
+    }
     if request.bytes {
         let body = blasto_http_encode(request.body.as_bytes());
         let reply = blasto_http_request_bytes(request.method, url, body, options);

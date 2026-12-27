@@ -140,16 +140,23 @@ fn blasto_sign_file(
     body: &str,
     headers: &mut Vec<(&'static str, String)>,
 ) -> Result<&'static str, String> {
-    blasto_rest_text(body)?;
+    let file = match blasto_http_uploads(headers) {
+        Some(kind) => blasto_http_upload(kind, body)?,
+        None => None,
+    };
+    if file.is_none() {
+        blasto_rest_text(body)?;
+    }
     if body.is_empty() {
         return Ok("");
     }
     if method == "GET" {
         return Err("a GET request has no body. Put its values in the path".into());
     }
+    let sent = file.as_ref().map_or(body.as_bytes(), |(_, bytes)| bytes);
     // Amazon S3 refuses some requests without this check on the body.
     if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-MD5")) {
-        headers.push(("Content-MD5", blasto_sign_base64(&blasto_sign_md5(body.as_bytes()))));
+        headers.push(("Content-MD5", blasto_sign_base64(&blasto_sign_md5(sent))));
     }
     let xml = body.trim_start().starts_with('<');
     Ok(if xml { "application/xml" } else { "text/plain; charset=utf-8" })

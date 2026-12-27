@@ -191,7 +191,9 @@ fn blasto_dropbox_request(
         }
     }
     let (body, kind) = if BLASTO_DROPBOX_WRITES.contains(&route.as_str()) {
-        blasto_rest_text(&body)?;
+        if blasto_http_uploads(&options.headers).is_none() {
+            blasto_rest_text(&body)?;
+        }
         (body, "application/octet-stream")
     } else {
         blasto_rest_body(method, body, &options.headers)?

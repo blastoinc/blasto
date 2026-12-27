@@ -1,11 +1,20 @@
 // Send the names of the variables, never their values. The Worker reads them.
 fn blasto_rest_transport(request: BlastoRestRequest) -> Result<String, String> {
+    blasto_rest_fits(&request)?;
     blasto_std_host(&blasto_rest_message(&request)).map_err(|reason| {
         match reason.strip_prefix("HTTP ").map(str::parse::<u16>) {
             Some(Ok(status)) => blasto_rest_rejected(request.label, status),
             _ => reason,
         }
     })
+}
+
+// A Worker has 128 MB for everything, so it stops at a smaller size.
+fn blasto_rest_fits(request: &BlastoRestRequest) -> Result<(), String> {
+    if request.body.len() > 4 * 1024 * 1024 / 3 * 4 + 16 {
+        return Err("the file exceeds 4 MiB, the limit in a Worker".into());
+    }
+    Ok(())
 }
 
 fn blasto_rest_message(request: &BlastoRestRequest) -> String {

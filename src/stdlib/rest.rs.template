@@ -35,6 +35,18 @@ fn blasto_rest_retries(max_retries: Option<u32>) -> Result<u32, String> {
     Ok(retries)
 }
 
+// The start of a body that holds bytes as base64 text. Text never holds a zero
+// byte, so the two cannot be mixed up.
+const BLASTO_REST_FILE: &str = "\0base64,";
+
+// The bytes that go out.
+fn blasto_rest_sent(body: &str) -> Vec<u8> {
+    match body.strip_prefix(BLASTO_REST_FILE) {
+        Some(file) => blasto_http_decode(file).unwrap_or_default(),
+        None => body.as_bytes().to_vec(),
+    }
+}
+
 // Check a request before it goes out, and add the headers of the program. A
 // header of the program replaces one of the module, but never the sign-in.
 fn blasto_rest_ready(
@@ -44,6 +56,17 @@ fn blasto_rest_ready(
     blasto_rest_path(&request.path)?;
     if request.timeout_ms.is_some_and(|time| !(1..=300_000).contains(&time)) {
         return Err("use 1 to 300000 milliseconds for timeoutMs".into());
+    }
+    let mut headers = headers;
+    if let Some(kind) = blasto_http_uploads(&headers) {
+        if request.method == "GET" {
+            return Err("a GET request has no body. Put its values in the path".into());
+        }
+        if let Some((kind, bytes)) = blasto_http_upload(kind, &request.body)? {
+            request.body = format!("{BLASTO_REST_FILE}{}", blasto_http_encode(&bytes));
+            headers.retain(|(name, _)| !name.eq_ignore_ascii_case("Content-Type"));
+            headers.push(("Content-Type", kind));
+        }
     }
     for (name, value) in headers {
         if name.eq_ignore_ascii_case(request.auth_header) {
@@ -68,7 +91,10 @@ fn blasto_rest_body(
     body: String,
     headers: &[(&'static str, String)],
 ) -> Result<(String, &'static str), String> {
-    blasto_rest_text(&body)?;
+    // A file can be larger than text. The check of its bytes comes later.
+    if blasto_http_uploads(headers).is_none() {
+        blasto_rest_text(&body)?;
+    }
     if body.is_empty() {
         return Ok((body, ""));
     }
