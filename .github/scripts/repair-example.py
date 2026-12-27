@@ -78,7 +78,7 @@ def summary(message):
 def report_ci_failure(candidate):
     env = os.environ
     sha = env.get("GITHUB_SHA", "")
-    if (candidate and env.get("GITHUB_EVENT_NAME") == "push"
+    if (candidate and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_REF") == "refs/heads/main"
             and env.get("GITHUB_REPOSITORY") == "blastoinc/blasto"
             and env.get("GITHUB_REPOSITORY_ID") == "1502668050"

@@ -51,7 +51,7 @@ class Fixture(BaseHTTPRequestHandler):
 def test_ci(folder):
     output, summary = folder / "ci-output", folder / "ci-summary"
     push = {"GITHUB_REPOSITORY": "blastoinc/blasto", "GITHUB_REPOSITORY_ID": "1502668050",
-            "GITHUB_EVENT_NAME": "push", "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40,
+            "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main", "GITHUB_SHA": "a" * 40,
             "GITHUB_OUTPUT": str(output), "GITHUB_STEP_SUMMARY": str(summary),
             "TRY_FIX": "true", "OPEN_PR": "true", "MODEL_ID": "fixture",
             **{name.upper() + "_API_KEY": "fixture" for name in repair.HOSTED}}
@@ -85,7 +85,7 @@ def test_ci(folder):
         report = ci()
         assert report.count(link) == 1 and "1729" not in report
         assert "tickets.blasto` failed 1 of 2" in report and "`seats`" in report and push["GITHUB_SHA"] in report
-        for change in [{"GITHUB_EVENT_NAME": "pull_request"}, {"GITHUB_EVENT_NAME": "workflow_dispatch"},
+        for change in [{"GITHUB_EVENT_NAME": "pull_request"}, {"GITHUB_EVENT_NAME": "push"},
                        {"GITHUB_REF": "refs/tags/v1"}, {"GITHUB_REF": "refs/heads/feature"},
                        {"GITHUB_REPOSITORY": "fork/blasto"}, {"GITHUB_REPOSITORY_ID": "1"}]:
             assert link not in ci(**change)

@@ -362,7 +362,7 @@ The first command shows that the tests called `seats`. They still missed the gro
 
 Three items at $5 each should cost $15. The [cart example](examples/cart.blasto) adds `5 + 3` and returns $8. A test catches the mistake.
 
-[GitHub Actions](docs/GITHUB_ACTIONS.md#from-ci-to-a-reviewed-fix) tests five examples on every pull request. An eligible failure on `main` links to the owner’s repair workflow. When the owner requests a fix for a real failure, [Auto PR](docs/GITHUB_ACTIONS.md#open-a-draft-pr-for-a-real-regression) proposes the verified change as a draft by default. The demo never opens a PR. Tests alone need no model or API key. The [setup script](.github/Blasto-Models.py) suggests model IDs and saves the owner’s chosen API keys in GitHub environment secrets.
+[GitHub Actions](docs/GITHUB_ACTIONS.md#from-ci-to-a-reviewed-fix) tests five examples when you run the build workflow. An eligible failure on `main` links to the owner’s repair workflow. When the owner requests a fix for a real failure, [Auto PR](docs/GITHUB_ACTIONS.md#open-a-draft-pr-for-a-real-regression) proposes the verified change as a draft by default. The demo never opens a PR. Tests alone need no model or API key. The [setup script](.github/Blasto-Models.py) suggests model IDs and saves the owner’s chosen API keys in GitHub environment secrets.
 
 To try a correction **offline**, install Node.js 22 or newer and add Rust’s WebAssembly target once. Then use the saved reply. No model is needed.
 
@@ -450,7 +450,7 @@ Want to make a game? Try the [Blasto Bug Rush prompt for Roblox Studio](examples
 
 ## Installers and testing
 
-Run `cargo test --locked` from the repository root to test the compiler. The [build workflow](.github/workflows/build.yml) also checks installations and examples. To try a sandbox account, follow the [sandbox guide](docs/live-sandbox-testing.md). See [package details](packaging/REGISTRY-COPY.md), [Windows installation](packaging/windows/) and [release instructions](packaging/release/). Maintainers [sign the Mac, Linux and Windows packages](docs/CODE_SIGNING.md) for a release build. Pull request and CI builds stay unsigned. A version tag fails if signing cannot run.
+Run `cargo test --locked` from the repository root to test the compiler. The [build workflow](.github/workflows/build.yml) also checks installations and examples. To try a sandbox account, follow the [sandbox guide](docs/live-sandbox-testing.md). See [package details](packaging/REGISTRY-COPY.md), [Windows installation](packaging/windows/) and [release instructions](packaging/release/). Maintainers [sign the Mac, Linux and Windows packages](docs/CODE_SIGNING.md) for a release build. Unsigned runs need no settings. Workflows start only by hand. A run on a version tag fails if signing cannot run.
 
 [Project goals](GOALS.md) · [Brainstorm and research](BRAINSTORM.md) · [Engineering plan](PLAN.md) · [Development review](REVIEW.md)
 

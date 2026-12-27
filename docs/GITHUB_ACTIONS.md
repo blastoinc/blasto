@@ -11,13 +11,13 @@ Blasto checks five working examples on Linux and in WebAssembly. The summary sho
 | `examples (WORKS)` | Five working examples. A failure here is unexpected. | Only for an eligible failure, after the owner selects **Try a fix**. |
 | `cart-demo (BROKEN)` | A deliberately wrong cart total. Tests alone fail. A verified fix can pass. | Never. Download the patch to see the change. |
 
-Only the `blasto333` account can run these jobs. GitHub may show the button to other users with write access. The workflow checks both the original actor and the user who requested a rerun. It skips other users, branches, tags and repositories. Normal PR checks still run independently.
+Only the `blasto333` account can run these jobs. GitHub may show the button to other users with write access. The workflow checks both the original actor and the user who requested a rerun. It skips other users, branches, tags and repositories. No workflow starts by itself. To check a pull request, run the build workflow on its branch with `gh workflow run build.yml --ref <branch>`.
 
 ## Verify the cart with Rattle
 
-Open [Verify Blasto cart rules with Rattle](https://github.com/blastoinc/blasto/actions/workflows/rattle.yml). As the owner, choose **Run workflow**, select `main` and run it. There are no inputs, secrets or model settings to configure. The same check runs automatically after changes to the compiler, the cart, the WASI runner, the proof or its workflow reach protected `main`.
+Open [Verify Blasto cart rules with Rattle](https://github.com/blastoinc/blasto/actions/workflows/rattle.yml). As the owner, choose **Run workflow**, select `main` and run it. There are no inputs, secrets or model settings to configure. It does not start by itself, so run it after changes to the compiler, the cart, the WASI runner, the proof or its workflow.
 
-The summary reports the results of nineteen proofs about the [cart calculations](../verification/rattle/Cart.antt), checks on the compiled program and ten deliberate mistakes the proof checker must catch. Pull requests check the calculation, the proof file and the program on Linux and WebAssembly without starting AnTT. [The verification guide](../verification/rattle/) explains what a failure means.
+The summary reports the results of nineteen proofs about the [cart calculations](../verification/rattle/Cart.antt), checks on the compiled program and ten deliberate mistakes the proof checker must catch. The build workflow checks the calculation, the proof file and the program on Linux and WebAssembly without starting AnTT. [The verification guide](../verification/rattle/) explains what a failure means.
 
 ## Test a coding assistant
 
@@ -25,7 +25,7 @@ The summary reports the results of nineteen proofs about the [cart calculations]
 
 ## From CI to a reviewed fix
 
-Pull requests and pushes to `main` run the five examples as a separate step in the Linux build. That step checks native and WebAssembly results without a model. A failing pull request shows the failed checks. On `main`, a failed calculation in `seats`, `checkout` or `price` can also show a link to the owner’s manual workflow. The link sends no code or logs.
+A manual run of the build workflow checks the five examples as a separate step in the Linux build. That step checks native and WebAssembly results without a model. A failing run shows the failed checks. On `main`, a failed calculation in `seats`, `checkout` or `price` can also show a link to the owner’s manual workflow. The link sends no code or logs.
 
 Open the link, check the commit and run `examples (WORKS)` on the current `main`. Select **Try a fix** to allow one model request. If the failure has already been fixed, Blasto skips the model. Use the regular build logs for compiler errors, platform disagreements and unrelated failures.
 
