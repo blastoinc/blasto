@@ -300,11 +300,13 @@ function mysqlCell({ type, charset, size }, bytes, text) {
   const moment = () => value().replace(' ', 'T').replace(/\.0+$/, '').replace(/(\.\d{3})000$/, '$1')
   switch (type) {
     case 1:
-      return size === 1 ? String(value() !== '0') : value()
+      return size === 1 ? String(value() !== '0') : String(BigInt(value()))
     case 2: case 3: case 8: case 9: case 13:
       return String(BigInt(value()))
     case 4: case 5:
-      return /^-?\d+$/.test(value()) ? `${value()}.0` : value()
+      // A padded column starts with zeros, which JSON does not allow. Drop
+      // empty digits at the end too, as native programs do.
+      return value().replace(/^(-?)0+(?=\d)/, '$1').replace(/(\.\d*?)0+$/, '$1').replace(/^(-?\d+)\.?$/, '$1.0')
     case 7: case 10: case 12:
       // MySQL can save an empty date. It is not a real day.
       if (/^0000|-00/.test(value())) break
