@@ -107,7 +107,7 @@ function main(): void {
 - Stripe and Twilio take fields in a form, and Blasto writes it from your JSON. For another kind of body, add a `Content-Type` header.
 - A request that can change something is sent once, unless you set `maxRetries` or give Stripe an `idempotencyKey`.
 
-Every function also takes `headers` for extra headers, such as `{ headers: { "anthropic-beta": "..." } }`, and `timeoutMs` for the time limit.
+Every function also takes `headers` for extra headers, such as `{ headers: { "anthropic-beta": "..." } }`, and `timeoutMs` for the time limit in milliseconds, up to 300,000. A server always stops after 4 seconds.
 
 ## Charge a customer once
 

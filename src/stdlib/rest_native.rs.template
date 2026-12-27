@@ -104,6 +104,19 @@ fn blasto_rest_b64(bytes: &[u8]) -> String {
     out
 }
 
+// One limit covers every try and wait. A server has to answer before its own
+// limit, so it never waits longer than usual.
+fn blasto_rest_time(timeout_ms: Option<u32>) -> std::time::Duration {
+    let limit = timeout_ms.map_or(BLASTO_REST_WAIT, |time| {
+        std::time::Duration::from_millis(time.into())
+    });
+    if __BLASTO_SERVER__ {
+        limit.min(BLASTO_REST_WAIT)
+    } else {
+        limit
+    }
+}
+
 fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
     use std::io::Read;
     use std::time::{Duration, Instant};
@@ -125,8 +138,7 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
     let method = reqwest::Method::from_bytes(request.method.as_bytes())
         .map_err(|_| "unsupported HTTP method")?;
     let parsed = reqwest::Url::parse(&url).map_err(|_| "invalid request")?;
-    let wait = request.timeout_ms.map(|time| Duration::from_millis(time.into()));
-    let end = Instant::now() + wait.unwrap_or(BLASTO_REST_WAIT);
+    let end = Instant::now() + blasto_rest_time(request.timeout_ms);
     let mut attempt = 0;
     loop {
         let left = end.saturating_duration_since(Instant::now());

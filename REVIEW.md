@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 Source preview. The 14 modules in [Payments, messages and other services](docs/language/services.md) had between 1 and 29 named calls each. `request` and `requestBytes` now reach the rest of each service with the same key, in native programs and Workers.
 
-- Every function also takes `headers` and `timeoutMs`. A program cannot replace the sign-in or leave the service's address.
+- Every function also takes `headers` and `timeoutMs`. A program cannot replace the sign-in or leave the service's address. A server still stops after 4 seconds.
 - A general request that can change something is sent once, unless the program sets `maxRetries` or a Stripe `idempotencyKey`.
 - Stripe fields can hold lists and other objects. Twilio fields can hold lists, so one message can carry several pictures.
 - Twilio has one address per product. `product` names it, such as `lookups`.
