@@ -1132,8 +1132,7 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
             for part in reply.get("responses").list().iter().flat_map(|topic| topic.get("partitions").list()) {
                 let number = part.checked()?.get("partitionIndex").number();
                 let Some(place) = places.iter_mut().find(|place| place.0 == number) else { continue };
-                let undone = part.get("abortedTransactions").list().iter();
-                let undone: Vec<_> = undone.map(|item| (item.get("producerId").number(), item.get("firstOffset").number())).collect();
+                let undone = blasto_kafka_undone(part);
                 let bytes = part.get("records").text().trim_start_matches('\0');
                 let opened = blasto_kafka_open_messages(&blasto_wire_unbase64(bytes).unwrap_or_default(), &undone)?;
                 let mut full = false;
@@ -1489,22 +1488,33 @@ fn blasto_kafka_command(name: String, fields: String, options: BlastoKafkaOption
             }
             _ => String::new(),
         };
-        blasto_kafka_open_records(cluster.send(&place, name.trim(), &body)?)?.show()
+        blasto_kafka_open_records(cluster.send(&place, name.trim(), &body)?, &[])?.show()
     };
     blasto_kafka_or_gateway(send(), None, &options)
 }
 
+/// The sender and the first offset of each undone transaction in a partition.
+fn blasto_kafka_undone(part: &BlastoWireJson) -> Vec<(i64, i64)> {
+    let undone = part.get("abortedTransactions").list().iter();
+    undone.map(|item| (item.get("producerId").number(), item.get("firstOffset").number())).collect()
+}
+
 /// Show packed messages in a reply as a list of objects.
-fn blasto_kafka_open_records(value: BlastoWireJson) -> Result<BlastoWireJson, String> {
+/// Kafka names the undone transactions beside them when a program asks for
+/// `isolationLevel` 1.
+fn blasto_kafka_open_records(value: BlastoWireJson, undone: &[(i64, i64)]) -> Result<BlastoWireJson, String> {
     use BlastoWireJson::{List, Map, Text};
     Ok(match value {
         Text(text) if text.starts_with('\0') => {
-            let opened = blasto_kafka_open_messages(&blasto_wire_unbase64(&text[1..]).unwrap_or_default(), &[])?;
+            let opened = blasto_kafka_open_messages(&blasto_wire_unbase64(&text[1..]).unwrap_or_default(), undone)?;
             List(opened.messages.iter().map(BlastoKafkaMessage::show).collect())
         }
-        List(list) => List(list.into_iter().map(blasto_kafka_open_records).collect::<Result<_, _>>()?),
+        List(list) => List(list.into_iter().map(|item| blasto_kafka_open_records(item, undone)).collect::<Result<_, _>>()?),
         Map(map) => {
-            let map = map.into_iter().map(|(name, item)| Ok((name, blasto_kafka_open_records(item)?)));
+            let value = Map(map);
+            let undone = blasto_kafka_undone(&value);
+            let Map(map) = value else { return Ok(value) };
+            let map = map.into_iter().map(|(name, item)| Ok((name, blasto_kafka_open_records(item, &undone)?)));
             Map(map.collect::<Result<_, String>>()?)
         }
         value => value,

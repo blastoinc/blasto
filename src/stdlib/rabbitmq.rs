@@ -343,6 +343,30 @@ mod runtime {
     }
 
     #[test]
+    fn answers_for_messages_can_come_in_any_order() {
+        let count = |answers: &[(&str, u32, bool)], before| {
+            let mut line = line();
+            for (name, tag, multiple) in answers {
+                let kind = blasto_rabbitmq_kind(|kind| kind.name == *name).unwrap();
+                let fields = json(&format!(
+                    "{{\"deliveryTag\":{tag},\"multiple\":{multiple}}}"
+                ));
+                blasto_rabbitmq_write(&kind, &fields, None, &mut line.held).unwrap();
+            }
+            line.read().unwrap();
+            blasto_rabbitmq_confirm(&mut line, before, 4).unwrap()
+        };
+        let (yes, no) = ("basic.ack", "basic.nack");
+        assert_eq!(count(&[(yes, 4, true)], 0), (4, 0, 0));
+        assert_eq!(count(&[(yes, 0, true)], 0), (4, 0, 0));
+        // The third message counts once, although two answers name it.
+        let mixed = [(yes, 3, false), (yes, 2, true), (yes, 4, true)];
+        assert_eq!(count(&mixed, 0), (4, 0, 0));
+        let later = [(no, 8, false), (yes, 6, false), (yes, 7, true)];
+        assert_eq!(count(&later, 4), (3, 0, 1));
+    }
+
+    #[test]
     fn a_wrong_field_stops_a_command() {
         let kind = blasto_rabbitmq_kind(|kind| kind.name == "basic.qos").unwrap();
         let write =

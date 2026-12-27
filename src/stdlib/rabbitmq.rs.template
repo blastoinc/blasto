@@ -786,6 +786,8 @@ fn blasto_rabbitmq_deliver(
 /// took, sent back and refused. It also takes the ones that it sends back.
 fn blasto_rabbitmq_confirm(line: &mut BlastoRabbitmqLine, before: usize, count: usize) -> Result<(usize, usize, usize), String> {
     let (mut saved, mut lost, mut refused) = (0, 0, 0);
+    // The answers can come in any order.
+    let mut open = vec![true; count];
     while saved + refused < count {
         let part = match line.next(None) {
             Ok(Some(part)) => part,
@@ -794,12 +796,19 @@ fn blasto_rabbitmq_confirm(line: &mut BlastoRabbitmqLine, before: usize, count: 
             Err(reason) if saved > lost => return Err(format!("{reason}. Some messages were already saved")),
             Err(reason) => return Err(reason),
         };
-        // One answer can count for all messages before it.
-        let done = saved + refused;
-        let more = match part.get("multiple") {
-            BlastoWireJson::Flag(true) => (part.get("deliveryTag").number().max(0) as usize).saturating_sub(before + done).min(count - done),
-            _ => 1,
-        };
+        let answer = matches!(part.name, "basic.ack" | "basic.nack");
+        // One answer can count for all messages up to its number, and zero
+        // stands for the last one.
+        let tag = part.get("deliveryTag").number().max(0) as usize;
+        let last = if tag == 0 { count } else { tag.saturating_sub(before).min(count) };
+        let every = *part.get("multiple") == BlastoWireJson::Flag(true);
+        let mut more = 0;
+        for (at, open) in open.iter_mut().enumerate().take(last) {
+            if answer && *open && (every || at + 1 == last) {
+                *open = false;
+                more += 1;
+            }
+        }
         match part.name {
             "basic.return" => lost += 1,
             "basic.ack" => saved += more,
