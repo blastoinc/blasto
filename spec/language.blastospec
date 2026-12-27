@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 22,
+  "revision": 23,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -463,6 +463,11 @@
     {
       "id": "stdlib.sql-transaction",
       "rule": "transaction takes a JSON list of objects with sql and optional params, and returns a JSON list of changed row counts. Every statement takes effect or none does. The list is checked before the first statement runs. It cannot contain BEGIN, COMMIT, ROLLBACK or a savepoint. Native programs use one connection and D1 uses a batch.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.imap",
+      "rule": "blasto:imap signs in only after an encrypted connection with a trusted certificate. An address without a port, an imaps address and port 993 are encrypted from the start. Any other address must switch with STARTTLS before the password is sent. Only 127.0.0.1, ::1 and localhost can skip encryption, and only when the server does not offer STARTTLS. A message ID is one number from 1. A folder name is one line of plain characters. IDs, folder names, searches and message JSON are checked before a connection opens, and a user name or password with a line break is refused. Quotes and backslashes are escaped in every argument, never removed. createDraft, updateDraft and send read JSON with to, subject and body, and optional from, cc, bcc, replyTo, html, inReplyTo and attachments. Any other field is refused. They save a complete email, and bcc stays in it. The complete email can hold up to 1 MiB. Calls that move, replace or delete a message find its UID first, so an ID with no message changes nothing. updateDraft deletes the old draft only after the new one is saved. send and sendDraft put a copy in Sent and deliver nothing. Text inside a message is never read as the server's answer. Reasons never include a password, an address, message text or the server's words.",
       "severity": "must"
     },
     {

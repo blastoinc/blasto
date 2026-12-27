@@ -2,7 +2,8 @@
 """Generate Phase 3 and 4A standard library modules.
 
 REST modules share one checked HTTP runtime so native programs and Workers
-send the same requests. IMAP and SMTP stay native.
+send the same requests. SMTP stays native. IMAP is written by hand, so this
+script leaves src/stdlib/imap* and docs/language/imap.md alone.
 """
 from __future__ import annotations
 
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 STDLIB = ROOT / "src" / "stdlib"
 DOCS = ROOT / "docs" / "language"
 
-# kind: rest | email | imap | smtp
+# kind: rest | email | smtp
 # auth: bearer | basic
 MODULES = [
     dict(name="gmail", title="Gmail", kind="email", worker=True,
@@ -56,9 +57,6 @@ MODULES = [
          base="https://graph.microsoft.com", token="MSCALENDAR_ACCESS_TOKEN",
          url_env="MSCALENDAR_API_URL", auth="bearer",
          blurb="List Outlook calendar events and add a booking."),
-    dict(name="imap", title="IMAP", kind="imap", worker=False,
-         base="", token="IMAP_PASSWORD", url_env="IMAP_URL", auth="basic",
-         blurb="Read a mailbox on an IMAP server, save a draft and move messages."),
     dict(name="smtp", title="SMTP", kind="smtp", worker=False,
          base="", token="SMTP_PASSWORD", url_env="SMTP_URL", auth="basic",
          blurb="Send a message, a reply or a forward through an SMTP server."),
@@ -519,7 +517,6 @@ EMAIL_OPS = [
 ]
 
 
-IMAP_OPS = EMAIL_OPS[:]  # same inbox surface
 SMTP_OPS = [
     ("send", "send", [("json", "json")]),
     ("reply", "reply", [("json", "json")]),
@@ -583,7 +580,7 @@ def write_module_rs(mod: dict, ops: list) -> str:
         "            kind: OptionKind::Env,",
         "        },",
     ]
-    if mod["kind"] in ("imap", "smtp"):
+    if mod["kind"] == "smtp":
         options += [
             "        OptionField {",
             '            name: "userEnv",',
@@ -599,7 +596,7 @@ def write_module_rs(mod: dict, ops: list) -> str:
         f'    options_type: "Blasto{p}Options",',
         "    renamed: &[],",
     ]
-    if mod["kind"] in ("email", "imap"):
+    if mod["kind"] == "email":
         lines[-1] = '    renamed: &[("list", "listMessages"), ("read", "getMessage")],'
     lines += [
         f'    runtime: include_str!("{name}.rs.template"),',
@@ -1463,341 +1460,6 @@ def fill(template: str, mod: dict) -> str:
     )
 
 
-IMAP_RUNTIME = r'''const BLASTO_IMAP_LIMIT: usize = 1024 * 1024;
-const BLASTO_IMAP_TOKEN: &str = "IMAP_PASSWORD";
-const BLASTO_IMAP_URL: &str = "IMAP_URL";
-const BLASTO_IMAP_USER: &str = "IMAP_USER";
-
-#[derive(Default)]
-struct BlastoImapOptions {
-    token_env: Option<&'static str>,
-    url_env: Option<&'static str>,
-    user_env: Option<&'static str>,
-}
-
-struct BlastoImapRequest {
-    action: &'static str,
-    body: String,
-    token_env: Option<&'static str>,
-    url_env: Option<&'static str>,
-    user_env: Option<&'static str>,
-}
-
-fn blasto_imap_id(id: &str) -> Result<String, String> {
-    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@');
-    if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an ID from the mailbox, not a path or a web address".into());
-    }
-    Ok(id.to_owned())
-}
-
-fn blasto_imap_query(query: &str) -> Result<(), String> {
-    if query.len() > 4096 || query.contains(['\0', '\r', '\n']) {
-        return Err("use a search of up to 4096 bytes".into());
-    }
-    Ok(())
-}
-
-fn blasto_imap_json(json: &str) -> Result<(), String> {
-    let trimmed = json.trim();
-    if trimmed.len() > BLASTO_IMAP_LIMIT || !trimmed.starts_with('{') || json.contains('\0') {
-        return Err("write a JSON object or list of up to 1 MiB".into());
-    }
-    Ok(())
-}
-
-fn blasto_imap_mail(json: &str) -> Result<String, String> {
-    blasto_imap_json(json)?;
-    if !json.contains("\"to\"") || !json.contains("\"subject\"") || !json.contains("\"body\"") {
-        return Err("write JSON with to, subject and body".into());
-    }
-    Ok(json.to_owned())
-}
-
-fn blasto_imap_dispatch(action: &'static str, body: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_transport(BlastoImapRequest {
-        action,
-        body,
-        token_env: options.token_env,
-        url_env: options.url_env,
-        user_env: options.user_env,
-    })
-}
-
-fn blasto_imap_list_messages(query: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_query(&query)?;
-    blasto_imap_dispatch("listMessages", query, options)
-}
-fn blasto_imap_list_threads(query: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_query(&query)?;
-    blasto_imap_dispatch("listThreads", query, options)
-}
-fn blasto_imap_get_message(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("getMessage", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_get_attachment(id: String, attachment_id: String, options: BlastoImapOptions) -> Result<String, String> {
-    let body = format!("{} {}", blasto_imap_id(&id)?, blasto_imap_id(&attachment_id)?);
-    blasto_imap_dispatch("getAttachment", body, options)
-}
-fn blasto_imap_list_drafts(options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("listDrafts", String::new(), options)
-}
-fn blasto_imap_create_draft(json: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("createDraft", blasto_imap_mail(&json)?, options)
-}
-fn blasto_imap_update_draft(id: String, json: String, options: BlastoImapOptions) -> Result<String, String> {
-    let body = format!("{}\n{}", blasto_imap_id(&id)?, blasto_imap_mail(&json)?);
-    blasto_imap_dispatch("updateDraft", body, options)
-}
-fn blasto_imap_delete_draft(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("deleteDraft", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_send(json: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("send", blasto_imap_mail(&json)?, options)
-}
-fn blasto_imap_send_draft(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("sendDraft", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_list_labels(options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("listLabels", String::new(), options)
-}
-fn blasto_imap_create_label(name: String, options: BlastoImapOptions) -> Result<String, String> {
-    if name.trim().is_empty() || name.len() > 256 || name.contains(['\0', '\r', '\n']) {
-        return Err("use a name of 1 or more bytes".into());
-    }
-    blasto_imap_dispatch("createLabel", name, options)
-}
-fn blasto_imap_delete_label(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("deleteLabel", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_add_label(id: String, label_id: String, options: BlastoImapOptions) -> Result<String, String> {
-    let body = format!("{} {}", blasto_imap_id(&id)?, blasto_imap_id(&label_id)?);
-    blasto_imap_dispatch("addLabel", body, options)
-}
-fn blasto_imap_remove_label(id: String, label_id: String, options: BlastoImapOptions) -> Result<String, String> {
-    let body = format!("{} {}", blasto_imap_id(&id)?, blasto_imap_id(&label_id)?);
-    blasto_imap_dispatch("removeLabel", body, options)
-}
-fn blasto_imap_mark_read(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("markRead", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_mark_unread(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("markUnread", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_archive(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("archive", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_trash(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("trash", blasto_imap_id(&id)?, options)
-}
-fn blasto_imap_delete_message(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("deleteMessage", blasto_imap_id(&id)?, options)
-}
-'''
-
-
-IMAP_NATIVE = r'''const BLASTO_IMAP_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
-
-fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
-    use std::sync::mpsc::RecvTimeoutError;
-    let (sender, receiver) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let _ = sender.send(blasto_imap_exchange(request));
-    });
-    receiver.recv_timeout(BLASTO_IMAP_WAIT).unwrap_or_else(|error| match error {
-        RecvTimeoutError::Timeout => Err("IMAP took too long to answer".into()),
-        RecvTimeoutError::Disconnected => Err("the IMAP call failed".into()),
-    })
-}
-
-fn blasto_imap_env(key: &str) -> Result<String, String> {
-    std::env::var(key)
-        .ok()
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| format!("missing environment variable {key}"))
-}
-
-struct BlastoImapConn {
-    reader: std::io::BufReader<std::net::TcpStream>,
-}
-
-impl BlastoImapConn {
-    fn open(url: &str) -> Result<Self, String> {
-        let url = url.trim().trim_start_matches("imap://").trim_start_matches("imaps://");
-        let (host, port) = match url.rsplit_once(':') {
-            Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
-                (host.to_owned(), port.parse::<u16>().unwrap_or(143))
-            }
-            _ => (url.to_owned(), 143),
-        };
-        let stream = std::net::TcpStream::connect((host.as_str(), port))
-            .map_err(|_| "could not connect to IMAP")?;
-        stream.set_read_timeout(Some(BLASTO_IMAP_WAIT)).ok();
-        stream.set_write_timeout(Some(BLASTO_IMAP_WAIT)).ok();
-        let mut conn = Self { reader: std::io::BufReader::new(stream) };
-        conn.read_line()?;
-        Ok(conn)
-    }
-
-    fn read_line(&mut self) -> Result<String, String> {
-        use std::io::BufRead;
-        let mut line = String::new();
-        self.reader.read_line(&mut line).map_err(|_| "could not read the IMAP reply")?;
-        if line.len() > BLASTO_IMAP_LIMIT {
-            return Err("the reply exceeds 1 MiB".into());
-        }
-        Ok(line)
-    }
-
-    fn cmd(&mut self, tag: &str, command: &str) -> Result<String, String> {
-        use std::io::Write;
-        let stream = self.reader.get_mut();
-        write!(stream, "{tag} {command}\r\n").map_err(|_| "the IMAP call failed")?;
-        self.finish(tag)
-    }
-
-    fn append(&mut self, tag: &str, folder: &str, literal: &str) -> Result<String, String> {
-        use std::io::Write;
-        let stream = self.reader.get_mut();
-        write!(stream, "{tag} APPEND {folder} {{{}}}\r\n", literal.len())
-            .map_err(|_| "the IMAP call failed")?;
-        loop {
-            let line = self.read_line()?;
-            if line.starts_with('+') {
-                break;
-            }
-            if line.starts_with(tag) {
-                return Err("IMAP rejected the request".into());
-            }
-        }
-        let stream = self.reader.get_mut();
-        write!(stream, "{literal}\r\n").map_err(|_| "the IMAP call failed")?;
-        self.finish(tag)
-    }
-
-    fn finish(&mut self, tag: &str) -> Result<String, String> {
-        let mut out = String::new();
-        loop {
-            let line = self.read_line()?;
-            out.push_str(&line);
-            if out.len() > BLASTO_IMAP_LIMIT {
-                return Err("the reply exceeds 1 MiB".into());
-            }
-            if line.starts_with(tag) {
-                if line.contains(" OK") {
-                    return Ok(out);
-                }
-                return Err("IMAP rejected the request".into());
-            }
-        }
-    }
-}
-
-fn blasto_imap_exchange(request: BlastoImapRequest) -> Result<String, String> {
-    let url = blasto_imap_env(request.url_env.unwrap_or(BLASTO_IMAP_URL))?;
-    let user = blasto_imap_env(request.user_env.unwrap_or(BLASTO_IMAP_USER))?;
-    let pass = blasto_imap_env(request.token_env.unwrap_or(BLASTO_IMAP_TOKEN))?;
-    let mut conn = BlastoImapConn::open(&url)?;
-    conn.cmd("a1", &format!("LOGIN \"{}\" \"{}\"", user.replace('"', ""), pass.replace('"', "")))?;
-    match request.action {
-        "listLabels" => {
-            let reply = conn.cmd("a2", "LIST \"\" *")?;
-            Ok(reply)
-        }
-        "createLabel" => {
-            conn.cmd("a2", &format!("CREATE \"{}\"", request.body))?;
-            Ok("OK".into())
-        }
-        "deleteLabel" => {
-            conn.cmd("a2", &format!("DELETE \"{}\"", request.body))?;
-            Ok("OK".into())
-        }
-        "listDrafts" => {
-            conn.cmd("a2", "SELECT Drafts")?;
-            let reply = conn.cmd("a3", "SEARCH ALL")?;
-            Ok(reply)
-        }
-        "createDraft" | "updateDraft" => {
-            let literal = request.body.replace('\n', "\r\n");
-            conn.append("a2", "Drafts", &literal)?;
-            Ok("OK".into())
-        }
-        "deleteDraft" => {
-            conn.cmd("a2", "SELECT Drafts")?;
-            conn.cmd("a3", &format!("STORE {} +FLAGS (\\Deleted)", request.body))?;
-            conn.cmd("a4", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "deleteMessage" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            conn.cmd("a3", &format!("STORE {} +FLAGS (\\Deleted)", request.body))?;
-            conn.cmd("a4", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "send" => {
-            // Keep a copy in Sent. Use blasto:smtp to deliver the message.
-            let literal = request.body.replace('\n', "\r\n");
-            conn.append("a2", "Sent", &literal)?;
-            Ok("OK".into())
-        }
-        "sendDraft" => {
-            conn.cmd("a2", "SELECT Drafts")?;
-            let fetched = conn.cmd("a3", &format!("FETCH {} (RFC822)", request.body))?;
-            let literal = fetched.replace('\n', "\r\n");
-            conn.append("a4", "Sent", &literal)?;
-            conn.cmd("a5", &format!("STORE {} +FLAGS (\\Deleted)", request.body))?;
-            conn.cmd("a6", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "getMessage" | "getAttachment" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let id = request.body.split_whitespace().next().unwrap_or("1");
-            let reply = conn.cmd("a3", &format!("FETCH {id} (RFC822 FLAGS BODY[])"))?;
-            Ok(reply)
-        }
-        "markRead" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            conn.cmd("a3", &format!("STORE {} +FLAGS (\\Seen)", request.body))?;
-            Ok("OK".into())
-        }
-        "markUnread" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            conn.cmd("a3", &format!("STORE {} -FLAGS (\\Seen)", request.body))?;
-            Ok("OK".into())
-        }
-        "archive" | "addLabel" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let mut parts = request.body.split_whitespace();
-            let id = parts.next().unwrap_or("1");
-            let folder = parts.next().unwrap_or("Archive");
-            conn.cmd("a3", &format!("COPY {id} {folder}"))?;
-            conn.cmd("a4", &format!("STORE {id} +FLAGS (\\Deleted)"))?;
-            conn.cmd("a5", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        "trash" | "removeLabel" => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let id = request.body.split_whitespace().next().unwrap_or("1");
-            conn.cmd("a3", &format!("COPY {id} Trash"))?;
-            conn.cmd("a4", &format!("STORE {id} +FLAGS (\\Deleted)"))?;
-            conn.cmd("a5", "EXPUNGE")?;
-            Ok("OK".into())
-        }
-        _ => {
-            conn.cmd("a2", "SELECT INBOX")?;
-            let search = if request.body.trim().is_empty() {
-                "ALL".into()
-            } else {
-                format!("TEXT \"{}\"", request.body.replace('"', ""))
-            };
-            let found = conn.cmd("a3", &format!("SEARCH {search}"))?;
-            Ok(found)
-        }
-    }
-}
-'''
-
-
 SMTP_RUNTIME = r'''const BLASTO_SMTP_LIMIT: usize = 1024 * 1024;
 const BLASTO_SMTP_TOKEN: &str = "SMTP_PASSWORD";
 const BLASTO_SMTP_URL: &str = "SMTP_URL";
@@ -1984,8 +1646,6 @@ fn blasto_smtp_exchange(request: BlastoSmtpRequest) -> Result<String, String> {
 def ops_for(mod: dict):
     if mod["kind"] == "email":
         return [(a, b, c) for a, b, c in EMAIL_OPS]
-    if mod["kind"] == "imap":
-        return [(a, b, c) for a, b, c in IMAP_OPS]
     if mod["kind"] == "smtp":
         return SMTP_OPS
     return rest_ops(mod)
@@ -2012,16 +1672,14 @@ def write_docs(mod: dict, ops: list) -> str:
     )
     rows = "\n".join(f"| `{op[0]}` | JSON text or `OK`. |" for op in ops)
     extra_opts = ""
-    if mod["kind"] in ("imap", "smtp"):
-        extra_opts = f'| `userEnv` | `"{"IMAP_USER" if name=="imap" else "SMTP_USER"}"` | The variable with the user name. |\n'
+    if mod["kind"] == "smtp":
+        extra_opts = f'| `userEnv` | `"SMTP_USER"` | The variable with the user name. |\n'
     mail_help = ""
-    if mod["kind"] in ("email", "imap", "smtp"):
+    if mod["kind"] in ("email", "smtp"):
         mail_help = (
             "\nTo send or save a draft, pass JSON with `to`, `subject` and `body`. "
             "Add `inReplyTo` for a reply, and `attachments` with `filename`, `mimeType` and `contentBase64` for a file.\n"
         )
-        if name == "imap":
-            mail_help += "\nIMAP keeps a copy in Sent. Use [`blasto:smtp`](smtp.md) to deliver the message.\n"
         if name == "smtp":
             mail_help += "\nSMTP sends mail. Use [`blasto:imap`](imap.md) to read the inbox, save drafts and move messages.\n"
     url_help = (
@@ -2031,16 +1689,16 @@ def write_docs(mod: dict, ops: list) -> str:
     )
     call = f"{first}({sample})" if sample else f"{first}()"
     opt_call = f"{first}({sample + ', ' if sample else ''}{{ urlEnv: \"{mod['url_env']}\", tokenEnv: \"{mod['token']}\" }})"
-    file = "mail.blasto" if mod["kind"] in ("email", "imap", "smtp") else f"{name}.blasto"
+    file = "mail.blasto" if mod["kind"] in ("email", "smtp") else f"{name}.blasto"
     binary = "mail" if file == "mail.blasto" else name
     secret = (
         "You need a password in an environment variable. Blasto never accepts a password in a `.blasto` file."
-        if mod["kind"] in ("imap", "smtp")
+        if mod["kind"] == "smtp"
         else "You need a token in an environment variable. Blasto never accepts a token in a `.blasto` file."
     )
     exports = f'export {mod["token"]}=\'your-token\''
-    if mod["kind"] in ("imap", "smtp"):
-        user = "IMAP_USER" if name == "imap" else "SMTP_USER"
+    if mod["kind"] == "smtp":
+        user = "SMTP_USER"
         exports = (
             f'export {mod["url_env"]}=\'127.0.0.1:1143\'\n'
             f'export {user}=\'cafe\'\n'
@@ -2050,7 +1708,7 @@ def write_docs(mod: dict, ops: list) -> str:
             exports = exports.replace("1143", "1025")
     server_help = (
         "Set `urlEnv` to the name of a variable that holds `host:port`. Tests can use `127.0.0.1` with a port."
-        if mod["kind"] in ("imap", "smtp")
+        if mod["kind"] == "smtp"
         else "Set `urlEnv` to the name of a variable that holds the base address. Tests can use `http://127.0.0.1` with a port. A live service must use `https`."
     )
     return f'''# {mod["title"]}
@@ -2124,11 +1782,7 @@ def main() -> None:
             f'}}\n',
             encoding="utf-8",
         )
-        if mod["kind"] == "imap":
-            (STDLIB / f"{name}.rs.template").write_text(IMAP_RUNTIME, encoding="utf-8")
-            (STDLIB / f"{name}_native.rs.template").write_text(IMAP_NATIVE, encoding="utf-8")
-            (STDLIB / f"{name}.crates.template").write_text("", encoding="utf-8")
-        elif mod["kind"] == "smtp":
+        if mod["kind"] == "smtp":
             (STDLIB / f"{name}.rs.template").write_text(SMTP_RUNTIME, encoding="utf-8")
             (STDLIB / f"{name}_native.rs.template").write_text(SMTP_NATIVE, encoding="utf-8")
             (STDLIB / f"{name}.crates.template").write_text("", encoding="utf-8")

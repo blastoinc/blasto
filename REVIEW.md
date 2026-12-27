@@ -8,7 +8,19 @@ Source preview. A program built with `--emit=worker-module` could only answer af
 
 The program also no longer starts again for each call when the runtime can pause WebAssembly. `host.mjs` checks for `WebAssembly.Suspending` and `WebAssembly.promising`. If they exist, the program writes its request after the random mark and waits for the reply on stdin. If not, it restarts as before. Node.js 22 takes the second path. Cloudflare's local runtime takes the first. Its public guide says Workers support the same WebAssembly features as Chrome but does not name this one, so no live Worker has confirmed it.
 
-`tests/worker_live.mjs` runs both paths in Cloudflare's local runtime and expects the same text. It checks that the first line arrives while a call is still open, plus forged text, long text, limits, failures, parallel runs and a visitor who leaves. That runtime reports a lost visitor at the next line, so one more call can go out. Reading a reply piece by piece and WebSockets are still open. [language.blastospec](spec/language.blastospec) revision 22 changes the rule for owner review. No website or package was published.
+`tests/worker_live.mjs` runs both paths in Cloudflare's local runtime and expects the same text. It checks that the first line arrives while a call is still open, plus forged text, long text, limits, failures, parallel runs and a visitor who leaves. That runtime reports a lost visitor at the next line, so one more call can go out. Reading a reply piece by piece and WebSockets are still open. [language.blastospec](spec/language.blastospec) revision 23 changes the rule for owner review. No website or package was published.
+
+## Safe sign-in for IMAP
+
+Source preview. `blasto:imap` sent the user name and password without encryption, even to an `imaps://` address. It removed quotes from both, so a password with a quote could never work, and a backslash or line break reached the server as part of a command. It looked for JSON fields by searching the text, then saved the JSON itself as the draft. A line inside a message could also look like the end of the server's answer.
+
+The module now follows the approach of `blasto:smtp`, with the same `rustls` lines and the same way to write a message. Port 993 is encrypted from the start, and other ports must switch with STARTTLS. The certificate is checked before the password is sent. Only a server on the same computer can skip encryption. Quotes and backslashes are escaped, text in other alphabets is sent with its length, and line breaks are refused. `sendDraft` now copies only the message to Sent, and `updateDraft` removes the old draft after it saves the new one. Calls that move or delete a message find its UID first, so a position that changes during the call cannot name another message.
+
+This can stop an old setup. A server away from this computer without encryption now fails. Message IDs must be numbers, which is all that IMAP accepts. Unknown JSON fields are refused.
+
+`tests/imap.mjs` runs a native build against local mail servers and covers every call, both kinds of encryption, untrusted and wrong certificates, a forged reply, awkward text and refused values. It moved here from `tests/stdlib_saas.rs`, since the module now needs a package, and runs on Linux only. A build also read, saved and moved mail on a local Dovecot 2.3.21 on ports 993 and 143. No real mail account was used. `scripts/generate_phase34_sdks.py` held a copy of the old code and no longer writes this module.
+
+Still open: IDs are positions in the mailbox, so they can shift when another program deletes mail between two calls. `listThreads` does not group messages, `getAttachment` returns the whole message, `removeLabel` moves the message to Trash, and replies are the server's own text, not JSON. The guide says so. IMAP and SMTP each hold a copy of the message writer, which can be shared later. [language.blastospec](spec/language.blastospec) revision 19 adds the rule for owner review. No website or package was published.
 
 ## Email from a Worker
 
@@ -16,7 +28,7 @@ Source preview. `blasto:smtp` now works in a Cloudflare Worker, and its native v
 
 The program now reads the JSON and writes the whole message in shared Rust, so both targets send the same one. Text travels as base64, which cannot hold a header, a command or a line that starts with a dot. Both targets use an encrypted connection and check the certificate before signing in. Only a server on the same computer can skip that, for practice. A server that never offers encryption now fails instead of getting the password, which can stop an old setup from working.
 
-`tests/smtp_worker.mjs` sends from a native build and a Worker to local mail servers, and Python's mail reader checks what arrived. It covers both kinds of encryption, two ways to sign in, untrusted certificates, a forged reply, refused recipients and a lost confirmation. The [example](examples/worker-mail/) and both kinds of encryption also ran under Wrangler 4.176.0. No real mail account was used and no email left this computer. The native test moved here from `tests/stdlib_saas.rs`, since the module now needs a package. It runs on Linux only. `blasto:imap` still signs in without encryption and needs its own change. [language.blastospec](spec/language.blastospec) revision 18 adds the rule for owner review. No website or package was published.
+`tests/smtp_worker.mjs` sends from a native build and a Worker to local mail servers, and Python's mail reader checks what arrived. It covers both kinds of encryption, two ways to sign in, untrusted certificates, a forged reply, refused recipients and a lost confirmation. The [example](examples/worker-mail/) and both kinds of encryption also ran under Wrangler 4.176.0. No real mail account was used and no email left this computer. The native test moved here from `tests/stdlib_saas.rs`, since the module now needs a package. It runs on Linux only. [language.blastospec](spec/language.blastospec) revision 18 adds the rule for owner review. No website or package was published.
 
 ## MySQL from a Worker
 
@@ -38,7 +50,7 @@ The MySQL driver sends extra values without a warning, and MySQL then reads the 
 
 Source preview. A database call needed its values as JSON text, so mixing a name and a price meant building that text by hand with `JSON.stringify`. `query`, `queryOne` and `execute` in `blasto:sql`, `blasto:mysql` and `blasto:postgres` now take `[name, price]`. Ordinary Blasto lists still hold one type. Only this list can mix text, numbers, booleans and `null`. Bytes, objects and nested lists stop at compile time with a hint.
 
-JSON text still works, and so does an expression that starts with a list, such as `[a, b].join(",")`. A decimal such as 2.0 stays a decimal, so `price / ?` keeps its fraction. `transaction` still takes JSON text. [language.blastospec](spec/language.blastospec) revision 21 adds the rule for owner review.
+JSON text still works, and so does an expression that starts with a list, such as `[a, b].join(",")`. A decimal such as 2.0 stays a decimal, so `price / ?` keeps its fraction. `transaction` still takes JSON text. [language.blastospec](spec/language.blastospec) revision 22 adds the rule for owner review.
 
 ## PostgreSQL columns and values
 
@@ -46,7 +58,7 @@ Source preview. In a native program, `blasto:postgres` could not read an `INTEGE
 
 Two mistakes could change data without a warning. The driver remembers the type of the first value, so sending 5 and later 2.5 through the same SQL turned 2.5 into 4612811918334230528. The program now forgets the statement when a type changes. PostgreSQL also ignored an extra value. The call now fails before it runs. A rejected statement now shows its short PostgreSQL code.
 
-`tests/postgres_native.mjs` checks 19 columns and these cases against a real server. Workers still need a web gateway for PostgreSQL. [language.blastospec](spec/language.blastospec) revision 20 adds the rule for owner review.
+`tests/postgres_native.mjs` checks 19 columns and these cases against a real server. Workers still need a web gateway for PostgreSQL. [language.blastospec](spec/language.blastospec) revision 21 adds the rule for owner review.
 
 ## Calls from a program inside a Worker
 
