@@ -100,7 +100,7 @@ await Promise.all(databases.map(async (url, index) => {
       await check('2', 'execute', make, '[5]')
       await check('[{"a":5}]', 'query', 'SELECT 5 AS a LIMIT?', '[1]')
       // The driver would send 5 twice here.
-      await check('!use either ? or ?1 in a statement, not both', 'query', 'SELECT ?1 AS a, ? AS b', '[5, 6]')
+      await check('!use one kind of placeholder in a statement: ?, ?1 or $1', 'query', 'SELECT ?1 AS a, ? AS b', '[5, 6]')
       await check('[{"b":5},{"b":5}]', 'query', 'SELECT b FROM a')
     }
     if (postgres) {

@@ -81,7 +81,7 @@ execute("INSERT INTO menu VALUES (?, ?)", values);
 | MySQL | `?` |
 | SQLite and D1 | `?` or `?1`, `?2` |
 
-Send one value for each placeholder. With too many or too few, the call fails with `give one value for each placeholder in the SQL` and no row changes. In SQLite, use either `?` or `?1` in a statement, not both.
+Send one value for each placeholder. With too many or too few, the call fails with `give one value for each placeholder in the SQL` and no row changes. In SQLite, use one kind of placeholder in a statement: `?`, `?1` or `$1`.
 
 A value can be text, a number, `true`, `false` or `null`. PostgreSQL does not turn text into a date by itself. Name the type, as in `$1::date`.
 

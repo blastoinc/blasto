@@ -143,7 +143,7 @@ mod runtime {
             ("INSERT INTO menu VALUES (?, ?)", 2),
             ("SELECT ?1, ?1", 1),
             ("SELECT ?2", 2),
-            ("SELECT $1, ?03", 3),
+            ("SELECT ?1, ?03", 3),
             ("SELECT? LIMIT?", 2),
             ("INSERT INTO a VALUES (?1); INSERT INTO a VALUES (?1)", 1),
             ("CREATE TABLE a (b); INSERT INTO a VALUES (?); SELECT ?", 2),
@@ -157,6 +157,9 @@ mod runtime {
         assert_eq!(blasto_sql_needed("SELECT ?1, ?"), None);
         assert_eq!(blasto_sql_needed("SELECT ?1; SELECT ?, ?"), Some(2));
         assert_eq!(blasto_sql_needed("SELECT ?2; SELECT ?; SELECT ?"), Some(3));
+        assert_eq!(blasto_sql_needed("SELECT $2, $1; SELECT ?, ?"), Some(2));
+        assert_eq!(blasto_sql_needed("SELECT ?3, $1, $2"), None);
+        assert_eq!(blasto_sql_needed("SELECT ?0, ?1"), Some(1));
         for (sql, count, unused) in [
             ("SELECT 1", 0, false),
             ("SELECT 1", 1, true),
@@ -174,6 +177,8 @@ mod runtime {
                 1,
                 false,
             ),
+            ("SELECT E'foo''bar\\'' AS a, $1::int AS b", 1, false),
+            ("SELECT E'foo''bar\\'$1' IS NULL", 1, true),
             ("SELECT '$1", 1, true),
             ("/* $1", 1, true),
         ] {

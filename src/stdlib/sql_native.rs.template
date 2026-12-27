@@ -195,7 +195,7 @@ macro_rules! blasto_sql_run_on {
                     "SQLite" => match blasto_sql_needed($sql) {
                         Some(needed) if needed == kinds.len() => None,
                         Some(_) => Some(BLASTO_SQL_COUNT),
-                        None => Some("use either ? or ?1 in a statement, not both"),
+                        None => Some("use one kind of placeholder in a statement: ?, ?1 or $1"),
                     },
                     "PostgreSQL" if blasto_sql_unused($sql, kinds.len()) => Some(BLASTO_SQL_COUNT),
                     _ => None,
