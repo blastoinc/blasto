@@ -2,25 +2,122 @@ const hosts = { __BLASTO_HOSTS__ }
 const maxCalls = 20
 const maxRequest = 33554432 // Room for one upload on top of the printed text.
 
-// Run the program until it has every reply it needs, then return what it
-// printed. Each pass gets fresh memory and the same inputs and time. A call can
-// only name the variables and bindings in env.
-export async function run(program, args, env = {}, { maxBytes = 4194304 } = {}) {
+// Run the program and return what it printed. A call can only name the
+// variables and bindings in env.
+export async function run(program, args, env = {}, options = {}) {
+  let output = ''
+  await start(program, args, env, options, text => { output += text })
+  return output.slice(0, -1)
+}
+
+// Send each line as soon as the program prints it.
+export function stream(program, args, env = {}, options = {}) {
+  const encoder = new TextEncoder()
+  let stopped = false
+  // When the visitor leaves, stop at the next line or call. Some runtimes only
+  // notice after one more line.
+  const check = () => { if (stopped) throw new Error('The visitor left') }
+  return new ReadableStream({
+    start(controller) {
+      const send = text => {
+        check()
+        controller.enqueue(encoder.encode(text))
+      }
+      start(program, args, env, options, send, check).then(
+        () => stopped || controller.close(),
+        error => stopped || controller.error(error),
+      )
+    },
+    cancel() { stopped = true },
+  })
+}
+
+async function start(program, args, env, { maxBytes = 4194304 }, print, check = () => {}) {
   if (args.some(arg => arg.includes('\0'))) throw new Error('Invalid program input')
+  const encoder = new TextEncoder()
+  let size = 0
+  let calls = 0
+  const send = text => {
+    size += encoder.encode(text).length
+    if (size > maxBytes + 1) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
+    if (text) print(text)
+  }
+  const answer = async text => {
+    check()
+    if (calls++ === maxCalls) throw new Error('Too many outside calls')
+    const request = JSON.parse(text)
+    const reply = await hosts[request.module](request, env)
+    check()
+    return reply.includes('\0') ? '!the reply is not text' : reply
+  }
+  const pause = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
+  await (pause ? paused : restarted)(program, args, maxBytes, send, answer)
+}
+
+// Pause the program at each call and continue with the reply. It writes a
+// request after a random mark that it never sees as text, then reads stdin.
+async function paused(program, args, maxBytes, send, answer) {
+  const mark = crypto.randomUUID()
+  const encoder = new TextEncoder()
+  let line = ''
+  let request = null
+  let input = new Uint8Array(0)
+  const print = text => {
+    const lines = (line + text).split('\n')
+    line = lines.pop()
+    if (line.length > maxBytes + maxRequest) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
+    let ready = ''
+    for (const item of lines) {
+      if (item.startsWith(mark)) request = item.slice(mark.length)
+      else ready += item + '\n'
+    }
+    send(ready)
+  }
+  const { instance, exit, finish, memory } = wasi(program, args, [`BLASTO_HOST=${mark}`, 'BLASTO_PAUSE=1'], null, print, {
+    fd_read: new WebAssembly.Suspending(async (fd, vectors, count, read) => {
+      if (fd !== 0) return 8 // EBADF
+      if (!input.length && request !== null) {
+        const reply = encoder.encode(await answer(request))
+        request = null
+        const length = encoder.encode(`${reply.length}\n`)
+        input = new Uint8Array(length.length + reply.length)
+        input.set(length)
+        input.set(reply, length.length)
+      }
+      const view = memory()
+      let total = 0
+      for (let i = 0; i < count; i++) {
+        const part = input.subarray(0, view.getUint32(vectors + 8 * i + 4, true))
+        new Uint8Array(view.buffer, view.getUint32(vectors + 8 * i, true), part.length).set(part)
+        input = input.subarray(part.length)
+        total += part.length
+      }
+      view.setUint32(read, total, true)
+      return 0
+    }),
+  })
+  try {
+    await WebAssembly.promising(instance.exports._start)()
+  } catch (error) {
+    if (error !== exit) throw error
+  }
+  finish()
+}
+
+// Older runtimes cannot pause. Start the program again for each reply, with
+// the same inputs and time, and skip the text that already went out.
+async function restarted(program, args, maxBytes, send, answer) {
   const mark = crypto.randomUUID()
   const clock = [Date.now(), performance.now()]
   const variables = [`BLASTO_HOST=${mark}`]
+  let sent = 0
   for (let calls = 0; ; calls++) {
-    const output = invoke(program, args, maxBytes + maxRequest, variables, clock)
+    const output = invoke(program, args, maxBytes + maxRequest, variables, clock, { fd_read: () => 8 })
     const at = output.indexOf(mark)
-    if (at === -1) {
-      if (new TextEncoder().encode(output).length <= maxBytes) return output
-      throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
-    }
-    if (calls === maxCalls) throw new Error('Too many outside calls')
-    const request = JSON.parse(output.slice(at + mark.length))
-    const reply = await hosts[request.module](request, env)
+    if (at === -1) return send(output && output.slice(sent) + '\n')
+    send(output.slice(sent, at))
+    sent = at
     // A variable ends at the first NUL, so never pass on part of a reply.
-    variables.push(`BLASTO_HOST_${calls}=${reply.includes('\0') ? '!the reply is not text' : reply}`)
+    variables.push(`BLASTO_HOST_${calls}=${await answer(output.slice(at + mark.length))}`)
   }
 }

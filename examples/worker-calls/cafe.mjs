@@ -6,6 +6,7 @@ createServer(async (request, response) => {
   for await (const chunk of request) body += chunk
   const route = `${request.method} ${request.url}`
   if (route === 'GET /drink') return response.end('Mint tea')
+  if (route === 'GET /slow') return setTimeout(() => response.end('Mint tea'), 2000)
   if (route !== 'POST /orders') return response.writeHead(404).end()
   if (request.headers.authorization !== 'Bearer practice-token') return response.writeHead(401).end()
   response.end(JSON.stringify({ received: JSON.parse(body) }))

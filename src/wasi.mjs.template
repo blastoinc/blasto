@@ -1,12 +1,10 @@
-// Implement the WASI Preview 1 imports used by generated programs. Give each
-// invocation fresh memory, argv and stdout. Never compile code from a request.
-function invoke(program, values, maxBytes = Infinity, variables = [], clock = null) {
+// Implement the WASI Preview 1 imports used by generated programs. Never compile
+// code from a request. `print` gets the text from each write and its size.
+function wasi(program, values, variables, clock, print, more = {}) {
   const encoder = new TextEncoder()
   const args = ['blasto', ...values].map(s => encoder.encode(s + '\0'))
   const environment = variables.map(s => encoder.encode(s + '\0'))
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-  let output = ''
-  let remaining = maxBytes + 1 // Include the final newline from println!
   const exit = new Error('normal exit')
   const memory = () => new DataView(instance.exports.memory.buffer)
   const sizes = (items, count, size) => {
@@ -43,9 +41,7 @@ function invoke(program, values, maxBytes = Infinity, variables = [], clock = nu
         for (let i = 0; i < count; i++) {
           const ptr = view.getUint32(vectors + 8 * i, true)
           const size = view.getUint32(vectors + 8 * i + 4, true)
-          if (size > remaining) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
-          remaining -= size
-          output += decoder.decode(new Uint8Array(view.buffer, ptr, size), { stream: true })
+          print(decoder.decode(new Uint8Array(view.buffer, ptr, size), { stream: true }), size)
           total += size
         }
         view.setUint32(written, total, true)
@@ -55,14 +51,28 @@ function invoke(program, values, maxBytes = Infinity, variables = [], clock = nu
         if (code === 0) throw exit
         throw new Error('WASI command failed')
       },
+      ...more,
     },
   })
+  const finish = () => print(decoder.decode(), 0)
+  return { instance, exit, finish, memory }
+}
+
+// Give each invocation fresh memory, argv and stdout.
+function invoke(program, values, maxBytes = Infinity, variables = [], clock = null, more = {}) {
+  let output = ''
+  let remaining = maxBytes + 1 // Include the final newline from println!
+  const { instance, exit, finish } = wasi(program, values, variables, clock, (text, size) => {
+    if (size > remaining) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
+    remaining -= size
+    output += text
+  }, more)
   try {
     instance.exports._start()
   } catch (error) {
     if (error !== exit) throw error
   }
-  output += decoder.decode()
+  finish()
   if (!output && clock) return '' // A program with its own main may print nothing.
   if (!output.endsWith('\n')) throw new Error('Missing output')
   return output.slice(0, -1)
