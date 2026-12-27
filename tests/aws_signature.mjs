@@ -17,7 +17,7 @@ export function check(request, body) {
   const scope = place.join('/')
   assert.equal(id, 'PRACTICEID')
   for (const name of ['host', 'x-amz-date']) assert(names.split(';').includes(name), name)
-  for (const name of Object.keys(request.headers)) if (name.startsWith('x-amz-')) assert(names.split(';').includes(name), name)
+  for (const name of Object.keys(request.headers)) if (name.startsWith('x-amz-') || name === 'content-md5') assert(names.split(';').includes(name), name)
   const [day, region, service, end] = scope.split('/')
   let [path, query = ''] = request.url.split('?')
   // Only S3 signs a path as it is sent.

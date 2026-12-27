@@ -245,6 +245,9 @@ mod runtime {
             ("cafe.s3.us-east-1.amazonaws.com", "s3", "us-east-1"),
             ("s3.dualstack.us-east-1.amazonaws.com", "s3", "us-east-1"),
             ("1.s3-control.us-east-1.amazonaws.com", "s3", "us-east-1"),
+            ("cafe.s3-us-west-2.amazonaws.com", "s3", "us-west-2"),
+            ("s3-fips-us-gov-west-1.amazonaws.com", "s3", "us-gov-west-1"),
+            ("s3-us-west-2.s3.amazonaws.com", "s3", "us-east-1"),
             (
                 "cafe.s3express-use1-az4.us-east-1.amazonaws.com",
                 "s3express",

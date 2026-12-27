@@ -1082,6 +1082,36 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_scope_is_a_fixed_address_and_only_for_general_calls() {
+        let run = |call: &str| {
+            project(
+                &format!(
+                    "import {{ request, getSecret }} from \"blasto:azure\";\n\
+                     function main(name: string): void {{ console.log({call}); }}"
+                ),
+                "",
+            )
+        };
+        let get = |scope: &str| {
+            run(&format!(
+                "request(\"GET\", name, \"\", {{ scope: {scope} }})"
+            ))
+        };
+        for scope in [
+            "https://cafe.documents.azure.com/.default",
+            "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default",
+        ] {
+            let code = get(&format!("\"{scope}\"")).unwrap().rust;
+            assert!(code.contains(&format!("scope: Some({scope:?})")), "{scope}");
+        }
+        for scope in ["\"https://\"", "\"SAMPLEKEY\"", "\"https://a b\"", "name"] {
+            let error = get(scope).unwrap_err();
+            assert!(!error.message().contains("SAMPLEKEY"), "{scope}");
+        }
+        assert!(run("getSecret(name, { scope: \"https://vault.azure.net/.default\" })").is_err());
+    }
+
     fn storage(module: &str, call: &str) -> Result<Translation, Failure> {
         let names = match module {
             "bunny" => "getFile, putFile, deleteFile, listFiles, purgeCache",

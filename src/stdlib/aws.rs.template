@@ -250,6 +250,14 @@ fn blasto_aws_place(url: &str) -> Result<BlastoAwsPlace, String> {
         None if host.ends_with(".cn") => "cn-northwest-1",
         None => "us-east-1",
     };
+    // Old addresses of S3 join both words, as in s3-us-west-2.
+    let old = parts.last().and_then(|last| last.strip_prefix("s3-"));
+    let old = old.map(|old| old.strip_prefix("fips-").unwrap_or(old));
+    let old = old.filter(|old| at.is_none() && blasto_aws_region(old));
+    if let (Some(_), Some(last)) = (old, parts.last_mut()) {
+        *last = "s3";
+    }
+    let region = old.unwrap_or(region);
     let after = at.map_or(vec![], |at| parts.split_off(at));
     parts.retain(|part| !matches!(*part, "dualstack" | "fips" | "global" | "us-gov"));
     // A search or graph database has its service name after the region.

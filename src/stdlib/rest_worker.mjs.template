@@ -44,8 +44,13 @@ async function blastoRestCode(response) {
   return /^[A-Za-z0-9._]{1,64}$/.test(code) ? code : ''
 }
 
+// AWS also says that it is busy with HTTP 400 and one of these codes.
+const blastoRestSlow = /^(BandwidthLimitExceeded|EC2ThrottledException|PriorRequestNotComplete|ProvisionedThroughputExceededException|RequestLimitExceeded|RequestThrottled(Exception)?|SlowDown|ThrottledException|Throttling(Exception)?)$/
+
 async function host_rest(request, env) {
-  const maxBytes = (request.bytes ? 16 : 1) * 1024 * 1024
+  // A message of 1 MiB can take several times the room as JSON.
+  const maxMiB = request.bytes || request.action === 'receive' ? 16 : 1
+  const maxBytes = maxMiB * 1024 * 1024
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const token = read(request.tokenEnv)
   if (!token && !['none', 'signed'].includes(request.auth)) return `!missing environment variable ${request.tokenEnv}`
@@ -148,13 +153,15 @@ async function host_rest(request, env) {
         redirect: 'manual',
         signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
       })
-      const again = response.status === 429 || response.status >= 500
+      const refused = request.auth === 'signed' && !response.ok
+      const code = refused ? await blastoRestCode(response) : ''
+      const again = response.status === 429 || response.status >= 500 || blastoRestSlow.test(code)
       if (again && attempt < retries && Date.now() + 500 * 2 ** attempt < end) {
-        await response.body?.cancel()
+        if (!refused) await response.body?.cancel()
         await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** attempt, 30000)))
         continue
       }
-      if (request.auth === 'signed' && !response.ok) return `!HTTP ${response.status} ${await blastoRestCode(response)}`
+      if (refused) return `!HTTP ${response.status} ${code}`
       // A service can keep a file at another address. Ask there without the token.
       const file = request.method === 'GET' && (request.bytes || request.action === 'download')
       const moved = () => [301, 302, 303, 307, 308].includes(response.status)
@@ -183,7 +190,7 @@ async function host_rest(request, env) {
       let binary = ''
       for await (const chunk of response.body ?? []) {
         size += chunk.byteLength
-        if (size > maxBytes) return `!the reply exceeds ${request.bytes ? 16 : 1} MiB`
+        if (size > maxBytes) return `!the reply exceeds ${maxMiB} MiB`
         if (request.bytes) {
           for (let i = 0; i < chunk.length; i += 8192) {
             binary += String.fromCharCode(...chunk.subarray(i, i + 8192))

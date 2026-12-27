@@ -58,7 +58,7 @@ async function host_sign(sign, env) {
   if (request.contentType) signed.set('content-type', request.contentType)
   for (const [name, value] of [...request.extra, ...added]) {
     const lower = name.toLowerCase()
-    if (lower.startsWith('x-amz-') || lower === 'content-type') {
+    if (lower.startsWith('x-amz-') || ['content-type', 'content-md5'].includes(lower)) {
       signed.set(lower, value.trim().replace(/[ \t]+/g, ' '))
     }
   }
