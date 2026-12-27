@@ -493,7 +493,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "regionEnv",
         "The variable with the Spaces region.",
     ),
-    ("digitalocean", "headers", "Extra headers for request and requestBytes. Never put a token here."),
+    ("digitalocean", "headers", "Extra headers for the four general calls, such as request. Never put a token here."),
     ("digitalocean", "maxRetries", "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice."),
     ("digitalocean", "timeoutMs", "The time limit of request in milliseconds, up to 300000."),
     (
@@ -1449,6 +1449,8 @@ const NOTES: &[Note] = &[
     n("digitalocean", "spacesGet", "string", "Read a text file from Spaces. Fail if there is none.", "spacesGet(\"cafe\", \"menu.txt\")", None),
     n("digitalocean", "spacesPut", "string", "Save text in Spaces. Replace an older file with the same key.", "spacesPut(\"cafe\", \"menu.txt\", \"Tea\")", None),
     n("digitalocean", "spacesDelete", "string", "Delete a Spaces object. Succeed even if it was already gone.", "spacesDelete(\"cafe\", \"menu.txt\")", None),
+    n("digitalocean", "spacesRequest", "string", "Send any method and path to Spaces and return the reply as text. The path starts with the bucket.", "spacesRequest(\"GET\", \"/cafe-menu?list-type=2\", \"\")", None),
+    n("digitalocean", "spacesRequestBytes", "string", "Send any method and path to Spaces and return a file as base64.", "spacesRequestBytes(\"GET\", \"/cafe-menu/menu.pdf\", \"\")", None),
     n("digitalocean", "apiGet", "string", "Call the DigitalOcean API with GET and return the reply as text.", "apiGet(\"/v2/account\")", None),
     n("digitalocean", "apiPost", "string", "Call the DigitalOcean API with POST. Return OK if the reply is empty.", "apiPost(\"/v2/tags\", \"{\\\"name\\\":\\\"cafe\\\"}\")", None),
     n("digitalocean", "apiDelete", "string", "Call the DigitalOcean API with DELETE. Return OK if the reply is empty.", "apiDelete(\"/v2/tags/cafe\")", None),

@@ -1,9 +1,21 @@
-//! `blasto:digitalocean`: Spaces through the S3 client and the DigitalOcean
-//! API through reqwest.
+//! `blasto:digitalocean`: Spaces with signed requests and the DigitalOcean API.
+//! Both use the shared transports, so they run on every target.
 use super::{Function, Input, Module, OptionField, OptionKind};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
-const SPACES: &[&str] = &["spacesGet", "spacesPut", "spacesDelete"];
+const SPACES: &[&str] = &[
+    "spacesGet",
+    "spacesPut",
+    "spacesDelete",
+    "spacesRequest",
+    "spacesRequestBytes",
+];
+const GENERAL: &[&str] = &[
+    "request",
+    "requestBytes",
+    "spacesRequest",
+    "spacesRequestBytes",
+];
 const API: &[&str] = &["apiGet", "apiPost", "apiDelete", "request", "requestBytes"];
 
 pub(super) static MODULE: Module = Module {
@@ -28,6 +40,16 @@ pub(super) static MODULE: Module = Module {
             name: "spacesDelete",
             rust: "blasto_digitalocean_spaces_delete",
             inputs: OBJECT,
+        },
+        Function {
+            name: "spacesRequest",
+            rust: "blasto_digitalocean_spaces_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "spacesRequestBytes",
+            rust: "blasto_digitalocean_spaces_request_bytes",
+            inputs: super::REST_REQUEST,
         },
         Function {
             name: "apiGet",
@@ -70,17 +92,17 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(GENERAL),
         },
         OptionField {
             name: "maxRetries",
             rust: "max_retries",
-            kind: OptionKind::CountFor(super::GENERAL),
+            kind: OptionKind::CountFor(GENERAL),
         },
         OptionField {
             name: "timeoutMs",
             rust: "timeout_ms",
-            kind: OptionKind::CountFor(super::GENERAL),
+            kind: OptionKind::CountFor(GENERAL),
         },
     ],
     options_type: "BlastoDigitaloceanOptions",
@@ -96,170 +118,110 @@ pub(super) static MODULE: Module = Module {
     offline: include_str!("digitalocean_offline.rs.template"),
     native: include_str!("digitalocean_native.rs.template"),
     crates: include_str!("digitalocean.crates.template"),
-    // The S3 client opens its own TLS connections from Rust, so a Worker cannot
-    // run Spaces calls. A Worker can reach the API with `blasto:http`.
-    worker: None,
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
-// Compile the same request checks that go into every generated program.
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    use crate::json::quoted;
+
     include!("rest.rs.template");
+    include!("sign.rs.template");
     include!("digitalocean.rs.template");
-    include!("rest_offline.rs.template");
+    include!("rest_worker.rs.template");
+    include!("sign_worker.rs.template");
 
-    // Show what a client would receive.
-    fn blasto_digitalocean_transport(sent: BlastoDigitaloceanRequest) -> Result<String, String> {
-        let BlastoDigitaloceanRequest {
-            action,
-            target,
-            key,
-            body,
-            env,
-        } = sent;
-        Ok(format!("{action} {target} [{key}] [{body}] {env}"))
+    fn blasto_std_host(request: &str) -> Result<String, String> {
+        Ok(request.to_owned())
+    }
+
+    fn message(result: Result<String, String>) -> serde_json::Value {
+        serde_json::from_str(&result.unwrap()).unwrap()
     }
 
     #[test]
-    fn each_call_sends_its_own_parts() {
+    fn each_call_names_its_own_place_and_keys() {
         let none = BlastoDigitaloceanOptions::default;
-        let bucket = || "cafe-menu".to_owned();
-        let key = || "today.txt".to_owned();
-        let path = || "/v2/droplets/5".to_owned();
-        for (result, expected) in [
-            (
-                blasto_digitalocean_spaces_get(bucket(), key(), none()),
-                "spacesGet cafe-menu [today.txt] [] DO_SPACES_REGION",
-            ),
-            (
-                blasto_digitalocean_spaces_put(bucket(), key(), "Tea".into(), none()),
-                "spacesPut cafe-menu [today.txt] [Tea] DO_SPACES_REGION",
-            ),
-            (
-                blasto_digitalocean_spaces_delete(bucket(), key(), none()),
-                "spacesDelete cafe-menu [today.txt] [] DO_SPACES_REGION",
-            ),
-            (
-                blasto_digitalocean_api_get(path(), none()),
-                "apiGet /v2/droplets/5 [] [] DIGITALOCEAN_TOKEN",
-            ),
-            (
-                blasto_digitalocean_api_post(path(), "{}".into(), none()),
-                "apiPost /v2/droplets/5 [] [{}] DIGITALOCEAN_TOKEN",
-            ),
-            (
-                blasto_digitalocean_api_delete(path(), none()),
-                "apiDelete /v2/droplets/5 [] [] DIGITALOCEAN_TOKEN",
-            ),
-        ] {
-            assert_eq!(result.unwrap(), expected);
-        }
-        let options = || BlastoDigitaloceanOptions {
-            token_env: Some("CAFE_TOKEN"),
-            region_env: Some("CAFE_REGION"),
-            ..Default::default()
-        };
-        let saved = blasto_digitalocean_spaces_get(bucket(), key(), options());
-        assert!(saved.unwrap().ends_with("CAFE_REGION"));
-        let reply = blasto_digitalocean_api_get(path(), options());
-        assert!(reply.unwrap().ends_with("CAFE_TOKEN"));
+        let sent = message(blasto_digitalocean_spaces_get(
+            "cafe-menu".into(),
+            "a b/today.txt".into(),
+            none(),
+        ));
+        assert_eq!(sent["module"], "sign");
+        assert_eq!(sent["service"], "s3");
+        assert_eq!(sent["regionEnv"], "DO_SPACES_REGION");
+        assert_eq!(sent["idEnv"], "DO_SPACES_KEY");
+        assert_eq!(sent["secretEnv"], "DO_SPACES_SECRET");
+        let request = &sent["request"];
+        assert_eq!(request["path"], "/cafe-menu/a%20b/today.txt");
+        assert_eq!(
+            request["defaultBase"],
+            "https://REGION.digitaloceanspaces.com"
+        );
+        let sent = message(blasto_digitalocean_spaces_request(
+            "POST",
+            "/cafe-menu?delete".into(),
+            "<Delete/>".into(),
+            BlastoDigitaloceanOptions {
+                region_env: Some("CAFE_REGION"),
+                ..none()
+            },
+        ));
+        assert_eq!(sent["regionEnv"], "CAFE_REGION");
+        assert_eq!(sent["request"]["contentType"], "application/xml");
+        assert_eq!(sent["request"]["retries"], 0);
+        let sent = message(blasto_digitalocean_api_post(
+            "/v2/tags".into(),
+            "{}".into(),
+            BlastoDigitaloceanOptions {
+                token_env: Some("CAFE_TOKEN"),
+                ..none()
+            },
+        ));
+        assert_eq!(sent["module"], "rest");
+        assert_eq!(sent["tokenEnv"], "CAFE_TOKEN");
+        assert_eq!(sent["defaultBase"], "https://api.digitalocean.com");
+        assert_eq!(sent["retries"], 0);
     }
 
     #[test]
-    fn a_path_stays_inside_the_api() {
-        for (path, valid) in [
-            ("/v2/droplets", true),
-            ("/v2/droplets?page=2&tag_name=a/../b", true),
-            ("/v2/domains/example.com/records", true),
-            ("", false),
-            ("/v2/", false),
-            ("/droplets", false),
-            ("v2/droplets", false),
-            ("https://example.test/v2/droplets", false),
-            ("@example.test/v2/droplets", false),
-            ("/v2/../oauth", false),
-            ("/v2/%2E%2e/oauth", false),
-            ("/v2/a\\b", false),
-            ("/v2/droplets#5", false),
-            ("/v2/two words", false),
-            ("/v2/a\r\nX: y", false),
-        ] {
-            assert_eq!(blasto_digitalocean_path(path), valid, "{path:?}");
-        }
-        for (region, valid) in [
-            ("nyc3", true),
-            ("", false),
-            ("NYC3", false),
-            ("nyc3.example.test/", false),
-        ] {
-            assert_eq!(blasto_digitalocean_label(region), valid, "{region}");
-        }
-    }
-
-    #[test]
-    fn mistakes_and_large_text_give_a_reason() {
-        let none = BlastoDigitaloceanOptions::default;
-        let put = |bucket: &str, key: &str, body: &str| {
-            blasto_digitalocean_spaces_put(bucket.into(), key.into(), body.into(), none())
+    fn a_wrong_name_or_path_gives_a_reason() {
+        let get = |bucket: &str, key: &str| {
+            blasto_digitalocean_spaces_get(bucket.into(), key.into(), Default::default())
         };
-        assert!(put(&"x".repeat(63), &"x".repeat(1024), "").is_ok());
+        assert!(get(&"x".repeat(63), &"x".repeat(1024)).is_ok());
         let long = "x".repeat(64);
         for bucket in ["", "ab", "Cafe", "a/b", "a.b", "-menu", "menu-", &long] {
-            let reason = put(bucket, "today.txt", "").unwrap_err();
+            let reason = get(bucket, "today.txt").unwrap_err();
             assert!(reason.contains("bucket name"), "{bucket}");
         }
         let long = "x".repeat(1025);
         for key in ["", "a\0b", &long] {
-            let reason = put("cafe-menu", key, "").unwrap_err();
-            assert!(reason.contains("1024 bytes"));
+            assert!(get("cafe-menu", key).unwrap_err().contains("1024 bytes"));
         }
-
-        let post =
-            |path: &str, body: &str| blasto_digitalocean_api_post(path.into(), body.into(), none());
-        assert!(post("/v2/droplets", " [1]").is_ok());
+        for path in [
+            "",
+            "/v2/",
+            "/droplets",
+            "v2/droplets",
+            "https://example.test/v2/droplets",
+            "/v2/../oauth",
+            "/v2/%2E%2e/oauth",
+            "/v2/a\\b",
+            "/v2/droplets#5",
+            "/v2/a\r\nX: y",
+        ] {
+            let reply = blasto_digitalocean_api_get(path.into(), Default::default());
+            assert!(reply.is_err(), "{path:?}");
+        }
         for body in ["", "name=menu"] {
-            let reason = post("/v2/droplets", body).unwrap_err();
-            assert!(reason.contains("as JSON"));
-        }
-        assert!(post("/droplets", "{}").unwrap_err().contains("/v2/"));
-
-        let large = "x".repeat(BLASTO_DIGITALOCEAN_LIMIT);
-        assert!(put("cafe-menu", "today.txt", &large).is_ok());
-        assert!(blasto_digitalocean_text(large.clone().into_bytes()).is_ok());
-        assert!(post("/v2/droplets", &format!("[{large}")).is_err());
-        let large = large + "x";
-        assert!(put("cafe-menu", "today.txt", &large).is_err());
-        assert!(blasto_digitalocean_text(large.into_bytes()).is_err());
-        assert!(blasto_digitalocean_text(vec![0xff]).is_err());
-    }
-
-    #[test]
-    fn a_rejection_has_a_fixed_reason_or_a_short_code() {
-        for (status, reason) in [
-            (401, "refused the token"),
-            (403, "may not do that"),
-            (404, "at this path"),
-            (422, "in this request"),
-            (429, "Try again later"),
-            (302, "with HTTP 302"),
-        ] {
-            let text = blasto_digitalocean_status(status);
-            assert!(text.ends_with(reason), "{text}");
-        }
-        for (code, reason) in [
-            ("NoSuchKey", "under this key"),
-            ("NoSuchBucket", "in this region"),
-            ("AccessDenied", "may not do that"),
-            ("SignatureDoesNotMatch", "refused the Spaces key"),
-            ("SlowDown", "with code SlowDown"),
-        ] {
-            let text = blasto_digitalocean_code(Some(code));
-            assert!(text.ends_with(reason), "{text}");
-        }
-        for code in [None, Some(""), Some("sample Key")] {
-            let text = blasto_digitalocean_code(code);
-            assert_eq!(text, "DigitalOcean rejected the request");
+            let reply = blasto_digitalocean_api_post(
+                "/v2/droplets".into(),
+                body.into(),
+                Default::default(),
+            );
+            assert!(reply.unwrap_err().contains("as JSON"));
         }
     }
 }

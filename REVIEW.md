@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of DigitalOcean Spaces, also from a Worker
+
+Source preview. [DigitalOcean](docs/language/digitalocean.md) gained `spacesRequest` and `spacesRequestBytes`. The whole module now uses the shared signer and the shared REST transport, so it runs in a Cloudflare Worker and no longer needs the `aws-sdk-s3` package.
+
+- DigitalOcean documents addresses with the bucket in the path and a signature with the real region, such as `nyc3`. Blasto uses both.
+- `DO_API_URL` and `DO_SPACES_ENDPOINT` now also take an `https` address, like the other modules.
+- Some reasons have new words, since they come from the shared code. The guide lists them.
+
+`tests/signed_worker.mjs` makes the same Spaces and API calls from a native program and a Worker, and a local server checks each signature. No DigitalOcean account was used. [language.blastospec](spec/language.blastospec) revision 39 changes the rules for owner review. No website or package was published.
+
 ## Reach all of Google Cloud and Azure
 
 Source preview. [Google Cloud](docs/language/gcp.md) and [Azure](docs/language/azure.md) gained `request` and `requestBytes`. They use the same sign-in as the older calls and the shared REST transport.

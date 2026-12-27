@@ -1,6 +1,6 @@
 # DigitalOcean
 
-**Source preview.** Your café keeps today's menu in DigitalOcean Spaces, a service that stores files online. This program saves the menu there and reads it back. The same module can also ask the DigitalOcean API about your account, such as which servers you have.
+**Source preview.** Your café keeps today's menu in DigitalOcean Spaces, a service that stores files online. This program saves the menu there and reads it back. The same module can also ask the DigitalOcean API about your account, such as which servers you have. It runs in a native program, a server and a Cloudflare Worker.
 
 These functions are not in a published release yet. [Build Blasto from source](https://github.com/blastoinc/blasto#install-from-source) and use `target/release/blasto`.
 
@@ -57,7 +57,7 @@ apiGet("/v2/droplets", { tokenEnv: "CAFE_TOKEN" })
 
 The compiler rejects anything that does not look like a variable name and does not repeat it in the error. It also rejects the ID of a Spaces key in that spot. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `DO_API_URL` or `DO_SPACES_ENDPOINT` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request` and `requestBytes` read `DO_API_URL` too, and there it can also be an `https` address. Production still uses `https://api.digitalocean.com` and the Spaces address for the region.
+To try a program against a server on this computer, set `DO_API_URL` or `DO_SPACES_ENDPOINT` to its address, such as `http://127.0.0.1:8080`. An address on another computer must start with `https://`.
 
 ## Plan for a failure
 
@@ -96,19 +96,12 @@ These calls change your real account. Some create things that cost money, and a 
 
 ## Where it runs
 
-Use this module in a native program or a native server. It does not run on Cloudflare Workers. The Rust package that talks to Spaces opens its own secure connections, and a Blasto program in a Worker cannot do that. The compiler stops before it builds anything.
+Use this module in a native program, a native server or a Cloudflare Worker. In a Worker, save each key as a [secret](https://developers.cloudflare.com/workers/configuration/secrets/) with the same name as the variable.
 
-```text
-`blasto:digitalocean` does not support Cloudflare Workers. Use a native program or a native server
+```sh
+npx wrangler secret put DO_SPACES_KEY
+npx wrangler secret put DO_SPACES_SECRET
 ```
-
-A Worker can still call the DigitalOcean API with [`blasto:http`](http.md#use-it-in-a-cloudflare-worker).
-
-```text
-get("https://api.digitalocean.com/v2/droplets", { bearerEnv: "DIGITALOCEAN_TOKEN" })
-```
-
-To keep files next to a Worker, use R2 with [`blasto:cloudflare`](cloudflare.md).
 
 Browser, CGI, assembly and non-desktop `--target` builds do not support these calls either. See [where modules work](stdlib.md#where-modules-work).
 
@@ -120,11 +113,25 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 request("PUT", "/v2/domains/cafe.example/records/RECORD_ID", "{\"type\":\"A\",\"data\":\"203.0.113.7\"}")
 ```
 
-This one changes where a web address points. Put the ID of the record in place of `RECORD_ID`. Find each path in the [DigitalOcean guide](https://docs.digitalocean.com/reference/api/). These paths cover the DigitalOcean API. Spaces has only the three calls below.
+This one changes where a web address points. Put the ID of the record in place of `RECORD_ID`. Find each path in the [DigitalOcean guide](https://docs.digitalocean.com/reference/api/).
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+Spaces has a general call of its own, `spacesRequest`. The path starts with the bucket. This one lists the files in it.
 
-These calls can change or delete anything your token may touch. Never let a visitor choose the path.
+```text
+spacesRequest("GET", "/cafe-menu?list-type=2", "")
+```
+
+This one lets everybody read the menu.
+
+```text
+spacesRequest("PUT", "/cafe-menu/today.txt?acl", "", { headers: { "x-amz-acl": "public-read" } })
+```
+
+Spaces understands most of the calls of Amazon S3. The [Spaces guide](https://docs.digitalocean.com/reference/api/spaces/) lists them. For a list and other questions the reply is XML text.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` and `spacesRequestBytes` return a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+These calls can change or delete anything your token or key may touch. Never let a visitor choose the path.
 
 ## Function reference
 
@@ -133,6 +140,8 @@ These calls can change or delete anything your token may touch. Never let a visi
 | `spacesGet(bucket, key)` | The text of the file. It fails if there is none. |
 | `spacesPut(bucket, key, body)` | `OK`. It replaces an older file with the same key. |
 | `spacesDelete(bucket, key)` | `OK`, even if there was no such file. |
+| `spacesRequest(method, path, body)` | The reply of any path of Spaces as text, or `OK` if it is empty. |
+| `spacesRequestBytes(method, path, body)` | A file from Spaces as base64. |
 | `apiGet(path)` | The reply as text. |
 | `apiPost(path, bodyJson)` | The reply as text, or `OK` if it is empty. |
 | `apiDelete(path)` | The reply as text, or `OK` if it is empty. |
@@ -145,9 +154,9 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `regionEnv` | `"DO_SPACES_REGION"` | The variable with the region. For Spaces only. |
 | `tokenEnv` | `"DIGITALOCEAN_TOKEN"` | The variable with the API token. For the API only. |
-| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
-| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
-| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
+| `headers` | None | Extra headers for `request`, `requestBytes`, `spacesRequest` and `spacesRequestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times these four calls try a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of these four calls in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
@@ -156,19 +165,19 @@ Every input is a string. Every function returns a `string` and accepts options i
 - The body for `apiPost` must be JSON that starts with `{` or `[`.
 - `blasto:cloudflare` also has `apiGet` and `apiPost`. Import each module in its own file.
 - A call stops after 30 seconds in a native program and after 4 seconds in a native server.
-- A Spaces call can try again after a short network problem. Blasto never repeats an API call. A call that ran out of time may still have changed something.
+- `spacesGet`, `spacesPut` and `spacesDelete` try twice more after a short network problem. Blasto never repeats the other calls unless you set `maxRetries`. A call that ran out of time may still have changed something.
 
 | Reason | What to check |
 | --- | --- |
 | `missing environment variable NAME` | The variable is set where the program runs. |
 | `environment variable NAME must hold a region such as nyc3` | Use only the short name of the region. |
-| `DigitalOcean refused the Spaces key` | `DO_SPACES_KEY` and `DO_SPACES_SECRET` belong together. |
-| `this Spaces key may not do that` | The key may use this bucket. |
-| `no bucket has this name in this region` | The name of the bucket and `DO_SPACES_REGION`. |
-| `DigitalOcean refused the token` | The token is active and has no typing mistakes. |
-| `this DigitalOcean token may not do that` | The scopes of the token. |
-| `nothing was found at this path` | The path and any ID in it. |
-| `DigitalOcean could not use the values in this request` | The JSON you sent. |
-| `could not connect to DigitalOcean` | The network, and the spelling of the region. |
+| `DigitalOcean Spaces refused the keys` | `DO_SPACES_KEY` and `DO_SPACES_SECRET` belong together. |
+| `these DigitalOcean Spaces keys may not do that` | The key may use this bucket. |
+| `no bucket has this name` | The name of the bucket and `DO_SPACES_REGION`. |
+| `DigitalOcean refused the key or token. It may have expired` | The token is active and has no typing mistakes. |
+| `this DigitalOcean account, key or token may not do that` | The scopes of the token. |
+| `DigitalOcean found nothing at this path` | The path and any ID in it. |
+| `DigitalOcean rejected the request with HTTP 422` | The JSON you sent. |
+| `could not connect to the service` | The network, and the spelling of the region. |
 
 Reasons never include a key, a path, a value or a credential.

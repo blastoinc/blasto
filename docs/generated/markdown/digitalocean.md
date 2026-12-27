@@ -4,7 +4,7 @@ Save files in Spaces and call the DigitalOcean API.
 
 Example: `spacesGet("cafe", "menu.txt")`
 
-Native: yes. Workers: no. WASI: no. Browser: no.
+Native: yes. Workers: yes. WASI: no. Browser: no.
 
 ## spacesGet
 
@@ -29,6 +29,22 @@ Example: `spacesPut("cafe", "menu.txt", "Tea")`
 Delete a Spaces object. Succeed even if it was already gone.
 
 Example: `spacesDelete("cafe", "menu.txt")`
+
+## spacesRequest
+
+`spacesRequest(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Send any method and path to Spaces and return the reply as text. The path starts with the bucket.
+
+Example: `spacesRequest("GET", "/cafe-menu?list-type=2", "")`
+
+## spacesRequestBytes
+
+`spacesRequestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Send any method and path to Spaces and return a file as base64.
+
+Example: `spacesRequestBytes("GET", "/cafe-menu/menu.pdf", "")`
 
 ## apiGet
 

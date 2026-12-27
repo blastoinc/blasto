@@ -1,4 +1,1 @@
-// Used by check and test. No code here can open a connection.
-fn blasto_digitalocean_transport(_request: BlastoDigitaloceanRequest) -> Result<String, String> {
-    Err("the network is off in tests".into())
-}
+// The shared transports open the connection.

@@ -3815,7 +3815,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3833,7 +3833,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3850,7 +3850,43 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any method and path to Spaces and return the reply as text. The path starts with the bucket.",
+          "example": "spacesRequest(\"GET\", \"/cafe-menu?list-type=2\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "spacesRequest",
+          "result": "string",
+          "signature": "spacesRequest(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send any method and path to Spaces and return a file as base64.",
+          "example": "spacesRequestBytes(\"GET\", \"/cafe-menu/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "spacesRequestBytes",
+          "result": "string",
+          "signature": "spacesRequestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
           }
         },
         {
@@ -3866,7 +3902,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3883,7 +3919,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3899,7 +3935,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3917,7 +3953,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3935,7 +3971,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -3951,7 +3987,7 @@
           "name": "regionEnv"
         },
         {
-          "description": "Extra headers for request and requestBytes. Never put a token here.",
+          "description": "Extra headers for the four general calls, such as request. Never put a token here.",
           "name": "headers"
         },
         {
@@ -3968,7 +4004,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {
