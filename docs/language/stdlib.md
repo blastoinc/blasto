@@ -25,7 +25,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:postgres`](postgres.md) | Reads and changes rows in PostgreSQL. | `sqlx` | A REST gateway named by `POSTGRES_REST_URL` |
 | [`blasto:mysql`](mysql.md) | Reads and changes rows in MySQL, alone or several at once. | `sqlx` | A Cloudflare Hyperdrive binding |
 | [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | A REST gateway named by `MONGODB_REST_URL` |
-| [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. | `redis` | A Cloudflare Workers KV binding, without counting |
+| [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for text |
 | [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | `memcache` | Not supported |
 | [`blasto:kafka`](kafka.md) | Sends and reads messages on a Kafka topic. | `rskafka` | A REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages on a RabbitMQ queue. | `lapin` | A REST gateway named by `RABBITMQ_REST_URL` |
@@ -178,7 +178,7 @@ The program reads the value of `MENU_TOKEN` when it runs. The compiler rejects t
 | --- | --- | --- |
 | `run`, `build` and `build --emit=rust` | Yes | Yes |
 | `serve` and `build --emit=server` | Yes | Yes, except [`exit`](core-modules.md#in-a-server) |
-| `build --emit=worker` | Yes. SQL calls use D1, MySQL calls use Hyperdrive, Redis calls use Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. Database, queue, S3 and R2 calls use REST or a binding. | No |
+| `build --emit=worker` | Yes. SQL calls use D1, MySQL calls use Hyperdrive, Redis calls use a Redis address or Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. Database, queue, S3 and R2 calls use REST or a binding. | No |
 | `build --emit=worker-module` ([source preview](worker.md#let-your-own-program-make-calls)) | Yes, in the same way as `--emit=worker`, from a program with its own `main` | No |
 | `check` and `doc` | Yes | Yes |
 | `test` | Offline | Offline |

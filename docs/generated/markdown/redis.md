@@ -1,6 +1,6 @@
 # blasto:redis
 
-Save small pieces of text under a name, or use Workers KV.
+Save small pieces of text under a name, or send any Redis command.
 
 Example: `get("drink")`
 
@@ -42,6 +42,22 @@ Example: `exists("drink")`
 
 `incr(key: string): string`
 
-Add one to a stored number and return the new value. Native programs and servers only.
+Add one to a stored number and return the new value. A Worker needs a Redis address.
 
 Example: `incr("visits")`
+
+## command
+
+`command(name: string, values?: list | string): string`
+
+Send any Redis command and return its reply. A list comes back as JSON.
+
+Example: `command("HSET", ["menu", "tea", 3])`
+
+## transaction
+
+`transaction(commands: string): string`
+
+Run several commands together and return their replies as a JSON list.
+
+Example: `transaction("[[\"INCR\", \"visits\"], [\"EXPIRE\", \"visits\", 60]]")`

@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send any Redis command, also from a Worker
+
+Source preview. [Redis](docs/language/redis.md) gained `command` and `transaction`, so a program can use lists, hashes, streams and scripts and not only text.
+
+- A Worker with a Redis address now uses that server through a socket. Before, it could use only Workers KV. KV stays the store of a Worker without an address, and of a call that names a binding.
+- Numbers in the list keep every digit. They never pass through a float.
+- `command` refuses commands that wait for messages or change the connection, since later calls share it.
+- Redis has one code for many mistakes. Three common ones now have their own reason. The message of the server stays hidden, because it can repeat a value.
+
+`tests/redis.mjs` starts a real Redis server and compares a native program with a Worker. The secure `rediss://` connection of a Worker was not tested. No deployed Worker was used. [language.blastospec](spec/language.blastospec) revision 40 changes the rules for owner review. No website or package was published.
+
 ## Reach all of DigitalOcean Spaces, also from a Worker
 
 Source preview. [DigitalOcean](docs/language/digitalocean.md) gained `spacesRequest` and `spacesRequestBytes`. The whole module now uses the shared signer and the shared REST transport, so it runs in a Cloudflare Worker and no longer needs the `aws-sdk-s3` package.

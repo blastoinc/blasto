@@ -91,7 +91,7 @@ const MODULES: &[(&str, &str)] = &[
     ("mongodb", "Read and change documents in MongoDB."),
     (
         "redis",
-        "Save small pieces of text under a name, or use Workers KV.",
+        "Save small pieces of text under a name, or send any Redis command.",
     ),
     (
         "memcached",
@@ -405,9 +405,9 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     (
         "redis",
         "urlEnv",
-        "The variable with the Redis address. Native programs only.",
+        "The variable with the Redis address. A Worker that has it uses Redis.",
     ),
-    ("redis", "binding", "The KV binding name. Workers only."),
+    ("redis", "binding", "The KV binding name for get, set, del and exists. Workers only."),
     (
         "redis",
         "ttlSeconds",
@@ -1412,7 +1412,9 @@ const NOTES: &[Note] = &[
     n("redis", "set", "string", "Save text under a key. Replace any older value.", "set(\"drink\", \"Mint tea\")", None),
     n("redis", "del", "string", "Remove a key and return how many keys were removed.", "del(\"drink\")", None),
     n("redis", "exists", "string", "Return 1 if the key has a value and 0 if not.", "exists(\"drink\")", None),
-    n("redis", "incr", "string", "Add one to a stored number and return the new value. Native programs and servers only.", "incr(\"visits\")", Some(false)),
+    n("redis", "incr", "string", "Add one to a stored number and return the new value. A Worker needs a Redis address.", "incr(\"visits\")", None),
+    n("redis", "command", "string", "Send any Redis command and return its reply. A list comes back as JSON.", "command(\"HSET\", [\"menu\", \"tea\", 3])", None),
+    n("redis", "transaction", "string", "Run several commands together and return their replies as a JSON list.", "transaction(\"[[\\\"INCR\\\", \\\"visits\\\"], [\\\"EXPIRE\\\", \\\"visits\\\", 60]]\")", None),
     n("memcached", "get", "string", "Read the text saved under a key. Fail if there is none.", "get(\"drink\")", None),
     n("memcached", "set", "string", "Save text under a key. Replace any older value.", "set(\"drink\", \"Mint tea\")", None),
     n("memcached", "del", "string", "Remove a key and return how many keys were removed.", "del(\"drink\")", None),

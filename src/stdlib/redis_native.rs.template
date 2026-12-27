@@ -74,6 +74,9 @@ fn blasto_redis_run(
     request: &BlastoRedisRequest,
     connection: &mut redis::Connection,
 ) -> Result<Result<String, String>, redis::RedisError> {
+    if !request.commands.is_empty() {
+        return blasto_redis_general(request, connection);
+    }
     let name = match request.action {
         "get" => {
             let saved: Option<Vec<u8>> = redis::cmd("GET").arg(&request.key).query(connection)?;
@@ -98,6 +101,110 @@ fn blasto_redis_run(
     Ok(Ok(number.to_string()))
 }
 
+fn blasto_redis_general(
+    request: &BlastoRedisRequest,
+    connection: &mut redis::Connection,
+) -> Result<Result<String, String>, redis::RedisError> {
+    // A command such as BLPOP can wait for as long as the whole call may take.
+    let usual = std::time::Duration::from_secs(std::cmp::min(__BLASTO_SECONDS__, 10)) / 2;
+    connection.set_read_timeout(Some(std::time::Duration::from_secs(__BLASTO_SECONDS__)))?;
+    let build = |words: &Vec<String>| {
+        let mut command = redis::Cmd::new();
+        for word in words {
+            command.arg(word);
+        }
+        command
+    };
+    let reply: redis::Value = if request.action == "transaction" {
+        redis::cmd("MULTI").exec(connection)?;
+        // A refused command drops the connection, and Redis then forgets the
+        // whole group.
+        for words in &request.commands {
+            build(words).exec(connection)?;
+        }
+        match redis::cmd("EXEC").query(connection) {
+            Err(error) if error.code().is_some() => {
+                let reason = blasto_redis_reason(request.action, &error);
+                return Ok(Err(format!("{reason}. The other commands took effect")));
+            }
+            reply => reply?,
+        }
+    } else {
+        build(&request.commands[0]).query(connection)?
+    };
+    connection.set_read_timeout(Some(usual))?;
+    Ok(match reply {
+        redis::Value::Nil => Err(BLASTO_REDIS_MISSING.into()),
+        redis::Value::BulkString(bytes) => blasto_redis_text(bytes),
+        redis::Value::SimpleString(text) => Ok(text),
+        redis::Value::Okay => Ok("OK".into()),
+        reply => {
+            let mut text = String::new();
+            blasto_redis_json(reply, &mut text).map(|()| text)
+        }
+    })
+}
+
+fn blasto_redis_json(value: redis::Value, out: &mut String) -> Result<(), String> {
+    use redis::Value;
+
+    if out.len() > BLASTO_REDIS_LIMIT {
+        return Err("the reply exceeds 1 MiB".into());
+    }
+    match value {
+        Value::Nil => out.push_str("null"),
+        Value::Int(number) => out.push_str(&number.to_string()),
+        Value::Double(number) if number.is_finite() => out.push_str(&number.to_string()),
+        Value::Double(number) => blasto_redis_quote(&number.to_string(), out),
+        Value::Boolean(yes) => out.push_str(if yes { "true" } else { "false" }),
+        Value::Okay => blasto_redis_quote("OK", out),
+        Value::SimpleString(text) | Value::VerbatimString { text, .. } => {
+            blasto_redis_quote(&text, out)
+        }
+        Value::BulkString(bytes) | Value::BigNumber(bytes) => {
+            blasto_redis_quote(&blasto_redis_text(bytes)?, out)
+        }
+        Value::Array(items) | Value::Set(items) => {
+            out.push('[');
+            for (index, item) in items.into_iter().enumerate() {
+                if index > 0 {
+                    out.push(',');
+                }
+                blasto_redis_json(item, out)?;
+            }
+            out.push(']');
+        }
+        // The older protocol has no maps. It sends each name before its value.
+        Value::Map(pairs) => {
+            let items = pairs.into_iter().flat_map(|(name, value)| [name, value]);
+            blasto_redis_json(Value::Array(items.collect()), out)?;
+        }
+        _ => return Err("the reply has a form that Blasto cannot read".into()),
+    }
+    if out.len() > BLASTO_REDIS_LIMIT {
+        return Err("the reply exceeds 1 MiB".into());
+    }
+    Ok(())
+}
+
+fn blasto_redis_quote(text: &str, out: &mut String) {
+    out.push('"');
+    for letter in text.chars() {
+        match letter {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            letter if letter < ' ' => out.push_str(&format!("\\u{:04x}", letter as u32)),
+            letter => out.push(letter),
+        }
+    }
+    out.push('"');
+}
+
 // Never print the error itself. It can contain the address, a key or a value.
 fn blasto_redis_reason(action: &str, error: &redis::RedisError) -> String {
     use redis::ErrorKind;
@@ -109,7 +216,9 @@ fn blasto_redis_reason(action: &str, error: &redis::RedisError) -> String {
         }
         ErrorKind::Io => "could not connect to the cache",
         ErrorKind::InvalidClientConfig => "the cache address is not valid",
-        _ if error.code().is_some() => return blasto_redis_rejected(action, error.code()),
+        _ if error.code().is_some() => {
+            return blasto_redis_rejected(action, error.code(), error.detail().unwrap_or_default())
+        }
         _ => "the cache call failed",
     };
     reason.into()

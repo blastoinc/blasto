@@ -97,7 +97,7 @@ Guide: `docs/language/mongodb.md`
 
 ## blasto:redis
 
-Save small pieces of text under a name, or use Workers KV.
+Save small pieces of text under a name, or send any Redis command.
 
 Example: `get("drink")`
 
@@ -109,7 +109,9 @@ Guide: `docs/language/redis.md`
 | `set(key: string, value: string): string` | `string` | Save text under a key. Replace any older value. |
 | `del(key: string): string` | `string` | Remove a key and return how many keys were removed. |
 | `exists(key: string): string` | `string` | Return 1 if the key has a value and 0 if not. |
-| `incr(key: string): string` | `string` | Add one to a stored number and return the new value. Native programs and servers only. |
+| `incr(key: string): string` | `string` | Add one to a stored number and return the new value. A Worker needs a Redis address. |
+| `command(name: string, values?: list \| string): string` | `string` | Send any Redis command and return its reply. A list comes back as JSON. |
+| `transaction(commands: string): string` | `string` | Run several commands together and return their replies as a JSON list. |
 
 ## blasto:memcached
 
