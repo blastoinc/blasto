@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach a whole service from the SDK modules
+
+Source preview. The 24 modules in [the SDK guide](docs/language/sdks.md) named only one to four calls each. Every one now also has `request(method, path, body)` and `requestBytes`, so a program can use any part of the service with the module's own address and sign-in. Every function takes `headers`, `maxRetries` and `timeoutMs`. The [language spec](spec/language.blastospec) is at revision 28.
+
+- One shared check keeps the path on the service, rejects a header or address part that would replace the sign-in, and runs in tests too.
+- Text calls now ask for JSON. Xero answers with XML otherwise.
+- ElevenLabs speech requests now say that they send JSON. A body on `DELETE` is no longer dropped.
+- Each module builds its request in one place, not once per function.
+
+`tests/stdlib_sdks_mock.rs` sends the general calls through all 24 modules to a local server. No real service or account was used. Some named calls no longer match the services' guides. Those fixes are separate.
+
 ## Read a reply while it arrives
 
 Source preview. `blasto:http` has `getStream`, `postStream` and `requestStream`, which return once a reply starts. `next` returns the text that has arrived and `nextEvent` the next server-sent event. Empty text means the end, so an ordinary `while` loop reads a whole reply. No new syntax was needed. The [language spec](spec/language.blastospec) is at revision 27.

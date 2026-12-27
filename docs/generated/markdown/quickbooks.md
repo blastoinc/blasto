@@ -37,3 +37,19 @@ Example: `createInvoice("123", "{}")`
 Run a query on QuickBooks and return the reply as text.
 
 Example: `query("123", "tea")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of QuickBooks with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of QuickBooks with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

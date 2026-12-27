@@ -25,6 +25,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_xero_get_contacts",
             inputs: &[],
         },
+        Function {
+            name: "request",
+            rust: "blasto_xero_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_xero_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -41,6 +51,21 @@ pub(super) static MODULE: Module = Module {
             name: "tenantEnv",
             rust: "tenant_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoXeroOptions",

@@ -2,65 +2,74 @@
 struct BlastoIntercomOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_intercom_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoIntercomOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.intercom.io",
+        base_env: options.base_url_env.unwrap_or("INTERCOM_BASE_URL"),
+        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("INTERCOM_TOKEN")),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_intercom_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_intercom_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoIntercomOptions,
+) -> Result<String, String> {
+    blasto_intercom_call(method, path, body, false, options)
+}
+
+fn blasto_intercom_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoIntercomOptions,
+) -> Result<String, String> {
+    blasto_intercom_call(method, path, body, true, options)
 }
 
 fn blasto_intercom_get_contact(id: String, options: BlastoIntercomOptions) -> Result<String, String> {
     let mut path = "/contacts/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_intercom_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.intercom.io",
-        base_env: options.base_url_env.unwrap_or("INTERCOM_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("INTERCOM_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_intercom_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_intercom_create_contact(json: String, options: BlastoIntercomOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/contacts".to_owned();
-    blasto_intercom_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.intercom.io",
-        base_env: options.base_url_env.unwrap_or("INTERCOM_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("INTERCOM_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_intercom_call("POST", path, json, false, options)
 }
 
 fn blasto_intercom_list_conversations(options: BlastoIntercomOptions) -> Result<String, String> {
     let path = "/conversations".to_owned();
-    blasto_intercom_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.intercom.io",
-        base_env: options.base_url_env.unwrap_or("INTERCOM_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("INTERCOM_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_intercom_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_intercom_reply(id: String, json: String, options: BlastoIntercomOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/conversations/{id}/reply".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_intercom_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.intercom.io",
-        base_env: options.base_url_env.unwrap_or("INTERCOM_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("INTERCOM_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_intercom_call("POST", path, json, false, options)
 }
 

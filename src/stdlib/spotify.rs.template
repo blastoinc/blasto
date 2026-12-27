@@ -2,64 +2,73 @@
 struct BlastoSpotifyOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_spotify_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoSpotifyOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.spotify.com",
+        base_env: options.base_url_env.unwrap_or("SPOTIFY_BASE_URL"),
+        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("SPOTIFY_TOKEN")),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_spotify_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_spotify_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoSpotifyOptions,
+) -> Result<String, String> {
+    blasto_spotify_call(method, path, body, false, options)
+}
+
+fn blasto_spotify_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoSpotifyOptions,
+) -> Result<String, String> {
+    blasto_spotify_call(method, path, body, true, options)
 }
 
 fn blasto_spotify_get_track(id: String, options: BlastoSpotifyOptions) -> Result<String, String> {
     let mut path = "/v1/tracks/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_spotify_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.spotify.com",
-        base_env: options.base_url_env.unwrap_or("SPOTIFY_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("SPOTIFY_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_spotify_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_spotify_search(q: String, options: BlastoSpotifyOptions) -> Result<String, String> {
     let mut path = "/v1/search".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("q", q.as_str()), ("type", "track")]));
-    blasto_spotify_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.spotify.com",
-        base_env: options.base_url_env.unwrap_or("SPOTIFY_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("SPOTIFY_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_spotify_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_spotify_get_playlist(id: String, options: BlastoSpotifyOptions) -> Result<String, String> {
     let mut path = "/v1/playlists/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_spotify_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.spotify.com",
-        base_env: options.base_url_env.unwrap_or("SPOTIFY_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("SPOTIFY_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_spotify_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_spotify_get_me(options: BlastoSpotifyOptions) -> Result<String, String> {
     let path = "/v1/me".to_owned();
-    blasto_spotify_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.spotify.com",
-        base_env: options.base_url_env.unwrap_or("SPOTIFY_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("SPOTIFY_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_spotify_call("GET", path, String::new(), false, options)
 }
 

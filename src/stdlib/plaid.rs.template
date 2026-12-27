@@ -2,66 +2,75 @@
 struct BlastoPlaidOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
     client_id_env: Option<&'static str>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_plaid_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoPlaidOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://production.plaid.com",
+        base_env: options.base_url_env.unwrap_or("PLAID_BASE_URL"),
+        auth: BlastoSdkRestAuth::Json(vec![("client_id", options.client_id_env.unwrap_or("PLAID_CLIENT_ID")), ("secret", options.token_env.unwrap_or("PLAID_SECRET"))]),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_plaid_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_plaid_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoPlaidOptions,
+) -> Result<String, String> {
+    blasto_plaid_call(method, path, body, false, options)
+}
+
+fn blasto_plaid_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoPlaidOptions,
+) -> Result<String, String> {
+    blasto_plaid_call(method, path, body, true, options)
 }
 
 fn blasto_plaid_create_link_token(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/link/token/create".to_owned();
-    blasto_plaid_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://production.plaid.com",
-        base_env: options.base_url_env.unwrap_or("PLAID_BASE_URL"),
-        auth: BlastoSdkRestAuth::Json(vec![("client_id", options.client_id_env.unwrap_or("PLAID_CLIENT_ID")), ("secret", options.token_env.unwrap_or("PLAID_SECRET"))]),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_plaid_call("POST", path, json, false, options)
 }
 
 fn blasto_plaid_exchange_public_token(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/item/public_token/exchange".to_owned();
-    blasto_plaid_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://production.plaid.com",
-        base_env: options.base_url_env.unwrap_or("PLAID_BASE_URL"),
-        auth: BlastoSdkRestAuth::Json(vec![("client_id", options.client_id_env.unwrap_or("PLAID_CLIENT_ID")), ("secret", options.token_env.unwrap_or("PLAID_SECRET"))]),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_plaid_call("POST", path, json, false, options)
 }
 
 fn blasto_plaid_get_accounts(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/accounts/get".to_owned();
-    blasto_plaid_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://production.plaid.com",
-        base_env: options.base_url_env.unwrap_or("PLAID_BASE_URL"),
-        auth: BlastoSdkRestAuth::Json(vec![("client_id", options.client_id_env.unwrap_or("PLAID_CLIENT_ID")), ("secret", options.token_env.unwrap_or("PLAID_SECRET"))]),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_plaid_call("POST", path, json, false, options)
 }
 
 fn blasto_plaid_get_transactions(json: String, options: BlastoPlaidOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/transactions/get".to_owned();
-    blasto_plaid_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://production.plaid.com",
-        base_env: options.base_url_env.unwrap_or("PLAID_BASE_URL"),
-        auth: BlastoSdkRestAuth::Json(vec![("client_id", options.client_id_env.unwrap_or("PLAID_CLIENT_ID")), ("secret", options.token_env.unwrap_or("PLAID_SECRET"))]),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_plaid_call("POST", path, json, false, options)
 }
 

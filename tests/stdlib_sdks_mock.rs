@@ -168,10 +168,10 @@ const CASES: &[Case] = &[
             call: r#"send("abc123", "{\"aps\":{}}")"#,
             method: "POST",
             path: "/3/device/abc123",
-            expect: "",
+            expect: OK,
         }],
         auth: Auth::Bearer,
-        reply: b"",
+        reply: JSON,
     },
     Case {
         module: "applepay",
@@ -811,12 +811,38 @@ const CASES: &[Case] = &[
     },
 ];
 
+// Every module can also reach the rest of its service.
+const ANY: &[Op] = &[
+    Op {
+        call: r#"request("PATCH", "/cafe/menu?day=today", "{\"item\":\"Tea\"}", { headers: { "X-Table": "4" }, maxRetries: 1, timeoutMs: 3000 })"#,
+        method: "PATCH",
+        path: "/cafe/menu?day=today",
+        expect: OK,
+    },
+    Op {
+        call: r#"request("DELETE", "/cafe/menu/tea%20cup", "{\"reason\":\"broken\"}")"#,
+        method: "DELETE",
+        path: "/cafe/menu/tea%20cup",
+        expect: OK,
+    },
+    Op {
+        call: r#"requestBytes("PUT", "/cafe/menu.pdf", "{\"size\":1}")"#,
+        method: "PUT",
+        path: "/cafe/menu.pdf",
+        expect: "eyJvayI6dHJ1ZX0=",
+    },
+];
+
+fn ops(case: &Case) -> impl Iterator<Item = &'static Op> {
+    case.ops.iter().chain(ANY)
+}
+
 fn source(case: &Case) -> String {
     let mut text = format!(
-        "import {{ {} }} from \"blasto:{}\";\nfunction show(reply: string): void {{\n    console.log(reply);\n}}\nfunction main(): void {{\n",
+        "import {{ request, requestBytes, {} }} from \"blasto:{}\";\nfunction show(reply: string): void {{\n    console.log(reply);\n}}\nfunction main(): void {{\n",
         case.imports, case.module
     );
-    for op in case.ops {
+    for op in ops(case) {
         text += &format!(
             "    if (const reply = {}) {{\n        show(reply);\n    }} else (const reason) {{\n        show(\"failed \" + reason);\n    }}\n",
             op.call
@@ -979,16 +1005,16 @@ fn every_sdk_reaches_the_mock_server() {
     for case in CASES {
         let mock = Mock::new(200, case.reply);
         let reply = run(case, &mock, &[]);
-        let expected = case
-            .ops
-            .iter()
-            .map(|op| op.expect)
-            .collect::<Vec<_>>()
-            .join("\n");
+        let expected = ops(case).map(|op| op.expect).collect::<Vec<_>>().join("\n");
         assert_eq!(reply, expected, "{}", case.module);
         let seen = mock.all();
-        assert_eq!(seen.len(), case.ops.len(), "{} {seen:?}", case.module);
-        for (op, request) in case.ops.iter().zip(seen.iter()) {
+        assert_eq!(
+            seen.len(),
+            case.ops.len() + ANY.len(),
+            "{} {seen:?}",
+            case.module
+        );
+        for (op, request) in ops(case).zip(seen.iter()) {
             assert_eq!(request.method, op.method, "{} {}", case.module, op.call);
             assert!(
                 path_matches(&request.path, op.path),
@@ -998,6 +1024,28 @@ fn every_sdk_reaches_the_mock_server() {
                 request.path
             );
             check_auth(case, request);
+            let sends = !request.body.is_empty();
+            let kind = if sends { "application/json" } else { "" };
+            assert_eq!(
+                request.header("content-type"),
+                kind,
+                "{} {}",
+                case.module,
+                op.call
+            );
+            let file = op.expect.starts_with("ey");
+            let accept = request.header("accept");
+            assert_eq!(
+                accept == "application/json",
+                !file,
+                "{} {accept}",
+                case.module
+            );
+            let table = if op.method == "PATCH" { "4" } else { "" };
+            assert_eq!(request.header("x-table"), table, "{}", case.module);
+            if op.method == "DELETE" {
+                assert!(request.text().contains("broken"), "{}", case.module);
+            }
         }
     }
 }
@@ -1007,9 +1055,7 @@ fn a_rejected_call_returns_a_structured_error() {
     for case in CASES {
         let mock = Mock::new(401, br#"{"error":"no"}"#);
         let reply = run(case, &mock, &[]);
-        let expected = case
-            .ops
-            .iter()
+        let expected = ops(case)
             .map(|_| r#"failed {"ok":false,"status":401,"code":"unauthorized"}"#)
             .collect::<Vec<_>>()
             .join("\n");

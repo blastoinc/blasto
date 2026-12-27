@@ -2,50 +2,68 @@
 struct BlastoElevenlabsOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_elevenlabs_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoElevenlabsOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.elevenlabs.io",
+        base_env: options.base_url_env.unwrap_or("ELEVENLABS_BASE_URL"),
+        auth: BlastoSdkRestAuth::Header("xi-api-key", options.token_env.unwrap_or("ELEVENLABS_KEY")),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_elevenlabs_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_elevenlabs_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoElevenlabsOptions,
+) -> Result<String, String> {
+    blasto_elevenlabs_call(method, path, body, false, options)
+}
+
+fn blasto_elevenlabs_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoElevenlabsOptions,
+) -> Result<String, String> {
+    blasto_elevenlabs_call(method, path, body, true, options)
 }
 
 fn blasto_elevenlabs_text_to_speech(id: String, json: String, options: BlastoElevenlabsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/v1/text-to-speech/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_sdkrest_bytes(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.elevenlabs.io",
-        base_env: options.base_url_env.unwrap_or("ELEVENLABS_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("xi-api-key", options.token_env.unwrap_or("ELEVENLABS_KEY")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_elevenlabs_call("POST", path, json, true, options)
 }
 
 fn blasto_elevenlabs_list_voices(options: BlastoElevenlabsOptions) -> Result<String, String> {
     let path = "/v1/voices".to_owned();
-    blasto_elevenlabs_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.elevenlabs.io",
-        base_env: options.base_url_env.unwrap_or("ELEVENLABS_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("xi-api-key", options.token_env.unwrap_or("ELEVENLABS_KEY")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_elevenlabs_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_elevenlabs_get_voice(id: String, options: BlastoElevenlabsOptions) -> Result<String, String> {
     let mut path = "/v1/voices/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_elevenlabs_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.elevenlabs.io",
-        base_env: options.base_url_env.unwrap_or("ELEVENLABS_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("xi-api-key", options.token_env.unwrap_or("ELEVENLABS_KEY")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_elevenlabs_call("GET", path, String::new(), false, options)
 }
 

@@ -380,6 +380,14 @@ pub(crate) struct Usage {
     pub transport: (usize, usize),
 }
 
+/// The inputs of `request` in a service module. It reaches every part of the
+/// service, so a program never has to wait for a named function.
+const REST_REQUEST: &[Input] = &[
+    Input::Choice("method", &["GET", "POST", "PUT", "PATCH", "DELETE"]),
+    Input::Text("path"),
+    Input::Text("body"),
+];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Host {
     Cli,

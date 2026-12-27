@@ -2,63 +2,72 @@
 struct BlastoXeroOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
     tenant_env: Option<&'static str>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_xero_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoXeroOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.xero.com",
+        base_env: options.base_url_env.unwrap_or("XERO_BASE_URL"),
+        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("XERO_TOKEN")),
+        headers_env: vec![("xero-tenant-id", options.tenant_env.unwrap_or("XERO_TENANT_ID"))],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_xero_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_xero_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoXeroOptions,
+) -> Result<String, String> {
+    blasto_xero_call(method, path, body, false, options)
+}
+
+fn blasto_xero_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoXeroOptions,
+) -> Result<String, String> {
+    blasto_xero_call(method, path, body, true, options)
 }
 
 fn blasto_xero_get_organisation(options: BlastoXeroOptions) -> Result<String, String> {
     let path = "/api.xro/2.0/Organisation".to_owned();
-    blasto_xero_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.xero.com",
-        base_env: options.base_url_env.unwrap_or("XERO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("XERO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![("xero-tenant-id", options.tenant_env.unwrap_or("XERO_TENANT_ID"))],
-    })
+    blasto_xero_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_xero_get_invoices(options: BlastoXeroOptions) -> Result<String, String> {
     let path = "/api.xro/2.0/Invoices".to_owned();
-    blasto_xero_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.xero.com",
-        base_env: options.base_url_env.unwrap_or("XERO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("XERO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![("xero-tenant-id", options.tenant_env.unwrap_or("XERO_TENANT_ID"))],
-    })
+    blasto_xero_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_xero_create_invoice(json: String, options: BlastoXeroOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/api.xro/2.0/Invoices".to_owned();
-    blasto_xero_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.xero.com",
-        base_env: options.base_url_env.unwrap_or("XERO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("XERO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![("xero-tenant-id", options.tenant_env.unwrap_or("XERO_TENANT_ID"))],
-    })
+    blasto_xero_call("POST", path, json, false, options)
 }
 
 fn blasto_xero_get_contacts(options: BlastoXeroOptions) -> Result<String, String> {
     let path = "/api.xro/2.0/Contacts".to_owned();
-    blasto_xero_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.xero.com",
-        base_env: options.base_url_env.unwrap_or("XERO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("XERO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![("xero-tenant-id", options.tenant_env.unwrap_or("XERO_TENANT_ID"))],
-    })
+    blasto_xero_call("GET", path, String::new(), false, options)
 }
 

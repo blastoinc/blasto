@@ -40,6 +40,24 @@ To try the same call against a mock server on your computer, set the base addres
 export OPENWEATHER_BASE_URL='http://127.0.0.1:8080'
 ```
 
+## Use the rest of a service
+
+Each module names a few common calls. `request` reaches everything else the service offers, with the same address and key. This asks OpenWeather about the air in London.
+
+```text
+import { request } from "blasto:openweather";
+
+function main(): void {
+    console.log(request("GET", "/data/2.5/air_pollution?lat=51.5&lon=-0.12", ""));
+}
+```
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Copy the path from the service's own guide, starting after the web address. The last input is the JSON to send, or empty text for none.
+
+Use [`encode`](core-modules.md) from `blasto:url` for text that a person typed, so a space or `&` cannot change the path. `requestBytes` takes the same inputs and returns a picture, sound or PDF as base64.
+
+**`request` can do anything your key allows**, including deleting records or spending money. Give the key only the access your program needs.
+
 ## Keep keys out of the code
 
 Every option holds the name of an environment variable, never its value.
@@ -66,7 +84,7 @@ if (const report = current("London")) {
 
 When the service answers with a status outside 200 to 299, the reason is JSON such as `{"ok":false,"status":401,"code":"unauthorized"}`. Other failures keep a short text reason, such as a missing environment variable.
 
-In `test`, every call fails with `the network is off in tests`. Use a backup so the test can still check what your program does next.
+A path must start with one `/`, stay below the service's address and hold only plain characters. In `test`, every call fails with `the network is off in tests`. Use a backup so the test can still check what your program does next.
 
 ## Choose a module
 
@@ -101,7 +119,20 @@ Each module needs its own import. Two modules can share a name such as `track` o
 
 `tokenEnv` names the token, key or Basic value. `baseUrlEnv` names the base address. Leave both out to use the defaults in the table. Plaid also takes `clientIdEnv`. APNs takes `topicEnv`. Xero takes `tenantEnv`.
 
+Every function also takes these options.
+
+| Option | What it does |
+| --- | --- |
+| `headers: { "X-Shop": "Main" }` | Sends extra headers. Never put a key here. The module already adds its own sign-in. |
+| `maxRetries: 2` | Tries a busy service again, up to 10 times. A repeated request can act twice, so check the service's guide before you use it to send money or create a record. |
+| `timeoutMs: 5000` | Stops waiting after this long, up to 300,000. A server always answers within 4 seconds. |
+
+A module asks for a JSON reply and sends JSON. To send something else, name it with a `Content-Type` header.
+
 ## Function names
+
+Every module has `request` and `requestBytes`. These are the named calls.
+
 
 - App Store: `getTransaction`, `getTransactionHistory`, `getSubscriptionStatuses`, `lookupOrder`
 - APNs: `send`

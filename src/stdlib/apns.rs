@@ -4,11 +4,23 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 pub(super) static MODULE: Module = Module {
     name: "apns",
     uses_http: true,
-    functions: &[Function {
-        name: "send",
-        rust: "blasto_apns_send",
-        inputs: &[Input::Text("id"), Input::Text("json")],
-    }],
+    functions: &[
+        Function {
+            name: "send",
+            rust: "blasto_apns_send",
+            inputs: &[Input::Text("id"), Input::Text("json")],
+        },
+        Function {
+            name: "request",
+            rust: "blasto_apns_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_apns_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
+    ],
     options: &[
         OptionField {
             name: "tokenEnv",
@@ -24,6 +36,21 @@ pub(super) static MODULE: Module = Module {
             name: "topicEnv",
             rust: "topic_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoApnsOptions",
