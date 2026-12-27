@@ -1,5 +1,5 @@
 //! Common data rules for specs, proposals and measurements.
-use serde::de::{Error, MapAccess, SeqAccess, Visitor};
+use serde::de::{Error, MapAccess, SeqAccess, Unexpected, Visitor};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -9,9 +9,14 @@ use std::io::Read;
 
 pub(super) type Result<T> = std::result::Result<T, String>;
 
+// The Node checkers use the same limits: spec/data.mjs for versions 1 to 4 and
+// saved reports, and spec/contracts.mjs for version 5 service specs.
 pub(super) const LIMIT: u64 = 64 * 1024;
+pub(super) const SERVICE_LIMIT: u64 = 256 * 1024;
 const FILE_ERROR: &str =
     "Use a regular UTF-8 JSON file up to 64 KiB with unique keys and unsigned integers.";
+const LARGE_ERROR: &str = "Use a UTF-8 JSON file up to 64 KiB, or up to 256 KiB for a version 5 \
+     service spec, with unique keys.";
 
 pub(super) fn require(test: bool, msg: impl Into<String>) -> Result<()> {
     if test {
@@ -23,55 +28,101 @@ pub(super) fn require(test: bool, msg: impl Into<String>) -> Result<()> {
 
 // Visit every object before conversion to Value can discard duplicate keys.
 // serde_json sends negative integers to visit_i64 and decimals, exponents
-// and -0 to visit_f64. Leaving both unimplemented rejects those spellings.
-pub(super) struct Input(pub(super) Value);
-struct InputVisitor;
+// and -0 to visit_f64. Both are rejected unless ANY_NUMBER is set. Only service
+// specs set it, because the default for a request field can be any JSON value.
+struct Input<const ANY_NUMBER: bool = false>(Value);
+struct InputVisitor<const ANY_NUMBER: bool>;
 
-impl<'de> Deserialize<'de> for Input {
+impl<'de, const ANY_NUMBER: bool> Deserialize<'de> for Input<ANY_NUMBER> {
     fn deserialize<D: Deserializer<'de>>(de: D) -> std::result::Result<Self, D::Error> {
         de.deserialize_any(InputVisitor)
     }
 }
 
-impl<'de> Visitor<'de> for InputVisitor {
-    type Value = Input;
+impl<'de, const ANY_NUMBER: bool> Visitor<'de> for InputVisitor<ANY_NUMBER> {
+    type Value = Input<ANY_NUMBER>;
 
     fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
         f.write_str(FILE_ERROR)
     }
 
-    fn visit_unit<E>(self) -> std::result::Result<Input, E> {
+    fn visit_unit<E>(self) -> std::result::Result<Self::Value, E> {
         Ok(Input(Value::Null))
     }
 
-    fn visit_bool<E>(self, value: bool) -> std::result::Result<Input, E> {
+    fn visit_bool<E>(self, value: bool) -> std::result::Result<Self::Value, E> {
         Ok(Input(value.into()))
     }
 
-    fn visit_u64<E>(self, value: u64) -> std::result::Result<Input, E> {
+    fn visit_u64<E>(self, value: u64) -> std::result::Result<Self::Value, E> {
         Ok(Input(value.into()))
     }
 
-    fn visit_str<E>(self, value: &str) -> std::result::Result<Input, E> {
+    fn visit_i64<E: Error>(self, value: i64) -> std::result::Result<Self::Value, E> {
+        if ANY_NUMBER {
+            Ok(Input(value.into()))
+        } else {
+            Err(E::invalid_type(Unexpected::Signed(value), &self))
+        }
+    }
+
+    fn visit_f64<E: Error>(self, value: f64) -> std::result::Result<Self::Value, E> {
+        if ANY_NUMBER {
+            Ok(Input(value.into()))
+        } else {
+            Err(E::invalid_type(Unexpected::Float(value), &self))
+        }
+    }
+
+    fn visit_str<E>(self, value: &str) -> std::result::Result<Self::Value, E> {
         Ok(Input(value.into()))
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Input, A::Error> {
+    fn visit_seq<A: SeqAccess<'de>>(
+        self,
+        mut seq: A,
+    ) -> std::result::Result<Self::Value, A::Error> {
         let mut values = Vec::new();
-        while let Some(Input(value)) = seq.next_element()? {
+        while let Some(Input::<ANY_NUMBER>(value)) = seq.next_element()? {
             values.push(value);
         }
         Ok(Input(Value::Array(values)))
     }
 
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> std::result::Result<Input, A::Error> {
+    fn visit_map<A: MapAccess<'de>>(
+        self,
+        mut map: A,
+    ) -> std::result::Result<Self::Value, A::Error> {
         let mut fields = Map::new();
-        while let Some((name, Input(value))) = map.next_entry()? {
+        while let Some((name, Input::<ANY_NUMBER>(value))) = map.next_entry()? {
             if fields.insert(name, value).is_some() {
                 return Err(A::Error::custom(FILE_ERROR));
             }
         }
         Ok(Input(Value::Object(fields)))
+    }
+}
+
+/// Read strict JSON. Report the strict error unless this is a service spec.
+pub(super) fn parse(json: &[u8]) -> serde_json::Result<Value> {
+    serde_json::from_slice(json)
+        .map(|Input::<false>(value)| value)
+        .or_else(|error| match serde_json::from_slice(json) {
+            Ok(Input::<true>(value)) if is_service(&value) => Ok(value),
+            _ => Err(error),
+        })
+}
+
+pub(super) fn is_service(spec: &Value) -> bool {
+    // JavaScript reads 5, 5.0 and 5e0 as the same number.
+    spec["version"].as_f64() == Some(5.0)
+}
+
+pub(super) fn limit(spec: &Value) -> u64 {
+    if is_service(spec) {
+        SERVICE_LIMIT
+    } else {
+        LIMIT
     }
 }
 
@@ -82,13 +133,14 @@ pub(super) type Identity = std::path::PathBuf;
 #[cfg(windows)]
 pub(super) type Identity = fs::File;
 
-fn regular(info: &fs::Metadata) -> bool {
-    info.is_file() && !crate::modules::linked(info) && info.len() <= LIMIT
+fn regular(info: &fs::Metadata) -> Result<()> {
+    require(info.is_file() && !crate::modules::linked(info), FILE_ERROR)?;
+    require(info.len() <= SERVICE_LIMIT, LARGE_ERROR)
 }
 
 pub(super) fn read_spec(path: &str, candidate: Option<&Identity>) -> Result<(Value, Identity)> {
     let before = fs::symlink_metadata(path).map_err(|_| FILE_ERROR)?;
-    require(regular(&before), FILE_ERROR)?;
+    regular(&before)?;
     let mut options = fs::OpenOptions::new();
     options.read(true);
     // Also guard against a link or FIFO substituted between inspection and open.
@@ -119,7 +171,7 @@ pub(super) fn read_spec(path: &str, candidate: Option<&Identity>) -> Result<(Val
         }
     })?;
     let opened = file.metadata().map_err(|_| FILE_ERROR)?;
-    require(regular(&opened), FILE_ERROR)?;
+    regular(&opened)?;
     #[cfg(unix)]
     let identity = {
         let key = (opened.dev(), opened.ino());
@@ -141,7 +193,14 @@ pub(super) fn read_spec(path: &str, candidate: Option<&Identity>) -> Result<(Val
         .map_err(|_| FILE_ERROR)?;
     require(bytes.len() as u64 == opened.len(), FILE_ERROR)?;
     let json = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
-    let Input(value) = serde_json::from_slice(json).map_err(|_| FILE_ERROR)?;
+    let error = if opened.len() > LIMIT {
+        LARGE_ERROR
+    } else {
+        FILE_ERROR
+    };
+    let value = parse(json).map_err(|_| error)?;
+    // The version is known only after reading, so check the smaller limit here.
+    require(opened.len() <= limit(&value), error)?;
     #[cfg(windows)]
     let identity = file;
     Ok((value, identity))
@@ -288,7 +347,14 @@ mod tests {
         assert_eq!(read_json(name).unwrap(), json!({}));
         bytes.push(b' ');
         fs::write(name, bytes).unwrap();
-        assert_eq!(read_json(name).unwrap_err(), FILE_ERROR);
+        assert_eq!(read_json(name).unwrap_err(), LARGE_ERROR);
+        let mut service = br#"{"version":5}"#.to_vec();
+        service.resize(SERVICE_LIMIT as usize, b' ');
+        fs::write(name, &service).unwrap();
+        assert_eq!(read_json(name).unwrap(), json!({"version":5}));
+        service.push(b' ');
+        fs::write(name, service).unwrap();
+        assert_eq!(read_json(name).unwrap_err(), LARGE_ERROR);
         fs::write(name, b"\"\xff\"").unwrap();
         assert_eq!(read_json(name).unwrap_err(), FILE_ERROR);
     }

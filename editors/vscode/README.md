@@ -1,6 +1,6 @@
 # Blasto for VS Code and Cursor
 
-Open a `.blasto` file to see highlighted code. Hover over a function, start typing its name for completions or press F12 on a call to find its definition. Open the Problems panel to see diagnostics. BlastoSpec files (`.blastospec`) get JSON highlighting and diagnostics only. The server checks specs up to 64 KiB. It marks syntax errors inline and reports schema errors at the start of the file.
+Open a `.blasto` file to see highlighted code. Hover over a function, start typing its name for completions or press F12 on a call to find its definition. Open the Problems panel to see diagnostics. BlastoSpec files (`.blastospec`) get JSON highlighting and diagnostics only. The server checks specs up to 64 KiB. A server built after 0.8.0 also checks version 5 service specs up to 256 KiB. It marks syntax errors inline and reports schema errors at the start of the file.
 
 ## Install the source preview
 
