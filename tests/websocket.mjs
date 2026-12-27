@@ -8,6 +8,7 @@ import { execFile, spawn } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request as ask } from 'node:http'
+import { createServer as createSecureServer } from 'node:tls'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -115,6 +116,7 @@ server.on('upgrade', (request, socket, head) => {
   if (path === '/broken') { say(TEXT, 'Tea'); return wait(50).then(() => socket.destroy()) }
   if (path === '/large') { say(TEXT, 'x'.repeat(2 << 20)); return say(CLOSE, goodbye(1000)) }
   if (path === '/huge') return say(TEXT, 'x'.repeat(17 << 20))
+  if (path === '/flood') { for (let i = 0; i < 150000; i++) say(TEXT, ''); return }
   if (path === '/late') return wait(900).then(() => say(TEXT, 'Tea at last'))
 })
 
@@ -167,6 +169,7 @@ globalThis.fetch = (address, options = {}) => {
 }
 
 writeFileSync(join(folder, 'cafe.blasto'), `import { connect, send, sendBytes, next, nextFull, close, closeWith } from "blasto:websocket";
+import { request as push } from "blasto:apns";
 
 function say(reply: string): void { console.log(reply); }
 function open(url: string, kind: string): string {
@@ -183,6 +186,8 @@ function readFull(socket: string): string {
     if (const text = nextFull(socket)) { return text; } else (const reason) { return "!" + reason; }
 }
 function main(url: string, kind: string, step: string): void {
+    // Apple needs HTTP/2, and a WebSocket needs HTTP/1.1.
+    if (step === "push") { say(push("POST", "/3/device/1", "{}")); return; }
     if (step === "open") {
         if (const text = connect(url, { protocol: "tea.v2" })) { say("open"); } else (const reason) { say("!" + reason); }
         return;
@@ -221,6 +226,10 @@ function main(url: string, kind: string, step: string): void {
         while (text.startsWith("!no message")) { say(text); text = read(socket); }
         say(text);
     }
+    if (step === "busy") {
+        // Wait for something else while the messages pile up.
+        say(read(connect(url.replace("flood", "late")) ?? ""));
+    }
     if (step === "leave") { say(send(socket, "Tea")); }
 }
 `)
@@ -236,6 +245,7 @@ function main(): void {}
 `)
 
 let web
+let secureServer
 let kitchen
 let cloud
 // Start the same Worker in Cloudflare's local runtime and return its address.
@@ -361,6 +371,20 @@ try {
     assert.match(out, /^!a message exceeds (16 MiB|4 MiB, the limit in a Worker)$/)
   }
 
+  // Empty messages must not fill up a Worker that is busy.
+  const from = seen.length
+  assert.equal(await targets.worker([`${local}/flood`, 'usual', 'busy']), 'Tea at last')
+  await quiet('flood')
+  assert.deepEqual(seen[from].got[0], [CLOSE, goodbye(1009)])
+  // An encrypted connection asks for HTTP/1.1 only. The program does not trust
+  // this server, so it stops right after that.
+  let offered
+  secureServer = createSecureServer({ ALPNCallback: ({ protocols }) => { offered = protocols } })
+  secureServer.on('tlsClientError', () => {})
+  await new Promise(ready => secureServer.listen(0, '127.0.0.1', ready))
+  assert.match(await targets.native([`wss://localhost:${secureServer.address().port}/`, 'usual', 'open']), /^!/)
+  assert.deepEqual(offered, ['http/1.1'])
+
   // The example prints what its guide shows.
   const example = resolve(dirname(fileURLToPath(import.meta.url)), '../examples/websocket')
   await build(join(example, 'order.blasto'), '-o', 'order')
@@ -384,6 +408,7 @@ try {
   console.log('Messages go both ways from native programs, Workers and web routes.')
 } finally {
   web?.kill()
+  secureServer?.close()
   kitchen?.kill()
   cloud?.kill()
   server.closeAllConnections()

@@ -31,6 +31,15 @@ struct BlastoWebsocketState {
     ended: Option<&'static str>,
 }
 
+// Another module can turn on HTTP/2, where a WebSocket cannot start this way. So
+// this client only speaks HTTP/1.1.
+fn blasto_websocket_runtime() -> Option<&'static BlastoHttpRuntime> {
+    static RUNTIME: std::sync::OnceLock<Option<BlastoHttpRuntime>> = std::sync::OnceLock::new();
+    RUNTIME
+        .get_or_init(|| blasto_http_runtime_of(reqwest::Client::builder().http1_only()))
+        .as_ref()
+}
+
 fn blasto_websocket_start(
     _id: u32,
     mut request: BlastoHttpRequest,
@@ -52,7 +61,7 @@ fn blasto_websocket_start(
     ]);
     // Wait on another thread, away from a server's own Tokio threads.
     let opening = std::thread::spawn(move || {
-        let runtime = blasto_http_runtime().ok_or("could not start the HTTP client")?;
+        let runtime = blasto_websocket_runtime().ok_or("could not start the HTTP client")?;
         let (reply, body) = blasto_http_tries(runtime, request)?;
         let headers = reply.headers.clone();
         blasto_http_finish(BlastoHttpShape::Socket, reply)?;

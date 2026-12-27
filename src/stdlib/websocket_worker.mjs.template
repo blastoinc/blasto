@@ -39,6 +39,8 @@ function blastoWebsocket(socket, timeoutMs) {
   const add = (item, size = 0, last = false) => {
     if (ended) return
     ended = last
+    // Many tiny messages take room too.
+    size += 64
     waiting += size
     ready.push([item, size])
     wake()

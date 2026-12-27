@@ -25,7 +25,7 @@ Source preview. A service module returned only the body of a good reply. A progr
 - All 85 modules with `requestBytes` have it. The inputs, options and checks are the same.
 - A refusal such as 422 is a normal reply here, with the words of the service in `body`. `request` still turns it into a short reason without those words.
 - The address is left out, because Firebase, Google Maps and others carry the key there.
-- For signed services, `requestFull` tries again after 429 and 5xx. It does not try again after an AWS 400 that means "slow down", as `request` does.
+- `requestFull` tries again after the same replies as `request`. That includes an AWS 400 that means "slow down".
 - [The reply check](tests/replies.mjs) compares both targets for one module of each kind of sender, with refusals, files, empty replies, repeated headers and a reply that is too large.
 - Not tested: a real account at any service.
 
