@@ -7,9 +7,9 @@ The website source left this repository. Specs that remain here live under `spec
 Source preview. `blasto:http` has `getStream`, `postStream` and `requestStream`, which return once a reply starts. `next` returns the text that has arrived and `nextEvent` the next server-sent event. Empty text means the end, so an ordinary `while` loop reads a whole reply. No new syntax was needed. The [language spec](spec/language.blastospec) is at revision 27.
 
 - The rules for messages live in shared Rust, so native programs and Workers split them the same way. Each host only supplies text and never cuts a character in half.
-- A native program reads on its own thread, so a wait ends on time. A Worker reads a little ahead with `fetch`. A Worker that cannot pause gets the saved parts again after each restart, so a long reply costs more work there.
+- A native program reads in a task that `close` stops at once, even while the service is silent. A Worker reads a little ahead with `fetch`. A Worker that cannot pause gets the saved parts again after each restart, so a long reply costs more work there.
 - Reading does not count toward the 20 calls of one Worker visit. There is a separate limit of 10,000 parts.
-- A server drops replies that an earlier request on the same thread left open. A Worker closes them when the program ends or the visitor leaves.
+- A server closes what a handler left open as soon as that handler ends. A reply opened in one `parallelMap` thread cannot be read in another. A Worker closes them when the program ends or the visitor leaves.
 
 `tests/http_stream.mjs` runs the same programs natively, in a restarted Worker and behind web routes. `tests/worker_live.mjs` compares a paused and a restarted Worker in Cloudflare's local runtime. A local server sends text one byte at a time, stops halfway, stays silent or sends bytes that are not text. No AI service, account or deployed Worker was used.
 

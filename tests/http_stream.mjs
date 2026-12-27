@@ -82,6 +82,10 @@ const server = createServer(async (request, response) => {
   }
   if (url === '/stuck') return response.write('One')
   if (url === '/late') return
+  if (url === '/let-go') {
+    for (let i = 0; !left && i < 200; i++) await wait(10)
+    return response.end(`${left} closed`)
+  }
   if (url === '/slow') {
     for (let i = 0; i < 6; i++) {
       response.write(`${i}`)
@@ -124,7 +128,7 @@ const loop = (read, start) => `
         } else (const reason) {
             console.log("not started " + reason);
         }`
-const reader = `import { getStream, postStream, requestStream, next, nextEvent, close } from "blasto:http";
+const reader = `import { get, getStream, postStream, requestStream, next, nextEvent, close } from "blasto:http";
 function main(action: string, url: string): void {
     if (action === "next") {${loop('next', 'getStream(url)')}
     } else if (action === "event") {${loop('nextEvent', 'getStream(url)')}
@@ -142,6 +146,9 @@ function main(action: string, url: string): void {
         console.log(next(reply));
         close(reply);
         console.log("closed");
+    } else if (action === "closed") {
+        close(getStream(url + "/stuck"));
+        console.log(get(url + "/let-go"));
     } else if (action === "count") {
         const reply = getStream(url);
         let going = true;
@@ -160,6 +167,22 @@ function main(action: string, url: string): void {
         console.log(next(action) ?? "unknown");
         if (const text = close(action)) { console.log(text); } else (const reason) { console.log(reason); }
     }
+}
+`
+const parallel = `import { getStream, next } from "blasto:http";
+function words(url: string): string {
+    const reply = getStream(url);
+    let text = "";
+    let part = next(reply);
+    while (part !== "") { text = text + part; part = next(reply); }
+    return text;
+}
+function main(url: string): void {
+    const mine = getStream(url);
+    const others = [url, url].parallelMap(item => getStream(item), 2);
+    if (const text = next(others[0])) { console.log(text); } else (const reason) { console.log(reason); }
+    const texts = [url, url].parallelMap(item => words(item), 2);
+    console.log(texts[1]);
 }
 `
 const routes = site => `import { getStream, next, nextEvent } from "blasto:http";
@@ -191,9 +214,11 @@ try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))
   const site = `http://127.0.0.1:${server.address().port}`
   writeFileSync(join(cwd, 'reader.blasto'), reader)
+  writeFileSync(join(cwd, 'parallel.blasto'), parallel)
   writeFileSync(join(cwd, 'routes.blasto'), routes(site))
   await Promise.all([
     build('reader', 'reader.blasto'),
+    build('parallel', 'parallel.blasto'),
     build('chat', example),
     build('reader-worker', 'reader.blasto', '--emit=worker-module', '--release'),
     build('chat-worker', example, '--emit=worker-module', '--release'),
@@ -297,7 +322,13 @@ try {
     assert.equal(await read('close', '/stuck'), 'One\nclosed', way)
     for (let i = 0; !left && i < 200; i++) await wait(10)
     assert.equal(left, 1, way)
+    // The program keeps running here, so only `close` can have done it.
+    await quiet()
+    assert.equal(await run('reader', ['closed', site]), '1 closed', way)
   }
+  // A reply belongs to the thread that opened it. Another never reads it.
+  assert.equal(await ways.native.run('parallel', [`${site}/words`]),
+    'use the value that getStream, postStream or requestStream returned\nCaf\u00e9 \u{1f375} is open')
   for (const way of ['paused', 'restarted']) {
     if (!ways[way]) continue
     // When the visitor leaves, the Worker stops the reply from the service.
@@ -330,7 +361,12 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(join(cwd, '
     if (log.includes('\n')) break
   }
   const home = /http:\S+/.exec(log)[0]
-  for (let i = 0; i < 10; i++) assert.deepEqual(await (await fetch(`${home}/first`)).json(), { reply: 'One' })
+  for (let i = 0; i < 10; i++) {
+    await quiet()
+    assert.deepEqual(await (await fetch(`${home}/first`)).json(), { reply: 'One' })
+  }
+  // The last one closes too, without another visitor.
+  await quiet()
   assert.deepEqual(await (await fetch(`${home}/all`)).json(), { reply: expected })
   console.log(`Replies arrived piece by piece: ${Object.keys(ways).join(', ')} and web routes`)
 } finally {

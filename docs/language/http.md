@@ -317,7 +317,7 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | `the reply exceeds 1 MiB` | Ask the service for less at a time, or use `getBytes`. |
 | `the reply is not UTF-8 text` | The address returns text. For a file, use `getBytes`. |
 | `8 replies are open. Read one to its end or close it first` | Close the replies you no longer need. |
-| `use the value that getStream, postStream or requestStream returned` | The value you pass to `next`, `nextEvent` or `close`. |
+| `use the value that getStream, postStream or requestStream returned` | The value you pass to `next`, `nextEvent` or `close`. Inside `parallelMap`, read a reply in the same step that opened it. |
 | `could not read the reply` | The service stopped before the end. |
 | `the reply is not JSON` | The address belongs to an API and not to a web page. |
 | `too many redirects` | The address leads back to itself, or `maxRedirects` is too low. |

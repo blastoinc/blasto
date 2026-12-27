@@ -2,6 +2,9 @@
 //!
 //! `cargo test --offline` compiles the generated Rust with the small `reqwest`
 //! stand-in in `tests/support`. No test calls an outside service.
+#[path = "support/standin.rs"]
+mod standin;
+
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -216,28 +219,7 @@ fn program() -> &'static Path {
             &dir,
             &["build", "main.blasto", "--emit=rust", "-o", "main.rs"],
         );
-        let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/reqwest.rs");
-        let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-        let mut command = Command::new(&rustc);
-        command
-            .current_dir(&dir)
-            .args(["--edition=2021", "--crate-type=rlib"]);
-        finish(
-            command
-                .args(["--cap-lints=allow", "--crate-name=reqwest"])
-                .arg(library),
-        );
-        let program = format!("main{}", std::env::consts::EXE_SUFFIX);
-        let mut command = Command::new(&rustc);
-        command
-            .current_dir(&dir)
-            .args(["--edition=2021", "main.rs", "-o"]);
-        finish(
-            command
-                .arg(&program)
-                .args(["--extern", "reqwest=libreqwest.rlib"]),
-        );
-        dir.join(program)
+        standin::compile(&dir)
     })
 }
 

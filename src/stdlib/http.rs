@@ -288,18 +288,22 @@ mod runtime {
         assert!(blasto_http_text(b"a\0b".to_vec()).is_err());
     }
 
+    fn open() -> BlastoHttpStream {
+        BlastoHttpStream {
+            source: BlastoHttpSource(1),
+            text: String::new(),
+            scanned: 0,
+            data: String::new(),
+            skip: false,
+            started: false,
+        }
+    }
+
     #[test]
     fn messages_have_the_same_text_however_they_arrive() {
         let text = "\u{feff}: hi\ndata: Mint\n\ndata:tea\r\nid: 1\r\n\r\ndata: a\rdata:  b\r\rdata:\n\ndata\ndata: c\n\ndata: cut";
         let read = |size: usize| {
-            let mut stream = BlastoHttpStream {
-                source: BlastoHttpSource(1),
-                text: String::new(),
-                scanned: 0,
-                data: String::new(),
-                skip: false,
-                started: false,
-            };
+            let mut stream = open();
             let letters: Vec<char> = text.chars().collect();
             let mut found = Vec::new();
             for part in letters.chunks(size) {
@@ -312,6 +316,29 @@ mod runtime {
         };
         for size in [1, 2, 3, 7, 1000] {
             assert_eq!(read(size), ["Mint", "tea", "a\n b", "\nc"], "{size}");
+        }
+    }
+
+    #[test]
+    fn the_size_of_a_message_does_not_depend_on_its_parts() {
+        for (size, fits) in [(BLASTO_HTTP_LIMIT, true), (BLASTO_HTTP_LIMIT + 1, false)] {
+            let text = format!("data: a\ndata: {}\n\n", "x".repeat(size - 2));
+            for split in [0, 8, 14, 20, text.len() - 2, text.len() - 1, text.len()] {
+                let mut stream = open();
+                stream.text = text[..split].into();
+                let mut found = stream.event();
+                if found == Ok(None) {
+                    stream.text.push_str(&text[split..]);
+                    found = stream.event();
+                }
+                let found = found.map(|message| message.unwrap().len());
+                let expected = if fits {
+                    Ok(size)
+                } else {
+                    Err("a message exceeds 1 MiB".into())
+                };
+                assert_eq!(found, expected, "{split}");
+            }
         }
     }
 
@@ -335,8 +362,11 @@ mod runtime {
         for wrong in ["", "0", "-1", "99", "Tea"] {
             assert!(read(wrong).is_err(), "{wrong}");
         }
-        blasto_http_forget();
-        assert_eq!(read(&last).unwrap(), "");
+        // A reply from another thread is never mistaken for one of these.
+        let other = std::thread::spawn(move || blasto_http_get_stream(URL.into(), none()));
+        assert!(read(&other.join().unwrap().unwrap()).is_err());
+        drop(BlastoHttpVisit);
+        assert!(read(&last).is_err());
         assert!(blasto_http_get_stream("example.com".into(), none()).is_err());
     }
 

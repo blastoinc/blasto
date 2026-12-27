@@ -2,6 +2,9 @@
 //!
 //! REST calls go through the same `reqwest` stand-in as the HTTP mock tests, so
 //! `cargo test --offline` needs no packages. `tests/imap.mjs` covers IMAP and `tests/smtp_worker.mjs` covers SMTP.
+#[path = "support/standin.rs"]
+mod standin;
+
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -73,37 +76,7 @@ fn rust_program(dir: &Path, source: &str) -> PathBuf {
         "{}",
         String::from_utf8_lossy(&built.stderr)
     );
-    let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support/reqwest.rs");
-    let rustc = std::env::var_os("RUSTC").unwrap_or_else(|| "rustc".into());
-    let lib = Command::new(&rustc)
-        .current_dir(dir)
-        .args([
-            "--edition=2021",
-            "--crate-type=rlib",
-            "--crate-name=reqwest",
-            "--cap-lints=allow",
-        ])
-        .arg(&library)
-        .output()
-        .unwrap();
-    assert!(
-        lib.status.success(),
-        "{}",
-        String::from_utf8_lossy(&lib.stderr)
-    );
-    let program = format!("main{}", std::env::consts::EXE_SUFFIX);
-    let bin = Command::new(&rustc)
-        .current_dir(dir)
-        .args(["--edition=2021", "main.rs", "-o", &program, "--extern"])
-        .arg(format!("reqwest={}", dir.join("libreqwest.rlib").display()))
-        .output()
-        .unwrap();
-    assert!(
-        bin.status.success(),
-        "{}",
-        String::from_utf8_lossy(&bin.stderr)
-    );
-    dir.join(program)
+    standin::compile(dir)
 }
 
 struct HttpMock {
