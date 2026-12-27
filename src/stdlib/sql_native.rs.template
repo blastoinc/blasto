@@ -192,12 +192,16 @@ macro_rules! blasto_sql_run_on {
                 let wrong = match name {
                     // One statement can make the table for the next, so SQLite
                     // cannot prepare the list before it runs.
-                    "SQLite" => blasto_sql_needed($sql) != kinds.len(),
-                    "PostgreSQL" => blasto_sql_unused($sql, kinds.len()),
-                    _ => false,
+                    "SQLite" => match blasto_sql_needed($sql) {
+                        Some(needed) if needed == kinds.len() => None,
+                        Some(_) => Some(BLASTO_SQL_COUNT),
+                        None => Some("use either ? or ?1 in a statement, not both"),
+                    },
+                    "PostgreSQL" if blasto_sql_unused($sql, kinds.len()) => Some(BLASTO_SQL_COUNT),
+                    _ => None,
                 };
-                if wrong {
-                    Err(BLASTO_SQL_COUNT.to_owned())
+                if let Some(wrong) = wrong {
+                    Err(wrong.to_owned())
                 } else if name == "SQLite" {
                     Ok(())
                 } else {

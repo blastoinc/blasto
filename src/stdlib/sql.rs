@@ -144,6 +144,7 @@ mod runtime {
             ("SELECT ?1, ?1", 1),
             ("SELECT ?2", 2),
             ("SELECT $1, ?03", 3),
+            ("SELECT? LIMIT?", 2),
             ("INSERT INTO a VALUES (?1); INSERT INTO a VALUES (?1)", 1),
             ("CREATE TABLE a (b); INSERT INTO a VALUES (?); SELECT ?", 2),
             ("SELECT 'it''s ?', \"?\", `?`, [?], ?", 1),
@@ -151,8 +152,10 @@ mod runtime {
             ("SELECT cost$1, é$2, 5 - ?", 1),
             ("SELECT '?", 0),
         ] {
-            assert_eq!(blasto_sql_needed(sql), needed, "{sql}");
+            assert_eq!(blasto_sql_needed(sql), Some(needed), "{sql}");
         }
+        assert_eq!(blasto_sql_needed("SELECT ?1, ?"), None);
+        assert_eq!(blasto_sql_needed("SELECT ?1; SELECT ?, ?"), Some(2));
         for (sql, count, unused) in [
             ("SELECT 1", 0, false),
             ("SELECT 1", 1, true),

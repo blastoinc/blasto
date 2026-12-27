@@ -122,9 +122,11 @@ fn blasto_sql_control(sql: &str) -> bool {
 }
 
 // Count the values a SQLite list of statements needs before the first one runs.
-// Each `?` takes the next value. `?2` and `$2` always mean the second one.
-fn blasto_sql_needed(sql: &str) -> usize {
+// Each `?` takes the next value. `?2` and `$2` always mean the second one. The
+// driver mixes up the values if one statement uses both, so return nothing.
+fn blasto_sql_needed(sql: &str) -> Option<usize> {
     let (mut next, mut highest) = (0, 0);
+    let (mut plain, mut numbered) = (false, false);
     let mut rest = sql;
     let mut word = false;
     while let Some(first) = rest.chars().next() {
@@ -135,13 +137,22 @@ fn blasto_sql_needed(sql: &str) -> usize {
             '[' => skip("]"),
             '-' if after.starts_with('-') => skip("\n"),
             '/' if after.starts_with('*') => after[1..].split_once("*/").map_or("", |(_, rest)| rest),
-            '?' | '$' if !word => {
+            ';' => {
+                (plain, numbered) = (false, false);
+                after
+            }
+            '?' | '$' if first == '?' || !word => {
                 let end = after.find(|c: char| !c.is_ascii_digit());
                 let (digits, rest) = after.split_at(end.unwrap_or(after.len()));
                 if !digits.is_empty() {
+                    numbered = true;
                     highest = highest.max(digits.parse().unwrap_or(usize::MAX));
                 } else if first == '?' {
+                    plain = true;
                     next += 1;
+                }
+                if plain && numbered {
+                    return None;
                 }
                 rest
             }
@@ -150,7 +161,7 @@ fn blasto_sql_needed(sql: &str) -> usize {
         // A name such as cost$1 can hold a dollar sign.
         word = first.is_alphanumeric() || matches!(first, '_' | '$');
     }
-    highest.max(next)
+    Some(highest.max(next))
 }
 
 // PostgreSQL counts a value even if the SQL never mentions its placeholder.
