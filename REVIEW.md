@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Service specs in `blasto spec check`
+
+Source preview. `blasto spec check spec/language.blastospec` failed because the file had grown past 64 KiB. The size hid a second problem. The command could not read version 5 service specs at all, so even the 2 KB service examples failed. CI missed both because it ran only the coverage script on this file.
+
+Splitting the file would not have helped, since each part would still be version 5. The 64 KiB limit arrived with the first checker. The commit gives no reason, but `spec/data.mjs`, the AI tools and exact boundary tests share it, so it stays for versions 1 to 4, reports and proposals. Version 5 now has the 256 KiB limit that `spec/contracts.mjs` already used. `blasto spec check` and the editor apply the same rules as that file to one service spec. Comparing services and finding breaking changes still need the Node command. The coverage script and `blastospec.enforcement.json` are unchanged and still read one language file.
+
+A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 168 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 31 updates three format rules for owner review. No website or package was published.
+
 ## Keep the old mail code out of the module script
 
 `scripts/generate_phase34_sdks.py` still held the first version of `blasto:smtp`, which sent the password without encryption. Running the script replaced the safe module and its guide with that version. The script no longer writes SMTP files, as it already does for IMAP. It also left out `uses_http`, so none of the modules it wrote would compile. A full run now changes no files. The language and the modules stay the same. No website or package was published.

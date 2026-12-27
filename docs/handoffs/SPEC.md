@@ -352,7 +352,7 @@ Linux, Rust 1.88.0 and Node 24.22.3. Ran `cargo build --release --locked`, `carg
 
 ### Native command
 
-The [source build](../../spec/README.md) includes `blasto spec check`. Versions 1–4 share the same files with the reference checker. Coordinate any format change with the CLI owner in [src/spec](../../src/spec/). Keep a negative case for every new rule. An independent runner must still measure the app.
+The [source build](../../spec/README.md) includes `blasto spec check`. Versions 1–4 share the same files with the reference checker. Version 5 files follow [contracts.mjs](../../spec/contracts.mjs), and `spec/contracts.test.mjs` compares both when `BLASTO_SPEC_TEST_CLI` is set. Coordinate any format change with the CLI owner in [src/spec](../../src/spec/). Keep a negative case for every new rule. An independent runner must still measure the app.
 
 ### Reference checker from [PR #137](https://github.com/blastoinc/blasto/pull/137)
 
