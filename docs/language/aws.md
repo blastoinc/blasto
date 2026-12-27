@@ -100,7 +100,7 @@ Use this module in a native program, a native server or a [Cloudflare Worker](wo
 
 Build it for a Worker with `target/release/blasto build menu.blasto --emit=worker-module -o menu`.
 
-In a Worker, pass the variables that the calls need. Save the two keys and the token with `wrangler secret put`, never in a file you share.
+In a Worker, pass the variables that the calls need. Save the two keys and the token with `wrangler secret put`, never in a file you share. Only temporary keys have a token.
 
 ```js
 import program from './menu/program.wasm'
@@ -108,8 +108,9 @@ import { run } from './menu/host.mjs'
 
 export default {
   async fetch(request, env) {
-    const { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY } = env
-    return new Response(await run(program, [], { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY }))
+    const { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN } = env
+    const settings = { AWS_REGION, AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_SESSION_TOKEN }
+    return new Response(await run(program, [], settings))
   },
 }
 ```

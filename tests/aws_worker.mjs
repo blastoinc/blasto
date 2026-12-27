@@ -35,9 +35,13 @@ const hmac = (key, data) => createHmac('sha256', key).update(data).digest()
 
 // Follow the steps in Amazon's guide to check a signature.
 function check(request, body) {
-  const [, id, scope, names, signature] = /^AWS4-HMAC-SHA256 Credential=(\w+)\/(\S+), ?SignedHeaders=(\S+), ?Signature=(\w+)$/.exec(request.headers.authorization)
+  const [start, ...rest] = request.headers.authorization.split(' ')
+  assert.equal(start, 'AWS4-HMAC-SHA256')
+  const { Credential, SignedHeaders: names, Signature: signature } = Object.fromEntries(rest.join('').split(',').map(part => part.split('=')))
+  const [id, ...place] = Credential.split('/')
+  const scope = place.join('/')
   assert.equal(id, 'PRACTICEID')
-  for (const name of ['host', 'x-amz-date', 'x-amz-security-token']) assert(names.split(';').includes(name), name)
+  for (const name of ['host', 'x-amz-date']) assert(names.split(';').includes(name), name)
   for (const name of Object.keys(request.headers)) if (name.startsWith('x-amz-')) assert(names.split(';').includes(name), name)
   const [path, query = ''] = request.url.split('?')
   const claimed = request.headers['x-amz-content-sha256'] ?? hash(body)
@@ -54,6 +58,7 @@ function check(request, body) {
 
 let seen = []
 let failures = 0
+let seenToken
 const objects = new Map()
 const server = createServer(async (request, response) => {
   const chunks = []
@@ -62,6 +67,7 @@ const server = createServer(async (request, response) => {
   let where
   try {
     where = check(request, body)
+    seenToken = request.headers['x-amz-security-token']
   } catch (error) {
     failures = error
     return response.writeHead(403).end('<Error><Code>SignatureDoesNotMatch</Code></Error>')
@@ -131,6 +137,7 @@ try {
       assert.equal(failures, 0, String(failures.stack))
       calls[name] = seen
     }
+    if (calls.worker.length) assert.equal(seenToken, settings.AWS_SESSION_TOKEN)
     assert.deepEqual(calls.worker, calls.native, `${action} ${target} ${key}`)
     return calls.worker
   }
@@ -175,6 +182,9 @@ try {
   // These differ on purpose. The SDK looks for keys in more places, and fetch
   // cannot ask for a key that looks like a folder above.
   const worker = async (expected, args, env = settings) => assert.equal(await targets.worker(args, env), expected)
+  // Temporary keys come with a token. Other keys leave it undefined.
+  await worker('OK', ['s3Put', 'cafe-menu', 'a', 'Tea'], { ...settings, AWS_SESSION_TOKEN: undefined })
+  assert.equal(seenToken, undefined)
   seen = []
   await worker('!missing environment variable AWS_ACCESS_KEY_ID', ['s3Get', 'cafe-menu', 'a', ''], without('AWS_ACCESS_KEY_ID'))
   await worker('!missing environment variable AWS_SECRET_ACCESS_KEY', ['s3Get', 'cafe-menu', 'a', ''], without('AWS_SECRET_ACCESS_KEY'))
