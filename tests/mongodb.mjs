@@ -174,7 +174,7 @@ try {
     "decimals":[${['0', '-0', '1.10', '0.001', '1E+3', '1E-7', '-12.5E10', '9999999999999999999999999999999999', '1E6144', '1E-6176', 'NaN', '-Infinity', '0E+3', '123456789012345678901234567890.1234', '10E6111'].map(n => `{"$numberDecimal":"${n}"}`)}],
     "binary":[{"$binary":{"base64":"AP8=","subType":"00"}},{"$binary":{"base64":"AP8=","subType":"02"}},{"$uuid":"c8edabc3-f738-4ca3-b68d-ab92a91478a3"}],
     "regex":{"$regularExpression":{"pattern":"^t/ea","options":"mi"}},"time":{"$timestamp":{"t":4294967295,"i":2}},"code":[{"$code":"1"},{"$code":"x","$scope":{"x":1}}],
-    "symbol":{"$symbol":"s"},"ends":[{"$minKey":1},{"$maxKey":1}],"__proto__":{"a":1},"twice":1,"twice":2}`
+    "symbol":{"$symbol":"s"},"pointer":{"$dbPointer":{"$ref":"cafe.orders","$id":{"$oid":"65f0c0ffee65f0c0ffee65f0"}}},"ends":[{"$minKey":1},{"$maxKey":1}],"__proto__":{"a":1},"twice":1,"twice":2}`
   const seen = []
   for (const write of [native, worker]) {
     await reset()
@@ -202,11 +202,14 @@ try {
   // Every way to sign in, and settings that cannot work.
   await native({ ...env, MONGODB_DATABASE: 'admin' }, pad(['command', { createUser: 'old', pwd: password, roles: ['root'], mechanisms: ['SCRAM-SHA-1'] }]))
   await native({ ...env, MONGODB_DATABASE: 'shop' }, pad(['command', { createUser: 'pat', pwd: password, roles: [{ role: 'read', db: 'cafe' }] }]))
+  // The server stores this password without the hidden letter, and with a plain space.
+  await native({ ...env, MONGODB_DATABASE: 'admin' }, pad(['command', { createUser: 'zoe', pwd: 'pa\u00adss\u00a0ﬁve', roles: ['root'], mechanisms: ['SCRAM-SHA-256'] }]))
   const refused = '!the database refused the user name or password'
   const down = await free()
   for (const [expected, more, only] of [
     ['4', settings('old')], ['4', settings('sam=é', '&authMechanism=SCRAM-SHA-256&w=majority&journal=true&wtimeoutMS=5000')],
     ['4', settings('sam=é', '&authMechanism=SCRAM-SHA-1')], ['4', settings('pat', '&authSource=shop')],
+    ['4', settings('zoe', '', 'pa\u00adss\u00a0ﬁve')], ['4', settings('zoe', '', 'pass five')], ['4', settings('sam=é', '&readConcernLevel=majority')],
     ['4', { MONGODB_URI: env.MONGODB_URI.replace(place, `127.0.0.1:${down},${place}`) }],
     [refused, settings('sam=é', '', 'wrong')], [refused, settings('old', '', 'wrong')], [refused, settings('nobody')],
     ['!the database rejected the request with code', alone, true],
@@ -224,6 +227,15 @@ try {
   for (const side of [native, worker]) {
     assert.equal(await side({ ...env, ...settings('pat', '&authSource=shop') }, pad(['deleteOne', 'orders', {}])), '!this database user may not do that')
     assert.match(await side({ ...env, MONGODB_REST_URL: 'https://db.test' }, pad(['countDocuments', 'orders', {}])), /^!a REST gateway has only/)
+  }
+
+  // Every read asks for the freshness in the address. The server refuses a level that it does not know.
+  const strange = { ...env, ...settings('sam=é', '&readConcernLevel=tea') }
+  for (const [name, ...args] of [['find', 'orders', {}], ['findOne', 'orders', {}], ['countDocuments', 'orders', {}], ['distinct', 'orders', 'item', {}],
+    ['aggregate', 'orders', []], ['transaction', [{ find: 'orders' }]]]) {
+    const [one, two] = await Promise.all([native, worker].map(side => side(strange, pad([name, ...args]))))
+    assert.match(one, /^!the database/, name)
+    assert.equal(two, one, name)
   }
 
   // A REST gateway gets the checked parts of a basic call.
@@ -261,6 +273,11 @@ try {
   target = 'one.cafe.test'
   assert.equal(await worker(srv, pad(['countDocuments', 'orders', {}])), '4')
   assert(looked[0].startsWith('https://cloudflare-dns.com/dns-query?name=_mongodb._tcp.db.cafe.test&type=SRV'))
+  // A short name is a whole domain, so a server elsewhere in .test is refused.
+  const short = { ...srv, MONGODB_URI: srv.MONGODB_URI.replace('db.cafe.test', 'cafe.test') }
+  assert.equal(await worker(short, pad(['countDocuments', 'orders', {}])), '4')
+  target = 'one.shop.test'
+  assert.equal(await worker(short, pad(['countDocuments', 'orders', {}])), '!could not find the servers of the database')
   globalThis.fetch = fetch
   console.log('MongoDB calls passed as a native program and as a Worker')
 } finally {
