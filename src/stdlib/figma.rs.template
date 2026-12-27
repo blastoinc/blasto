@@ -2,67 +2,76 @@
 struct BlastoFigmaOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_figma_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoFigmaOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.figma.com",
+        base_env: options.base_url_env.unwrap_or("FIGMA_BASE_URL"),
+        auth: BlastoSdkRestAuth::Header("X-Figma-Token", options.token_env.unwrap_or("FIGMA_TOKEN")),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_figma_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_figma_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoFigmaOptions,
+) -> Result<String, String> {
+    blasto_figma_call(method, path, body, false, options)
+}
+
+fn blasto_figma_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoFigmaOptions,
+) -> Result<String, String> {
+    blasto_figma_call(method, path, body, true, options)
 }
 
 fn blasto_figma_get_file(id: String, options: BlastoFigmaOptions) -> Result<String, String> {
     let mut path = "/v1/files/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_figma_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.figma.com",
-        base_env: options.base_url_env.unwrap_or("FIGMA_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("X-Figma-Token", options.token_env.unwrap_or("FIGMA_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_figma_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_figma_get_file_nodes(id: String, ids: String, options: BlastoFigmaOptions) -> Result<String, String> {
     let mut path = "/v1/files/{id}/nodes".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
     path.push_str(&blasto_sdkrest_query(&[("ids", ids.as_str())]));
-    blasto_figma_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.figma.com",
-        base_env: options.base_url_env.unwrap_or("FIGMA_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("X-Figma-Token", options.token_env.unwrap_or("FIGMA_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_figma_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_figma_get_comments(id: String, options: BlastoFigmaOptions) -> Result<String, String> {
     let mut path = "/v1/files/{id}/comments".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_figma_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.figma.com",
-        base_env: options.base_url_env.unwrap_or("FIGMA_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("X-Figma-Token", options.token_env.unwrap_or("FIGMA_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_figma_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_figma_post_comment(id: String, json: String, options: BlastoFigmaOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/v1/files/{id}/comments".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_figma_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.figma.com",
-        base_env: options.base_url_env.unwrap_or("FIGMA_BASE_URL"),
-        auth: BlastoSdkRestAuth::Header("X-Figma-Token", options.token_env.unwrap_or("FIGMA_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_figma_call("POST", path, json, false, options)
 }
 

@@ -4,11 +4,23 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 pub(super) static MODULE: Module = Module {
     name: "applepay",
     uses_http: true,
-    functions: &[Function {
-        name: "startSession",
-        rust: "blasto_applepay_start_session",
-        inputs: &[Input::Text("json")],
-    }],
+    functions: &[
+        Function {
+            name: "startSession",
+            rust: "blasto_applepay_start_session",
+            inputs: &[Input::Text("json")],
+        },
+        Function {
+            name: "request",
+            rust: "blasto_applepay_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_applepay_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
+    ],
     options: &[
         OptionField {
             name: "tokenEnv",
@@ -19,6 +31,21 @@ pub(super) static MODULE: Module = Module {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoApplepayOptions",

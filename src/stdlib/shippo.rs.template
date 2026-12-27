@@ -2,66 +2,75 @@
 struct BlastoShippoOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_shippo_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoShippoOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.goshippo.com",
+        base_env: options.base_url_env.unwrap_or("SHIPPO_BASE_URL"),
+        auth: BlastoSdkRestAuth::Prefix("Authorization", "ShippoToken ", options.token_env.unwrap_or("SHIPPO_TOKEN")),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_shippo_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_shippo_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoShippoOptions,
+) -> Result<String, String> {
+    blasto_shippo_call(method, path, body, false, options)
+}
+
+fn blasto_shippo_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoShippoOptions,
+) -> Result<String, String> {
+    blasto_shippo_call(method, path, body, true, options)
 }
 
 fn blasto_shippo_create_shipment(json: String, options: BlastoShippoOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/shipments/".to_owned();
-    blasto_shippo_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.goshippo.com",
-        base_env: options.base_url_env.unwrap_or("SHIPPO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Prefix("Authorization", "ShippoToken ", options.token_env.unwrap_or("SHIPPO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_shippo_call("POST", path, json, false, options)
 }
 
 fn blasto_shippo_get_rates(id: String, options: BlastoShippoOptions) -> Result<String, String> {
     let mut path = "/shipments/{id}/rates/".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_shippo_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.goshippo.com",
-        base_env: options.base_url_env.unwrap_or("SHIPPO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Prefix("Authorization", "ShippoToken ", options.token_env.unwrap_or("SHIPPO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_shippo_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_shippo_create_transaction(json: String, options: BlastoShippoOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/transactions/".to_owned();
-    blasto_shippo_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.goshippo.com",
-        base_env: options.base_url_env.unwrap_or("SHIPPO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Prefix("Authorization", "ShippoToken ", options.token_env.unwrap_or("SHIPPO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_shippo_call("POST", path, json, false, options)
 }
 
 fn blasto_shippo_get_tracking(id: String, id2: String, options: BlastoShippoOptions) -> Result<String, String> {
     let mut path = "/tracks/{id}/{id2}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
     path = path.replace("{id2}", &blasto_sdkrest_id(&id2)?);
-    blasto_shippo_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.goshippo.com",
-        base_env: options.base_url_env.unwrap_or("SHIPPO_BASE_URL"),
-        auth: BlastoSdkRestAuth::Prefix("Authorization", "ShippoToken ", options.token_env.unwrap_or("SHIPPO_TOKEN")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_shippo_call("GET", path, String::new(), false, options)
 }
 

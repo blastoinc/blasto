@@ -20,6 +20,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_openweather_geocode",
             inputs: &[Input::Text("q")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_openweather_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_openweather_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -31,6 +41,21 @@ pub(super) static MODULE: Module = Module {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoOpenweatherOptions",

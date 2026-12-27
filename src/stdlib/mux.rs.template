@@ -2,65 +2,74 @@
 struct BlastoMuxOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+// Every call goes to one address with the same sign-in.
+fn blasto_mux_call(
+    method: &'static str,
+    path: String,
+    body: String,
+    bytes: bool,
+    options: BlastoMuxOptions,
+) -> Result<String, String> {
+    let request = BlastoSdkRestRequest {
+        method,
+        path,
+        body,
+        bytes,
+        default_base: "https://api.mux.com",
+        base_env: options.base_url_env.unwrap_or("MUX_BASE_URL"),
+        auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("MUX_BASIC")),
+        headers_env: vec![],
+        headers: options.headers,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+    };
+    blasto_mux_transport(blasto_sdkrest_ready(request)?)
+}
+
+fn blasto_mux_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoMuxOptions,
+) -> Result<String, String> {
+    blasto_mux_call(method, path, body, false, options)
+}
+
+fn blasto_mux_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoMuxOptions,
+) -> Result<String, String> {
+    blasto_mux_call(method, path, body, true, options)
 }
 
 fn blasto_mux_create_asset(json: String, options: BlastoMuxOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/video/v1/assets".to_owned();
-    blasto_mux_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.mux.com",
-        base_env: options.base_url_env.unwrap_or("MUX_BASE_URL"),
-        auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("MUX_BASIC")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_mux_call("POST", path, json, false, options)
 }
 
 fn blasto_mux_get_asset(id: String, options: BlastoMuxOptions) -> Result<String, String> {
     let mut path = "/video/v1/assets/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_mux_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.mux.com",
-        base_env: options.base_url_env.unwrap_or("MUX_BASE_URL"),
-        auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("MUX_BASIC")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_mux_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_mux_create_live_stream(json: String, options: BlastoMuxOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/video/v1/live-streams".to_owned();
-    blasto_mux_transport(BlastoSdkRestRequest {
-        method: "POST",
-        path,
-        body: json,
-        default_base: "https://api.mux.com",
-        base_env: options.base_url_env.unwrap_or("MUX_BASE_URL"),
-        auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("MUX_BASIC")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_mux_call("POST", path, json, false, options)
 }
 
 fn blasto_mux_get_live_stream(id: String, options: BlastoMuxOptions) -> Result<String, String> {
     let mut path = "/video/v1/live-streams/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_mux_transport(BlastoSdkRestRequest {
-        method: "GET",
-        path,
-        body: String::new(),
-        default_base: "https://api.mux.com",
-        base_env: options.base_url_env.unwrap_or("MUX_BASE_URL"),
-        auth: BlastoSdkRestAuth::Basic(options.token_env.unwrap_or("MUX_BASIC")),
-        headers: Vec::new(),
-        headers_env: vec![],
-    })
+    blasto_mux_call("GET", path, String::new(), false, options)
 }
 
