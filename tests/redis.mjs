@@ -89,6 +89,7 @@ try {
   await same('["tea","3","cake","5"]', 'command', 'hgetall', ['menu'])
   await same('["3",null]', 'command', 'HMGET', ['menu', 'tea', 'none'])
   await same('!no value is saved for this key', 'command', 'HGET', ['menu', 'none'])
+  await same(' Tea ', 'command', 'EVAL', ['return redis.status_reply(" Tea ")', 0])
   await same('[]', 'command', 'KEYS', ['nothing*'])
   await same('[1,"a",["b\\n\\"\\u0001é",null],"OK"]', 'command', 'EVAL', '["return {1,\\"a\\",{\\"b\\\\n\\\\\\"\\\\1\\\\195\\\\169\\",false},redis.status_reply(\\"OK\\")}", 0]')
   assert.equal(await worker(['command', 'INCRBY', '["long", 9007199254740993]']), '9007199254740993')
