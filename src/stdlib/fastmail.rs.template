@@ -202,12 +202,18 @@ impl BlastoFastmail {
             let Ok([BlastoRestJson::Text(name), result, BlastoRestJson::Text(id)]) = <[_; 3]>::try_from(parts) else {
                 return Err(BLASTO_FASTMAIL_ODD.into());
             };
+            let slot = id.strip_prefix('c').and_then(|at| at.parse::<usize>().ok());
+            let slot = slot.and_then(|at| found.get_mut(at));
+            // A call can have a second reply, such as the move after a send. The
+            // first part is done by then, so never suggest to repeat it.
+            let after = slot.as_ref().is_some_and(|slot| slot.is_some());
+            if after && (name == "error" || blasto_fastmail_changed(&result).is_err()) {
+                return Err(BLASTO_FASTMAIL_AFTER.into());
+            }
             if name == "error" {
                 return Err(blasto_fastmail_refused(&result));
             }
-            // A call can have a second reply, such as the move after a send.
-            let slot = id.strip_prefix('c').and_then(|at| at.parse::<usize>().ok());
-            if let Some(slot) = slot.and_then(|at| found.get_mut(at)).filter(|slot| slot.is_none()) {
+            if let Some(slot) = slot.filter(|slot| slot.is_none()) {
                 *slot = Some(result);
             }
         }
@@ -268,7 +274,8 @@ impl BlastoFastmail {
         }
     }
 
-    /// Send a saved draft and move it to Sent. If this fails, it stays a draft.
+    /// Send a saved draft and move it to Sent. If either part fails, it stays a
+    /// draft, and the reason says whether it already went out.
     fn submit(&self, action: &'static str, id: &str, identity: &str, drafts: &str, sent: &str) -> Result<String, String> {
         let sender = self.sender.as_deref().ok_or(BLASTO_FASTMAIL_SENDER)?;
         let fields = format!(
@@ -295,6 +302,8 @@ impl BlastoFastmail {
         Ok((blasto_fastmail_folders(&replies[0], ["drafts", "sent"])?, people))
     }
 }
+
+const BLASTO_FASTMAIL_AFTER: &str = "Fastmail accepted this, but could not finish the change that follows, such as moving a sent message out of Drafts. Do not send it again";
 
 const BLASTO_FASTMAIL_SENDER: &str = "this Fastmail token may not send mail. Add the submission scope to it";
 
@@ -507,7 +516,7 @@ fn blasto_fastmail_send(json: String, options: BlastoFastmailOptions) -> Result<
     }
     let id = desk.save("send", &mail, &drafts)?;
     desk.submit("send", &id, identity, &drafts, &sent)
-        .map_err(|reason| format!("the message is not marked as sent. Look in Drafts and Sent before you try again. {reason}"))
+        .map_err(|reason| if reason == BLASTO_FASTMAIL_AFTER { reason } else { format!("the message is not marked as sent. Look in Drafts and Sent before you try again. {reason}") })
 }
 
 fn blasto_fastmail_send_draft(id: String, options: BlastoFastmailOptions) -> Result<String, String> {
