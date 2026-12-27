@@ -10,6 +10,10 @@ Splitting the file would not have helped, since each part would still be version
 
 A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 168 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 31 updates three format rules for owner review. No website or package was published.
 
+## Keep the old mail code out of the module script
+
+`scripts/generate_phase34_sdks.py` still held the first version of `blasto:smtp`, which sent the password without encryption. Running the script replaced the safe module and its guide with that version. The script no longer writes SMTP files, as it already does for IMAP. It also left out `uses_http`, so none of the modules it wrote would compile. A full run now changes no files. The language and the modules stay the same. No website or package was published.
+
 ## Reach every part of the main services
 
 Source preview. The 14 modules in [Payments, messages and other services](docs/language/services.md) had between 1 and 29 named calls each. `request` and `requestBytes` now reach the rest of each service with the same key, in native programs and Workers.
