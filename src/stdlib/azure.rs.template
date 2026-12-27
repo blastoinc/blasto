@@ -7,6 +7,11 @@ const BLASTO_AZURE_MESSAGE_LIMIT: usize = 64 * 1024;
 struct BlastoAzureOptions {
     account_env: Option<&'static str>,
     vault_url_env: Option<&'static str>,
+    scope: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    bytes: bool,
 }
 
 struct BlastoAzureRequest {
@@ -193,6 +198,7 @@ fn blasto_azure_rejected(action: &str, status: u16, code: &str) -> String {
         }
         (_, 403) => "this Azure identity may not do that",
         (_, 404) if action == "getSecret" => "no secret has this name in this vault",
+        ("", 404) if action == "request" => "Azure has nothing at this address",
         (_, 429 | 503) => "Azure is busy. Try again later",
         _ if !code.is_empty()
             && code.len() <= 64
@@ -211,4 +217,168 @@ fn blasto_azure_text(bytes: Vec<u8>) -> Result<String, String> {
         return Err("the blob exceeds 1 MiB".into());
     }
     String::from_utf8(bytes).map_err(|_| "the blob is not UTF-8 text".into())
+}
+
+// A general call. The transport adds the sign-in of Azure to it.
+struct BlastoAzureCall {
+    request: BlastoRestRequest,
+    // What the token is good for.
+    scope: String,
+    // Cosmos DB reads the token in a form of its own.
+    cosmos: bool,
+    // Storage and Cosmos DB want the time of the request.
+    dated: bool,
+}
+
+fn blasto_azure_request(
+    method: &'static str,
+    url: String,
+    body: String,
+    options: BlastoAzureOptions,
+) -> Result<String, String> {
+    let place = blasto_azure_place(&url)?;
+    let scope = match options.scope {
+        Some(scope) => scope.to_owned(),
+        None if place.audience.is_empty() => {
+            return Err("name the scope of this service in the scope option".into())
+        }
+        None => format!("{}/.default", place.audience),
+    };
+    let (body, content_type) = blasto_rest_body(method, body, &options.headers)?;
+    // The program can replace each of these with a header of its own.
+    let version = |date: &str| vec![("x-ms-version", date.to_owned())];
+    let extra = match place.kind {
+        "storage" => version("2021-12-02"),
+        "files" => {
+            let mut extra = version("2024-11-04");
+            extra.push(("x-ms-file-request-intent", "backup".into()));
+            extra
+        }
+        "cosmos" => version("2018-12-31"),
+        _ => Vec::new(),
+    };
+    let request = BlastoRestRequest {
+        module: "azure",
+        label: "Azure",
+        action: "request",
+        method,
+        path: place.path,
+        body,
+        content_type,
+        default_base: place.base,
+        base_env: "",
+        token_env: "",
+        auth: "signed",
+        auth_header: "Authorization",
+        extra,
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let request = blasto_rest_ready(request, options.headers)?;
+    let named = request.extra.iter().any(|(name, _)| name.eq_ignore_ascii_case("x-ms-date"));
+    let reply = blasto_azure_call(BlastoAzureCall {
+        request,
+        scope,
+        cosmos: place.kind == "cosmos",
+        dated: !place.kind.is_empty() && !named,
+    })
+    .map_err(|reason| {
+        // A refusal arrives as "HTTP 404 ResourceNotFound".
+        let Some(rest) = reason.strip_prefix("HTTP ") else {
+            return reason;
+        };
+        let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
+        blasto_azure_rejected("request", status.parse().unwrap_or(0), code)
+    })?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_azure_request_bytes(
+    method: &'static str,
+    url: String,
+    body: String,
+    mut options: BlastoAzureOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_azure_request(method, url, body, options)
+}
+
+struct BlastoAzurePlace {
+    base: String,
+    path: String,
+    kind: &'static str,
+    // Empty when the program has to name the scope.
+    audience: &'static str,
+}
+
+// Only addresses of Microsoft's own services can receive a token. A token works
+// for one service, so each address has its own audience.
+fn blasto_azure_place(url: &str) -> Result<BlastoAzurePlace, String> {
+    const HELP: &str = "use an https address of Azure, such as https://management.azure.com/";
+    // The address, the kind of its headers and the audience. An address that
+    // starts with a dot has the name of an account in front.
+    const PLACES: &[(&str, &str, &str)] = &[
+        ("management.azure.com", "", "https://management.azure.com"),
+        ("management.usgovcloudapi.net", "", "https://management.usgovcloudapi.net"),
+        ("management.chinacloudapi.cn", "", "https://management.chinacloudapi.cn"),
+        ("graph.microsoft.com", "", "https://graph.microsoft.com"),
+        (".file.core.windows.net", "files", "https://storage.azure.com"),
+        (".core.windows.net", "storage", "https://storage.azure.com"),
+        (".file.core.usgovcloudapi.net", "files", "https://storage.azure.com"),
+        (".core.usgovcloudapi.net", "storage", "https://storage.azure.com"),
+        (".file.core.chinacloudapi.cn", "files", "https://storage.azure.com"),
+        (".core.chinacloudapi.cn", "storage", "https://storage.azure.com"),
+        (".vault.azure.net", "", "https://vault.azure.net"),
+        (".vault.usgovcloudapi.net", "", "https://vault.usgovcloudapi.net"),
+        (".vault.azure.cn", "", "https://vault.azure.cn"),
+        (".servicebus.windows.net", "", "https://servicebus.azure.net"),
+        (".openai.azure.com", "", "https://ai.azure.com"),
+        (".cognitiveservices.azure.com", "", "https://cognitiveservices.azure.com"),
+        (".search.windows.net", "", "https://search.azure.com"),
+        (".azconfig.io", "", "https://appconfig.azure.com"),
+        (".communication.azure.com", "", "https://communication.azure.com"),
+        (".eventgrid.azure.net", "", "https://eventgrid.azure.net"),
+        (".ingest.monitor.azure.com", "", "https://monitor.azure.com"),
+        ("api.loganalytics.io", "", "https://api.loganalytics.io"),
+        ("api.loganalytics.azure.com", "", "https://api.loganalytics.io"),
+        ("dev.azure.com", "", "https://app.vssps.visualstudio.com"),
+        (".azuredatabricks.net", "", "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d"),
+        (".digitaltwins.azure.net", "", "0b07f429-9f4b-4714-9392-cc5e8e80c8b0"),
+        (".kusto.windows.net", "", "https://api.kusto.windows.net"),
+        (".dev.azuresynapse.net", "", "https://dev.azuresynapse.net"),
+        (".batch.azure.com", "", "https://batch.core.windows.net"),
+        (".documents.azure.com", "cosmos", ""),
+        (".services.ai.azure.com", "", ""),
+        (".managedhsm.azure.net", "", ""),
+        (".service.signalr.net", "", ""),
+        (".webpubsub.azure.com", "", ""),
+        ("api.fabric.microsoft.com", "", ""),
+        ("api.powerbi.com", "", ""),
+    ];
+    let rest = url.strip_prefix("https://").ok_or(HELP)?;
+    let (host, path) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_');
+    if !host.split('.').all(|part| !part.is_empty() && part.bytes().all(plain)) {
+        return Err(HELP.into());
+    }
+    let (_, kind, audience) = PLACES
+        .iter()
+        .find(|(place, ..)| host == *place || (place.starts_with('.') && host.ends_with(place)))
+        .ok_or(HELP)?;
+    Ok(BlastoAzurePlace {
+        base: format!("https://{host}"),
+        path: if path.starts_with('/') { path.into() } else { format!("/{path}") },
+        kind,
+        audience,
+    })
+}
+
+fn blasto_azure_bearer(token: &str, cosmos: bool) -> String {
+    if cosmos {
+        blasto_rest_encode(&format!("type=aad&ver=1.0&sig={token}"))
+    } else {
+        format!("Bearer {token}")
+    }
 }

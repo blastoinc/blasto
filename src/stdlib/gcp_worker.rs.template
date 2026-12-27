@@ -28,3 +28,17 @@ fn blasto_gcp_transport(request: BlastoGcpRequest) -> Result<String, String> {
         blasto_gcp_rejected(request.action, status.parse().ok(), code)
     })
 }
+
+// The host signs in, fills in the project and sends the call.
+fn blasto_gcp_call(call: BlastoGcpCall) -> Result<String, String> {
+    blasto_std_host(&blasto_gcp_message(&call))
+}
+
+fn blasto_gcp_message(call: &BlastoGcpCall) -> String {
+    format!(
+        r#"{{"module":"gcp","action":"request","target":"","projectEnv":{},"scope":{},"request":{}}}"#,
+        quoted(call.project_env),
+        quoted(call.scope),
+        blasto_rest_message(&call.request)
+    )
+}

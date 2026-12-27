@@ -32,10 +32,13 @@ async function blastoRestCode(response) {
       if (text.length > 65536) break
     }
   } catch {}
+  // Google puts a number in "code" and the word in "status".
   const found = response.headers.get('x-amzn-errortype')
+    ?? response.headers.get('x-ms-error-code')
     ?? /<Code>([^<]*)</.exec(text)?.[1]
     ?? /"__type"\s*:\s*"([^"]*)"/.exec(text)?.[1]
     ?? /"code"\s*:\s*"([^"]*)"/.exec(text)?.[1]
+    ?? /"status"\s*:\s*"([A-Z_]*)"/.exec(text)?.[1]
     ?? ''
   const code = found.split('#').pop().split(':')[0]
   return /^[A-Za-z0-9._]{1,64}$/.test(code) ? code : ''
@@ -150,7 +153,12 @@ async function host_rest(request, env) {
         redirect: 'manual',
         signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
       })
-      const refused = request.auth === 'signed' && !response.ok
+      // A service can keep a file at another address. AWS redirects only when
+      // the bucket is in another region.
+      const file = request.method === 'GET' && (request.bytes || request.action === 'download')
+      const moved = () => file && [301, 302, 303, 307, 308].includes(response.status)
+      const follows = ['gcp', 'azure'].includes(request.module) && moved()
+      const refused = request.auth === 'signed' && !response.ok && !follows
       const code = refused ? await blastoRestCode(response) : ''
       const again = response.status === 429 || response.status >= 500 || blastoRestSlow.test(code)
       if (again && attempt < retries && Date.now() + 500 * 2 ** attempt < end) {
@@ -159,11 +167,9 @@ async function host_rest(request, env) {
         continue
       }
       if (refused) return `!HTTP ${response.status} ${code}`
-      // A service can keep a file at another address. Ask there without the token.
-      const file = request.method === 'GET' && (request.bytes || request.action === 'download')
-      const moved = () => [301, 302, 303, 307, 308].includes(response.status)
+      // Ask at the other address without the token.
       let at = new URL(address)
-      for (let hop = 0; file && moved(); hop++) {
+      for (let hop = 0; moved(); hop++) {
         const next = URL.parse(response.headers.get('location') ?? '', at)
         await response.body?.cancel()
         if (hop === 3) return '!the file moved too many times'

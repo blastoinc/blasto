@@ -298,3 +298,95 @@ fn blasto_azure_reason(action: &str, error: &azure_core::Error) -> String {
     };
     reason.into()
 }
+
+// Sign in, then send a general call. One limit covers both steps.
+fn blasto_azure_call(mut call: BlastoAzureCall) -> Result<String, String> {
+    let start = std::time::Instant::now();
+    let limit = blasto_rest_time(call.request.timeout_ms);
+    if call.dated {
+        call.request.extra.push(("x-ms-date", blasto_azure_date(std::time::SystemTime::now())));
+    }
+    let key = "AZURE_API_URL";
+    let token = if let Some(url) = blasto_azure_read(key) {
+        if !blasto_azure_loopback(&url) {
+            return Err(format!("environment variable {key} must be a local http address"));
+        }
+        call.request.default_base = url;
+        "local-token".to_owned()
+    } else {
+        let scope = call.scope;
+        std::thread::spawn(move || blasto_azure_sign_in(&scope, limit))
+            .join()
+            .unwrap_or_else(|_| Err("the Azure call failed".into()))?
+    };
+    let sign = blasto_azure_bearer(&token, call.cosmos);
+    call.request.extra.push(("Authorization", sign));
+    let left = limit.saturating_sub(start.elapsed()).as_millis().max(1);
+    call.request.timeout_ms = u32::try_from(left).ok();
+    blasto_rest_transport(call.request)
+}
+
+fn blasto_azure_sign_in(scope: &str, limit: std::time::Duration) -> Result<String, String> {
+    type Credential = std::sync::Arc<dyn azure_core::credentials::TokenCredential>;
+    type Token = azure_core::credentials::AccessToken;
+    static CREDENTIAL: std::sync::Mutex<Option<Credential>> = std::sync::Mutex::new(None);
+    static TOKENS: std::sync::Mutex<Vec<(String, Token)>> = std::sync::Mutex::new(Vec::new());
+
+    // Stop using a token five minutes early.
+    let soon = std::time::SystemTime::now() + std::time::Duration::from_secs(300);
+    if let Ok(tokens) = TOKENS.lock() {
+        let mut tokens = tokens.iter();
+        if let Some((_, token)) = tokens.find(|(name, token)| {
+            name == scope && std::time::SystemTime::from(token.expires_on) > soon
+        }) {
+            return Ok(token.token.secret().to_owned());
+        }
+    }
+    let runtime = blasto_azure_runtime().ok_or("could not start the Azure client")?;
+    let saved = CREDENTIAL.lock().ok().and_then(|saved| saved.clone());
+    let credential = match saved {
+        Some(credential) => credential,
+        None => {
+            let credential = blasto_azure_credential()?;
+            if let Ok(mut saved) = CREDENTIAL.lock() {
+                *saved = Some(credential.clone());
+            }
+            credential
+        }
+    };
+    let token = runtime
+        .block_on(async {
+            tokio::time::timeout(limit, credential.get_token(&[scope], None)).await
+        })
+        .map_err(|_| "Azure took too long to answer")?
+        .map_err(|_| "could not sign in to Azure. Check the Azure credentials")?;
+    if let Ok(mut tokens) = TOKENS.lock() {
+        tokens.retain(|(name, _)| name != scope);
+        tokens.push((scope.to_owned(), token.clone()));
+    }
+    Ok(token.token.secret().to_owned())
+}
+
+// Write a time as Azure reads it, such as Mon, 28 Dec 2026 09:30:00 GMT.
+fn blasto_azure_date(time: std::time::SystemTime) -> String {
+    let seconds = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs());
+    let days = seconds / 86_400;
+    let weekday = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"][(days % 7) as usize];
+    // Count years from 1 March, so a leap day comes last.
+    let day = days + 719_468;
+    let era = day / 146_097;
+    let day = day % 146_097;
+    let year = (day - day / 1_460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * day + 2) / 153;
+    let date = day - (153 * month + 2) / 5 + 1;
+    let year = year + era * 400 + u64::from(month >= 10);
+    let name = [
+        "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec", "Jan", "Feb",
+    ][month as usize];
+    let clock = seconds % 86_400;
+    let (hour, minute, second) = (clock / 3_600, clock / 60 % 60, clock % 60);
+    format!("{weekday}, {date:02} {name} {year} {hour:02}:{minute:02}:{second:02} GMT")
+}

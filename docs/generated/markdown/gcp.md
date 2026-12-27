@@ -45,3 +45,19 @@ Example: `pubsubPublish("orders", "Tea")`
 Read the latest value of a Google Cloud secret.
 
 Example: `getSecret("menu-token")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Call any Google Cloud service with your sign-in and return the reply as text.
+
+Example: `request("GET", "https://pubsub.googleapis.com/v1/projects/PROJECT/topics", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Call any Google Cloud service with your sign-in and return a file as base64.
+
+Example: `requestBytes("GET", "https://storage.googleapis.com/storage/v1/b/cafe/o/menu.pdf?alt=media", "")`

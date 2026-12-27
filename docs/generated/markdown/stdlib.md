@@ -200,6 +200,8 @@ Guide: `docs/language/gcp.md`
 | `storageDelete(bucket: string, object: string): string` | `string` | Delete a Cloud Storage object. Fail if there is none. |
 | `pubsubPublish(topic: string, message: string): string` | `string` | Publish a message and return its ID. |
 | `getSecret(name: string): string` | `string` | Read the latest value of a Google Cloud secret. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Google Cloud service with your sign-in and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Google Cloud service with your sign-in and return a file as base64. |
 
 ## blasto:azure
 
@@ -216,6 +218,8 @@ Guide: `docs/language/azure.md`
 | `blobDelete(container: string, blob: string): string` | `string` | Delete a blob. Fail if there is none. |
 | `queueSend(queue: string, message: string): string` | `string` | Send a queue message and return its ID. |
 | `getSecret(secretName: string): string` | `string` | Read the current value of a Key Vault secret. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Azure service with your sign-in and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, url: string, body: string): string` | `string` | Call any Azure service with your sign-in and return a file as base64. |
 
 ## blasto:digitalocean
 

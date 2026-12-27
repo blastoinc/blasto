@@ -45,3 +45,19 @@ Example: `queueSend("orders", "Tea")`
 Read the current value of a Key Vault secret.
 
 Example: `getSecret("menu-token")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Call any Azure service with your sign-in and return the reply as text.
+
+Example: `request("GET", "https://management.azure.com/subscriptions?api-version=2022-12-01", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string`
+
+Call any Azure service with your sign-in and return a file as base64.
+
+Example: `requestBytes("GET", "https://cafemenu.blob.core.windows.net/cafe/menu.pdf", "")`

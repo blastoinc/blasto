@@ -40,6 +40,9 @@ const ENV_HELP: &str = "write the name of an environment variable in quotes, suc
 const NAME_HELP: &str =
     "write a fixed name in quotes, using letters, digits and _. An address belongs in an environment variable";
 
+const SCOPE_HELP: &str =
+    "write a fixed scope in quotes, such as \"https://storage.azure.com/.default\"";
+
 fn secret_header(name: &str) -> bool {
     let name = name.to_ascii_lowercase().replace('_', "-");
     // Match the whole word here, so `X-Author` stays an ordinary header.
@@ -65,6 +68,18 @@ fn fixed_name(name: &str, dash: bool) -> bool {
     let allowed = |b: u8| b == b'_' || b.is_ascii_alphanumeric() || (dash && b == b'-');
     let digit = name.starts_with(|c: char| c.is_ascii_digit());
     !name.is_empty() && name.len() <= 63 && !digit && name.bytes().all(allowed)
+}
+
+/// What a token is good for: an https address, or the ID of a Microsoft app.
+fn fixed_scope(name: &str) -> bool {
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || b"-_./:".contains(&b);
+    let app =
+        |name: &str| name.len() == 36 && name.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-');
+    let address = name
+        .strip_prefix("https://")
+        .is_some_and(|rest| !rest.is_empty());
+    let app = name.strip_suffix("/.default").is_some_and(app);
+    name.len() <= 200 && name.bytes().all(allowed) && (address || app)
 }
 
 fn usage(module: &Module, function: &Function) -> String {
@@ -304,6 +319,9 @@ impl<'a> Parser<'a> {
                 }
                 OptionKind::HeadersEnv => self.std_headers(true, &mut headers, depth)?,
                 OptionKind::Name { dash } => format!("Some({:?})", self.std_name(dash)?),
+                OptionKind::ScopeFor(_) => {
+                    format!("Some({:?})", self.std_fixed(fixed_scope, SCOPE_HELP)?)
+                }
                 OptionKind::NameFor(_) => format!("Some({:?})", self.std_name(true)?),
                 OptionKind::BindingFor(_) => format!("Some({:?})", self.std_name(false)?),
                 OptionKind::Seconds { .. }
@@ -1062,6 +1080,36 @@ mod tests {
             assert!(error.message().contains(problem), "{}", error.message());
             assert!(!error.message().contains("SAMPLEKEY"), "{options}");
         }
+    }
+
+    #[test]
+    fn a_scope_is_a_fixed_address_and_only_for_general_calls() {
+        let run = |call: &str| {
+            project(
+                &format!(
+                    "import {{ request, getSecret }} from \"blasto:azure\";\n\
+                     function main(name: string): void {{ console.log({call}); }}"
+                ),
+                "",
+            )
+        };
+        let get = |scope: &str| {
+            run(&format!(
+                "request(\"GET\", name, \"\", {{ scope: {scope} }})"
+            ))
+        };
+        for scope in [
+            "https://cafe.documents.azure.com/.default",
+            "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default",
+        ] {
+            let code = get(&format!("\"{scope}\"")).unwrap().rust;
+            assert!(code.contains(&format!("scope: Some({scope:?})")), "{scope}");
+        }
+        for scope in ["\"https://\"", "\"SAMPLEKEY\"", "\"https://a b\"", "name"] {
+            let error = get(scope).unwrap_err();
+            assert!(!error.message().contains("SAMPLEKEY"), "{scope}");
+        }
+        assert!(run("getSecret(name, { scope: \"https://vault.azure.net/.default\" })").is_err());
     }
 
     fn storage(module: &str, call: &str) -> Result<Translation, Failure> {

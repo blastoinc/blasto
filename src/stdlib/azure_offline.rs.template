@@ -2,3 +2,7 @@
 fn blasto_azure_transport(_request: BlastoAzureRequest) -> Result<String, String> {
     Err("the network is off in tests".into())
 }
+
+fn blasto_azure_call(_call: BlastoAzureCall) -> Result<String, String> {
+    Err("the network is off in tests".into())
+}

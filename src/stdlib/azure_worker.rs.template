@@ -16,3 +16,18 @@ fn blasto_azure_transport(request: BlastoAzureRequest) -> Result<String, String>
         blasto_azure_rejected(request.action, status.parse().unwrap_or(0), code)
     })
 }
+
+// The host signs in and sends the call.
+fn blasto_azure_call(call: BlastoAzureCall) -> Result<String, String> {
+    blasto_std_host(&blasto_azure_message(&call))
+}
+
+fn blasto_azure_message(call: &BlastoAzureCall) -> String {
+    format!(
+        r#"{{"module":"azure","action":"request","scope":{},"cosmos":{},"dated":{},"request":{}}}"#,
+        quoted(&call.scope),
+        call.cosmos,
+        call.dated,
+        blasto_rest_message(&call.request)
+    )
+}

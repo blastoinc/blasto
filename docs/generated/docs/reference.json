@@ -3567,6 +3567,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any Google Cloud service with your sign-in and return the reply as text.",
+          "example": "request(\"GET\", \"https://pubsub.googleapis.com/v1/projects/PROJECT/topics\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any Google Cloud service with your sign-in and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"https://storage.googleapis.com/storage/v1/b/cafe/o/menu.pdf?alt=media\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gcp.md",
@@ -3575,6 +3611,22 @@
         {
           "description": "The variable with the Google Cloud project ID.",
           "name": "projectEnv"
+        },
+        {
+          "description": "What the token of request is good for, if a service needs more than the usual one.",
+          "name": "scope"
+        },
+        {
+          "description": "Extra headers for request and requestBytes, such as Accept. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit of request in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Save files, send messages and read secrets on Google Cloud.",
@@ -3672,6 +3724,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any Azure service with your sign-in and return the reply as text.",
+          "example": "request(\"GET\", \"https://management.azure.com/subscriptions?api-version=2022-12-01\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any Azure service with your sign-in and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"https://cafemenu.blob.core.windows.net/cafe/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "url: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, url: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/azure.md",
@@ -3684,6 +3772,22 @@
         {
           "description": "The variable with the Key Vault address.",
           "name": "vaultUrlEnv"
+        },
+        {
+          "description": "What the token of request is good for, if Blasto does not know the service.",
+          "name": "scope"
+        },
+        {
+          "description": "Extra headers for request and requestBytes, such as Accept. Never put a key here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit of request in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Save files, send messages and read secrets on Azure.",

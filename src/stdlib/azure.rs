@@ -38,6 +38,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_azure_get_secret",
             inputs: &[Input::Text("secretName")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_azure_request",
+            inputs: super::CLOUD_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_azure_request_bytes",
+            inputs: super::CLOUD_REQUEST,
+        },
     ],
     // No option holds a key. The sign-in comes from the standard variables.
     options: &[
@@ -50,6 +60,26 @@ pub(super) static MODULE: Module = Module {
             name: "vaultUrlEnv",
             rust: "vault_url_env",
             kind: OptionKind::EnvFor(&["getSecret"]),
+        },
+        OptionField {
+            name: "scope",
+            rust: "scope",
+            kind: OptionKind::ScopeFor(super::GENERAL),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
         },
     ],
     options_type: "BlastoAzureOptions",
@@ -75,7 +105,75 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("rest.rs.template");
     include!("azure.rs.template");
+
+    // Show what the transport would receive.
+    fn blasto_azure_call(call: BlastoAzureCall) -> Result<String, String> {
+        let request = call.request;
+        let extra: Vec<_> = request
+            .extra
+            .iter()
+            .map(|(name, value)| format!("{name}={value}"))
+            .collect();
+        let place = format!("{}{}", request.default_base, request.path);
+        let extra = extra.join(",");
+        Ok(format!("{place} {} {} [{extra}]", call.scope, call.dated))
+    }
+
+    #[test]
+    fn a_general_call_asks_for_the_right_token() {
+        let get = |url: &str, options| blasto_azure_request("GET", url.into(), "".into(), options);
+        let none = BlastoAzureOptions::default;
+        for (url, expected) in [
+            (
+                "https://management.azure.com/subscriptions",
+                "https://management.azure.com/.default false []",
+            ),
+            (
+                "https://cafe.blob.core.windows.net/a",
+                "https://storage.azure.com/.default true [x-ms-version=2021-12-02]",
+            ),
+            (
+                "https://cafe.file.core.windows.net/a",
+                "https://storage.azure.com/.default true \
+                 [x-ms-version=2024-11-04,x-ms-file-request-intent=backup]",
+            ),
+            (
+                "https://a-1.2.azuredatabricks.net/api",
+                "2ff814a6-3304-4ab8-85cb-cd0e6f879c1d/.default false []",
+            ),
+        ] {
+            assert_eq!(get(url, none()).unwrap(), format!("{url} {expected}"));
+        }
+        let options = BlastoAzureOptions {
+            scope: Some("https://cafe.documents.azure.com/.default"),
+            headers: vec![("X-MS-Version", "1".into()), ("x-ms-date", "now".into())],
+            ..none()
+        };
+        let sent = get("https://cafe.documents.azure.com/dbs", options).unwrap();
+        assert!(sent.ends_with("com/.default false [X-MS-Version=1,x-ms-date=now]"));
+        let unknown = get("https://cafe.documents.azure.com/dbs", none());
+        assert!(unknown.unwrap_err().contains("scope option"));
+        assert_eq!(
+            blasto_azure_bearer("a.b", true),
+            "type%3Daad%26ver%3D1.0%26sig%3Da.b"
+        );
+        for url in [
+            "http://management.azure.com/",
+            "https://cafe.azurewebsites.net/",
+            "https://xmanagement.azure.com/",
+            "https://.vault.azure.net/",
+            "https://vault.azure.net.cafe.example/",
+            "https://a@management.azure.com/",
+            "https://cafe.example?.vault.azure.net/",
+        ] {
+            assert!(
+                get(url, none()).unwrap_err().contains("address of Azure"),
+                "{url}"
+            );
+        }
+    }
 
     // Show what the SDK would receive.
     fn blasto_azure_transport(request: BlastoAzureRequest) -> Result<String, String> {
@@ -121,6 +219,7 @@ mod runtime {
         let options = || BlastoAzureOptions {
             account_env: Some("CAFE_ACCOUNT"),
             vault_url_env: Some("CAFE_VAULT"),
+            ..none()
         };
         let saved = blasto_azure_blob_get(container(), blob(), options());
         assert!(saved.unwrap().ends_with("CAFE_ACCOUNT"));

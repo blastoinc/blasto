@@ -9,8 +9,15 @@ async function host_azure(request, env) {
 
   const service = { getSecret: 'vault', queueSend: 'queue' }[action] ?? 'blob'
   let base, scope
+  if (action === 'request') {
+    base = read('AZURE_API_URL')
+    if (base && !isLocal(base)) return '!environment variable AZURE_API_URL must be a local http address'
+    scope = request.scope
+  }
   const localName = `AZURE_STORAGE_${service.toUpperCase()}_URL`
-  if (service !== 'vault' && read(localName)) {
+  if (action === 'request') {
+    // The address is already checked.
+  } else if (service !== 'vault' && read(localName)) {
     base = read(localName)
     if (!isLocal(base)) return `!environment variable ${localName} must be a local http address`
   } else {
@@ -48,7 +55,9 @@ async function host_azure(request, env) {
   }
 
   // One limit covers the sign-in, every try and every wait.
-  const signal = AbortSignal.timeout(30000)
+  const limit = request.request?.timeoutMs ?? 30000
+  const end = Date.now() + limit
+  const signal = AbortSignal.timeout(limit)
 
   async function token() {
     const [tenant, client, secret] = ['AZURE_TENANT_ID', 'AZURE_CLIENT_ID', 'AZURE_CLIENT_SECRET'].map(name => {
@@ -77,6 +86,23 @@ async function host_azure(request, env) {
     // Stop using it five minutes early.
     host_azure.saved = { ...host_azure.saved, [scope]: { owner, token: result.access_token, until: Date.now() + ((Number(result.expires_in) || 0) - 300) * 1000 } }
     return result.access_token
+  }
+
+  if (action === 'request') {
+    try {
+      const sent = request.request
+      const key = base ? 'local-token' : await token()
+      const sign = request.cosmos ? encodeURIComponent(`type=aad&ver=1.0&sig=${key}`) : `Bearer ${key}`
+      const extra = [...sent.extra, ['Authorization', sign]]
+      if (request.dated) extra.push(['x-ms-date', new Date().toUTCString()])
+      const timeoutMs = Math.max(1, end - Date.now())
+      const reply = await host_rest({ ...sent, defaultBase: base || sent.defaultBase, extra, timeoutMs }, env)
+      if (reply.startsWith('!HTTP 401')) delete host_azure.saved?.[scope]
+      return reply
+    } catch (error) {
+      if (signal.aborted) return '!Azure took too long to answer'
+      return typeof error === 'string' ? error : '!the Azure call failed'
+    }
   }
 
   // A whole name is one part of the address, so ".." inside it stays a name.
