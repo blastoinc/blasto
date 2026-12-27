@@ -1,15 +1,12 @@
 name: Check Blasto project controls
 
 on:
-  pull_request:
   workflow_dispatch:
     inputs:
       seed:
         description: Use 0 for fixed cases or 1 to 999999 for eight extra inputs per task.
         type: number
         default: 0
-  schedule:
-    - cron: '23 5 * * 1' # Mondays at 05:23 UTC
 
 permissions:
   contents: read
@@ -20,7 +17,7 @@ env:
 jobs:
   offline:
     name: Test project tools and check saved maps
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

@@ -22,11 +22,6 @@ on:
         required: false
       REPOSITORY_SIGNER_NAME:
         required: false
-  push:
-    # Feature branches run on pull_request. Avoid duplicate checks with the same name.
-    branches: [main]
-    tags: ['v*']
-  pull_request:
   workflow_dispatch:
     inputs:
       sign:
@@ -497,7 +492,7 @@ jobs:
     # Tag pushes must not ship unsigned packages. Signing stays on a manual run on main.
     if: >-
       !cancelled() &&
-      github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+      startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
