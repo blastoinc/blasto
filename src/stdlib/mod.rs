@@ -254,6 +254,12 @@ const WORKER_BRIDGE: &str = include_str!("worker.rs.template");
 const WORKER_HOST: &str = include_str!("worker.mjs.template");
 const MODULE_BRIDGE: &str = include_str!("module.rs.template");
 const MODULE_HOST: &str = include_str!("module.mjs.template");
+/// A module that needs only the shared REST transport on every target.
+const REST_SHARED: &str = "// The shared REST transport opens the connection.\n";
+const REST_SHARED_WORKER: WorkerHost = WorkerHost {
+    rust: REST_SHARED,
+    javascript: "",
+};
 const REST_MODULES: &[&str] = &[
     "stripe",
     "slack",
@@ -269,6 +275,33 @@ const REST_MODULES: &[&str] = &[
     "notion",
     "hubspot",
     "salesforce",
+    "airtable",
+    "amazon",
+    "asana",
+    "calendly",
+    "clickup",
+    "docusign",
+    "gcalendar",
+    "gcontacts",
+    "gdocs",
+    "gmail",
+    "gsheets",
+    "gslides",
+    "jira",
+    "linkedin",
+    "meta",
+    "mscalendar",
+    "onedrive",
+    "outlook",
+    "paypal",
+    "reddit",
+    "shopify",
+    "square",
+    "teams",
+    "tiktok",
+    "trello",
+    "woocommerce",
+    "youtube",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {

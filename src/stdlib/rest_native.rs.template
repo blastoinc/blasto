@@ -60,6 +60,16 @@ fn blasto_rest_auth(
     let text = match request.auth {
         "bearer" => format!("Bearer {secret}"),
         "bot" => format!("Bot {secret}"),
+        // ClickUp takes a personal token as it is, and an OAuth token as Bearer.
+        "personal" if !secret.starts_with("pk_") => format!("Bearer {secret}"),
+        "oauth" => {
+            let key = blasto_rest_env(request.user_env)?;
+            if key.contains('"') || secret.contains('"') {
+                return Err("the Trello sign-in is not a valid header value".into());
+            }
+            format!("OAuth oauth_consumer_key=\"{key}\", oauth_token=\"{secret}\"")
+        }
+        "pair" => format!("Basic {}", blasto_rest_b64(secret.as_bytes())),
         _ => secret,
     };
     let mut value = reqwest::header::HeaderValue::from_str(&text).map_err(|_| {
@@ -171,7 +181,7 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
         };
         let status = status.unwrap();
         if !(200..300).contains(&status) {
-            return Err(blasto_rest_rejected(request.module, status));
+            return Err(blasto_rest_rejected(request.label, status));
         }
         let limit = if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
         let mut bytes = Vec::new();

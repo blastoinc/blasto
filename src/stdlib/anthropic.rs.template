@@ -31,6 +31,7 @@ fn blasto_anthropic_call(
     let (token_env, base_env, user_env, retries) = blasto_anthropic_options(&options)?;
     let request = BlastoRestRequest {
         module: "anthropic",
+        label: "anthropic",
         action,
         method,
         path,

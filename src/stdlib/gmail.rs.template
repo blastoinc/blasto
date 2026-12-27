@@ -1,76 +1,13 @@
-// Check every request here so native programs and Workers follow one set of
-// rules. Reasons are fixed text. They never repeat a token or a password.
-const BLASTO_GMAIL_LIMIT: usize = 1024 * 1024;
-const BLASTO_GMAIL_BASE: &str = "https://gmail.googleapis.com";
-const BLASTO_GMAIL_TOKEN: &str = "GMAIL_ACCESS_TOKEN";
-const BLASTO_GMAIL_URL: &str = "GMAIL_API_URL";
-const BLASTO_GMAIL_AUTH: &str = "bearer";
-const BLASTO_GMAIL_NAME: &str = "Gmail";
-
+// Gmail request shapes. Shared REST helpers live in rest.rs.template.
 #[derive(Default)]
 struct BlastoGmailOptions {
     token_env: Option<&'static str>,
     url_env: Option<&'static str>,
-}
-
-struct BlastoGmailRequest {
-    action: &'static str,
-    method: &'static str,
-    path: String,
-    body: String,
-    token_env: Option<&'static str>,
-    url_env: Option<&'static str>,
-}
-
-fn blasto_gmail_id(id: &str) -> Result<String, String> {
-    let allowed = |b: u8| {
-        b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@' | b':' | b'+')
-    };
-    if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an ID from the service, not a path or a web address".into());
-    }
-    Ok(id.to_owned())
-}
-
-fn blasto_gmail_query(query: &str) -> Result<(), String> {
-    if query.len() > 4096 || query.contains('\0') {
-        return Err("use a search of up to 4096 bytes".into());
-    }
-    Ok(())
-}
-
-fn blasto_gmail_json(json: &str) -> Result<(), String> {
-    let trimmed = json.trim();
-    if trimmed.len() > BLASTO_GMAIL_LIMIT || !(trimmed.starts_with('{') || trimmed.starts_with('[')) {
-        return Err("write a JSON object or list of up to 1 MiB".into());
-    }
-    if json.contains('\0') {
-        return Err("write a JSON object or list of up to 1 MiB".into());
-    }
-    Ok(())
-}
-
-fn blasto_gmail_text(text: &str) -> Result<(), String> {
-    if text.len() > BLASTO_GMAIL_LIMIT || text.contains('\0') {
-        return Err("use text of up to 1 MiB".into());
-    }
-    Ok(())
-}
-
-fn blasto_gmail_encode(text: &str) -> String {
-    let mut encoded = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    encoded
-}
-
-fn blasto_gmail_valid_token(token: &str) -> bool {
-    !token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic())
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_gmail_call(
@@ -80,28 +17,33 @@ fn blasto_gmail_call(
     body: String,
     options: BlastoGmailOptions,
 ) -> Result<String, String> {
-    blasto_gmail_transport(BlastoGmailRequest {
+    // A named variable must be set, so a test never reaches the real service.
+    let default_base = if options.url_env.is_some() { "" } else { "https://gmail.googleapis.com" };
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "Gmail",
         action,
         method,
         path,
+        content_type: if body.is_empty() { "" } else { "application/json" },
         body,
-        token_env: options.token_env,
-        url_env: options.url_env,
-    })
-}
-
-fn blasto_gmail_rejected(status: u16) -> String {
-    match status {
-        401 => format!("{BLASTO_GMAIL_NAME} refused the token. It may have expired"),
-        403 => format!("this {BLASTO_GMAIL_NAME} account or token may not do that"),
-        404 => format!("{BLASTO_GMAIL_NAME} has nothing with this ID"),
-        429 => "too many requests. Try again later".into(),
-        _ => format!("{BLASTO_GMAIL_NAME} rejected the request with HTTP {status}"),
-    }
+        default_base: default_base.into(),
+        base_env: options.url_env.unwrap_or("GMAIL_API_URL"),
+        token_env: options.token_env.unwrap_or("GMAIL_ACCESS_TOKEN"),
+        auth: "bearer",
+        auth_header: "Authorization",
+        extra: vec![],
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
 }
 
 fn blasto_gmail_mail(json: &str) -> Result<String, String> {
-    blasto_gmail_json(json)?;
+    blasto_rest_json(json)?;
     if !json.contains("\"to\"") || !json.contains("\"subject\"") || !json.contains("\"body\"") {
         return Err("write JSON with to, subject and body".into());
     }
@@ -236,21 +178,21 @@ fn blasto_gmail_jmap(method: &str, args: String) -> String {
 }
 
 fn blasto_gmail_list_messages(query: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_query(&query)?;
-    blasto_gmail_call("listMessages", "GET", format!("/gmail/v1/users/me/messages?q={}", blasto_gmail_encode(&query)), String::new(), options)
+    blasto_rest_text(&query)?;
+    blasto_gmail_call("listMessages", "GET", format!("/gmail/v1/users/me/messages?q={}", blasto_rest_encode(&query)), String::new(), options)
 }
 
 fn blasto_gmail_list_threads(query: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_query(&query)?;
-    blasto_gmail_call("listThreads", "GET", format!("/gmail/v1/users/me/threads?q={}", blasto_gmail_encode(&query)), String::new(), options)
+    blasto_rest_text(&query)?;
+    blasto_gmail_call("listThreads", "GET", format!("/gmail/v1/users/me/threads?q={}", blasto_rest_encode(&query)), String::new(), options)
 }
 
 fn blasto_gmail_get_message(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("getMessage", "GET", format!("/gmail/v1/users/me/messages/{}?format=full", blasto_gmail_id(&id)?), String::new(), options)
+    blasto_gmail_call("getMessage", "GET", format!("/gmail/v1/users/me/messages/{}?format=full", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_gmail_get_attachment(id: String, attachmentId: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("getAttachment", "GET", format!("/gmail/v1/users/me/messages/{}/attachments/{}", blasto_gmail_id(&id)?, blasto_gmail_id(&attachmentId)?), String::new(), options)
+    blasto_gmail_call("getAttachment", "GET", format!("/gmail/v1/users/me/messages/{}/attachments/{}", blasto_rest_id(&id)?, blasto_rest_id(&attachmentId)?), String::new(), options)
 }
 
 fn blasto_gmail_list_drafts(options: BlastoGmailOptions) -> Result<String, String> {
@@ -258,26 +200,26 @@ fn blasto_gmail_list_drafts(options: BlastoGmailOptions) -> Result<String, Strin
 }
 
 fn blasto_gmail_create_draft(json: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_json(&json)?;
+    blasto_rest_json(&json)?;
     blasto_gmail_call("createDraft", "POST", "/gmail/v1/users/me/drafts".into(), blasto_gmail_gmail_draft_body(&blasto_gmail_mail(&json)?)?, options)
 }
 
 fn blasto_gmail_update_draft(id: String, json: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_json(&json)?;
-    blasto_gmail_call("updateDraft", "PUT", format!("/gmail/v1/users/me/drafts/{}", blasto_gmail_id(&id)?), blasto_gmail_gmail_draft_body(&blasto_gmail_mail(&json)?)?, options)
+    blasto_rest_json(&json)?;
+    blasto_gmail_call("updateDraft", "PUT", format!("/gmail/v1/users/me/drafts/{}", blasto_rest_id(&id)?), blasto_gmail_gmail_draft_body(&blasto_gmail_mail(&json)?)?, options)
 }
 
 fn blasto_gmail_delete_draft(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("deleteDraft", "DELETE", format!("/gmail/v1/users/me/drafts/{}", blasto_gmail_id(&id)?), String::new(), options)
+    blasto_gmail_call("deleteDraft", "DELETE", format!("/gmail/v1/users/me/drafts/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_gmail_send(json: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_json(&json)?;
+    blasto_rest_json(&json)?;
     blasto_gmail_call("send", "POST", "/gmail/v1/users/me/messages/send".into(), blasto_gmail_gmail_send_body(&blasto_gmail_mail(&json)?)?, options)
 }
 
 fn blasto_gmail_send_draft(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("sendDraft", "POST", "/gmail/v1/users/me/drafts/send".into(), format!("{{\"id\":\"{}\"}}", blasto_gmail_id(&id)?), options)
+    blasto_gmail_call("sendDraft", "POST", "/gmail/v1/users/me/drafts/send".into(), format!("{{\"id\":\"{}\"}}", blasto_rest_id(&id)?), options)
 }
 
 fn blasto_gmail_list_labels(options: BlastoGmailOptions) -> Result<String, String> {
@@ -285,39 +227,59 @@ fn blasto_gmail_list_labels(options: BlastoGmailOptions) -> Result<String, Strin
 }
 
 fn blasto_gmail_create_label(name: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_text(&name)?;
+    blasto_rest_text(&name)?;
     if name.trim().is_empty() { return Err("use a name of 1 or more bytes".into()); }
     blasto_gmail_call("createLabel", "POST", "/gmail/v1/users/me/labels".into(), format!("{{\"name\":\"{}\"}}", name.replace('"', "")), options)
 }
 
 fn blasto_gmail_delete_label(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("deleteLabel", "DELETE", format!("/gmail/v1/users/me/labels/{}", blasto_gmail_id(&id)?), String::new(), options)
+    blasto_gmail_call("deleteLabel", "DELETE", format!("/gmail/v1/users/me/labels/{}", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_gmail_add_label(id: String, labelId: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("addLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_gmail_id(&id)?), format!("{{\"addLabelIds\":[\"{}\"]}}", blasto_gmail_id(&labelId)?), options)
+    blasto_gmail_call("addLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), format!("{{\"addLabelIds\":[\"{}\"]}}", blasto_rest_id(&labelId)?), options)
 }
 
 fn blasto_gmail_remove_label(id: String, labelId: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("removeLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_gmail_id(&id)?), format!("{{\"removeLabelIds\":[\"{}\"]}}", blasto_gmail_id(&labelId)?), options)
+    blasto_gmail_call("removeLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), format!("{{\"removeLabelIds\":[\"{}\"]}}", blasto_rest_id(&labelId)?), options)
 }
 
 fn blasto_gmail_mark_read(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("markRead", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_gmail_id(&id)?), "{\"removeLabelIds\":[\"UNREAD\"]}".into(), options)
+    blasto_gmail_call("markRead", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), "{\"removeLabelIds\":[\"UNREAD\"]}".into(), options)
 }
 
 fn blasto_gmail_mark_unread(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("markUnread", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_gmail_id(&id)?), "{\"addLabelIds\":[\"UNREAD\"]}".into(), options)
+    blasto_gmail_call("markUnread", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), "{\"addLabelIds\":[\"UNREAD\"]}".into(), options)
 }
 
 fn blasto_gmail_archive(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("archive", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_gmail_id(&id)?), "{\"removeLabelIds\":[\"INBOX\"]}".into(), options)
+    blasto_gmail_call("archive", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), "{\"removeLabelIds\":[\"INBOX\"]}".into(), options)
 }
 
 fn blasto_gmail_trash(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("trash", "POST", format!("/gmail/v1/users/me/messages/{}/trash", blasto_gmail_id(&id)?), String::new(), options)
+    blasto_gmail_call("trash", "POST", format!("/gmail/v1/users/me/messages/{}/trash", blasto_rest_id(&id)?), String::new(), options)
 }
 
 fn blasto_gmail_delete_message(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("deleteMessage", "DELETE", format!("/gmail/v1/users/me/messages/{}", blasto_gmail_id(&id)?), String::new(), options)
+    blasto_gmail_call("deleteMessage", "DELETE", format!("/gmail/v1/users/me/messages/{}", blasto_rest_id(&id)?), String::new(), options)
+}
+
+fn blasto_gmail_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoGmailOptions,
+) -> Result<String, String> {
+    let (body, _) = blasto_rest_body(method, body, &options.headers)?;
+    blasto_gmail_call("request", method, path, body, options)
+}
+
+fn blasto_gmail_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoGmailOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_gmail_request(method, path, body, options)
 }

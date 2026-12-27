@@ -50,6 +50,15 @@ async function host_rest(request, env) {
     headers.set('Authorization', `Basic ${blastoRestB64(`${user}:${token}`)}`)
   } else if (request.auth === 'bearer') {
     headers.set(request.authHeader, `Bearer ${token}`)
+  } else if (request.auth === 'pair') {
+    headers.set(request.authHeader, `Basic ${blastoRestB64(token)}`)
+  } else if (request.auth === 'oauth') {
+    const key = read(request.userEnv)
+    if (!key) return `!missing environment variable ${request.userEnv}`
+    if (!/^[!#-~]+$/.test(key) || token.includes('"')) return '!the Trello sign-in is not a valid header value'
+    headers.set(request.authHeader, `OAuth oauth_consumer_key="${key}", oauth_token="${token}"`)
+  } else if (request.auth === 'personal' && !token.startsWith('pk_')) {
+    headers.set(request.authHeader, `Bearer ${token}`)
   } else if (request.auth === 'bot') {
     headers.set(request.authHeader, `Bot ${token}`)
   } else {

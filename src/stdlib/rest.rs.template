@@ -7,6 +7,8 @@ const BLASTO_REST_FIELDS: &str =
 
 struct BlastoRestRequest {
     module: &'static str,
+    // The name to use in a reason.
+    label: &'static str,
     action: &'static str,
     method: &'static str,
     path: String,
@@ -106,9 +108,9 @@ fn blasto_rest_text(text: &str) -> Result<(), String> {
 }
 
 fn blasto_rest_id(id: &str) -> Result<String, String> {
-    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':');
+    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b':' | b'@' | b'+');
     if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an id of letters, digits, dash, underscore, dot or colon".into());
+        return Err("use an id of letters, digits and - _ . : @ +".into());
     }
     Ok(blasto_rest_encode(id))
 }

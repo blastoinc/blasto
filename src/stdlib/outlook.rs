@@ -1,5 +1,5 @@
 //! `blasto:outlook`: Read the café inbox, save a draft and send a reply from Outlook.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "outlook",
@@ -105,6 +105,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_outlook_delete_message",
             inputs: &[Input::Text("id")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_outlook_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_outlook_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -117,17 +127,29 @@ pub(super) static MODULE: Module = Module {
             rust: "url_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoOutlookOptions",
     renamed: &[("list", "listMessages"), ("read", "getMessage")],
     runtime: include_str!("outlook.rs.template"),
-    offline: include_str!("outlook_offline.rs.template"),
-    native: include_str!("outlook_native.rs.template"),
-    crates: include_str!("outlook.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("outlook_worker.rs.template"),
-        javascript: include_str!("outlook_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
@@ -135,8 +157,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("outlook.rs.template");
-    include!("outlook_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         Ok(request.to_owned())
@@ -151,8 +174,8 @@ mod runtime {
         let result = blasto_outlook_list_messages("tea".into(), Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
-        assert_eq!(data["module"], "outlook");
-        assert_eq!(data["token"], "OUTLOOK_ACCESS_TOKEN");
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["tokenEnv"], "OUTLOOK_ACCESS_TOKEN");
         assert!(data.get("secret").is_none());
     }
 
