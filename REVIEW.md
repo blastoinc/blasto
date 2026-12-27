@@ -8,7 +8,15 @@ Source preview. `blasto spec check spec/language.blastospec` failed because the 
 
 Splitting the file would not have helped, since each part would still be version 5. The 64 KiB limit arrived with the first checker. The commit gives no reason, but `spec/data.mjs`, the AI tools and exact boundary tests share it, so it stays for versions 1 to 4, reports and proposals. Version 5 now has the 256 KiB limit that `spec/contracts.mjs` already used. `blasto spec check` and the editor apply the same rules as that file to one service spec. Comparing services and finding breaking changes still need the Node command. The coverage script and `blastospec.enforcement.json` are unchanged and still read one language file.
 
-A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 162 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 18 updates three format rules for owner review. No website or package was published.
+A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 163 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 19 updates three format rules for owner review. No website or package was published.
+
+## Email from a Worker
+
+Source preview. `blasto:smtp` now works in a Cloudflare Worker, and its native version was rewritten. The old version sent the password without encryption and looked for JSON values by searching for quotes, so a quote cut the text short. A line break in a value could add a header or a recipient. It also dropped `cc`, `bcc` and every address after the first.
+
+The program now reads the JSON and writes the whole message in shared Rust, so both targets send the same one. Text travels as base64, which cannot hold a header, a command or a line that starts with a dot. Both targets use an encrypted connection and check the certificate before signing in. Only a server on the same computer can skip that, for practice. A server that never offers encryption now fails instead of getting the password, which can stop an old setup from working.
+
+`tests/smtp_worker.mjs` sends from a native build and a Worker to local mail servers, and Python's mail reader checks what arrived. It covers both kinds of encryption, two ways to sign in, untrusted certificates, a forged reply, refused recipients and a lost confirmation. The [example](examples/worker-mail/) and both kinds of encryption also ran under Wrangler 4.176.0. No real mail account was used and no email left this computer. The native test moved here from `tests/stdlib_saas.rs`, since the module now needs a package. It runs on Linux only. `blasto:imap` still signs in without encryption and needs its own change. [language.blastospec](spec/language.blastospec) revision 18 adds the rule for owner review. No website or package was published.
 
 ## MySQL from a Worker
 
