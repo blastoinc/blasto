@@ -1635,6 +1635,7 @@ Example: `parse("name = \"Tea\"")`
 - `blasto spec check <spec> [--json]`: Validate rules offline.
   Example: `blasto spec check spec/website/cart.blastospec`
   Example: `blasto spec check spec/room.blastospec --plan`
+  Example: `blasto spec check spec/examples/service-provider.blastospec`
   Example: `blasto spec check spec/room.blastospec --results spec/room-results-v2.json --target python`
   Example: `blasto spec check spec/website/cart.blastospec --also spec/website/greeting.blastospec`
 - `blasto spec describe [folder | file...] [--language name] [--out file] [--ai [claude|codex|saved]]`: Describe the app offline by default. Add --ai to send the specs to an AI.

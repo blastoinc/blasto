@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 Source preview. [Fastmail](docs/language/fastmail.md) could not have worked with a real account. It called an address and a method that Fastmail does not have, never named a sender, and reported a refused change as a success. It is now written from the mail standards, [RFC 8620](https://www.rfc-editor.org/rfc/rfc8620.html) and [RFC 8621](https://www.rfc-editor.org/rfc/rfc8621.html). It uses the shared mail writer and the shared REST transport. `run` calls any Fastmail method. [X](docs/language/x.md) moved to the same transport and gained `request` and `requestBytes`, so every module for mail, shops, social apps and office tools now has them.
 
-`tests/fastmail.mjs` runs every call from a native program and a Worker against a local server that follows the standards. The server refuses a change to a missing message, a second identical message and a folder that still has mail. The test checks that a token never goes to an unsafe address and that a failed send stays in Drafts. No Fastmail or X account was used. `scripts/generate_phase34_sdks.py` wrote the old versions and now stops with a reason. [language.blastospec](spec/language.blastospec) revision 33 changes the rule for owner review. No website or package was published.
+`tests/fastmail.mjs` runs every call from a native program and a Worker against a local server that follows the standards. The server refuses a change to a missing message, a second identical message and a folder that still has mail. The test checks that a token never goes to an unsafe address and that a failed send stays in Drafts. No Fastmail or X account was used. `scripts/generate_phase34_sdks.py` wrote the old versions and now stops with a reason. [language.blastospec](spec/language.blastospec) revision 34 changes the rule for owner review. No website or package was published.
 
 ## Write one safe email in every mail module
 
@@ -15,6 +15,8 @@ Source preview. [Gmail](docs/language/gmail.md) and [Outlook](docs/language/outl
 The careful writer from `blasto:smtp` and `blasto:imap` is now one file, `src/stdlib/mail.rs.template`, and all four modules use it. Outlook gets a new message as a whole email, because it accepts the link to an earlier message only that way. It changes a draft through plain fields, and says so when a draft has files. A label name with a quote or a backslash now stays whole.
 
 Tests on a local server compare the exact message with two people, a copy, a blind copy, a reply, a web page and two files. No account was used. Microsoft documents `BCC` in a whole email for drafts, but does not mention it for sending. [language.blastospec](spec/language.blastospec) revision 32 changes the rule for owner review. No website or package was published.
+
+Tests on a local server compare the exact message with two people, a copy, a blind copy, a reply, a web page and two files. No account was used. Microsoft documents `BCC` in a whole email for drafts, but does not mention it for sending. `blasto:fastmail` keeps its old writer until its own rewrite. [language.blastospec](spec/language.blastospec) revision 33 changes the rule for owner review. No website or package was published.
 
 ## Reach every part of the shop, social and office modules
 
@@ -33,6 +35,16 @@ Checking the calls against each service's guide showed that many could not have 
 - `listOrders` in `blasto:paypal` is gone, since PayPal has no such call.
 
 `tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 31 changes the rule for owner review. No website or package was published.
+
+`tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 32 changes the rule for owner review. No website or package was published.
+
+## Service specs in `blasto spec check`
+
+Source preview. `blasto spec check spec/language.blastospec` failed because the file had grown past 64 KiB. The size hid a second problem. The command could not read version 5 service specs at all, so even the 2 KB service examples failed. CI missed both because it ran only the coverage script on this file.
+
+Splitting the file would not have helped, since each part would still be version 5. The 64 KiB limit arrived with the first checker. The commit gives no reason, but `spec/data.mjs`, the AI tools and exact boundary tests share it, so it stays for versions 1 to 4, reports and proposals. Version 5 now has the 256 KiB limit that `spec/contracts.mjs` already used. `blasto spec check` and the editor apply the same rules as that file to one service spec. Comparing services and finding breaking changes still need the Node command. The coverage script and `blastospec.enforcement.json` are unchanged and still read one language file.
+
+A new test in `tests/spec_cli.rs` runs the command on every file under `spec/` and fails on Linux, macOS and Windows if one is invalid. `spec/contracts.test.mjs` compares the native and Node answers, including the error text. The language file passes with 168 rules and no other problem. It is about 73 KiB, so it has room to grow. [language.blastospec](spec/language.blastospec) revision 31 updates three format rules for owner review. No website or package was published.
 
 ## Keep the old mail code out of the module script
 

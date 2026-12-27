@@ -18,7 +18,9 @@ Only `--ai` sends your files to a model. For example, `target/release/blasto spe
 
 On the technical side, a BlastoSpec file is JSON. The default extension is `.blastospec`, and `.json` spec files are still read. Version 5 is the current service format. A version 5 file says which version it is, what kind of spec it is, which service and repo it belongs to, and a revision number. It then records the purpose, where the service runs, and its compatibility policy. Rules the service must follow go under `invariants`. The APIs it offers go under `provides`, and the APIs it relies on from other services go under `consumes`. An endpoint lists its method, path, sign-in requirement, and request and response fields with their types.
 
-Older versions, 1 through 4, describe one operation. They list the inputs, the expected output, and saved examples. `blasto spec check` validates those older files and can compare saved results against the examples. Version 5 files are checked with `node spec/contracts.mjs check`, which can also compare two services and flag a breaking change. The released 0.7.0 `blasto spec check` does not accept version 5 files.
+Older versions, 1 through 4, describe one operation. They list the inputs, the expected output, and saved examples. `blasto spec check` validates those files and can compare saved results against the examples. They can be up to 64 KiB each.
+
+**Source preview after 0.8.0.** `blasto spec check` also validates a version 5 file, up to 256 KiB. Older releases report it as invalid. To compare two services or find a breaking change, use `node spec/contracts.mjs check` from a checkout.
 
 ## Example BlastoSpec files
 
