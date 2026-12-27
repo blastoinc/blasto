@@ -1,6 +1,6 @@
 //! Service specs (version 5). spec/contracts.mjs is the reference for these rules.
 //! It also compares services and finds breaking changes. This checks one file.
-use super::data::Result;
+use super::data::{is_service, Result};
 use serde_json::{json, Value};
 use std::collections::BTreeSet;
 
@@ -201,7 +201,7 @@ const ARCHITECTURE: Rule = Shape(
 
 const SERVICE: Rule = Shape(
     &[
-        ("version", Is(|v| *v == 5, "use 5")),
+        ("version", Any),
         ("kind", OneOf(&["service"])),
         ("service", SERVICE_ID),
         (
@@ -211,8 +211,11 @@ const SERVICE: Rule = Shape(
         (
             "revision",
             Is(
-                // The largest whole number that the JavaScript checker accepts.
-                |v| v.as_u64().is_some_and(|n| (1..1 << 53).contains(&n)),
+                // JavaScript's safe whole numbers, in any spelling such as 1.0.
+                |v| {
+                    v.as_f64()
+                        .is_some_and(|n| n.fract() == 0.0 && (1.0..2f64.powi(53)).contains(&n))
+                },
                 "use a positive whole number",
             ),
         ),
@@ -337,7 +340,9 @@ fn check(rule: &Rule, value: &Value, at: &str) -> Result<()> {
     Ok(())
 }
 
+/// Expects a version 5 spec. Other versions have their own checks.
 pub(super) fn validate(spec: &Value) -> Result<()> {
+    debug_assert!(is_service(spec));
     check(&SERVICE, spec, "")
 }
 

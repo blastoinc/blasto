@@ -870,6 +870,14 @@ fn service_specs_are_checked_alone_with_a_larger_limit() {
         work.check(0, &["edited.json"]);
     }
     let text = serde_json::to_string(&api).unwrap();
+    for (from, to) in [
+        (r#""version":5"#, r#""version":5.0"#),
+        (r#""revision":1"#, r#""revision":1e0"#),
+    ] {
+        assert!(text.contains(from));
+        fs::write(work.0.join("edited.json"), text.replacen(from, to, 1)).unwrap();
+        work.check(0, &["edited.json"]);
+    }
     fs::write(
         work.0.join("edited.json"),
         text.replacen('{', r#"{"kind":"service","#, 1),

@@ -98,6 +98,22 @@ test("accepts every optional field", () => {
   assert.equal(validateServiceSpec(spec).state, "valid");
 });
 
+test("reads whole numbers in any JSON spelling", () => {
+  const text = JSON.stringify(provider());
+  const cases = [['"version":5', '"version":5.0', true], ['"version":5', '"version":5e0', true]];
+  for (const [value, valid] of [["1.0", true], ["1e0", true], ["9007199254740991", true], ["9007199254740992", false],
+    ["9007199254740993", false], ["0.0", false], ["-1", false], ["1.5", false]]) {
+    cases.push(['"revision":1', '"revision":' + value, valid]);
+  }
+  for (const [from, to, valid] of cases) {
+    assert.ok(text.includes(from));
+    const edited = text.replace(from, to);
+    const result = validateServiceSpec(JSON.parse(edited));
+    assert.equal(result.state, valid ? "valid" : "invalid", to);
+    sameAsNative(edited, result);
+  }
+});
+
 test("names the field for each schema error", () => {
   const cases = [
     ["version", s => { s.version = 4; }],

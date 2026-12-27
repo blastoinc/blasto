@@ -114,7 +114,8 @@ pub(super) fn parse(json: &[u8]) -> serde_json::Result<Value> {
 }
 
 pub(super) fn is_service(spec: &Value) -> bool {
-    spec["version"] == 5
+    // JavaScript reads 5, 5.0 and 5e0 as the same number.
+    spec["version"].as_f64() == Some(5.0)
 }
 
 pub(super) fn limit(spec: &Value) -> u64 {
