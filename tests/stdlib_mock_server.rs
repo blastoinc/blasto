@@ -1432,8 +1432,7 @@ fn rest_calls_reach_the_local_server(path: &Path) {
     phase2(path, "datadog", &url)
         .call("metric", "cafe.cups", "3")
         .unwrap();
-    let sent: serde_json::Value =
-        serde_json::from_str(mock.seen().last().unwrap().text()).unwrap();
+    let sent: serde_json::Value = serde_json::from_str(mock.seen().last().unwrap().text()).unwrap();
     let point = &sent["series"][0]["points"][0];
     assert_eq!(
         (&sent["series"][0]["metric"], &point["value"]),
