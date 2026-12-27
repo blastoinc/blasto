@@ -200,10 +200,13 @@ fn blasto_rest_code(header: &str, body: &str) -> String {
         let after = between(name, '}')?.trim_start().strip_prefix(':')?;
         after.trim_start().strip_prefix('"')?.split('"').next()
     };
+    // Google puts a number in "code" and the word in "status".
+    let capital = |b: u8| b.is_ascii_uppercase() || b == b'_';
     let found = if header.is_empty() {
         between("<Code>", '<')
             .or_else(|| field("\"__type\""))
             .or_else(|| field("\"code\""))
+            .or_else(|| field("\"status\"").filter(|code| code.bytes().all(capital)))
             .unwrap_or("")
     } else {
         header
@@ -369,7 +372,11 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         let status = status.unwrap();
         // The reason needs the code in the reply, which only signed services send.
         if request.auth == "signed" && !(200..300).contains(&status) {
-            let header = reply.headers().get("x-amzn-errortype").and_then(|code| code.to_str().ok());
+            let header = reply
+                .headers()
+                .get("x-amzn-errortype")
+                .or_else(|| reply.headers().get("x-ms-error-code"))
+                .and_then(|code| code.to_str().ok());
             let header = header.unwrap_or("").to_owned();
             let mut bytes = Vec::new();
             let _ = reply.take(65_536).read_to_end(&mut bytes);

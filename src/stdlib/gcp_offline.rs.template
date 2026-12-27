@@ -2,3 +2,7 @@
 fn blasto_gcp_transport(_request: BlastoGcpRequest) -> Result<String, String> {
     Err("the network is off in tests".into())
 }
+
+fn blasto_gcp_call(_call: BlastoGcpCall) -> Result<String, String> {
+    Err("the network is off in tests".into())
+}

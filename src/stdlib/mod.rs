@@ -317,6 +317,8 @@ const REST_MODULES: &[&str] = &[
     "cloudflare",
     "digitalocean",
     "aws",
+    "gcp",
+    "azure",
     "s3",
     "r2",
     "sqs",
@@ -327,6 +329,13 @@ pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
         .iter()
         .any(|module| REST_MODULES.contains(&module.name))
 }
+
+/// The inputs of a general call to a cloud with many addresses.
+pub(crate) const CLOUD_REQUEST: &[Input] = &[
+    Input::Choice("method", &["GET", "POST", "PUT", "PATCH", "DELETE"]),
+    Input::Text("url"),
+    Input::Text("body"),
+];
 
 /// Modules that sign each request, as AWS wants. They are REST modules too.
 pub(crate) const SIGN_RUNTIME: &str = include_str!("sign.rs.template");
@@ -447,6 +456,8 @@ pub(crate) enum OptionKind {
     BindingFor(&'static [&'static str]),
     /// A fixed, public name with dashes that only the named functions accept.
     NameFor(&'static [&'static str]),
+    /// What a sign-in token is good for, such as the address of a service.
+    ScopeFor(&'static [&'static str]),
     /// A whole number of seconds. Only the named function accepts it.
     Seconds { only: &'static str },
     /// A whole number, as a `u32`. The runtime checks its range.
@@ -535,6 +546,7 @@ impl OptionKind {
         match self {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
             Self::HeadersFor(names) | Self::CountFor(names) | Self::NameFor(names) => names,
+            Self::ScopeFor(names) => names,
             Self::Seconds { only } => std::slice::from_ref(only),
             Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],

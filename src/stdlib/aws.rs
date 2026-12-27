@@ -4,12 +4,6 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
 
-const REQUEST: &[Input] = &[
-    Input::Choice("method", &["GET", "POST", "PUT", "PATCH", "DELETE"]),
-    Input::Text("url"),
-    Input::Text("body"),
-];
-
 pub(super) static MODULE: Module = Module {
     name: "aws",
     uses_http: false,
@@ -46,12 +40,12 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "request",
             rust: "blasto_aws_request",
-            inputs: REQUEST,
+            inputs: super::CLOUD_REQUEST,
         },
         Function {
             name: "requestBytes",
             rust: "blasto_aws_request_bytes",
-            inputs: REQUEST,
+            inputs: super::CLOUD_REQUEST,
         },
     ],
     // No option holds a key. The SDK finds credentials by itself.

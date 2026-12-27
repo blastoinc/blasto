@@ -5,11 +5,15 @@ async function host_gcp(request, env) {
   const read = name => (typeof env?.[name] === 'string' ? env[name] : '')
   const { action, object, body, projectEnv } = request
   let { target } = request
-  if (target.startsWith('projects//')) {
+  // Fill in PROJECT in the address of a general call, and in a short name.
+  const word = /(projects\/|project=)PROJECT(?![A-Za-z0-9_-])/g
+  let path = request.request?.path ?? ''
+  if (target.startsWith('projects//') || path.search(word) >= 0) {
     const project = read(projectEnv)
     if (!project) return `!missing environment variable ${projectEnv}`
     if (!/^(?=.*[A-Za-z0-9])[A-Za-z0-9_.~+:-]{1,255}$/.test(project)) return `!environment variable ${projectEnv} is not a project ID`
     target = target.replace('//', () => `/${project}/`)
+    path = path.replace(word, (_, before) => before + encodeURIComponent(project))
   }
 
   // Tests can use a server on this computer. It never gets a real token.
@@ -48,14 +52,17 @@ async function host_gcp(request, env) {
   }
 
   // One limit covers the sign-in, every try and every wait.
-  const signal = AbortSignal.timeout(30000)
+  const limit = request.request?.timeoutMs ?? 30000
+  const end = Date.now() + limit
+  const signal = AbortSignal.timeout(limit)
+  const scope = request.scope ?? 'https://www.googleapis.com/auth/cloud-platform'
 
   async function token() {
     if (local) return 'local-token'
     const text = read('GOOGLE_SERVICE_ACCOUNT_KEY')
     if (!text) throw '!missing environment variable GOOGLE_SERVICE_ACCOUNT_KEY'
     // Keep the token for later calls. Another key never gets it.
-    const saved = host_gcp.saved
+    const saved = host_gcp.saved?.[scope]
     if (saved?.text === text && saved.until > Date.now()) return saved.token
     let email, signer
     try {
@@ -69,7 +76,7 @@ async function host_gcp(request, env) {
     }
     const safe = data => base64(data).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
     const now = Math.floor(Date.now() / 1000)
-    const claims = { iss: email, scope: 'https://www.googleapis.com/auth/cloud-platform', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }
+    const claims = { iss: email, scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }
     const note = [{ alg: 'RS256', typ: 'JWT' }, claims].map(part => safe(encoder.encode(JSON.stringify(part)))).join('.')
     const signature = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', signer, encoder.encode(note))
     // The address is fixed. The one inside the key file is not used.
@@ -85,8 +92,22 @@ async function host_gcp(request, env) {
     try { result = JSON.parse(decode(reply)) } catch {}
     if (!response.ok || typeof result?.access_token !== 'string') throw '!could not sign in with the Google credentials'
     // Stop using it five minutes early.
-    host_gcp.saved = { text, token: result.access_token, until: Date.now() + ((Number(result.expires_in) || 0) - 300) * 1000 }
+    host_gcp.saved = { ...host_gcp.saved, [scope]: { text, token: result.access_token, until: Date.now() + ((Number(result.expires_in) || 0) - 300) * 1000 } }
     return result.access_token
+  }
+
+  if (action === 'request') {
+    try {
+      const extra = [...request.request.extra, ['Authorization', `Bearer ${await token()}`]]
+      const defaultBase = local || request.request.defaultBase
+      const timeoutMs = Math.max(1, end - Date.now())
+      const reply = await host_rest({ ...request.request, path, defaultBase, extra, timeoutMs }, env)
+      if (reply.startsWith('!HTTP 401')) delete host_gcp.saved?.[scope]
+      return reply
+    } catch (error) {
+      if (signal.aborted) return '!Google Cloud took too long to answer'
+      return typeof error === 'string' ? error : '!the Google Cloud call failed'
+    }
   }
 
   // encodeURIComponent leaves five characters that Google wants encoded.
@@ -122,7 +143,7 @@ async function host_gcp(request, env) {
         return '=' + decode(secret)
       }
       // Google can end a token early, so sign in again next time.
-      if (response.status === 401) host_gcp.saved = undefined
+      if (response.status === 401) delete host_gcp.saved?.[scope]
       const busy = response.status === 429 || response.status >= 500
       if (!busy || tries === 3) {
         let code

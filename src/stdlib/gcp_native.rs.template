@@ -83,18 +83,23 @@ async fn blasto_gcp_secrets(
 
 // A full path names its own project. A short name uses the variable.
 fn blasto_gcp_resource(kind: &str, request: &BlastoGcpRequest) -> Result<String, String> {
-    let mut project = String::new();
-    if !request.target.contains('/') {
-        let key = request.project_env;
-        project = std::env::var(key)
-            .ok()
-            .filter(|project| !project.is_empty())
-            .ok_or_else(|| format!("missing environment variable {key}"))?;
-        if !blasto_gcp_part(&project) {
-            return Err(format!("environment variable {key} is not a project ID"));
-        }
-    }
+    let project = if request.target.contains('/') {
+        String::new()
+    } else {
+        blasto_gcp_project_id(request.project_env)?
+    };
     Ok(blasto_gcp_path(kind, &request.target, &project))
+}
+
+fn blasto_gcp_project_id(key: &str) -> Result<String, String> {
+    let project = std::env::var(key)
+        .ok()
+        .filter(|project| !project.is_empty())
+        .ok_or_else(|| format!("missing environment variable {key}"))?;
+    if !blasto_gcp_part(&project) {
+        return Err(format!("environment variable {key} is not a project ID"));
+    }
+    Ok(project)
 }
 
 fn blasto_gcp_loopback(url: &str) -> Option<String> {
@@ -427,4 +432,77 @@ fn blasto_gcp_reason(action: &str, error: &google_cloud_storage::Error) -> Strin
         "the Google Cloud call failed"
     };
     reason.into()
+}
+
+// Sign in, then send a general call. One limit covers both steps.
+fn blasto_gcp_call(mut call: BlastoGcpCall) -> Result<String, String> {
+    let start = std::time::Instant::now();
+    let limit = blasto_rest_time(call.request.timeout_ms);
+    let key = call.project_env;
+    call.request.path = blasto_gcp_project(&call.request.path, || blasto_gcp_project_id(key))?;
+    if let Some(base) = blasto_gcp_local()? {
+        call.request.default_base = base;
+        let token = ("Authorization", "Bearer local-token".to_owned());
+        call.request.extra.push(token);
+        return blasto_rest_transport(call.request);
+    }
+    let scope = call.scope;
+    let headers = std::thread::spawn(move || blasto_gcp_sign_in(scope, limit))
+        .join()
+        .unwrap_or_else(|_| Err("the Google Cloud call failed".into()))?;
+    for (name, value) in headers {
+        // A program can name another project to pay for a call.
+        let named = call.request.extra.iter().any(|(other, _)| other.eq_ignore_ascii_case(name));
+        if !named {
+            call.request.extra.push((name, value));
+        }
+    }
+    let left = limit.saturating_sub(start.elapsed()).as_millis().max(1);
+    call.request.timeout_ms = u32::try_from(left).ok();
+    blasto_rest_transport(call.request)
+}
+
+fn blasto_gcp_sign_in(
+    scope: &'static str,
+    limit: std::time::Duration,
+) -> Result<Vec<(&'static str, String)>, String> {
+    use google_cloud_auth::credentials::{Builder, CacheableResource, Credentials};
+
+    // The library keeps a token and renews it by itself.
+    type Saved = (&'static str, Credentials);
+    static SAVED: std::sync::Mutex<Vec<Saved>> = std::sync::Mutex::new(Vec::new());
+
+    let runtime = blasto_gcp_runtime().ok_or("could not start the Google Cloud client")?;
+    let find = async {
+        let saved = SAVED.lock().ok().and_then(|saved| {
+            saved
+                .iter()
+                .find(|(name, _)| *name == scope)
+                .map(|(_, found)| found.clone())
+        });
+        let credentials = match saved {
+            Some(found) => found,
+            None => {
+                let found = Builder::default()
+                    .with_scopes([scope])
+                    .build()
+                    .map_err(|_| BLASTO_GCP_START)?;
+                if let Ok(mut saved) = SAVED.lock() {
+                    saved.push((scope, found.clone()));
+                }
+                found
+            }
+        };
+        match credentials.headers(Default::default()).await {
+            Ok(CacheableResource::New { data, .. }) => Ok(data),
+            _ => Err("could not sign in with the Google credentials"),
+        }
+    };
+    let headers = runtime
+        .block_on(async { tokio::time::timeout(limit, find).await })
+        .map_err(|_| "Google Cloud took too long to answer")??;
+    Ok(["Authorization", "X-Goog-User-Project"]
+        .into_iter()
+        .filter_map(|name| Some((name, headers.get(name)?.to_str().ok()?.to_owned())))
+        .collect())
 }

@@ -37,13 +37,45 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_gcp_get_secret",
             inputs: &[Input::Text("name")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_gcp_request",
+            inputs: super::CLOUD_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_gcp_request_bytes",
+            inputs: super::CLOUD_REQUEST,
+        },
     ],
     // No option holds a key. The client libraries find credentials themselves.
-    options: &[OptionField {
-        name: "projectEnv",
-        rust: "project_env",
-        kind: OptionKind::Env,
-    }],
+    options: &[
+        OptionField {
+            name: "projectEnv",
+            rust: "project_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "scope",
+            rust: "scope",
+            kind: OptionKind::ScopeFor(super::GENERAL),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+    ],
     options_type: "BlastoGcpOptions",
     renamed: &[
         ("readObject", "storageGet"),
@@ -68,7 +100,59 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("rest.rs.template");
     include!("gcp.rs.template");
+
+    // Show what the transport would receive, or a refusal of Google.
+    fn blasto_gcp_call(call: BlastoGcpCall) -> Result<String, String> {
+        let request = call.request;
+        if request.path == "/none" {
+            return Err("HTTP 404 NOT_FOUND".into());
+        }
+        let path = blasto_gcp_project(&request.path, || Ok("cafe:1".into()))?;
+        let scope = call.scope.rsplit('/').next().unwrap();
+        let (base, kind) = (request.default_base, request.content_type);
+        Ok(format!(
+            "{base}{path} {} {kind} {scope} {}",
+            call.project_env, request.retries
+        ))
+    }
+
+    #[test]
+    fn a_general_call_goes_only_to_google() {
+        let get = |url: &str| {
+            blasto_gcp_request("GET", url.into(), "".into(), BlastoGcpOptions::default())
+        };
+        let sent = get("https://pubsub.googleapis.com/v1/projects/PROJECT/topics?x=PROJECT");
+        let expected = "https://pubsub.googleapis.com/v1/projects/cafe%3A1/topics?x=PROJECT \
+             GOOGLE_CLOUD_PROJECT  cloud-platform 0";
+        assert_eq!(sent.unwrap(), expected);
+        let sent = get("https://storage.googleapis.com/storage/v1/b?project=PROJECT").unwrap();
+        assert!(sent.contains("?project=cafe%3A1 "));
+        let kept = get("https://run.googleapis.com/v2/projects/PROJECTS").unwrap();
+        assert!(kept.contains("/PROJECTS "));
+        for url in [
+            "http://run.googleapis.com/",
+            "https://googleapis.com/",
+            "https://cafe.example/.googleapis.com",
+            "https://cafe.example?.googleapis.com",
+            "https://a@run.googleapis.com/",
+            "https://run.googleapis.com.cafe.example/",
+            "https://run.googleapis.com:8080/",
+        ] {
+            assert!(get(url).unwrap_err().contains("address of Google"), "{url}");
+        }
+        assert_eq!(
+            get("https://run.googleapis.com/none").unwrap_err(),
+            "Google Cloud has nothing at this address"
+        );
+        let options = BlastoGcpOptions {
+            headers: vec![("Authorization", "a".into())],
+            ..Default::default()
+        };
+        let url = "https://run.googleapis.com/".to_owned();
+        assert!(blasto_gcp_request("GET", url, "".into(), options).is_err());
+    }
 
     // Show what a client library would receive.
     fn blasto_gcp_transport(request: BlastoGcpRequest) -> Result<String, String> {
@@ -113,6 +197,7 @@ mod runtime {
         }
         let options = BlastoGcpOptions {
             project_env: Some("CAFE_PROJECT"),
+            ..none()
         };
         let secret = blasto_gcp_get_secret("menu-key".into(), options);
         assert!(secret.unwrap().ends_with("CAFE_PROJECT"));

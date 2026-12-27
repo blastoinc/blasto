@@ -5,6 +5,11 @@ const BLASTO_GCP_LIMIT: usize = 1024 * 1024;
 #[derive(Default)]
 struct BlastoGcpOptions {
     project_env: Option<&'static str>,
+    scope: Option<&'static str>,
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    bytes: bool,
 }
 
 struct BlastoGcpRequest {
@@ -151,6 +156,7 @@ fn blasto_gcp_rejected(action: &str, status: Option<u16>, code: &str) -> String 
         ("NOT_FOUND", _) => match action {
             "pubsubPublish" => "no topic has this name".into(),
             "getSecret" => "no secret has this name".into(),
+            "request" => "Google Cloud has nothing at this address".into(),
             _ => "no object has this name in this bucket".into(),
         },
         ("PERMISSION_DENIED", _) => "these Google credentials may not do that".into(),
@@ -169,4 +175,109 @@ fn blasto_gcp_text(bytes: Vec<u8>) -> Result<String, String> {
         return Err("the object exceeds 1 MiB".into());
     }
     String::from_utf8(bytes).map_err(|_| "the reply is not UTF-8 text".into())
+}
+
+// A general call. The transport adds the sign-in of Google to it.
+struct BlastoGcpCall {
+    request: BlastoRestRequest,
+    project_env: &'static str,
+    // What the token is good for.
+    scope: &'static str,
+}
+
+fn blasto_gcp_request(
+    method: &'static str,
+    url: String,
+    body: String,
+    options: BlastoGcpOptions,
+) -> Result<String, String> {
+    let (base, path) = blasto_gcp_place(&url)?;
+    let (body, content_type) = blasto_rest_body(method, body, &options.headers)?;
+    let request = BlastoRestRequest {
+        module: "gcp",
+        label: "Google Cloud",
+        action: "request",
+        method,
+        path,
+        body,
+        content_type,
+        default_base: base,
+        base_env: "",
+        token_env: "",
+        auth: "signed",
+        auth_header: "Authorization",
+        extra: Vec::new(),
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let call = BlastoGcpCall {
+        request: blasto_rest_ready(request, options.headers)?,
+        project_env: options.project_env.unwrap_or("GOOGLE_CLOUD_PROJECT"),
+        scope: options
+            .scope
+            .unwrap_or("https://www.googleapis.com/auth/cloud-platform"),
+    };
+    let reply = blasto_gcp_call(call).map_err(blasto_gcp_refused)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_gcp_request_bytes(
+    method: &'static str,
+    url: String,
+    body: String,
+    mut options: BlastoGcpOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_gcp_request(method, url, body, options)
+}
+
+// Only addresses of Google's own services can receive the token.
+fn blasto_gcp_place(url: &str) -> Result<(String, String), String> {
+    const HELP: &str = "use an https address of Google, such as https://run.googleapis.com/v2/";
+    let rest = url.strip_prefix("https://").ok_or(HELP)?;
+    let (host, path) = rest.split_at(rest.find(['/', '?']).unwrap_or(rest.len()));
+    let name = host.strip_suffix(".googleapis.com").ok_or(HELP)?;
+    let plain = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'-' | b'_');
+    if !name.split('.').all(|part| !part.is_empty() && part.bytes().all(plain)) {
+        return Err(HELP.into());
+    }
+    let path = if path.starts_with('/') { path.into() } else { format!("/{path}") };
+    Ok((format!("https://{host}"), path))
+}
+
+// Put the project ID in place of PROJECT, as in /v1/projects/PROJECT/topics.
+fn blasto_gcp_project(
+    path: &str,
+    read: impl FnOnce() -> Result<String, String>,
+) -> Result<String, String> {
+    const WORD: &str = "PROJECT";
+    let found = |at: usize| {
+        let after = path[at + WORD.len()..].bytes().next();
+        let ends = !after.is_some_and(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'));
+        ends && (path[..at].ends_with("projects/") || path[..at].ends_with("project="))
+    };
+    let places: Vec<_> = path.match_indices(WORD).map(|(at, _)| at).filter(|at| found(*at)).collect();
+    if places.is_empty() {
+        return Ok(path.into());
+    }
+    let project = blasto_rest_encode(&read()?);
+    let mut filled = String::new();
+    let mut from = 0;
+    for at in places {
+        filled.push_str(&path[from..at]);
+        filled.push_str(&project);
+        from = at + WORD.len();
+    }
+    Ok(filled + &path[from..])
+}
+
+// A refusal of a general call arrives as "HTTP 404 NOT_FOUND".
+fn blasto_gcp_refused(reason: String) -> String {
+    let Some(rest) = reason.strip_prefix("HTTP ") else {
+        return reason;
+    };
+    let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
+    blasto_gcp_rejected("request", status.parse().ok(), code)
 }

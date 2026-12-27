@@ -32,10 +32,13 @@ async function blastoRestCode(response) {
       if (text.length > 65536) break
     }
   } catch {}
+  // Google puts a number in "code" and the word in "status".
   const found = response.headers.get('x-amzn-errortype')
+    ?? response.headers.get('x-ms-error-code')
     ?? /<Code>([^<]*)</.exec(text)?.[1]
     ?? /"__type"\s*:\s*"([^"]*)"/.exec(text)?.[1]
     ?? /"code"\s*:\s*"([^"]*)"/.exec(text)?.[1]
+    ?? /"status"\s*:\s*"([A-Z_]*)"/.exec(text)?.[1]
     ?? ''
   const code = found.split('#').pop().split(':')[0]
   return /^[A-Za-z0-9._]{1,64}$/.test(code) ? code : ''
