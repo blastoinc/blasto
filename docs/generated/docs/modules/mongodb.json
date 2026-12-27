@@ -36,6 +36,41 @@
       }
     },
     {
+      "description": "Change the first match and return the new version.",
+      "example": "findOneAndUpdate(\"drinks\", \"{}\", \"{\\\"$inc\\\":{\\\"sold\\\":1}}\")",
+      "inputs": [
+        "collection: string",
+        "filter: string",
+        "update: string"
+      ],
+      "name": "findOneAndUpdate",
+      "result": "string",
+      "signature": "findOneAndUpdate(collection: string, filter: string, update: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Remove the first match and return it.",
+      "example": "findOneAndDelete(\"drinks\", \"{}\")",
+      "inputs": [
+        "collection: string",
+        "filter: string"
+      ],
+      "name": "findOneAndDelete",
+      "result": "string",
+      "signature": "findOneAndDelete(collection: string, filter: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Insert one document and return its ID.",
       "example": "insertOne(\"drinks\", \"{\\\"name\\\":\\\"Tea\\\"}\")",
       "inputs": [
@@ -53,8 +88,25 @@
       }
     },
     {
+      "description": "Insert several documents and return their IDs as a JSON list.",
+      "example": "insertMany(\"drinks\", \"[{\\\"name\\\":\\\"Tea\\\"}]\")",
+      "inputs": [
+        "collection: string",
+        "documents: string"
+      ],
+      "name": "insertMany",
+      "result": "string",
+      "signature": "insertMany(collection: string, documents: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Update the first match and return how many documents changed.",
-      "example": "updateOne(\"drinks\", \"{\\\"name\\\":\\\"Tea\\\"}\", \"{\\\"$set\\\":{\\\"price\\\":3}}\")",
+      "example": "updateOne(\"drinks\", \"{}\", \"{\\\"$set\\\":{\\\"price\\\":4}}\")",
       "inputs": [
         "collection: string",
         "filter: string",
@@ -63,6 +115,42 @@
       "name": "updateOne",
       "result": "string",
       "signature": "updateOne(collection: string, filter: string, update: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Update every match and return how many documents changed.",
+      "example": "updateMany(\"drinks\", \"{}\", \"{\\\"$inc\\\":{\\\"price\\\":1}}\")",
+      "inputs": [
+        "collection: string",
+        "filter: string",
+        "update: string"
+      ],
+      "name": "updateMany",
+      "result": "string",
+      "signature": "updateMany(collection: string, filter: string, update: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Replace the first match with a new document and return how many changed.",
+      "example": "replaceOne(\"drinks\", \"{}\", \"{\\\"name\\\":\\\"Tea\\\"}\")",
+      "inputs": [
+        "collection: string",
+        "filter: string",
+        "document: string"
+      ],
+      "name": "replaceOne",
+      "result": "string",
+      "signature": "replaceOne(collection: string, filter: string, document: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -80,6 +168,107 @@
       "name": "deleteOne",
       "result": "string",
       "signature": "deleteOne(collection: string, filter: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Delete every match and return how many documents were removed.",
+      "example": "deleteMany(\"drinks\", \"{\\\"sold\\\":0}\")",
+      "inputs": [
+        "collection: string",
+        "filter: string"
+      ],
+      "name": "deleteMany",
+      "result": "string",
+      "signature": "deleteMany(collection: string, filter: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Return how many documents match.",
+      "example": "countDocuments(\"drinks\")",
+      "inputs": [
+        "collection: string",
+        "filter?: string"
+      ],
+      "name": "countDocuments",
+      "result": "string",
+      "signature": "countDocuments(collection: string, filter?: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Return each different value of one field as a JSON list.",
+      "example": "distinct(\"drinks\", \"name\")",
+      "inputs": [
+        "collection: string",
+        "field: string",
+        "filter?: string"
+      ],
+      "name": "distinct",
+      "result": "string",
+      "signature": "distinct(collection: string, field: string, filter?: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Run a list of steps, such as grouping and adding up. Return a JSON list.",
+      "example": "aggregate(\"drinks\", \"[{\\\"$sort\\\":{\\\"price\\\":1}}]\")",
+      "inputs": [
+        "collection: string",
+        "pipeline: string"
+      ],
+      "name": "aggregate",
+      "result": "string",
+      "signature": "aggregate(collection: string, pipeline: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Run any database command and return its whole reply as JSON.",
+      "example": "command(\"{\\\"ping\\\":1}\")",
+      "inputs": [
+        "command: string"
+      ],
+      "name": "command",
+      "result": "string",
+      "signature": "command(command: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Run commands that all succeed or all fail. Return their replies as a JSON list.",
+      "example": "transaction(\"[{\\\"delete\\\":\\\"drinks\\\",\\\"deletes\\\":[]}]\")",
+      "inputs": [
+        "commands: string"
+      ],
+      "name": "transaction",
+      "result": "string",
+      "signature": "transaction(commands: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -104,8 +293,28 @@
       "name": "database"
     },
     {
-      "description": "The variable with the REST gateway address. Workers use this.",
+      "description": "The variable with the address of a REST gateway. It wins over uriEnv.",
       "name": "restEnv"
+    },
+    {
+      "description": "The order, such as `{\"price\":1}`. Use -1 for the highest first.",
+      "name": "sort"
+    },
+    {
+      "description": "The fields to return, such as `{\"name\":1}`.",
+      "name": "projection"
+    },
+    {
+      "description": "The most documents to return.",
+      "name": "limit"
+    },
+    {
+      "description": "How many documents to pass over first.",
+      "name": "skip"
+    },
+    {
+      "description": "Add a document when none matches.",
+      "name": "upsert"
     }
   ],
   "summary": "Read and change documents in MongoDB.",

@@ -177,6 +177,14 @@ jobs:
         run: |
           command -v memcached || (sudo apt-get update && sudo apt-get install -y memcached)
           node tests/memcached.mjs "$CLI"
+      - name: Use a real MongoDB server from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: |
+          name=mongodb-linux-x86_64-ubuntu2204-8.0.4
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mongodb.tgz" "https://fastdl.mongodb.org/linux/$name.tgz"
+          echo "379af0b4faeb8d5263ed4024ff0781021578fbbc0744b368c245fa8045824155  $RUNNER_TEMP/mongodb.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/mongodb.tgz" -C "$RUNNER_TEMP"
+          node --no-warnings tests/mongodb.mjs "$CLI" "$RUNNER_TEMP/$name/bin/mongod"
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"

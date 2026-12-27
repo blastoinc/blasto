@@ -326,7 +326,11 @@ impl<'a> Parser<'a> {
                 }
                 OptionKind::NameFor(_) => format!("Some({:?})", self.std_name(true)?),
                 OptionKind::BindingFor(_) => format!("Some({:?})", self.std_name(false)?),
-                OptionKind::Count | OptionKind::CountFor(_) | OptionKind::Flag => {
+                OptionKind::Count
+                | OptionKind::CountFor(_)
+                | OptionKind::Flag
+                | OptionKind::FlagFor(_)
+                | OptionKind::TextFor(_) => {
                     format!("Some({})", self.expression(depth + 1)?)
                 }
                 OptionKind::Header(header) => {

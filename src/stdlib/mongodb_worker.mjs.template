@@ -1,7 +1,11 @@
+// Speak to MongoDB itself over a socket, or to a REST gateway if its address is
+// set. A reply starts with "=" for text, "!" for a reason or "!#" for a code.
+// Reasons never repeat an address, a filter, a document or a database message.
 async function host_mongodb(request, env) {
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const endpoint = read(request.endpoint)
-  if (!endpoint) return `!missing environment variable ${request.endpoint}`
+  if (!endpoint) return mongodbServer(request, read)
+  if (request.refused) return '!' + request.refused
   const token = read(request.token)
   if (!token) return `!missing environment variable ${request.token}`
   const database = request.databaseIsEnv ? read(request.database) : request.database
@@ -27,7 +31,7 @@ async function host_mongodb(request, env) {
         database,
         collection: request.collection,
         filter: JSON.parse(request.filter),
-        document: JSON.parse(request.document),
+        document: JSON.parse(request.document || '{}'),
       }),
       redirect: 'manual',
       signal: AbortSignal.timeout(30000),
@@ -44,4 +48,746 @@ async function host_mongodb(request, env) {
       ? '!the database took too long to answer'
       : '!the database call failed'
   }
+}
+
+const mongodbLimit = 1024 * 1024
+const mongodbLarge = 'the reply exceeds 1 MiB. Use a narrower filter'
+const mongodbRefused = 'the database refused the user name or password'
+
+async function mongodbServer(request, read) {
+  const lines = []
+  let timer
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject('the database took too long to answer'), 30000)
+  })
+  // A string is a fixed reason and a number is a code. Anything else could hold
+  // private details.
+  try {
+    return '=' + await Promise.race([mongodbRun(request, read, lines), late])
+  } catch (error) {
+    if (typeof error === 'number') return `!#${error}`
+    return '!' + (typeof error === 'string' ? error : 'could not connect to the database')
+  } finally {
+    clearTimeout(timer)
+    for (const line of lines) line.close()
+  }
+}
+
+async function mongodbRun(request, read, lines) {
+  const { action, collection } = request
+  const filter = mongodbDocument(request.filter)
+  const sort = mongodbDocument(request.sort)
+  const projection = mongodbDocument(request.projection)
+  const several = ['insertMany', 'aggregate', 'transaction'].includes(action)
+  const given = several ? mongodbParse(request.document) : request.document ? mongodbDocument(request.document) : new Map()
+  if (several && !(Array.isArray(given) && given.every(item => item instanceof Map))) {
+    throw 'a filter or document is not valid JSON'
+  }
+  if (['updateOne', 'updateMany', 'findOneAndUpdate'].includes(action)) {
+    if (!given.size || ![...given.keys()].every(key => key.startsWith('$'))) {
+      throw 'start an update with an operator such as $set'
+    }
+  } else if (action === 'replaceOne' && [...given.keys()].some(key => key.startsWith('$'))) {
+    throw 'write the whole new document, without operators such as $set'
+  }
+  if (['insertMany', 'transaction'].includes(action) && !given.length) throw 'write at least one item in the list'
+  // Turn the values into bytes before anything connects.
+  for (const item of [filter, sort, projection, ...several ? given : [given]]) mongodbBytes(item)
+
+  const database = request.databaseIsEnv ? read(request.database) : request.database
+  if (!database) throw `missing environment variable ${request.database}`
+  const uri = read(request.uri)
+  if (!uri) throw `missing environment variable ${request.uri}`
+  const place = await mongodbPlace(uri, request.uri)
+  const line = await mongodbOpen(place, lines)
+
+  const ask = (...parts) => line.ask(database, mongodbMap(parts))
+  const safe = place.concern.size ? [['writeConcern', place.concern]] : []
+  // Read every document of a search, up to the size limit.
+  const list = async (reply) => {
+    const texts = []
+    let size = 2
+    let cursor = reply.get('cursor')
+    for (let batch = 'firstBatch'; ; batch = 'nextBatch') {
+      for (const item of cursor.get(batch)) {
+        texts.push(mongodbJson(item))
+        size += new TextEncoder().encode(texts.at(-1)).length + 1
+      }
+      const id = cursor.get('id')
+      if (size > mongodbLimit + 1) {
+        if (id) await ask(['killCursors', collection], ['cursors', [mongodbLong(id)]]).catch(() => {})
+        throw mongodbLarge
+      }
+      if (!id) return `[${texts.join(',')}]`
+      cursor = (await ask(['getMore', mongodbLong(id)], ['collection', collection])).get('cursor')
+    }
+  }
+  const one = item => {
+    if (!(item instanceof Map)) throw 'no document matched'
+    return mongodbText(mongodbJson(item))
+  }
+  const change = async (many) => {
+    const update = mongodbMap([['q', filter], ['u', given], ['multi', many], ['upsert', request.upsert]])
+    const reply = await ask(['update', collection], ['updates', [update]], ...safe)
+    return String(Number(reply.get('nModified') ?? 0) + (reply.get('upserted')?.length ?? 0))
+  }
+  const remove = async (limit) => {
+    const reply = await ask(['delete', collection], ['deletes', [mongodbMap([['q', filter], ['limit', limit]])]], ...safe)
+    return String(reply.get('n'))
+  }
+  const insert = async (items) => {
+    const documents = items.map(item => item.has('_id') ? item : new Map([['_id', mongodbNewId()], ...item]))
+    await ask(['insert', collection], ['documents', documents], ...safe)
+    // Read the IDs back from the bytes, so they look like the ones in a reply.
+    return documents.map(item => {
+      const id = mongodbRead(mongodbBytes(new Map([['_id', item.get('_id')]]))).get('_id')
+      return id?.hex ?? (typeof id === 'string' ? id : { json: mongodbJson(id) })
+    })
+  }
+  switch (action) {
+    case 'find': return list(await ask(['find', collection], ['filter', filter], ['sort', sort], ['projection', projection],
+      ...request.skip ? [['skip', BigInt(request.skip)]] : [], ...request.limit ? [['limit', BigInt(request.limit)]] : []))
+    case 'findOne': {
+      const reply = await ask(['find', collection], ['filter', filter], ['sort', sort], ['projection', projection], ['limit', 1n], ['singleBatch', true])
+      return one(reply.get('cursor').get('firstBatch')[0])
+    }
+    case 'findOneAndUpdate': return one((await ask(['findAndModify', collection], ['query', filter], ['sort', sort], ['update', given],
+      ['new', true], ['upsert', request.upsert], ...safe)).get('value'))
+    case 'findOneAndDelete': return one((await ask(['findAndModify', collection], ['query', filter], ['sort', sort], ['remove', true], ...safe)).get('value'))
+    case 'insertOne': {
+      const [id] = await insert([given])
+      return typeof id === 'string' ? id : id.json
+    }
+    case 'insertMany': return mongodbText(`[${(await insert(given)).map(id => typeof id === 'string' ? JSON.stringify(id) : id.json).join(',')}]`)
+    case 'updateOne': case 'replaceOne': return change(false)
+    case 'updateMany': return change(true)
+    case 'deleteOne': return remove(1n)
+    case 'deleteMany': return remove(0n)
+    case 'countDocuments': {
+      const steps = [mongodbMap([['$match', filter]]), mongodbMap([['$group', mongodbMap([['_id', 1n], ['n', mongodbMap([['$sum', 1n]])]])]])]
+      const reply = await ask(['aggregate', collection], ['pipeline', steps], ['cursor', new Map()])
+      return String(reply.get('cursor').get('firstBatch')[0]?.get('n') ?? 0)
+    }
+    case 'distinct': return mongodbText(mongodbJson((await ask(['distinct', collection], ['key', request.field], ['query', filter])).get('values')))
+    case 'aggregate': return list(await ask(['aggregate', collection], ['pipeline', given], ['cursor', new Map()], ...safe))
+    case 'command': return mongodbText(mongodbReply(await ask(...given)))
+    default: {
+      // Every command of a transaction carries the same session and number.
+      const session = [['lsid', mongodbMap([['id', mongodbSpecial(5, mongodbBinary(crypto.getRandomValues(new Uint8Array(16)), 4))]])],
+        ['txnNumber', mongodbLong(1n)], ['autocommit', false]]
+      const finish = name => line.ask('admin', mongodbMap([[name, 1n], ...session, ...safe]))
+      try {
+        const replies = []
+        for (const command of given) {
+          const start = replies.length ? [] : [['startTransaction', true]]
+          replies.push(mongodbReply(await ask(...command, ...session, ...start)))
+        }
+        // Stop before saving if the program cannot get the answer.
+        const text = mongodbText(`[${replies.join(',')}]`)
+        await finish('commitTransaction')
+        return text
+      } catch (error) {
+        await finish('abortTransaction').catch(() => {})
+        throw error
+      }
+    }
+  }
+}
+
+function mongodbText(text) {
+  if (new TextEncoder().encode(text).length > mongodbLimit) throw mongodbLarge
+  return text
+}
+
+function mongodbReply(reply) {
+  reply.delete('$clusterTime')
+  reply.delete('operationTime')
+  return mongodbJson(reply)
+}
+
+// Read mongodb://name:password@host:port,host:port/database?option=value.
+async function mongodbPlace(uri, name) {
+  const invalid = `environment variable ${name} is not a valid MongoDB address`
+  const [, srv, sign, list, path = '', query = ''] = /^mongodb(\+srv)?:\/\/(?:([^@/]*)@)?([^/?@]+)(?:\/([^?]*))?(?:\?(.*))?$/s.exec(uri) ?? []
+  if (!list) throw invalid
+  const options = new Map()
+  const learn = text => {
+    for (const part of text.split('&').filter(Boolean)) {
+      const [, key, value] = /^([^=]+)=(.*)$/s.exec(part) ?? []
+      if (!key) throw invalid
+      options.set(key.toLowerCase(), decodeURIComponent(value))
+    }
+  }
+  let user, password, source, hosts
+  try {
+    const [, first, second] = /^([^:]*)(?::(.*))?$/s.exec(sign ?? '') ?? []
+    user = decodeURIComponent(first ?? '')
+    password = decodeURIComponent(second ?? '')
+    source = decodeURIComponent(path)
+    if (srv) {
+      if (/[:,]/.test(list)) throw invalid
+      const found = await mongodbLookup(list)
+      learn(found.options)
+      hosts = found.hosts
+    }
+    learn(query)
+    hosts ??= list.split(',').map(host => {
+      const [, plain, port = '27017'] = /^(\[[\da-fA-F:.]+\]|[^:]+)(?::(\d{1,5}))?$/.exec(host) ?? []
+      if (!plain || !Number(port) || Number(port) > 65535) throw invalid
+      return { hostname: plain, port: Number(port) }
+    })
+  } catch (error) {
+    throw typeof error === 'string' ? error : invalid
+  }
+  const on = key => options.get(key) === 'true'
+  const secure = options.has('tls') || options.has('ssl') ? on('tls') || on('ssl') : Boolean(srv)
+  const way = options.get('authmechanism') ?? ''
+  if (!['', 'DEFAULT', 'SCRAM-SHA-1', 'SCRAM-SHA-256'].includes(way)) {
+    throw 'a Worker can sign in to MongoDB only with a user name and password'
+  }
+  const concern = new Map()
+  const w = options.get('w')
+  if (w) concern.set('w', /^\d+$/.test(w) ? BigInt(w) : w)
+  if (options.has('journal')) concern.set('j', on('journal'))
+  if (/^\d+$/.test(options.get('wtimeoutms') ?? '')) concern.set('wtimeout', BigInt(options.get('wtimeoutms')))
+  return { hosts, secure, user, password, way, concern, direct: on('directconnection'), source: options.get('authsource') || source || 'admin' }
+}
+
+// A mongodb+srv:// address keeps its servers in DNS. A Worker asks over HTTPS.
+async function mongodbLookup(host) {
+  const ask = async (name, type) => {
+    const response = await fetch(`https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=${type}`, {
+      headers: { accept: 'application/dns-json' },
+      signal: AbortSignal.timeout(10000),
+    })
+    if (!response.ok) throw 'could not find the servers of the database'
+    const kind = type === 'SRV' ? 33 : 16
+    return ((await response.json()).Answer ?? []).filter(item => item.type === kind).map(item => String(item.data))
+  }
+  let servers, texts
+  try {
+    [servers, texts] = await Promise.all([ask(`_mongodb._tcp.${host}`, 'SRV'), ask(host, 'TXT')])
+  } catch {
+    throw 'could not find the servers of the database'
+  }
+  // Only trust servers in the same domain.
+  const parent = '.' + host.toLowerCase().split('.').slice(1).join('.')
+  const hosts = servers.flatMap(text => {
+    const [, port, name] = /^\d+ \d+ (\d+) (\S+?)\.?$/.exec(text) ?? []
+    return name?.toLowerCase().endsWith(parent) && parent.includes('.', 1) ? [{ hostname: name, port: Number(port) }] : []
+  })
+  if (!hosts.length) throw 'could not find the servers of the database'
+  const allowed = texts.join('').replaceAll('"', '').split('&')
+  return { hosts, options: allowed.filter(part => /^(authSource|replicaSet|loadBalanced)=/i.test(part)).join('&') }
+}
+
+// Only one server of a group accepts changes. Any server can say which one.
+async function mongodbOpen(place, lines) {
+  const { connect } = await import('cloudflare:sockets')
+  const { hosts, user, source } = place
+  const tried = new Set()
+  const queue = [...hosts]
+  let answered = false
+  while (queue.length && tried.size < 10) {
+    const host = queue.shift()
+    const name = `${host.hostname}:${host.port}`.toLowerCase()
+    if (tried.has(name)) continue
+    tried.add(name)
+    let line, reply, timer
+    const late = new Promise((_, reject) => { timer = setTimeout(reject, 5000) })
+    try {
+      const at = { hostname: host.hostname.replace(/^\[|\]$/g, ''), port: host.port }
+      line = mongodbLine(connect(at, { secureTransport: place.secure ? 'on' : 'off', allowHalfOpen: false }))
+      lines.push(line)
+      const client = mongodbMap([['driver', mongodbMap([['name', 'blasto'], ['version', '1']])], ['os', mongodbMap([['type', 'Worker']])]])
+      reply = await Promise.race([line.ask('admin', mongodbMap([['hello', 1n], ['client', client],
+        ...user ? [['saslSupportedMechs', `${source}.${user}`]] : []])), late])
+    } catch {
+      line?.close()
+      continue
+    } finally {
+      clearTimeout(timer)
+    }
+    answered = true
+    if (reply.get('isWritablePrimary') || place.direct) {
+      if (user) await mongodbSign(line, place, reply.get('saslSupportedMechs'))
+      return line
+    }
+    line.close()
+    const [, hostname, port] = /^(.+):(\d+)$/.exec(reply.get('primary') ?? '') ?? []
+    if (hostname) queue.unshift({ hostname, port: Number(port) })
+  }
+  throw answered ? 'the database has no server that accepts changes right now' : 'could not connect to the database'
+}
+
+// Prove the password without sending it, and check that the server knows it too.
+async function mongodbSign(line, { user, password, source, way }, known) {
+  const strong = way === 'SCRAM-SHA-256' || (way !== 'SCRAM-SHA-1' && known?.includes?.('SCRAM-SHA-256'))
+  const hash = strong ? 'SHA-256' : 'SHA-1'
+  const bytes = text => new TextEncoder().encode(text)
+  const base64 = data => btoa(String.fromCharCode(...new Uint8Array(data)))
+  const ask = async (...parts) => {
+    let reply
+    try {
+      reply = await line.ask(source, mongodbMap(parts))
+    } catch (error) {
+      throw typeof error === 'number' ? mongodbRefused : error
+    }
+    return { reply, text: new TextDecoder().decode(reply.get('payload')?.bytes) }
+  }
+  const payload = text => mongodbSpecial(5, mongodbBinary(bytes(text), 0))
+  let secret = password.normalize('NFKC')
+  if (!strong) {
+    const old = await crypto.subtle.digest('MD5', bytes(`${user}:mongo:${password}`))
+    secret = Array.from(new Uint8Array(old), byte => byte.toString(16).padStart(2, '0')).join('')
+  }
+  const nonce = base64(crypto.getRandomValues(new Uint8Array(24)))
+  const start = `n=${user.replaceAll('=', '=3D').replaceAll(',', '=2C')},r=${nonce}`
+  const first = await ask(['saslStart', 1n], ['mechanism', `SCRAM-${hash}`], ['payload', payload(`n,,${start}`)],
+    ['options', mongodbMap([['skipEmptyExchange', true]])])
+  const [, both, salt, rounds] = /^r=([^,]+),s=([^,]+),i=(\d+)/.exec(first.text) ?? []
+  if (!both?.startsWith(nonce) || Number(rounds) < 4096) throw mongodbRefused
+
+  const key = await crypto.subtle.importKey('raw', bytes(secret), 'PBKDF2', false, ['deriveBits'])
+  const salted = await crypto.subtle.deriveBits({
+    name: 'PBKDF2', hash, iterations: Number(rounds), salt: Uint8Array.from(atob(salt), char => char.charCodeAt(0)),
+  }, key, strong ? 256 : 160)
+  const mac = async (key, text) => crypto.subtle.sign('HMAC',
+    await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash }, false, ['sign']), bytes(text))
+  const client = await mac(salted, 'Client Key')
+  const all = `${start},${first.text},c=biws,r=${both}`
+  const proof = new Uint8Array(client)
+  const mask = new Uint8Array(await mac(await crypto.subtle.digest(hash, client), all))
+  for (let at = 0; at < proof.length; at++) proof[at] ^= mask[at]
+  const id = ['conversationId', first.reply.get('conversationId')]
+  const second = await ask(['saslContinue', 1n], id, ['payload', payload(`c=biws,r=${both},p=${base64(proof)}`)])
+  const expected = base64(await mac(await mac(salted, 'Server Key'), all))
+  if (!second.text.split(',').includes(`v=${expected}`)) throw mongodbRefused
+  for (let last = second.reply, tries = 0; !last.get('done') && tries < 3; tries++) {
+    last = (await ask(['saslContinue', 1n], id, ['payload', payload('')])).reply
+  }
+}
+
+// Send one command at a time and read its reply.
+function mongodbLine(socket) {
+  // A failed connection also rejects these. The read below reports it.
+  socket.opened?.catch(() => {})
+  socket.closed?.catch(() => {})
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  reader.closed.catch(() => {})
+  writer.closed.catch(() => {})
+  let held = new Uint8Array(0)
+  let count = 0
+  const take = async size => {
+    const parts = [held]
+    let length = held.length
+    while (length < size) {
+      const { value, done } = await reader.read()
+      if (done) throw new Error('closed')
+      parts.push(value)
+      length += value.length
+    }
+    const all = mongodbJoin(parts)
+    held = all.subarray(size)
+    return all.subarray(0, size)
+  }
+  return {
+    close() {
+      try { socket.close()?.catch(() => {}) } catch {}
+    },
+    async ask(database, command) {
+      const body = mongodbBytes(new Map([...command, ['$db', database]]))
+      const head = new DataView(new ArrayBuffer(21))
+      for (const [at, value] of [[0, 21 + body.length], [4, ++count], [12, 2013]]) head.setInt32(at, value, true)
+      // The read below reports a write that fails.
+      writer.write(mongodbJoin([new Uint8Array(head.buffer), body])).catch(() => {})
+      const start = await take(4)
+      const size = new DataView(start.buffer, start.byteOffset).getInt32(0, true)
+      if (size < 26) throw 'the address did not answer like a MongoDB server'
+      if (size > 8 * mongodbLimit) throw mongodbLarge
+      const rest = await take(size - 4)
+      const view = new DataView(rest.buffer, rest.byteOffset, rest.length)
+      if (view.getInt32(8, true) !== 2013 || rest[16] !== 0) throw 'the address did not answer like a MongoDB server'
+      const reply = mongodbRead(rest.subarray(17))
+      const refused = Number(reply.get('ok')) === 1 ? reply.get('writeErrors')?.[0] ?? reply.get('writeConcernError') : reply
+      if (refused) throw Number(refused.get('code') ?? 0)
+      return reply
+    },
+  }
+}
+
+function mongodbJoin(parts) {
+  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.length
+  }
+  return all
+}
+
+const mongodbMap = parts => new Map(parts)
+
+// A value that JSON has no form for, ready to send.
+function mongodbSpecial(type, bytes) {
+  return { type, bytes }
+}
+
+function mongodbLong(number) {
+  const view = new DataView(new ArrayBuffer(8))
+  view.setBigInt64(0, number, true)
+  return mongodbSpecial(18, new Uint8Array(view.buffer))
+}
+
+function mongodbInt(number) {
+  const view = new DataView(new ArrayBuffer(4))
+  view.setInt32(0, number, true)
+  return new Uint8Array(view.buffer)
+}
+
+function mongodbBinary(bytes, kind) {
+  // The oldest kind repeats its length.
+  const body = kind === 2 ? mongodbJoin([mongodbInt(bytes.length), bytes]) : bytes
+  return mongodbJoin([mongodbInt(body.length), new Uint8Array([kind]), body])
+}
+
+function mongodbNewId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(12))
+  new DataView(bytes.buffer).setUint32(0, Math.floor(Date.now() / 1000))
+  return mongodbSpecial(7, bytes)
+}
+
+function mongodbDocument(text) {
+  const value = mongodbParse(text)
+  if (!(value instanceof Map)) throw 'a filter or document is not valid JSON'
+  return value
+}
+
+// JSON.parse checks the text, but it moves keys such as "1" to the front and
+// rounds long numbers. So read the checked text again, in order.
+function mongodbParse(text) {
+  const invalid = 'a filter or document is not valid JSON'
+  try {
+    JSON.parse(text)
+  } catch {
+    throw invalid
+  }
+  let at = 0
+  const next = () => {
+    while (' \t\r\n,:'.includes(text[at])) at++
+    const start = at++
+    if (text[start] === '"') {
+      while (text[at] !== '"') at += text[at] === '\\' ? 2 : 1
+      at++
+    } else if (!'{}[]'.includes(text[start])) {
+      while (at < text.length && !' \t\r\n,:{}[]'.includes(text[at])) at++
+    }
+    return text.slice(start, at)
+  }
+  const read = (word, depth) => {
+    if (depth > 100) throw invalid
+    if (word === '{') {
+      const map = new Map()
+      for (let key = next(); key !== '}'; key = next()) map.set(JSON.parse(key), read(next(), depth + 1))
+      return map
+    }
+    if (word === '[') {
+      const list = []
+      for (let item = next(); item !== ']'; item = next()) list.push(read(item, depth + 1))
+      return list
+    }
+    if (/^-?\d+$/.test(word) && word !== '-0') {
+      const whole = BigInt(word)
+      if (BigInt.asIntN(64, whole) === whole) return whole
+    }
+    const value = JSON.parse(word)
+    if (value === Infinity || value === -Infinity) throw invalid
+    return value
+  }
+  return read(next(), 0)
+}
+
+// Turn a document into the bytes that MongoDB reads.
+function mongodbBytes(entries) {
+  const utf8 = text => new TextEncoder().encode(text)
+  const named = text => {
+    if (text.includes('\0')) throw 'a filter or document has a value MongoDB cannot store'
+    return mongodbJoin([utf8(text), new Uint8Array(1)])
+  }
+  const parts = []
+  for (const [key, value] of entries) {
+    let item = value instanceof Map ? mongodbExtended(value) : value
+    if (typeof item === 'string') {
+      const text = utf8(item)
+      item = mongodbSpecial(2, mongodbJoin([mongodbInt(text.length + 1), text, new Uint8Array(1)]))
+    } else if (typeof item === 'bigint') {
+      item = BigInt.asIntN(32, item) === item ? mongodbSpecial(16, mongodbInt(Number(item))) : mongodbLong(item)
+    } else if (typeof item === 'number') {
+      const view = new DataView(new ArrayBuffer(8))
+      view.setFloat64(0, item, true)
+      item = mongodbSpecial(1, new Uint8Array(view.buffer))
+    } else if (typeof item === 'boolean') {
+      item = mongodbSpecial(8, new Uint8Array([Number(item)]))
+    } else if (item === null) {
+      item = mongodbSpecial(10, new Uint8Array(0))
+    } else if (Array.isArray(item)) {
+      item = mongodbSpecial(4, mongodbBytes(item.map((part, index) => [String(index), part])))
+    } else if (item instanceof Map) {
+      item = mongodbSpecial(3, mongodbBytes(item))
+    }
+    parts.push(new Uint8Array([item.type]), named(key), item.bytes)
+  }
+  const body = mongodbJoin(parts)
+  return mongodbJoin([mongodbInt(body.length + 5), body, new Uint8Array(1)])
+}
+
+// Dates, IDs and other special values are written like {"$date":"..."}.
+function mongodbExtended(map) {
+  const wrong = 'a filter or document has a value MongoDB cannot store'
+  const has = ['$oid', '$symbol', '$regularExpression', '$numberInt', '$numberLong', '$numberDouble', '$numberDecimal', '$binary',
+    '$uuid', '$code', '$timestamp', '$date', '$minKey', '$maxKey', '$undefined', '$dbPointer'].find(name => map.has(name))
+  if (!has) return map
+  const value = map.get(has)
+  const check = good => { if (!good) throw wrong }
+  const utf8 = text => new TextEncoder().encode(text)
+  const text = value => {
+    check(typeof value === 'string')
+    return mongodbJoin([mongodbInt(utf8(value).length + 1), utf8(value), new Uint8Array(1)])
+  }
+  const hex = value => Uint8Array.from(value.match(/../g) ?? [], pair => parseInt(pair, 16))
+  const fields = (names) => {
+    check(value instanceof Map && value.size === names.length && names.every(name => value.has(name)))
+    return names.map(name => value.get(name))
+  }
+  const whole = (value, size) => {
+    check(typeof value === 'string' && /^[+-]?\d+$/.test(value))
+    const number = BigInt(value.replace('+', ''))
+    check(BigInt.asIntN(size, number) === number)
+    return number
+  }
+  check(map.size === 1 || has === '$code')
+  switch (has) {
+    case '$oid':
+      check(typeof value === 'string' && /^[\da-f]{24}$/i.test(value))
+      return mongodbSpecial(7, hex(value))
+    case '$symbol': return mongodbSpecial(14, text(value))
+    case '$regularExpression': {
+      const [pattern, options] = fields(['pattern', 'options'])
+      check([pattern, options].every(part => typeof part === 'string' && !part.includes('\0')))
+      return mongodbSpecial(11, utf8(`${pattern}\0${[...options].sort().join('')}\0`))
+    }
+    case '$numberInt': return mongodbSpecial(16, mongodbInt(Number(whole(value, 32))))
+    case '$numberLong': return mongodbLong(whole(value, 64))
+    case '$numberDouble':
+      check(typeof value === 'string' && /^([+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?|-?Infinity|NaN)$/i.test(value))
+      return Number(value)
+    case '$numberDecimal':
+      check(typeof value === 'string')
+      return mongodbSpecial(19, mongodbDecimal(value) ?? check(false))
+    case '$binary': {
+      const [base64, kind] = fields(['base64', 'subType'])
+      check(typeof base64 === 'string' && typeof kind === 'string' && /^[\da-f]{2}$/i.test(kind) && base64.length % 4 === 0)
+      try {
+        return mongodbSpecial(5, mongodbBinary(Uint8Array.from(atob(base64), char => char.charCodeAt(0)), parseInt(kind, 16)))
+      } catch {
+        throw wrong
+      }
+    }
+    case '$uuid':
+      check(typeof value === 'string' && /^[\da-f]{8}(-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value))
+      return mongodbSpecial(5, mongodbBinary(hex(value.replaceAll('-', '')), 4))
+    case '$code': {
+      const scope = map.get('$scope')
+      check(map.size === 1 || (map.size === 2 && scope instanceof Map))
+      if (!scope) return mongodbSpecial(13, text(value))
+      const both = mongodbJoin([text(value), mongodbBytes(scope)])
+      return mongodbSpecial(15, mongodbJoin([mongodbInt(both.length + 4), both]))
+    }
+    case '$timestamp': {
+      const [time, step] = fields(['t', 'i'])
+      check([time, step].every(part => typeof part === 'bigint' && BigInt.asUintN(32, part) === part))
+      const view = new DataView(new ArrayBuffer(8))
+      view.setBigUint64(0, (time << 32n) | step, true)
+      return mongodbSpecial(17, new Uint8Array(view.buffer))
+    }
+    case '$date': {
+      let time = value
+      if (value instanceof Map) {
+        check(value.size === 1)
+        time = whole(value.get('$numberLong'), 64)
+      } else if (typeof value === 'string') {
+        check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(value))
+        const found = Date.parse(value.replace(/(\.\d{3})\d+/, '$1'))
+        // JavaScript moves February 30 into March.
+        const day = Number(value.slice(8, 10))
+        check(!Number.isNaN(found) && day <= new Date(Date.UTC(Number(value.slice(0, 4)), Number(value.slice(5, 7)), 0)).getUTCDate())
+        time = BigInt(found)
+      }
+      check(typeof time === 'bigint')
+      return mongodbSpecial(9, mongodbLong(time).bytes)
+    }
+    case '$minKey': check(value === 1n); return mongodbSpecial(255, new Uint8Array(0))
+    case '$maxKey': check(value === 1n); return mongodbSpecial(127, new Uint8Array(0))
+    case '$undefined': check(value === true); return mongodbSpecial(6, new Uint8Array(0))
+    default: throw wrong
+  }
+}
+
+// Pack a decimal number with up to 34 digits into 16 bytes.
+function mongodbDecimal(text) {
+  const pack = (high, low) => {
+    const view = new DataView(new ArrayBuffer(16))
+    view.setBigUint64(0, low, true)
+    view.setBigUint64(8, high, true)
+    return new Uint8Array(view.buffer)
+  }
+  const special = /^([+-])?(inf(?:inity)?|nan)$/i.exec(text)
+  if (special) {
+    const sign = special[1] === '-' ? 1n << 63n : 0n
+    return pack(sign | (/^n/i.test(special[2]) ? 0x7cn : 0x78n) << 56n, 0n)
+  }
+  const [, sign, before, after = '', power = '0'] = /^([+-])?(\d*)(?:\.(\d*))?(?:e([+-]?\d{1,9}))?$/i.exec(text) ?? []
+  if (before === undefined || !(before + after)) return
+  let digits = (before + after).replace(/^0+(?=.)/, '')
+  let exponent = Number(power) - after.length
+  // Only drop zeros. Anything else would change the number.
+  while (digits.length > 34 || (exponent < -6176 && digits !== '0')) {
+    if (!digits.endsWith('0')) return
+    digits = digits.slice(0, -1)
+    exponent++
+  }
+  if (digits === '0') exponent = Math.min(Math.max(exponent, -6176), 6111)
+  while (exponent > 6111) {
+    if (digits.length === 34) return
+    digits += '0'
+    exponent--
+  }
+  const whole = BigInt(digits)
+  const high = (sign === '-' ? 1n << 63n : 0n) | BigInt(exponent + 6176) << 49n | whole >> 64n
+  return pack(high, whole & 0xffffffffffffffffn)
+}
+
+function mongodbDecimalText(high, low) {
+  const sign = high >> 63n ? '-' : ''
+  if ((high >> 58n & 31n) === 31n) return 'NaN'
+  if ((high >> 58n & 31n) === 30n) return `${sign}Infinity`
+  // This form is only for numbers with too many digits, which count as zero.
+  const long = (high >> 61n & 3n) === 3n
+  const exponent = Number(high >> (long ? 47n : 49n) & 0x3fffn) - 6176
+  let whole = long ? 0n : (high & 0x1ffffffffffffn) << 64n | low
+  if (whole >= 10n ** 34n) whole = 0n
+  const digits = String(whole)
+  const place = exponent + digits.length - 1
+  if (exponent > 0 || place < -6) {
+    const rest = digits.length > 1 ? `.${digits.slice(1)}` : ''
+    return `${sign}${digits[0]}${rest}E${place < 0 ? '' : '+'}${place}`
+  }
+  if (!exponent) return sign + digits
+  const wide = digits.padStart(1 - exponent, '0')
+  return `${sign}${wide.slice(0, exponent)}.${wide.slice(exponent)}`
+}
+
+// Read a document into a Map. A special value holds its finished JSON.
+function mongodbRead(bytes) {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+  let at = 0
+  const take = size => {
+    if (!(size >= 0) || at + size > bytes.length) throw 'the address did not answer like a MongoDB server'
+    at += size
+    return bytes.subarray(at - size, at)
+  }
+  const int = () => { take(4); return view.getInt32(at - 4, true) }
+  const long = () => { take(8); return view.getBigInt64(at - 8, true) }
+  const decode = part => new TextDecoder('utf-8', { ignoreBOM: true }).decode(part)
+  const text = () => decode(take(int()).subarray(0, -1))
+  const name = () => {
+    const end = bytes.indexOf(0, at)
+    const found = decode(take(end - at))
+    take(1)
+    return found
+  }
+  const hex = part => Array.from(part, byte => byte.toString(16).padStart(2, '0')).join('')
+  const special = (value, more) => ({ json: JSON.stringify(value), ...more })
+  const inner = () => {
+    const size = view.getInt32(at, true)
+    return mongodbRead(take(size))
+  }
+  const value = type => {
+    switch (type) {
+      case 1: take(8); return view.getFloat64(at - 8, true)
+      case 2: return text()
+      case 3: return inner()
+      case 4: return [...inner().values()]
+      case 5: {
+        const size = int()
+        const [kind] = take(1)
+        let part = take(size)
+        if (kind === 2) part = part.subarray(4)
+        let plain = ''
+        for (let from = 0; from < part.length; from += 8192) plain += String.fromCharCode(...part.subarray(from, from + 8192))
+        return special({ $binary: { base64: btoa(plain), subType: hex([kind]) } }, { bytes: part })
+      }
+      case 6: return special({ $undefined: true })
+      case 7: {
+        const id = hex(take(12))
+        return special({ $oid: id }, { hex: id })
+      }
+      case 8: return take(1)[0] === 1
+      case 9: {
+        const time = long()
+        if (time < 0n || time > 253402300799999n) return special({ $date: { $numberLong: String(time) } })
+        return special({ $date: new Date(Number(time)).toISOString().replace('.000Z', 'Z').replace(/(\.\d*[1-9])0+Z$/, '$1Z') })
+      }
+      case 10: return null
+      case 11: {
+        const pattern = name()
+        return special({ $regularExpression: { pattern, options: [...name()].sort().join('') } })
+      }
+      case 12: { text(); take(12); return special({ $undefined: true }) }
+      case 13: return special({ $code: text() })
+      case 14: return special({ $symbol: text() })
+      case 15: {
+        int()
+        const code = JSON.stringify(text())
+        return { json: `{"$code":${code},"$scope":${mongodbJson(inner())}}` }
+      }
+      case 16: return BigInt(int())
+      case 17: {
+        const both = BigInt.asUintN(64, long())
+        return special({ $timestamp: { t: Number(both >> 32n), i: Number(both & 0xffffffffn) } })
+      }
+      case 18: return long()
+      case 19: {
+        const low = BigInt.asUintN(64, long())
+        return special({ $numberDecimal: mongodbDecimalText(BigInt.asUintN(64, long()), low) })
+      }
+      case 127: return special({ $maxKey: 1 })
+      case 255: return special({ $minKey: 1 })
+      default: throw 'the reply has a value that Blasto cannot read'
+    }
+  }
+  const map = new Map()
+  const size = int()
+  while (at < size - 1) {
+    const [type] = take(1)
+    const key = name()
+    map.set(key, value(type))
+  }
+  return map
+}
+
+function mongodbJson(value) {
+  if (value instanceof Map) return `{${[...value].map(([key, item]) => `${JSON.stringify(key)}:${mongodbJson(item)}`).join(',')}}`
+  if (Array.isArray(value)) return `[${value.map(mongodbJson).join(',')}]`
+  if (typeof value === 'bigint') return String(value)
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return JSON.stringify({ $numberDouble: String(value) })
+    // Write very large and very small numbers like a native program does.
+    const size = Math.abs(value)
+    if (size && (size < 1e-5 || size >= 1e16)) return value.toExponential()
+    const text = Object.is(value, -0) ? '-0' : String(value)
+    return /^-?\d+$/.test(text) ? `${text}.0` : text
+  }
+  return value?.json ?? JSON.stringify(value)
 }

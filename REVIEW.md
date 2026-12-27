@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of MongoDB, also from a Worker
+
+Source preview. [MongoDB](docs/language/mongodb.md) grew from 5 functions to 16. `command` sends any database command, and `transaction` runs several that all succeed or all fail.
+
+- A Worker now connects to the database itself. Before, it needed a REST gateway. MongoDB closed its own gateway, the Atlas Data API. A gateway still wins if its address is set, so existing programs keep working.
+- The Worker client is part of Blasto. It signs in with SCRAM, follows the main server of a group and looks up `mongodb+srv` addresses with Cloudflare's DNS service.
+- A gateway request now checks the filter and the document first. Before, text such as `{}, "database": {}` could add a value of its own.
+- Not included: certificates and AWS sign-in from a Worker, reading from a second server, GridFS files and change streams.
+
+`tests/mongodb.mjs` starts a real MongoDB 8 server with a password and compares both targets, call by call and value by value. An encrypted connection from a Worker, a deployed Worker and MongoDB Atlas were not tested. [language.blastospec](spec/language.blastospec) revision 42 changes the rules for owner review. No website or package was published.
+
 ## Use every everyday Memcached command
 
 Source preview. [Memcached](docs/language/memcached.md) grew from 4 functions to 17.

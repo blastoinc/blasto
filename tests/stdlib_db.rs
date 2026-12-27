@@ -176,6 +176,7 @@ fn generated_mongodb_code_uses_the_driver_and_reads_the_address_when_it_runs() {
         ".insert_one(document)",
         ".update_one(filter, document)",
         ".delete_one(filter)",
+        ".run_command(document)",
     ] {
         assert!(rust.contains(part), "{part}");
     }

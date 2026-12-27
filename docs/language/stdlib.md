@@ -24,7 +24,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:sql`](sql.md) | Reads and changes rows in a SQL database, alone or several at once. | `sqlx` with PostgreSQL, MySQL or SQLite | A Cloudflare D1 binding |
 | [`blasto:postgres`](postgres.md) | Reads and changes rows in PostgreSQL. | `sqlx` | A REST gateway named by `POSTGRES_REST_URL` |
 | [`blasto:mysql`](mysql.md) | Reads and changes rows in MySQL, alone or several at once. | `sqlx` | A Cloudflare Hyperdrive binding |
-| [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | A REST gateway named by `MONGODB_REST_URL` |
+| [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | The same database, or a REST gateway named by `MONGODB_REST_URL` |
 | [`blasto:redis`](redis.md) | Saves small pieces of text under a name and counts things. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for text |
 | [`blasto:memcached`](memcached.md) | Keeps text for a short time so you can reuse it. | None | Not supported |
 | [`blasto:kafka`](kafka.md) | Sends and reads messages on a Kafka topic. | `rskafka` | A REST gateway named by `KAFKA_REST_URL` |
