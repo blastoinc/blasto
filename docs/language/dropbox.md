@@ -49,7 +49,7 @@ download("/menus/today.txt", { tokenEnv: "CAFE_TOKEN" })
 
 The compiler rejects anything that does not look like a variable name and does not repeat it in the error. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `DROPBOX_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request` and `requestBytes` read `DROPBOX_API_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to Dropbox.
+To try a native program against a server on this computer, set `DROPBOX_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request`, `requestBytes` and `requestFull` read `DROPBOX_API_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to Dropbox.
 
 **A Dropbox token stops working after a short time.** Blasto does not renew it. For a program that runs for days, let another tool [get a new token](https://docs.dropboxapi.com/dropbox-api/docs/oauth.md) and start the program again with it.
 
@@ -135,7 +135,7 @@ request("POST", "/2/files/upload", "Tea 3", {
 })
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 These calls can change or delete anything your token may touch. Never let a visitor choose the path.
 
@@ -149,13 +149,14 @@ These calls can change or delete anything your token may touch. Never let a visi
 | `listFolder(path)` | JSON text with the `name`, `path` and `type` of each entry. |
 | `request(method, path, body)` | The reply of any path of Dropbox as text, or `OK` if it is empty. |
 | `requestBytes(method, path, body)` | A file as base64. |
+| `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. Start each path with `/`. With an **App folder** app, `/` is the folder of the app.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"DROPBOX_ACCESS_TOKEN"` | The variable with the access token. |
-| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 

@@ -8,7 +8,7 @@ struct BlastoR2Options {
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    bytes: bool,
+    answer: BlastoAnswer,
 }
 
 struct BlastoR2Request {
@@ -32,7 +32,7 @@ fn blasto_r2_sign(
         blasto_sign_request(label, action, method, path, body, content_type, base, base_env);
     request.retries = blasto_rest_retries(options.max_retries)?;
     request.timeout_ms = options.timeout_ms;
-    request.bytes = options.bytes;
+    request.answer = options.answer;
     let sign = BlastoSign {
         request,
         service: "s3".into(),
@@ -83,10 +83,10 @@ fn blasto_r2_request(
 ) -> Result<String, String> {
     let kind = blasto_sign_file(method, &body, &mut options.headers)?;
     options.max_retries.get_or_insert(0);
-    let bytes = options.bytes;
+    let answer = options.answer;
     let sign = blasto_r2_sign("request", method, path, body, kind, options)?;
     let reply = blasto_sign_transport(sign)?;
-    Ok(if reply.is_empty() && !bytes { "OK".into() } else { reply })
+    Ok(if reply.is_empty() && answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
 fn blasto_r2_request_bytes(
@@ -95,6 +95,16 @@ fn blasto_r2_request_bytes(
     body: String,
     mut options: BlastoR2Options,
 ) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_r2_request(method, path, body, options)
+}
+
+fn blasto_r2_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoR2Options,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_r2_request(method, path, body, options)
 }

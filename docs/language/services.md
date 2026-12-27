@@ -79,7 +79,7 @@ Each module returns the service reply as text. Bodies you send are JSON text, ex
 | `blasto:hubspot` | `getContact`, `createContact`, `updateContact`, `listContacts` | `HUBSPOT_ACCESS_TOKEN` |
 | `blasto:salesforce` | `query`, `getRecord`, `createRecord`, `updateRecord` | `SALESFORCE_ACCESS_TOKEN` and `SALESFORCE_INSTANCE_URL` |
 
-Every module also has `request` and `requestBytes`, which [reach the rest of the service](#use-any-part-of-a-service).
+Every module also has `request`, `requestBytes` and `requestFull`, which [reach the rest of the service](#use-any-part-of-a-service).
 
 Stripe calls that create or change something take a JSON object of fields. A field can also hold a list or another object. Twilio `sendSms` takes the destination, the sender and the message. The other Twilio calls that send fields take a JSON object like Stripe.
 
@@ -103,7 +103,7 @@ function main(): void {
 
 - The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body.
 - A `GET` has no body, so put its values in the path, as in `/v1/customers?limit=3`.
-- `requestBytes` returns a picture, sound or PDF as base64. It can be up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+- `requestBytes` returns a picture, sound or PDF as base64. It can be up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 - Stripe and Twilio take fields in a form, and Blasto writes it from your JSON. For another kind of body, add a `Content-Type` header.
 - A request that can change something is sent once, unless you set `maxRetries` or give Stripe an `idempotencyKey`.
 

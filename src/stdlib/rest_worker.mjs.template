@@ -53,9 +53,29 @@ function blastoRestSent(body) {
   return Uint8Array.from(atob(body.slice(8)), (c) => c.charCodeAt(0))
 }
 
+// The status, the headers and the body, even if the service refused.
+function blastoRestWhole(response, binary) {
+  const headers = new Map()
+  for (const [name, value] of response.headers) {
+    headers.set(name, headers.has(name) ? `${headers.get(name)}, ${value}` : value)
+  }
+  let text = null
+  try {
+    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0))
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+  } catch {}
+  if (text?.includes('\0')) text = null
+  return JSON.stringify({
+    status: response.status,
+    headers: Object.fromEntries(headers),
+    body: text ?? '',
+    bodyBase64: text === null ? btoa(binary) : '',
+  })
+}
+
 async function host_rest(request, env) {
   // A message of 1 MiB can take several times the room as JSON.
-  const maxMiB = request.bytes || request.action === 'receive' ? 16 : 1
+  const maxMiB = request.bytes || request.full || request.action === 'receive' ? 16 : 1
   const maxBytes = maxMiB * 1024 * 1024
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const token = read(request.tokenEnv)
@@ -174,7 +194,7 @@ async function host_rest(request, env) {
       const file = request.method === 'GET' && (request.bytes || request.action === 'download')
       const moved = () => file && [301, 302, 303, 307, 308].includes(response.status)
       const follows = ['gcp', 'azure'].includes(request.module) && moved()
-      const refused = request.auth === 'signed' && !response.ok && !follows
+      const refused = !request.full && request.auth === 'signed' && !response.ok && !follows
       const code = refused ? await blastoRestCode(response) : ''
       const again = response.status === 429 || response.status >= 500 || blastoRestSlow.test(code)
       if (again && attempt < retries && Date.now() + 500 * 2 ** attempt < end) {
@@ -199,7 +219,7 @@ async function host_rest(request, env) {
           signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
         })
       }
-      if (!response.ok) {
+      if (!response.ok && !request.full) {
         await response.body?.cancel()
         return `!HTTP ${response.status}`
       }
@@ -210,7 +230,7 @@ async function host_rest(request, env) {
       for await (const chunk of response.body ?? []) {
         size += chunk.byteLength
         if (size > maxBytes) return `!the reply exceeds ${maxMiB} MiB`
-        if (request.bytes) {
+        if (request.bytes || request.full) {
           for (let i = 0; i < chunk.length; i += 8192) {
             binary += String.fromCharCode(...chunk.subarray(i, i + 8192))
           }
@@ -223,6 +243,7 @@ async function host_rest(request, env) {
         }
       }
       if (request.bytes) return '=' + btoa(binary)
+      if (request.full) return '=' + blastoRestWhole(response, binary)
       try {
         text += decoder.decode()
       } catch {

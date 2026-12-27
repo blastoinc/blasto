@@ -83,8 +83,8 @@ struct BlastoRabbitmqOptions {
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    // Set by requestBytes, never by a program.
-    bytes: bool,
+    // Set by requestBytes and requestFull, never by a program.
+    answer: BlastoAnswer,
 }
 
 /// The names of the variables. Only the transport reads their values.
@@ -724,7 +724,7 @@ fn blasto_rabbitmq_rest(
         user_env: "",
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
-        bytes: options.bytes,
+        answer: options.answer,
     };
     blasto_rest_transport(blasto_rest_ready(request, options.headers.clone())?)
 }
@@ -1242,10 +1242,15 @@ fn blasto_rabbitmq_list_queues(options: BlastoRabbitmqOptions) -> Result<String,
 fn blasto_rabbitmq_request(method: &'static str, path: String, body: String, options: BlastoRabbitmqOptions) -> Result<String, String> {
     let (body, _) = blasto_rest_body(method, body, &options.headers)?;
     let reply = blasto_rabbitmq_rest(method, path, body, "amqp", &options, options.api_env.unwrap_or("RABBITMQ_API_URL"))?;
-    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+    Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
 fn blasto_rabbitmq_request_bytes(method: &'static str, path: String, body: String, mut options: BlastoRabbitmqOptions) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_rabbitmq_request(method, path, body, options)
+}
+
+fn blasto_rabbitmq_request_full(method: &'static str, path: String, body: String, mut options: BlastoRabbitmqOptions) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_rabbitmq_request(method, path, body, options)
 }

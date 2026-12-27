@@ -12,14 +12,14 @@ fn blasto_openweather_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoOpenweatherOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.openweathermap.org",
         base_env: options.base_url_env.unwrap_or("OPENWEATHER_BASE_URL"),
         auth: BlastoSdkRestAuth::Query(vec![("appid", options.token_env.unwrap_or("OPENWEATHER_KEY"))]),
@@ -37,7 +37,7 @@ fn blasto_openweather_request(
     body: String,
     options: BlastoOpenweatherOptions,
 ) -> Result<String, String> {
-    blasto_openweather_call(method, path, body, false, options)
+    blasto_openweather_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_openweather_request_bytes(
@@ -46,24 +46,33 @@ fn blasto_openweather_request_bytes(
     body: String,
     options: BlastoOpenweatherOptions,
 ) -> Result<String, String> {
-    blasto_openweather_call(method, path, body, true, options)
+    blasto_openweather_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_openweather_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoOpenweatherOptions,
+) -> Result<String, String> {
+    blasto_openweather_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_openweather_current(q: String, options: BlastoOpenweatherOptions) -> Result<String, String> {
     let mut path = "/data/2.5/weather".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("q", q.as_str())]));
-    blasto_openweather_call("GET", path, String::new(), false, options)
+    blasto_openweather_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_openweather_forecast(q: String, options: BlastoOpenweatherOptions) -> Result<String, String> {
     let mut path = "/data/2.5/forecast".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("q", q.as_str())]));
-    blasto_openweather_call("GET", path, String::new(), false, options)
+    blasto_openweather_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_openweather_geocode(q: String, options: BlastoOpenweatherOptions) -> Result<String, String> {
     let mut path = "/geo/1.0/direct".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("q", q.as_str())]));
-    blasto_openweather_call("GET", path, String::new(), false, options)
+    blasto_openweather_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 

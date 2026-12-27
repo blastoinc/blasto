@@ -25,6 +25,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_tiktok_request_bytes",
             inputs: super::REST_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_tiktok_request_full",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {

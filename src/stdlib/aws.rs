@@ -47,6 +47,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_aws_request_bytes",
             inputs: super::CLOUD_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_aws_request_full",
+            inputs: super::CLOUD_REQUEST,
+        },
     ],
     // No option holds a key. The SDK finds credentials by itself.
     options: &[

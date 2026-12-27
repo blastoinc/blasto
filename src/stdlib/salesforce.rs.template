@@ -6,8 +6,8 @@ struct BlastoSalesforceOptions {
     max_retries: Option<u32>,
     headers: Vec<(&'static str, String)>,
     timeout_ms: Option<u32>,
-    // Set by requestBytes, never by a program.
-    bytes: bool,
+    // Set by requestBytes and requestFull, never by a program.
+    answer: BlastoAnswer,
 }
 
 fn blasto_salesforce_options(
@@ -46,7 +46,7 @@ fn blasto_salesforce_call(
         user_env,
         retries,
         timeout_ms: options.timeout_ms,
-        bytes: options.bytes,
+        answer: options.answer,
     };
     blasto_salesforce_transport(blasto_rest_ready(request, options.headers)?)
 }
@@ -102,6 +102,16 @@ fn blasto_salesforce_request_bytes(
     body: String,
     mut options: BlastoSalesforceOptions,
 ) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_salesforce_request(method, path, body, options)
+}
+
+fn blasto_salesforce_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoSalesforceOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_salesforce_request(method, path, body, options)
 }

@@ -6,8 +6,8 @@ struct BlastoAuth0Options {
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    // Set by requestBytes, never by a program.
-    bytes: bool,
+    // Set by requestBytes and requestFull, never by a program.
+    answer: BlastoAnswer,
 }
 
 fn blasto_auth0_call(
@@ -34,10 +34,10 @@ fn blasto_auth0_call(
         user_env: "",
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
-        bytes: options.bytes,
+        answer: options.answer,
     };
     let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
-    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+    Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
 fn blasto_auth0_user(id: &str) -> Result<String, String> {
@@ -86,6 +86,16 @@ fn blasto_auth0_request_bytes(
     body: String,
     mut options: BlastoAuth0Options,
 ) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_auth0_request(method, path, body, options)
+}
+
+fn blasto_auth0_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoAuth0Options,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_auth0_request(method, path, body, options)
 }

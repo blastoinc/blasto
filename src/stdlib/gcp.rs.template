@@ -9,7 +9,7 @@ struct BlastoGcpOptions {
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
-    bytes: bool,
+    answer: BlastoAnswer,
 }
 
 struct BlastoGcpRequest {
@@ -210,7 +210,7 @@ fn blasto_gcp_request(
         user_env: "",
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
-        bytes: options.bytes,
+        answer: options.answer,
     };
     let call = BlastoGcpCall {
         request: blasto_rest_ready(request, options.headers)?,
@@ -220,7 +220,7 @@ fn blasto_gcp_request(
             .unwrap_or("https://www.googleapis.com/auth/cloud-platform"),
     };
     let reply = blasto_gcp_call(call).map_err(blasto_gcp_refused)?;
-    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+    Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
 fn blasto_gcp_request_bytes(
@@ -229,7 +229,17 @@ fn blasto_gcp_request_bytes(
     body: String,
     mut options: BlastoGcpOptions,
 ) -> Result<String, String> {
-    options.bytes = true;
+    options.answer = BlastoAnswer::Bytes;
+    blasto_gcp_request(method, url, body, options)
+}
+
+fn blasto_gcp_request_full(
+    method: &'static str,
+    url: String,
+    body: String,
+    mut options: BlastoGcpOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Full;
     blasto_gcp_request(method, url, body, options)
 }
 

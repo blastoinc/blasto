@@ -55,6 +55,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_gmaps_request_bytes",
             inputs: super::REST_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_gmaps_request_full",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -179,7 +184,11 @@ mod runtime {
                 headers_env: vec![("X-Tenant", "TENANT")],
                 max_retries: None,
                 timeout_ms: None,
-                bytes,
+                answer: if bytes {
+                    BlastoAnswer::Bytes
+                } else {
+                    BlastoAnswer::Text
+                },
             })
         };
         let bearer = || BlastoSdkRestAuth::Bearer("KEY");

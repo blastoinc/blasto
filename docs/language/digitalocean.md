@@ -129,7 +129,7 @@ spacesRequest("PUT", "/cafe-menu/today.txt?acl", "", { headers: { "x-amz-acl": "
 
 Spaces understands most of the calls of Amazon S3. The [Spaces guide](https://docs.digitalocean.com/reference/api/spaces/) lists them. For a list and other questions the reply is XML text.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` and `spacesRequestBytes` return a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` and `spacesRequestBytes` return a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 These calls can change or delete anything your token or key may touch. Never let a visitor choose the path.
 
@@ -142,11 +142,13 @@ These calls can change or delete anything your token or key may touch. Never let
 | `spacesDelete(bucket, key)` | `OK`, even if there was no such file. |
 | `spacesRequest(method, path, body)` | The reply of any path of Spaces as text, or `OK` if it is empty. |
 | `spacesRequestBytes(method, path, body)` | A file from Spaces as base64. |
+| `spacesRequestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 | `apiGet(path)` | The reply as text. |
 | `apiPost(path, bodyJson)` | The reply as text, or `OK` if it is empty. |
 | `apiDelete(path)` | The reply as text, or `OK` if it is empty. |
 | `request(method, path, body)` | The reply of any path of DigitalOcean as text, or `OK` if it is empty. |
 | `requestBytes(method, path, body)` | A file as base64. |
+| `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. In Spaces, a key is also the name of a file inside a bucket. That kind of key is not a password.
 
@@ -154,7 +156,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `regionEnv` | `"DO_SPACES_REGION"` | The variable with the region. For Spaces only. |
 | `tokenEnv` | `"DIGITALOCEAN_TOKEN"` | The variable with the API token. For the API only. |
-| `headers` | None | Extra headers for `request`, `requestBytes`, `spacesRequest` and `spacesRequestBytes`. Never put a key here. |
+| `headers` | None | Extra headers for `request`, `spacesRequest` and the functions that start with those names. Never put a key here. |
 | `maxRetries` | `0` | How many more times these four calls try a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of these four calls in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 

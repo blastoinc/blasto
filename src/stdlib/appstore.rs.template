@@ -12,14 +12,14 @@ fn blasto_appstore_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoAppstoreOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://api.storekit.apple.com",
         base_env: options.base_url_env.unwrap_or("APPSTORE_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("APPSTORE_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_appstore_request(
     body: String,
     options: BlastoAppstoreOptions,
 ) -> Result<String, String> {
-    blasto_appstore_call(method, path, body, false, options)
+    blasto_appstore_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_appstore_request_bytes(
@@ -46,30 +46,39 @@ fn blasto_appstore_request_bytes(
     body: String,
     options: BlastoAppstoreOptions,
 ) -> Result<String, String> {
-    blasto_appstore_call(method, path, body, true, options)
+    blasto_appstore_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_appstore_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoAppstoreOptions,
+) -> Result<String, String> {
+    blasto_appstore_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_appstore_get_transaction(id: String, options: BlastoAppstoreOptions) -> Result<String, String> {
     let mut path = "/inApps/v1/transactions/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_appstore_call("GET", path, String::new(), false, options)
+    blasto_appstore_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_appstore_get_transaction_history(id: String, options: BlastoAppstoreOptions) -> Result<String, String> {
     let mut path = "/inApps/v2/history/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_appstore_call("GET", path, String::new(), false, options)
+    blasto_appstore_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_appstore_get_subscription_statuses(id: String, options: BlastoAppstoreOptions) -> Result<String, String> {
     let mut path = "/inApps/v1/subscriptions/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_appstore_call("GET", path, String::new(), false, options)
+    blasto_appstore_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_appstore_lookup_order(id: String, options: BlastoAppstoreOptions) -> Result<String, String> {
     let mut path = "/inApps/v1/lookup/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
-    blasto_appstore_call("GET", path, String::new(), false, options)
+    blasto_appstore_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 

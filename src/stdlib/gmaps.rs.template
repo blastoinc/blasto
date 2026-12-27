@@ -12,7 +12,7 @@ fn blasto_gmaps_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoGmapsOptions,
 ) -> Result<String, String> {
     let key = options.token_env.unwrap_or("GMAPS_KEY");
@@ -32,7 +32,7 @@ fn blasto_gmaps_call(
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base,
         base_env: options.base_url_env.unwrap_or("GMAPS_BASE_URL"),
         auth,
@@ -50,7 +50,7 @@ fn blasto_gmaps_request(
     body: String,
     options: BlastoGmapsOptions,
 ) -> Result<String, String> {
-    blasto_gmaps_call(method, path, body, false, options)
+    blasto_gmaps_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_request_bytes(
@@ -59,57 +59,66 @@ fn blasto_gmaps_request_bytes(
     body: String,
     options: BlastoGmapsOptions,
 ) -> Result<String, String> {
-    blasto_gmaps_call(method, path, body, true, options)
+    blasto_gmaps_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_gmaps_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoGmapsOptions,
+) -> Result<String, String> {
+    blasto_gmaps_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_gmaps_geocode(address: String, options: BlastoGmapsOptions) -> Result<String, String> {
     let mut path = "/maps/api/geocode/json".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("address", address.as_str())]));
-    blasto_gmaps_call("GET", path, String::new(), false, options)
+    blasto_gmaps_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_reverse_geocode(latlng: String, options: BlastoGmapsOptions) -> Result<String, String> {
     let mut path = "/maps/api/geocode/json".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("latlng", latlng.as_str())]));
-    blasto_gmaps_call("GET", path, String::new(), false, options)
+    blasto_gmaps_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_directions(origin: String, destination: String, options: BlastoGmapsOptions) -> Result<String, String> {
     let mut path = "/maps/api/directions/json".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("origin", origin.as_str()), ("destination", destination.as_str())]));
-    blasto_gmaps_call("GET", path, String::new(), false, options)
+    blasto_gmaps_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_distance_matrix(origins: String, destinations: String, options: BlastoGmapsOptions) -> Result<String, String> {
     let mut path = "/maps/api/distancematrix/json".to_owned();
     path.push_str(&blasto_sdkrest_query(&[("origins", origins.as_str()), ("destinations", destinations.as_str())]));
-    blasto_gmaps_call("GET", path, String::new(), false, options)
+    blasto_gmaps_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_compute_routes(json: String, mut options: BlastoGmapsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let fields = "routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline";
     blasto_sdkrest_header(&mut options.headers, "X-Goog-FieldMask", fields);
-    blasto_gmaps_call("POST", "/directions/v2:computeRoutes".to_owned(), json, false, options)
+    blasto_gmaps_call("POST", "/directions/v2:computeRoutes".to_owned(), json, BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_compute_route_matrix(json: String, mut options: BlastoGmapsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let fields = "originIndex,destinationIndex,duration,distanceMeters,status,condition";
     blasto_sdkrest_header(&mut options.headers, "X-Goog-FieldMask", fields);
-    blasto_gmaps_call("POST", "/distanceMatrix/v2:computeRouteMatrix".to_owned(), json, false, options)
+    blasto_gmaps_call("POST", "/distanceMatrix/v2:computeRouteMatrix".to_owned(), json, BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_search_places(text: String, mut options: BlastoGmapsOptions) -> Result<String, String> {
     let body = format!("{{\"textQuery\":{}}}", blasto_http_quote(&text));
     let fields = "places.id,places.displayName,places.formattedAddress";
     blasto_sdkrest_header(&mut options.headers, "X-Goog-FieldMask", fields);
-    blasto_gmaps_call("POST", "/v1/places:searchText".to_owned(), body, false, options)
+    blasto_gmaps_call("POST", "/v1/places:searchText".to_owned(), body, BlastoAnswer::Text, options)
 }
 
 fn blasto_gmaps_get_place(id: String, mut options: BlastoGmapsOptions) -> Result<String, String> {
     let path = format!("/v1/places/{}", blasto_sdkrest_id(&id)?);
     let fields = "id,displayName,formattedAddress";
     blasto_sdkrest_header(&mut options.headers, "X-Goog-FieldMask", fields);
-    blasto_gmaps_call("GET", path, String::new(), false, options)
+    blasto_gmaps_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }

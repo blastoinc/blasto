@@ -12,14 +12,14 @@ fn blasto_ups_call(
     method: &'static str,
     path: String,
     body: String,
-    bytes: bool,
+    answer: BlastoAnswer,
     options: BlastoUpsOptions,
 ) -> Result<String, String> {
     let request = BlastoSdkRestRequest {
         method,
         path,
         body,
-        bytes,
+        answer,
         default_base: "https://onlinetools.ups.com",
         base_env: options.base_url_env.unwrap_or("UPS_BASE_URL"),
         auth: BlastoSdkRestAuth::Bearer(options.token_env.unwrap_or("UPS_TOKEN")),
@@ -37,7 +37,7 @@ fn blasto_ups_request(
     body: String,
     options: BlastoUpsOptions,
 ) -> Result<String, String> {
-    blasto_ups_call(method, path, body, false, options)
+    blasto_ups_call(method, path, body, BlastoAnswer::Text, options)
 }
 
 fn blasto_ups_request_bytes(
@@ -46,7 +46,16 @@ fn blasto_ups_request_bytes(
     body: String,
     options: BlastoUpsOptions,
 ) -> Result<String, String> {
-    blasto_ups_call(method, path, body, true, options)
+    blasto_ups_call(method, path, body, BlastoAnswer::Bytes, options)
+}
+
+fn blasto_ups_request_full(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoUpsOptions,
+) -> Result<String, String> {
+    blasto_ups_call(method, path, body, BlastoAnswer::Full, options)
 }
 
 fn blasto_ups_track(id: String, mut options: BlastoUpsOptions) -> Result<String, String> {
@@ -55,18 +64,18 @@ fn blasto_ups_track(id: String, mut options: BlastoUpsOptions) -> Result<String,
     // UPS asks for a name for the request, up to 32 characters, and its sender.
     blasto_sdkrest_header(&mut options.headers, "transId", &id[..id.len().min(32)]);
     blasto_sdkrest_header(&mut options.headers, "transactionSrc", "blasto");
-    blasto_ups_call("GET", path, String::new(), false, options)
+    blasto_ups_call("GET", path, String::new(), BlastoAnswer::Text, options)
 }
 
 fn blasto_ups_rate(json: String, options: BlastoUpsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/api/rating/v2409/Rate".to_owned();
-    blasto_ups_call("POST", path, json, false, options)
+    blasto_ups_call("POST", path, json, BlastoAnswer::Text, options)
 }
 
 fn blasto_ups_ship(json: String, options: BlastoUpsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let path = "/api/shipments/v2409/ship".to_owned();
-    blasto_ups_call("POST", path, json, false, options)
+    blasto_ups_call("POST", path, json, BlastoAnswer::Text, options)
 }
 

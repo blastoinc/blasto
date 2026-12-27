@@ -54,7 +54,7 @@ function main(): void {
 
 The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Copy the path from the service's own guide, starting after the web address. The last input is the JSON to send, or empty text for none.
 
-Use [`encode`](core-modules.md) from `blasto:url` for text that a person typed, so a space or `&` cannot change the path. `requestBytes` takes the same inputs and returns a picture, sound or PDF as base64. To send a file, see [Send a file](stdlib.md#send-a-file).
+Use [`encode`](core-modules.md) from `blasto:url` for text that a person typed, so a space or `&` cannot change the path. `requestBytes` takes the same inputs and returns a picture, sound or PDF as base64. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
 **`request` can do anything your key allows**, including deleting records or spending money. Give the key only the access your program needs.
 
@@ -131,7 +131,7 @@ A module asks for a JSON reply and sends JSON. To send something else, name it w
 
 ## Function names
 
-Every module has `request` and `requestBytes`. These are the named calls.
+Every module has `request`, `requestBytes` and `requestFull`. These are the named calls.
 
 
 - App Store: `getTransaction`, `getTransactionHistory`, `getSubscriptionStatuses`, `lookupOrder`

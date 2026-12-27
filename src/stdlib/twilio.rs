@@ -108,6 +108,11 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_twilio_request_bytes",
             inputs: super::REST_REQUEST,
         },
+        Function {
+            name: "requestFull",
+            rust: "blasto_twilio_request_full",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -133,7 +138,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "product",
             rust: "product",
-            kind: OptionKind::BindingFor(&["request", "requestBytes"]),
+            kind: OptionKind::BindingFor(&["request", "requestBytes", "requestFull"]),
         },
         OptionField {
             name: "headers",
