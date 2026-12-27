@@ -3,6 +3,7 @@
 | Module | Native | Workers | WASI | Browser |
 | --- | --- | --- | --- | --- |
 | `blasto:http` | yes | yes | no | no |
+| `blasto:websocket` | yes | yes | no | no |
 | `blasto:sql` | yes | yes | no | no |
 | `blasto:postgres` | yes | yes | no | no |
 | `blasto:mysql` | yes | yes | no | no |

@@ -31,6 +31,8 @@ enum BlastoHttpShape {
     FullBase64,
     // The text arrives later, one part at a time.
     Stream,
+    // The start of a WebSocket, for blasto:websocket.
+    Socket,
 }
 
 struct BlastoHttpBody {
@@ -606,6 +608,9 @@ fn blasto_http_text(bytes: Vec<u8>) -> Result<String, String> {
 
 // Turn a reply into the text a call returns. The Worker follows this too.
 fn blasto_http_finish(shape: BlastoHttpShape, reply: BlastoHttpReply) -> Result<String, String> {
+    if shape == BlastoHttpShape::Socket && reply.status == 101 {
+        return Ok(String::new());
+    }
     if !shape.full() && !(200..300).contains(&reply.status) {
         return Err(format!("HTTP {}", reply.status));
     }
@@ -618,6 +623,7 @@ fn blasto_http_finish(shape: BlastoHttpShape, reply: BlastoHttpReply) -> Result<
         BlastoHttpShape::Base64 => return Ok(blasto_http_encode(&reply.body)),
         // A stream has only started here. Its text comes from `next`.
         BlastoHttpShape::Stream => return Ok(String::new()),
+        BlastoHttpShape::Socket => return Err("the server did not open a WebSocket".into()),
         BlastoHttpShape::Full | BlastoHttpShape::FullBase64 => {}
     }
     let whole = blasto_http_whole(

@@ -13,6 +13,7 @@ Generated from `blasto 0.8.0`. Humans can open the HTML pages. Coding agents can
 ## Modules
 
 - [blasto:http](markdown/http.md)
+- [blasto:websocket](markdown/websocket.md)
 - [blasto:sql](markdown/sql.md)
 - [blasto:postgres](markdown/postgres.md)
 - [blasto:mysql](markdown/mysql.md)

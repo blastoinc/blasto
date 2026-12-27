@@ -1,0 +1,279 @@
+const BLASTO_WEBSOCKET_LARGE: usize = BLASTO_HTTP_LARGE;
+
+// A task reads messages ahead of the program and answers pings. Dropping this
+// ends the task, which closes the connection at once.
+struct BlastoWebsocketSource {
+    inbox: std::sync::Arc<BlastoWebsocketInbox>,
+    outbox: tokio::sync::mpsc::UnboundedSender<BlastoWebsocketNote>,
+    task: tokio::task::AbortHandle,
+    wait: std::time::Duration,
+    end: Option<std::time::Instant>,
+}
+
+// A message, and where to say that it went out.
+type BlastoWebsocketNote = (
+    tokio_tungstenite::tungstenite::Message,
+    std::sync::mpsc::Sender<()>,
+);
+
+#[derive(Default)]
+struct BlastoWebsocketInbox {
+    state: std::sync::Mutex<BlastoWebsocketState>,
+    arrived: std::sync::Condvar,
+    taken: tokio::sync::Notify,
+}
+
+#[derive(Default)]
+struct BlastoWebsocketState {
+    ready: std::collections::VecDeque<BlastoWebsocketEvent>,
+    size: usize,
+    // Why nothing more will arrive.
+    ended: Option<&'static str>,
+}
+
+fn blasto_websocket_start(
+    _id: u32,
+    mut request: BlastoHttpRequest,
+    protocols: &[String],
+) -> Result<BlastoWebsocketSource, String> {
+    use tokio_tungstenite::tungstenite::{handshake, protocol};
+
+    let wait = blasto_http_time(&request);
+    // A server has to answer soon, so there the limit covers everything.
+    let start = std::time::Instant::now();
+    let end = __BLASTO_SERVER__.then(|| start + wait);
+    let key = handshake::client::generate_key();
+    let expected = handshake::derive_accept_key(key.as_bytes());
+    request.headers.extend([
+        ("Connection", "Upgrade".to_owned()),
+        ("Upgrade", "websocket".into()),
+        ("Sec-WebSocket-Version", "13".into()),
+        ("Sec-WebSocket-Key", key),
+    ]);
+    // Wait on another thread, away from a server's own Tokio threads.
+    let opening = std::thread::spawn(move || {
+        let runtime = blasto_http_runtime().ok_or("could not start the HTTP client")?;
+        let (reply, body) = blasto_http_tries(runtime, request)?;
+        let headers = reply.headers.clone();
+        blasto_http_finish(BlastoHttpShape::Socket, reply)?;
+        let refused = "the server did not open a WebSocket";
+        let body = body.ok_or(refused)?;
+        let left = wait.saturating_sub(start.elapsed());
+        let upgraded = runtime
+            .runtime
+            .block_on(async { tokio::time::timeout(left, body.upgrade()).await })
+            .map_err(|_| "request timed out")?
+            .map_err(|_| refused)?;
+        Ok::<_, String>((runtime, headers, upgraded))
+    });
+    let (runtime, headers, upgraded) = opening
+        .join()
+        .unwrap_or_else(|_| Err("request failed".into()))?;
+    let header = |name: &str| {
+        let mut found = headers.iter().filter(|(other, _)| other == name);
+        found.next().map(|(_, value)| value.trim())
+    };
+    if header("sec-websocket-accept") != Some(expected.as_str()) {
+        return Err("the server did not open a WebSocket".into());
+    }
+    if header("sec-websocket-protocol").is_some_and(|name| !protocols.iter().any(|own| own == name)) {
+        return Err("the server chose a protocol that the program did not offer".into());
+    }
+    let limits = protocol::WebSocketConfig::default()
+        .max_message_size(Some(BLASTO_WEBSOCKET_LARGE))
+        .max_frame_size(Some(BLASTO_WEBSOCKET_LARGE));
+    let inbox = std::sync::Arc::new(BlastoWebsocketInbox::default());
+    let (outbox, notes) = tokio::sync::mpsc::unbounded_channel();
+    let pump = blasto_websocket_pump(upgraded, limits, inbox.clone(), notes);
+    let task = runtime.runtime.spawn(pump).abort_handle();
+    Ok(BlastoWebsocketSource { inbox, outbox, task, wait, end })
+}
+
+enum BlastoWebsocketStep {
+    Send(Option<BlastoWebsocketNote>),
+    Got(
+        Option<
+            Result<
+                tokio_tungstenite::tungstenite::Message,
+                tokio_tungstenite::tungstenite::Error,
+            >,
+        >,
+    ),
+    Room,
+}
+
+async fn blasto_websocket_pump(
+    upgraded: reqwest::Upgraded,
+    limits: tokio_tungstenite::tungstenite::protocol::WebSocketConfig,
+    inbox: std::sync::Arc<BlastoWebsocketInbox>,
+    mut notes: tokio::sync::mpsc::UnboundedReceiver<BlastoWebsocketNote>,
+) {
+    use futures_util::{SinkExt, StreamExt};
+    use std::{future::Future as _, task::Poll};
+    use tokio_tungstenite::tungstenite::{protocol::Role, Error, Message};
+
+    const AHEAD: usize = 256 * 1024;
+    let line = tokio_tungstenite::WebSocketStream::from_raw_socket(
+        upgraded,
+        Role::Client,
+        Some(limits),
+    );
+    let (mut writer, mut reader) = line.await.split();
+    let mut ended = None;
+    let mut writing = true;
+    loop {
+        let full = inbox.state.lock().is_ok_and(|state| state.size > AHEAD);
+        // Wait for whichever comes first: a message to send, one that came in,
+        // or room for more.
+        let mut taken = std::pin::pin!(inbox.taken.notified());
+        let step = std::future::poll_fn(|context| {
+            if writing {
+                if let Poll::Ready(note) = notes.poll_recv(context) {
+                    return Poll::Ready(BlastoWebsocketStep::Send(note));
+                }
+            }
+            if full {
+                taken.as_mut().poll(context).map(|()| BlastoWebsocketStep::Room)
+            } else {
+                reader.poll_next_unpin(context).map(BlastoWebsocketStep::Got)
+            }
+        });
+        match step.await {
+            BlastoWebsocketStep::Send(note) => match note {
+                Some((message, sent)) => {
+                    // Without a word on `sent`, the program learns of the failure.
+                    if writer.send(message).await.is_ok() {
+                        let _ = sent.send(());
+                    } else {
+                        writing = false;
+                        notes.close();
+                    }
+                }
+                None => writing = false,
+            },
+            BlastoWebsocketStep::Room => {}
+            BlastoWebsocketStep::Got(item) => {
+                let event = match item {
+                    Some(Ok(Message::Text(text))) => blasto_websocket_text(text.as_str().to_owned()),
+                    Some(Ok(Message::Binary(bytes))) => BlastoWebsocketEvent::Bytes(bytes.to_vec()),
+                    Some(Ok(Message::Close(frame))) => {
+                        // Send the answer to the goodbye.
+                        let _ = writer.flush().await;
+                        ended = Some(BLASTO_WEBSOCKET_CLOSED);
+                        let (code, reason) = frame.map_or((1005, String::new()), |frame| {
+                            (frame.code.into(), frame.reason.as_str().to_owned())
+                        });
+                        BlastoWebsocketEvent::Closed(code, reason)
+                    }
+                    Some(Ok(_)) => continue,
+                    Some(Err(Error::Capacity(_))) => {
+                        let _ = blasto_websocket_end(&inbox, "a message exceeds 16 MiB");
+                        return;
+                    }
+                    Some(Err(_)) | None => {
+                        let _ = blasto_websocket_end(&inbox, BLASTO_WEBSOCKET_BROKEN);
+                        return;
+                    }
+                };
+                let Ok(mut state) = inbox.state.lock() else { return };
+                state.size += match &event {
+                    BlastoWebsocketEvent::Text(text) => text.len(),
+                    BlastoWebsocketEvent::Bytes(bytes) => bytes.len(),
+                    BlastoWebsocketEvent::Closed(..) => 0,
+                };
+                // Many tiny messages take room too.
+                state.size += 64;
+                state.ready.push_back(event);
+                state.ended = ended;
+                inbox.arrived.notify_one();
+                if ended.is_some() {
+                    return;
+                }
+            }
+        }
+    }
+}
+
+fn blasto_websocket_end(inbox: &BlastoWebsocketInbox, reason: &'static str) -> Option<()> {
+    inbox.state.lock().ok()?.ended = Some(reason);
+    inbox.arrived.notify_one();
+    Some(())
+}
+
+impl BlastoWebsocketSource {
+    fn limit(&self) -> std::time::Instant {
+        let limit = std::time::Instant::now() + self.wait;
+        self.end.map_or(limit, |end| end.min(limit))
+    }
+
+    fn send(&mut self, message: BlastoWebsocketEvent) -> Result<(), String> {
+        use tokio_tungstenite::tungstenite::Message;
+
+        let message = match message {
+            BlastoWebsocketEvent::Text(text) => Message::Text(text.into()),
+            BlastoWebsocketEvent::Bytes(bytes) => Message::Binary(bytes.into()),
+            BlastoWebsocketEvent::Closed(..) => return Ok(()),
+        };
+        self.say(message, self.limit())
+    }
+
+    fn say(
+        &self,
+        message: tokio_tungstenite::tungstenite::Message,
+        limit: std::time::Instant,
+    ) -> Result<(), String> {
+        let (sent, done) = std::sync::mpsc::channel();
+        self.outbox
+            .send((message, sent))
+            .map_err(|_| BLASTO_WEBSOCKET_CLOSED)?;
+        let left = limit.saturating_duration_since(std::time::Instant::now());
+        done.recv_timeout(left).map_err(|problem| {
+            if problem == std::sync::mpsc::RecvTimeoutError::Timeout {
+                // Half a message may be out, so nothing can follow it.
+                self.task.abort();
+                let _ = blasto_websocket_end(&self.inbox, BLASTO_WEBSOCKET_BROKEN);
+                "request timed out".into()
+            } else {
+                BLASTO_WEBSOCKET_CLOSED.into()
+            }
+        })
+    }
+
+    fn pull(&mut self) -> Result<Option<BlastoWebsocketEvent>, String> {
+        let limit = self.limit();
+        let mut state = self.inbox.state.lock().map_err(|_| BLASTO_WEBSOCKET_BROKEN)?;
+        loop {
+            if let Some(event) = state.ready.pop_front() {
+                if state.ready.is_empty() {
+                    state.size = 0;
+                    self.inbox.taken.notify_one();
+                }
+                return Ok(Some(event));
+            }
+            if let Some(reason) = state.ended {
+                return Err(reason.into());
+            }
+            let left = limit.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Ok(None);
+            }
+            let waited = self.inbox.arrived.wait_timeout(state, left);
+            state = waited.map_err(|_| BLASTO_WEBSOCKET_BROKEN)?.0;
+        }
+    }
+
+    // Say goodbye. Dropping the source then does the rest.
+    fn close(self, code: u16, reason: &str) {
+        use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Message};
+
+        let frame = CloseFrame { code: code.into(), reason: reason.into() };
+        let soon = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        let _ = self.say(Message::Close(Some(frame)), self.limit().min(soon));
+    }
+}
+
+impl Drop for BlastoWebsocketSource {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}

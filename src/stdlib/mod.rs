@@ -114,6 +114,7 @@ mod twilio;
 mod ups;
 mod url;
 mod usps;
+mod websocket;
 mod woocommerce;
 mod x;
 mod xai;
@@ -125,6 +126,7 @@ mod zendesk;
 pub(crate) const PREFIX: &str = "blasto:";
 static MODULES: &[&Module] = &[
     &http::MODULE,
+    &websocket::MODULE,
     &sql::MODULE,
     &postgres::MODULE,
     &mysql::MODULE,

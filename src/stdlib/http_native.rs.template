@@ -282,13 +282,15 @@ impl BlastoHttpClient for BlastoHttpRuntime {
         (reply.status(), reply.headers())
     }
 
-    // Leave the text of a good reply for later.
+    // Leave the text of a good reply, or the messages of a WebSocket, for later.
     fn read(
         reply: Self::Reply,
         _shape: BlastoHttpShape,
         _end: std::time::Instant,
     ) -> Result<Self::Body, BlastoHttpProblem> {
-        Ok(Some(reply).filter(|reply| reply.status().is_success()))
+        Ok(Some(reply).filter(|reply| {
+            reply.status().is_success() || reply.status().as_u16() == 101
+        }))
     }
 }
 

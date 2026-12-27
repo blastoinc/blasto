@@ -1,0 +1,268 @@
+// A WebSocket starts as a request of blasto:http, so the address, the headers
+// and the secrets follow the same rules. The transport then carries messages.
+#[derive(Default)]
+struct BlastoWebsocketOptions {
+    headers: Vec<(&'static str, String)>,
+    headers_env: Vec<(&'static str, &'static str)>,
+    bearer_env: Option<&'static str>,
+    basic_env: Option<&'static str>,
+    query_env: Vec<(&'static str, &'static str)>,
+    protocol: Option<String>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+}
+
+#[derive(Debug)]
+enum BlastoWebsocketEvent {
+    Text(String),
+    Bytes(Vec<u8>),
+    // The other side ended the connection with this code and reason.
+    Closed(u16, String),
+}
+
+struct BlastoWebsocketLine {
+    source: BlastoWebsocketSource,
+    // A message that `next` could not return as text. `nextFull` gets it.
+    kept: Option<Vec<u8>>,
+}
+
+// A program can keep this many connections open at a time.
+const BLASTO_WEBSOCKET_OPEN: usize = 8;
+const BLASTO_WEBSOCKET_CLOSED: &str = "this connection is closed";
+const BLASTO_WEBSOCKET_BROKEN: &str = "the connection broke off";
+
+// Numbers are never used twice, so a connection opened on another thread
+// cannot pass for one of this thread's own.
+static BLASTO_WEBSOCKET_LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[derive(Default)]
+struct BlastoWebsocketLines {
+    // The numbers given out here, as first and last of each run.
+    given: Vec<(u32, u32)>,
+    open: std::collections::BTreeMap<u32, BlastoWebsocketLine>,
+}
+
+std::thread_local! {
+    static BLASTO_WEBSOCKET_LINES: std::cell::RefCell<BlastoWebsocketLines> =
+        std::cell::RefCell::new(BlastoWebsocketLines::default());
+}
+
+// Close what a server's handler left open, even after a panic.
+struct BlastoWebsocketVisit;
+
+impl Drop for BlastoWebsocketVisit {
+    fn drop(&mut self) {
+        BLASTO_WEBSOCKET_LINES.with_borrow_mut(std::mem::take);
+    }
+}
+
+fn blasto_websocket_prepare(
+    url: &str,
+    options: BlastoWebsocketOptions,
+) -> Result<(BlastoHttpRequest, Vec<String>), String> {
+    let (secure, rest) = if let Some(rest) = url.strip_prefix("wss://") {
+        (true, rest)
+    } else if let Some(rest) = url.strip_prefix("ws://") {
+        (false, rest)
+    } else {
+        return Err("start the web address with wss:// or ws://".into());
+    };
+    if rest.contains('#') {
+        return Err("leave out the part of the address that starts with #".into());
+    }
+    let url = format!("{}://{rest}", if secure { "https" } else { "http" });
+    let secret = options.bearer_env.is_some()
+        || options.basic_env.is_some()
+        || !options.headers_env.is_empty()
+        || !options.query_env.is_empty();
+    blasto_http_check_url(&url, false)?;
+    if secret && blasto_http_check_url(&url, true).is_err() {
+        return Err("use wss:// when a connection carries a secret".into());
+    }
+    let named = options.headers.iter().map(|(name, _)| *name);
+    for name in named.chain(options.headers_env.iter().map(|(name, _)| *name)) {
+        let lower = name.to_ascii_lowercase();
+        if lower == "sec-websocket-protocol" {
+            return Err("use the protocol option for that header".into());
+        }
+        let own = ["upgrade", "connection", "host", "content-length", "transfer-encoding"];
+        if own.contains(&lower.as_str()) || lower.starts_with("sec-websocket-") {
+            return Err(format!("leave the {name} header out. The module adds it"));
+        }
+    }
+    let mut headers = options.headers;
+    let mut protocols = Vec::new();
+    if let Some(protocol) = options.protocol {
+        protocols = protocol.split(',').map(|name| name.trim().to_owned()).collect();
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
+        if protocols.iter().any(|name| name.is_empty() || !name.bytes().all(plain)) {
+            return Err("write protocol as one name, or as names with commas between them".into());
+        }
+        headers.push(("Sec-WebSocket-Protocol", protocols.join(", ")));
+    }
+    let options = BlastoHttpOptions {
+        headers,
+        headers_env: options.headers_env,
+        bearer_env: options.bearer_env,
+        basic_env: options.basic_env,
+        query_env: options.query_env,
+        max_retries: options.max_retries,
+        timeout_ms: options.timeout_ms,
+        ..Default::default()
+    };
+    let body = BlastoHttpBody::text(String::new(), 0);
+    let request = blasto_http_prepare("GET", url, body, BlastoHttpShape::Socket, options)?;
+    Ok((request, protocols))
+}
+
+// Open a connection and return a number that stands for it.
+fn blasto_websocket_connect(
+    url: String,
+    options: BlastoWebsocketOptions,
+) -> Result<String, String> {
+    let (request, protocols) = blasto_websocket_prepare(&url, options)?;
+    let id = BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| {
+        if lines.open.len() == BLASTO_WEBSOCKET_OPEN {
+            return Err(format!("{BLASTO_WEBSOCKET_OPEN} connections are open. Close one first"));
+        }
+        let last = BLASTO_WEBSOCKET_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let id = last.wrapping_add(1);
+        match lines.given.last_mut() {
+            Some((_, end)) if *end == last => *end = id,
+            _ => lines.given.push((id, id)),
+        }
+        Ok(id)
+    })?;
+    let source = blasto_websocket_start(id, request, &protocols)?;
+    let line = BlastoWebsocketLine { source, kept: None };
+    BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
+    Ok(id.to_string())
+}
+
+// Take a connection out of the list, so nothing stays borrowed during a wait.
+// One that has ended is no longer in the list, but its number was given out.
+fn blasto_websocket_take(socket: &str) -> Result<Option<(u32, BlastoWebsocketLine)>, String> {
+    BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| {
+        let given = |id: &u32| lines.given.iter().any(|(first, last)| (first..=last).contains(&id));
+        let id = socket.parse().ok().filter(given).ok_or("use the value that connect returned")?;
+        Ok(lines.open.remove(&id).map(|line| (id, line)))
+    })
+}
+
+fn blasto_websocket_keep(id: u32, line: BlastoWebsocketLine) {
+    BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
+}
+
+fn blasto_websocket_send(socket: String, text: String) -> Result<String, String> {
+    blasto_websocket_say(&socket, BlastoWebsocketEvent::Text(text))
+}
+
+fn blasto_websocket_send_bytes(socket: String, base64: String) -> Result<String, String> {
+    let bytes = blasto_http_decode(&base64).ok_or("write the message as base64 text")?;
+    blasto_websocket_say(&socket, BlastoWebsocketEvent::Bytes(bytes))
+}
+
+fn blasto_websocket_say(socket: &str, message: BlastoWebsocketEvent) -> Result<String, String> {
+    let (id, mut line) = blasto_websocket_take(socket)?.ok_or(BLASTO_WEBSOCKET_CLOSED)?;
+    let size = match &message {
+        BlastoWebsocketEvent::Text(text) => text.len(),
+        BlastoWebsocketEvent::Bytes(bytes) => bytes.len(),
+        BlastoWebsocketEvent::Closed(..) => 0,
+    };
+    if size > BLASTO_WEBSOCKET_LARGE {
+        blasto_websocket_keep(id, line);
+        let limit = blasto_http_mib(BLASTO_WEBSOCKET_LARGE);
+        return Err(format!("the message exceeds {limit}"));
+    }
+    // A message that did not go out ends the connection. What came in before
+    // that can still be read.
+    let sent = line.source.send(message);
+    blasto_websocket_keep(id, line);
+    sent.map(|()| "OK".into())
+}
+
+// The text of the next message. Empty text means the connection has closed, so
+// a message without text is skipped.
+fn blasto_websocket_next(socket: String) -> Result<String, String> {
+    let Some((id, mut line)) = blasto_websocket_take(&socket)? else {
+        return Ok(String::new());
+    };
+    loop {
+        let event = match line.kept.take() {
+            Some(bytes) => Some(BlastoWebsocketEvent::Bytes(bytes)),
+            None => line.source.pull()?,
+        };
+        let reply = match event {
+            Some(BlastoWebsocketEvent::Text(text)) if text.is_empty() => continue,
+            Some(BlastoWebsocketEvent::Closed(..)) => return Ok(String::new()),
+            Some(BlastoWebsocketEvent::Text(text)) => Ok(text),
+            Some(BlastoWebsocketEvent::Bytes(bytes)) => {
+                line.kept = Some(bytes);
+                Err("this message is a file, not text. Read it with nextFull".into())
+            }
+            None => Err(BLASTO_WEBSOCKET_QUIET.into()),
+        };
+        blasto_websocket_keep(id, line);
+        return reply;
+    }
+}
+
+const BLASTO_WEBSOCKET_QUIET: &str = "no message came in time";
+
+// The next message as JSON, whatever it holds.
+fn blasto_websocket_next_full(socket: String) -> Result<String, String> {
+    let (id, mut line) = blasto_websocket_take(&socket)?.ok_or(BLASTO_WEBSOCKET_CLOSED)?;
+    let event = match line.kept.take() {
+        Some(bytes) => Some(BlastoWebsocketEvent::Bytes(bytes)),
+        None => line.source.pull()?,
+    };
+    let reply = match event {
+        Some(BlastoWebsocketEvent::Text(text)) => {
+            Ok(format!(r#"{{"type":"text","text":{}}}"#, blasto_http_quote(&text)))
+        }
+        Some(BlastoWebsocketEvent::Bytes(bytes)) => {
+            let bytes = blasto_http_encode(&bytes);
+            Ok(format!(r#"{{"type":"bytes","base64":"{bytes}"}}"#))
+        }
+        Some(BlastoWebsocketEvent::Closed(code, reason)) => {
+            let reason = blasto_http_quote(&reason);
+            return Ok(format!(r#"{{"type":"close","code":{code},"reason":{reason}}}"#));
+        }
+        None => Err(BLASTO_WEBSOCKET_QUIET.into()),
+    };
+    blasto_websocket_keep(id, line);
+    reply
+}
+
+// A connection that has already ended needs no close.
+fn blasto_websocket_close(socket: String) -> Result<String, String> {
+    blasto_websocket_close_with(socket, 1000, String::new())
+}
+
+fn blasto_websocket_close_with(
+    socket: String,
+    code: u32,
+    reason: String,
+) -> Result<String, String> {
+    // The same codes as in a browser. The others have a fixed meaning.
+    let code = u16::try_from(code)
+        .ok()
+        .filter(|code| *code == 1000 || (3000..=4999).contains(code))
+        .ok_or("use the code 1000, or one from 3000 to 4999")?;
+    if reason.len() > 123 {
+        return Err("use a reason of up to 123 bytes".into());
+    }
+    if let Some((_, line)) = blasto_websocket_take(&socket)? {
+        line.source.close(code, &reason);
+    }
+    Ok("OK".into())
+}
+
+// Text from the other side. Blasto text never holds a zero byte.
+fn blasto_websocket_text(text: String) -> BlastoWebsocketEvent {
+    if text.contains('\0') {
+        BlastoWebsocketEvent::Bytes(text.into_bytes())
+    } else {
+        BlastoWebsocketEvent::Text(text)
+    }
+}

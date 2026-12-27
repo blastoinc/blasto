@@ -1,0 +1,391 @@
+// Exchange messages over a WebSocket from a native program, a Worker and a web
+// route. A small server on this computer plays the other side, and the native
+// program and the Worker must print the same.
+// With the path to Wrangler, Cloudflare's own local runtime must agree as well.
+// Usage: node tests/websocket.mjs <blasto> [wrangler]
+import assert from 'node:assert/strict'
+import { execFile, spawn } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, request as ask } from 'node:http'
+import { tmpdir } from 'node:os'
+import { dirname, join, resolve } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+
+const cli = resolve(process.argv[2])
+const wrangler = process.argv[3] && resolve(process.argv[3])
+const folder = mkdtempSync(join(tmpdir(), 'blasto-websocket-'))
+const wait = ms => new Promise(done => setTimeout(done, ms))
+const accept = key => createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64')
+const TEXT = 1, BYTES = 2, CLOSE = 8, PING = 9, PONG = 10
+
+// One side of a WebSocket: write frames and collect whole messages.
+function line(socket, client, on, head) {
+  let rest = Buffer.alloc(0)
+  let parts = []
+  let kind
+  const frame = (type, data = '', last = true) => {
+    const body = Buffer.from(data)
+    const size = body.length < 126 ? [body.length] : body.length < 65536 ? [126, body.length >> 8, body.length & 255] : [127, 0, 0, 0, 0, ...new Uint8Array(new Uint32Array([body.length]).buffer).reverse()]
+    if (client) size[0] |= 128
+    const mask = client ? randomBytes(4) : Buffer.alloc(0)
+    if (client) for (let i = 0; i < body.length; i++) body[i] ^= mask[i % 4]
+    socket.write(Buffer.concat([Buffer.from([(last ? 128 : 0) | type, ...size]), mask, body]))
+  }
+  const read = chunk => {
+    rest = Buffer.concat([rest, chunk])
+    for (;;) {
+      if (rest.length < 2) return
+      const type = rest[0] & 15
+      const last = rest[0] & 128
+      const masked = rest[1] & 128
+      let size = rest[1] & 127
+      let at = 2
+      if (size === 126) { if (rest.length < 4) return; size = rest.readUInt16BE(2); at = 4 }
+      if (size === 127) { if (rest.length < 10) return; size = Number(rest.readBigUInt64BE(2)); at = 10 }
+      // Only a client hides its messages.
+      assert.equal(Boolean(masked), !client)
+      const mask = masked ? rest.subarray(at, at += 4) : null
+      if (rest.length < at + size) return
+      const body = Buffer.from(rest.subarray(at, at + size))
+      if (mask) for (let i = 0; i < size; i++) body[i] ^= mask[i % 4]
+      rest = rest.subarray(at + size)
+      if (type >= 8) { on(type, body); continue }
+      if (type) kind = type
+      parts.push(body)
+      if (!last) continue
+      on(kind, Buffer.concat(parts))
+      parts = []
+    }
+  }
+  if (head?.length) socket.unshift(head)
+  socket.on('data', read)
+  socket.on('error', () => {})
+  return frame
+}
+
+const seen = []
+const goodbye = (code, reason = '') => Buffer.concat([Buffer.from([code >> 8, code & 255]), Buffer.from(reason)])
+const photo = Buffer.from([0x89, 0x50, 0, 0xff, 0xfe, 10])
+let tries = 0
+let active = 0
+const server = createServer((request, response) => response.end('plain page'))
+server.on('upgrade', (request, socket, head) => {
+  const { url, headers } = request
+  const [path] = url.split('?')
+  const visit = { url, headers, got: [] }
+  seen.push(visit)
+  const refuse = (status, more = '') => socket.end(`HTTP/1.1 ${status} No\r\nContent-Length: 0\r\nConnection: close\r\n${more}\r\n`)
+  if (path === '/denied') return refuse(401)
+  if (path === '/moved') return refuse(302, 'Location: /echo\r\n')
+  if (path === '/plain') return refuse(200)
+  if (path === '/busy' && ++tries % 3) return refuse(503)
+  const key = path === '/liar' ? 'wrong' : headers['sec-websocket-key']
+  const chosen = path === '/other' ? 'coffee' : headers['sec-websocket-protocol']?.split(', ')[0]
+  active++
+  socket.on('close', () => active--)
+  socket.on('end', () => socket.end())
+  const say = line(socket, false, (type, body) => {
+    visit.got.push([type, body])
+    if (type === CLOSE) return socket.end(Buffer.from([0x88, body.length, ...body]))
+    if (type === PONG || type === PING) return
+    if (path === '/echo') return say(type, body)
+    if (path === '/orders') {
+      say(TEXT, JSON.stringify({ order: String(body), minutes: 3 }))
+      if (visit.got.length === 2) say(CLOSE, goodbye(1000, 'closed for today'))
+    }
+  }, head)
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(key)}\r\n${chosen ? `Sec-WebSocket-Protocol: ${chosen}\r\n` : ''}\r\n`)
+  if (path === '/mixed') {
+    say(TEXT, '')
+    say(TEXT, 'Tea "für" 5 😀\n')
+    say(PING, 'still there?')
+    say(BYTES, photo)
+    say(TEXT, 'a\0b')
+    say(TEXT, 'last')
+    return say(CLOSE, goodbye(4001, 'too "slow"'))
+  }
+  if (path === '/parts') {
+    say(TEXT, 'Mint ', false)
+    say(PING, 'now')
+    say(0, 'tea ', false)
+    say(0, 'is ready')
+    return say(CLOSE)
+  }
+  if (path === '/broken') { say(TEXT, 'Tea'); return wait(50).then(() => socket.destroy()) }
+  if (path === '/large') { say(TEXT, 'x'.repeat(2 << 20)); return say(CLOSE, goodbye(1000)) }
+  if (path === '/huge') return say(TEXT, 'x'.repeat(17 << 20))
+  if (path === '/late') return wait(900).then(() => say(TEXT, 'Tea at last'))
+})
+
+// The part of Cloudflare's fetch that opens a WebSocket. Node.js has no such
+// call. Cloudflare closes and answers pings by itself, so this does too.
+const usual = globalThis.fetch
+globalThis.fetch = (address, options = {}) => {
+  if (new Headers(options.headers).get('upgrade') !== 'websocket') return usual(address, options)
+  assert.match(address, /^http:/)
+  assert.equal(options.redirect, 'manual')
+  return new Promise((done, fail) => {
+    const key = randomBytes(16).toString('base64')
+    const headers = { ...Object.fromEntries(new Headers(options.headers)), Connection: 'Upgrade', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': key }
+    const call = ask(address, { headers, signal: options.signal })
+    call.on('error', fail)
+    call.on('response', reply => { reply.resume(); done(new Response(null, { status: reply.statusCode === 200 ? 204 : reply.statusCode, headers: reply.headers })) })
+    call.on('upgrade', (reply, socket, head) => {
+      if (reply.headers['sec-websocket-accept'] !== accept(key)) { socket.destroy(); return done(new Response(null, { status: 200 })) }
+      const hear = { message: [], close: [], error: [] }
+      const tell = (name, event) => hear[name].forEach(run => run(event))
+      let ended = false
+      let frame
+      const webSocket = {
+        binaryType: 'blob',
+        addEventListener: (name, run) => hear[name].push(run),
+        accept() {
+          frame = line(socket, true, (type, body) => {
+            if (type === PING) return frame(PONG, body)
+            if (type === TEXT) return tell('message', { data: String(body) })
+            if (type === BYTES) return tell('message', { data: webSocket.binaryType === 'arraybuffer' ? body.buffer.slice(body.byteOffset, body.byteOffset + body.length) : new Blob([body]) })
+            if (type !== CLOSE) return
+            if (!ended) tell('close', { code: body.length ? body.readUInt16BE(0) : 1005, reason: String(body.subarray(2)) })
+            ended = true
+          }, head)
+          socket.on('close', () => { if (!ended) { ended = true; tell('error', {}); tell('close', { code: 1006, reason: '' }) } })
+        },
+        send(data) {
+          if (ended) throw new Error('closed')
+          frame(typeof data === 'string' ? TEXT : BYTES, data)
+        },
+        close(code, reason) {
+          frame(CLOSE, code ? goodbye(code, reason) : '')
+          ended = true
+        },
+      }
+      done({ status: 101, ok: false, headers: new Headers(reply.headers), body: null, webSocket })
+    })
+    call.end()
+  })
+}
+
+writeFileSync(join(folder, 'cafe.blasto'), `import { connect, send, sendBytes, next, nextFull, close, closeWith } from "blasto:websocket";
+
+function say(reply: string): void { console.log(reply); }
+function open(url: string, kind: string): string {
+    if (kind === "secret") { return connect(url, { bearerEnv: "CAFE_TOKEN", queryEnv: { key: "CAFE_KEY" }, headers: { "X-Table": "3" }, headersEnv: { "X-Pin": "CAFE_PIN" } }); }
+    if (kind === "protocol") { return connect(url, { protocol: "tea.v2, tea.v1" }); }
+    if (kind === "retry") { return connect(url, { maxRetries: 2 }); }
+    if (kind === "short") { return connect(url, { timeoutMs: 400 }); }
+    return connect(url);
+}
+function read(socket: string): string {
+    if (const text = next(socket)) { return text; } else (const reason) { return "!" + reason; }
+}
+function readFull(socket: string): string {
+    if (const text = nextFull(socket)) { return text; } else (const reason) { return "!" + reason; }
+}
+function main(url: string, kind: string, step: string): void {
+    if (step === "open") {
+        if (const text = connect(url, { protocol: "tea.v2" })) { say("open"); } else (const reason) { say("!" + reason); }
+        return;
+    }
+    const socket = open(url, kind);
+    if (step === "talk") {
+        say(send(socket, "Mint tea \\"3\\" 😀"));
+        say(read(socket));
+        say(sendBytes(socket, "iVAA//4K"));
+        say(read(socket));
+        say(readFull(socket));
+        if (const sent = sendBytes(socket, "?")) { say(sent); } else (const reason) { say("!" + reason); }
+        say(send(socket, ""));
+        say(readFull(socket));
+        say(closeWith(socket, 4000, "all done"));
+        say(read(socket));
+        say(readFull(socket));
+        if (const sent = send(socket, "more")) { say(sent); } else (const reason) { say("!" + reason); }
+        say(close(socket));
+    }
+    if (step === "orders") {
+        send(socket, "Tea");
+        send(socket, "Cake");
+        let text = next(socket);
+        while (text !== "") { say(text); text = next(socket); }
+        say("closed");
+    }
+    if (step === "full") {
+        let text = readFull(socket);
+        while (!text.startsWith("!")) { say(text); text = readFull(socket); }
+        say(text);
+    }
+    if (step === "size") { say(\`\${next(socket).length}\`); say(read(socket)); }
+    if (step === "patient") {
+        let text = read(socket);
+        while (text.startsWith("!no message")) { say(text); text = read(socket); }
+        say(text);
+    }
+    if (step === "leave") { say(send(socket, "Tea")); }
+}
+`)
+writeFileSync(join(folder, 'web.blasto'), `import { connect, send, next } from "blasto:websocket";
+import { get as setting } from "blasto:env";
+function cook(item: string): string {
+    const socket = connect(setting("CAFE_URL") ?? "");
+    if (send(socket, item) !== "OK") { return "not sent"; }
+    return next(socket);
+}
+@GET("/cook") function route(count: u32): string { return cook(\`Tea \${count}\`); }
+function main(): void {}
+`)
+
+let web
+let kitchen
+let cloud
+// Start the same Worker in Cloudflare's local runtime and return its address.
+async function startCloud() {
+  writeFileSync(join(folder, 'worker.mjs'), `import program from './worker/program.wasm'
+import { run } from './worker/host.mjs'
+const { Suspending } = WebAssembly
+export default {
+  async fetch(request) {
+    const { args, env, pause } = await request.json()
+    WebAssembly.Suspending = pause ? Suspending : undefined
+    try {
+      return new Response(await run(program, args, env))
+    } catch (error) {
+      return new Response(error.message, { status: 500 })
+    }
+  },
+}`)
+  // With a date after March 2026, a file message is a Blob unless the Worker
+  // asks for something else.
+  const config = { name: 'blasto-websocket-test', main: 'worker.mjs', compatibility_date: '2026-12-01' }
+  writeFileSync(join(folder, 'wrangler.json'), JSON.stringify(config))
+  let log = ''
+  cloud = spawn(wrangler, ['dev', '--local', '--ip', '127.0.0.1', '--port', '0'], {
+    cwd: folder,
+    env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false', WRANGLER_HIDE_BANNER: 'true' },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+  for (const output of [cloud.stdout, cloud.stderr]) output.on('data', data => { log += data })
+  for (let i = 0; i < 300 && cloud.exitCode === null; i++) {
+    const address = /Ready on (http:\/\/127\.0\.0\.1:\d+)\s/.exec(log)?.[1]
+    if (address) return address
+    await wait(200)
+  }
+  throw new Error(`the Worker did not start: ${log}`)
+}
+try {
+  await new Promise(ready => server.listen(0, '127.0.0.1', ready))
+  const run = (file, args, env) => new Promise((done, fail) => execFile(file, args, { cwd: folder, env, maxBuffer: 1 << 26 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1))))
+  const build = (...args) => run(cli, ['build', ...args], process.env)
+  await Promise.all([build('cafe.blasto', '-o', 'cafe'), build('cafe.blasto', '--emit=worker-module', '-o', 'worker')])
+  const host = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
+  const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
+  const local = `ws://127.0.0.1:${server.address().port}`
+  const env = { PATH: process.env.PATH, HOME: folder, CAFE_TOKEN: 'practice', CAFE_KEY: 'a key&more', CAFE_PIN: '1234' }
+  const targets = {
+    native: args => run(join(folder, 'cafe'), args, env),
+    worker: args => host.run(program, args, env),
+  }
+  // A runtime that can pause a program does so. Try the other way too.
+  const { Suspending } = WebAssembly
+  if (Suspending) {
+    targets.restarted = async args => {
+      WebAssembly.Suspending = undefined
+      try { return await host.run(program, args, env) } finally { WebAssembly.Suspending = Suspending }
+    }
+  }
+  if (wrangler) {
+    const address = await startCloud()
+    for (const pause of [true, false]) {
+      targets[pause ? 'cloudflare' : 'cloudflare restarted'] = async args => {
+        const reply = await usual(address, { method: 'POST', body: JSON.stringify({ args, env, pause }) })
+        const text = await reply.text()
+        if (!reply.ok) throw new Error(text)
+        return text
+      }
+    }
+  }
+  const quiet = async name => {
+    for (let i = 0; active && i < 300; i++) await wait(10)
+    assert.equal(active, 0, `${name}: a connection stayed open`)
+  }
+  const same = async (expected, path, step, kind = 'usual') => {
+    const visits = []
+    for (const [name, start] of Object.entries(targets)) {
+      const from = seen.length
+      const out = await start([local + path, kind, step]).catch(error => '!' + error.message)
+      if (expected instanceof RegExp) assert.match(out, expected, `${name} ${path}`)
+      else assert.equal(out, expected.join?.('\n') ?? expected, `${name} ${path} ${step}`)
+      await quiet(`${name} ${path}`)
+      visits.push(seen.slice(from))
+    }
+    return visits
+  }
+
+  const base64 = photo.toString('base64')
+  for (const [visit] of await same(['OK', 'Mint tea "3" 😀', 'OK', '!this message is a file, not text. Read it with nextFull', `{"type":"bytes","base64":"${base64}"}`, '!write the message as base64 text', 'OK', '{"type":"text","text":""}', 'OK', '', '!this connection is closed', '!this connection is closed', 'OK'], '/echo', 'talk')) {
+    assert.deepEqual(visit.got.map(([type]) => type), [TEXT, BYTES, TEXT, CLOSE])
+    assert.deepEqual(visit.got[1][1], photo)
+    assert.deepEqual(visit.got[3][1], goodbye(4000, 'all done'))
+    assert.equal(visit.headers['user-agent'], 'blasto')
+  }
+  await same(['{"order":"Tea","minutes":3}', '{"order":"Cake","minutes":3}', 'closed'], '/orders', 'orders')
+  const zero = Buffer.from('a\0b').toString('base64')
+  for (const [visit] of await same(['{"type":"text","text":""}', '{"type":"text","text":"Tea \\"für\\" 5 😀\\n"}', `{"type":"bytes","base64":"${base64}"}`, `{"type":"bytes","base64":"${zero}"}`, '{"type":"text","text":"last"}', '{"type":"close","code":4001,"reason":"too \\"slow\\""}', '!this connection is closed'], '/mixed', 'full')) {
+    assert.equal(String(visit.got.find(([type]) => type === PONG)?.[1]), 'still there?')
+  }
+  await same(['{"type":"text","text":"Tea"}', '!the connection broke off'], '/broken', 'full')
+  await same([String(2 << 20), ''], '/large', 'size')
+  await same(['!no message came in time', '!no message came in time', 'Tea at last'], '/late', 'patient', 'short')
+  // The end of the program closes what it left open.
+  await same('OK', '/echo', 'leave')
+
+  for (const [visit] of await same('OK', '/echo?table=2', 'leave', 'secret')) {
+    assert.equal(new URL(visit.url, 'http://x').search, '?table=2&key=a+key%26more')
+    assert.equal(visit.headers.authorization, 'Bearer practice')
+    assert.equal(visit.headers['x-table'], '3')
+    assert.equal(visit.headers['x-pin'], '1234')
+  }
+  for (const [visit] of await same('OK', '/echo', 'leave', 'protocol')) assert.equal(visit.headers['sec-websocket-protocol'], 'tea.v2, tea.v1')
+  await same('open', '/echo', 'open')
+  for (const [path, reason] of [
+    ['/denied', 'HTTP 401'],
+    ['/moved', 'HTTP 302'],
+    ['/plain', 'the server did not open a WebSocket'],
+    ['/other', 'the server chose a protocol that the program did not offer'],
+  ]) await same(`!${reason}`, path, 'open')
+  // Cloudflare checks the server's answer itself and has its own reason.
+  await same(/^!(the server did not open a WebSocket|HTTP 502)$/, '/liar', 'open')
+  for (const visits of await same('OK', '/busy', 'leave', 'retry')) assert.equal(visits.length, 3)
+  for (const start of Object.values(targets)) {
+    const out = await start([`${local}/huge`, 'usual', 'full'])
+    assert.match(out, /^!a message exceeds (16 MiB|4 MiB, the limit in a Worker)$/)
+  }
+
+  // The example prints what its guide shows.
+  const example = resolve(dirname(fileURLToPath(import.meta.url)), '../examples/websocket')
+  await build(join(example, 'order.blasto'), '-o', 'order')
+  kitchen = spawn(process.execPath, [join(example, 'kitchen.mjs')], { stdio: ['ignore', 'pipe', 'inherit'] })
+  await new Promise(ready => kitchen.stdout.once('data', ready))
+  assert.equal(await run(join(folder, 'order'), ['ws://127.0.0.1:8902', 'Tea'], env), 'OK\nTea is on the stove\nTea is ready')
+
+  // A web route opens one for each visitor and closes it at the end.
+  await build('web.blasto', '--emit=server', '-o', 'web')
+  web = spawn(join(folder, 'web'), ['--port', '0'], { env: { ...env, CAFE_URL: `${local}/echo`, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] })
+  const place = await new Promise((done, fail) => {
+    let text = ''
+    const look = chunk => { text += chunk; const found = text.match(/http:\/\/[\d.a-z]+:\d+/); if (found) done(found[0]) }
+    web.stdout.on('data', look)
+    web.stderr.on('data', look)
+    web.on('exit', () => fail(new Error(text)))
+  })
+  const pages = await Promise.all(Array.from({ length: 20 }, (_, i) => usual(`${place}/cook?count=${i}`).then(page => page.text())))
+  pages.forEach((page, i) => assert.match(page, new RegExp(`Tea ${i}"?`)))
+  await quiet('web')
+  console.log('Messages go both ways from native programs, Workers and web routes.')
+} finally {
+  web?.kill()
+  kitchen?.kill()
+  cloud?.kill()
+  server.closeAllConnections()
+  server.close()
+}
