@@ -37,3 +37,19 @@ Example: `createRecord("Account", "{\"Name\":\"Tea\"}")`
 Update a Salesforce record from a JSON body.
 
 Example: `updateRecord("Account", "001", "{\"Name\":\"Tea\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Salesforce with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Salesforce with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

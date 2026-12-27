@@ -15,6 +15,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_resend_get_email",
             inputs: &[Input::Text("id")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_resend_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_resend_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -30,6 +40,16 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "maxRetries",
             rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
             kind: OptionKind::Count,
         },
     ],
@@ -79,6 +99,7 @@ mod runtime {
             token_env: Some("CAFE_TOKEN"),
             base_url_env: Some("CAFE_BASE"),
             max_retries: Some(0),
+            ..none()
         };
         let data = message(blasto_resend_send_email(
             "{\"from\":\"a@b.c\"}".into(),

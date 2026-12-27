@@ -4,6 +4,10 @@ struct BlastoDiscordOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_discord_options(
@@ -25,14 +29,14 @@ fn blasto_discord_call(
     options: BlastoDiscordOptions,
 ) -> Result<String, String> {
     let (token_env, base_env, user_env, retries) = blasto_discord_options(&options)?;
-    blasto_discord_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "discord",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "https://discord.com/api/v10",
+        default_base: "https://discord.com/api/v10".into(),
         base_env,
         token_env,
         auth: "bot",
@@ -40,7 +44,10 @@ fn blasto_discord_call(
         extra: vec![],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_discord_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_discord_send_message(channel_id: String, content: String, options: BlastoDiscordOptions) -> Result<String, String> {
@@ -78,4 +85,29 @@ fn blasto_discord_delete_message(channel_id: String, message_id: String, options
 fn blasto_discord_get_me(options: BlastoDiscordOptions) -> Result<String, String> {
     let path = "/users/@me".to_owned();
     blasto_discord_call("getMe", "GET", path, String::new(), "", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_discord_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoDiscordOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_discord_call("request", method, path, body, kind, options)
+}
+
+fn blasto_discord_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoDiscordOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_discord_request(method, path, body, options)
 }

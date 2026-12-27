@@ -29,3 +29,19 @@ Example: `embeddings("{\"model\":\"text-embedding-3-small\",\"input\":\"Tea\"}")
 List OpenAI models as JSON.
 
 Example: `listModels()`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of OpenAI with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of OpenAI with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

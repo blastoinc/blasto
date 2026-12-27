@@ -15,20 +15,22 @@ fn blasto_rest_message(request: &BlastoRestRequest) -> String {
         .map(|(name, value)| format!("[{},{}]", quoted(name), quoted(value)))
         .collect();
     format!(
-        r#"{{"module":{},"action":{},"method":{},"path":{},"body":{},"contentType":{},"defaultBase":{},"baseEnv":{},"tokenEnv":{},"auth":{},"authHeader":{},"extra":[{}],"userEnv":{},"retries":{}}}"#,
+        r#"{{"module":{},"action":{},"method":{},"path":{},"body":{},"contentType":{},"defaultBase":{},"baseEnv":{},"tokenEnv":{},"auth":{},"authHeader":{},"extra":[{}],"userEnv":{},"retries":{},"timeoutMs":{},"bytes":{}}}"#,
         quoted(request.module),
         quoted(request.action),
         quoted(request.method),
         quoted(&request.path),
         quoted(&request.body),
         quoted(request.content_type),
-        quoted(request.default_base),
+        quoted(&request.default_base),
         quoted(request.base_env),
         quoted(request.token_env),
         quoted(request.auth),
         quoted(request.auth_header),
         extra.join(","),
         quoted(request.user_env),
-        request.retries
+        request.retries,
+        request.timeout_ms.map_or("null".into(), |time| time.to_string()),
+        request.bytes
     )
 }

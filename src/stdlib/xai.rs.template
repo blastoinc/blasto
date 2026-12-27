@@ -4,6 +4,10 @@ struct BlastoXaiOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_xai_options(
@@ -25,14 +29,14 @@ fn blasto_xai_call(
     options: BlastoXaiOptions,
 ) -> Result<String, String> {
     let (token_env, base_env, user_env, retries) = blasto_xai_options(&options)?;
-    blasto_xai_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "xai",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "https://api.x.ai",
+        default_base: "https://api.x.ai".into(),
         base_env,
         token_env,
         auth: "bearer",
@@ -40,7 +44,10 @@ fn blasto_xai_call(
         extra: vec![],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_xai_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_xai_chat(body_json: String, options: BlastoXaiOptions) -> Result<String, String> {
@@ -52,4 +59,29 @@ fn blasto_xai_chat(body_json: String, options: BlastoXaiOptions) -> Result<Strin
 fn blasto_xai_list_models(options: BlastoXaiOptions) -> Result<String, String> {
     let path = "/v1/models".to_owned();
     blasto_xai_call("listModels", "GET", path, String::new(), "", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_xai_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoXaiOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_xai_call("request", method, path, body, kind, options)
+}
+
+fn blasto_xai_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoXaiOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_xai_request(method, path, body, options)
 }

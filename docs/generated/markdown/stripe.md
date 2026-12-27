@@ -237,3 +237,19 @@ Example: `createTransfer("{\"amount\":500,\"currency\":\"usd\",\"destination\":\
 Create a short-lived token that a Stripe card reader app needs.
 
 Example: `createConnectionToken()`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Stripe with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Stripe with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

@@ -40,7 +40,7 @@ fn blasto_rest_base(request: &BlastoRestRequest) -> Result<String, String> {
             Ok(base)
         }
         Err(reason) if request.default_base.is_empty() => Err(reason),
-        Err(_) => Ok(request.default_base.to_owned()),
+        Err(_) => Ok(request.default_base.clone()),
     }
 }
 
@@ -94,12 +94,25 @@ fn blasto_rest_b64(bytes: &[u8]) -> String {
     out
 }
 
+// One limit covers every try and wait. A server has to answer before its own
+// limit, so it never waits longer than usual.
+fn blasto_rest_time(timeout_ms: Option<u32>) -> std::time::Duration {
+    let limit = timeout_ms.map_or(BLASTO_REST_WAIT, |time| {
+        std::time::Duration::from_millis(time.into())
+    });
+    if __BLASTO_SERVER__ {
+        limit.min(BLASTO_REST_WAIT)
+    } else {
+        limit
+    }
+}
+
 fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
     use std::io::Read;
     use std::time::{Duration, Instant};
 
     let mut path = request.path.clone();
-    if path.contains("/Accounts/ACCOUNT") {
+    if !request.user_env.is_empty() && path.contains("/Accounts/ACCOUNT") {
         let sid = blasto_rest_env(request.user_env)?;
         let sid = blasto_rest_id(&sid).map_err(|_| {
             format!(
@@ -115,7 +128,7 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
     let method = reqwest::Method::from_bytes(request.method.as_bytes())
         .map_err(|_| "unsupported HTTP method")?;
     let parsed = reqwest::Url::parse(&url).map_err(|_| "invalid request")?;
-    let end = Instant::now() + BLASTO_REST_WAIT;
+    let end = Instant::now() + blasto_rest_time(request.timeout_ms);
     let mut attempt = 0;
     loop {
         let left = end.saturating_duration_since(Instant::now());
@@ -172,13 +185,17 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
         if !(200..300).contains(&status) {
             return Err(blasto_rest_rejected(request.module, status));
         }
+        let limit = if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
         let mut bytes = Vec::new();
         reply
-            .take(BLASTO_REST_LIMIT as u64 + 1)
+            .take(limit as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(|_| "could not read the reply")?;
-        if bytes.len() > BLASTO_REST_LIMIT {
-            return Err("the reply exceeds 1 MiB".into());
+        if bytes.len() > limit {
+            return Err(format!("the reply exceeds {} MiB", limit >> 20));
+        }
+        if request.bytes {
+            return Ok(blasto_rest_b64(&bytes));
         }
         return String::from_utf8(bytes)
             .ok()

@@ -141,3 +141,19 @@ Example: `startVerification("VA123", "+15555550100", "sms")`
 Check the code that someone typed.
 
 Example: `checkVerification("VA123", "+15555550100", "123456")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Twilio with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Twilio with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

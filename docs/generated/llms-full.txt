@@ -1162,6 +1162,8 @@ Example: `createCustomer("{\"name\":\"Tea\"}")`
 - `payInvoice(id: string, fieldsJson: string): string`: Collect payment for a Stripe invoice. Example: `payInvoice("in_tea", "{}")`
 - `createTransfer(fieldsJson: string): string`: Send money to a connected Stripe account. Example: `createTransfer("{\"amount\":500,\"currency\":\"usd\",\"destination\":\"acct_tea\"}")`
 - `createConnectionToken(): string`: Create a short-lived token that a Stripe card reader app needs. Example: `createConnectionToken()`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Stripe with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Stripe with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:slack
 
@@ -1173,6 +1175,8 @@ Example: `postMessage("cafe", "Tea is ready")`
 - `updateMessage(channel: string, ts: string, text: string): string`: Change a Slack message. Example: `updateMessage("cafe", "123.456", "Tea is ready")`
 - `listChannels(): string`: List Slack channels as JSON. Example: `listChannels()`
 - `getUser(id: string): string`: Read a Slack user by ID. Example: `getUser("U123")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Slack with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Slack with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:twilio
 
@@ -1197,6 +1201,8 @@ Example: `sendSms("+15555550100", "+15555550101", "Tea is ready")`
 - `addServiceNumber(serviceSid: string, fieldsJson: string): string`: Add a phone number to a messaging service. Example: `addServiceNumber("MG123", "{\"PhoneNumberSid\":\"PN123\"}")`
 - `startVerification(serviceSid: string, to: string, channel: string): string`: Send someone a sign-in code with Twilio Verify. Example: `startVerification("VA123", "+15555550100", "sms")`
 - `checkVerification(serviceSid: string, to: string, code: string): string`: Check the code that someone typed. Example: `checkVerification("VA123", "+15555550100", "123456")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Twilio with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Twilio with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:sendgrid
 
@@ -1205,6 +1211,8 @@ Send an email with SendGrid.
 Example: `sendEmail("{\"personalizations\":[]}")`
 
 - `sendEmail(mailJson: string): string`: Send an email with SendGrid from a JSON body. Example: `sendEmail("{\"personalizations\":[]}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of SendGrid with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of SendGrid with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:resend
 
@@ -1214,6 +1222,8 @@ Example: `sendEmail("{\"from\":\"cafe@example.com\",\"to\":[\"guest@example.com\
 
 - `sendEmail(mailJson: string): string`: Send an email with Resend from a JSON body. Example: `sendEmail("{\"from\":\"cafe@example.com\",\"to\":[\"guest@example.com\"],\"subject\":\"Tea\",\"text\":\"Ready\"}")`
 - `getEmail(id: string): string`: Read a Resend email by ID. Example: `getEmail("email_tea")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Resend with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Resend with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:discord
 
@@ -1226,6 +1236,8 @@ Example: `sendMessage("123", "Tea is ready")`
 - `editMessage(channelId: string, messageId: string, content: string): string`: Change a Discord message. Example: `editMessage("123", "456", "Tea is ready")`
 - `deleteMessage(channelId: string, messageId: string): string`: Delete a Discord message. Example: `deleteMessage("123", "456")`
 - `getMe(): string`: Read the Discord bot that owns the token. Example: `getMe()`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Discord with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Discord with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:openai
 
@@ -1236,6 +1248,8 @@ Example: `chat("{\"model\":\"gpt-4.1-mini\",\"messages\":[]}")`
 - `chat(bodyJson: string): string`: Send a chat request to OpenAI as JSON. Example: `chat("{\"model\":\"gpt-4.1-mini\",\"messages\":[]}")`
 - `embeddings(bodyJson: string): string`: Ask OpenAI for embeddings from a JSON body. Example: `embeddings("{\"model\":\"text-embedding-3-small\",\"input\":\"Tea\"}")`
 - `listModels(): string`: List OpenAI models as JSON. Example: `listModels()`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OpenAI with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OpenAI with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:anthropic
 
@@ -1244,6 +1258,8 @@ Ask Anthropic for a message reply.
 Example: `messages("{\"model\":\"claude-3-5-haiku-latest\",\"max_tokens\":32,\"messages\":[]}")`
 
 - `messages(bodyJson: string): string`: Send a message request to Anthropic as JSON. Example: `messages("{\"model\":\"claude-3-5-haiku-latest\",\"max_tokens\":32,\"messages\":[]}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Anthropic with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Anthropic with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:xai
 
@@ -1253,6 +1269,8 @@ Example: `chat("{\"model\":\"grok-2\",\"messages\":[]}")`
 
 - `chat(bodyJson: string): string`: Send a chat request to xAI as JSON. Example: `chat("{\"model\":\"grok-2\",\"messages\":[]}")`
 - `listModels(): string`: List xAI models as JSON. Example: `listModels()`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of xAI with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of xAI with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:github
 
@@ -1265,6 +1283,8 @@ Example: `getRepo("cafe", "menu")`
 - `createIssue(owner: string, repo: string, issueJson: string): string`: Create a GitHub issue from a JSON body. Example: `createIssue("cafe", "menu", "{\"title\":\"Tea\"}")`
 - `getUser(login: string): string`: Read a GitHub user by login. Example: `getUser("cafe")`
 - `listPulls(owner: string, repo: string): string`: List pull requests in a GitHub repository. Example: `listPulls("cafe", "menu")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of GitHub with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of GitHub with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:linear
 
@@ -1275,6 +1295,8 @@ Example: `query("{\"query\":\"{ viewer { id } }\"}")`
 - `query(bodyJson: string): string`: Send a GraphQL request to Linear as JSON. Example: `query("{\"query\":\"{ viewer { id } }\"}")`
 - `createIssue(issueJson: string): string`: Create a Linear issue from a JSON body. Example: `createIssue("{\"title\":\"Tea\"}")`
 - `getIssue(id: string): string`: Read a Linear issue by ID. Example: `getIssue("issue-id")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Linear with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Linear with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:notion
 
@@ -1286,6 +1308,8 @@ Example: `getPage("page-id")`
 - `queryDatabase(id: string, bodyJson: string): string`: Query a Notion database with a JSON body. Example: `queryDatabase("db-id", "{}")`
 - `createPage(bodyJson: string): string`: Create a Notion page from a JSON body. Example: `createPage("{\"parent\":{}}")`
 - `search(bodyJson: string): string`: Search Notion with a JSON body. Example: `search("{\"query\":\"Tea\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Notion with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Notion with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:hubspot
 
@@ -1297,6 +1321,8 @@ Example: `getContact("123")`
 - `createContact(bodyJson: string): string`: Create a HubSpot contact from a JSON body. Example: `createContact("{\"properties\":{}}")`
 - `updateContact(id: string, bodyJson: string): string`: Update a HubSpot contact from a JSON body. Example: `updateContact("123", "{\"properties\":{}}")`
 - `listContacts(): string`: List HubSpot contacts as JSON. Example: `listContacts()`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of HubSpot with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of HubSpot with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:salesforce
 
@@ -1308,6 +1334,8 @@ Example: `query("SELECT Id FROM Account")`
 - `getRecord(sobject: string, id: string): string`: Read a Salesforce record by type and ID. Example: `getRecord("Account", "001")`
 - `createRecord(sobject: string, bodyJson: string): string`: Create a Salesforce record from a JSON body. Example: `createRecord("Account", "{\"Name\":\"Tea\"}")`
 - `updateRecord(sobject: string, id: string, bodyJson: string): string`: Update a Salesforce record from a JSON body. Example: `updateRecord("Account", "001", "{\"Name\":\"Tea\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Salesforce with your key and return the reply as text. Example: `request("GET", "/menu", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Salesforce with your key and return a file as base64. Example: `requestBytes("GET", "/menu.pdf", "")`
 
 ### blasto:cgi
 
