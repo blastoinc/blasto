@@ -448,3 +448,23 @@ fn blasto_rest_join(base: &str, path: &str) -> Result<String, String> {
     blasto_rest_path(path)?;
     Ok(format!("{}{path}", base.trim_end_matches('/')))
 }
+
+fn blasto_rest_write(value: &BlastoRestJson) -> String {
+    match value {
+        BlastoRestJson::Text(text) => blasto_rest_quote(text),
+        BlastoRestJson::Number(number) => number.clone(),
+        BlastoRestJson::Bool(value) => value.to_string(),
+        BlastoRestJson::Null => "null".into(),
+        BlastoRestJson::Array(items) => {
+            let items: Vec<_> = items.iter().map(blasto_rest_write).collect();
+            format!("[{}]", items.join(","))
+        }
+        BlastoRestJson::Object(fields) => {
+            let field = |(name, value): &(String, BlastoRestJson)| {
+                format!("{}:{}", blasto_rest_quote(name), blasto_rest_write(value))
+            };
+            let fields: Vec<_> = fields.iter().map(field).collect();
+            format!("{{{}}}", fields.join(","))
+        }
+    }
+}

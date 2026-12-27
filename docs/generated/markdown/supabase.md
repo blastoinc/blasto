@@ -37,3 +37,19 @@ Example: `update("menu", "name=eq.Tea", "{\"price\":3}")`
 Delete matching rows from a table.
 
 Example: `remove("menu", "name=eq.Tea")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Supabase with your token and return the reply as text.
+
+Example: `request("GET", "/rest/v1/menu?select=name", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Supabase with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

@@ -21,3 +21,19 @@ Example: `capture("menu missing")`
 Send one JSON event.
 
 Example: `event("{\"message\":\"menu missing\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Sentry with your token and return the reply as text.
+
+Example: `request("GET", "/api/0/organizations/", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Sentry with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

@@ -29,3 +29,19 @@ Example: `resolve("oven-1")`
 Acknowledge an alert with its dedup key.
 
 Example: `acknowledge("oven-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of PagerDuty with your token and return the reply as text.
+
+Example: `request("GET", "/incidents", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of PagerDuty with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

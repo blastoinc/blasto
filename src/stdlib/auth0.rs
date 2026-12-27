@@ -1,5 +1,5 @@
 //! `blasto:auth0`: users through the Auth0 Management API.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "auth0",
@@ -20,6 +20,26 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_auth0_list_users",
             inputs: &[Input::Text("query")],
         },
+        Function {
+            name: "updateUser",
+            rust: "blasto_auth0_update_user",
+            inputs: &[Input::Text("id"), Input::Text("body")],
+        },
+        Function {
+            name: "deleteUser",
+            rust: "blasto_auth0_delete_user",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "request",
+            rust: "blasto_auth0_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_auth0_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -33,58 +53,56 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
-            name: "extraEnv",
-            rust: "extra_env",
-            kind: OptionKind::Env,
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
         },
     ],
     options_type: "BlastoAuth0Options",
     renamed: &[("user", "getUser")],
     runtime: include_str!("auth0.rs.template"),
-    offline: include_str!("auth0_offline.rs.template"),
-    native: include_str!("auth0_native.rs.template"),
-    crates: include_str!("auth0.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("auth0_worker.rs.template"),
-        javascript: include_str!("auth0_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
-#[allow(dead_code)]
+#[allow(dead_code, non_snake_case)]
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("auth0.rs.template");
-    include!("auth0_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
-        if request.contains("missing") {
-            return Err("HTTP 404".into());
-        }
         Ok(request.to_owned())
     }
 
-    fn message(result: Result<String, String>) -> serde_json::Value {
-        serde_json::from_str(&result.unwrap()).unwrap()
+    #[test]
+    fn a_checked_call_keeps_secrets_out_of_the_request() {
+        let reply = blasto_auth0_get_user("auth0|1".into(), Default::default()).unwrap();
+        let data: serde_json::Value = serde_json::from_str(&reply).unwrap();
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["baseEnv"], "AUTH0_DOMAIN");
+        assert_eq!(data["tokenEnv"], "AUTH0_TOKEN");
+        assert!(data.get("secret").is_none());
     }
 
     #[test]
-    fn a_call_names_its_variables_and_path() {
-        let none = BlastoAuth0Options::default();
-        let data = message(blasto_auth0_get_user("id".into(), none));
-        assert_eq!(data["module"], "auth0");
-        assert_eq!(data["action"], "getUser");
-        assert!(!data["path"].as_str().unwrap().is_empty());
-        assert_eq!(data["endpoint"], "AUTH0_DOMAIN");
-        assert_eq!(data["token"], "AUTH0_TOKEN");
-    }
-
-    #[test]
-    fn empty_names_and_missing_items_give_a_reason() {
-        let none = BlastoAuth0Options::default;
-        assert!(blasto_auth0_plain("", "name").is_err());
-        let missing = blasto_auth0_get_user("missing".into(), none());
-        assert!(missing.unwrap_err().contains("nothing was found"));
+    fn a_mistake_is_refused_before_anything_is_sent() {
+        assert!(blasto_auth0_delete_user("".into(), Default::default()).is_err());
+        assert!(blasto_auth0_delete_user("..".into(), Default::default()).is_err());
     }
 }

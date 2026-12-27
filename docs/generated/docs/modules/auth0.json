@@ -48,6 +48,75 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Change the fields of one user.",
+      "example": "updateUser(\"auth0|1\", \"{\\\"name\\\":\\\"Sam\\\"}\")",
+      "inputs": [
+        "id: string",
+        "body: string"
+      ],
+      "name": "updateUser",
+      "result": "string",
+      "signature": "updateUser(id: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Delete one user for good.",
+      "example": "deleteUser(\"auth0|1\")",
+      "inputs": [
+        "id: string"
+      ],
+      "name": "deleteUser",
+      "result": "string",
+      "signature": "deleteUser(id: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Auth0 with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/api/v2/roles\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Auth0 with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/auth0.md",
@@ -62,8 +131,16 @@
       "name": "tokenEnv"
     },
     {
-      "description": "The variable with the Auth0 API audience.",
-      "name": "extraEnv"
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Look up and create users through the Auth0 API.",

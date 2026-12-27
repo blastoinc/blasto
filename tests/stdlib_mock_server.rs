@@ -913,38 +913,52 @@ const SUPABASE: &[(&str, &str)] = &[
     ("insert", r#"insert(url, text)"#),
     ("update", r#"update(url, "id=eq.1", text)"#),
     ("remove", r#"remove(url, text)"#),
+    ("rpc", r#"request("POST", url, text)"#),
 ];
 
 const FIREBASE: &[(&str, &str)] = &[
     ("get", "get(url)"),
     ("set", "set(url, text)"),
     ("remove", "remove(url)"),
+    ("update", "update(url, text)"),
+    ("push", "push(url, text)"),
+    ("firestore", r#"request("GET", url, text)"#),
 ];
 
 const AUTH0: &[(&str, &str)] = &[
     ("getUser", "getUser(url)"),
     ("createUser", "createUser(text)"),
     ("listUsers", "listUsers(url)"),
+    ("updateUser", "updateUser(url, text)"),
+    ("deleteUser", "deleteUser(url)"),
 ];
 
 const CLERK: &[(&str, &str)] = &[
     ("getUser", "getUser(url)"),
     ("listUsers", "listUsers(url)"),
     ("createUser", "createUser(text)"),
+    ("updateUser", "updateUser(url, text)"),
+    ("deleteUser", "deleteUser(url)"),
 ];
 
 const DATADOG: &[(&str, &str)] = &[
     ("metric", "metric(url, text)"),
     ("log", "log(text)"),
     ("event", "event(url, text)"),
+    ("monitors", r#"request("GET", url, text)"#),
 ];
 
-const SENTRY: &[(&str, &str)] = &[("capture", "capture(text)"), ("event", "event(text)")];
+const SENTRY: &[(&str, &str)] = &[
+    ("capture", "capture(text)"),
+    ("event", "event(text)"),
+    ("issues", r#"request("GET", url, text)"#),
+];
 
 const PAGERDUTY: &[(&str, &str)] = &[
     ("trigger", "trigger(text)"),
     ("resolve", "resolve(url)"),
     ("acknowledge", "acknowledge(url)"),
+    ("incidents", r#"request("GET", url, text)"#),
 ];
 
 const POSTGRES: &[(&str, &str)] = &[
@@ -1013,6 +1027,7 @@ fn rest_env(url: &str) -> Vec<(&'static str, String)> {
     vec![
         ("SUPABASE_URL", url.into()),
         ("SUPABASE_KEY", "sample-key".into()),
+        ("SUPABASE_SCHEMA", "cafe".into()),
         ("FIREBASE_URL", url.into()),
         ("FIREBASE_TOKEN", "sample-token".into()),
         ("AUTH0_DOMAIN", url.into()),
@@ -1024,7 +1039,12 @@ fn rest_env(url: &str) -> Vec<(&'static str, String)> {
         ("DATADOG_APP_KEY", "sample-app".into()),
         ("SENTRY_URL", url.into()),
         ("SENTRY_TOKEN", "sample-token".into()),
+        (
+            "SENTRY_DSN",
+            format!("{}/42", url.replace("http://", "http://samplekey@")),
+        ),
         ("PAGERDUTY_URL", url.into()),
+        ("PAGERDUTY_API_URL", url.into()),
         ("PAGERDUTY_TOKEN", "sample-token".into()),
         ("PAGERDUTY_ROUTING_KEY", "sample-route".into()),
         ("POSTGRES_REST_URL", url.into()),
@@ -1076,148 +1096,432 @@ fn phase2(path: &Path, module: &'static str, url: &str) -> Program<'static> {
 fn rest_calls_reach_the_local_server(path: &Path) {
     let mock = Mock::new(|request, _| {
         Some(match (request.method.as_str(), request.path.as_str()) {
-            ("GET", path) if path.starts_with("/rest/v1/menu") => reply(200, r#"[{"name":"Tea"}]"#),
-            ("POST", path) if path.starts_with("/rest/v1/menu") => reply(201, r#"{"name":"Tea"}"#),
-            ("PATCH", path) if path.starts_with("/rest/v1/menu") => {
-                reply(200, r#"{"name":"Mint"}"#)
-            }
-            ("DELETE", path) if path.starts_with("/rest/v1/menu") => reply(200, ""),
-            ("GET", path) if path.starts_with("/menus/today.json") => {
-                reply(200, r#"{"item":"Tea"}"#)
-            }
-            ("PUT", path) if path.starts_with("/menus/today.json") => {
-                reply(200, r#"{"item":"Tea"}"#)
-            }
-            ("DELETE", path) if path.starts_with("/menus/today.json") => reply(200, "null"),
-            ("GET", path) if path.starts_with("/api/v2/users/") => {
-                reply(200, r#"{"user_id":"auth0|1"}"#)
-            }
-            ("POST", "/api/v2/users") => reply(201, r#"{"user_id":"auth0|2"}"#),
-            ("GET", path) if path.starts_with("/api/v2/users?") => reply(200, "[]"),
-            ("GET", path) if path.starts_with("/v1/users/") => reply(200, r#"{"id":"user_1"}"#),
-            ("GET", path) if path.starts_with("/v1/users?") => reply(200, "[]"),
-            ("POST", "/v1/users") => reply(200, r#"{"id":"user_2"}"#),
-            ("POST", "/api/v2/series") => reply(202, r#"{"status":"ok"}"#),
-            ("POST", "/api/v2/logs") => reply(202, ""),
-            ("POST", "/api/v1/events") => reply(202, r#"{"status":"ok"}"#),
-            ("POST", "/api/0/envelope/") => reply(200, r#"{"id":"evt-1"}"#),
-            ("POST", "/api/0/store/") => reply(200, r#"{"id":"evt-2"}"#),
-            ("POST", "/v2/enqueue") => reply(202, r#"{"status":"success"}"#),
-            _ => reply(404, "missing"),
+            ("DELETE", path) if path.starts_with("/rest/v1/") => reply(204, ""),
+            ("DELETE", path) if path.contains("/users/") => reply(204, ""),
+            ("POST", "/api/v2/logs") => reply(202, "{}"),
+            _ => reply(200, r#"{"ok":true}"#),
         })
     });
     let url = mock.url.clone();
+    let row = r#"{"name":"Tea"}"#;
+    let bearer = ("authorization", "Bearer sample-token");
+    let key = ("apikey", "sample-key");
+    // The module, the call with its two texts, then the request it must send.
+    type Row<'a> = (
+        &'static str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a [(&'a str, &'a str)],
+    );
+    let reads = [
+        key,
+        ("accept-profile", "cafe"),
+        ("content-profile", ""),
+        ("authorization", ""),
+    ];
+    let writes = [
+        key,
+        ("content-profile", "cafe"),
+        ("accept-profile", ""),
+        ("prefer", "return=representation"),
+    ];
+    let quiet = [key, ("content-profile", "cafe"), ("prefer", "")];
+    let clerk = [
+        ("authorization", "Bearer sample-key"),
+        ("clerk-api-version", "2025-11-10"),
+    ];
+    let datadog = [
+        ("dd-api-key", "sample-key"),
+        ("dd-application-key", "sample-app"),
+    ];
+    let dsn = [
+        (
+            "x-sentry-auth",
+            "Sentry sentry_version=7, sentry_client=blasto/1.0, sentry_key=samplekey",
+        ),
+        ("content-type", "application/x-sentry-envelope"),
+        ("authorization", ""),
+    ];
+    let alert = [("authorization", ""), ("content-type", "application/json")];
+    let calls: &[Row] = &[
+        (
+            "supabase",
+            "select",
+            "menu",
+            "select=name",
+            "GET /rest/v1/menu?select=name",
+            "",
+            &reads,
+        ),
+        (
+            "supabase",
+            "insert",
+            "menu",
+            row,
+            "POST /rest/v1/menu",
+            row,
+            &writes,
+        ),
+        (
+            "supabase",
+            "update",
+            "menu",
+            row,
+            "PATCH /rest/v1/menu?id=eq.1",
+            row,
+            &writes,
+        ),
+        (
+            "supabase",
+            "remove",
+            "menu",
+            "id=eq.1",
+            "DELETE /rest/v1/menu?id=eq.1",
+            "",
+            &quiet,
+        ),
+        (
+            "supabase",
+            "rpc",
+            "/rest/v1/rpc/close_day",
+            "{}",
+            "POST /rest/v1/rpc/close_day",
+            "{}",
+            &quiet,
+        ),
+        (
+            "firebase",
+            "get",
+            "menus/today",
+            "",
+            "GET /menus/today.json",
+            "",
+            &[bearer],
+        ),
+        (
+            "firebase",
+            "get",
+            "menus/green tea",
+            "",
+            "GET /menus/green%20tea.json",
+            "",
+            &[bearer],
+        ),
+        (
+            "firebase",
+            "set",
+            "menus/today",
+            "\"Tea\"",
+            "PUT /menus/today.json",
+            "\"Tea\"",
+            &[bearer],
+        ),
+        (
+            "firebase",
+            "update",
+            "menus/today",
+            row,
+            "PATCH /menus/today.json",
+            row,
+            &[bearer],
+        ),
+        (
+            "firebase",
+            "push",
+            "orders",
+            row,
+            "POST /orders.json",
+            row,
+            &[bearer],
+        ),
+        (
+            "firebase",
+            "remove",
+            "menus/today",
+            "",
+            "DELETE /menus/today.json",
+            "",
+            &[bearer],
+        ),
+        (
+            "auth0",
+            "getUser",
+            "auth0|1",
+            "",
+            "GET /api/v2/users/auth0%7C1",
+            "",
+            &[bearer],
+        ),
+        (
+            "auth0",
+            "createUser",
+            "",
+            row,
+            "POST /api/v2/users",
+            row,
+            &[bearer],
+        ),
+        (
+            "auth0",
+            "listUsers",
+            "q=sam",
+            "",
+            "GET /api/v2/users?q=sam",
+            "",
+            &[bearer],
+        ),
+        (
+            "auth0",
+            "updateUser",
+            "auth0|1",
+            row,
+            "PATCH /api/v2/users/auth0%7C1",
+            row,
+            &[bearer],
+        ),
+        (
+            "auth0",
+            "deleteUser",
+            "auth0|1",
+            "",
+            "DELETE /api/v2/users/auth0%7C1",
+            "",
+            &[bearer],
+        ),
+        (
+            "clerk",
+            "getUser",
+            "user_1",
+            "",
+            "GET /v1/users/user_1",
+            "",
+            &clerk,
+        ),
+        (
+            "clerk",
+            "listUsers",
+            "limit=1",
+            "",
+            "GET /v1/users?limit=1",
+            "",
+            &clerk,
+        ),
+        (
+            "clerk",
+            "createUser",
+            "",
+            row,
+            "POST /v1/users",
+            row,
+            &clerk,
+        ),
+        (
+            "clerk",
+            "updateUser",
+            "user_1",
+            row,
+            "PATCH /v1/users/user_1",
+            row,
+            &clerk,
+        ),
+        (
+            "clerk",
+            "deleteUser",
+            "user_1",
+            "",
+            "DELETE /v1/users/user_1",
+            "",
+            &clerk,
+        ),
+        (
+            "datadog",
+            "log",
+            "",
+            "oven \"ready\"",
+            "POST /api/v2/logs",
+            r#"[{"ddsource":"blasto","message":"oven \"ready\""}]"#,
+            &datadog,
+        ),
+        (
+            "datadog",
+            "event",
+            "Menu saved",
+            "Tea is ready",
+            "POST /api/v1/events",
+            r#"{"title":"Menu saved","text":"Tea is ready"}"#,
+            &datadog,
+        ),
+        (
+            "datadog",
+            "monitors",
+            "/api/v1/monitor",
+            "",
+            "GET /api/v1/monitor",
+            "",
+            &datadog,
+        ),
+        (
+            "sentry",
+            "issues",
+            "/api/0/projects/",
+            "",
+            "GET /api/0/projects/",
+            "",
+            &[bearer],
+        ),
+        (
+            "pagerduty",
+            "trigger",
+            "",
+            "oven down",
+            "POST /v2/enqueue",
+            r#"{"routing_key":"sample-route","event_action":"trigger","payload":{"summary":"oven down","severity":"error","source":"blasto"}}"#,
+            &alert,
+        ),
+        (
+            "pagerduty",
+            "resolve",
+            "oven-1",
+            "",
+            "POST /v2/enqueue",
+            r#"{"routing_key":"sample-route","event_action":"resolve","dedup_key":"oven-1"}"#,
+            &alert,
+        ),
+        (
+            "pagerduty",
+            "acknowledge",
+            "oven-1",
+            "",
+            "POST /v2/enqueue",
+            r#"{"routing_key":"sample-route","event_action":"acknowledge","dedup_key":"oven-1"}"#,
+            &alert,
+        ),
+        (
+            "pagerduty",
+            "incidents",
+            "/incidents",
+            "",
+            "GET /incidents",
+            "",
+            &[("authorization", "Token token=sample-token")],
+        ),
+    ];
+    for (module, action, first, second, line, body, headers) in calls {
+        let name = format!("{module} {action}");
+        let answer = phase2(path, module, &url)
+            .call(action, first, second)
+            .unwrap();
+        let empty = line.starts_with("DELETE") && *module != "firebase" || *action == "log";
+        assert_eq!(
+            answer,
+            if empty { "OK" } else { r#"{"ok":true}"# },
+            "{name}"
+        );
+        let seen = mock.seen();
+        let last = seen.last().unwrap();
+        assert_eq!(format!("{} {}", last.method, last.path), *line, "{name}");
+        assert_eq!(last.text(), *body, "{name}");
+        for (header, value) in headers.iter() {
+            assert_eq!(last.header(header), *value, "{name} {header}");
+        }
+    }
 
-    let supabase = phase2(path, "supabase", &url);
-    assert_eq!(
-        supabase.call("select", "menu", "select=name").unwrap(),
-        r#"[{"name":"Tea"}]"#
-    );
-    assert_eq!(
-        supabase
-            .call("insert", "menu", r#"{"name":"Tea"}"#)
-            .unwrap(),
-        r#"{"name":"Tea"}"#
-    );
-    assert_eq!(
-        supabase
-            .call("update", "menu", r#"{"name":"Mint"}"#)
-            .unwrap(),
-        r#"{"name":"Mint"}"#
-    );
-    assert_eq!(supabase.call("remove", "menu", "id=eq.1").unwrap(), "OK");
-
-    let firebase = phase2(path, "firebase", &url);
-    assert_eq!(
-        firebase.call("get", "menus/today", "").unwrap(),
-        r#"{"item":"Tea"}"#
-    );
-    assert_eq!(
-        firebase
-            .call("set", "menus/today", r#"{"item":"Tea"}"#)
-            .unwrap(),
-        r#"{"item":"Tea"}"#
-    );
-    assert_eq!(firebase.call("remove", "menus/today", "").unwrap(), "null");
-
-    let auth0 = phase2(path, "auth0", &url);
-    assert_eq!(
-        auth0.call("getUser", "auth0|1", "").unwrap(),
-        r#"{"user_id":"auth0|1"}"#
-    );
-    assert_eq!(
-        auth0
-            .call("createUser", "", r#"{"email":"sam@example.com"}"#)
-            .unwrap(),
-        r#"{"user_id":"auth0|2"}"#
-    );
-    assert_eq!(auth0.call("listUsers", "q=sam", "").unwrap(), "[]");
-
-    let clerk = phase2(path, "clerk", &url);
-    assert_eq!(
-        clerk.call("getUser", "user_1", "").unwrap(),
-        r#"{"id":"user_1"}"#
-    );
-    assert_eq!(clerk.call("listUsers", "limit=1", "").unwrap(), "[]");
-    assert_eq!(
-        clerk
-            .call("createUser", "", r#"{"email_address":["sam@example.com"]}"#)
-            .unwrap(),
-        r#"{"id":"user_2"}"#
-    );
-
-    let datadog = phase2(path, "datadog", &url);
-    assert_eq!(
-        datadog.call("metric", "cafe.cups", "3").unwrap(),
-        r#"{"status":"ok"}"#
-    );
-    assert_eq!(datadog.call("log", "", "oven ready").unwrap(), "OK");
-    assert_eq!(
-        datadog.call("event", "Menu saved", "Tea is ready").unwrap(),
-        r#"{"status":"ok"}"#
-    );
-
-    let sentry = phase2(path, "sentry", &url);
-    assert_eq!(
-        sentry.call("capture", "", "menu missing").unwrap(),
-        r#"{"id":"evt-1"}"#
-    );
-    assert_eq!(
-        sentry
-            .call("event", "", r#"{"message":"menu missing"}"#)
-            .unwrap(),
-        r#"{"id":"evt-2"}"#
-    );
-
-    let pagerduty = phase2(path, "pagerduty", &url);
-    assert_eq!(
-        pagerduty.call("trigger", "", "oven down").unwrap(),
-        r#"{"status":"success"}"#
-    );
-    assert_eq!(
-        pagerduty.call("resolve", "oven-1", "").unwrap(),
-        r#"{"status":"success"}"#
-    );
-    assert_eq!(
-        pagerduty.call("acknowledge", "oven-1", "").unwrap(),
-        r#"{"status":"success"}"#
-    );
-
-    let seen = mock.seen();
-    assert!(seen
-        .iter()
-        .any(|item| item.header("apikey") == "sample-key"));
-    assert!(seen
-        .iter()
-        .any(|item| item.header("authorization") == "Bearer sample-token"));
-    assert!(seen
-        .iter()
-        .any(|item| item.header("dd-api-key") == "sample-key"));
-    let trigger = seen
-        .iter()
-        .find(|item| item.text().contains("\"event_action\":\"trigger\""))
+    phase2(path, "datadog", &url)
+        .call("metric", "cafe.cups", "3")
         .unwrap();
-    assert!(trigger.text().contains("\"routing_key\":\"sample-route\""));
+    let sent: serde_json::Value = serde_json::from_str(mock.seen().last().unwrap().text()).unwrap();
+    let point = &sent["series"][0]["points"][0];
+    assert_eq!(
+        (&sent["series"][0]["metric"], &point["value"]),
+        (&json!("cafe.cups"), &json!(3))
+    );
+    assert!(point["timestamp"].as_u64().unwrap() > 1_700_000_000);
+
+    let mut ids = Vec::new();
+    for (action, text) in [
+        ("capture", "menu\nmissing"),
+        ("event", r#"{"message":"menu\nmissing","level":"info"}"#),
+    ] {
+        let answer = phase2(path, "sentry", &url).call(action, "", text).unwrap();
+        let seen = mock.seen();
+        let last = seen.last().unwrap();
+        assert_eq!(
+            (last.method.as_str(), last.path.as_str()),
+            ("POST", "/api/42/envelope/")
+        );
+        for (header, value) in dsn {
+            assert_eq!(last.header(header), value, "{action} {header}");
+        }
+        let text = last.text();
+        let lines: Vec<_> = text.lines().collect();
+        assert_eq!(lines.len(), 3, "{text}");
+        let part = |line: usize| serde_json::from_str::<serde_json::Value>(lines[line]).unwrap();
+        assert_eq!(part(1), json!({"type": "event", "length": lines[2].len()}));
+        let event = part(2);
+        let id = event["event_id"].as_str().unwrap();
+        assert!(
+            id.len() == 32 && id.bytes().all(|b| b.is_ascii_hexdigit()),
+            "{id}"
+        );
+        assert_eq!(part(0)["event_id"], id);
+        assert_eq!(answer, format!("{{\"id\":\"{id}\"}}"));
+        assert_eq!(event["message"], "menu\nmissing");
+        assert_eq!(
+            event["level"],
+            if action == "capture" { "error" } else { "info" }
+        );
+        assert!(event["timestamp"].is_u64() && event["platform"] == "other");
+        ids.push(id.to_owned());
+    }
+    assert_ne!(ids[0], ids[1]);
+}
+
+// Some services read their key in another place when it is of another kind.
+fn a_key_goes_where_its_service_reads_it(path: &Path) {
+    let mock = Mock::always(200, "[]");
+    let with = |module: &'static str, name: &'static str, value: &str| {
+        let mut program = phase2(path, module, &mock.url);
+        program.env.retain(|(key, _)| *key != name);
+        program.env.push((name, value.to_owned()));
+        program
+    };
+    let last = || mock.seen().last().cloned().unwrap();
+    with("supabase", "SUPABASE_KEY", "eyJsample")
+        .call("select", "menu", "")
+        .unwrap();
+    assert_eq!(last().header("authorization"), "Bearer eyJsample");
+    assert_eq!(last().header("apikey"), "eyJsample");
+    let old = "a".repeat(40);
+    for token in ["eyJsam.ple", &old] {
+        let base = with("firebase", "FIREBASE_TOKEN", token);
+        base.call("get", "menu", "").unwrap();
+        assert_eq!(last().path, format!("/menu.json?auth={token}"));
+        assert_eq!(last().header("authorization"), "");
+        base.call("firestore", "/v1/projects/cafe/databases", "")
+            .unwrap();
+        assert_eq!(last().path, "/v1/projects/cafe/databases");
+        assert_eq!(last().header("authorization"), format!("Bearer {token}"));
+    }
+    let count = mock.seen().len();
+    let refused = with("sentry", "SENTRY_DSN", "https://sentry.io/42").call("capture", "", "Tea");
+    assert_eq!(
+        refused.unwrap_err(),
+        "environment variable SENTRY_DSN is not a usable DSN"
+    );
+    let refused = with("auth0", "AUTH0_DOMAIN", "cafe test").call("getUser", "a", "");
+    assert_eq!(
+        refused.unwrap_err(),
+        "environment variable AUTH0_DOMAIN is not a usable web address"
+    );
+    let refused = phase2(path, "supabase", &mock.url).call("remove", "menu", "");
+    assert_eq!(
+        refused.unwrap_err(),
+        "name the rows to change, such as id=eq.1"
+    );
+    assert_eq!(mock.seen().len(), count);
 }
 
 fn a_missing_rest_key_sends_nothing(path: &Path) {
@@ -1366,6 +1670,7 @@ fn hybrid_rest_calls_reach_the_local_server(path: &Path) {
 #[test]
 fn phase2_rest_calls_work_with_the_stand_in() {
     rest_calls_reach_the_local_server(rest_offline());
+    a_key_goes_where_its_service_reads_it(rest_offline());
     a_missing_rest_key_sends_nothing(rest_offline());
 }
 

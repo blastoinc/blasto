@@ -132,10 +132,10 @@ A database or cache address works the same way, since it often holds a password.
 | `blasto:supabase` | `SUPABASE_URL` and `SUPABASE_KEY` |
 | `blasto:firebase` | `FIREBASE_URL` and `FIREBASE_TOKEN` |
 | `blasto:auth0` | `AUTH0_DOMAIN` and `AUTH0_TOKEN` |
-| `blasto:clerk` | `CLERK_API_URL` and `CLERK_SECRET_KEY` |
-| `blasto:datadog` | `DATADOG_URL` and `DATADOG_API_KEY` |
-| `blasto:sentry` | `SENTRY_URL` and `SENTRY_TOKEN` |
-| `blasto:pagerduty` | `PAGERDUTY_URL` and `PAGERDUTY_TOKEN` |
+| `blasto:clerk` | `CLERK_SECRET_KEY` |
+| `blasto:datadog` | `DATADOG_API_KEY`, and `DATADOG_URL` for another site |
+| `blasto:sentry` | `SENTRY_DSN`, or `SENTRY_TOKEN` for `request` |
+| `blasto:pagerduty` | `PAGERDUTY_ROUTING_KEY`, or `PAGERDUTY_TOKEN` for `request` |
 | `blasto:bunny` | `BUNNY_STORAGE_KEY`, `BUNNY_STORAGE_ZONE`, `BUNNY_STORAGE_REGION` and `BUNNY_API_KEY` |
 | `blasto:dropbox` | `DROPBOX_ACCESS_TOKEN` |
 | `blasto:gdrive` | `GOOGLE_DRIVE_ACCESS_TOKEN` |

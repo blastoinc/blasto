@@ -129,7 +129,7 @@ function main(): void { console.log(metric("cafe.cups", "3") ?? "none"); }
         source: r#"import { capture } from "blasto:sentry";
 function main(): void { console.log(capture("menu missing") ?? "none"); }
 "#,
-        native: &["SENTRY_URL", "SENTRY_TOKEN"],
+        native: &["SENTRY_DSN", "X-Sentry-Auth"],
         secret: "capture(\"menu missing\", { tokenEnv: \"sample-pw\" })",
     },
     Case {
@@ -137,10 +137,19 @@ function main(): void { console.log(capture("menu missing") ?? "none"); }
         source: r#"import { trigger } from "blasto:pagerduty";
 function main(): void { console.log(trigger("oven down") ?? "none"); }
 "#,
-        native: &["PAGERDUTY_URL", "PAGERDUTY_TOKEN"],
+        native: &["PAGERDUTY_URL", "PAGERDUTY_ROUTING_KEY"],
         secret: "trigger(\"oven down\", { tokenEnv: \"sample-pw\" })",
     },
 ];
+
+/// Services that share one transport have no copy of their own.
+fn transport(module: &str) -> String {
+    let own = matches!(
+        module,
+        "kafka" | "rabbitmq" | "sqs" | "s3" | "r2" | "postgres" | "mysql" | "mongodb"
+    );
+    format!("fn blasto_{}_transport(", if own { module } else { "rest" })
+}
 
 struct Work(PathBuf);
 
@@ -190,8 +199,12 @@ fn generated_code_uses_the_native_client_and_reads_settings_when_it_runs() {
             "{}",
             case.module
         );
-        let transport = format!("fn blasto_{}_transport(", case.module);
-        assert_eq!(rust.matches(&transport).count(), 1, "{}", case.module);
+        assert_eq!(
+            rust.matches(&transport(case.module)).count(),
+            1,
+            "{}",
+            case.module
+        );
     }
 }
 
@@ -222,7 +235,7 @@ fn check_and_test_stay_offline() {
             assert!(test.status.success(), "{} {test:?}", case.module);
         }
         let rust = work.rust();
-        assert!(rust.contains(&format!("fn blasto_{}_transport(", case.module)));
+        assert!(rust.contains(&transport(case.module)));
     }
 }
 

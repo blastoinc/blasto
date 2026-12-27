@@ -6,6 +6,7 @@ function wasi(program, values, variables, clock, print, more = {}) {
   const environment = variables.map(s => encoder.encode(s + '\0'))
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   const exit = new Error('normal exit')
+  let draws = 0
   const memory = () => new DataView(instance.exports.memory.buffer)
   const sizes = (items, count, size) => {
     memory().setUint32(count, items.length, true)
@@ -32,6 +33,15 @@ function wasi(program, values, variables, clock, print, more = {}) {
         if (id !== 0 && id !== 1) return 28 // EINVAL
         const ms = clock ? clock[id] : id === 0 ? Date.now() : performance.now()
         memory().setBigUint64(result, BigInt(Math.floor(ms)) * 1000000n, true)
+        return 0
+      },
+      // A request that starts again gets the same random bytes in the same order.
+      random_get(offset, size) {
+        const kept = clock?.random ?? []
+        const bytes = kept[draws] ??= crypto.getRandomValues(new Uint8Array(size))
+        draws += 1
+        if (bytes.length !== size) return 28 // EINVAL
+        new Uint8Array(memory().buffer, offset, size).set(bytes)
         return 0
       },
       fd_write(fd, vectors, count, written) {

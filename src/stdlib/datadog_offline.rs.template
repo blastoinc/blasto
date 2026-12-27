@@ -1,3 +1,0 @@
-fn blasto_datadog_transport(_request: BlastoDatadogRequest) -> Result<String, String> {
-    Err("the network is off in tests".into())
-}

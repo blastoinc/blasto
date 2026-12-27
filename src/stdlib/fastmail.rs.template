@@ -96,26 +96,6 @@ fn blasto_fastmail_items<'a>(value: &'a BlastoRestJson, name: &str) -> &'a [Blas
     }
 }
 
-fn blasto_fastmail_write(value: &BlastoRestJson) -> String {
-    match value {
-        BlastoRestJson::Text(text) => blasto_rest_quote(text),
-        BlastoRestJson::Number(number) => number.clone(),
-        BlastoRestJson::Bool(value) => value.to_string(),
-        BlastoRestJson::Null => "null".into(),
-        BlastoRestJson::Array(items) => {
-            let items: Vec<_> = items.iter().map(blasto_fastmail_write).collect();
-            format!("[{}]", items.join(","))
-        }
-        BlastoRestJson::Object(fields) => {
-            let field = |(name, value): &(String, BlastoRestJson)| {
-                format!("{}:{}", blasto_rest_quote(name), blasto_fastmail_write(value))
-            };
-            let fields: Vec<_> = fields.iter().map(field).collect();
-            format!("{{{}}}", fields.join(","))
-        }
-    }
-}
-
 /// A short word from the service, such as notFound. Anything longer could hold
 /// part of a message, so leave it out.
 fn blasto_fastmail_kind(error: &BlastoRestJson) -> &str {
@@ -240,7 +220,7 @@ impl BlastoFastmail {
         // refuse a second message that is exactly the same, so give each an ID.
         let from = mail.from.first().map_or("blasto.invalid", |from| &from.address);
         let text = blasto_mail_write(mail, true);
-        let text = format!("{}{text}", blasto_mail_stamp(from, &blasto_fastmail_mark(&self.account, &text)));
+        let text = format!("{}{text}", blasto_mail_stamp(from, &blasto_fastmail_mark()));
         let place = self.upload.replace("{accountId}", &blasto_rest_encode(&self.account));
         let file = blasto_fastmail_send_one(&self.options, self.end, (action, "POST", &place), ("message/rfc822", text))?;
         let file = blasto_rest_parse(file.trim()).map_err(|_| BLASTO_FASTMAIL_ODD)?;
@@ -333,15 +313,11 @@ fn blasto_fastmail_folders<const N: usize>(reply: &BlastoRestJson, roles: [&str;
     Ok(ids)
 }
 
-/// Tell apart two messages from the same moment. A Worker has no random numbers
-/// here, so use the account, the text and a count.
-fn blasto_fastmail_mark(account: &str, text: &str) -> String {
-    use std::hash::{Hash, Hasher};
-    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let mut hash = std::collections::hash_map::DefaultHasher::new();
-    (account, text, count).hash(&mut hash);
-    format!("{:016x}", hash.finish())
+/// Tell apart two messages from the same moment.
+fn blasto_fastmail_mark() -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let random = || std::collections::hash_map::RandomState::new().build_hasher().finish();
+    format!("{:016x}{:016x}", random(), random())
 }
 
 /// Find who sends the message. With no address, use the first one.
@@ -379,7 +355,7 @@ fn blasto_fastmail_find(action: &'static str, filter: String, threads: bool, opt
     let calls = [("Email/query", desk.account.as_str(), find), ("Email/get", &desk.account, read)];
     let replies = desk.run(action, &calls)?;
     let list = blasto_fastmail_get(&replies[1], "list").ok_or(BLASTO_FASTMAIL_ODD)?;
-    Ok(blasto_fastmail_write(list))
+    Ok(blasto_rest_write(list))
 }
 
 fn blasto_fastmail_words(query: &str) -> Result<String, String> {
@@ -433,7 +409,7 @@ fn blasto_fastmail_get_message(id: String, options: BlastoFastmailOptions) -> Re
     let id = blasto_rest_id_json(&id)?;
     let desk = blasto_fastmail_open("getMessage", options)?;
     let properties = r#""id","threadId","mailboxIds","keywords","receivedAt","messageId","inReplyTo","from","to","cc","bcc","replyTo","subject","textBody","htmlBody","bodyValues","attachments""#;
-    Ok(blasto_fastmail_write(&blasto_fastmail_read(&desk, "getMessage", &id, properties)?))
+    Ok(blasto_rest_write(&blasto_fastmail_read(&desk, "getMessage", &id, properties)?))
 }
 
 fn blasto_fastmail_get_attachment(id: String, attachmentId: String, options: BlastoFastmailOptions) -> Result<String, String> {
@@ -535,7 +511,7 @@ fn blasto_fastmail_send_draft(id: String, options: BlastoFastmailOptions) -> Res
 fn blasto_fastmail_list_labels(options: BlastoFastmailOptions) -> Result<String, String> {
     let desk = blasto_fastmail_open("listLabels", options)?;
     let replies = desk.run("listLabels", &[("Mailbox/get", &desk.account, "\"ids\":null".into())])?;
-    Ok(blasto_fastmail_write(blasto_fastmail_get(&replies[0], "list").ok_or(BLASTO_FASTMAIL_ODD)?))
+    Ok(blasto_rest_write(blasto_fastmail_get(&replies[0], "list").ok_or(BLASTO_FASTMAIL_ODD)?))
 }
 
 fn blasto_fastmail_create_label(name: String, options: BlastoFastmailOptions) -> Result<String, String> {
@@ -619,9 +595,9 @@ fn blasto_fastmail_run(method: String, json: String, options: BlastoFastmailOpti
     } else {
         &desk.account
     };
-    let fields = blasto_fastmail_write(&value);
+    let fields = blasto_rest_write(&value);
     let replies = desk.run("run", &[(&method, account, fields[1..fields.len() - 1].to_owned())])?;
-    Ok(blasto_fastmail_write(&replies[0]))
+    Ok(blasto_rest_write(&replies[0]))
 }
 
 fn blasto_fastmail_request(

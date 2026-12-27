@@ -56,7 +56,7 @@ the job stays green. The workflow does not run on pull requests.
 | Calendly | `BLASTO_LIVE_CALENDLY_TOKEN` | Reads the signed-in user. |
 | Coinbase | `BLASTO_LIVE_COINBASE_TOKEN` | Lists accounts. |
 | X | `BLASTO_LIVE_X_TOKEN`, `BLASTO_LIVE_X_USER_ID` | Reads one user. |
-| PagerDuty | `BLASTO_LIVE_PAGERDUTY_TOKEN` | The module can only change an alert, so the test checks the program and skips the live write. |
+| PagerDuty | `BLASTO_LIVE_PAGERDUTY_TOKEN` | Set it to a routing key. Every named call changes an alert, so the test checks the program and skips the live write. |
 | Datadog | `BLASTO_LIVE_DATADOG_KEY` | The module can only send a metric, log or event, so the test checks the program and skips the live write. |
 | MySQL | `BLASTO_LIVE_MYSQL_URL` | A constant query returns 1 without reading any tables. |
 | SQL | `BLASTO_LIVE_SQL_URL` | A native SQL address in `DATABASE_URL`. Cloudflare D1 works only in a Worker, so this probe uses PostgreSQL, MySQL or SQLite. |

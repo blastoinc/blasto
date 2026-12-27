@@ -9,6 +9,14 @@ function blastoRestBaseOk(url) {
   return local.test(url)
 }
 
+// Read the address, the key and the project of a Sentry DSN, such as
+// https://key@cafe.ingest.sentry.io/42.
+function blastoRestDsn(dsn) {
+  const match = /^(https?):\/\/([A-Za-z0-9]+)(?::[^@/]*)?@([^@]+)\/([A-Za-z0-9]+)$/.exec(dsn)
+  if (!match || !blastoRestBaseOk(`${match[1]}://${match[3]}`)) return null
+  return { base: `${match[1]}://${match[3]}`, key: match[2], project: match[4] }
+}
+
 function blastoRestB64(text) {
   return btoa(text)
 }
@@ -21,7 +29,11 @@ async function host_rest(request, env) {
   if (!/^[\t -~]*$/.test(token)) {
     return `!environment variable ${request.tokenEnv} is not a valid header value`
   }
-  let base = read(request.baseEnv)
+  const dsn = request.auth === 'dsn' ? blastoRestDsn(token) : null
+  if (request.auth === 'dsn' && !dsn) return `!environment variable ${request.tokenEnv} is not a usable DSN`
+  let base = dsn?.base ?? read(request.baseEnv)
+  // Auth0 shows its domain without https.
+  if (request.auth === 'domain' && base && !base.includes('://')) base = `https://${base}`
   if (!base) {
     if (!request.defaultBase) return `!missing environment variable ${request.baseEnv}`
     base = request.defaultBase
@@ -45,7 +57,22 @@ async function host_rest(request, env) {
     }
     path = path.replace(before + word, () => before + encodeURIComponent(id))
   }
-  const address = `${base.replace(/\/$/, '')}${path}`
+  const [folder] = path.split('?')
+  // Datadog takes in logs and new events at addresses of their own.
+  if (request.auth === 'datadog' && request.method === 'POST') {
+    if (folder === '/api/v2/logs') base = base.replace(/^https:\/\/api\./, 'https://http-intake.logs.')
+    if (folder === '/api/v2/events') base = base.replace(/^https:\/\/api\./, 'https://event-management-intake.')
+  }
+  // The Firebase database takes an ID token or a database secret in the address.
+  // A Google access token goes in a header.
+  const inAddress = request.auth === 'firebase' && folder.endsWith('.json') && /^(eyJ.*|[A-Za-z0-9]{40})$/.test(token)
+  if (inAddress) path += `${path.includes('?') ? '&' : '?'}auth=${encodeURIComponent(token)}`
+  if (dsn) path = path.replace('PROJECT', dsn.project)
+  // PagerDuty reads the key of an alert from the body.
+  const body = request.auth === 'routing'
+    ? request.body.replace('{', () => `{"routing_key":${JSON.stringify(token)},`)
+    : request.body
+  const address = `${base.replace(/\/+$/, '')}${path}`
   const headers = new Headers({ 'User-Agent': 'blasto' })
   if (request.contentType) headers.set('Content-Type', request.contentType)
   for (const [name, value] of request.extra ?? []) headers.set(name, value)
@@ -53,7 +80,13 @@ async function host_rest(request, env) {
     const user = read(request.userEnv)
     if (!user) return `!missing environment variable ${request.userEnv}`
     headers.set('Authorization', `Basic ${blastoRestB64(`${user}:${token}`)}`)
-  } else if (request.auth === 'bearer') {
+  } else if (request.auth === 'routing' || inAddress) {
+    // The key is already in its place.
+  } else if (dsn) {
+    headers.set(request.authHeader, `Sentry sentry_version=7, sentry_client=blasto/1.0, sentry_key=${dsn.key}`)
+  } else if (request.auth === 'pagerduty') {
+    headers.set(request.authHeader, `Token token=${token}`)
+  } else if (['bearer', 'domain', 'firebase'].includes(request.auth)) {
     headers.set(request.authHeader, `Bearer ${token}`)
   } else if (request.auth === 'pair') {
     headers.set(request.authHeader, `Basic ${blastoRestB64(token)}`)
@@ -69,6 +102,17 @@ async function host_rest(request, env) {
   } else {
     headers.set(request.authHeader, token)
   }
+  const more = request.userEnv ? read(request.userEnv) : ''
+  if (['supabase', 'datadog'].includes(request.auth) && !/^[\t -~]*$/.test(more)) {
+    return `!environment variable ${request.userEnv} is not a valid header value`
+  }
+  if (request.auth === 'supabase') {
+    // Only the older keys are tokens too.
+    if (token.startsWith('eyJ')) headers.set('Authorization', `Bearer ${token}`)
+    if (more) headers.set(request.method === 'GET' ? 'Accept-Profile' : 'Content-Profile', more)
+  } else if (request.auth === 'datadog' && more) {
+    headers.set('DD-APPLICATION-KEY', more)
+  }
   const retries = request.retries ?? 2
   const end = Date.now() + (request.timeoutMs ?? 30000)
   for (let attempt = 0; ; attempt++) {
@@ -76,7 +120,7 @@ async function host_rest(request, env) {
       let response = await fetch(address, {
         method: request.method,
         headers,
-        body: request.body ? request.body : undefined,
+        body: body ? body : undefined,
         redirect: 'manual',
         signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
       })

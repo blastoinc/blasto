@@ -49,6 +49,76 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Change some fields at a path and keep the others.",
+      "example": "update(\"menus/today\", \"{\\\"price\\\":3}\")",
+      "inputs": [
+        "path: string",
+        "fields: string"
+      ],
+      "name": "update",
+      "result": "string",
+      "signature": "update(path: string, fields: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Add a value under a path and return its new name.",
+      "example": "push(\"orders\", \"{\\\"item\\\":\\\"Tea\\\"}\")",
+      "inputs": [
+        "path: string",
+        "value: string"
+      ],
+      "name": "push",
+      "result": "string",
+      "signature": "push(path: string, value: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Firebase with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/menus.json?shallow=true\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Firebase with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/firebase.md",
@@ -63,8 +133,16 @@
       "name": "tokenEnv"
     },
     {
-      "description": "The variable with the Firebase project ID.",
-      "name": "extraEnv"
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Read and change documents through the Firebase REST API.",

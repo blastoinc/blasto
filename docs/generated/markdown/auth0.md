@@ -29,3 +29,35 @@ Example: `createUser("{\"email\":\"sam@example.com\"}")`
 List users with a query string.
 
 Example: `listUsers("q=email:sam@example.com")`
+
+## updateUser
+
+`updateUser(id: string, body: string): string`
+
+Change the fields of one user.
+
+Example: `updateUser("auth0|1", "{\"name\":\"Sam\"}")`
+
+## deleteUser
+
+`deleteUser(id: string): string`
+
+Delete one user for good.
+
+Example: `deleteUser("auth0|1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Auth0 with your token and return the reply as text.
+
+Example: `request("GET", "/api/v2/roles", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Auth0 with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

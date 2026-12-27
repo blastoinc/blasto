@@ -126,10 +126,10 @@ async function paused(program, args, maxBytes, send, answer) {
 }
 
 // Older runtimes cannot pause. Start the program again for each reply, with
-// the same inputs and time, and skip the text that already went out.
+// the same inputs, time and random bytes, and skip the text that already went out.
 async function restarted(program, args, maxBytes, send, answer) {
   const mark = crypto.randomUUID()
-  const clock = [Date.now(), performance.now()]
+  const clock = Object.assign([Date.now(), performance.now()], { random: [] })
   const variables = [`BLASTO_HOST=${mark}`]
   let sent = 0
   for (let calls = 0; ; calls++) {
