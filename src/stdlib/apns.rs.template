@@ -50,10 +50,11 @@ fn blasto_apns_request_bytes(
     blasto_apns_call(method, path, body, true, options)
 }
 
-fn blasto_apns_send(id: String, json: String, options: BlastoApnsOptions) -> Result<String, String> {
+fn blasto_apns_send(id: String, json: String, mut options: BlastoApnsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
     let mut path = "/3/device/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
+    blasto_sdkrest_header(&mut options.headers, "apns-push-type", "alert");
     blasto_apns_call("POST", path, json, false, options)
 }
 

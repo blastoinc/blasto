@@ -98,6 +98,10 @@
       "name": "baseUrlEnv"
     },
     {
+      "description": "The variable with the payment token that a label needs. The default is USPS_PAYMENT_TOKEN.",
+      "name": "paymentTokenEnv"
+    },
+    {
       "description": "Extra headers as names and text values. Never put a key here.",
       "name": "headers"
     },

@@ -101,6 +101,10 @@
       "name": "baseUrlEnv"
     },
     {
+      "description": "The variable with the web token of a signed-in person, for private records.",
+      "name": "webAuthTokenEnv"
+    },
+    {
       "description": "Extra headers as names and text values. Never put a key here.",
       "name": "headers"
     },

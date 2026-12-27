@@ -1255,7 +1255,7 @@ Guide: `docs/language/sdks.md`
 | --- | --- | --- |
 | `upload(id: string, json: string): string` | `string` | Upload items on Cloudinary and return the reply as text. |
 | `getResource(id: string, id2: string): string` | `string` | Read resource on Cloudinary and return the reply as text. |
-| `deleteResource(id: string, id2: string, json: string): string` | `string` | Delete resource on Cloudinary and return the reply as text. |
+| `deleteResource(id: string, id2: string): string` | `string` | Delete one image by its public ID and return the reply as text. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudinary with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudinary with your key and return a file as base64. |
 
@@ -1321,8 +1321,12 @@ Guide: `docs/language/sdks.md`
 | --- | --- | --- |
 | `geocode(address: string): string` | `string` | Look up items on Google Maps and return the reply as text. |
 | `reverseGeocode(latlng: string): string` | `string` | Look up the address of a map point with Google Maps and return the reply as text. |
-| `directions(origin: string, destination: string): string` | `string` | Call directions on Google Maps and return the reply as text. |
-| `distanceMatrix(origins: string, destinations: string): string` | `string` | Call distanceMatrix on Google Maps and return the reply as text. |
+| `directions(origin: string, destination: string): string` | `string` | Ask the older Directions service for a route and return the reply as text. New Google projects should use computeRoutes. |
+| `distanceMatrix(origins: string, destinations: string): string` | `string` | Ask the older Distance Matrix service for travel times and return the reply as text. New Google projects should use computeRouteMatrix. |
+| `computeRoutes(json: string): string` | `string` | Find a route between two places. The reply holds the time, distance and line to draw. |
+| `computeRouteMatrix(json: string): string` | `string` | Compare travel times between several places and return the reply as text. |
+| `searchPlaces(text: string): string` | `string` | Find places that match a few words. The reply holds each ID, name and address. |
+| `getPlace(id: string): string` | `string` | Read the name and address of a place by its ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Maps with your key and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Maps with your key and return a file as base64. |
 

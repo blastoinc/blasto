@@ -58,7 +58,8 @@ pub(super) static MODULE: Module = Module {
     runtime: include_str!("apns.rs.template"),
     offline: include_str!("apns_offline.rs.template"),
     native: include_str!("apns_native.rs.template"),
-    crates: "",
+    // Apple accepts only HTTP/2. This turns it on in the shared HTTP client.
+    crates: include_str!("apns.crates.template"),
     worker: Some(WorkerHost {
         rust: include_str!("apns_worker.rs.template"),
         javascript: "",

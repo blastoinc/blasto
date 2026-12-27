@@ -113,6 +113,10 @@
       "name": "baseUrlEnv"
     },
     {
+      "description": "The variable with an OAuth access token, used in place of the Basic value.",
+      "name": "oauthTokenEnv"
+    },
+    {
       "description": "Extra headers as names and text values. Never put a key here.",
       "name": "headers"
     },

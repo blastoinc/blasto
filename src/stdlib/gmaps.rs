@@ -26,6 +26,26 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("origins"), Input::Text("destinations")],
         },
         Function {
+            name: "computeRoutes",
+            rust: "blasto_gmaps_compute_routes",
+            inputs: &[Input::Text("json")],
+        },
+        Function {
+            name: "computeRouteMatrix",
+            rust: "blasto_gmaps_compute_route_matrix",
+            inputs: &[Input::Text("json")],
+        },
+        Function {
+            name: "searchPlaces",
+            rust: "blasto_gmaps_search_places",
+            inputs: &[Input::Text("text")],
+        },
+        Function {
+            name: "getPlace",
+            rust: "blasto_gmaps_get_place",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
             name: "request",
             rust: "blasto_gmaps_request",
             inputs: super::REST_REQUEST,

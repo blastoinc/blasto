@@ -43,6 +43,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "paymentTokenEnv",
+            rust: "payment_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "headers",
             rust: "headers",
             kind: OptionKind::Headers,

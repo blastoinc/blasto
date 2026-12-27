@@ -18,7 +18,7 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "deleteResource",
             rust: "blasto_cloudinary_delete_resource",
-            inputs: &[Input::Text("id"), Input::Text("id2"), Input::Text("json")],
+            inputs: &[Input::Text("id"), Input::Text("id2")],
         },
         Function {
             name: "request",
@@ -113,39 +113,20 @@ mod runtime {
                 .contains("resource name")
         );
         assert_eq!(
-            blasto_cloudinary_delete_resource(
-                "abc123".into(),
-                "folder/today".into(),
-                r#"{"ok":true}"#.into(),
-                none()
-            )
-            .unwrap_err(),
+            blasto_cloudinary_delete_resource("abc123".into(), "folder/today".into(), none())
+                .unwrap_err(),
             "the network is off in tests"
         );
-        assert!(blasto_cloudinary_delete_resource(
-            "bad id".into(),
-            "folder/today".into(),
-            r#"{"ok":true}"#.into(),
-            none()
-        )
-        .unwrap_err()
-        .contains("use an id"));
-        assert!(blasto_cloudinary_delete_resource(
-            "abc123".into(),
-            "../today".into(),
-            r#"{"ok":true}"#.into(),
-            none()
-        )
-        .unwrap_err()
-        .contains("resource name"));
-        assert!(blasto_cloudinary_delete_resource(
-            "abc123".into(),
-            "folder/today".into(),
-            "not-json".into(),
-            none()
-        )
-        .unwrap_err()
-        .contains("JSON"));
+        assert!(
+            blasto_cloudinary_delete_resource("bad id".into(), "folder/today".into(), none())
+                .unwrap_err()
+                .contains("use an id")
+        );
+        assert!(
+            blasto_cloudinary_delete_resource("abc123".into(), "../today".into(), none())
+                .unwrap_err()
+                .contains("resource name")
+        );
         let _ = none;
     }
 }

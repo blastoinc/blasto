@@ -36,16 +36,15 @@
       }
     },
     {
-      "description": "Delete resource on Cloudinary and return the reply as text.",
-      "example": "deleteResource(\"123\", \"abc\", \"{}\")",
+      "description": "Delete one image by its public ID and return the reply as text.",
+      "example": "deleteResource(\"cafe\", \"menu/tea\")",
       "inputs": [
         "id: string",
-        "id2: string",
-        "json: string"
+        "id2: string"
       ],
       "name": "deleteResource",
       "result": "string",
-      "signature": "deleteResource(id: string, id2: string, json: string): string",
+      "signature": "deleteResource(id: string, id2: string): string",
       "targets": {
         "browser": false,
         "native": true,

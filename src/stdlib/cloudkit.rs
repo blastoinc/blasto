@@ -43,6 +43,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "webAuthTokenEnv",
+            rust: "web_auth_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "headers",
             rust: "headers",
             kind: OptionKind::Headers,

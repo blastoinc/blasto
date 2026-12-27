@@ -49,21 +49,24 @@ fn blasto_ups_request_bytes(
     blasto_ups_call(method, path, body, true, options)
 }
 
-fn blasto_ups_track(id: String, options: BlastoUpsOptions) -> Result<String, String> {
+fn blasto_ups_track(id: String, mut options: BlastoUpsOptions) -> Result<String, String> {
     let mut path = "/api/track/v1/details/{id}".to_owned();
     path = path.replace("{id}", &blasto_sdkrest_id(&id)?);
+    // UPS asks for a name for the request, up to 32 characters, and its sender.
+    blasto_sdkrest_header(&mut options.headers, "transId", &id[..id.len().min(32)]);
+    blasto_sdkrest_header(&mut options.headers, "transactionSrc", "blasto");
     blasto_ups_call("GET", path, String::new(), false, options)
 }
 
 fn blasto_ups_rate(json: String, options: BlastoUpsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
-    let path = "/api/rating/v1/Rate".to_owned();
+    let path = "/api/rating/v2409/Rate".to_owned();
     blasto_ups_call("POST", path, json, false, options)
 }
 
 fn blasto_ups_ship(json: String, options: BlastoUpsOptions) -> Result<String, String> {
     blasto_sdkrest_json(&json)?;
-    let path = "/api/shipments/v1/ship".to_owned();
+    let path = "/api/shipments/v2409/ship".to_owned();
     blasto_ups_call("POST", path, json, false, options)
 }
 

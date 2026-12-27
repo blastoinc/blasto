@@ -610,17 +610,21 @@ pub(crate) fn link(code: &mut Translation, host: Host) -> Vec<&'static Module> {
 /// Add the crates used by these modules to a generated Cargo.toml.
 pub(crate) fn manifest(base: &str, modules: &[&Module]) -> String {
     let name = |line: &str| line.split('=').next().unwrap_or_default().trim().to_owned();
-    let mut listed: Vec<_> = base.lines().map(name).collect();
-    let mut crates = String::new();
+    let listed: Vec<_> = base.lines().map(name).collect();
+    let mut crates: Vec<&str> = Vec::new();
     for line in modules.iter().flat_map(|module| module.crates.lines()) {
         // Two modules, or a module and the server, can need the same crate.
-        // TOML allows each name once.
-        if !listed.contains(&name(line)) {
-            listed.push(name(line));
-            crates.push_str(line);
-            crates.push('\n');
+        // TOML allows each name once, so keep the line with more features.
+        if listed.contains(&name(line)) {
+            continue;
+        }
+        match crates.iter_mut().find(|other| name(other) == name(line)) {
+            Some(other) if line.len() > other.len() => *other = line,
+            Some(_) => {}
+            None => crates.push(line),
         }
     }
+    let crates: String = crates.iter().map(|line| format!("{line}\n")).collect();
     let needle = if base.contains("[dependencies]\r\n") {
         "[dependencies]\r\n"
     } else {
@@ -1012,9 +1016,20 @@ function main(): void {}"#;
         for line in MODULES.iter().flat_map(|module| module.crates.lines()) {
             let (name, rest) = line.split_once(" = ").unwrap();
             if let Some((_, other)) = seen.iter().find(|(other, _)| *other == name) {
-                assert_eq!(*other, rest, "{name}");
+                // One may ask for more features. The longer line is the one kept.
+                let start = |text: &str| text.trim_end_matches(['"', ']', ' ', '}']).to_owned();
+                let (one, two) = (start(other), start(rest));
+                assert!(one.starts_with(&two) || two.starts_with(&one), "{name}");
             }
             seen.push((name, rest));
+        }
+        for modules in [
+            [&http::MODULE, &apns::MODULE],
+            [&apns::MODULE, &http::MODULE],
+        ] {
+            let text = manifest(MANIFEST, &modules);
+            assert_eq!(text.matches("reqwest = ").count(), 1);
+            assert!(text.contains("\"http2\""));
         }
     }
 
