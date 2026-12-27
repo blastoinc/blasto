@@ -96,17 +96,51 @@ export default {
 }
 ```
 
-If the website replies with `Mint tea`, the page shows `Today's drink: Mint tea`. If the website is down, it shows `Today's drink: Water`. No AI is involved. The [three small examples](https://github.com/blastoinc/blasto/tree/main/examples/worker-calls) run on your computer and also save a note and send an order with a secret token.
+If the website replies with `Mint tea`, the page shows `Today's drink: Mint tea`. If the website is down, it shows `Today's drink: Water`. No AI is involved. The [small examples](https://github.com/blastoinc/blasto/tree/main/examples/worker-calls) run on your computer and also save a note, send an order with a secret token and show live text.
 
 `run` takes the program, a list with one text for each input of `main`, and the settings the program may use. It returns the printed text.
 
 - **Pass only what the program needs.** Write `{ CAFE_TOKEN: env.CAFE_TOKEN }` instead of the whole `env`. For calls that take a variable name, such as `bearerEnv`, `host.mjs` adds the secret to the request and the program never sees it. A program that calls `get` from `blasto:env` does read the value.
-- **Know that the program starts again.** It cannot pause. For each call, `run` makes the request and starts the program again with the same inputs and time and every reply so far. Each call is made once, unless you ask for retries. Text printed by the earlier starts is dropped. Make calls first, because long calculations before a call run again.
+- **Know what happens during a call.** The program waits for the reply and then goes on. A runtime that cannot pause a program starts it again for each call instead, with the same inputs and time and every reply so far. You get the same text either way, and each call is made once, unless you ask for retries. On a runtime like that, make calls first, because long calculations before a call run again.
 - **Handle failures.** Use `??` or an `else` block. A call that fails without one stops the program, and `run` throws an error. Calls that already went out are not undone.
 - **Stay within the limits.** One run can make up to 20 calls and return up to 4 MiB of text. Change the text limit with `run(program, inputs, env, { maxBytes: 1000 })`.
 - **Check who is asking.** Your Worker decides who may start the program. Never let a visitor choose an address that the program calls.
 
-The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`, live streams, WebSockets or a direct database connection. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
+The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`, WebSockets or a direct database connection. A program gets each reply as a whole, not piece by piece. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
+
+### Show text while the program works
+
+**Source preview.** A customer orders a drink that takes a while. The page can show the first line right away and the second when the drink is ready.
+
+```text
+import { get } from "blasto:http";
+
+function main(url: string): void {
+    console.log("We have your order");
+    const drink = get(url) ?? "Water";
+    console.log(`${drink} is ready`);
+}
+```
+
+Build it as before into a folder named `live`. Use `stream` in place of `run`, without `await`.
+
+```js
+import program from './live/program.wasm'
+import { stream } from './live/host.mjs'
+
+export default {
+  async fetch(request, env) {
+    return new Response(stream(program, ['https://cafe.example/drink'], {}))
+  },
+}
+```
+
+The visitor sees `We have your order`, then a moment later `Mint tea is ready`. No AI is involved.
+
+`stream` takes the same inputs and has the same limits as `run`. Every line keeps its line break.
+
+- **A failure comes late.** The page already has a success status when the first line goes out. If the program stops after that, the connection ends with an error. Print a clear message with `??` or an `else` block instead.
+- **A visitor can leave.** The program then stops at a later line or call. One more call may still go out.
 
 ## What Blasto builds
 

@@ -1,0 +1,8 @@
+// Tell a customer what is happening while the kitchen gets the drink.
+import { get } from "blasto:http";
+
+function main(url: string): void {
+    console.log("We have your order");
+    const drink = get(url) ?? "Water";
+    console.log(`${drink} is ready`);
+}

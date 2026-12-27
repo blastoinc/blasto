@@ -150,9 +150,11 @@ impl sqlx::Encode<'_, sqlx::Postgres> for BlastoSqlUnknown {
     }
 }
 
+const BLASTO_SQL_COUNT: &str = "give one value for each placeholder in the SQL";
+
 // Each database has its own types in sqlx, so write the steps once here.
 macro_rules! blasto_sql_run_on {
-    ($request:expr, $pool:expr, $db:ty, $null:expr, $cell:ident) => {{
+    ($request:expr, $pool:expr, $db:ty, $null:expr, $empty:ty, $cell:ident) => {{
         let pool = $pool;
         let reason = |error: sqlx::Error| blasto_sql_reason(&error);
         // Values travel beside the SQL. They never become part of its text.
@@ -171,18 +173,86 @@ macro_rules! blasto_sql_run_on {
                 query
             }};
         }
+        // A wrong count is not always an error. MySQL can save a number nobody
+        // sent, and SQLite can save an empty value. Ask how many values the
+        // statement needs before it runs.
+        macro_rules! check {
+            ($connection:expr, $sql:expr, $values:expr) => {{
+                use sqlx::{Connection, Executor, Statement, Type};
+
+                let kind = |value: &BlastoSqlValue| match value {
+                    BlastoSqlValue::Null => <$empty as Type<$db>>::type_info(),
+                    BlastoSqlValue::Bool(_) => <bool as Type<$db>>::type_info(),
+                    BlastoSqlValue::Whole(_) => <i64 as Type<$db>>::type_info(),
+                    BlastoSqlValue::Decimal(_) => <f64 as Type<$db>>::type_info(),
+                    BlastoSqlValue::Text(_) => <String as Type<$db>>::type_info(),
+                };
+                let kinds: Vec<_> = $values.iter().map(kind).collect();
+                let name = <$db as sqlx::Database>::NAME;
+                let wrong = match name {
+                    // One statement can make the table for the next, so SQLite
+                    // cannot prepare the list before it runs.
+                    "SQLite" => match blasto_sql_needed($sql) {
+                        Some(needed) if needed == kinds.len() => None,
+                        Some(_) => Some(BLASTO_SQL_COUNT),
+                        None => Some("use one kind of placeholder in a statement: ?, ?1 or $1"),
+                    },
+                    "PostgreSQL" if blasto_sql_unused($sql, kinds.len()) => Some(BLASTO_SQL_COUNT),
+                    _ => None,
+                };
+                if let Some(wrong) = wrong {
+                    Err(wrong.to_owned())
+                } else if name == "SQLite" {
+                    Ok(())
+                } else {
+                    match $connection.prepare_with($sql, &kinds).await {
+                        Ok(statement) => {
+                            let (needed, changed) = match statement.parameters() {
+                                Some(sqlx::Either::Left(needed)) => {
+                                    let mut pairs = needed.iter().zip(&kinds).zip($values);
+                                    let changed = pairs.any(|((needed, kind), value)| {
+                                        needed != kind && !matches!(value, BlastoSqlValue::Null)
+                                    });
+                                    (needed.len(), changed)
+                                }
+                                Some(sqlx::Either::Right(needed)) => (needed, false),
+                                None => (kinds.len(), false),
+                            };
+                            // PostgreSQL remembers a statement with its first types.
+                            // Forget it if they changed, or it reads 2.5 as a whole
+                            // number.
+                            if changed {
+                                let cleared = $connection.clear_cached_statements().await;
+                                cleared.map_err(|error| blasto_sql_reason(&error))?;
+                            }
+                            if needed == kinds.len() {
+                                Ok(())
+                            } else {
+                                Err(BLASTO_SQL_COUNT.to_owned())
+                            }
+                        }
+                        Err(error) => Err(blasto_sql_reason(&error)),
+                    }
+                }
+            }};
+        }
         if $request.action == "transaction" {
             let statements = blasto_sql_statements(&$request.values)?;
             let mut transaction = pool.begin().await.map_err(reason)?;
             let mut counts = Vec::new();
             for (index, (sql, values)) in statements.iter().enumerate() {
-                let query = prepare!(sql, values);
-                match query.execute(&mut *transaction).await {
+                let done = match check!(transaction, sql, values) {
+                    Ok(()) => {
+                        let query = prepare!(sql, values);
+                        query.execute(&mut *transaction).await.map_err(reason)
+                    }
+                    Err(reason) => Err(reason),
+                };
+                match done {
                     Ok(done) => counts.push(done.rows_affected().to_string()),
-                    Err(error) => {
+                    Err(reason) => {
                         // Dropping the transaction would undo it too, but later.
                         let _ = transaction.rollback().await;
-                        let reason = blasto_sql_reason(&error);
                         return Err(format!("statement {}: {reason}", index + 1));
                     }
                 }
@@ -192,6 +262,8 @@ macro_rules! blasto_sql_run_on {
         }
         let values = serde_json::from_str(&$request.values).map_err(|_| BLASTO_SQL_VALUES)?;
         let values = blasto_sql_values(values)?;
+        let mut connection = pool.acquire().await.map_err(reason)?;
+        check!(connection, &$request.sql, &values)?;
         let query = prepare!(&$request.sql, &values);
         let object = |row: &<$db as sqlx::Database>::Row| -> Result<serde_json::Value, String> {
             use sqlx::{Column, Row, ValueRef};
@@ -210,16 +282,16 @@ macro_rules! blasto_sql_run_on {
         };
         match $request.action {
             "execute" => {
-                let done = query.execute(pool).await.map_err(reason)?;
+                let done = query.execute(&mut *connection).await.map_err(reason)?;
                 Ok(done.rows_affected().to_string())
             }
             "queryOne" => {
-                let row = query.fetch_optional(pool).await.map_err(reason)?;
+                let row = query.fetch_optional(&mut *connection).await.map_err(reason)?;
                 let row = row.ok_or("no row matched")?;
                 blasto_sql_text(object(&row)?.to_string())
             }
             _ => {
-                let rows = query.fetch_all(pool).await.map_err(reason)?;
+                let rows = query.fetch_all(&mut *connection).await.map_err(reason)?;
                 let rows: Result<Vec<_>, String> = rows.iter().map(object).collect();
                 blasto_sql_text(serde_json::Value::Array(rows?).to_string())
             }
@@ -234,6 +306,7 @@ async fn blasto_sql_run(request: &BlastoSqlRequest) -> Result<String, String> {
             pool,
             sqlx::Postgres,
             BlastoSqlUnknown,
+            BlastoSqlUnknown,
             blasto_sql_postgres_cell
         ),
         BlastoSqlPool::MySql(pool) => blasto_sql_run_on!(
@@ -241,6 +314,7 @@ async fn blasto_sql_run(request: &BlastoSqlRequest) -> Result<String, String> {
             pool,
             sqlx::MySql,
             None::<String>,
+            String,
             blasto_sql_mysql_cell
         ),
         BlastoSqlPool::Sqlite(pool) => blasto_sql_run_on!(
@@ -248,6 +322,7 @@ async fn blasto_sql_run(request: &BlastoSqlRequest) -> Result<String, String> {
             pool,
             sqlx::Sqlite,
             None::<String>,
+            String,
             blasto_sql_sqlite_cell
         ),
     }

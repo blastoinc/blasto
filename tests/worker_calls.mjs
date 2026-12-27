@@ -115,7 +115,7 @@ try {
 
   // Without host.mjs there is nobody to make the call.
   const plain = await import(pathToFileURL(join(cwd, 'built-0', 'host.mjs')))
-  assert.deepEqual(Object.keys(plain), ['run'])
+  assert.deepEqual(Object.keys(plain).sort(), ['run', 'stream'])
 
   const files = build(source(`import { exists } from "blasto:fs";
     function main(): void { console.log(\`\${exists("a")}\`); }`), 'files')

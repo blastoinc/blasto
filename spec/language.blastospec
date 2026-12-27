@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 19,
+  "revision": 23,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -476,6 +476,21 @@
       "severity": "must"
     },
     {
+      "id": "stdlib.database-values",
+      "rule": "query, queryOne and execute in blasto:sql, blasto:mysql and blasto:postgres accept up to 64 values in brackets. One list can mix text, integers, floats, booleans and null. Anything else in the list stops at compile time. JSON text still works.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.postgres",
+      "rule": "In a native program, blasto:postgres returns columns as blasto:sql does for PostgreSQL. It takes exactly one value for each placeholder. With too many or too few, the call fails and no row changes. The same SQL can take a value of another type in a later call. Reasons never include the address, SQL or a value.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.sql-values",
+      "rule": "blasto:sql takes exactly one value for each placeholder. With too many or too few, the call fails with give one value for each placeholder in the SQL, and no row changes. In a transaction, every earlier statement is undone. The same SQL can take a value of another type in a later call.",
+      "severity": "must"
+    },
+    {
       "id": "stdlib.sql-columns",
       "rule": "blasto:sql returns NULL as null, whole numbers and floats as numbers, BLOB and other bytes as base64, and dates, times, UUID, JSON and enum columns as text. NUMERIC and DECIMAL are text in PostgreSQL and MySQL, and numbers in SQLite and D1. BOOLEAN is true or false, or 1 or 0 in D1. Any other type fails and asks for a cast to text.",
       "severity": "must"
@@ -497,7 +512,7 @@
     },
     {
       "id": "stdlib.worker-module",
-      "rule": "After 0.8.0, build --emit=worker-module keeps the program's own main and writes program.wasm, host.mjs and host.d.mts to a new directory. run(program, inputs, env) in host.mjs makes the calls the program asks for and returns what it printed. It supports the modules that run on Workers, and any other module stops with a target error, as does @stdin. The host makes each call once, apart from retries the program asks for, then starts the program again with the same inputs, the same time and every reply so far. Printed text and inputs never pass for a request or a reply. One run makes at most 20 calls and returns at most 4 MiB unless maxBytes changes it. The host reads only the variables and bindings in env.",
+      "rule": "After 0.8.0, build --emit=worker-module keeps the program's own main and writes program.wasm, host.mjs and host.d.mts to a new directory. run(program, inputs, env) in host.mjs makes the calls the program asks for and returns what it printed. stream takes the same values and sends each line as the program prints it. A failure ends the stream with an error, and when the reader leaves the program stops at a later line or call. It supports the modules that run on Workers, and any other module stops with a target error, as does @stdin. The host makes each call once, apart from retries the program asks for, while the program waits. A runtime that cannot pause a program starts it again with the same inputs, the same time and every reply so far, and prints the same text once. Printed text and inputs never pass for a request or a reply. One run makes at most 20 calls and returns at most 4 MiB unless maxBytes changes it. The host reads only the variables and bindings in env.",
       "severity": "must"
     },
     {
