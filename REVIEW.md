@@ -38,6 +38,12 @@ The MySQL driver sends extra values without a warning, and MySQL then reads the 
 
 `tests/mysql_worker.mjs` runs one program as a native build and as a Worker against a real MySQL 8.0 server and compares every reply. It covers sign-in, awkward text under three server settings, 35 kinds of column, undone transactions and limits. MySQL rounds `FLOAT` to six digits in text replies, the only kind Hyperdrive allows, so the guide shows how to ask for every digit. The [example](examples/worker-mysql/) also ran under Wrangler 4.176.0 with a local MySQL. No Cloudflare account or live Hyperdrive was used. Hyperdrive caches reads for about a minute by default, and the guide says when to turn that off. [language.blastospec](spec/language.blastospec) revision 17 adds the rule for owner review. No website or package was published.
 
+## Lists of database values
+
+Source preview. A database call needed its values as JSON text, so mixing a name and a price meant building that text by hand with `JSON.stringify`. `query`, `queryOne` and `execute` in `blasto:sql`, `blasto:mysql` and `blasto:postgres` now take `[name, price]`. Ordinary Blasto lists still hold one type. Only this list can mix text, numbers, booleans and `null`. Bytes, objects and nested lists stop at compile time with a hint.
+
+JSON text still works, and so does an expression that starts with a list, such as `[a, b].join(",")`. A decimal such as 2.0 stays a decimal, so `price / ?` keeps its fraction. `transaction` still takes JSON text. [language.blastospec](spec/language.blastospec) revision 22 adds the rule for owner review.
+
 ## PostgreSQL columns and values
 
 Source preview. In a native program, `blasto:postgres` could not read an `INTEGER`, `SMALLINT`, `NUMERIC`, `DATE`, `TIMESTAMP`, `UUID` or `JSONB` column, and it refused `null` for a number. It now reads the columns `blasto:sql` reads. This only adds results. Columns that worked before return the same JSON.

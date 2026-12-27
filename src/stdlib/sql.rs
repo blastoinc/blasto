@@ -1,7 +1,7 @@
 //! `blasto:sql`: checked statements through sqlx or a Cloudflare D1 binding.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
-const INPUTS: &[Input] = &[Input::Text("sql"), Input::Optional("params", "[]")];
+const INPUTS: &[Input] = &[Input::Text("sql"), Input::Values("params")];
 
 pub(super) static MODULE: Module = Module {
     name: "sql",
@@ -69,6 +69,7 @@ mod runtime {
 
     include!("sql.rs.template");
     include!("sql_worker.rs.template");
+    include!("values.rs.template");
 
     // Stand in for the Worker so a message can be inspected here.
     fn blasto_std_host(request: &str) -> Result<String, String> {
@@ -101,6 +102,19 @@ mod runtime {
         let none = BlastoSqlOptions::default();
         let data = message(blasto_sql_execute(sql.into(), " [1] ".into(), none));
         assert_eq!(data["action"], "execute");
+    }
+
+    #[test]
+    fn a_list_of_values_becomes_json() {
+        let text = "\"Té\" \\ \n\0".to_string();
+        let list = blasto_database_values(&[&text, &3_000_000_000_i64, &2.0, &false, &()]);
+        let list: serde_json::Value = serde_json::from_str(&list).unwrap();
+        assert_eq!(
+            list,
+            serde_json::json!([text, 3_000_000_000_i64, 2.0, false, null])
+        );
+        assert!(list[2].is_f64());
+        assert_eq!(blasto_database_values(&[]), "[]");
     }
 
     #[test]
