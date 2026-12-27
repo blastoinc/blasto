@@ -293,7 +293,7 @@ fn blasto_imap_exchange(request: &BlastoImapRequest) -> Result<String, String> {
     let text = request.text.as_str();
     let shown = |reply: BlastoImapReply| Ok(String::from_utf8_lossy(&reply.all).into_owned());
     // Add the sender to a new message that does not name one.
-    let sender = if !text.starts_with("From: ") && blasto_imap_address(&user) {
+    let sender = if !text.starts_with("From: ") && blasto_mail_address(&user) {
         format!("From: {user}\r\n")
     } else {
         String::new()

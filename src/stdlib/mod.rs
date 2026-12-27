@@ -309,6 +309,17 @@ pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
         .iter()
         .any(|module| REST_MODULES.contains(&module.name))
 }
+
+/// Modules that check and write a whole email with `mail.rs.template`.
+pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");
+const MAIL_MODULES: &[&str] = &["gmail", "outlook", "imap", "smtp"];
+
+pub(crate) fn uses_mail(modules: &[&Module]) -> bool {
+    modules
+        .iter()
+        .any(|module| MAIL_MODULES.contains(&module.name))
+}
+
 const PROGRAM: &str = "program";
 pub(crate) const MANIFEST: &str = include_str!("program.toml.template");
 

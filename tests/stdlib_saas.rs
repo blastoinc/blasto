@@ -256,6 +256,11 @@ fn email_rest_modules_cover_inbox_drafts_and_send() {
             _ => ("FASTMAIL_ACCESS_TOKEN", "FASTMAIL_API_URL"),
         };
         for (action, _) in email_calls() {
+            // Outlook cannot change the files of a draft. Another test checks
+            // the reason and a change that it can make.
+            if (module, action) == ("outlook", "updateDraft") {
+                continue;
+            }
             let output = Command::new(&program)
                 .args([&action])
                 .env(token, "sample-token")
@@ -271,12 +276,12 @@ fn email_rest_modules_cover_inbox_drafts_and_send() {
         }
         let seen = mock.seen.lock().unwrap().clone();
         assert!(
-            seen.iter().any(|(_, _, body, _)| {
+            seen.iter().any(|(_, path, body, _)| {
                 body.contains("sam@cafe.test")
                     || body.contains("raw")
                     || body.contains("draft")
                     || body.contains("Email/set")
-                    || body.contains("sendMail")
+                    || path.contains("sendMail")
             }),
             "{module} {seen:?}"
         );
@@ -541,6 +546,94 @@ fn files_new_posts_and_personal_tokens_work() {
     assert!(run(5, "pk_sample").starts_with('='));
     let (_, _, _, headers) = mock.seen.lock().unwrap().last().unwrap().clone();
     assert_eq!(headers["authorization"], "pk_sample");
+}
+
+#[test]
+fn a_whole_email_reaches_gmail_and_outlook() {
+    let dir = work("office-mail");
+    let mock = HttpMock::new();
+    // Two people, a copy, a blind copy, a reply, a web page and two files.
+    let mail = r##""{\"to\":[\"Sam <sam@cafe.test>\",\"ana@cafe.test\"],\"cc\":\"cc@cafe.test\",\"bcc\":\"hid@cafe.test\",\"subject\":\"Say \\\"hi\\\"\",\"body\":\"Tea?\",\"html\":\"<p>Tea?</p>\",\"inReplyTo\":\"<m1@cafe.test>\",\"attachments\":[{\"filename\":\"a.txt\",\"mimeType\":\"text/plain\",\"contentBase64\":\"VGVh\"},{\"filename\":\"b.txt\",\"mimeType\":\"text/plain\",\"contentBase64\":\"TWlsaw==\"}]}""##;
+    let raw = "VG86ICJTYW0iIDxzYW1AY2FmZS50ZXN0PiwNCiBhbmFAY2FmZS50ZXN0DQpDYzogY2NAY2FmZS50ZXN0DQpCY2M6IGhpZEBjYWZlLnRlc3QNClN1YmplY3Q6IFNheSAiaGkiDQpJbi1SZXBseS1UbzogPG0xQGNhZmUudGVzdD4NClJlZmVyZW5jZXM6IDxtMUBjYWZlLnRlc3Q+DQpNSU1FLVZlcnNpb246IDEuMA0KQ29udGVudC1UeXBlOiBtdWx0aXBhcnQvbWl4ZWQ7IGJvdW5kYXJ5PSJibGFzdG8tbWl4ZWQiDQoNCi0tYmxhc3RvLW1peGVkDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9hbHRlcm5hdGl2ZTsgYm91bmRhcnk9ImJsYXN0by1hbHRlcm5hdGl2ZSINCg0KLS1ibGFzdG8tYWx0ZXJuYXRpdmUNCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD11dGYtOA0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNClZHVmhQdz09DQotLWJsYXN0by1hbHRlcm5hdGl2ZQ0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWw7IGNoYXJzZXQ9dXRmLTgNCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpQSEErVkdWaFB6d3ZjRDQ9DQotLWJsYXN0by1hbHRlcm5hdGl2ZS0tDQotLWJsYXN0by1taXhlZA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQpDb250ZW50LURpc3Bvc2l0aW9uOiBhdHRhY2htZW50Ow0KIGZpbGVuYW1lPSJhLnR4dCINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpWR1ZoDQotLWJsYXN0by1taXhlZA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQpDb250ZW50LURpc3Bvc2l0aW9uOiBhdHRhY2htZW50Ow0KIGZpbGVuYW1lPSJiLnR4dCINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpUV2xzYXc9PQ0KLS1ibGFzdG8tbWl4ZWQtLQ0K";
+    let safe = "VG86ICJTYW0iIDxzYW1AY2FmZS50ZXN0PiwNCiBhbmFAY2FmZS50ZXN0DQpDYzogY2NAY2FmZS50ZXN0DQpCY2M6IGhpZEBjYWZlLnRlc3QNClN1YmplY3Q6IFNheSAiaGkiDQpJbi1SZXBseS1UbzogPG0xQGNhZmUudGVzdD4NClJlZmVyZW5jZXM6IDxtMUBjYWZlLnRlc3Q-DQpNSU1FLVZlcnNpb246IDEuMA0KQ29udGVudC1UeXBlOiBtdWx0aXBhcnQvbWl4ZWQ7IGJvdW5kYXJ5PSJibGFzdG8tbWl4ZWQiDQoNCi0tYmxhc3RvLW1peGVkDQpDb250ZW50LVR5cGU6IG11bHRpcGFydC9hbHRlcm5hdGl2ZTsgYm91bmRhcnk9ImJsYXN0by1hbHRlcm5hdGl2ZSINCg0KLS1ibGFzdG8tYWx0ZXJuYXRpdmUNCkNvbnRlbnQtVHlwZTogdGV4dC9wbGFpbjsgY2hhcnNldD11dGYtOA0KQ29udGVudC1UcmFuc2Zlci1FbmNvZGluZzogYmFzZTY0DQoNClZHVmhQdz09DQotLWJsYXN0by1hbHRlcm5hdGl2ZQ0KQ29udGVudC1UeXBlOiB0ZXh0L2h0bWw7IGNoYXJzZXQ9dXRmLTgNCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpQSEErVkdWaFB6d3ZjRDQ9DQotLWJsYXN0by1hbHRlcm5hdGl2ZS0tDQotLWJsYXN0by1taXhlZA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQpDb250ZW50LURpc3Bvc2l0aW9uOiBhdHRhY2htZW50Ow0KIGZpbGVuYW1lPSJhLnR4dCINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpWR1ZoDQotLWJsYXN0by1taXhlZA0KQ29udGVudC1UeXBlOiB0ZXh0L3BsYWluDQpDb250ZW50LURpc3Bvc2l0aW9uOiBhdHRhY2htZW50Ow0KIGZpbGVuYW1lPSJiLnR4dCINCkNvbnRlbnQtVHJhbnNmZXItRW5jb2Rpbmc6IGJhc2U2NA0KDQpUV2xzYXc9PQ0KLS1ibGFzdG8tbWl4ZWQtLQ0K";
+    let change = r##""{\"to\":\"Sam <sam@cafe.test>\",\"subject\":\"Say \\\"hi\\\"\",\"body\":\"One\\ntwo\"}""##;
+    let bad =
+        r##""{\"to\":\"sam@cafe.test\\r\\nBcc: x@y.test\",\"subject\":\"Hi\",\"body\":\"Tea\"}""##;
+    let line =
+        r##""{\"to\":\"sam@cafe.test\",\"subject\":\"Hi\\r\\nBcc: x@y.test\",\"body\":\"Tea\"}""##;
+    let typo =
+        r##""{\"to\":\"sam@cafe.test\",\"subject\":\"Hi\",\"body\":\"Tea\",\"attachment\":[]}""##;
+    let sources = [
+        ("gmail", format!("send({mail})")),
+        ("gmail", format!("createDraft({mail})")),
+        ("gmail", format!("updateDraft(\"d1\", {mail})")),
+        ("outlook", format!("send({mail})")),
+        ("outlook", format!("createDraft({mail})")),
+        ("outlook", format!("updateDraft(\"d1\", {change})")),
+        ("gmail", r##"createLabel("Say \"hi\"")"##.into()),
+        ("outlook", format!("updateDraft(\"d1\", {mail})")),
+        ("gmail", format!("send({bad})")),
+        ("outlook", format!("send({line})")),
+        ("gmail", format!("createDraft({typo})")),
+    ];
+    let calls: Vec<_> = sources
+        .iter()
+        .map(|(module, call)| (*module, call.as_str()))
+        .collect();
+    let program = office_program(&dir, &calls);
+    let changed = r##"{"subject":"Say \"hi\"","body":{"contentType":"text","content":"One\ntwo"},"toRecipients":[{"emailAddress":{"name":"Sam","address":"sam@cafe.test"}}],"ccRecipients":[],"bccRecipients":[],"replyTo":[]}"##;
+    for (index, line, kind, body) in [
+        (
+            0,
+            "POST /gmail/v1/users/me/messages/send",
+            "application/json",
+            format!(r#"{{"raw":"{safe}"}}"#),
+        ),
+        (
+            1,
+            "POST /gmail/v1/users/me/drafts",
+            "application/json",
+            format!(r#"{{"message":{{"raw":"{safe}"}}}}"#),
+        ),
+        (
+            2,
+            "PUT /gmail/v1/users/me/drafts/d1",
+            "application/json",
+            format!(r#"{{"message":{{"raw":"{safe}"}}}}"#),
+        ),
+        (3, "POST /v1.0/me/sendMail", "text/plain", raw.to_owned()),
+        (4, "POST /v1.0/me/messages", "text/plain", raw.to_owned()),
+        (
+            5,
+            "PATCH /v1.0/me/messages/d1",
+            "application/json",
+            changed.to_owned(),
+        ),
+        (
+            6,
+            "POST /gmail/v1/users/me/labels",
+            "application/json",
+            r#"{"name":"Say \"hi\""}"#.to_owned(),
+        ),
+    ] {
+        let reply = office_run(&program, index, &mock.url, "sample-token");
+        assert!(reply.starts_with('='), "{index} {reply}");
+        let (method, path, sent, headers) = mock.seen.lock().unwrap().last().unwrap().clone();
+        assert_eq!(format!("{method} {path}"), line);
+        assert_eq!(headers["content-type"], kind, "{line}");
+        assert_eq!(sent, body, "{line}");
+    }
+    let sent = mock.seen.lock().unwrap().len();
+    for (index, reason) in [
+        (7, "!Outlook cannot change the attachments or inReplyTo of a draft. Delete it and create a new one"),
+        (8, "!write each address as sam@cafe.test or Sam <sam@cafe.test>"),
+        (9, "!write the subject on one line"),
+        (10, "!write a JSON object with to, subject and body"),
+    ] {
+        let reply = office_run(&program, index, &mock.url, "sample-token");
+        assert!(reply.starts_with(reason), "{index} {reply}");
+    }
+    assert_eq!(mock.seen.lock().unwrap().len(), sent);
 }
 
 #[test]
