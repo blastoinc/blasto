@@ -90,6 +90,7 @@ try {
   await same('["3",null]', 'command', 'HMGET', ['menu', 'tea', 'none'])
   await same('!no value is saved for this key', 'command', 'HGET', ['menu', 'none'])
   await same(' Tea ', 'command', 'EVAL', ['return redis.status_reply(" Tea ")', 0])
+  await same('!the saved value exceeds 1 MiB', 'command', 'EVAL', ['return redis.status_reply(string.rep("x", 1048577))', 0])
   await same('!the reply is not text that Blasto can read', 'command', 'EVAL', ['return redis.status_reply("\\255")', 0])
   await same('[]', 'command', 'KEYS', ['nothing*'])
   await same('[1,"a",["b\\n\\"\\u0001é",null],"OK"]', 'command', 'EVAL', '["return {1,\\"a\\",{\\"b\\\\n\\\\\\"\\\\1\\\\195\\\\169\\",false},redis.status_reply(\\"OK\\")}", 0]')

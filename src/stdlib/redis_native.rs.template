@@ -146,7 +146,7 @@ fn blasto_redis_general(
     Ok(match reply {
         redis::Value::Nil => Err(BLASTO_REDIS_MISSING.into()),
         redis::Value::BulkString(bytes) => blasto_redis_text(bytes),
-        redis::Value::SimpleString(text) => Ok(text),
+        redis::Value::SimpleString(text) => blasto_redis_text(text.into_bytes()),
         redis::Value::Okay => Ok("OK".into()),
         reply => {
             let mut text = String::new();
