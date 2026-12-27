@@ -164,6 +164,9 @@ fn blasto_memcached_line(name: &str, words: Vec<String>, size: usize) -> Result<
     }
     // Where the size goes: after the key, or after the flags and the time.
     let at = match line[0].as_str() {
+        "mg" | "ms" | "md" | "ma" | "me" if line.len() < 2 => {
+            return Err("this command needs a key".into());
+        }
         "ms" => 2,
         "set" | "add" | "replace" | "append" | "prepend" | "cas" => 4,
         _ if size > 0 => return Err("only commands that save, such as ms, take a value".into()),
@@ -669,7 +672,7 @@ fn blasto_memcached_any(
     blasto_memcached_send_line(line, &request.line, saves.then_some(&request.value));
     // With the flag q, a newer command can stay silent. An empty command
     // after it always answers.
-    let quiet = ["mg", "ms", "md", "ma"].contains(&command[0]) && command[2..].contains(&"q");
+    let quiet = ["mg", "ms", "md", "ma"].contains(&command[0]) && command.iter().skip(2).any(|word| *word == "q");
     if quiet {
         blasto_memcached_send_line(line, "mn", None);
     }
@@ -688,7 +691,11 @@ fn blasto_memcached_any(
             }
             text => text?,
         };
-        let words: Vec<&str> = text.split(' ').collect();
+        // Some servers write a space after the last word.
+        let mut words: Vec<&str> = text.split(' ').collect();
+        while words.len() > 1 && words.ends_with(&[""]) {
+            words.pop();
+        }
         match words[0] {
             "VALUE" | "CONFIG" => {
                 let bytes = line.value(words.get(3), &mut total)?;

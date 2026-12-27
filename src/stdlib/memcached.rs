@@ -380,6 +380,10 @@ mod runtime {
             ("mg", &["tea v"], 0),
             ("mg", &[""], 0),
             ("mg", &["tea"], 3),
+            ("mg", &[], 0),
+            ("md", &[], 0),
+            ("ma", &[], 0),
+            ("me", &[], 0),
             ("ms", &[], 3),
             ("set", &["tea", "0"], 3),
             ("watch", &[], 0),
@@ -403,6 +407,7 @@ mod runtime {
     fn every_kind_of_reply_becomes_json() {
         for (line, reply, json) in [
             ("ms tea 3", "HD\r\n", r#"{"reply":"HD","words":[]}"#),
+            ("md tea", "HD \r\n", r#"{"reply":"HD","words":[]}"#),
             (
                 "mg tea v t",
                 "VA 3 t60\r\nTea\r\n",
