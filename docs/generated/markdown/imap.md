@@ -1,10 +1,10 @@
 # blasto:imap
 
-Read a mailbox on an IMAP server, save a draft and move messages.
+Read a mailbox on an IMAP server, save drafts, move messages and send any other command.
 
 Example: `listMessages("tea")`
 
-Native: yes. Workers: no. WASI: no. Browser: no.
+Native: yes. Workers: yes. WASI: no. Browser: no.
 
 ## listMessages
 
@@ -18,7 +18,7 @@ Example: `listMessages("tea")`
 
 `listThreads(query: string): string`
 
-List messages that match a search, like listMessages.
+List messages that match a search, grouped by conversation if the server can.
 
 Example: `listThreads("tea")`
 
@@ -30,11 +30,19 @@ Read one message, including its text.
 
 Example: `getMessage("12")`
 
+## listAttachments
+
+`listAttachments(id: string): string`
+
+List the files in a message as JSON.
+
+Example: `listAttachments("12")`
+
 ## getAttachment
 
 `getAttachment(id: string, attachmentId: string): string`
 
-Read the whole message that holds an attachment.
+Read one attachment as base64.
 
 Example: `getAttachment("12", "2")`
 
@@ -102,6 +110,14 @@ Create a folder.
 
 Example: `createLabel("Orders")`
 
+## renameLabel
+
+`renameLabel(id: string, name: string): string`
+
+Rename a folder.
+
+Example: `renameLabel("Orders", "Old orders")`
+
 ## deleteLabel
 
 `deleteLabel(id: string): string`
@@ -122,9 +138,17 @@ Example: `addLabel("12", "Orders")`
 
 `removeLabel(id: string, labelId: string): string`
 
-Move a message from the inbox to Trash.
+Move a message to Trash.
 
 Example: `removeLabel("12", "Orders")`
+
+## copyMessage
+
+`copyMessage(id: string, labelId: string): string`
+
+Copy a message to a folder.
+
+Example: `copyMessage("12", "Orders")`
 
 ## markRead
 
@@ -141,6 +165,22 @@ Example: `markRead("12")`
 Mark a message as unread.
 
 Example: `markUnread("12")`
+
+## addFlag
+
+`addFlag(id: string, flag: string): string`
+
+Add a mark, such as a star.
+
+Example: `addFlag("12", "\\Flagged")`
+
+## removeFlag
+
+`removeFlag(id: string, flag: string): string`
+
+Take a mark away.
+
+Example: `removeFlag("12", "\\Flagged")`
 
 ## archive
 
@@ -165,3 +205,11 @@ Example: `trash("12")`
 Delete a message.
 
 Example: `deleteMessage("12")`
+
+## command
+
+`command(command: string, values?: list | string): string`
+
+Send any IMAP command and read the whole reply.
+
+Example: `command("SEARCH SUBJECT ?", ["tea"])`

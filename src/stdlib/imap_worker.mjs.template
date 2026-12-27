@@ -1,0 +1,260 @@
+const imapFailed = 'could not connect to the mail server'
+const imapUnsafe = 'could not make a safe connection to the mail server'
+const imapRefused = 'the mail server refused the request'
+const imapMissing = 'the mail server has no message with that ID'
+const imapLarge = 'the reply exceeds 1 MiB'
+const imapLimit = 1024 * 1024
+
+// Run checked steps on one connection to a mail server. Reasons never repeat
+// an address, a password, a message or a server's text.
+async function host_imap(request, env) {
+  let open
+  let timer
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject('the mail server took too long to answer'), 30000)
+  })
+  // A string is a fixed reason. Anything else could hold private details.
+  try {
+    return '=' + await Promise.race([imapRun(request, env, socket => { open = socket }), late])
+  } catch (error) {
+    return '!' + (typeof error === 'string' ? error : imapFailed)
+  } finally {
+    clearTimeout(timer)
+    try { open?.close()?.catch(() => {}) } catch {}
+  }
+}
+
+async function imapRun(request, env, opened) {
+  const [user, url, password] = [request.user, request.url, request.token || request.password].map(name => {
+    const value = env?.[name]
+    if (typeof value !== 'string' || !value) throw `missing environment variable ${name}`
+    return value
+  })
+  if (/[\0\r\n]/.test(user + password)) {
+    throw `write the user name and ${request.token ? 'access token' : 'password'} on one line`
+  }
+  const { hostname, port, secure } = imapPlace(url, request.url)
+  const local = ['127.0.0.1', '::1', 'localhost'].includes(hostname)
+
+  // Only Workers have this module, so load it when a program reads mail.
+  const { connect } = await import('cloudflare:sockets')
+  let socket = connect({ hostname, port }, { secureTransport: secure ? 'on' : 'starttls', allowHalfOpen: false })
+  opened(socket)
+  let line = imapLine(socket)
+  // A server that claims we are already signed in would skip encryption.
+  if (!(await line.line()).startsWith('* OK')) throw 'the mail server is not ready'
+  let offers = await line.offers()
+  if (!secure) {
+    if (offers.includes('STARTTLS')) {
+      await line.run('STARTTLS').catch(() => { throw imapUnsafe })
+      // Anything sent before the safe connection could be forged.
+      if (line.held()) throw imapUnsafe
+      line.release()
+      socket = socket.startTls()
+      opened(socket)
+      line = imapLine(socket, line.sent())
+      offers = await line.offers().catch(() => { throw imapUnsafe })
+    } else if (!local) {
+      throw 'the mail server does not offer a safe connection, so nothing was sent'
+    }
+  }
+  if (request.token) {
+    if (!offers.includes('AUTH=XOAUTH2')) throw 'the mail server does not accept an access token'
+    if (!await line.token(user, password, offers.includes('SASL-IR'))) {
+      throw 'the mail server refused the user name or access token'
+    }
+  } else {
+    if (offers.includes('LOGINDISABLED')) throw 'the mail server does not accept a user name and password'
+    await line.ask([['plain', 'LOGIN '], ['text', user], ['plain', ' '], ['text', password]]).catch(error => {
+      throw error === imapRefused ? 'the mail server refused the user name or password' : error
+    })
+  }
+
+  line.sender(/^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+$/i.test(user) && user.length <= 254 ? user : '')
+  // Servers can offer more after signing in. Ask only if a step needs it.
+  let after
+  const offered = async name => (after ??= await line.offers()).includes(name)
+  let last = ''
+  steps: for (const { words, when, find } of request.steps) {
+    for (const need of when.split(' ').filter(Boolean)) {
+      if (await offered(need.replace('!', '')) === need.startsWith('!')) continue steps
+    }
+    const ready = []
+    for (const [kind, text] of words) {
+      ready.push(kind === 'folder' ? ['text', await imapFolder(line, text, offered)] : [kind, text])
+    }
+    last = await line.ask(ready)
+    if (find) line.found(imapFind(last, find, request.uid))
+  }
+  await line.write('z LOGOUT\r\n').catch(() => {})
+  if (!request.show) return 'OK'
+  return request.bytes ? last : new TextDecoder('utf-8', { ignoreBOM: true }).decode(imapBytes(last))
+}
+
+// Read imaps://host, imap://host:143, host or host:143. Port 993 is encrypted
+// from the start, and it is the port unless the address says so.
+function imapPlace(url, name) {
+  const parts = /^(?:(imaps?):\/\/)?(?:\[([0-9a-f:.]+)\]|([a-z0-9.-]+))(?::(\d{1,5}))?\/*$/i.exec(url.trim())
+  const port = Number(parts?.[4] ?? (parts?.[1] === 'imap' ? 143 : 993))
+  if (!parts || port < 1 || port > 65535) {
+    throw `write ${name} as imaps://mail.example.com or imap://mail.example.com:143`
+  }
+  return { hostname: parts[2] ?? parts[3], port, secure: parts[1] === 'imaps' || port === 993 }
+}
+
+// Find the folder that the server uses as Trash, Sent and so on. A server that
+// does not say must have a folder with that name.
+async function imapFolder(line, name, offered) {
+  if (!await offered('SPECIAL-USE')) return name
+  const reply = await line.run(`LIST "" "*"${await offered('LIST-EXTENDED') ? ' RETURN (SPECIAL-USE)' : ''}`)
+  for (const text of reply.split(/\r?\n/)) {
+    const parts = /^\* LIST \(([^)]*)\) (?:"(?:[^"\\]|\\.)*"|\S+) (?:"((?:[^"\\]|\\.)*)"|([^\s{]+))$/.exec(text)
+    if (parts?.[1].toLowerCase().split(' ').includes('\\' + name.toLowerCase())) {
+      return new TextDecoder().decode(imapBytes(parts[3] ?? parts[2].replace(/\\(.)/g, '$1')))
+    }
+  }
+  return name
+}
+
+// Find the lasting number of one message.
+function imapFind(reply, id, uid) {
+  for (const text of reply.toUpperCase().split(/\r?\n/)) {
+    const parts = /^\* (\d+) FETCH \((?:.*? )?UID (\d+)[ )]/.exec(text)
+    if (parts && (uid ? parts[2] === id : parts[1] === id)) return parts[2]
+  }
+  throw imapMissing
+}
+
+// Replies are strings with one letter for each byte.
+function imapBytes(text) {
+  return Uint8Array.from(text, letter => letter.charCodeAt(0))
+}
+
+function imapText(bytes) {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192))
+  return text
+}
+
+function imapLine(socket, sent = 0) {
+  // A failed connection also rejects these. The read below reports it.
+  socket.opened?.catch(() => {})
+  socket.closed?.catch(() => {})
+  const reader = socket.readable.getReader()
+  const writer = socket.writable.getWriter()
+  reader.closed.catch(() => {})
+  writer.closed.catch(() => {})
+  let held = ''
+  let uid = ''
+  let kept = null
+  let sender = ''
+  const fill = async () => {
+    if (held.length > imapLimit) throw imapLarge
+    const { value, done } = await reader.read()
+    if (done) throw imapFailed
+    held += imapText(value)
+  }
+  const wait = async tag => {
+    for (;;) {
+      const text = await line.line()
+      if (text.startsWith('+')) return
+      if (text.startsWith(tag)) throw imapRefused
+    }
+  }
+  const line = {
+    held: () => held,
+    sent: () => sent,
+    found: number => { uid = number },
+    sender: address => { sender = address },
+    write: text => writer.write(imapBytes(text)),
+    async line() {
+      for (let seen = 0; ;) {
+        const end = held.indexOf('\n', seen)
+        if (end !== -1) {
+          const text = held.slice(0, end + 1)
+          held = held.slice(end + 1)
+          return text
+        }
+        seen = held.length
+        await fill()
+      }
+    },
+    async take(size) {
+      if (size > imapLimit) throw imapLarge
+      while (held.length < size) await fill()
+      const text = held.slice(0, size)
+      held = held.slice(size)
+      return text
+    },
+    // Send one command and read the whole reply.
+    async ask(words) {
+      const tag = `a${++sent} `
+      let out = tag
+      for (const [kind, text] of words) {
+        if (kind === 'plain') {
+          out += uid ? text.replaceAll('{uid}', uid) : text
+          continue
+        }
+        if (kind === 'text' && /^[\x01-\x09\x0b\x0c\x0e-\x7f]*$/.test(text)) {
+          out += `"${text.replace(/[\\"]/g, '\\$&')}"`
+          continue
+        }
+        let bytes = kind === 'kept' ? kept : text
+        if (bytes === null) throw imapMissing
+        if (kind === 'mail' && sender && !text.startsWith('From: ')) bytes = `From: ${sender}\r\n${text}`
+        if (kind !== 'kept') bytes = imapText(new TextEncoder().encode(bytes))
+        // Say how long the value is and wait until the server wants it.
+        await line.write(`${out}{${bytes.length}}\r\n`)
+        await wait(tag)
+        out = bytes
+      }
+      await line.write(out + '\r\n')
+      let all = ''
+      let mail = null
+      for (;;) {
+        let text = await line.line()
+        all += text
+        if (text.startsWith(tag)) {
+          if (!/^ok\s/i.test(text.slice(tag.length))) throw imapRefused
+          if (mail !== null) kept = mail
+          return all
+        }
+        // Skip over a message by its length, so its text is never read as an
+        // answer from the server.
+        for (let size; (size = /\{(\d+)\}\r?\n$/.exec(text)) && all.length <= imapLimit;) {
+          mail = await line.take(Number(size[1]))
+          text = await line.line()
+          all += mail + text
+        }
+        if (all.length > imapLimit) throw imapLarge
+      }
+    },
+    run: command => line.ask([['plain', command]]),
+    // Return what the server offers, in capitals.
+    async offers() {
+      const lines = (await line.run('CAPABILITY')).toUpperCase().split(/\r?\n/)
+      return lines.filter(text => text.startsWith('* CAPABILITY ')).flatMap(text => text.trim().split(/\s+/).slice(2))
+    },
+    // Sign in with an access token instead of a password.
+    async token(user, token, direct) {
+      const proof = btoa(imapText(new TextEncoder().encode(`user=${user}\x01auth=Bearer ${token}\x01\x01`)))
+      const tag = `a${++sent} `
+      await line.write(`${tag}AUTHENTICATE XOAUTH2${direct ? ` ${proof}` : ''}\r\n`)
+      if (!direct) {
+        await wait(tag)
+        await line.write(`${proof}\r\n`)
+      }
+      for (;;) {
+        const text = await line.line()
+        // The server explains a refusal and wants an empty answer.
+        if (text.startsWith('+')) await line.write('\r\n')
+        else if (text.startsWith(tag)) return /^ok\s/i.test(text.slice(tag.length))
+      }
+    },
+    release() {
+      reader.releaseLock()
+      writer.releaseLock()
+    },
+  }
+  return line
+}

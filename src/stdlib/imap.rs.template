@@ -5,32 +5,65 @@ struct BlastoImapOptions {
     token_env: Option<&'static str>,
     url_env: Option<&'static str>,
     user_env: Option<&'static str>,
+    access_token_env: Option<&'static str>,
+    folder: Option<String>,
+    uid: Option<bool>,
 }
 
-/// A checked request. `id` is a message number. `text` is a search, a folder
-/// name or a whole message, depending on the action.
+/// A piece of a command. The pieces follow each other without a space.
+#[derive(Clone)]
+enum BlastoImapWord {
+    /// Fixed text and checked numbers only. `{uid}` is the message that an
+    /// earlier step found.
+    Plain(String),
+    /// Any other text, which is always quoted or sent with its length.
+    Text(String),
+    /// A whole message. The transport adds the sender if it has none.
+    Mail(String),
+    /// A folder with a fixed use, such as Trash. Servers name them differently.
+    Folder(&'static str),
+    /// The message that an earlier step read.
+    Kept,
+}
+
+#[derive(Default)]
+struct BlastoImapStep {
+    words: Vec<BlastoImapWord>,
+    /// What the server must offer, such as `MOVE`. A `!` means it must not.
+    when: &'static str,
+    /// Look for this message in the reply and remember its lasting number.
+    find: Option<String>,
+}
+
+/// A checked request. The steps run in order on one connection, and the first
+/// failure stops the rest.
 struct BlastoImapRequest {
-    action: &'static str,
-    id: String,
-    text: String,
+    steps: Vec<BlastoImapStep>,
+    /// The IDs are lasting numbers instead of positions.
+    uid: bool,
+    /// Return the last reply instead of OK.
+    show: bool,
+    /// Return each byte of the reply as one letter, so a file stays whole.
+    bytes: bool,
     token_env: &'static str,
     url_env: &'static str,
     user_env: &'static str,
+    access_token_env: Option<&'static str>,
 }
 
 /// IMAP numbers messages from 1. Digits alone can never name a range such as
 /// 1:* or start another command.
 fn blasto_imap_id(id: &str) -> Result<String, String> {
-    if !id.bytes().all(|b| b.is_ascii_digit()) || id.parse::<u32>().unwrap_or(0) == 0 {
-        return Err("use the ID of one message, which is a number such as 12".into());
-    }
-    Ok(id.to_owned())
+    let number = id.parse::<u32>().ok().filter(|number| *number > 0 && !id.starts_with('+'));
+    let number = number.ok_or("use the ID of one message, which is a number such as 12")?;
+    Ok(number.to_string())
 }
 
+/// A part of a message is a number such as 2, or 2.1 inside another part.
 fn blasto_imap_part_id(id: &str) -> Result<(), String> {
-    let allowed = |b: u8| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'@');
-    if id.is_empty() || id.len() > 256 || !id.bytes().all(allowed) {
-        return Err("use an attachment ID, not a path or a web address".into());
+    let number = |part: &str| part.len() < 6 && part.parse::<u32>().is_ok_and(|at| at > 0);
+    if id.len() > 64 || !id.split('.').all(number) {
+        return Err("use the ID of one attachment, as listAttachments writes it".into());
     }
     Ok(())
 }
@@ -81,75 +114,615 @@ fn blasto_imap_place(url: &str, name: &str) -> Result<(String, u16, bool), Strin
     Ok((host.to_owned(), port, scheme == "imaps" || port == 993))
 }
 
-fn blasto_imap_dispatch(action: &'static str, id: String, text: String, options: BlastoImapOptions) -> Result<String, String> {
+fn blasto_imap_plain(text: impl Into<String>) -> BlastoImapWord {
+    BlastoImapWord::Plain(text.into())
+}
+
+fn blasto_imap_step(words: Vec<BlastoImapWord>) -> BlastoImapStep {
+    BlastoImapStep { words, ..Default::default() }
+}
+
+fn blasto_imap_when(when: &'static str, words: Vec<BlastoImapWord>) -> BlastoImapStep {
+    BlastoImapStep { words, when, ..Default::default() }
+}
+
+/// Open the folder that the options name, or the inbox.
+fn blasto_imap_open_folder(options: &BlastoImapOptions) -> Result<BlastoImapStep, String> {
+    let folder = blasto_imap_folder(options.folder.clone().unwrap_or("INBOX".into()))?;
+    Ok(blasto_imap_step(vec![blasto_imap_plain("SELECT "), BlastoImapWord::Text(folder)]))
+}
+
+/// Find the lasting number of one message. Its position can change, or come to
+/// mean another message, while we work. A missing message stops the steps.
+fn blasto_imap_find(id: &str, uid: bool) -> BlastoImapStep {
+    BlastoImapStep {
+        words: vec![blasto_imap_plain(format!("{}FETCH {id} (UID)", if uid { "UID " } else { "" }))],
+        find: Some(id.to_owned()),
+        ..Default::default()
+    }
+}
+
+/// Delete the message that an earlier step found. Without UIDPLUS, a server can
+/// only delete every message that is marked in this folder.
+fn blasto_imap_drop(steps: &mut Vec<BlastoImapStep>) {
+    steps.push(blasto_imap_step(vec![blasto_imap_plain("UID STORE {uid} +FLAGS (\\Deleted)")]));
+    steps.push(blasto_imap_when("UIDPLUS", vec![blasto_imap_plain("UID EXPUNGE {uid}")]));
+    steps.push(blasto_imap_when("!UIDPLUS", vec![blasto_imap_plain("EXPUNGE")]));
+}
+
+fn blasto_imap_send_steps(steps: Vec<BlastoImapStep>, show: bool, options: BlastoImapOptions) -> Result<String, String> {
     blasto_imap_transport(BlastoImapRequest {
-        action,
-        id,
-        text,
+        steps,
+        show,
+        bytes: false,
+        uid: options.uid.unwrap_or(false),
         token_env: options.token_env.unwrap_or("IMAP_PASSWORD"),
         url_env: options.url_env.unwrap_or("IMAP_URL"),
         user_env: options.user_env.unwrap_or("IMAP_USER"),
+        access_token_env: options.access_token_env,
     })
 }
 
+fn blasto_imap_search(query: String, group: bool, options: BlastoImapOptions) -> Result<String, String> {
+    let query = blasto_imap_query(query)?;
+    let mut steps = vec![blasto_imap_open_folder(&options)?];
+    let uid = if options.uid == Some(true) { "UID " } else { "" };
+    let ask = |start: &str, middle: &str| {
+        if query.trim().is_empty() {
+            vec![blasto_imap_plain(format!("{uid}{start}ALL"))]
+        } else {
+            vec![blasto_imap_plain(format!("{uid}{start}{middle}TEXT ")), BlastoImapWord::Text(query.clone())]
+        }
+    };
+    let charset = if query.is_ascii() { "" } else { "CHARSET UTF-8 " };
+    if group {
+        steps.push(blasto_imap_when("THREAD=REFERENCES", ask("THREAD REFERENCES UTF-8 ", "")));
+        steps.push(blasto_imap_when("!THREAD=REFERENCES", ask("SEARCH ", charset)));
+    } else {
+        steps.push(blasto_imap_step(ask("SEARCH ", charset)));
+    }
+    blasto_imap_send_steps(steps, true, options)
+}
+
+/// Read something from one message. Some servers answer OK with nothing when
+/// there is no such message.
+fn blasto_imap_read(id: String, what: &str, bytes: bool, options: BlastoImapOptions) -> Result<String, String> {
+    let id = blasto_imap_id(&id)?;
+    let uid = if options.uid == Some(true) { "UID " } else { "" };
+    let ask = blasto_imap_step(vec![blasto_imap_plain(format!("{uid}FETCH {id} ({what})"))]);
+    let reply = blasto_imap_transport(BlastoImapRequest {
+        steps: vec![blasto_imap_open_folder(&options)?, ask],
+        show: true,
+        bytes,
+        uid: !uid.is_empty(),
+        token_env: options.token_env.unwrap_or("IMAP_PASSWORD"),
+        url_env: options.url_env.unwrap_or("IMAP_URL"),
+        user_env: options.user_env.unwrap_or("IMAP_USER"),
+        access_token_env: options.access_token_env,
+    })?;
+    if !reply.lines().any(|line| line.starts_with("* ") && line.to_ascii_uppercase().contains(" FETCH (")) {
+        return Err(BLASTO_IMAP_MISSING.into());
+    }
+    Ok(reply)
+}
+
+fn blasto_imap_move(id: String, folder: BlastoImapWord, copy: bool, options: BlastoImapOptions) -> Result<String, String> {
+    let id = blasto_imap_id(&id)?;
+    let mut steps = vec![blasto_imap_open_folder(&options)?, blasto_imap_find(&id, options.uid == Some(true))];
+    if copy {
+        steps.push(blasto_imap_step(vec![blasto_imap_plain("UID COPY {uid} "), folder]));
+    } else {
+        steps.push(blasto_imap_when("MOVE", vec![blasto_imap_plain("UID MOVE {uid} "), folder.clone()]));
+        steps.push(blasto_imap_when("!MOVE", vec![blasto_imap_plain("UID COPY {uid} "), folder]));
+        steps.push(blasto_imap_when("!MOVE", vec![blasto_imap_plain("UID STORE {uid} +FLAGS (\\Deleted)")]));
+        steps.push(blasto_imap_when("!MOVE UIDPLUS", vec![blasto_imap_plain("UID EXPUNGE {uid}")]));
+        steps.push(blasto_imap_when("!MOVE !UIDPLUS", vec![blasto_imap_plain("EXPUNGE")]));
+    }
+    blasto_imap_send_steps(steps, false, options)
+}
+
+fn blasto_imap_mark(id: String, sign: char, flag: &str, options: BlastoImapOptions) -> Result<String, String> {
+    let id = blasto_imap_id(&id)?;
+    let name = flag.strip_prefix('\\').unwrap_or(flag);
+    let safe = |c: char| c.is_ascii_alphanumeric() || matches!(c, '$' | '_' | '.' | '-');
+    if name.is_empty() || name.len() > 100 || !name.chars().all(safe) {
+        return Err("use one mark, such as \\Flagged or $Paid".into());
+    }
+    let mut steps = vec![blasto_imap_open_folder(&options)?];
+    if options.uid == Some(true) {
+        steps.push(blasto_imap_find(&id, true));
+        steps.push(blasto_imap_step(vec![blasto_imap_plain(format!("UID STORE {{uid}} {sign}FLAGS ({flag})"))]));
+    } else {
+        steps.push(blasto_imap_step(vec![blasto_imap_plain(format!("STORE {id} {sign}FLAGS ({flag})"))]));
+    }
+    blasto_imap_send_steps(steps, false, options)
+}
+
+fn blasto_imap_save(folder: &'static str, mail: String) -> BlastoImapStep {
+    blasto_imap_step(vec![
+        blasto_imap_plain("APPEND "),
+        BlastoImapWord::Folder(folder),
+        blasto_imap_plain(" "),
+        BlastoImapWord::Mail(mail),
+    ])
+}
+
+/// Open Drafts and find one draft.
+fn blasto_imap_draft(id: &str, options: &BlastoImapOptions) -> Result<Vec<BlastoImapStep>, String> {
+    let id = blasto_imap_id(id)?;
+    Ok(vec![
+        blasto_imap_step(vec![blasto_imap_plain("SELECT "), BlastoImapWord::Folder("Drafts")]),
+        blasto_imap_find(&id, options.uid == Some(true)),
+    ])
+}
+
 fn blasto_imap_list_messages(query: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("listMessages", String::new(), blasto_imap_query(query)?, options)
+    blasto_imap_search(query, false, options)
 }
 fn blasto_imap_list_threads(query: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("listThreads", String::new(), blasto_imap_query(query)?, options)
+    blasto_imap_search(query, true, options)
 }
 fn blasto_imap_get_message(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("getMessage", blasto_imap_id(&id)?, String::new(), options)
+    blasto_imap_read(id, "FLAGS BODY[]", false, options)
 }
+fn blasto_imap_list_attachments(id: String, options: BlastoImapOptions) -> Result<String, String> {
+    let reply = blasto_imap_read(id, "BODYSTRUCTURE", true, options)?;
+    let parts = blasto_imap_parts(&blasto_imap_fetched(&reply)?)?;
+    let mut out = String::from("[");
+    for part in parts.iter().filter(|part| part.file) {
+        if out.len() > 1 {
+            out.push(',');
+        }
+        out.push_str("{\"id\":");
+        blasto_words_quote(&part.id, &mut out);
+        out.push_str(",\"filename\":");
+        blasto_words_quote(&part.name, &mut out);
+        out.push_str(",\"mimeType\":");
+        blasto_words_quote(&part.kind, &mut out);
+        out.push('}');
+    }
+    out.push(']');
+    Ok(out)
+}
+/// Return one file as base64, however the sender wrote it.
 fn blasto_imap_get_attachment(id: String, attachment_id: String, options: BlastoImapOptions) -> Result<String, String> {
     blasto_imap_part_id(&attachment_id)?;
-    blasto_imap_dispatch("getAttachment", blasto_imap_id(&id)?, String::new(), options)
+    let reply = blasto_imap_read(id, &format!("BODYSTRUCTURE BODY.PEEK[{attachment_id}]"), true, options)?;
+    let items = blasto_imap_fetched(&reply)?;
+    let missing = "the message has no attachment with that ID. Use listAttachments to see them";
+    let part = blasto_imap_parts(&items)?.into_iter().find(|part| part.id == attachment_id).ok_or(missing)?;
+    let text = blasto_imap_item(&items, &format!("BODY[{attachment_id}]")).and_then(BlastoImapItem::text);
+    let bytes = blasto_imap_raw(text.ok_or(missing)?);
+    let bytes = match part.encoding.as_str() {
+        "BASE64" => blasto_imap_unbase64(&bytes),
+        "QUOTED-PRINTABLE" => blasto_imap_unquote(&bytes, false),
+        _ => bytes,
+    };
+    Ok(blasto_mail_base64(&bytes))
 }
 fn blasto_imap_list_drafts(options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("listDrafts", String::new(), String::new(), options)
+    let uid = if options.uid == Some(true) { "UID " } else { "" };
+    let steps = vec![
+        blasto_imap_step(vec![blasto_imap_plain("SELECT "), BlastoImapWord::Folder("Drafts")]),
+        blasto_imap_step(vec![blasto_imap_plain(format!("{uid}SEARCH ALL"))]),
+    ];
+    blasto_imap_send_steps(steps, true, options)
 }
 fn blasto_imap_create_draft(json: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("createDraft", String::new(), blasto_imap_mail(&json)?, options)
+    blasto_imap_send_steps(vec![blasto_imap_save("Drafts", blasto_imap_mail(&json)?)], false, options)
 }
 fn blasto_imap_update_draft(id: String, json: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("updateDraft", blasto_imap_id(&id)?, blasto_imap_mail(&json)?, options)
+    // Find the old draft before the new one can take its position. Save before
+    // deleting, so a failure never loses both.
+    let mut steps = blasto_imap_draft(&id, &options)?;
+    steps.push(blasto_imap_save("Drafts", blasto_imap_mail(&json)?));
+    blasto_imap_drop(&mut steps);
+    blasto_imap_send_steps(steps, false, options)
 }
 fn blasto_imap_delete_draft(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("deleteDraft", blasto_imap_id(&id)?, String::new(), options)
+    let mut steps = blasto_imap_draft(&id, &options)?;
+    blasto_imap_drop(&mut steps);
+    blasto_imap_send_steps(steps, false, options)
 }
+/// Keep a copy in Sent. Use blasto:smtp to deliver the message.
 fn blasto_imap_send(json: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("send", String::new(), blasto_imap_mail(&json)?, options)
+    blasto_imap_send_steps(vec![blasto_imap_save("Sent", blasto_imap_mail(&json)?)], false, options)
 }
 fn blasto_imap_send_draft(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("sendDraft", blasto_imap_id(&id)?, String::new(), options)
+    let mut steps = blasto_imap_draft(&id, &options)?;
+    steps.push(blasto_imap_step(vec![blasto_imap_plain("UID FETCH {uid} (BODY.PEEK[])")]));
+    steps.push(blasto_imap_step(vec![
+        blasto_imap_plain("APPEND "),
+        BlastoImapWord::Folder("Sent"),
+        blasto_imap_plain(" "),
+        BlastoImapWord::Kept,
+    ]));
+    blasto_imap_drop(&mut steps);
+    blasto_imap_send_steps(steps, false, options)
 }
 fn blasto_imap_list_labels(options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("listLabels", String::new(), String::new(), options)
+    blasto_imap_send_steps(vec![blasto_imap_step(vec![blasto_imap_plain("LIST \"\" *")])], true, options)
 }
 fn blasto_imap_create_label(name: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("createLabel", String::new(), blasto_imap_folder(name)?, options)
+    let words = vec![blasto_imap_plain("CREATE "), BlastoImapWord::Text(blasto_imap_folder(name)?)];
+    blasto_imap_send_steps(vec![blasto_imap_step(words)], false, options)
+}
+fn blasto_imap_rename_label(name: String, new_name: String, options: BlastoImapOptions) -> Result<String, String> {
+    let words = vec![
+        blasto_imap_plain("RENAME "),
+        BlastoImapWord::Text(blasto_imap_folder(name)?),
+        blasto_imap_plain(" "),
+        BlastoImapWord::Text(blasto_imap_folder(new_name)?),
+    ];
+    blasto_imap_send_steps(vec![blasto_imap_step(words)], false, options)
 }
 fn blasto_imap_delete_label(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("deleteLabel", String::new(), blasto_imap_folder(id)?, options)
+    let words = vec![blasto_imap_plain("DELETE "), BlastoImapWord::Text(blasto_imap_folder(id)?)];
+    blasto_imap_send_steps(vec![blasto_imap_step(words)], false, options)
 }
 fn blasto_imap_add_label(id: String, label_id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("addLabel", blasto_imap_id(&id)?, blasto_imap_folder(label_id)?, options)
+    blasto_imap_move(id, BlastoImapWord::Text(blasto_imap_folder(label_id)?), false, options)
+}
+fn blasto_imap_copy_message(id: String, name: String, options: BlastoImapOptions) -> Result<String, String> {
+    blasto_imap_move(id, BlastoImapWord::Text(blasto_imap_folder(name)?), true, options)
 }
 fn blasto_imap_remove_label(id: String, label_id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("removeLabel", blasto_imap_id(&id)?, blasto_imap_folder(label_id)?, options)
+    blasto_imap_folder(label_id)?;
+    blasto_imap_trash(id, options)
 }
 fn blasto_imap_mark_read(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("markRead", blasto_imap_id(&id)?, String::new(), options)
+    blasto_imap_mark(id, '+', "\\Seen", options)
 }
 fn blasto_imap_mark_unread(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("markUnread", blasto_imap_id(&id)?, String::new(), options)
+    blasto_imap_mark(id, '-', "\\Seen", options)
+}
+fn blasto_imap_add_flag(id: String, flag: String, options: BlastoImapOptions) -> Result<String, String> {
+    blasto_imap_mark(id, '+', &flag, options)
+}
+fn blasto_imap_remove_flag(id: String, flag: String, options: BlastoImapOptions) -> Result<String, String> {
+    blasto_imap_mark(id, '-', &flag, options)
 }
 fn blasto_imap_archive(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("archive", blasto_imap_id(&id)?, String::new(), options)
+    blasto_imap_move(id, BlastoImapWord::Folder("Archive"), false, options)
 }
 fn blasto_imap_trash(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("trash", blasto_imap_id(&id)?, String::new(), options)
+    blasto_imap_move(id, BlastoImapWord::Folder("Trash"), false, options)
 }
 fn blasto_imap_delete_message(id: String, options: BlastoImapOptions) -> Result<String, String> {
-    blasto_imap_dispatch("deleteMessage", blasto_imap_id(&id)?, String::new(), options)
+    let id = blasto_imap_id(&id)?;
+    let mut steps = vec![blasto_imap_open_folder(&options)?, blasto_imap_find(&id, options.uid == Some(true))];
+    blasto_imap_drop(&mut steps);
+    blasto_imap_send_steps(steps, false, options)
+}
+
+/// Send any command. Each ? outside quotes takes the next value, which is
+/// always quoted or sent with its length, so it stays one piece of text.
+fn blasto_imap_command(command: String, values: String, options: BlastoImapOptions) -> Result<String, String> {
+    let command = command.trim();
+    let mut rest = values.trim();
+    let mut values = blasto_words_list(&mut rest)
+        .filter(|values| rest.is_empty() && !values.iter().any(|value| value.contains('\0')))
+        .ok_or("write the values as a list of text and numbers, such as [\"tea\", 2]")?
+        .into_iter();
+    if command.len() > 65536 || values.as_slice().iter().map(String::len).sum::<usize>() > BLASTO_IMAP_LIMIT {
+        return Err("the command exceeds 1 MiB".into());
+    }
+    if command.is_empty() || !command.chars().all(|c| c == ' ' || c.is_ascii_graphic()) {
+        return Err("write the command on one line of plain characters. Use ? for any other text".into());
+    }
+    let mut first = command.split(' ');
+    let name = first.next().unwrap_or_default().to_ascii_uppercase();
+    if matches!(name.as_str(), "LOGIN" | "AUTHENTICATE" | "STARTTLS" | "LOGOUT" | "IDLE" | "COMPRESS" | "UNAUTHENTICATE") {
+        return Err("this command changes the connection, which Blasto manages itself".into());
+    }
+    let mut steps = Vec::new();
+    // These work on an open folder. Others name a folder or need none.
+    let inside = ["CHECK", "CLOSE", "COPY", "EXPUNGE", "FETCH", "MOVE", "SEARCH", "SORT", "STORE", "THREAD", "UID"];
+    if options.folder.is_some() || inside.contains(&name.as_str()) {
+        steps.push(blasto_imap_open_folder(&options)?);
+    }
+    if options.uid.is_some() {
+        return Err("write UID in the command instead of the uid option".into());
+    }
+    let counts = "give the command one value for each ?";
+    let (mut words, mut plain, mut quoted, mut escaped) = (Vec::new(), String::new(), false, false);
+    for letter in command.chars() {
+        match letter {
+            '?' if !quoted => {
+                words.push(blasto_imap_plain(std::mem::take(&mut plain)));
+                words.push(BlastoImapWord::Text(values.next().ok_or(counts)?));
+                continue;
+            }
+            // A length would make the server wait for more.
+            '{' if !quoted => return Err("use ? and a value instead of a length in braces".into()),
+            '"' if !escaped => quoted = !quoted,
+            _ => {}
+        }
+        escaped = quoted && letter == '\\' && !escaped;
+        plain.push(letter);
+    }
+    if quoted {
+        return Err("close every quote in the command".into());
+    }
+    if values.next().is_some() {
+        return Err(counts.into());
+    }
+    words.push(blasto_imap_plain(plain));
+    steps.push(blasto_imap_step(words));
+    blasto_imap_send_steps(steps, true, options)
+}
+
+/// One value in a reply, such as `NIL`, `"text"` or `(a list)`.
+enum BlastoImapItem {
+    Word(String),
+    Text(String),
+    List(Vec<BlastoImapItem>),
+}
+
+impl BlastoImapItem {
+    fn text(&self) -> Option<&str> {
+        match self {
+            Self::Text(text) => Some(text),
+            _ => None,
+        }
+    }
+
+    fn list(&self) -> &[BlastoImapItem] {
+        match self {
+            Self::List(list) => list,
+            _ => &[],
+        }
+    }
+}
+
+struct BlastoImapPart {
+    id: String,
+    name: String,
+    kind: String,
+    encoding: String,
+    file: bool,
+}
+
+const BLASTO_IMAP_MISSING: &str = "the mail server has no message with that ID";
+const BLASTO_IMAP_UNREADABLE: &str = "the mail server described the message in a way that Blasto cannot read";
+
+/// Read the values that a FETCH returned. Every letter of the reply is a byte.
+fn blasto_imap_fetched(reply: &str) -> Result<Vec<BlastoImapItem>, String> {
+    // A server can also mention other messages here, so take the full one.
+    for (at, _) in reply.match_indices(" FETCH (") {
+        let start = reply[..at].rfind('\n').map_or(0, |at| at + 1);
+        let id = reply[start..at].strip_prefix("* ");
+        if !id.is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit())) {
+            continue;
+        }
+        let mut rest = &reply[at + " FETCH ".len()..];
+        if let Some(BlastoImapItem::List(items)) = blasto_imap_value(&mut rest, 0) {
+            if blasto_imap_item(&items, "BODYSTRUCTURE").is_some() {
+                return Ok(items);
+            }
+        }
+    }
+    Err(BLASTO_IMAP_UNREADABLE.into())
+}
+
+fn blasto_imap_item<'a>(items: &'a [BlastoImapItem], name: &str) -> Option<&'a BlastoImapItem> {
+    let named = |item: &BlastoImapItem| matches!(item, BlastoImapItem::Word(word) if word.eq_ignore_ascii_case(name));
+    items.get(items.iter().step_by(2).position(named)? * 2 + 1)
+}
+
+fn blasto_imap_value(rest: &mut &str, depth: usize) -> Option<BlastoImapItem> {
+    if let Some(after) = rest.strip_prefix('(') {
+        *rest = after;
+        let mut list = Vec::new();
+        loop {
+            *rest = rest.trim_start_matches(' ');
+            if let Some(after) = rest.strip_prefix(')') {
+                *rest = after;
+                return Some(BlastoImapItem::List(list));
+            }
+            if depth > 64 {
+                return None;
+            }
+            list.push(blasto_imap_value(rest, depth + 1)?);
+        }
+    }
+    if let Some(after) = rest.strip_prefix('"') {
+        let mut text = String::new();
+        let mut letters = after.char_indices();
+        loop {
+            match letters.next()? {
+                (at, '"') => {
+                    *rest = &after[at + 1..];
+                    return Some(BlastoImapItem::Text(text));
+                }
+                (_, '\\') => text.push(letters.next()?.1),
+                (_, letter) => text.push(letter),
+            }
+        }
+    }
+    if let Some(after) = rest.strip_prefix('{') {
+        let (size, after) = after.split_once("}\r\n")?;
+        let size = size.parse().ok()?;
+        let text: String = after.chars().take(size).collect();
+        *rest = &after[text.len()..];
+        return (text.chars().count() == size).then_some(BlastoImapItem::Text(text));
+    }
+    let end = rest.find([' ', '(', ')', '\r', '\n']).filter(|end| *end > 0)?;
+    let (word, after) = rest.split_at(end);
+    *rest = after;
+    Some(BlastoImapItem::Word(word.to_owned()))
+}
+
+fn blasto_imap_parts(items: &[BlastoImapItem]) -> Result<Vec<BlastoImapPart>, String> {
+    let body = blasto_imap_item(items, "BODYSTRUCTURE").map(BlastoImapItem::list).unwrap_or_default();
+    let mut parts = Vec::new();
+    blasto_imap_walk(body, String::new(), &mut parts).ok_or(BLASTO_IMAP_UNREADABLE)?;
+    Ok(parts)
+}
+
+fn blasto_imap_walk(body: &[BlastoImapItem], id: String, parts: &mut Vec<BlastoImapPart>) -> Option<()> {
+    // Several parts come first as lists. A single part starts with its type.
+    if let BlastoImapItem::List(_) = body.first()? {
+        for (at, part) in body.iter().take_while(|item| matches!(item, BlastoImapItem::List(_))).enumerate() {
+            let dot = if id.is_empty() { "" } else { "." };
+            blasto_imap_walk(part.list(), format!("{id}{dot}{}", at + 1), parts)?;
+        }
+        return Some(());
+    }
+    let kind = format!("{}/{}", body.first()?.text()?, body.get(1)?.text()?).to_ascii_lowercase();
+    let none = Vec::new();
+    // Its place depends on the type, but only this list starts with a word that
+    // says how to show the part.
+    let place = body.get(7..).unwrap_or_default().iter().map(BlastoImapItem::list).find(|list| {
+        let first = list.first().and_then(BlastoImapItem::text).unwrap_or_default();
+        list.len() == 2 && ["attachment", "inline"].iter().any(|word| first.eq_ignore_ascii_case(word))
+    });
+    let place = place.unwrap_or(&none);
+    let attached = place.first().and_then(BlastoImapItem::text).is_some_and(|word| word.eq_ignore_ascii_case("attachment"));
+    let name = place
+        .get(1)
+        .and_then(|list| blasto_imap_named(list.list(), "filename"))
+        .or_else(|| blasto_imap_named(body.get(2)?.list(), "name"));
+    parts.push(BlastoImapPart {
+        id: if id.is_empty() { "1".into() } else { id },
+        file: attached || name.is_some() || kind == "message/rfc822",
+        name: name.unwrap_or_default(),
+        kind,
+        encoding: body.get(5).and_then(BlastoImapItem::text).unwrap_or_default().to_ascii_uppercase(),
+    });
+    Some(())
+}
+
+/// Find a value in a list of names and values. A long name comes in numbered
+/// pieces, and a `*` marks a piece with percent signs.
+fn blasto_imap_named(list: &[BlastoImapItem], name: &str) -> Option<String> {
+    let find = |wanted: &str| {
+        let mut pairs = list.chunks_exact(2);
+        pairs.find(|pair| pair[0].text().is_some_and(|key| key.eq_ignore_ascii_case(wanted)))?[1].text()
+    };
+    // The first piece also names the alphabet, as in UTF-8''caf%C3%A9.
+    let start = |text: &str| match text.splitn(3, '\'').collect::<Vec<_>>().as_slice() {
+        [set, _, rest] => ((*set).to_owned(), blasto_imap_hex(&blasto_imap_raw(rest), b'%')),
+        _ => (String::new(), blasto_imap_hex(&blasto_imap_raw(text), b'%')),
+    };
+    if let Some(text) = find(&format!("{name}*")) {
+        let (charset, bytes) = start(text);
+        return Some(blasto_imap_letters(&bytes, &charset));
+    }
+    let (mut charset, mut bytes, mut count) = (String::new(), Vec::new(), 0);
+    loop {
+        if let Some(text) = find(&format!("{name}*{count}*")) {
+            if count == 0 {
+                (charset, bytes) = start(text);
+            } else {
+                bytes.extend(blasto_imap_hex(&blasto_imap_raw(text), b'%'));
+            }
+        } else if let Some(text) = find(&format!("{name}*{count}")) {
+            bytes.extend(blasto_imap_raw(text));
+        } else {
+            break;
+        }
+        count += 1;
+    }
+    if count > 0 {
+        return Some(blasto_imap_letters(&bytes, &charset));
+    }
+    find(name).map(blasto_imap_words)
+}
+
+/// Turn a reply back into bytes. Each letter is one byte.
+fn blasto_imap_raw(text: &str) -> Vec<u8> {
+    text.chars().map(|letter| letter as u8).collect()
+}
+
+/// Turn a byte written as a mark and two digits back into the byte.
+fn blasto_imap_hex(text: &[u8], mark: u8) -> Vec<u8> {
+    let digit = |at: usize| text.get(at).and_then(|byte| char::from(*byte).to_digit(16));
+    let (mut out, mut at) = (Vec::new(), 0);
+    while at < text.len() {
+        match (text[at] == mark, digit(at + 1), digit(at + 2)) {
+            (true, Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
+                at += 3;
+            }
+            _ => {
+                out.push(text[at]);
+                at += 1;
+            }
+        }
+    }
+    out
+}
+
+/// Read quoted-printable text. In a header, `_` means a space.
+fn blasto_imap_unquote(text: &[u8], header: bool) -> Vec<u8> {
+    if header {
+        let spaced: Vec<u8> = text.iter().map(|byte| if *byte == b'_' { b' ' } else { *byte }).collect();
+        return blasto_imap_hex(&spaced, b'=');
+    }
+    // An = at the end joins two lines.
+    let mut joined = Vec::new();
+    for line in text.split_inclusive(|byte| *byte == b'\n') {
+        let words = line.trim_ascii_end();
+        if let Some(open) = words.strip_suffix(b"=") {
+            joined.extend_from_slice(open);
+        } else {
+            joined.extend_from_slice(words);
+            let end = [&b"\r\n"[..], b"\n"].into_iter().find(|end| line.ends_with(end));
+            joined.extend_from_slice(end.unwrap_or_default());
+        }
+    }
+    blasto_imap_hex(&joined, b'=')
+}
+
+fn blasto_imap_unbase64(text: &[u8]) -> Vec<u8> {
+    let (mut out, mut bits, mut held) = (Vec::new(), 0u32, 0);
+    for byte in text {
+        let digit = match byte {
+            b'A'..=b'Z' => byte - b'A',
+            b'a'..=b'z' => byte - b'a' + 26,
+            b'0'..=b'9' => byte - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            b'=' => break,
+            _ => continue,
+        };
+        bits = (bits << 6) | u32::from(digit);
+        held += 6;
+        if held >= 8 {
+            held -= 8;
+            out.push((bits >> held) as u8);
+        }
+    }
+    out
+}
+
+fn blasto_imap_letters(bytes: &[u8], charset: &str) -> String {
+    match charset.to_ascii_lowercase().as_str() {
+        "iso-8859-1" | "latin1" | "windows-1252" => bytes.iter().map(|byte| char::from(*byte)).collect(),
+        _ => String::from_utf8_lossy(bytes).into_owned(),
+    }
+}
+
+/// Read header text such as `=?UTF-8?B?4piV?=`.
+fn blasto_imap_words(text: &str) -> String {
+    let raw = |text: &str| blasto_imap_letters(&blasto_imap_raw(text), "");
+    let (mut out, mut rest, mut joined) = (String::new(), text, false);
+    while let Some(start) = rest.find("=?") {
+        let pieces: Vec<_> = rest[start + 2..].splitn(3, '?').collect();
+        let word = match pieces.as_slice() {
+            [set, how, after] => after.split_once("?=").map(|(word, after)| (*set, *how, word, after)),
+            _ => None,
+        };
+        let Some((set, how, word, after)) = word else { break };
+        let bytes = blasto_imap_raw(word);
+        let bytes = if how.eq_ignore_ascii_case("b") { blasto_imap_unbase64(&bytes) } else { blasto_imap_unquote(&bytes, true) };
+        // A space between two such words is not part of the text.
+        if !(joined && rest[..start].trim().is_empty()) {
+            out.push_str(&raw(&rest[..start]));
+        }
+        out.push_str(&blasto_imap_letters(&bytes, set));
+        (rest, joined) = (after, true);
+    }
+    out + &raw(rest)
 }

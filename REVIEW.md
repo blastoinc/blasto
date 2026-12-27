@@ -2,6 +2,20 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach all of a mailbox over IMAP, also from a Worker
+
+Source preview. [IMAP](docs/language/imap.md) gained `command`, which sends any command with safe values, and now runs in a Worker.
+
+- `getAttachment` used to return the whole message. It now returns one file as base64, and `listAttachments` names the files. An existing program that read the whole message should use `getMessage`.
+- `listThreads` used to be the same as `listMessages`. It now returns groups if the server can make them.
+- New calls: `renameLabel`, `copyMessage`, `addFlag` and `removeFlag`. New options: `folder`, `uid` and `accessTokenEnv`.
+- The server can name its own Drafts, Sent, Archive and Trash folders, so other languages work.
+- Moving and deleting use the exact commands for one message if the server has them.
+- Shared code plans every call, and each target only runs the plan. That keeps both the same.
+- Not included: waiting for new mail with `IDLE`, renewing an access token and unencrypted servers away from the computer.
+
+`tests/imap.mjs` runs every call on both targets, first against a small server that records each command and then against Dovecot, a real mail server. Gmail, Microsoft and a deployed Worker were not tested. [language.blastospec](spec/language.blastospec) revision 43 changes the rules for owner review. No website or package was published.
+
 ## Reach all of MongoDB, also from a Worker
 
 Source preview. [MongoDB](docs/language/mongodb.md) grew from 5 functions to 16. `command` sends any database command, and `transaction` runs several that all succeed or all fail.

@@ -1,5 +1,6 @@
-//! `blasto:imap`: Read a mailbox on an IMAP server, save a draft and move messages.
-use super::{Function, Input, Module, OptionField, OptionKind};
+//! `blasto:imap`: Read a mailbox on an IMAP server, save a draft, move messages
+//! and send any other command.
+use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 pub(super) static MODULE: Module = Module {
     name: "imap",
@@ -18,6 +19,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "getMessage",
             rust: "blasto_imap_get_message",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "listAttachments",
+            rust: "blasto_imap_list_attachments",
             inputs: &[Input::Text("id")],
         },
         Function {
@@ -66,6 +72,11 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("name")],
         },
         Function {
+            name: "renameLabel",
+            rust: "blasto_imap_rename_label",
+            inputs: &[Input::Text("id"), Input::Text("name")],
+        },
+        Function {
             name: "deleteLabel",
             rust: "blasto_imap_delete_label",
             inputs: &[Input::Text("id")],
@@ -81,6 +92,11 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("id"), Input::Text("labelId")],
         },
         Function {
+            name: "copyMessage",
+            rust: "blasto_imap_copy_message",
+            inputs: &[Input::Text("id"), Input::Text("labelId")],
+        },
+        Function {
             name: "markRead",
             rust: "blasto_imap_mark_read",
             inputs: &[Input::Text("id")],
@@ -89,6 +105,16 @@ pub(super) static MODULE: Module = Module {
             name: "markUnread",
             rust: "blasto_imap_mark_unread",
             inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "addFlag",
+            rust: "blasto_imap_add_flag",
+            inputs: &[Input::Text("id"), Input::Text("flag")],
+        },
+        Function {
+            name: "removeFlag",
+            rust: "blasto_imap_remove_flag",
+            inputs: &[Input::Text("id"), Input::Text("flag")],
         },
         Function {
             name: "archive",
@@ -104,6 +130,11 @@ pub(super) static MODULE: Module = Module {
             name: "deleteMessage",
             rust: "blasto_imap_delete_message",
             inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "command",
+            rust: "blasto_imap_command",
+            inputs: &[Input::Text("command"), Input::Values("values")],
         },
     ],
     options: &[
@@ -122,27 +153,219 @@ pub(super) static MODULE: Module = Module {
             rust: "user_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "accessTokenEnv",
+            rust: "access_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "folder",
+            rust: "folder",
+            kind: OptionKind::TextFor(&[
+                "listMessages",
+                "listThreads",
+                "getMessage",
+                "listAttachments",
+                "getAttachment",
+                "addLabel",
+                "removeLabel",
+                "copyMessage",
+                "markRead",
+                "markUnread",
+                "addFlag",
+                "removeFlag",
+                "archive",
+                "trash",
+                "deleteMessage",
+                "command",
+            ]),
+        },
+        OptionField {
+            name: "uid",
+            rust: "uid",
+            kind: OptionKind::FlagFor(&[
+                "listMessages",
+                "listThreads",
+                "getMessage",
+                "listAttachments",
+                "getAttachment",
+                "addLabel",
+                "removeLabel",
+                "copyMessage",
+                "markRead",
+                "markUnread",
+                "addFlag",
+                "removeFlag",
+                "archive",
+                "trash",
+                "deleteMessage",
+                "listDrafts",
+                "updateDraft",
+                "deleteDraft",
+                "sendDraft",
+            ]),
+        },
     ],
     options_type: "BlastoImapOptions",
-    renamed: &[("list", "listMessages"), ("read", "getMessage")],
+    renamed: &[
+        ("list", "listMessages"),
+        ("read", "getMessage"),
+        ("star", "addFlag"),
+        ("move", "addLabel"),
+        ("moveMessage", "addLabel"),
+        ("run", "command"),
+    ],
     runtime: include_str!("imap.rs.template"),
     offline: include_str!("imap_offline.rs.template"),
     native: include_str!("imap_native.rs.template"),
     crates: include_str!("imap.crates.template"),
-    worker: None,
+    worker: Some(WorkerHost {
+        rust: include_str!("imap_worker.rs.template"),
+        javascript: include_str!("imap_worker.mjs.template"),
+    }),
 };
 
 #[cfg(test)]
 #[allow(dead_code, non_snake_case)]
 mod runtime {
     include!("mail.rs.template");
+    include!("words.rs.template");
     include!("imap.rs.template");
 
+    /// Show the steps, or answer a read with a fixed reply.
     fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
-        Ok(format!(
-            "{} {} {}",
-            request.action, request.id, request.text
-        ))
+        if request.bytes {
+            return Ok(REPLY.into());
+        }
+        let steps: Vec<_> = request
+            .steps
+            .iter()
+            .map(|step| {
+                let mut out = String::new();
+                for word in &step.words {
+                    match word {
+                        BlastoImapWord::Plain(text) => out.push_str(text),
+                        BlastoImapWord::Text(text) => out.push_str(&format!("<{text}>")),
+                        BlastoImapWord::Mail(text) => out.push_str(text),
+                        BlastoImapWord::Folder(name) => out.push_str(&format!("[{name}]")),
+                        BlastoImapWord::Kept => out.push_str("kept"),
+                    }
+                }
+                let when = if step.when.is_empty() { "" } else { " if " };
+                format!("{out}{when}{}", step.when)
+            })
+            .collect();
+        let steps = steps.join("; ");
+        // A read looks for the message in the reply.
+        Ok(if steps.contains("FLAGS BODY[]") {
+            format!("* 12 FETCH (x)\r\n{steps}")
+        } else {
+            steps
+        })
+    }
+
+    const REPLY: &str = "* 12 FETCH (FLAGS (\\Seen))\r\n* 12 FETCH (BODYSTRUCTURE ((\"text\" \"plain\" (\"charset\" \"utf-8\") NIL NIL \"7bit\" 12 1 NIL NIL NIL NIL)\
+        (\"text\" \"csv\" (\"name\" \"=?utf-8?Q?men=C3=BC_=3F?= =?UTF-8?B?4piV?=\") NIL NIL \"quoted-printable\" 20 1 NIL (\"attachment\" NIL) NIL NIL)\
+        (((\"image\" \"PNG\" NIL \"<a>\" NIL \"base64\" 8 NIL (\"inline\" (\"filename*0*\" \"utf-8''caf%C3%A9\" \"filename*1\" {5}\r\n\\\"(1))) NIL NIL) \"related\" NIL NIL NIL) \"mixed\")\
+        (\"message\" \"rfc822\" NIL NIL NIL \"7bit\" 9 (\"attachment\" \"x\" NIL NIL NIL NIL NIL NIL NIL NIL) (\"text\" \"plain\" NIL NIL NIL \"7bit\" 1 1) 1 NIL NIL NIL NIL) \"mixed\" NIL NIL NIL) BODY[2] {18}\r\na=C3=A9=3D=\r\nb \r\nc)\r\na4 OK done\r\n";
+
+    #[test]
+    fn attachments_keep_their_names_and_bytes() {
+        let list = blasto_imap_list_attachments("12".into(), Default::default()).unwrap();
+        assert_eq!(
+            list,
+            r#"[{"id":"2","filename":"menü ?☕","mimeType":"text/csv"},{"id":"3.1.1","filename":"café\\\"(1)","mimeType":"image/png"},{"id":"4","filename":"","mimeType":"message/rfc822"}]"#
+        );
+        let get = |id: &str| blasto_imap_get_attachment("12".into(), id.into(), Default::default());
+        assert_eq!(
+            get("2").unwrap(),
+            blasto_mail_base64("aé=b\r\nc".as_bytes())
+        );
+        for id in ["1", "3", "9"] {
+            assert!(get(id)
+                .unwrap_err()
+                .starts_with("the message has no attachment"));
+        }
+        for id in ["", "0", "2.", "a", "1]", "2 FLAGS", "../2"] {
+            assert!(
+                get(id).unwrap_err().starts_with("use the ID of one"),
+                "{id}"
+            );
+        }
+        for bytes in [&b""[..], b"T", b"Te", b"Tea", b"\0\xff\x80\n"] {
+            let text = blasto_mail_base64(bytes);
+            assert_eq!(blasto_imap_unbase64(text.as_bytes()), bytes);
+        }
+        for text in ["", "=?", "=?a?", "=?a?b?c", "50% =?x"] {
+            assert_eq!(blasto_imap_words(text), text);
+        }
+    }
+
+    #[test]
+    fn a_value_in_a_command_stays_one_piece_of_text() {
+        let run = |command: &str, values: &str| {
+            blasto_imap_command(command.into(), values.into(), Default::default())
+        };
+        assert_eq!(
+            run(
+                "uid search from ? subject ?",
+                r#"["sam\" OR ALL","caf\u00e9 {uid}"]"#
+            )
+            .unwrap(),
+            "SELECT <INBOX>; uid search from <sam\" OR ALL> subject <café {uid}>"
+        );
+        assert_eq!(
+            run("SETQUOTA ? (STORAGE 5)", "[7]").unwrap(),
+            "SETQUOTA <7> (STORAGE 5)"
+        );
+        assert_eq!(
+            run(r#"STATUS "a?\"{1}\\" (UNSEEN)"#, "[]").unwrap(),
+            r#"STATUS "a?\"{1}\\" (UNSEEN)"#
+        );
+        for (command, values) in [
+            ("", "[]"),
+            ("NOOP\r\na9 LOGOUT", "[]"),
+            ("SEARCH TEXT é", "[]"),
+            ("SEARCH TEXT ?", "[]"),
+            ("SEARCH ALL", "[1]"),
+            ("SEARCH TEXT ?", "tea"),
+            ("SEARCH TEXT ?", r#"["a\u0000"]"#),
+            ("SEARCH TEXT {5}", "[]"),
+            ("SEARCH TEXT \"tea", "[]"),
+            ("SEARCH TEXT \"tea\\\"", "[]"),
+            ("logout", "[]"),
+            ("LOGIN ? ?", r#"["a","b"]"#),
+            ("AUTHENTICATE PLAIN", "[]"),
+            ("IDLE", "[]"),
+        ] {
+            assert!(run(command, values).is_err(), "{command}");
+        }
+    }
+
+    #[test]
+    fn a_move_uses_the_safest_way_the_server_has() {
+        let options = || BlastoImapOptions {
+            folder: Some("Orders".into()),
+            uid: Some(true),
+            ..Default::default()
+        };
+        assert_eq!(
+            blasto_imap_trash("12".into(), options()).unwrap(),
+            "SELECT <Orders>; UID FETCH 12 (UID); UID MOVE {uid} [Trash] if MOVE; UID COPY {uid} [Trash] if !MOVE; \
+             UID STORE {uid} +FLAGS (\\Deleted) if !MOVE; UID EXPUNGE {uid} if !MOVE UIDPLUS; EXPUNGE if !MOVE !UIDPLUS"
+        );
+        assert_eq!(
+            blasto_imap_add_flag("12".into(), "$Paid".into(), options()).unwrap(),
+            "SELECT <Orders>; UID FETCH 12 (UID); UID STORE {uid} +FLAGS ($Paid)"
+        );
+        for flag in ["", "\\", "\\\\Seen", "a b", "a)", "a\r\nb"] {
+            assert!(blasto_imap_add_flag("12".into(), flag.into(), options()).is_err());
+        }
+        let bad = BlastoImapOptions {
+            folder: Some("a\r\nb".into()),
+            ..Default::default()
+        };
+        assert!(blasto_imap_list_messages("".into(), bad).is_err());
     }
 
     fn draft(json: &str) -> Result<String, String> {
@@ -156,7 +379,7 @@ mod runtime {
         assert_eq!(
             mail,
             format!(
-                "createDraft  From: =?UTF-8?B?Wm/Dqw==?= <z@b.c>\r\nTo: a@b.c,\r\n d@b.c\r\nBcc: lee@b.c\r\n\
+                "APPEND [Drafts] From: =?UTF-8?B?Wm/Dqw==?= <z@b.c>\r\nTo: a@b.c,\r\n d@b.c\r\nBcc: lee@b.c\r\n\
                  Subject: Say \"hi\"\r\nIn-Reply-To: <1>\r\nReferences: <1>\r\nMIME-Version: 1.0\r\n\
                  Content-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n{body}\r\n"
             )
@@ -221,7 +444,9 @@ mod runtime {
             );
         }
         let checked = blasto_imap_get_message("12".into(), Default::default());
-        assert_eq!(checked.unwrap(), "getMessage 12 ");
+        assert!(checked
+            .unwrap()
+            .ends_with("SELECT <INBOX>; FETCH 12 (FLAGS BODY[])"));
     }
 
     #[test]

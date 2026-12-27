@@ -39,7 +39,7 @@
 - [blasto:onedrive](docs/modules/onedrive.json): Save a menu file in OneDrive and read it back.
 - [blasto:teams](docs/modules/teams.json): List teams and send a short message to a channel.
 - [blasto:mscalendar](docs/modules/mscalendar.json): List Outlook calendar events and add a booking.
-- [blasto:imap](docs/modules/imap.json): Read a mailbox on an IMAP server, save a draft and move messages.
+- [blasto:imap](docs/modules/imap.json): Read a mailbox on an IMAP server, save drafts, move messages and send any other command.
 - [blasto:smtp](docs/modules/smtp.json): Send a message, a reply or a forward through an SMTP server.
 - [blasto:fastmail](docs/modules/fastmail.json): Read the café inbox, save a draft and send a reply from Fastmail.
 - [blasto:shopify](docs/modules/shopify.json): List products and read an order from a Shopify shop.

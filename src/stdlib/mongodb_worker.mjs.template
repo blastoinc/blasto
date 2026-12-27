@@ -103,6 +103,7 @@ async function mongodbRun(request, read, lines) {
 
   const ask = (...parts) => line.ask(database, mongodbMap(parts))
   const safe = place.concern.size ? [['writeConcern', place.concern]] : []
+  const fresh = place.level ? [['readConcern', mongodbMap([['level', place.level]])]] : []
   // Read every document of a search, up to the size limit.
   const list = async (reply) => {
     const texts = []
@@ -146,9 +147,9 @@ async function mongodbRun(request, read, lines) {
   }
   switch (action) {
     case 'find': return list(await ask(['find', collection], ['filter', filter], ['sort', sort], ['projection', projection],
-      ...request.skip ? [['skip', BigInt(request.skip)]] : [], ...request.limit ? [['limit', BigInt(request.limit)]] : []))
+      ...request.skip ? [['skip', BigInt(request.skip)]] : [], ...request.limit ? [['limit', BigInt(request.limit)]] : [], ...fresh))
     case 'findOne': {
-      const reply = await ask(['find', collection], ['filter', filter], ['sort', sort], ['projection', projection], ['limit', 1n], ['singleBatch', true])
+      const reply = await ask(['find', collection], ['filter', filter], ['sort', sort], ['projection', projection], ['limit', 1n], ['singleBatch', true], ...fresh)
       return one(reply.get('cursor').get('firstBatch')[0])
     }
     case 'findOneAndUpdate': return one((await ask(['findAndModify', collection], ['query', filter], ['sort', sort], ['update', given],
@@ -165,11 +166,11 @@ async function mongodbRun(request, read, lines) {
     case 'deleteMany': return remove(0n)
     case 'countDocuments': {
       const steps = [mongodbMap([['$match', filter]]), mongodbMap([['$group', mongodbMap([['_id', 1n], ['n', mongodbMap([['$sum', 1n]])]])]])]
-      const reply = await ask(['aggregate', collection], ['pipeline', steps], ['cursor', new Map()])
+      const reply = await ask(['aggregate', collection], ['pipeline', steps], ['cursor', new Map()], ...fresh)
       return String(reply.get('cursor').get('firstBatch')[0]?.get('n') ?? 0)
     }
-    case 'distinct': return mongodbText(mongodbJson((await ask(['distinct', collection], ['key', request.field], ['query', filter])).get('values')))
-    case 'aggregate': return list(await ask(['aggregate', collection], ['pipeline', given], ['cursor', new Map()], ...safe))
+    case 'distinct': return mongodbText(mongodbJson((await ask(['distinct', collection], ['key', request.field], ['query', filter], ...fresh)).get('values')))
+    case 'aggregate': return list(await ask(['aggregate', collection], ['pipeline', given], ['cursor', new Map()], ...fresh, ...safe))
     case 'command': return mongodbText(mongodbReply(await ask(...given)))
     default: {
       // Every command of a transaction carries the same session and number.
@@ -179,7 +180,7 @@ async function mongodbRun(request, read, lines) {
       try {
         const replies = []
         for (const command of given) {
-          const start = replies.length ? [] : [['startTransaction', true]]
+          const start = replies.length ? [] : [['startTransaction', true], ...fresh]
           replies.push(mongodbReply(await ask(...command, ...session, ...start)))
         }
         // Stop before saving if the program cannot get the answer.
@@ -250,7 +251,8 @@ async function mongodbPlace(uri, name) {
   if (w) concern.set('w', /^\d+$/.test(w) ? BigInt(w) : w)
   if (options.has('journal')) concern.set('j', on('journal'))
   if (/^\d+$/.test(options.get('wtimeoutms') ?? '')) concern.set('wtimeout', BigInt(options.get('wtimeoutms')))
-  return { hosts, secure, user, password, way, concern, direct: on('directconnection'), source: options.get('authsource') || source || 'admin' }
+  const level = options.get('readconcernlevel')
+  return { hosts, secure, user, password, way, concern, level, direct: on('directconnection'), source: options.get('authsource') || source || 'admin' }
 }
 
 // A mongodb+srv:// address keeps its servers in DNS. A Worker asks over HTTPS.
@@ -270,11 +272,12 @@ async function mongodbLookup(host) {
   } catch {
     throw 'could not find the servers of the database'
   }
-  // Only trust servers in the same domain.
-  const parent = '.' + host.toLowerCase().split('.').slice(1).join('.')
+  // Only trust servers in the same domain. A short name is a whole domain.
+  const levels = host.toLowerCase().split('.')
+  const parent = '.' + levels.slice(levels.length < 3 ? 0 : 1).join('.')
   const hosts = servers.flatMap(text => {
     const [, port, name] = /^\d+ \d+ (\d+) (\S+?)\.?$/.exec(text) ?? []
-    return name?.toLowerCase().endsWith(parent) && parent.includes('.', 1) ? [{ hostname: name, port: Number(port) }] : []
+    return name?.toLowerCase().endsWith(parent) ? [{ hostname: name, port: Number(port) }] : []
   })
   if (!hosts.length) throw 'could not find the servers of the database'
   const allowed = texts.join('').replaceAll('"', '').split('&')
@@ -336,7 +339,10 @@ async function mongodbSign(line, { user, password, source, way }, known) {
     return { reply, text: new TextDecoder().decode(reply.get('payload')?.bytes) }
   }
   const payload = text => mongodbSpecial(5, mongodbBinary(bytes(text), 0))
-  let secret = password.normalize('NFKC')
+  // Different ways to type a password must give the same bytes. The first list
+  // holds other kinds of space, and the second holds letters nobody can see.
+  let secret = password.replace(/[\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000]/g, ' ')
+    .replace(/[\u00ad\u034f\u1806\u180b-\u180d\u200c\u200d\u2060\ufe00-\ufe0f\ufeff]/g, '').normalize('NFKC')
   if (!strong) {
     const old = await crypto.subtle.digest('MD5', bytes(`${user}:mongo:${password}`))
     secret = Array.from(new Uint8Array(old), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -630,7 +636,11 @@ function mongodbExtended(map) {
     case '$minKey': check(value === 1n); return mongodbSpecial(255, new Uint8Array(0))
     case '$maxKey': check(value === 1n); return mongodbSpecial(127, new Uint8Array(0))
     case '$undefined': check(value === true); return mongodbSpecial(6, new Uint8Array(0))
-    default: throw wrong
+    default: {
+      const [place, id] = fields(['$ref', '$id'])
+      check(id instanceof Map && id.has('$oid'))
+      return mongodbSpecial(12, mongodbJoin([text(place), mongodbExtended(id).bytes]))
+    }
   }
 }
 
@@ -744,7 +754,7 @@ function mongodbRead(bytes) {
         const pattern = name()
         return special({ $regularExpression: { pattern, options: [...name()].sort().join('') } })
       }
-      case 12: { text(); take(12); return special({ $undefined: true }) }
+      case 12: return special({ $dbPointer: { $ref: text(), $id: { $oid: hex(take(12)) } } })
       case 13: return special({ $code: text() })
       case 14: return special({ $symbol: text() })
       case 15: {
