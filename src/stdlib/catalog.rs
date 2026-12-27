@@ -973,7 +973,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "The variable with the bucket name, or the R2 binding of a Worker.",
     ),
     ("r2", "restEnv", "The variable with the R2 address."),
-    ("r2", "headers", "Extra headers for request and requestBytes, such as Cache-Control. Never put a key here."),
+    ("r2", "headers", "Extra headers for put, request and requestBytes, such as Cache-Control. Never put a key here."),
     ("r2", "maxRetries", "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice."),
     ("r2", "timeoutMs", "The time limit of request in milliseconds, up to 300000."),
     ("s3", "headers", "Extra headers, such as Cache-Control. Never put a key here."),

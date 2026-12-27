@@ -10077,7 +10077,7 @@
           "name": "restEnv"
         },
         {
-          "description": "Extra headers for request and requestBytes, such as Cache-Control. Never put a key here.",
+          "description": "Extra headers for put, request and requestBytes, such as Cache-Control. Never put a key here.",
           "name": "headers"
         },
         {
