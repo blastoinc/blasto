@@ -326,6 +326,8 @@ Guide: `docs/language/gmail.md`
 | `archive(id: string): string` | `string` | Archive a message. |
 | `trash(id: string): string` | `string` | Move a message to trash. |
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Gmail with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Gmail with your token and return a file as base64. |
 
 ## blasto:gdocs
 
@@ -340,6 +342,8 @@ Guide: `docs/language/gdocs.md`
 | `getDocument(id: string): string` | `string` | Read a document by ID. |
 | `createDocument(json: string): string` | `string` | Create a document from JSON. |
 | `updateDocument(id: string, json: string): string` | `string` | Update a document from JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Docs with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Docs with your token and return a file as base64. |
 
 ## blasto:gsheets
 
@@ -355,6 +359,8 @@ Guide: `docs/language/gsheets.md`
 | `getValues(id: string, range: string): string` | `string` | Read cells from a named range. |
 | `updateValues(id: string, range: string, json: string): string` | `string` | Write cells in a named range. |
 | `createSpreadsheet(json: string): string` | `string` | Create a spreadsheet from JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Sheets with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Sheets with your token and return a file as base64. |
 
 ## blasto:gslides
 
@@ -369,6 +375,8 @@ Guide: `docs/language/gslides.md`
 | `getPresentation(id: string): string` | `string` | Read a slide deck by ID. |
 | `createPresentation(json: string): string` | `string` | Create a slide deck from JSON. |
 | `updatePresentation(id: string, json: string): string` | `string` | Update a slide deck from JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Slides with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Slides with your token and return a file as base64. |
 
 ## blasto:gcalendar
 
@@ -385,6 +393,8 @@ Guide: `docs/language/gcalendar.md`
 | `createEvent(json: string): string` | `string` | Create an event from JSON. |
 | `updateEvent(id: string, json: string): string` | `string` | Update an event from JSON. |
 | `deleteEvent(id: string): string` | `string` | Delete an event. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Calendar with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Calendar with your token and return a file as base64. |
 
 ## blasto:gcontacts
 
@@ -396,11 +406,13 @@ Guide: `docs/language/gcontacts.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listContacts(query: string): string` | `string` | List contacts that match a search. |
+| `listContacts(query: string): string` | `string` | Find contacts by name, or list them when the text is empty. |
 | `getContact(id: string): string` | `string` | Read one contact by ID. |
 | `createContact(json: string): string` | `string` | Create a contact from JSON. |
 | `updateContact(id: string, json: string): string` | `string` | Update a contact from JSON. |
 | `deleteContact(id: string): string` | `string` | Delete a contact. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Contacts with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Contacts with your token and return a file as base64. |
 
 ## blasto:outlook
 
@@ -432,21 +444,25 @@ Guide: `docs/language/outlook.md`
 | `archive(id: string): string` | `string` | Archive a message. |
 | `trash(id: string): string` | `string` | Move a message to trash. |
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Outlook with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Outlook with your token and return a file as base64. |
 
 ## blasto:onedrive
 
 Save a menu file in OneDrive and read it back.
 
-Example: `listFiles("/")`
+Example: `listFiles("menu")`
 
 Guide: `docs/language/onedrive.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listFiles(query: string): string` | `string` | List files in a folder. |
-| `download(id: string): string` | `string` | Read a file as text or JSON. |
+| `listFiles(query: string): string` | `string` | Find files by name, or list the top folder when the text is empty. |
+| `download(id: string): string` | `string` | Read a text file by its ID. |
 | `upload(name: string, body: string): string` | `string` | Save a file. Replace an older file with the same name. |
-| `deleteFile(id: string): string` | `string` | Delete a file. |
+| `deleteFile(id: string): string` | `string` | Delete a file by its ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OneDrive with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OneDrive with your token and return a file as base64. |
 
 ## blasto:teams
 
@@ -462,22 +478,26 @@ Guide: `docs/language/teams.md`
 | `listChannels(teamId: string): string` | `string` | List channels in a team. |
 | `listMessages(teamId: string, channelId: string): string` | `string` | List messages in a channel. |
 | `sendMessage(teamId: string, channelId: string, json: string): string` | `string` | Send a message to a channel. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Teams with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Teams with your token and return a file as base64. |
 
 ## blasto:mscalendar
 
 List Outlook calendar events and add a booking.
 
-Example: `listEvents("today")`
+Example: `listEvents("tasting")`
 
 Guide: `docs/language/mscalendar.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listEvents(query: string): string` | `string` | List events that match a search. |
+| `listEvents(query: string): string` | `string` | List events with these words in the title. |
 | `getEvent(id: string): string` | `string` | Read one event by ID. |
 | `createEvent(json: string): string` | `string` | Create an event from JSON. |
 | `updateEvent(id: string, json: string): string` | `string` | Update an event from JSON. |
 | `deleteEvent(id: string): string` | `string` | Delete an event. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Calendar with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Microsoft Calendar with your token and return a file as base64. |
 
 ## blasto:imap
 
@@ -572,6 +592,8 @@ Guide: `docs/language/shopify.md`
 | `deleteProduct(id: string): string` | `string` | Delete a product. |
 | `listOrders(query: string): string` | `string` | List orders that match a search. |
 | `getOrder(id: string): string` | `string` | Read one order by ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shopify with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shopify with your token and return a file as base64. |
 
 ## blasto:woocommerce
 
@@ -590,28 +612,32 @@ Guide: `docs/language/woocommerce.md`
 | `deleteProduct(id: string): string` | `string` | Delete a product. |
 | `listOrders(query: string): string` | `string` | List orders that match a search. |
 | `getOrder(id: string): string` | `string` | Read one order by ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of WooCommerce with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of WooCommerce with your token and return a file as base64. |
 
 ## blasto:square
 
 List payments and save a customer in Square.
 
-Example: `listPayments("today")`
+Example: `listPayments("limit=10")`
 
 Guide: `docs/language/square.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listPayments(query: string): string` | `string` | List payments that match a search. |
+| `listPayments(query: string): string` | `string` | List payments that match the fields. |
 | `getPayment(id: string): string` | `string` | Read one payment by ID. |
-| `listCustomers(query: string): string` | `string` | List customers that match a search. |
+| `listCustomers(query: string): string` | `string` | List customers that match the fields. |
 | `createCustomer(json: string): string` | `string` | Create a customer from JSON. |
 | `listCatalog(query: string): string` | `string` | List catalog items. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Square with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Square with your token and return a file as base64. |
 
 ## blasto:paypal
 
 Create a PayPal order and capture the payment.
 
-Example: `createOrder("{\"amount\":\"3.00\"}")`
+Example: `createOrder("{\"intent\":\"CAPTURE\",\"purchase_units\":[{\"amount\":{\"currency_code\":\"USD\",\"value\":\"3.00\"}}]}")`
 
 Guide: `docs/language/paypal.md`
 
@@ -620,22 +646,25 @@ Guide: `docs/language/paypal.md`
 | `createOrder(json: string): string` | `string` | Create an order from JSON. |
 | `getOrder(id: string): string` | `string` | Read one order by ID. |
 | `captureOrder(id: string): string` | `string` | Capture payment for an order. |
-| `listOrders(query: string): string` | `string` | List orders that match a search. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PayPal with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of PayPal with your token and return a file as base64. |
 
 ## blasto:amazon
 
 List Amazon orders and look up a catalog item.
 
-Example: `listOrders("open")`
+Example: `listOrders("createdAfter=2026-12-01T00:00:00Z")`
 
 Guide: `docs/language/amazon.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listOrders(query: string): string` | `string` | List orders that match a search. |
+| `listOrders(query: string): string` | `string` | List orders. Name a start time in the fields. |
 | `getOrder(id: string): string` | `string` | Read one order by ID. |
-| `listCatalog(query: string): string` | `string` | List catalog items. |
-| `getCatalogItem(id: string): string` | `string` | Read one catalog item by ID. |
+| `listCatalog(query: string): string` | `string` | Find catalog items by words. |
+| `getCatalogItem(id: string): string` | `string` | Read one catalog item by its Amazon ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Amazon Selling Partner with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Amazon Selling Partner with your token and return a file as base64. |
 
 ## blasto:x
 
@@ -667,6 +696,8 @@ Guide: `docs/language/meta.md`
 | `getPost(id: string): string` | `string` | Read one post by ID. |
 | `createPost(id: string, json: string): string` | `string` | Publish a post from JSON. |
 | `deletePost(id: string): string` | `string` | Delete a post. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Meta with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Meta with your token and return a file as base64. |
 
 ## blasto:linkedin
 
@@ -679,9 +710,11 @@ Guide: `docs/language/linkedin.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `getProfile(): string` | `string` | Read the signed-in profile. |
-| `createPost(json: string): string` | `string` | Publish a post from JSON. |
-| `getPost(id: string): string` | `string` | Read one post by ID. |
-| `deletePost(id: string): string` | `string` | Delete a post. |
+| `createPost(json: string): string` | `string` | Publish a post from JSON. The reply holds the ID. |
+| `getPost(id: string): string` | `string` | Read one post by its LinkedIn name. |
+| `deletePost(id: string): string` | `string` | Delete a post by its LinkedIn name. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of LinkedIn with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of LinkedIn with your token and return a file as base64. |
 
 ## blasto:youtube
 
@@ -695,20 +728,24 @@ Guide: `docs/language/youtube.md`
 | --- | --- | --- |
 | `search(query: string): string` | `string` | Search videos. |
 | `getVideo(id: string): string` | `string` | Read one video by ID. |
-| `listPlaylists(query: string): string` | `string` | List playlists. |
+| `listPlaylists(query: string): string` | `string` | List the playlists of one channel, or your own when the text is empty. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of YouTube with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of YouTube with your token and return a file as base64. |
 
 ## blasto:tiktok
 
 List videos on a TikTok account.
 
-Example: `listVideos("tea")`
+Example: `listVideos("")`
 
 Guide: `docs/language/tiktok.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listVideos(query: string): string` | `string` | List videos. |
+| `listVideos(query: string): string` | `string` | List your videos. Leave the text empty for the newest 20. |
 | `getVideo(id: string): string` | `string` | Read one video by ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of TikTok with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of TikTok with your token and return a file as base64. |
 
 ## blasto:reddit
 
@@ -720,10 +757,12 @@ Guide: `docs/language/reddit.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listPosts(query: string): string` | `string` | List posts that match a search. |
+| `listPosts(query: string): string` | `string` | List the hot posts of one community. |
 | `getPost(id: string): string` | `string` | Read one post by ID. |
 | `submitPost(json: string): string` | `string` | Submit a post from JSON. |
 | `comment(json: string): string` | `string` | Add a comment from JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Reddit with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Reddit with your token and return a file as base64. |
 
 ## blasto:airtable
 
@@ -740,39 +779,45 @@ Guide: `docs/language/airtable.md`
 | `createRecord(base: string, table: string, json: string): string` | `string` | Create a record from JSON. |
 | `updateRecord(base: string, table: string, id: string, json: string): string` | `string` | Update a record from JSON. |
 | `deleteRecord(base: string, table: string, id: string): string` | `string` | Delete a record. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Airtable with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Airtable with your token and return a file as base64. |
 
 ## blasto:asana
 
 List and update tasks in an Asana project.
 
-Example: `listTasks("today")`
+Example: `listTasks("project=123")`
 
 Guide: `docs/language/asana.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listTasks(query: string): string` | `string` | List tasks that match a search. |
+| `listTasks(query: string): string` | `string` | List tasks. Name a project, section or assignee in the fields. |
 | `getTask(id: string): string` | `string` | Read one task by ID. |
 | `createTask(json: string): string` | `string` | Create a task from JSON. |
 | `updateTask(id: string, json: string): string` | `string` | Update a task from JSON. |
 | `deleteTask(id: string): string` | `string` | Delete a task. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Asana with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Asana with your token and return a file as base64. |
 
 ## blasto:jira
 
 Search and update issues in Jira.
 
-Example: `searchIssues("tea")`
+Example: `searchIssues("project = CAFE")`
 
 Guide: `docs/language/jira.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `searchIssues(query: string): string` | `string` | Search issues. |
+| `searchIssues(query: string): string` | `string` | Search issues with a JQL question that names a limit, such as a project. |
 | `getIssue(id: string): string` | `string` | Read one issue by ID. |
 | `createIssue(json: string): string` | `string` | Create an issue from JSON. |
 | `updateIssue(id: string, json: string): string` | `string` | Update an issue from JSON. |
 | `commentIssue(id: string, json: string): string` | `string` | Add a comment to an issue. |
 | `deleteIssue(id: string): string` | `string` | Delete an issue. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Jira with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Jira with your token and return a file as base64. |
 
 ## blasto:clickup
 
@@ -789,6 +834,8 @@ Guide: `docs/language/clickup.md`
 | `createTask(id: string, json: string): string` | `string` | Create a task from JSON. |
 | `updateTask(id: string, json: string): string` | `string` | Update a task from JSON. |
 | `deleteTask(id: string): string` | `string` | Delete a task. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ClickUp with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ClickUp with your token and return a file as base64. |
 
 ## blasto:trello
 
@@ -806,6 +853,8 @@ Guide: `docs/language/trello.md`
 | `createCard(json: string): string` | `string` | Create a card from JSON. |
 | `updateCard(id: string, json: string): string` | `string` | Update a card from JSON. |
 | `deleteCard(id: string): string` | `string` | Delete a card. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Trello with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Trello with your token and return a file as base64. |
 
 ## blasto:calendly
 
@@ -818,25 +867,29 @@ Guide: `docs/language/calendly.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `getUser(): string` | `string` | Read the signed-in user. |
-| `listEvents(query: string): string` | `string` | List events that match a search. |
+| `listEvents(query: string): string` | `string` | List events. Name a user or an organization in the fields. |
 | `getEvent(id: string): string` | `string` | Read one event by ID. |
 | `listInvitees(id: string): string` | `string` | List invitees for an event. |
 | `cancelEvent(id: string, json: string): string` | `string` | Cancel an event. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Calendly with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Calendly with your token and return a file as base64. |
 
 ## blasto:docusign
 
 List envelopes and send a document for signature.
 
-Example: `listEnvelopes("sent")`
+Example: `listEnvelopes("from_date=2026-12-01")`
 
 Guide: `docs/language/docusign.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `listEnvelopes(query: string): string` | `string` | List envelopes that match a search. |
+| `listEnvelopes(query: string): string` | `string` | List envelopes. Name a start date in the fields. |
 | `getEnvelope(id: string): string` | `string` | Read one envelope by ID. |
 | `createEnvelope(json: string): string` | `string` | Create an envelope from JSON. |
 | `updateEnvelope(id: string, json: string): string` | `string` | Update an envelope from JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DocuSign with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DocuSign with your token and return a file as base64. |
 
 ## blasto:supabase
 

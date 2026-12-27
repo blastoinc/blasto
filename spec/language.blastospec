@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 31,
+  "revision": 32,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -577,7 +577,7 @@
     },
     {
       "id": "stdlib.saas",
-      "rule": "The source preview adds REST modules for mail, shops, social apps and office tools. blasto:gmail, blasto:outlook and blasto:fastmail list and search messages and threads, read a message and an attachment, create, update and delete drafts, send a message or a draft, manage labels or folders, mark read or unread, archive, trash and delete. blasto:imap does the same mailbox jobs on a native IMAP server. blasto:smtp sends a message, a reply or a forward, including attachments. Tokens and passwords come from environment variables such as GMAIL_ACCESS_TOKEN. urlEnv can name a local http://127.0.0.1 address for tests. REST modules work in native programs, native servers and Workers. IMAP works only in native programs and servers.",
+      "rule": "The source preview adds REST modules for mail, shops, social apps and office tools. blasto:gmail, blasto:outlook and blasto:fastmail list and search messages and threads, read a message and an attachment, create, update and delete drafts, send a message or a draft, manage labels or folders, mark read or unread, archive, trash and delete. blasto:imap does the same mailbox jobs on a native IMAP server. blasto:smtp sends a message, a reply or a forward, including attachments. Tokens and passwords come from environment variables such as GMAIL_ACCESS_TOKEN. urlEnv can name a local http://127.0.0.1 address for tests. REST modules work in native programs, native servers and Workers. IMAP works only in native programs and servers. Every one of these REST modules except blasto:x and blasto:fastmail has request(method, path, body) and requestBytes for any part of its service, with the same path, body and header rules as the service modules, and takes headers, maxRetries and timeoutMs. maxRetries defaults to 0. Each sends its token the way its service asks: Shopify and Amazon in a header of their own, Trello with a key and a token, ClickUp with or without Bearer, and Jira and WooCommerce as a name and a password. The marketplace of Amazon and the account of DocuSign come from an environment variable. A list call that takes fields, as in asana, calendly, amazon orders, docusign and square, needs a name and a value such as limit=10. When a file download is sent to another address, the module asks there without the token, and only over https or on the same address. createPost in blasto:linkedin returns the ID of the new post.",
       "severity": "must"
     },
     {

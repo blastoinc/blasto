@@ -53,3 +53,19 @@ Example: `updateCard("card-1", "{\"name\":\"Order tea\"}")`
 Delete a card.
 
 Example: `deleteCard("card-1")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Trello with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Trello with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

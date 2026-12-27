@@ -1,5 +1,5 @@
 //! `blasto:teams`: List teams and send a short message to a channel.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "teams",
@@ -29,6 +29,16 @@ pub(super) static MODULE: Module = Module {
                 Input::Text("json"),
             ],
         },
+        Function {
+            name: "request",
+            rust: "blasto_teams_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_teams_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -41,17 +51,29 @@ pub(super) static MODULE: Module = Module {
             rust: "url_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoTeamsOptions",
     renamed: &[],
     runtime: include_str!("teams.rs.template"),
-    offline: include_str!("teams_offline.rs.template"),
-    native: include_str!("teams_native.rs.template"),
-    crates: include_str!("teams.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("teams_worker.rs.template"),
-        javascript: include_str!("teams_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
@@ -59,8 +81,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("teams.rs.template");
-    include!("teams_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         Ok(request.to_owned())
@@ -75,8 +98,8 @@ mod runtime {
         let result = blasto_teams_list_teams(Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
-        assert_eq!(data["module"], "teams");
-        assert_eq!(data["token"], "TEAMS_ACCESS_TOKEN");
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["tokenEnv"], "TEAMS_ACCESS_TOKEN");
         assert!(data.get("secret").is_none());
     }
 

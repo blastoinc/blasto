@@ -1,5 +1,5 @@
 //! `blasto:meta`: Read a Page feed and publish a post.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "meta",
@@ -25,6 +25,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_meta_delete_post",
             inputs: &[Input::Text("id")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_meta_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_meta_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -37,17 +47,29 @@ pub(super) static MODULE: Module = Module {
             rust: "url_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoMetaOptions",
     renamed: &[],
     runtime: include_str!("meta.rs.template"),
-    offline: include_str!("meta_offline.rs.template"),
-    native: include_str!("meta_native.rs.template"),
-    crates: include_str!("meta.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("meta_worker.rs.template"),
-        javascript: include_str!("meta_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
@@ -55,8 +77,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("meta.rs.template");
-    include!("meta_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         Ok(request.to_owned())
@@ -71,8 +94,8 @@ mod runtime {
         let result = blasto_meta_list_posts("abc123".into(), Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
-        assert_eq!(data["module"], "meta");
-        assert_eq!(data["token"], "META_ACCESS_TOKEN");
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["tokenEnv"], "META_ACCESS_TOKEN");
         assert!(data.get("secret").is_none());
     }
 

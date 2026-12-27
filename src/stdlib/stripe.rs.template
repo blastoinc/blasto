@@ -51,6 +51,7 @@ fn blasto_stripe_call(
     }
     let request = BlastoRestRequest {
         module: "stripe",
+        label: "stripe",
         action,
         method,
         path,

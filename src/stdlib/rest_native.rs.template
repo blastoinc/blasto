@@ -60,6 +60,16 @@ fn blasto_rest_auth(
     let text = match request.auth {
         "bearer" => format!("Bearer {secret}"),
         "bot" => format!("Bot {secret}"),
+        // ClickUp takes a personal token as it is, and an OAuth token as Bearer.
+        "personal" if !secret.starts_with("pk_") => format!("Bearer {secret}"),
+        "oauth" => {
+            let key = blasto_rest_env(request.user_env)?;
+            if key.contains('"') || secret.contains('"') {
+                return Err("the Trello sign-in is not a valid header value".into());
+            }
+            format!("OAuth oauth_consumer_key=\"{key}\", oauth_token=\"{secret}\"")
+        }
+        "pair" => format!("Basic {}", blasto_rest_b64(secret.as_bytes())),
         _ => secret,
     };
     let mut value = reqwest::header::HeaderValue::from_str(&text).map_err(|_| {
@@ -94,6 +104,33 @@ fn blasto_rest_b64(bytes: &[u8]) -> String {
     out
 }
 
+// A service can keep a file at another address. Ask there without the token.
+fn blasto_rest_follow(
+    client: &reqwest::blocking::Client,
+    from: &reqwest::Url,
+    mut reply: reqwest::blocking::Response,
+    end: std::time::Instant,
+) -> Result<reqwest::blocking::Response, String> {
+    let mut at = from.clone();
+    for _ in 0..3 {
+        let next = reply.headers().get("location").and_then(|to| to.to_str().ok());
+        at = next
+            .and_then(|to| at.join(to).ok())
+            .filter(|to| to.scheme() == "https" || to.origin() == from.origin())
+            .ok_or("the service sent an address that is not usable")?;
+        let left = end.saturating_duration_since(std::time::Instant::now());
+        reply = client
+            .request(reqwest::Method::GET, at.clone())
+            .timeout(left.max(std::time::Duration::from_millis(1)))
+            .send()
+            .map_err(|_| "could not read the file")?;
+        if !matches!(reply.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+            return Ok(reply);
+        }
+    }
+    Err("the file moved too many times".into())
+}
+
 // One limit covers every try and wait. A server has to answer before its own
 // limit, so it never waits longer than usual.
 fn blasto_rest_time(timeout_ms: Option<u32>) -> std::time::Duration {
@@ -112,15 +149,19 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
     use std::time::{Duration, Instant};
 
     let mut path = request.path.clone();
-    if !request.user_env.is_empty() && path.contains("/Accounts/ACCOUNT") {
-        let sid = blasto_rest_env(request.user_env)?;
-        let sid = blasto_rest_id(&sid).map_err(|_| {
-            format!(
-                "environment variable {} is not a Twilio account id",
-                request.user_env
-            )
-        })?;
-        path = path.replace("/Accounts/ACCOUNT", &format!("/Accounts/{sid}"));
+    for (before, word) in [
+        ("/Accounts/", "ACCOUNT"),
+        ("/accounts/", "ACCOUNT"),
+        ("marketplaceIds=", "MARKETPLACE"),
+    ] {
+        let spot = format!("{before}{word}");
+        if !request.user_env.is_empty() && path.contains(&spot) {
+            let id = blasto_rest_env(request.user_env)?;
+            let id = blasto_rest_id(&id).map_err(|_| {
+                format!("environment variable {} is not a usable id", request.user_env)
+            })?;
+            path = path.replacen(&spot, &format!("{before}{id}"), 1);
+        }
     }
     let url = blasto_rest_join(&blasto_rest_base(&request)?, &path)?;
     let auth = blasto_rest_auth(&request)?;
@@ -182,10 +223,19 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
             });
         };
         let status = status.unwrap();
+        let file = request.method == "GET" && (request.bytes || request.action == "download");
+        let (status, reply) = if file && matches!(status, 301 | 302 | 303 | 307 | 308) {
+            let reply = blasto_rest_follow(client, &parsed, reply, end)?;
+            (reply.status().as_u16(), reply)
+        } else {
+            (status, reply)
+        };
         if !(200..300).contains(&status) {
-            return Err(blasto_rest_rejected(request.module, status));
+            return Err(blasto_rest_rejected(request.label, status));
         }
         let limit = if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
+        let id = reply.headers().get("x-restli-id").and_then(|id| id.to_str().ok());
+        let id = id.map(|id| format!("{{\"id\":{}}}", blasto_rest_quote(id)));
         let mut bytes = Vec::new();
         reply
             .take(limit as u64 + 1)
@@ -196,6 +246,10 @@ fn blasto_rest_exchange(request: BlastoRestRequest) -> Result<String, String> {
         }
         if request.bytes {
             return Ok(blasto_rest_b64(&bytes));
+        }
+        // LinkedIn names a new post in a header and leaves the reply empty.
+        if let (true, Some(id)) = (bytes.is_empty(), id) {
+            return Ok(id);
         }
         return String::from_utf8(bytes)
             .ok()

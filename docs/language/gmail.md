@@ -38,37 +38,52 @@ Set `urlEnv` to the name of a variable that holds the base address. Tests can us
 listMessages("tea", { urlEnv: "GMAIL_API_URL", tokenEnv: "GMAIL_ACCESS_TOKEN" })
 ```
 
+## Reach the rest of Gmail
+
+`request` sends any method, path and body to Gmail with the same token. Read the path in the service's own guide.
+
+```text
+request("GET", "/gmail/v1/users/me/profile", "")
+```
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+
 ## Function reference
 
-| Function | Result |
+| Function | What it does |
 | --- | --- |
-| `listMessages` | JSON text or `OK`. |
-| `listThreads` | JSON text or `OK`. |
-| `getMessage` | JSON text or `OK`. |
-| `getAttachment` | JSON text or `OK`. |
-| `listDrafts` | JSON text or `OK`. |
-| `createDraft` | JSON text or `OK`. |
-| `updateDraft` | JSON text or `OK`. |
-| `deleteDraft` | JSON text or `OK`. |
-| `send` | JSON text or `OK`. |
-| `sendDraft` | JSON text or `OK`. |
-| `listLabels` | JSON text or `OK`. |
-| `createLabel` | JSON text or `OK`. |
-| `deleteLabel` | JSON text or `OK`. |
-| `addLabel` | JSON text or `OK`. |
-| `removeLabel` | JSON text or `OK`. |
-| `markRead` | JSON text or `OK`. |
-| `markUnread` | JSON text or `OK`. |
-| `archive` | JSON text or `OK`. |
-| `trash` | JSON text or `OK`. |
-| `deleteMessage` | JSON text or `OK`. |
+| `listMessages` | List messages that match a search. |
+| `listThreads` | List threads that match a search. |
+| `getMessage` | Read one message, including its text. |
+| `getAttachment` | Read one attachment as JSON with its bytes. |
+| `listDrafts` | List saved drafts. |
+| `createDraft` | Save a draft from JSON with to, subject and body. |
+| `updateDraft` | Replace a saved draft. |
+| `deleteDraft` | Delete a saved draft. |
+| `send` | Send a message. JSON can include a reply, a forward or attachments. |
+| `sendDraft` | Send a saved draft. |
+| `listLabels` | List labels or folders. |
+| `createLabel` | Create a label or folder. |
+| `deleteLabel` | Delete a label or folder. |
+| `addLabel` | Add a label or folder to a message. |
+| `removeLabel` | Remove a label or folder from a message. |
+| `markRead` | Mark a message as read. |
+| `markUnread` | Mark a message as unread. |
+| `archive` | Archive a message. |
+| `trash` | Move a message to trash. |
+| `deleteMessage` | Delete a message. |
+| `request` | Call any path of Gmail with your token and return the reply as text. |
+| `requestBytes` | Call any path of Gmail with your token and return a file as base64. |
 
-Every function returns a `string` and accepts options in braces at the end.
+Every function returns the reply as text, or `OK` when the reply is empty. It accepts options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"GMAIL_ACCESS_TOKEN"` | The variable with the access token or password. |
 | `urlEnv` | `"GMAIL_API_URL"` | The variable with the base address. Default host: `GMAIL_API_URL`, or `https://gmail.googleapis.com` when that variable is empty. |
+| `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a token here. |
+| `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 

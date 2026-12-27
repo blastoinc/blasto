@@ -2406,6 +2406,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Gmail with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Gmail with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gmail.md",
@@ -2418,6 +2454,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read the café inbox, save a draft and send a reply from Gmail.",
@@ -2479,6 +2527,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Google Docs with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Docs with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gdocs.md",
@@ -2491,6 +2575,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Create a menu document and read its text back.",
@@ -2570,6 +2666,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Google Sheets with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Sheets with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gsheets.md",
@@ -2582,6 +2714,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read and write the prices on a café spreadsheet.",
@@ -2643,6 +2787,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Google Slides with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Slides with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gslides.md",
@@ -2655,6 +2835,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Create a short slide deck for the daily specials.",
@@ -2748,6 +2940,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Google Calendar with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Calendar with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gcalendar.md",
@@ -2760,6 +2988,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List today's bookings and add a new one.",
@@ -2774,7 +3014,7 @@
       "example": "listContacts(\"Sam\")",
       "functions": [
         {
-          "description": "List contacts that match a search.",
+          "description": "Find contacts by name, or list them when the text is empty.",
           "example": "listContacts(\"Sam\")",
           "inputs": [
             "query: string"
@@ -2853,6 +3093,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Google Contacts with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Google Contacts with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/gcontacts.md",
@@ -2865,6 +3141,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Find a customer and save a new contact.",
@@ -3197,6 +3485,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Outlook with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Outlook with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/outlook.md",
@@ -3209,6 +3533,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read the café inbox, save a draft and send a reply from Outlook.",
@@ -3220,11 +3556,11 @@
       }
     },
     {
-      "example": "listFiles(\"/\")",
+      "example": "listFiles(\"menu\")",
       "functions": [
         {
-          "description": "List files in a folder.",
-          "example": "listFiles(\"/\")",
+          "description": "Find files by name, or list the top folder when the text is empty.",
+          "example": "listFiles(\"menu\")",
           "inputs": [
             "query: string"
           ],
@@ -3239,8 +3575,8 @@
           }
         },
         {
-          "description": "Read a file as text or JSON.",
-          "example": "download(\"menu.txt\")",
+          "description": "Read a text file by its ID.",
+          "example": "download(\"01MENU\")",
           "inputs": [
             "id: string"
           ],
@@ -3272,14 +3608,50 @@
           }
         },
         {
-          "description": "Delete a file.",
-          "example": "deleteFile(\"menu.txt\")",
+          "description": "Delete a file by its ID.",
+          "example": "deleteFile(\"01MENU\")",
           "inputs": [
             "id: string"
           ],
           "name": "deleteFile",
           "result": "string",
           "signature": "deleteFile(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of OneDrive with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of OneDrive with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -3298,6 +3670,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Save a menu file in OneDrive and read it back.",
@@ -3375,6 +3759,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Microsoft Teams with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Microsoft Teams with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/teams.md",
@@ -3387,6 +3807,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List teams and send a short message to a channel.",
@@ -3398,11 +3830,11 @@
       }
     },
     {
-      "example": "listEvents(\"today\")",
+      "example": "listEvents(\"tasting\")",
       "functions": [
         {
-          "description": "List events that match a search.",
-          "example": "listEvents(\"today\")",
+          "description": "List events with these words in the title.",
+          "example": "listEvents(\"tasting\")",
           "inputs": [
             "query: string"
           ],
@@ -3434,7 +3866,7 @@
         },
         {
           "description": "Create an event from JSON.",
-          "example": "createEvent(\"{\\\"title\\\":\\\"Tasting\\\"}\")",
+          "example": "createEvent(\"{\\\"subject\\\":\\\"Tasting\\\"}\")",
           "inputs": [
             "json: string"
           ],
@@ -3450,7 +3882,7 @@
         },
         {
           "description": "Update an event from JSON.",
-          "example": "updateEvent(\"event-1\", \"{\\\"title\\\":\\\"Tasting\\\"}\")",
+          "example": "updateEvent(\"event-1\", \"{\\\"subject\\\":\\\"Tasting\\\"}\")",
           "inputs": [
             "id: string",
             "json: string"
@@ -3480,6 +3912,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Microsoft Calendar with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Microsoft Calendar with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/mscalendar.md",
@@ -3492,6 +3960,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List Outlook calendar events and add a booking.",
@@ -4385,6 +4865,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Shopify with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Shopify with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/shopify.md",
@@ -4397,6 +4913,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List products and read an order from a Shopify shop.",
@@ -4522,6 +5050,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of WooCommerce with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of WooCommerce with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/woocommerce.md",
@@ -4534,6 +5098,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List products and read an order from a WooCommerce shop.",
@@ -4545,11 +5121,11 @@
       }
     },
     {
-      "example": "listPayments(\"today\")",
+      "example": "listPayments(\"limit=10\")",
       "functions": [
         {
-          "description": "List payments that match a search.",
-          "example": "listPayments(\"today\")",
+          "description": "List payments that match the fields.",
+          "example": "listPayments(\"limit=10\")",
           "inputs": [
             "query: string"
           ],
@@ -4580,8 +5156,8 @@
           }
         },
         {
-          "description": "List customers that match a search.",
-          "example": "listCustomers(\"Sam\")",
+          "description": "List customers that match the fields.",
+          "example": "listCustomers(\"limit=10\")",
           "inputs": [
             "query: string"
           ],
@@ -4597,7 +5173,7 @@
         },
         {
           "description": "Create a customer from JSON.",
-          "example": "createCustomer(\"{\\\"name\\\":\\\"Sam\\\"}\")",
+          "example": "createCustomer(\"{\\\"given_name\\\":\\\"Sam\\\"}\")",
           "inputs": [
             "json: string"
           ],
@@ -4626,6 +5202,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Square with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Square with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/square.md",
@@ -4638,6 +5250,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List payments and save a customer in Square.",
@@ -4649,11 +5273,11 @@
       }
     },
     {
-      "example": "createOrder(\"{\\\"amount\\\":\\\"3.00\\\"}\")",
+      "example": "createOrder(\"{\\\"intent\\\":\\\"CAPTURE\\\",\\\"purchase_units\\\":[{\\\"amount\\\":{\\\"currency_code\\\":\\\"USD\\\",\\\"value\\\":\\\"3.00\\\"}}]}\")",
       "functions": [
         {
           "description": "Create an order from JSON.",
-          "example": "createOrder(\"{\\\"amount\\\":\\\"3.00\\\"}\")",
+          "example": "createOrder(\"{\\\"intent\\\":\\\"CAPTURE\\\",\\\"purchase_units\\\":[{\\\"amount\\\":{\\\"currency_code\\\":\\\"USD\\\",\\\"value\\\":\\\"3.00\\\"}}]}\")",
           "inputs": [
             "json: string"
           ],
@@ -4700,14 +5324,34 @@
           }
         },
         {
-          "description": "List orders that match a search.",
-          "example": "listOrders(\"open\")",
+          "description": "Call any path of PayPal with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
           "inputs": [
-            "query: string"
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
           ],
-          "name": "listOrders",
+          "name": "request",
           "result": "string",
-          "signature": "listOrders(query: string): string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of PayPal with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -4726,6 +5370,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Create a PayPal order and capture the payment.",
@@ -4737,11 +5393,11 @@
       }
     },
     {
-      "example": "listOrders(\"open\")",
+      "example": "listOrders(\"createdAfter=2026-12-01T00:00:00Z\")",
       "functions": [
         {
-          "description": "List orders that match a search.",
-          "example": "listOrders(\"open\")",
+          "description": "List orders. Name a start time in the fields.",
+          "example": "listOrders(\"createdAfter=2026-12-01T00:00:00Z\")",
           "inputs": [
             "query: string"
           ],
@@ -4772,8 +5428,8 @@
           }
         },
         {
-          "description": "List catalog items.",
-          "example": "listCatalog(\"\")",
+          "description": "Find catalog items by words.",
+          "example": "listCatalog(\"green tea\")",
           "inputs": [
             "query: string"
           ],
@@ -4788,14 +5444,50 @@
           }
         },
         {
-          "description": "Read one catalog item by ID.",
-          "example": "getCatalogItem(\"item-1\")",
+          "description": "Read one catalog item by its Amazon ID.",
+          "example": "getCatalogItem(\"B000000000\")",
           "inputs": [
             "id: string"
           ],
           "name": "getCatalogItem",
           "result": "string",
           "signature": "getCatalogItem(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Amazon Selling Partner with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Amazon Selling Partner with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -4814,6 +5506,22 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "The variable with the marketplace ID. The default is AMAZON_MARKETPLACE_ID.",
+          "name": "marketplaceEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List Amazon orders and look up a catalog item.",
@@ -4965,7 +5673,7 @@
         },
         {
           "description": "Publish a post from JSON.",
-          "example": "createPost(\"page-1\", \"{\\\"text\\\":\\\"Tea today\\\"}\")",
+          "example": "createPost(\"page-1\", \"{\\\"message\\\":\\\"Tea today\\\"}\")",
           "inputs": [
             "id: string",
             "json: string"
@@ -4995,6 +5703,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Meta with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Meta with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/meta.md",
@@ -5007,6 +5751,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List posts and publish an update on a Meta page.",
@@ -5035,8 +5791,8 @@
           }
         },
         {
-          "description": "Publish a post from JSON.",
-          "example": "createPost(\"{\\\"text\\\":\\\"Tea today\\\"}\")",
+          "description": "Publish a post from JSON. The reply holds the ID.",
+          "example": "createPost(\"{\\\"author\\\":\\\"urn:li:person:1\\\",\\\"commentary\\\":\\\"Tea today\\\",\\\"visibility\\\":\\\"PUBLIC\\\",\\\"lifecycleState\\\":\\\"PUBLISHED\\\",\\\"distribution\\\":{\\\"feedDistribution\\\":\\\"MAIN_FEED\\\"}}\")",
           "inputs": [
             "json: string"
           ],
@@ -5051,8 +5807,8 @@
           }
         },
         {
-          "description": "Read one post by ID.",
-          "example": "getPost(\"post-1\")",
+          "description": "Read one post by its LinkedIn name.",
+          "example": "getPost(\"urn:li:share:1\")",
           "inputs": [
             "id: string"
           ],
@@ -5067,14 +5823,50 @@
           }
         },
         {
-          "description": "Delete a post.",
-          "example": "deletePost(\"post-1\")",
+          "description": "Delete a post by its LinkedIn name.",
+          "example": "deletePost(\"urn:li:share:1\")",
           "inputs": [
             "id: string"
           ],
           "name": "deletePost",
           "result": "string",
           "signature": "deletePost(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of LinkedIn with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of LinkedIn with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5093,6 +5885,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read a LinkedIn profile and publish a post.",
@@ -5139,14 +5943,50 @@
           }
         },
         {
-          "description": "List playlists.",
-          "example": "listPlaylists(\"tea\")",
+          "description": "List the playlists of one channel, or your own when the text is empty.",
+          "example": "listPlaylists(\"\")",
           "inputs": [
             "query: string"
           ],
           "name": "listPlaylists",
           "result": "string",
           "signature": "listPlaylists(query: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of YouTube with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of YouTube with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5165,6 +6005,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Search videos and list playlists on YouTube.",
@@ -5176,11 +6028,11 @@
       }
     },
     {
-      "example": "listVideos(\"tea\")",
+      "example": "listVideos(\"\")",
       "functions": [
         {
-          "description": "List videos.",
-          "example": "listVideos(\"tea\")",
+          "description": "List your videos. Leave the text empty for the newest 20.",
+          "example": "listVideos(\"\")",
           "inputs": [
             "query: string"
           ],
@@ -5209,6 +6061,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of TikTok with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of TikTok with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/tiktok.md",
@@ -5221,6 +6109,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List videos on a TikTok account.",
@@ -5235,7 +6135,7 @@
       "example": "listPosts(\"tea\")",
       "functions": [
         {
-          "description": "List posts that match a search.",
+          "description": "List the hot posts of one community.",
           "example": "listPosts(\"tea\")",
           "inputs": [
             "query: string"
@@ -5268,7 +6168,7 @@
         },
         {
           "description": "Submit a post from JSON.",
-          "example": "submitPost(\"{\\\"title\\\":\\\"Tea\\\"}\")",
+          "example": "submitPost(\"{\\\"sr\\\":\\\"tea\\\",\\\"kind\\\":\\\"self\\\",\\\"title\\\":\\\"Tea\\\",\\\"text\\\":\\\"Hi\\\"}\")",
           "inputs": [
             "json: string"
           ],
@@ -5284,13 +6184,49 @@
         },
         {
           "description": "Add a comment from JSON.",
-          "example": "comment(\"{\\\"text\\\":\\\"Thanks\\\"}\")",
+          "example": "comment(\"{\\\"thing_id\\\":\\\"t3_abc\\\",\\\"text\\\":\\\"Thanks\\\"}\")",
           "inputs": [
             "json: string"
           ],
           "name": "comment",
           "result": "string",
           "signature": "comment(json: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Reddit with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Reddit with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5309,6 +6245,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List posts and submit a post on Reddit.",
@@ -5411,6 +6359,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Airtable with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Airtable with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/airtable.md",
@@ -5423,6 +6407,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List and update rows in a café base.",
@@ -5434,11 +6430,11 @@
       }
     },
     {
-      "example": "listTasks(\"today\")",
+      "example": "listTasks(\"project=123\")",
       "functions": [
         {
-          "description": "List tasks that match a search.",
-          "example": "listTasks(\"today\")",
+          "description": "List tasks. Name a project, section or assignee in the fields.",
+          "example": "listTasks(\"project=123\")",
           "inputs": [
             "query: string"
           ],
@@ -5516,6 +6512,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Asana with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Asana with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/asana.md",
@@ -5528,6 +6560,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List and update tasks in an Asana project.",
@@ -5539,11 +6583,11 @@
       }
     },
     {
-      "example": "searchIssues(\"tea\")",
+      "example": "searchIssues(\"project = CAFE\")",
       "functions": [
         {
-          "description": "Search issues.",
-          "example": "searchIssues(\"tea\")",
+          "description": "Search issues with a JQL question that names a limit, such as a project.",
+          "example": "searchIssues(\"project = CAFE\")",
           "inputs": [
             "query: string"
           ],
@@ -5575,7 +6619,7 @@
         },
         {
           "description": "Create an issue from JSON.",
-          "example": "createIssue(\"{\\\"summary\\\":\\\"Order tea\\\"}\")",
+          "example": "createIssue(\"{\\\"fields\\\":{\\\"project\\\":{\\\"key\\\":\\\"CAFE\\\"},\\\"issuetype\\\":{\\\"name\\\":\\\"Task\\\"},\\\"summary\\\":\\\"Order tea\\\"}}\")",
           "inputs": [
             "json: string"
           ],
@@ -5591,7 +6635,7 @@
         },
         {
           "description": "Update an issue from JSON.",
-          "example": "updateIssue(\"CAFE-1\", \"{\\\"summary\\\":\\\"Order tea\\\"}\")",
+          "example": "updateIssue(\"CAFE-1\", \"{\\\"fields\\\":{\\\"summary\\\":\\\"Order tea\\\"}}\")",
           "inputs": [
             "id: string",
             "json: string"
@@ -5638,6 +6682,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Jira with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Jira with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/jira.md",
@@ -5650,6 +6730,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Search and update issues in Jira.",
@@ -5744,6 +6836,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of ClickUp with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of ClickUp with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/clickup.md",
@@ -5756,6 +6884,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List and update tasks in ClickUp.",
@@ -5863,6 +7003,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Trello with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Trello with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/trello.md",
@@ -5875,6 +7051,22 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "The variable with the Trello API key. The default is TRELLO_API_KEY.",
+          "name": "keyEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List boards and update cards in Trello.",
@@ -5903,8 +7095,8 @@
           }
         },
         {
-          "description": "List events that match a search.",
-          "example": "listEvents(\"today\")",
+          "description": "List events. Name a user or an organization in the fields.",
+          "example": "listEvents(\"user=https://api.calendly.com/users/ME\")",
           "inputs": [
             "query: string"
           ],
@@ -5966,6 +7158,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of Calendly with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of Calendly with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/calendly.md",
@@ -5978,6 +7206,18 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List Calendly events and cancel a booking.",
@@ -5989,11 +7229,11 @@
       }
     },
     {
-      "example": "listEnvelopes(\"sent\")",
+      "example": "listEnvelopes(\"from_date=2026-12-01\")",
       "functions": [
         {
-          "description": "List envelopes that match a search.",
-          "example": "listEnvelopes(\"sent\")",
+          "description": "List envelopes. Name a start date in the fields.",
+          "example": "listEnvelopes(\"from_date=2026-12-01\")",
           "inputs": [
             "query: string"
           ],
@@ -6025,7 +7265,7 @@
         },
         {
           "description": "Create an envelope from JSON.",
-          "example": "createEnvelope(\"{\\\"subject\\\":\\\"Menu\\\"}\")",
+          "example": "createEnvelope(\"{\\\"emailSubject\\\":\\\"Menu\\\",\\\"status\\\":\\\"created\\\"}\")",
           "inputs": [
             "json: string"
           ],
@@ -6055,6 +7295,42 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Call any path of DocuSign with your token and return the reply as text.",
+          "example": "request(\"GET\", \"/menu\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "request",
+          "result": "string",
+          "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Call any path of DocuSign with your token and return a file as base64.",
+          "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+          "inputs": [
+            "method: GET | POST | PUT | PATCH | DELETE",
+            "path: string",
+            "body: string"
+          ],
+          "name": "requestBytes",
+          "result": "string",
+          "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/docusign.md",
@@ -6067,6 +7343,22 @@
         {
           "description": "The variable with the base address.",
           "name": "urlEnv"
+        },
+        {
+          "description": "The variable with the account ID. The default is DOCUSIGN_ACCOUNT_ID.",
+          "name": "accountEnv"
+        },
+        {
+          "description": "Extra headers as names and text values. Never put a token here.",
+          "name": "headers"
+        },
+        {
+          "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "The time limit in milliseconds, up to 300000.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "List envelopes and send a document for signature.",

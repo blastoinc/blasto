@@ -2,7 +2,7 @@
 
 Save a menu file in OneDrive and read it back.
 
-Example: `listFiles("/")`
+Example: `listFiles("menu")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,17 +10,17 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listFiles(query: string): string`
 
-List files in a folder.
+Find files by name, or list the top folder when the text is empty.
 
-Example: `listFiles("/")`
+Example: `listFiles("menu")`
 
 ## download
 
 `download(id: string): string`
 
-Read a file as text or JSON.
+Read a text file by its ID.
 
-Example: `download("menu.txt")`
+Example: `download("01MENU")`
 
 ## upload
 
@@ -34,6 +34,22 @@ Example: `upload("menu.txt", "Tea")`
 
 `deleteFile(id: string): string`
 
-Delete a file.
+Delete a file by its ID.
 
-Example: `deleteFile("menu.txt")`
+Example: `deleteFile("01MENU")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of OneDrive with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of OneDrive with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

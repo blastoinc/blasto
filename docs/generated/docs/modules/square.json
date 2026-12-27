@@ -1,9 +1,9 @@
 {
-  "example": "listPayments(\"today\")",
+  "example": "listPayments(\"limit=10\")",
   "functions": [
     {
-      "description": "List payments that match a search.",
-      "example": "listPayments(\"today\")",
+      "description": "List payments that match the fields.",
+      "example": "listPayments(\"limit=10\")",
       "inputs": [
         "query: string"
       ],
@@ -34,8 +34,8 @@
       }
     },
     {
-      "description": "List customers that match a search.",
-      "example": "listCustomers(\"Sam\")",
+      "description": "List customers that match the fields.",
+      "example": "listCustomers(\"limit=10\")",
       "inputs": [
         "query: string"
       ],
@@ -51,7 +51,7 @@
     },
     {
       "description": "Create a customer from JSON.",
-      "example": "createCustomer(\"{\\\"name\\\":\\\"Sam\\\"}\")",
+      "example": "createCustomer(\"{\\\"given_name\\\":\\\"Sam\\\"}\")",
       "inputs": [
         "json: string"
       ],
@@ -80,6 +80,42 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Call any path of Square with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Square with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/square.md",
@@ -92,6 +128,18 @@
     {
       "description": "The variable with the base address.",
       "name": "urlEnv"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times to try a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "List payments and save a customer in Square.",

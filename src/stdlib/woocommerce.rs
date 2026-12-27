@@ -1,5 +1,5 @@
 //! `blasto:woocommerce`: List products and read an order from a WooCommerce shop.
-use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
+use super::{Function, Input, Module, OptionField, OptionKind};
 
 pub(super) static MODULE: Module = Module {
     name: "woocommerce",
@@ -40,6 +40,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_woocommerce_get_order",
             inputs: &[Input::Text("id")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_woocommerce_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_woocommerce_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -52,17 +62,29 @@ pub(super) static MODULE: Module = Module {
             rust: "url_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoWoocommerceOptions",
     renamed: &[],
     runtime: include_str!("woocommerce.rs.template"),
-    offline: include_str!("woocommerce_offline.rs.template"),
-    native: include_str!("woocommerce_native.rs.template"),
-    crates: include_str!("woocommerce.crates.template"),
-    worker: Some(WorkerHost {
-        rust: include_str!("woocommerce_worker.rs.template"),
-        javascript: include_str!("woocommerce_worker.mjs.template"),
-    }),
+    offline: super::REST_SHARED,
+    native: super::REST_SHARED,
+    crates: include_str!("rest.crates.template"),
+    worker: Some(super::REST_SHARED_WORKER),
 };
 
 #[cfg(test)]
@@ -70,8 +92,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("woocommerce.rs.template");
-    include!("woocommerce_worker.rs.template");
+    include!("rest_worker.rs.template");
 
     fn blasto_std_host(request: &str) -> Result<String, String> {
         Ok(request.to_owned())
@@ -86,8 +109,8 @@ mod runtime {
         let result = blasto_woocommerce_list_products("tea".into(), Default::default());
         assert!(result.is_ok(), "{result:?}");
         let data = message(result);
-        assert_eq!(data["module"], "woocommerce");
-        assert_eq!(data["token"], "WOOCOMMERCE_KEY");
+        assert_eq!(data["module"], "rest");
+        assert_eq!(data["tokenEnv"], "WOOCOMMERCE_KEY");
         assert!(data.get("secret").is_none());
     }
 

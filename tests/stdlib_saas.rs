@@ -79,9 +79,12 @@ fn rust_program(dir: &Path, source: &str) -> PathBuf {
     standin::compile(dir)
 }
 
+// The method, address, body and headers of one request.
+type Seen = (String, String, String, HashMap<String, String>);
+
 struct HttpMock {
     url: String,
-    seen: Arc<Mutex<Vec<(String, String, String)>>>,
+    seen: Arc<Mutex<Vec<Seen>>>,
 }
 
 impl HttpMock {
@@ -100,7 +103,7 @@ impl HttpMock {
     }
 }
 
-fn serve_http(stream: TcpStream, log: &Mutex<Vec<(String, String, String)>>) -> Option<()> {
+fn serve_http(stream: TcpStream, log: &Mutex<Vec<Seen>>) -> Option<()> {
     stream.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
     let mut reader = BufReader::new(stream);
     let mut line = String::new();
@@ -129,6 +132,7 @@ fn serve_http(stream: TcpStream, log: &Mutex<Vec<(String, String, String)>>) -> 
         method,
         path.clone(),
         String::from_utf8_lossy(&body).into_owned(),
+        headers,
     ));
     let reply: &[u8] = if path.contains("/jmap/session") {
         br#"{"ok":true,"apiUrl":"/jmap/","primaryAccounts":{"urn:ietf:params:jmap:mail":"u1"}}"#
@@ -137,10 +141,17 @@ fn serve_http(stream: TcpStream, log: &Mutex<Vec<(String, String, String)>>) -> 
     } else {
         br#"{"ok":true,"id":"m1"}"#
     };
+    let (status, extra, reply): (u16, &str, &[u8]) = match path.as_str() {
+        "/v1.0/me/drive/items/moved/content" | "/moved" => (302, "Location: /file?key=1\r\n", b""),
+        "/v1.0/me/drive/items/away/content" => (302, "Location: http://away.test/\r\n", b""),
+        "/file?key=1" => (200, "", b"Tea"),
+        "/rest/posts" => (201, "x-restli-id: urn:li:share:9\r\n", b""),
+        _ => (200, "", reply),
+    };
     let stream = reader.get_mut();
     write!(
         stream,
-        "HTTP/1.1 200 Mock\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status} Mock\r\n{extra}Content-Length: {}\r\nConnection: close\r\n\r\n",
         reply.len()
     )
     .ok()?;
@@ -260,7 +271,7 @@ fn email_rest_modules_cover_inbox_drafts_and_send() {
         }
         let seen = mock.seen.lock().unwrap().clone();
         assert!(
-            seen.iter().any(|(_, _, body)| {
+            seen.iter().any(|(_, _, body, _)| {
                 body.contains("sam@cafe.test")
                     || body.contains("raw")
                     || body.contains("draft")
@@ -269,101 +280,267 @@ fn email_rest_modules_cover_inbox_drafts_and_send() {
             }),
             "{module} {seen:?}"
         );
-        assert!(seen.iter().any(|(method, path, _)| {
+        assert!(seen.iter().any(|(method, path, _, _)| {
             method == "POST" || method == "PUT" || method == "PATCH" || path.contains("draft")
         }));
     }
 }
 
-#[test]
-fn rest_modules_accept_a_mock_base_url() {
-    let cases = [
-        (
-            "gdocs",
-            "getDocument",
-            "GOOGLE_DOCS_ACCESS_TOKEN",
-            "GOOGLE_DOCS_API_URL",
-            "\"doc1\"",
-        ),
-        (
-            "shopify",
-            "listProducts",
-            "SHOPIFY_ACCESS_TOKEN",
-            "SHOPIFY_STORE_URL",
-            "\"tea\"",
-        ),
-        (
-            "square",
-            "listPayments",
-            "SQUARE_ACCESS_TOKEN",
-            "SQUARE_API_URL",
-            "\"tea\"",
-        ),
-        ("x", "searchPosts", "X_ACCESS_TOKEN", "X_API_URL", "\"tea\""),
-        (
-            "airtable",
-            "listRecords",
-            "AIRTABLE_ACCESS_TOKEN",
-            "AIRTABLE_API_URL",
-            "\"base1\", \"Menu\"",
-        ),
-        (
-            "calendly",
-            "getUser",
-            "CALENDLY_ACCESS_TOKEN",
-            "CALENDLY_API_URL",
-            "",
-        ),
-        (
-            "docusign",
-            "listEnvelopes",
-            "DOCUSIGN_ACCESS_TOKEN",
-            "DOCUSIGN_API_URL",
-            "\"tea\"",
-        ),
-        (
-            "onedrive",
-            "listFiles",
-            "ONEDRIVE_ACCESS_TOKEN",
-            "ONEDRIVE_API_URL",
-            "\"tea\"",
-        ),
-        (
-            "woocommerce",
-            "listProducts",
-            "WOOCOMMERCE_KEY",
-            "WOOCOMMERCE_URL",
-            "\"tea\"",
-        ),
-        (
-            "jira",
-            "searchIssues",
-            "JIRA_ACCESS_TOKEN",
-            "JIRA_URL",
-            "\"tea\"",
-        ),
-    ];
-    for (module, function, token, url_env, args) in cases {
-        let dir = work(module);
-        let mock = HttpMock::new();
-        let source = format!(
-            "import {{ {function} }} from \"blasto:{module}\";\n\
-             function main(): void {{ console.log({function}({args})); }}\n"
-        );
-        let program = rust_program(&dir, &source);
-        let output = Command::new(&program)
-            .env(token, "user:sample-token")
-            .env(url_env, &mock.url)
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && stdout.contains("ok"),
-            "{module}: {stdout} {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        assert_eq!(mock.seen.lock().unwrap().len(), 1, "{module}");
+struct Call {
+    module: &'static str,
+    call: &'static str,
+    // The method, a space and the whole address after the host.
+    line: &'static str,
+    body: &'static str,
+    header: (&'static str, &'static str),
+}
+
+const BEARER: (&str, &str) = ("authorization", "Bearer sample-token");
+
+const fn call(
+    module: &'static str,
+    call: &'static str,
+    line: &'static str,
+    body: &'static str,
+    header: (&'static str, &'static str),
+) -> Call {
+    Call {
+        module,
+        call,
+        line,
+        body,
+        header,
     }
+}
+
+const PAIR: (&str, &str) = ("authorization", "Basic c2FtcGxlLXRva2Vu");
+const LINKEDIN: (&str, &str) = ("linkedin-version", "202611");
+const FORM: (&str, &str) = ("content-type", "application/x-www-form-urlencoded");
+const FIELDS: &str = "fields=id,title,video_description,create_time,duration,share_url,view_count,like_count,comment_count";
+
+#[rustfmt::skip]
+const CALLS: &[Call] = &[
+    call("airtable", r#"createRecord("base1", "Café menu", "{\"fields\":{}}")"#, "POST /v0/base1/Caf%C3%A9%20menu", r#"{"fields":{}}"#, BEARER),
+    call("amazon", r#"listOrders("createdAfter=2026-12-01T00:00:00Z")"#, "GET /orders/2026-01-01/orders?createdAfter=2026-12-01T00:00:00Z", "", ("x-amz-access-token", "sample-token")),
+    call("amazon", r#"getOrder("111-222")"#, "GET /orders/2026-01-01/orders/111-222", "", ("x-amz-access-token", "sample-token")),
+    call("amazon", r#"listCatalog("green tea")"#, "GET /catalog/2022-04-01/items?marketplaceIds=SHOP1&keywords=green%20tea", "", ("x-amz-access-token", "sample-token")),
+    call("amazon", r#"getCatalogItem("B0TEA")"#, "GET /catalog/2022-04-01/items/B0TEA?marketplaceIds=SHOP1", "", ("x-amz-access-token", "sample-token")),
+    call("asana", r#"listTasks("project=12&limit=5")"#, "GET /api/1.0/tasks?project=12&limit=5", "", BEARER),
+    call("asana", r#"createTask("{\"name\":\"Tea\"}")"#, "POST /api/1.0/tasks", r#"{"data":{"name":"Tea"}}"#, BEARER),
+    call("asana", r#"updateTask("7", "{\"data\":{\"name\":\"Tea\"}}")"#, "PUT /api/1.0/tasks/7", r#"{"data":{"name":"Tea"}}"#, BEARER),
+    call("asana", r#"createTask("{\"custom_fields\":{\"9\":1.5e+3}}")"#, "POST /api/1.0/tasks", r#"{"data":{"custom_fields":{"9":1.5e+3}}}"#, BEARER),
+    call("calendly", r#"listEvents("user=https://api.calendly.com/users/ME")"#, "GET /scheduled_events?user=https://api.calendly.com/users/ME", "", BEARER),
+    call("clickup", r#"getTask("9hx")"#, "GET /api/v2/task/9hx", "", BEARER),
+    call("docusign", r#"listEnvelopes("from_date=2026-12-01")"#, "GET /restapi/v2.1/accounts/ACC-1/envelopes?from_date=2026-12-01", "", BEARER),
+    call("docusign", r#"request("GET", "/restapi/v2.1/accounts/ACCOUNT/templates", "")"#, "GET /restapi/v2.1/accounts/ACC-1/templates", "", BEARER),
+    call("gcalendar", r#"getEvent("e1")"#, "GET /calendar/v3/calendars/primary/events/e1", "", BEARER),
+    call("gcontacts", r#"listContacts("Sam Lee")"#, "GET /v1/people:searchContacts?readMask=names,emailAddresses&pageSize=30&query=Sam%20Lee", "", BEARER),
+    call("gcontacts", r#"listContacts("")"#, "GET /v1/people/me/connections?personFields=names,emailAddresses&pageSize=100", "", BEARER),
+    call("gcontacts", r#"getContact("people/c42")"#, "GET /v1/people/c42?personFields=names,emailAddresses", "", BEARER),
+    call("gcontacts", r#"deleteContact("c42")"#, "DELETE /v1/people/c42:deleteContact", "", BEARER),
+    call("gsheets", r#"getValues("s1", "Menu!A1:B2")"#, "GET /v4/spreadsheets/s1/values/Menu%21A1%3AB2", "", BEARER),
+    call("jira", r#"searchIssues("project = CAFE")"#, "GET /rest/api/3/search/jql?fields=*navigable&jql=project%20%3D%20CAFE", "", PAIR),
+    call("linkedin", r#"getPost("urn:li:share:6")"#, "GET /rest/posts/urn%3Ali%3Ashare%3A6", "", LINKEDIN),
+    call("linkedin", r#"getPost("urn:li:share:7", { headers: { "Linkedin-Version": "202701" } })"#, "GET /rest/posts/urn%3Ali%3Ashare%3A7", "", ("linkedin-version", "202701")),
+    call("linkedin", r#"deletePost("urn:li:share:6")"#, "DELETE /rest/posts/urn%3Ali%3Ashare%3A6", "", ("x-restli-protocol-version", "2.0.0")),
+    call("meta", r#"createPost("1", "{\"message\":\"Tea\"}")"#, "POST /v27.0/1/feed", r#"{"message":"Tea"}"#, BEARER),
+    call("mscalendar", r#"listEvents("Sam's tea")"#, "GET /v1.0/me/events?$filter=contains(subject,'Sam%27%27s%20tea')", "", BEARER),
+    call("onedrive", r#"upload("menu.txt", "Tea")"#, "PUT /v1.0/me/drive/root:/menu.txt:/content", "Tea", ("content-type", "text/plain; charset=utf-8")),
+    call("onedrive", r#"deleteFile("A1!7")"#, "DELETE /v1.0/me/drive/items/A1%217", "", BEARER),
+    call("outlook", r#"listMessages("green \"tea\"")"#, "GET /v1.0/me/messages?$search=%22green%20%20tea%22", "", BEARER),
+    call("outlook", r#"listMessages("")"#, "GET /v1.0/me/messages", "", BEARER),
+    call("gmail", r#"removeLabel("m1", "Label+1=")"#, "POST /gmail/v1/users/me/messages/m1/modify", r#"{"removeLabelIds":["Label+1="]}"#, BEARER),
+    call("gmail", r#"sendDraft("d+1")"#, "POST /gmail/v1/users/me/drafts/send", r#"{"id":"d+1"}"#, BEARER),
+    call("outlook", r#"addLabel("m+1=", "folder+1=")"#, "POST /v1.0/me/messages/m%2B1%3D/move", r#"{"destinationId":"folder+1="}"#, BEARER),
+    call("outlook", r#"markRead("AAMk=")"#, "PATCH /v1.0/me/messages/AAMk%3D", r#"{"isRead":true}"#, BEARER),
+    call("paypal", r#"captureOrder("5O1")"#, "POST /v2/checkout/orders/5O1/capture", "{}", BEARER),
+    call("reddit", r#"submitPost("{\"sr\":\"tea\",\"kind\":\"self\",\"title\":\"Hi & bye\"}")"#, "POST /api/submit", "sr=tea&kind=self&title=Hi%20%26%20bye", FORM),
+    call("shopify", r#"getProduct("1")"#, "GET /admin/api/2026-10/products/1.json", "", ("x-shopify-access-token", "sample-token")),
+    call("square", r#"listPayments("limit=5")"#, "GET /v2/payments?limit=5", "", BEARER),
+    call("square", r#"request("POST", "/v2/refunds", "{\"id\":1}", { headers: { "Square-Version": "2026-10-15" } })"#, "POST /v2/refunds", r#"{"id":1}"#, ("square-version", "2026-10-15")),
+    call("teams", r#"listMessages("t1", "19:abc@thread.tacv2")"#, "GET /v1.0/teams/t1/channels/19%3Aabc%40thread.tacv2/messages", "", BEARER),
+    call("tiktok", r#"listVideos("")"#, "POST /v2/video/list/?FIELDS", r#"{"max_count":20}"#, BEARER),
+    call("trello", r#"listBoards()"#, "GET /1/members/me/boards", "", ("authorization", "OAuth oauth_consumer_key=\"sample-key\", oauth_token=\"sample-token\"")),
+    call("woocommerce", r#"getOrder("3")"#, "GET /wp-json/wc/v3/orders/3", "", PAIR),
+    call("youtube", r#"listPlaylists("UC1")"#, "GET /youtube/v3/playlists?part=snippet&channelId=UC1", "", BEARER),
+];
+
+const REFUSED: &[(&str, &str, &str)] = &[
+    ("asana", r#"createTask("{\"n\":1e}")"#, "write"),
+    ("reddit", r#"comment("{\"text\":1e3}")"#, "write"),
+    ("asana", r#"listTasks("tea")"#, "write fields such as"),
+    (
+        "asana",
+        r#"createTask("[]")"#,
+        "write the task as a JSON object",
+    ),
+    (
+        "square",
+        r#"listCatalog("a=1#b")"#,
+        "start the path with one /",
+    ),
+    ("trello", r#"getCard("../1")"#, "use an id of letters"),
+    (
+        "shopify",
+        r#"request("GET", "//evil.test/", "")"#,
+        "start the path with one /",
+    ),
+];
+
+// Each module gets a file, since two modules can share a function name.
+fn office_program(dir: &Path, calls: &[(&str, &str)]) -> PathBuf {
+    let mut main = String::new();
+    let mut body = String::new();
+    for (index, (module, call)) in calls.iter().enumerate() {
+        let name = call.split('(').next().unwrap();
+        fs::write(
+            dir.join(format!("part{index}.blasto")),
+            format!(
+                "import {{ {name} }} from \"blasto:{module}\";\nexport function part{index}(): string {{\n    if (const reply = {call}) {{ return \"=\" + reply; }} else (const reason) {{ return \"!\" + reason; }}\n}}\n"
+            ),
+        )
+        .unwrap();
+        main.push_str(&format!(
+            "import {{ part{index} }} from \"./part{index}.blasto\";\n"
+        ));
+        body.push_str(&format!(
+            "if (action === \"{index}\") {{ console.log(part{index}()); return; }}\n"
+        ));
+    }
+    rust_program(
+        dir,
+        &format!("{main}function main(action: string): void {{\n{body}}}\n"),
+    )
+}
+
+fn office_run(program: &Path, index: usize, url: &str, token: &str) -> String {
+    let mut command = Command::new(program);
+    command
+        .arg(index.to_string())
+        .env("TRELLO_API_KEY", "sample-key")
+        .env("DOCUSIGN_ACCOUNT_ID", "ACC-1")
+        .env("AMAZON_MARKETPLACE_ID", "SHOP1");
+    for name in [
+        "AIRTABLE",
+        "AMAZON",
+        "ASANA",
+        "CALENDLY",
+        "CLICKUP",
+        "DOCUSIGN",
+        "GOOGLE_CALENDAR",
+        "GOOGLE_CONTACTS",
+        "GOOGLE_SHEETS",
+        "GMAIL",
+        "LINKEDIN",
+        "META",
+        "MSCALENDAR",
+        "ONEDRIVE",
+        "OUTLOOK",
+        "PAYPAL",
+        "REDDIT",
+        "SQUARE",
+        "TEAMS",
+        "TIKTOK",
+        "TRELLO",
+        "YOUTUBE",
+        "JIRA",
+        "SHOPIFY",
+    ] {
+        command
+            .env(format!("{name}_ACCESS_TOKEN"), token)
+            .env(format!("{name}_API_URL"), url);
+    }
+    let output = command
+        .env("JIRA_URL", url)
+        .env("SHOPIFY_STORE_URL", url)
+        .env("WOOCOMMERCE_KEY", token)
+        .env("WOOCOMMERCE_URL", url)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn each_call_sends_what_the_service_documents() {
+    let dir = work("office");
+    let mock = HttpMock::new();
+    // One program can hold at most 32 files.
+    let mut programs = Vec::new();
+    for (index, part) in CALLS.chunks(30).enumerate() {
+        let dir = dir.join(index.to_string());
+        fs::create_dir(&dir).unwrap();
+        let calls: Vec<_> = part.iter().map(|call| (call.module, call.call)).collect();
+        programs.push(office_program(&dir, &calls));
+    }
+    for (index, call) in CALLS.iter().enumerate() {
+        let (program, index) = (&programs[index / 30], index % 30);
+        let name = format!("{} {}", call.module, call.call);
+        let reply = office_run(program, index, &mock.url, "sample-token");
+        assert_eq!(reply, r#"={"ok":true,"id":"m1"}"#, "{name}");
+        let (method, path, body, headers) = mock.seen.lock().unwrap().last().unwrap().clone();
+        let line = call.line.replace("FIELDS", FIELDS);
+        assert_eq!(format!("{method} {path}"), line, "{name}");
+        assert_eq!(body, call.body, "{name}");
+        let (header, value) = call.header;
+        assert_eq!(headers.get(header).unwrap(), value, "{name}");
+        let kind = headers.get("content-type").map(String::as_str);
+        assert_eq!(kind.is_some(), !body.is_empty(), "{name}");
+    }
+    assert_eq!(mock.seen.lock().unwrap().len(), CALLS.len());
+}
+
+#[test]
+fn a_mistake_is_refused_before_anything_is_sent() {
+    let dir = work("office-refused");
+    let mock = HttpMock::new();
+    let calls: Vec<_> = REFUSED.iter().map(|call| (call.0, call.1)).collect();
+    let program = office_program(&dir, &calls);
+    for (index, (module, call, reason)) in REFUSED.iter().enumerate() {
+        let reply = office_run(&program, index, &mock.url, "sample-token");
+        assert!(
+            reply.starts_with('!') && reply.contains(reason),
+            "{module} {call}: {reply}"
+        );
+    }
+    assert!(mock.seen.lock().unwrap().is_empty());
+}
+
+#[test]
+fn files_new_posts_and_personal_tokens_work() {
+    let dir = work("office-files");
+    let mock = HttpMock::new();
+    let calls = [
+        ("onedrive", r#"download("moved")"#),
+        ("onedrive", r#"requestBytes("GET", "/moved", "")"#),
+        ("onedrive", r#"request("GET", "/moved", "")"#),
+        ("onedrive", r#"download("away")"#),
+        ("linkedin", r#"createPost("{}")"#),
+        ("clickup", r#"getTask("9hx")"#),
+    ];
+    let program = office_program(&dir, &calls);
+    let run = |index, token| office_run(&program, index, &mock.url, token);
+    assert_eq!(run(0, "sample-token"), "=Tea");
+    let (_, path, _, headers) = mock.seen.lock().unwrap().last().unwrap().clone();
+    assert_eq!(path, "/file?key=1");
+    assert!(!headers.contains_key("authorization"));
+    assert_eq!(run(1, "sample-token"), "=VGVh");
+    assert_eq!(
+        run(2, "sample-token"),
+        "!OneDrive rejected the request with HTTP 302"
+    );
+    assert_eq!(
+        run(3, "sample-token"),
+        "!the service sent an address that is not usable"
+    );
+    assert_eq!(run(4, "sample-token"), r#"={"id":"urn:li:share:9"}"#);
+    assert!(run(5, "pk_sample").starts_with('='));
+    let (_, _, _, headers) = mock.seen.lock().unwrap().last().unwrap().clone();
+    assert_eq!(headers["authorization"], "pk_sample");
 }
 
 #[test]

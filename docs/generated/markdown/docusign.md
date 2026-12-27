@@ -2,7 +2,7 @@
 
 List envelopes and send a document for signature.
 
-Example: `listEnvelopes("sent")`
+Example: `listEnvelopes("from_date=2026-12-01")`
 
 Native: yes. Workers: yes. WASI: no. Browser: no.
 
@@ -10,9 +10,9 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 `listEnvelopes(query: string): string`
 
-List envelopes that match a search.
+List envelopes. Name a start date in the fields.
 
-Example: `listEnvelopes("sent")`
+Example: `listEnvelopes("from_date=2026-12-01")`
 
 ## getEnvelope
 
@@ -28,7 +28,7 @@ Example: `getEnvelope("env-1")`
 
 Create an envelope from JSON.
 
-Example: `createEnvelope("{\"subject\":\"Menu\"}")`
+Example: `createEnvelope("{\"emailSubject\":\"Menu\",\"status\":\"created\"}")`
 
 ## updateEnvelope
 
@@ -37,3 +37,19 @@ Example: `createEnvelope("{\"subject\":\"Menu\"}")`
 Update an envelope from JSON.
 
 Example: `updateEnvelope("env-1", "{\"status\":\"sent\"}")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of DocuSign with your token and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of DocuSign with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

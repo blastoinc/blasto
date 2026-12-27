@@ -145,6 +145,11 @@ A database or cache address works the same way, since it often holds a password.
 | `blasto:imap` | `IMAP_URL`, `IMAP_USER` and `IMAP_PASSWORD` |
 | `blasto:smtp` | `SMTP_URL`, `SMTP_USER` and `SMTP_PASSWORD` |
 | `blasto:shopify` | `SHOPIFY_ACCESS_TOKEN` and `SHOPIFY_STORE_URL` |
+| `blasto:woocommerce` | `WOOCOMMERCE_KEY` and `WOOCOMMERCE_URL` |
+| `blasto:amazon` | `AMAZON_ACCESS_TOKEN` and `AMAZON_MARKETPLACE_ID` |
+| `blasto:docusign` | `DOCUSIGN_ACCESS_TOKEN` and `DOCUSIGN_ACCOUNT_ID` |
+| `blasto:trello` | `TRELLO_ACCESS_TOKEN` and `TRELLO_API_KEY` |
+| `blasto:jira` | `JIRA_ACCESS_TOKEN` and `JIRA_URL` |
 | [Web service modules](sdks.md) | A token or key such as `OPENWEATHER_KEY`, plus a `*_BASE_URL` for a mock server |
 | `blasto:stripe` | `STRIPE_SECRET_KEY` |
 | `blasto:slack` | `SLACK_BOT_TOKEN` |

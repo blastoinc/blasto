@@ -32,13 +32,18 @@ async function host_rest(request, env) {
     return `!environment variable ${request.baseEnv} is not a usable web address`
   }
   let path = request.path
-  if (request.userEnv && path.includes('/Accounts/ACCOUNT')) {
-    const sid = read(request.userEnv)
-    if (!sid) return `!missing environment variable ${request.userEnv}`
-    if (!/^[A-Za-z0-9_.:-]{1,256}$/.test(sid)) {
-      return `!environment variable ${request.userEnv} is not a Twilio account id`
+  for (const [before, word] of [
+    ['/Accounts/', 'ACCOUNT'],
+    ['/accounts/', 'ACCOUNT'],
+    ['marketplaceIds=', 'MARKETPLACE'],
+  ]) {
+    if (!request.userEnv || !path.includes(before + word)) continue
+    const id = read(request.userEnv)
+    if (!id) return `!missing environment variable ${request.userEnv}`
+    if (!/^[A-Za-z0-9_.:@+=!-]{1,256}$/.test(id)) {
+      return `!environment variable ${request.userEnv} is not a usable id`
     }
-    path = path.replace('/Accounts/ACCOUNT', `/Accounts/${sid}`)
+    path = path.replace(before + word, () => before + encodeURIComponent(id))
   }
   const address = `${base.replace(/\/$/, '')}${path}`
   const headers = new Headers({ 'User-Agent': 'blasto' })
@@ -50,6 +55,15 @@ async function host_rest(request, env) {
     headers.set('Authorization', `Basic ${blastoRestB64(`${user}:${token}`)}`)
   } else if (request.auth === 'bearer') {
     headers.set(request.authHeader, `Bearer ${token}`)
+  } else if (request.auth === 'pair') {
+    headers.set(request.authHeader, `Basic ${blastoRestB64(token)}`)
+  } else if (request.auth === 'oauth') {
+    const key = read(request.userEnv)
+    if (!key) return `!missing environment variable ${request.userEnv}`
+    if (!/^[!#-~]+$/.test(key) || token.includes('"')) return '!the Trello sign-in is not a valid header value'
+    headers.set(request.authHeader, `OAuth oauth_consumer_key="${key}", oauth_token="${token}"`)
+  } else if (request.auth === 'personal' && !token.startsWith('pk_')) {
+    headers.set(request.authHeader, `Bearer ${token}`)
   } else if (request.auth === 'bot') {
     headers.set(request.authHeader, `Bot ${token}`)
   } else {
@@ -59,7 +73,7 @@ async function host_rest(request, env) {
   const end = Date.now() + (request.timeoutMs ?? 30000)
   for (let attempt = 0; ; attempt++) {
     try {
-      const response = await fetch(address, {
+      let response = await fetch(address, {
         method: request.method,
         headers,
         body: request.body ? request.body : undefined,
@@ -71,6 +85,24 @@ async function host_rest(request, env) {
         await response.body?.cancel()
         await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** attempt, 30000)))
         continue
+      }
+      // A service can keep a file at another address. Ask there without the token.
+      const file = request.method === 'GET' && (request.bytes || request.action === 'download')
+      const moved = () => [301, 302, 303, 307, 308].includes(response.status)
+      let at = new URL(address)
+      for (let hop = 0; file && moved(); hop++) {
+        const next = URL.parse(response.headers.get('location') ?? '', at)
+        await response.body?.cancel()
+        if (hop === 3) return '!the file moved too many times'
+        if (!next || (next.protocol !== 'https:' && next.origin !== new URL(address).origin)) {
+          return '!the service sent an address that is not usable'
+        }
+        at = next
+        response = await fetch(at, {
+          headers: { 'User-Agent': 'blasto' },
+          redirect: 'manual',
+          signal: AbortSignal.timeout(Math.max(1, end - Date.now())),
+        })
       }
       if (!response.ok) {
         await response.body?.cancel()
@@ -101,6 +133,9 @@ async function host_rest(request, env) {
       } catch {
         return '!the reply is not UTF-8 text'
       }
+      // LinkedIn names a new post in a header and leaves the reply empty.
+      const id = response.headers.get('x-restli-id')
+      if (!text && id) return '=' + JSON.stringify({ id })
       return text.includes('\0') ? '!the reply is not UTF-8 text' : '=' + text
     } catch (error) {
       const late = error?.name === 'TimeoutError'

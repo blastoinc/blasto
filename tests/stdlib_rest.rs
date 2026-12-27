@@ -657,7 +657,10 @@ fn a_busy_service_is_tried_again_and_a_refusal_gives_a_reason() {
 
     let mock = Mock::new(|_, _| (401, "no"));
     let reason = call("stripe", "getCustomer", "cus_tea", &mock).unwrap_err();
-    assert_eq!(reason, "stripe refused the key");
+    assert_eq!(
+        reason,
+        "stripe refused the key or token. It may have expired"
+    );
 }
 
 #[test]
