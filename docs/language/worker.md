@@ -64,6 +64,50 @@ npx --yes wrangler@4.176.0 dev --local --config target/cart-worker/wrangler.json
 
 Open `http://127.0.0.1:8844/cart?price=5&quantity=3` to get `{"total":15}`. Change `quantity` to `0` for an empty cart. The total should be zero. You can also [serve the same file natively](web.md) with `target/release/blasto serve examples/migration/cart.blasto` on port 3000.
 
+## Let your own program make calls
+
+**Source preview.** A café page asks another website for today's drink. If you already have a Worker, a Blasto program with its own `main` can make that call and answer with a line of text. This needs a compiler built from this checkout.
+
+```text
+import { get } from "blasto:http";
+
+function main(url: string): void {
+    const drink = get(url) ?? "Water";
+    console.log(`Today's drink: ${drink}`);
+}
+```
+
+Save it as `menu.blasto` and build it into a new folder.
+
+```sh
+target/release/blasto build menu.blasto --emit=worker-module --release -o menu
+```
+
+Then run it from your Worker.
+
+```js
+import program from './menu/program.wasm'
+import { run } from './menu/host.mjs'
+
+export default {
+  async fetch(request, env) {
+    return new Response(await run(program, ['https://cafe.example/drink'], {}))
+  },
+}
+```
+
+If the website replies with `Mint tea`, the page shows `Today's drink: Mint tea`. If the website is down, it shows `Today's drink: Water`. No AI is involved. The [three small examples](https://github.com/blastoinc/blasto/tree/main/examples/worker-calls) run on your computer and also save a note and send an order with a secret token.
+
+`run` takes the program, a list with one text for each input of `main`, and the settings the program may use. It returns the printed text.
+
+- **Pass only what the program needs.** Write `{ CAFE_TOKEN: env.CAFE_TOKEN }` instead of the whole `env`. For calls that take a variable name, such as `bearerEnv`, `host.mjs` adds the secret to the request and the program never sees it. A program that calls `get` from `blasto:env` does read the value.
+- **Know that the program starts again.** It cannot pause. For each call, `run` makes the request and starts the program again with the same inputs and time and every reply so far. Each call is made once, unless you ask for retries. Text printed by the earlier starts is dropped. Make calls first, because long calculations before a call run again.
+- **Handle failures.** Use `??` or an `else` block. A call that fails without one stops the program, and `run` throws an error. Calls that already went out are not undone.
+- **Stay within the limits.** One run can make up to 20 calls and return up to 4 MiB of text. Change the text limit with `run(program, inputs, env, { maxBytes: 1000 })`.
+- **Check who is asking.** Your Worker decides who may start the program. Never let a visitor choose an address that the program calls.
+
+The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`, live streams, WebSockets or a direct database connection. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
+
 ## What Blasto builds
 
 The compiler uses your `@GET` declarations and checks the entire file, including `main`. The Worker calls the route handler for each request. It does not run your command-line entry point.

@@ -1,0 +1,10 @@
+{
+  "name": "blasto-worker-calls",
+  "main": "worker.mjs",
+  "compatibility_date": "2025-09-01",
+  "dev": { "ip": "127.0.0.1", "port": 8844 },
+  // These values are for practice on your computer. Save a real token with
+  // "wrangler secret put" and never write it in a file you share.
+  "vars": { "CAFE_URL": "http://127.0.0.1:8900", "CAFE_TOKEN": "practice-token" },
+  "kv_namespaces": [{ "binding": "KV", "id": "local-only" }]
+}

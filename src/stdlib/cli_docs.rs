@@ -203,6 +203,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--emit=server", "Build a standalone HTTP server."),
             flag("--emit=cgi", "Build a CGI program."),
             flag("--emit=worker", "Build a Cloudflare Worker folder."),
+            flag("--emit=worker-module", "Build a program that a Worker you already have can run."),
             flag("--target", "Cross-compile for a Rust target triple."),
             flag("--expect-get", "Require a public @GET path on server, CGI or Worker builds."),
         ],

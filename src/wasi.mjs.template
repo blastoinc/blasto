@@ -1,39 +1,38 @@
 // Implement the WASI Preview 1 imports used by generated programs. Give each
 // invocation fresh memory, argv and stdout. Never compile code from a request.
-function invoke(program, values, maxBytes = Infinity) {
+function invoke(program, values, maxBytes = Infinity, variables = [], clock = null) {
   const encoder = new TextEncoder()
   const args = ['blasto', ...values].map(s => encoder.encode(s + '\0'))
+  const environment = variables.map(s => encoder.encode(s + '\0'))
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   let output = ''
   let remaining = maxBytes + 1 // Include the final newline from println!
   const exit = new Error('normal exit')
   const memory = () => new DataView(instance.exports.memory.buffer)
+  const sizes = (items, count, size) => {
+    memory().setUint32(count, items.length, true)
+    memory().setUint32(size, items.reduce((n, s) => n + s.length, 0), true)
+    return 0
+  }
+  const write = (items, pointers, offset) => {
+    const view = memory()
+    for (const item of items) {
+      view.setUint32(pointers, offset, true)
+      new Uint8Array(view.buffer, offset, item.length).set(item)
+      pointers += 4
+      offset += item.length
+    }
+    return 0
+  }
   const instance = new WebAssembly.Instance(program, {
     wasi_snapshot_preview1: {
-      args_sizes_get(count, size) {
-        memory().setUint32(count, args.length, true)
-        memory().setUint32(size, args.reduce((n, s) => n + s.length, 0), true)
-        return 0
-      },
-      args_get(argv, offset) {
-        const view = memory()
-        for (const arg of args) {
-          view.setUint32(argv, offset, true)
-          new Uint8Array(view.buffer, offset, arg.length).set(arg)
-          argv += 4
-          offset += arg.length
-        }
-        return 0
-      },
-      environ_sizes_get(count, size) {
-        memory().setUint32(count, 0, true)
-        memory().setUint32(size, 0, true)
-        return 0
-      },
-      environ_get() { return 0 },
+      args_sizes_get(count, size) { return sizes(args, count, size) },
+      args_get(argv, offset) { return write(args, argv, offset) },
+      environ_sizes_get(count, size) { return sizes(environment, count, size) },
+      environ_get(pointers, offset) { return write(environment, pointers, offset) },
       clock_time_get(id, precision, result) {
         if (id !== 0 && id !== 1) return 28 // EINVAL
-        const ms = id === 0 ? Date.now() : performance.now()
+        const ms = clock ? clock[id] : id === 0 ? Date.now() : performance.now()
         memory().setBigUint64(result, BigInt(Math.floor(ms)) * 1000000n, true)
         return 0
       },
@@ -64,6 +63,7 @@ function invoke(program, values, maxBytes = Infinity) {
     if (error !== exit) throw error
   }
   output += decoder.decode()
+  if (!output && clock) return '' // A program with its own main may print nothing.
   if (!output.endsWith('\n')) throw new Error('Missing output')
   return output.slice(0, -1)
 }

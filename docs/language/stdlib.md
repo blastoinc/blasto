@@ -174,6 +174,7 @@ The program reads the value of `MENU_TOKEN` when it runs. The compiler rejects t
 | `run`, `build` and `build --emit=rust` | Yes | Yes |
 | `serve` and `build --emit=server` | Yes | Yes, except [`exit`](core-modules.md#in-a-server) |
 | `build --emit=worker` | Yes. SQL calls use D1, Redis calls use Workers KV and Cloudflare calls use bindings. Crypto calls use Web Crypto. Database, queue, S3 and R2 calls use REST or a binding. | No |
+| `build --emit=worker-module` ([source preview](worker.md#let-your-own-program-make-calls)) | Yes, in the same way as `--emit=worker`, from a program with its own `main` | No |
 | `check` and `doc` | Yes | Yes |
 | `test` | Offline | Offline |
 | `build --target` for Windows, macOS or Linux (source preview) | Yes, with the target toolchain and libraries | Yes |

@@ -342,7 +342,7 @@ pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Fail
         Emit::Browser => "browser builds",
         Emit::Cgi => "CGI builds",
         Emit::Asm => "assembly listings",
-        Emit::Worker => "Cloudflare Workers",
+        Emit::Worker | Emit::WorkerModule => "Cloudflare Workers",
         _ if opt.target.as_deref().is_some_and(|t| {
             !backend::desktop_target(t)
                 || !opt.rust_dylibs.is_empty()
@@ -365,7 +365,7 @@ pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Fail
         let message = "a Rust block does not support browser builds. \
                        Use a native program, a native server or a Cloudflare Worker";
         (message.to_owned(), usage.block_at)
-    } else if matches!(opt.emit, Emit::Worker) {
+    } else if matches!(opt.emit, Emit::Worker | Emit::WorkerModule) {
         if let Some((api, at)) = worker_rust_problem(&usage.blocks) {
             let message = format!("`{api}` in a Rust block does not support {place}. {native}");
             (message, Some(at))

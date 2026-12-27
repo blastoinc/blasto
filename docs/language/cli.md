@@ -125,6 +125,7 @@ Try these commands separately from the same folder. Use `target/release/blasto.e
 - Add `--watch-ms 500` to `serve` to report server errors and slow replies. Use [alert intake](https://github.com/blastoinc/blasto/tree/main/examples/alerts) separately to save incidents with `blasto alerts`. It needs Linux or macOS and Node.js 22+.
 - [Try a saved fix locally](web.md) with `serve --live-hotfix`. This experiment needs an interactive terminal, `--function`, `--reply` and `--hidden-tests`. Ordinary servers have no trial controls.
 - [Build a local Worker](worker.md) with `target/release/blasto build examples/web.blasto --emit=worker --release -o target/hello-worker`. Use a new output directory.
+- **Source preview.** [Let your own program make calls](worker.md#let-your-own-program-make-calls) in a Worker you already have with `target/release/blasto build menu.blasto --emit=worker-module --release -o menu`. It creates `program.wasm`, `host.mjs` and `host.d.mts` in a new directory.
 - [Request a missing expression](generation.md) with `target/release/blasto generate examples/generation/quote.blasto --function quote --json`.
 - [Check a saved fix](fix.md) with `target/release/blasto fix examples/cart.blasto --reply examples/repair/cart-reply.json`. With a local Ollama model, substitute `--model qwen2.5-coder:7b` for the reply option. Review the proposal first. Only `fix --apply` changes the file.
 - [Connect AI and GitHub](connect.md) to save a model choice or open a draft. A hosted choice with `--configured` can incur charges before GitHub confirmation.

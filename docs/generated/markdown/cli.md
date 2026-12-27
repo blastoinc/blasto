@@ -102,6 +102,7 @@
   - `--emit=server`: Build a standalone HTTP server.
   - `--emit=cgi`: Build a CGI program.
   - `--emit=worker`: Build a Cloudflare Worker folder.
+  - `--emit=worker-module`: Build a program that a Worker you already have can run.
   - `--target`: Cross-compile for a Rust target triple.
   - `--expect-get`: Require a public @GET path on server, CGI or Worker builds.
   Example: `blasto build examples/hello.blasto -o hello`

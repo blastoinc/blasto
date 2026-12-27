@@ -1,0 +1,7 @@
+// Save a note in Workers KV, then read it back. This makes two calls.
+import { kvGet, kvPut } from "blasto:cloudflare";
+
+function main(note: string): void {
+    kvPut("note", note);
+    console.log(`Saved: ${kvGet("note")}`);
+}

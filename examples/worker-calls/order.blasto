@@ -1,0 +1,10 @@
+// Send an order with a secret token. The program only knows the token's name.
+import { postJson } from "blasto:http";
+
+function main(url: string, order: string): void {
+    if (const reply = postJson(url, order, { bearerEnv: "CAFE_TOKEN" })) {
+        console.log(`Order sent: ${reply}`);
+    } else (const reason) {
+        console.log(`Order not sent: ${reason}`);
+    }
+}

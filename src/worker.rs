@@ -9,6 +9,7 @@ use std::fs;
 use std::path::PathBuf;
 
 const ADAPTER: &str = include_str!("worker.mjs.template");
+const MODULE_TYPES: &str = include_str!("module.d.mts.template");
 const CONFIG: &str = r#"{
   "name": "blasto-local-example",
   "main": "worker.mjs",
@@ -81,7 +82,7 @@ fn adapter(modules: &[&Module]) -> String {
         )
     } else {
         wasi.push('\n');
-        wasi.push_str(&stdlib::worker_hosts(modules));
+        wasi.push_str(&stdlib::worker_hosts(modules, Host::Worker));
         (
             "async function handle(request, env)",
             "await invokeWithHosts(program, [String(index), ...args], env)",
@@ -147,6 +148,33 @@ pub fn compile(
     )?;
     fs::write(directory.join("routes.json"), metadata + "\n")?;
     fs::write(directory.join("wrangler.jsonc"), CONFIG)?;
+    Ok(directory)
+}
+
+/// Keep the program's own `main` and add the JavaScript that makes its calls.
+/// An existing Worker imports both files and decides when to run the program.
+pub fn compile_module(
+    scratch: &Scratch,
+    mut code: Translation,
+    opt: &Options,
+) -> Result<PathBuf, Failure> {
+    stdlib::check_target(&code, opt)?;
+    if code.reads_stdin {
+        return Err(Failure::new(
+            "target",
+            "@stdin does not support Cloudflare Workers. Use an ordinary input and pass the text to run",
+        ));
+    }
+    let modules = stdlib::link(&mut code, Host::WorkerModule);
+    let program = backend::compile(scratch, &code, opt, false)?;
+    let directory = scratch.0.join("worker-module");
+    fs::create_dir(&directory)?;
+    fs::rename(program, directory.join("program.wasm"))?;
+    let host = include_str!("wasi.mjs.template").to_owned()
+        + "\n"
+        + &stdlib::worker_hosts(&modules, Host::WorkerModule);
+    fs::write(directory.join("host.mjs"), host)?;
+    fs::write(directory.join("host.d.mts"), MODULE_TYPES)?;
     Ok(directory)
 }
 
