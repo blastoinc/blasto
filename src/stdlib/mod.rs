@@ -252,6 +252,8 @@ const REST_WORKER: &str = include_str!("rest_worker.rs.template");
 const REST_WORKER_JS: &str = include_str!("rest_worker.mjs.template");
 const WORKER_BRIDGE: &str = include_str!("worker.rs.template");
 const WORKER_HOST: &str = include_str!("worker.mjs.template");
+const MODULE_BRIDGE: &str = include_str!("module.rs.template");
+const MODULE_HOST: &str = include_str!("module.mjs.template");
 const REST_MODULES: &[&str] = &[
     "stripe",
     "slack",
@@ -377,6 +379,8 @@ pub(crate) enum Host {
     Cli,
     Server,
     Worker,
+    /// A program with its own `main` that another Worker runs.
+    WorkerModule,
 }
 
 impl std::fmt::Debug for Module {
@@ -481,7 +485,7 @@ pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Fail
         Emit::Browser => "browser builds",
         Emit::Cgi => "CGI builds",
         Emit::Asm => "assembly listings",
-        Emit::Worker => "Cloudflare Workers",
+        Emit::Worker | Emit::WorkerModule => "Cloudflare Workers",
         _ if opt
             .target
             .as_deref()
@@ -498,7 +502,9 @@ pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Fail
         .zip(&usage.at)
         .filter(|(module, _)| !module.portable())
         .filter(|(module, _)| !form || !matches!(module.name, "cgi" | "env" | "fs"))
-        .find(|(module, _)| !matches!(opt.emit, Emit::Worker) || module.worker.is_none());
+        .find(|(module, _)| {
+            !matches!(opt.emit, Emit::Worker | Emit::WorkerModule) || module.worker.is_none()
+        });
     let Some((module, &(line, column))) = unsupported else {
         return Ok(());
     };
@@ -530,29 +536,31 @@ pub(crate) fn link(code: &mut Translation, host: Host) -> Vec<&'static Module> {
     code.rust.truncate(bytes);
     code.lines.truncate(lines);
     let mut transport = String::new();
-    if host == Host::Worker {
+    let worker = matches!(host, Host::Worker | Host::WorkerModule);
+    if worker {
         transport.push_str(include_str!("../json.rs"));
-        transport.push_str(WORKER_BRIDGE);
+        transport.push_str(match host {
+            Host::WorkerModule => MODULE_BRIDGE,
+            _ => WORKER_BRIDGE,
+        });
     }
     if modules.iter().any(|module| module.uses_http) {
-        transport.push_str(match host {
-            Host::Worker => SDKREST_WORKER,
-            Host::Cli | Host::Server => SDKREST_NATIVE,
+        transport.push_str(if worker {
+            SDKREST_WORKER
+        } else {
+            SDKREST_NATIVE
         });
     }
     // A server handler shares its thread and has five seconds to reply.
     let seconds = if host == Host::Server { "4" } else { "30" };
     if uses_rest(&modules) {
-        transport.push_str(match host {
-            Host::Worker => REST_WORKER,
-            Host::Cli | Host::Server => REST_NATIVE,
-        });
+        transport.push_str(if worker { REST_WORKER } else { REST_NATIVE });
     }
     for module in &modules {
-        transport.push_str(match (host, &module.worker) {
-            (Host::Worker, Some(worker)) => worker.rust,
-            (Host::Worker, None) => module.offline,
-            (Host::Cli | Host::Server, _) => module.native,
+        transport.push_str(match (worker, &module.worker) {
+            (true, Some(worker)) => worker.rust,
+            (true, None) => module.offline,
+            (false, _) => module.native,
         });
     }
     // Some calls must never run in a server, such as one that ends the program.
@@ -590,7 +598,7 @@ pub(crate) fn manifest(base: &str, modules: &[&Module]) -> String {
 }
 
 /// JavaScript for the calls a Worker makes on behalf of its WASI program.
-pub(crate) fn worker_hosts(modules: &[&Module]) -> String {
+pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
     let mut functions = String::new();
     let mut names = Vec::new();
     if uses_rest(modules) {
@@ -607,7 +615,11 @@ pub(crate) fn worker_hosts(modules: &[&Module]) -> String {
             names.push(format!("{0}: host_{0}", module.name));
         }
     }
-    functions + &WORKER_HOST.replace("__BLASTO_HOSTS__", &names.join(", "))
+    let runner = match host {
+        Host::WorkerModule => MODULE_HOST,
+        _ => WORKER_HOST,
+    };
+    functions + &runner.replace("__BLASTO_HOSTS__", &names.join(", "))
 }
 
 /// Does any of these modules need a crate from outside Rust's own library?
@@ -919,7 +931,7 @@ function main(): void {}"#;
             assert!(!code.rust.contains(native), "{native}");
         }
         assert_eq!(code.lines.len(), code.rust.lines().count());
-        let script = worker_hosts(&modules);
+        let script = worker_hosts(&modules, Host::Worker);
         let hosts = "{ bunny: host_bunny, dropbox: host_dropbox, gdrive: host_gdrive }";
         assert!(script.contains(hosts));
         for module in &modules {
@@ -1066,7 +1078,7 @@ function main(): void {}"#;
         assert!(code.rust.contains("fn blasto_std_host("));
         assert!(!code.rust.contains("reqwest::"));
         assert!(!code.rust.contains("network is off"));
-        let script = worker_hosts(&modules);
+        let script = worker_hosts(&modules, Host::Worker);
         assert!(script.contains("host_http"), "{script}");
         assert!(
             script.contains("queryEnv") || script.contains("fetch"),
@@ -1092,7 +1104,7 @@ function main(): void {}"#;
             assert!(!code.rust.contains("network is off"), "{host:?}");
             assert!(!code.rust.contains("__BLASTO"), "{host:?}");
             if host == Host::Worker {
-                let script = worker_hosts(&modules);
+                let script = worker_hosts(&modules, Host::Worker);
                 assert_eq!(script.matches("async function host_rest(").count(), 1);
                 assert_eq!(script.matches("await fetch(").count(), 1);
                 assert!(script.contains("stripe: host_stripe"));
@@ -1162,7 +1174,7 @@ function main(): void { console.log(encode("a b")); }"#;
             assert!(!needs_crates(&modules));
             assert_eq!(manifest(MANIFEST, &modules), MANIFEST);
             // A Worker has no JavaScript to run for them.
-            assert!(!worker_hosts(&modules).contains("host_"));
+            assert!(!worker_hosts(&modules, Host::Worker).contains("host_"));
             assert!(code.rust.contains("fn blasto_csv_parse("));
             assert_eq!(code.lines.len(), code.rust.lines().count());
         }
@@ -1299,7 +1311,7 @@ function main(): void {}"#,
             ] {
                 assert!(!code.rust.contains(native), "{name} {native}");
             }
-            let script = worker_hosts(&modules);
+            let script = worker_hosts(&modules, Host::Worker);
             let start = format!("async function host_{name}(request, env) {{");
             assert_eq!(script.matches(&start).count(), 1, "{name}");
             assert!(!script.contains("sqlx"), "{name}");

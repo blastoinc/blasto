@@ -1,0 +1,26 @@
+const hosts = { __BLASTO_HOSTS__ }
+const maxCalls = 20
+const maxRequest = 33554432 // Room for one upload on top of the printed text.
+
+// Run the program until it has every reply it needs, then return what it
+// printed. Each pass gets fresh memory and the same inputs and time. A call can
+// only name the variables and bindings in env.
+export async function run(program, args, env = {}, { maxBytes = 4194304 } = {}) {
+  if (args.some(arg => arg.includes('\0'))) throw new Error('Invalid program input')
+  const mark = crypto.randomUUID()
+  const clock = [Date.now(), performance.now()]
+  const variables = [`BLASTO_HOST=${mark}`]
+  for (let calls = 0; ; calls++) {
+    const output = invoke(program, args, maxBytes + maxRequest, variables, clock)
+    const at = output.indexOf(mark)
+    if (at === -1) {
+      if (new TextEncoder().encode(output).length <= maxBytes) return output
+      throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
+    }
+    if (calls === maxCalls) throw new Error('Too many outside calls')
+    const request = JSON.parse(output.slice(at + mark.length))
+    const reply = await hosts[request.module](request, env)
+    // A variable ends at the first NUL, so never pass on part of a reply.
+    variables.push(`BLASTO_HOST_${calls}=${reply.includes('\0') ? '!the reply is not text' : reply}`)
+  }
+}

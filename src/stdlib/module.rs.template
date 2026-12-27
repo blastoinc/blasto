@@ -1,0 +1,25 @@
+// A WASI program cannot wait for a Worker's network. Ask host.mjs for the next
+// reply and stop. It starts the same program again with the same inputs, the
+// same time and every reply so far. Replies arrive as environment variables,
+// which inputs cannot set. A request follows a random mark, which the program
+// never sees as text, so printed text cannot pass for a request.
+fn blasto_std_host(request: &str) -> Result<String, String> {
+    std::thread_local! {
+        static BLASTO_STD_CALLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+    let Ok(mark) = std::env::var("BLASTO_HOST") else {
+        return Err("run this program with run from host.mjs to make calls".into());
+    };
+    let call = BLASTO_STD_CALLS.get();
+    BLASTO_STD_CALLS.set(call + 1);
+    match std::env::var(format!("BLASTO_HOST_{call}")) {
+        Ok(reply) => match reply.strip_prefix('=') {
+            Some(text) => Ok(text.to_owned()),
+            None => Err(reply.strip_prefix('!').unwrap_or("invalid reply").to_owned()),
+        },
+        Err(_) => {
+            println!("{mark}{request}");
+            std::process::exit(0)
+        }
+    }
+}

@@ -367,6 +367,10 @@
           "name": "--emit=worker"
         },
         {
+          "description": "Build a program that a Worker you already have can run.",
+          "name": "--emit=worker-module"
+        },
+        {
           "description": "Cross-compile for a Rust target triple.",
           "name": "--target"
         },

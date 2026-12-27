@@ -1,0 +1,7 @@
+// Ask another website for today's drink. Show water if it does not answer.
+import { get } from "blasto:http";
+
+function main(url: string): void {
+    const drink = get(url) ?? "Water";
+    console.log(`Today's drink: ${drink}`);
+}

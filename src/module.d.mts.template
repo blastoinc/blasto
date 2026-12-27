@@ -1,0 +1,10 @@
+/**
+ * Run the program and make the calls it asks for. Returns what it printed,
+ * without the last line break. Pass only the variables and bindings it needs.
+ */
+export function run(
+  program: WebAssembly.Module,
+  args: string[],
+  env?: object,
+  options?: { maxBytes?: number },
+): Promise<string>

@@ -117,7 +117,7 @@ Usage:
   blasto serve [file] --live-hotfix --function name --reply file.json --hidden-tests file [--port 3000] [--watch-ms 500] [--release]
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
-  blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker] [--target triple]
+  blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
   blasto build [file] --emit=browser --function name [--public-get] [--release] [-o directory]
     Call one pure helper from JavaScript with blasto.mjs and program.wasm.
   blasto --licenses                       Show compiler and third-party licenses
@@ -133,6 +133,7 @@ Use 2 or more to run handlers in parallel. Live hotfix trials require 1.
 Alerts use Node.js 22+ on Linux/macOS. Loopback HTTP needs BLASTO_ALERT_TOKEN.
 --watch-ms reports local handler panics, repeated 500s and slow replies on stderr.
 Worker builds create a new directory with a local Wrangler config and a WASI module.
+Worker module builds keep your main and create program.wasm and host.mjs for a Worker you already have.
 Tests skip main. Use --coverage to see which helpers ran and which were missed.
 Use for (let i = 1; i < 3; i++) to stop before 3 or i <= 3 to include it.
 Write test.each(0, 16, price => total(price, 0) === 0); to check prices 0 through 15.
@@ -460,6 +461,7 @@ impl Options {
                 ("build", "--public-get") if !opt.public_get => opt.public_get = true,
                 ("build", "--emit=browser") => opt.emit = Emit::Browser,
                 ("build", "--emit=worker") => opt.emit = Emit::Worker,
+                ("build", "--emit=worker-module") => opt.emit = Emit::WorkerModule,
                 ("build", "--emit=cgi") => opt.emit = Emit::Cgi,
                 ("build", "--emit=server") => opt.emit = Emit::Server,
                 ("build", "--emit=asm") => opt.emit = Emit::Asm,
@@ -689,7 +691,7 @@ impl Options {
         if command == "build" && matches!(opt.emit, Emit::Browser) != opt.function.is_some() {
             return Err("use --emit=browser and --function <name> together".into());
         }
-        if matches!(opt.emit, Emit::Worker | Emit::Browser) {
+        if matches!(opt.emit, Emit::Worker | Emit::WorkerModule | Emit::Browser) {
             if opt.target.as_deref().is_some_and(|t| t != "wasm32-wasip1") {
                 return Err("browser and worker builds use wasm32-wasip1, omit --target".into());
             }
@@ -731,6 +733,7 @@ impl Options {
             Emit::Server => "-server",
             Emit::Cgi => ".cgi",
             Emit::Worker => "-worker",
+            Emit::WorkerModule => "-worker-module",
             Emit::Browser => "-browser",
             Emit::Bin if target.starts_with("wasm") => ".wasm",
             Emit::Bin if target.contains("windows") => ".exe",
@@ -1138,7 +1141,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
     {
         return Err(backend::Failure::new("route", "no @GET routes found"));
     }
-    if matches!(opt.emit, Emit::Worker | Emit::Browser) {
+    if matches!(opt.emit, Emit::Worker | Emit::WorkerModule | Emit::Browser) {
         match dest.symlink_metadata() {
             Ok(_) => {
                 return Err(backend::Failure::io(
@@ -1148,10 +1151,10 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
             Err(err) => return Err(err.into()),
         }
-        let bundle = if matches!(opt.emit, Emit::Browser) {
-            browser::compile(&scratch, code, opt)?
-        } else {
-            worker::compile(&scratch, code, opt)?
+        let bundle = match opt.emit {
+            Emit::Browser => browser::compile(&scratch, code, opt)?,
+            Emit::WorkerModule => worker::compile_module(&scratch, code, opt)?,
+            _ => worker::compile(&scratch, code, opt)?,
         };
         fs::rename(bundle, &dest)?;
         println!("Built {}", dest.display());

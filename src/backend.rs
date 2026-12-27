@@ -18,6 +18,8 @@ pub enum Emit {
     Server,
     Cgi,
     Worker,
+    /// A WASI program and the JavaScript that makes its calls in a Worker.
+    WorkerModule,
     Browser,
 }
 
@@ -647,7 +649,7 @@ pub fn compile(
     if let Some((line, column)) = code.parallel_at {
         if matches!(
             opt.emit,
-            Emit::Server | Emit::Worker | Emit::Browser | Emit::Cgi
+            Emit::Server | Emit::Worker | Emit::WorkerModule | Emit::Browser | Emit::Cgi
         ) || opt.target.is_some()
         {
             let (path, line) = code.source_location(line);
@@ -675,7 +677,7 @@ pub fn compile(
     }
     let libraries = crate::interop::libraries(code, opt)?;
     let mut cmd = rustc_command()?;
-    if matches!(opt.emit, Emit::Worker | Emit::Browser) {
+    if matches!(opt.emit, Emit::Worker | Emit::WorkerModule | Emit::Browser) {
         // Do not let a rustup proxy fetch a missing toolchain for a WASI bundle.
         cmd.env("RUSTUP_AUTO_INSTALL", "0");
     }

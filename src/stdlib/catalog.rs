@@ -2189,6 +2189,7 @@ mod tests {
             "--emit=server",
             "--emit=cgi",
             "--emit=worker",
+            "--emit=worker-module",
             "--emit=browser",
             "--live-hotfix",
             "--threads",

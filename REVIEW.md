@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Calls from a program inside a Worker
+
+Source preview. Programs with their own `main` could not use modules such as `blasto:http` in WebAssembly. `blasto build --emit=worker-module` now writes `program.wasm`, `host.mjs` and `host.d.mts`. An existing Worker calls `run(program, inputs, env)`. The host makes one call at a time and starts the program again with the same inputs, a fixed time and all replies. Replies travel as WASI environment variables, which inputs cannot set. Requests follow a random mark that changes on every run, so printed text cannot pass for a request. The generated Rust still forbids unsafe code. A run can make 20 calls. Modules without a Worker version stop the build with the usual target error.
+
+`tests/worker_calls.mjs` builds the [three examples](examples/worker-calls/) and checks replies, missing secrets, forged text, single delivery, parallel runs and limits against a local server. The examples also ran under Wrangler 4.176.0 on this computer. Real applications were not changed. Streams, WebSockets and a direct MySQL connection are still open. [language.blastospec](spec/language.blastospec) revision 13 adds the rule for owner review. No website or package was published.
+
 ## Editor lookups, coverage settings and review tests
 
 Daily review of the project map, editor symbols, arithmetic fix hook and BlastoSpec coverage. Hover and go to definition now use the full namespaced name, so `cart.total` and `cart.tax` stay distinct. If that full name is not a helper, the editor still looks up the name under the cursor, so `Light` in `Light.Red` finds the enum. A half-written declaration such as `function (` no longer hides the functions below it. The editor can also open a function imported from a `pkg:` package. A broken `blastospec.enforcement.json` or an invalid `BLASTOSPEC_*` override now fails the coverage check instead of dropping a required check back to warn. New tests cover those cases and the remaining arithmetic crash reasons. See [BlastoSpec enforcement](docs/blastospec-enforcement.md) and the [CLI guide](docs/language/cli.md). This checkout has no website folder. No package was published.
