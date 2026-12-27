@@ -436,6 +436,10 @@ impl BlastoHttpStream {
             }
             let (field, value) = line.split_once(':').unwrap_or((line, ""));
             if field == "data" {
+                // A line with only `data` still adds a line break.
+                if self.data.len() > BLASTO_HTTP_LIMIT {
+                    return Err("a message exceeds 1 MiB".into());
+                }
                 self.data.push_str(value.strip_prefix(' ').unwrap_or(value));
                 self.data.push('\n');
             }

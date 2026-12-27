@@ -340,6 +340,12 @@ mod runtime {
                 assert_eq!(found, expected, "{split}");
             }
         }
+        // A line with only `data` adds an empty line to the message.
+        for (size, fits) in [(BLASTO_HTTP_LIMIT - 1, true), (BLASTO_HTTP_LIMIT, false)] {
+            let mut stream = open();
+            stream.text = format!("data: {}\ndata\n\n", "x".repeat(size));
+            assert_eq!(stream.event().is_ok(), fits, "{size}");
+        }
     }
 
     #[test]
