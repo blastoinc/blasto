@@ -76,9 +76,11 @@ const server = createServer(async (request, response) => {
     type: body.length ? headers['content-type'] : undefined,
   })
   const json = (status, value) => response.writeHead(status).end(JSON.stringify(value))
+  if (body.includes('/busy') && seen.length < 3) return json(400, { __type: 'com.amazonaws.sqs#RequestThrottled' })
   if (target === 'AmazonSQS.SendMessage') return json(200, { MessageId: 'message-1' })
   if (target === 'AmazonSQS.ReceiveMessage') {
     if (JSON.parse(body).QueueUrl.endsWith('/empty')) return json(200, {})
+    if (JSON.parse(body).QueueUrl.endsWith('/large')) return json(200, { Messages: [{ Body: '"'.repeat(600000), ReceiptHandle: 'r' }] })
     return json(200, { Messages: [{ MessageId: '1', Body: 'Tea "é" 😀\n', ReceiptHandle: 'r+1=', Attributes: { Count: '1' } }] })
   }
   if (target === 'AmazonSQS.DeleteMessage') return response.end()
@@ -177,6 +179,10 @@ try {
   assert.equal((await same('message-1', ['queue', 'named', orders, 'Tea']))[0].region, 'eu-central-1')
   await same('{"body":"Tea \\"é\\" 😀\\n","receipt":"r+1="}', ['queue', 'receive', orders])
   await same('!no message is waiting', ['queue', 'receive', orders.replace('orders', 'empty')])
+  // Marks take twice the room in JSON, so this reply is larger than 1 MiB.
+  await same(JSON.stringify({ body: '"'.repeat(600000), receipt: 'r' }), ['queue', 'receive', orders.replace('orders', 'large')])
+  // SQS says that it is busy with HTTP 400.
+  assert.equal((await same('message-1', ['queue', 'send', orders.replace('orders', 'busy'), 'Tea'])).length, 3)
   await same('OK', ['queue', 'delete', orders, 'r+1='])
   const [made] = await same('{"QueueUrl":"https://sqs.test/1/orders"}', ['queue', 'run', 'CreateQueue', '{"QueueName":"orders"}'])
   assert.equal(made.region, 'us-east-1')

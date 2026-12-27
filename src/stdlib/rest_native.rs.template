@@ -265,6 +265,24 @@ fn blasto_rest_in_address(request: &BlastoRestRequest, secret: &str) -> bool {
     path.ends_with(".json") && (old || secret.starts_with("eyJ"))
 }
 
+/// AWS also says that it is busy with HTTP 400 and one of these codes.
+fn blasto_rest_slow(code: &str) -> bool {
+    const CODES: [&str; 11] = [
+        "BandwidthLimitExceeded",
+        "EC2ThrottledException",
+        "PriorRequestNotComplete",
+        "ProvisionedThroughputExceededException",
+        "RequestLimitExceeded",
+        "RequestThrottled",
+        "RequestThrottledException",
+        "SlowDown",
+        "ThrottledException",
+        "Throttling",
+        "ThrottlingException",
+    ];
+    CODES.contains(&code)
+}
+
 fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String> {
     use std::io::Read;
     use std::time::{Duration, Instant};
@@ -351,6 +369,20 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
                 }
             }
         };
+        // The reason needs the code in the reply, which only signed services send.
+        let mut code = None;
+        let reply = match reply {
+            Some(reply) if request.auth == "signed" && !reply.status().is_success() => {
+                let header = reply.headers().get("x-amzn-errortype");
+                let header = header.and_then(|code| code.to_str().ok()).unwrap_or("").to_owned();
+                let mut bytes = Vec::new();
+                let _ = reply.take(65_536).read_to_end(&mut bytes);
+                code = Some(blasto_rest_code(&header, &String::from_utf8_lossy(&bytes)));
+                None
+            }
+            reply => reply,
+        };
+        let again = again || code.as_deref().is_some_and(blasto_rest_slow);
         if again && attempt < request.retries {
             let wait = Duration::from_millis(500u64.saturating_mul(1 << attempt).min(30_000));
             if wait < end.saturating_duration_since(Instant::now()) {
@@ -358,6 +390,9 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
                 attempt += 1;
                 continue;
             }
+        }
+        if let (Some(status), Some(code)) = (status, code) {
+            return Err(format!("HTTP {status} {code}"));
         }
         let Some(reply) = reply else {
             return Err(if status.is_none() && Instant::now() >= end {
@@ -367,15 +402,6 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             });
         };
         let status = status.unwrap();
-        // The reason needs the code in the reply, which only signed services send.
-        if request.auth == "signed" && !(200..300).contains(&status) {
-            let header = reply.headers().get("x-amzn-errortype").and_then(|code| code.to_str().ok());
-            let header = header.unwrap_or("").to_owned();
-            let mut bytes = Vec::new();
-            let _ = reply.take(65_536).read_to_end(&mut bytes);
-            let code = blasto_rest_code(&header, &String::from_utf8_lossy(&bytes));
-            return Err(format!("HTTP {status} {code}"));
-        }
         let file = request.method == "GET" && (request.bytes || request.action == "download");
         let (status, reply) = if file && matches!(status, 301 | 302 | 303 | 307 | 308) {
             let reply = blasto_rest_follow(client, &parsed, reply, end)?;
@@ -386,7 +412,9 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         if !(200..300).contains(&status) {
             return Err(blasto_rest_rejected(request.label, status));
         }
-        let limit = if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
+        // A message of 1 MiB can take several times the room as JSON.
+        let large = request.bytes || request.action == "receive";
+        let limit = if large { BLASTO_REST_BYTES_LIMIT } else { BLASTO_REST_LIMIT };
         let id = reply.headers().get("x-restli-id").and_then(|id| id.to_str().ok());
         let id = id.map(|id| format!("{{\"id\":{}}}", blasto_rest_quote(id)));
         let mut bytes = Vec::new();

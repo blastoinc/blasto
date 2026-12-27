@@ -17,8 +17,9 @@ fn blasto_sqs_call(
     let base = "https://sqs.REGION.amazonaws.com".into();
     let base_env = options.rest_env.unwrap_or("SQS_ENDPOINT_URL");
     let kind = "application/x-amz-json-1.0";
+    let kept = if action == "ReceiveMessage" { "receive" } else { "run" };
     let mut request =
-        blasto_sign_request("Amazon SQS", "run", "POST", "/".into(), body, kind, base, base_env);
+        blasto_sign_request("Amazon SQS", kept, "POST", "/".into(), body, kind, base, base_env);
     request.extra = vec![("X-Amz-Target", format!("AmazonSQS.{action}"))];
     request.retries = blasto_rest_retries(options.max_retries)?;
     request.timeout_ms = options.timeout_ms;

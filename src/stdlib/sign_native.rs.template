@@ -142,7 +142,7 @@ fn blasto_sign_headers(
     }
     for (name, value) in request.extra.iter().chain(&added) {
         let name = name.to_ascii_lowercase();
-        if name.starts_with("x-amz-") || name == "content-type" {
+        if name.starts_with("x-amz-") || matches!(&*name, "content-type" | "content-md5") {
             let words: Vec<_> = value.split_whitespace().collect();
             signed.push((name, words.join(" ")));
         }
