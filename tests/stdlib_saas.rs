@@ -1,7 +1,7 @@
 //! Compile Phase 3 and 4A modules and run them against local mock servers.
 //!
 //! REST calls go through the same `reqwest` stand-in as the HTTP mock tests, so
-//! `cargo test --offline` needs no packages. IMAP uses plain TCP. `tests/smtp_worker.mjs` covers SMTP.
+//! `cargo test --offline` needs no packages. `tests/imap.mjs` covers IMAP and `tests/smtp_worker.mjs` covers SMTP.
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
@@ -104,17 +104,6 @@ fn rust_program(dir: &Path, source: &str) -> PathBuf {
         String::from_utf8_lossy(&bin.stderr)
     );
     dir.join(program)
-}
-
-fn native_program(dir: &Path, source: &str) -> PathBuf {
-    fs::write(dir.join("main.blasto"), source).unwrap();
-    let built = blasto(dir, &["build", "main.blasto", "-o", "main"]);
-    assert!(
-        built.status.success(),
-        "{}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    dir.join("main")
 }
 
 struct HttpMock {
@@ -401,72 +390,6 @@ fn rest_modules_accept_a_mock_base_url() {
             String::from_utf8_lossy(&output.stderr)
         );
         assert_eq!(mock.seen.lock().unwrap().len(), 1, "{module}");
-    }
-}
-
-fn serve_imap(listener: TcpListener) {
-    for stream in listener.incoming().flatten() {
-        std::thread::spawn(move || {
-            let mut reader = BufReader::new(stream.try_clone().unwrap());
-            let mut stream = stream;
-            let _ = stream.write_all(b"* OK ready\r\n");
-            loop {
-                let mut line = String::new();
-                if reader.read_line(&mut line).unwrap_or(0) == 0 {
-                    break;
-                }
-                let tag = line.split_whitespace().next().unwrap_or("a1").to_owned();
-                if line.contains("APPEND") {
-                    let size = line
-                        .rsplit_once('{')
-                        .and_then(|(_, rest)| rest.trim_end_matches(['}', '\r', '\n']).parse().ok())
-                        .unwrap_or(0);
-                    let _ = stream.write_all(b"+ ready\r\n");
-                    let mut literal = vec![0; size];
-                    if size > 0 {
-                        let _ = reader.read_exact(&mut literal);
-                    }
-                    let mut crlf = [0; 2];
-                    let _ = reader.read_exact(&mut crlf);
-                    let _ = write!(stream, "{tag} OK appended\r\n");
-                } else if line.contains("FETCH") {
-                    let _ = write!(
-                        stream,
-                        "* 1 FETCH (RFC822 {{4}}\r\nTea!)\r\n{tag} OK fetched\r\n"
-                    );
-                } else if line.contains("SEARCH") {
-                    let _ = write!(stream, "* SEARCH 1\r\n{tag} OK search\r\n");
-                } else if line.contains("LIST") {
-                    let _ = write!(stream, "* LIST () \"/\" INBOX\r\n{tag} OK list\r\n");
-                } else {
-                    let _ = write!(stream, "{tag} OK done\r\n");
-                }
-            }
-        });
-    }
-}
-
-#[test]
-fn imap_covers_inbox_drafts_and_send() {
-    let dir = work("imap");
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let addr = listener.local_addr().unwrap();
-    std::thread::spawn(move || serve_imap(listener));
-    let program = native_program(&dir, &email_source("imap"));
-    for (action, _) in email_calls() {
-        let output = Command::new(&program)
-            .args([&action])
-            .env("IMAP_URL", format!("127.0.0.1:{}", addr.port()))
-            .env("IMAP_USER", "cafe")
-            .env("IMAP_PASSWORD", "sample-token")
-            .output()
-            .unwrap();
-        let stdout = String::from_utf8_lossy(&output.stdout);
-        assert!(
-            output.status.success() && !stdout.contains("failed") && !stdout.trim().is_empty(),
-            "imap {action}: {stdout} {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
     }
 }
 
