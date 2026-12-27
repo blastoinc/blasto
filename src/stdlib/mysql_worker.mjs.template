@@ -31,10 +31,14 @@ const mysqlLimit = 1024 * 1024
 const mysqlTooLarge = 'the reply exceeds 1 MiB. Add a LIMIT to the query'
 
 // JSON.parse reads 1.0 as 1, but MySQL divides them differently. Wrap a number
-// that was written as a decimal, as native programs do.
+// that was written as a decimal. Keep every digit of a large whole number.
 function mysqlNumber(_, value, { source = '' } = {}) {
   if (typeof value !== 'number') return value
-  if (Number.isInteger(value) && !/[.e]/i.test(source) && !Object.is(value, -0)) return value
+  if (Number.isInteger(value) && !/[.e]/i.test(source) && !Object.is(value, -0)) {
+    if (Number.isSafeInteger(value) || !source) return value
+    const whole = BigInt(source)
+    if (whole >= -(2n ** 63n) && whole < 2n ** 64n) return whole
+  }
   if (!Number.isFinite(value)) throw new Error('too large')
   return new Number(value)
 }
@@ -47,7 +51,7 @@ function mysqlStatements({ action, sql, values }) {
   try { list = JSON.parse(values, mysqlNumber) } catch { throw action === 'transaction' ? badStatements : badValues }
   if (action !== 'transaction') return [{ sql: mysqlFill(sql, list, badValues) }]
   if (!Array.isArray(list) || !list.length) throw badStatements
-  return list.map(item => {
+  return list.map((item, index) => {
     if (item === null || typeof item !== 'object' || Array.isArray(item)) throw badStatements
     const { sql, params = [], changes, ...others } = item
     if (typeof sql !== 'string' || !sql.trim() || sql.includes('\0') || Object.keys(others).length) throw badStatements
@@ -56,13 +60,13 @@ function mysqlStatements({ action, sql, values }) {
     if (/^(?:\s|--[^\n]*(?:\n|$)|#[^\n]*(?:\n|$)|\/\*[^]*?\*\/)*(?:begin|start|commit|end|rollback|abort|savepoint|release)(?![a-z])/i.test(sql)) {
       throw 'leave out BEGIN, COMMIT and ROLLBACK. transaction adds them for you'
     }
-    return { sql: mysqlFill(sql, params, badValues), changes }
+    return { sql: mysqlFill(sql, params, badValues, `statement ${index + 1}: `), changes }
   })
 }
 
 // Hyperdrive has no prepared statements, so write each value into the SQL. A
 // placeholder counts only outside quotes and comments.
-function mysqlFill(sql, values, badValues) {
+function mysqlFill(sql, values, badValues, place = '') {
   if (!Array.isArray(values)) throw badValues
   const written = values.map(value => {
     if (value === null) return 'NULL'
@@ -71,11 +75,14 @@ function mysqlFill(sql, values, badValues) {
       const digits = Object.is(+value, -0) ? '-0' : `${value}`
       return ` ${digits}${/e/.test(digits) ? '' : 'e0'}`
     }
-    if (typeof value === 'number') {
-      if (!Number.isSafeInteger(value)) throw 'a whole number in the values is too large'
+    if (typeof value === 'number' || typeof value === 'bigint') {
+      if (typeof value === 'bigint' ? value >= 2n ** 63n : !Number.isSafeInteger(value)) {
+        throw 'a whole number in the values is too large'
+      }
       return ` ${value}`
     }
-    if (typeof value !== 'string') throw badValues
+    // Half of a character pair is not text.
+    if (typeof value !== 'string' || !value.isWellFormed()) throw badValues
     // The meaning of a backslash depends on a server setting. Hex does not.
     if (/[\\\0]/.test(value)) {
       const hex = Array.from(new TextEncoder().encode(value), byte => byte.toString(16).padStart(2, '0'))
@@ -91,14 +98,15 @@ function mysqlFill(sql, values, badValues) {
     if (/^(?:['"`]|\/\*)$/.test(part)) throw 'send text with a backslash as a value, and close every quote and comment'
     return part
   })
-  if (used !== written.length) throw 'give one value for each ? in the SQL'
+  if (used !== written.length) throw `${place}give one value for each ? in the SQL`
   return filled
 }
 
 async function mysqlRun(socket, login, action, statements) {
   const reader = socket.readable.getReader()
   const writer = socket.writable.getWriter()
-  const text = bytes => new TextDecoder().decode(bytes)
+  // Keep every character, even an invisible mark at the start.
+  const text = bytes => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
   let data = new Uint8Array()
   let sequence = 0
 
@@ -327,7 +335,9 @@ function mysqlCell({ type, charset, size }, bytes, text) {
       return `${Object.is(number, -0) ? '-0' : number}${Number.isInteger(number) ? '.0' : ''}`
     }
     case 7: case 10: case 12:
-      // MySQL can save an empty date. It is not a real day.
+      // MySQL can save an empty date. Read it as null, as native programs do.
+      // A date with only a part missing is not a real day.
+      if (/^0000-00-00(?: 00:00:00(?:\.0+)?)?$/.test(value())) return 'null'
       if (/^0000|-00/.test(value())) break
       return JSON.stringify(moment())
     case 11:

@@ -140,6 +140,22 @@ try {
       ['0.00001', '0.00001'], ['0.000001', '1e-6'], ['-1.5e-7', '-1.5e-7'], ['5e-324', '5e-324'], ['0.1', '0.1']]) {
       await same('queryOne', 'SELECT ? + 0e0 AS v', `[${value}]`, `{"v":${wanted}}`)
     }
+    // Large whole numbers keep every digit, up to the largest BIGINT.
+    for (const value of ['9223372036854775807', '-9223372036854775808', '9007199254740993']) {
+      await same('queryOne', 'SELECT ? AS v', `[${value}]`, `{"v":${value}}`)
+    }
+    await same('queryOne', 'SELECT ? AS v', '[9223372036854775808]', '!a whole number in the values is too large')
+    await same('queryOne', 'SELECT ? AS v', '[99999999999999999999]', '{"v":1e+20}')
+    await same('queryOne', 'SELECT ? AS v', '["\uFEFFTea"]', '{"v":"\uFEFFTea"}')
+    await same('queryOne', 'SELECT ? AS v', '["\\ud800"]',
+      '!write the values as a JSON array of text, numbers, true, false or null')
+    // An extra value never reaches the table.
+    const price = await web(env, 'query', 'SELECT * FROM menu', '[]')
+    const extra = 'UPDATE menu SET price = ?'
+    await same('execute', extra, '[1, 2]', '!give one value for each ? in the SQL')
+    await same('transaction', '', JSON.stringify([{ sql: extra, params: [1, 2] }]),
+      '!statement 1: give one value for each ? in the SQL')
+    assert.equal(await web(env, 'query', 'SELECT * FROM menu', '[]'), price)
     await same('queryOne', 'SELECT ? AS a', '[1e400]',
       '!write the values as a JSON array of text, numbers, true, false or null')
     await same('transaction', '', '[{"sql": "SELECT 1", "changes": 1.0}]',
@@ -178,6 +194,12 @@ try {
       `[{${full.join(',')}},{${kinds.map(([name]) => `"${name}":null`).join(',')}}]`)
     await same('query', "SELECT ST_GeomFromText('POINT(1 1)') AS place", [],
       '!a column has a type this module cannot read. Cast it to text in the query')
+    // Some databases save an empty date. Both targets read it as null.
+    admin("SET GLOBAL sql_mode = ''")
+    admin(`CREATE TABLE ${database}.old (day DATE, at DATETIME(2), stamp TIMESTAMP NULL)`)
+    admin(`INSERT INTO ${database}.old VALUES ('0000-00-00', '0000-00-00 00:00:00', '0000-00-00 00:00:00')`)
+    admin('SET GLOBAL sql_mode = DEFAULT')
+    await same('query', 'SELECT * FROM old', [], '[{"day":null,"at":null,"stamp":null}]')
     // MySQL rounds FLOAT to six digits when it answers in text, the only form
     // Hyperdrive allows. A native program gets every digit. So does a DOUBLE.
     admin(`CREATE TABLE ${database}.sizes (size FLOAT)`)
