@@ -172,17 +172,31 @@ impl BlastoImapLine {
         Ok(())
     }
 
+    /// Open a folder and find the lasting number of one message. Its position
+    /// can change, or come to mean another message, while we work.
+    fn find(&mut self, folder: &str, id: &str) -> Result<u32, String> {
+        self.run(&format!("SELECT {folder}"))?;
+        let reply = self.run(&format!("FETCH {id} (UID)"))?;
+        let text = String::from_utf8_lossy(&reply.all).to_ascii_uppercase();
+        let start = format!("* {id} FETCH (");
+        let uid = text.lines().filter_map(|line| line.strip_prefix(&start)).find_map(|line| {
+            let mut words = line.split([' ', ')']).skip_while(|word| *word != "UID");
+            words.nth(1)?.parse().ok()
+        });
+        uid.ok_or_else(|| "the mail server has no message with that ID".into())
+    }
+
     /// Delete one message from the open folder.
-    fn remove(&mut self, id: &str) -> Result<(), String> {
-        self.run(&format!("STORE {id} +FLAGS (\\Deleted)"))?;
+    fn remove(&mut self, uid: u32) -> Result<(), String> {
+        self.run(&format!("UID STORE {uid} +FLAGS (\\Deleted)"))?;
         self.run("EXPUNGE")?;
         Ok(())
     }
 
     fn shift(&mut self, id: &str, folder: &str) -> Result<(), String> {
-        self.run("SELECT INBOX")?;
-        self.ask(&[BlastoImapWord::Plain(&format!("COPY {id}")), BlastoImapWord::Text(folder)])?;
-        self.remove(id)
+        let uid = self.find("INBOX", id)?;
+        self.ask(&[BlastoImapWord::Plain(&format!("UID COPY {uid}")), BlastoImapWord::Text(folder)])?;
+        self.remove(uid)
     }
 }
 
@@ -299,27 +313,28 @@ fn blasto_imap_exchange(request: &BlastoImapRequest) -> Result<String, String> {
         }
         "createDraft" => line.save("Drafts", mail.as_bytes())?,
         "updateDraft" => {
-            // Save the new draft first, so a failure never loses both.
+            // Find the old draft before the new one can take its position. Save
+            // before deleting, so a failure never loses both.
+            let old = line.find("Drafts", id)?;
             line.save("Drafts", mail.as_bytes())?;
-            line.run("SELECT Drafts")?;
-            line.remove(id)?;
+            line.remove(old)?;
         }
         "deleteDraft" => {
-            line.run("SELECT Drafts")?;
-            line.remove(id)?;
+            let uid = line.find("Drafts", id)?;
+            line.remove(uid)?;
         }
         // Keep a copy in Sent. Use blasto:smtp to deliver the message.
         "send" => line.save("Sent", mail.as_bytes())?,
         "sendDraft" => {
-            line.run("SELECT Drafts")?;
-            let draft = line.run(&format!("FETCH {id} (BODY.PEEK[])"))?;
-            let draft = draft.mail.ok_or("the mail server has no draft with that ID")?;
+            let uid = line.find("Drafts", id)?;
+            let draft = line.run(&format!("UID FETCH {uid} (BODY.PEEK[])"))?;
+            let draft = draft.mail.ok_or("the mail server has no message with that ID")?;
             line.save("Sent", &draft)?;
-            line.remove(id)?;
+            line.remove(uid)?;
         }
         "getMessage" | "getAttachment" => {
             line.run("SELECT INBOX")?;
-            return shown(line.run(&format!("FETCH {id} (RFC822 FLAGS BODY[])"))?);
+            return shown(line.run(&format!("FETCH {id} (FLAGS BODY[])"))?);
         }
         "markRead" | "markUnread" => {
             let sign = if request.action == "markRead" { '+' } else { '-' };
@@ -330,8 +345,8 @@ fn blasto_imap_exchange(request: &BlastoImapRequest) -> Result<String, String> {
         "addLabel" => line.shift(id, text)?,
         "trash" | "removeLabel" => line.shift(id, "Trash")?,
         "deleteMessage" => {
-            line.run("SELECT INBOX")?;
-            line.remove(id)?;
+            let uid = line.find("INBOX", id)?;
+            line.remove(uid)?;
         }
         _ => {
             line.run("SELECT INBOX")?;

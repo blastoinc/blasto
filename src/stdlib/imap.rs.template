@@ -111,7 +111,13 @@ fn blasto_imap_mail(json: &str) -> Result<String, String> {
     if !files.is_empty() {
         content = blasto_imap_parts("mixed", &[vec![content], files].concat());
     }
-    Ok(format!("{headers}MIME-Version: 1.0\r\n{content}"))
+    let mail = format!("{headers}MIME-Version: 1.0\r\n{content}");
+    // Base64 is longer than the text it holds. Leave room for the sender and
+    // the server's own words, so a saved message can always be read back.
+    if mail.len() > BLASTO_IMAP_LIMIT - 1024 {
+        return Err("the message exceeds 1 MiB as an email, which takes about a third more room".into());
+    }
+    Ok(mail)
 }
 
 /// Read `imaps://host`, `imap://host:143`, `host` or `host:143`. Port 993 is

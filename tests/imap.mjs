@@ -87,8 +87,11 @@ function serve(options = {}) {
         } else {
           if (name === 'SEARCH') say('* SEARCH 1 2')
           if (name === 'LIST') say('* LIST () "/" INBOX')
-          if (name === 'FETCH' && rest[0] !== '7') socket.write(Buffer.concat([Buffer.from(`* 1 FETCH (BODY[] {${tricky.length}}\r\n`), tricky, Buffer.from(')\r\n')]))
-          if (name === 'FETCH' && options.huge) say('* 1 FETCH (BODY[] {99999999999999999999999}')
+          const at = name === 'UID' ? rest[1] : rest[0]
+          if (name === 'FETCH' && rest[1] === '(UID)') {
+            if (at !== '7') say(`* ${at} FETCH (UID 100${at})`)
+          } else if ((name === 'FETCH' || rest[0] === 'FETCH') && !options.huge) socket.write(Buffer.concat([Buffer.from(`* 1 FETCH (BODY[] {${tricky.length}}\r\n`), tricky, Buffer.from(')\r\n')]))
+          else if (name === 'FETCH') say('* 1 FETCH (BODY[] {99999999999999999999999}')
           say(`${tag} ok done`)
         }
       }
@@ -136,8 +139,11 @@ try {
   const read = mail => JSON.parse(execFileSync('python3', ['-I', '-c', reader], { input: Buffer.from(mail, 'latin1') }))
   const imaps = { imaps: true }
   const tea = JSON.stringify({ to: 'kim@cafe.test', subject: 'Hi', body: 'Mint' })
-  const gone = (id, box) => [['SELECT', box], ['STORE', id, '+FLAGS', '(\\Deleted)'], ['EXPUNGE']]
-  const moved = (id, box) => [['SELECT', 'INBOX'], ['COPY', id, box], ...gone(id, 'INBOX').slice(1)]
+  // The test server gives position 2 the lasting number 1002, and so on.
+  const find = (id, box) => [['SELECT', box], ['FETCH', id, '(UID)']]
+  const drop = id => [['UID', 'STORE', `100${id}`, '+FLAGS', '(\\Deleted)'], ['EXPUNGE']]
+  const gone = (id, box) => [...find(id, box), ...drop(id)]
+  const moved = (id, box) => [...find(id, 'INBOX'), ['UID', 'COPY', `100${id}`, box], ...drop(id)]
 
   // Every call sends the right commands, and only after it is encrypted.
   const commands = [
@@ -172,11 +178,14 @@ try {
   const copied = await ask(imaps, 'sendDraft', '1')
   assert.equal(copied.said, 'OK')
   assert.deepEqual(copied.sent, [
-    ['SELECT', 'Drafts'], ['FETCH', '1', '(BODY.PEEK[])'], ['APPEND', 'Sent', tricky.toString('latin1')], ...gone('1', 'Drafts').slice(1),
+    ...find('1', 'Drafts'), ['UID', 'FETCH', '1001', '(BODY.PEEK[])'], ['APPEND', 'Sent', tricky.toString('latin1')], ...drop('1'),
   ])
-  const missing = await ask(imaps, 'sendDraft', '7')
-  assert.equal(missing.said, '!the mail server has no draft with that ID')
-  assert(!missing.sent.some(([name]) => name === 'STORE' || name === 'APPEND'))
+  // An old ID stops before anything is saved, moved or deleted.
+  for (const [action, second] of [['sendDraft', ''], ['updateDraft', tea], ['deleteDraft', ''], ['deleteMessage', ''], ['addLabel', 'Orders'], ['trash', '']]) {
+    const { said, sent } = await ask(imaps, action, '7', second)
+    assert.equal(said, '!the mail server has no message with that ID')
+    assert.deepEqual(sent.map(([name]) => name), ['SELECT', 'FETCH'], action)
+  }
   assert.equal((await ask({ imaps: true, huge: true }, 'getMessage', '7')).said, '!the reply exceeds 1 MiB')
 
   // A saved message is a real email with every field intact.
@@ -190,9 +199,10 @@ try {
   ]) {
     const { said, sent } = await ask(imaps, action, first, second)
     assert.equal(said, 'OK')
-    const [[name, place, mail], ...after] = sent
-    assert.deepEqual([name, place], ['APPEND', box])
-    assert.deepEqual(after, action === 'updateDraft' ? gone('4', 'Drafts') : [])
+    const at = sent.findIndex(([name]) => name === 'APPEND')
+    const [, place, mail] = sent[at]
+    assert.equal(place, box)
+    assert.deepEqual([sent.slice(0, at), sent.slice(at + 1)], action === 'updateDraft' ? [find('4', 'Drafts'), drop('4')] : [[], []])
     const { headers, parts, defects } = read(mail)
     assert.equal(defects, 0)
     assert.deepEqual([headers.From, headers.Bcc, headers.Subject, headers['In-Reply-To']], [full.from, full.bcc, full.subject, full.inReplyTo])
@@ -201,7 +211,7 @@ try {
   assert.equal(read((await ask(imaps, 'createDraft', tea)).sent[0][2]).headers.From, user)
   const kept = await ask({ imaps: true, refuse: 'APPEND' }, 'updateDraft', '4', tea)
   assert.equal(kept.said, '!the mail server refused the request')
-  assert(!kept.sent.some(([name]) => name === 'STORE'), 'the old draft stays when the new one is refused')
+  assert(!kept.sent.some(([name]) => name === 'UID'), 'the old draft stays when the new one is refused')
 
   // STARTTLS comes before the password, and other alphabets work in it.
   const other = 'pä"ss'

@@ -185,6 +185,22 @@ mod runtime {
     }
 
     #[test]
+    fn a_saved_message_can_always_be_read_back() {
+        let mail = |size: usize| {
+            draft(&format!(
+                r#"{{"to":"a@b.c","subject":"Hi","body":"{}"}}"#,
+                "x".repeat(size)
+            ))
+        };
+        assert!(mail(700_000).unwrap().len() < BLASTO_IMAP_LIMIT);
+        for size in [800_000, BLASTO_IMAP_LIMIT] {
+            assert!(mail(size)
+                .unwrap_err()
+                .starts_with("the message exceeds 1 MiB"));
+        }
+    }
+
+    #[test]
     fn only_one_message_number_is_an_id() {
         for id in [
             "",

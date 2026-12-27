@@ -104,7 +104,7 @@ Every function accepts options in braces at the end.
 - An ID is the position of a message, such as `12`. Positions can change when another program deletes mail, so list the messages again before you delete or move one.
 - A folder name can hold quotes and spaces. For a name in another alphabet, use the form that `listLabels` shows.
 - The folders must be named `Drafts`, `Sent`, `Archive` and `Trash`.
-- A message or a reply can hold up to 1 MiB.
+- An email or a reply can hold up to 1 MiB. Text and files take about a third more room in an email, so keep them under 750 KB together.
 - A call stops after 30 seconds, or after 4 seconds in a native server. The server may still finish a change that it already received.
 - `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 
@@ -114,6 +114,7 @@ Every function accepts options in braces at the end.
 | `could not make a safe connection to the mail server` | The server's certificate. |
 | `the mail server does not offer a safe connection, so nothing was sent` | Use an `imaps://` address, or ask your email company for one. |
 | `the mail server refused the user name or password` | Both values. Some companies need a separate app password. |
+| `the mail server has no message with that ID` | List the messages again. Nothing was changed. |
 | `the mail server refused the request` | The message ID and folder name. |
 
 Reasons never include an address, a password, a message or the server's own words.
