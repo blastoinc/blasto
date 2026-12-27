@@ -137,7 +137,7 @@ export default {
 
 The visitor sees `We have your order`, then a moment later `Mint tea is ready`. No AI is involved.
 
-`stream` takes the same inputs and has the same limits as `run`. Every line keeps its line break.
+`stream` takes the same inputs and has the same limits as `run`. Every line keeps its line break. Text from `process.stdout.write` goes out before the next call, without waiting for the end of the line.
 
 - **A failure comes late.** The page already has a success status when the first line goes out. If the program stops after that, the connection ends with an error. Print a clear message with `??` or an `else` block instead.
 - **A visitor can leave.** The program then stops at a later line or call. One more call may still go out. An open reply closes.

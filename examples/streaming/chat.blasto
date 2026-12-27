@@ -8,7 +8,8 @@ function main(url: string, question: string): void {
     let message = nextEvent(reply);
     while (message !== "") {
         const words = get(message, "/text") ?? "";
-        console.log(words);
+        process.stdout.write(words);
         message = nextEvent(reply);
     }
+    console.log("");
 }

@@ -26,6 +26,7 @@ Save each example separately. Blasto 0.7.0 accepts only TypeScript-style syntax.
 - Write one `main` function in the UTF-8 `.blasto` file you run. With no inputs, write `function main(): void { console.log("Hello"); }`. A `void` function returns no value.
 - Start with `const count = 3;`. Blasto infers a type. Use `let` for values that change. End declarations, calls, assignments and returns with a semicolon.
 - `console.log(count);` writes the value and a newline. Use a separate call for each output line.
+- **Source preview.** `process.stdout.write(text);` prints a string with no line break after it, right away. Use it to [build up one line](#print-one-line-in-steps).
 - Declare helpers in any order. Give each parameter a unique name and a type. Pass arguments in order.
 - Write `return count;` to give a value back. You can return early in a branch. Helpers cannot call `main`. Use a helper with a typed result to keep calculations separate from printing.
 
@@ -119,6 +120,26 @@ Stop 7 is open
 Separate the pieces with commas. Blasto prints them from left to right and adds one newline at the end. It adds no spaces. Keep spaces in the quoted text.
 
 Use 1 to 64 pieces of text, whole numbers or booleans. Leave off the final comma. Combine two strings with `"Hi " + name` or several with `parts.join("")`. Use `label += name;` to add text to a string declared with `let`. Adding a number to a string is a type error. Use a template string to include a number in text.
+
+## Print one line in steps
+
+**Source preview.** Tea needs three minutes. Print a dot for each one, all on the same line.
+
+```blasto
+function main(): void {
+    process.stdout.write("Tea");
+    for (let minute = 0; minute < 3; minute++) {
+        process.stdout.write(".");
+    }
+    console.log(" ready");
+}
+```
+
+```output
+Tea... ready
+```
+
+`process.stdout.write` takes one string and adds nothing to it. Put a number in a template string, as in ``process.stdout.write(`${minute} `);``. The text appears right away, so you can also use it to show [a reply while it arrives](http.md#read-a-reply-while-it-arrives).
 
 ## Build a label with a template string
 
@@ -2110,7 +2131,7 @@ pattern = "_" | choice { "|" choice }
 choice  = enum_name "." interface_name [ "(" name { "," name } [ "," ] ")" ] | [ "-" ] decimal | string | "true" | "false"
 counted = "let" name [ ":" integer_type ] "=" expr ";" expr ";" update
 fail    = "fail" "(" string ")"
-print   = "console.log" "(" expr { "," expr } ")"
+print   = "console.log" "(" expr { "," expr } ")" | "process.stdout.write" "(" expr ")"
 test    = "test" "(" side "===" expr ")" ";" | range_test
 range_test = "test.each" "(" decimal "," decimal "," name "=>" helper_name "(" value { "," value } ")" "===" value ")" ";"
 value   = name | decimal | "true" | "false" | string

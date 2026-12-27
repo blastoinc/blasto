@@ -282,7 +282,7 @@ try {
       assert.equal(await read('event', path), expected, `${way} ${path}`)
     }
     assert.equal(await read('next', '/empty'), 'then []', way)
-    assert.equal(await run('chat', [`${site}/chat`, 'How long does "tea" take?']), 'Tea \ntakes three \nminutes.', way)
+    assert.equal(await run('chat', [`${site}/chat`, 'How long does "tea" take?']), 'Tea takes three minutes.', way)
     assert.deepEqual(JSON.parse(seen.at(-1).body), { stream: true, question: 'How long does "tea" take?' })
     assert.equal(await read('put', '/echo'), '[PUT Tea]\nthen []', way)
     assert.equal(await read('mixed', '/events-whole'),

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 49,
+  "revision": 50,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -692,7 +692,7 @@
     },
     {
       "id": "run.console",
-      "rule": "console.log takes 1 to 64 strings, integers, booleans or, after 0.6.0, floats. It writes them left to right with no spaces between and adds one newline. Use JSON.stringify for a list or record.",
+      "rule": "console.log takes 1 to 64 strings, integers, booleans or, after 0.6.0, floats. It writes them left to right with no spaces between and adds one newline. Use JSON.stringify for a list or record. After 0.8.0, process.stdout.write takes one string and writes it right away with nothing added. Both are statements for a void function.",
       "severity": "must"
     },
     {

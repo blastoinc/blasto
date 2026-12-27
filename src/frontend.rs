@@ -1243,6 +1243,7 @@ impl<'a> Parser<'a> {
             "let",
             "return",
             "console.log",
+            "process.stdout.write",
             "fail",
             "if",
             "for",

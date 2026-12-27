@@ -17,12 +17,10 @@ target/release/blasto build examples/streaming/chat.blasto -o chat
 ./chat http://127.0.0.1:8901/chat "How long does tea take?"
 ```
 
-These lines appear one after another.
+The sentence grows on one line, a few words at a time.
 
 ```text
-Tea takes 
-about three 
-minutes.
+Tea takes about three minutes.
 ```
 
 To use a real service, see [read a reply while it arrives](../../docs/language/http.md#read-a-reply-while-it-arrives).

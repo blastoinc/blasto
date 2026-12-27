@@ -63,6 +63,12 @@ const programs = {
         }
         console.log(close(reply));
     }`,
+  part: `import { get } from "blasto:http";
+    function main(url: string): void {
+        process.stdout.write("Tea: ");
+        const reply = get(url) ?? "failed";
+        process.stdout.write(reply);
+    }`,
   quiet: 'function main(): void {}',
 }
 
@@ -168,6 +174,14 @@ try {
       if (seenText.length === 1) await finishDrink()
     }
     assert.deepEqual(seenText, ['We have your order\n', 'Mint tea is ready\n'])
+
+    // So does part of a line.
+    const pieces = []
+    for await (const text of await lines('part', pause, [site + '/slow'])) {
+      pieces.push(text)
+      if (pieces.length === 1) await finishDrink()
+    }
+    assert.deepEqual(pieces, ['Tea: ', 'Mint tea'])
 
     // When the visitor leaves, the program stops soon. The runtime may only
     // notice at the next line, after one more call has started.
