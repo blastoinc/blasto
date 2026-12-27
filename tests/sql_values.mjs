@@ -105,6 +105,7 @@ await Promise.all(databases.map(async (url, index) => {
     }
     if (postgres) {
       await check('{"a":1,"b":1}', 'queryOne', 'SELECT $1 AS a, $01 AS b', '[1]')
+      await check(wrong, 'query', "SELECT '$1' AS a /* $1 */", '[1]')
       // The same SQL can take another kind of value the next time.
       await check('{"a":"5"}\n{"a":"2.5"}', 'queryOne', 'SELECT $1::text AS a', '[5]', '[2.5]')
       await check('{"a":"2.5"}\n{"a":"5"}', 'queryOne', 'SELECT $1::text AS a', '[2.5]', '[5]')
