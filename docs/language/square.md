@@ -48,7 +48,7 @@ listPayments("limit=10", { urlEnv: "SQUARE_API_URL", tokenEnv: "SQUARE_ACCESS_TO
 request("GET", "/v2/locations", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 ## Function reference
 

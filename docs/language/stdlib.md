@@ -109,6 +109,67 @@ A call can fail. The service may be down, or a file may be missing. Every module
 - **Use a backup.** Write `get(url) ?? "closed"` to use other text when the call fails.
 - **Decide.** Write `if (const page = get(url)) { ... } else (const reason) { ... }`. The first block gets the reply. The second gets the reason as text.
 
+## Send a file
+
+**Source preview.** `request` can send a photo, a PDF or any other file, not only text. Add `;base64` to the kind of file in the `Content-Type` header. Give the file as base64 text. Blasto turns it back into the file and sends that.
+
+This saves a photo of the tea in an S3 bucket named `menu`.
+
+```text
+import { readBytes } from "blasto:fs";
+import { request } from "blasto:s3";
+
+function main(): void {
+    if (const photo = readBytes("tea.png")) {
+        const kind = "image/png;base64";
+        console.log(request("PUT", "/menu/tea.png", Bytes.toBase64(photo), { headers: { "Content-Type": kind } }));
+    } else (const reason) {
+        console.log(reason);
+    }
+}
+```
+
+S3 gets a normal PNG file with the kind `image/png`. A service that already gives you base64, such as `requestBytes`, needs no `Bytes.toBase64`.
+
+Some services want the file inside a form. Their guide says `multipart/form-data`. Use those words as the `Content-Type` and list the parts as JSON. This posts the photo with a short text to a Discord channel.
+
+```text
+import { readBytes } from "blasto:fs";
+import { request } from "blasto:discord";
+
+interface Part {
+    name: string;
+    filename: string;
+    contentType: string;
+    base64: string;
+}
+
+function main(): void {
+    if (const photo = readBytes("tea.png")) {
+        const parts: Part[] = [
+            { name: "files[0]", filename: "tea.png", contentType: "image/png", base64: Bytes.toBase64(photo) },
+        ];
+        console.log(request("POST", "/channels/123/messages", JSON.stringify(parts), {
+            headers: { "Content-Type": "multipart/form-data" },
+        }));
+    } else (const reason) {
+        console.log(reason);
+    }
+}
+```
+
+- Each part has a `name` and either a `value` with text or a `base64` with a file. `filename` and `contentType` are optional.
+- This works for every module whose `request` takes `headers`, in a native program and in a Worker.
+- One request can send up to 16 MiB, or 4 MiB in a Worker. `readBytes` reads up to 1 MiB from the disk.
+- `blasto:http` has [its own functions](http.md#send-a-photo) for files.
+
+| Message | What to check |
+| --- | --- |
+| `write the file as base64 text` | The body is base64 with `=` at the end, without spaces or line breaks. |
+| `name the kind of file, as in image/png;base64` | There is a kind of file before `;base64`. |
+| `the file exceeds 16 MiB` | Send a smaller file, or send it in parts if the service can join them. |
+| `the file exceeds 4 MiB, the limit in a Worker` | The same, or send it from a native program. |
+
 ## Keep secrets out of the code
 
 Never write a password or key in a `.blasto` file. Save it in an environment variable. That is a named value your computer or host keeps for the program. Give Blasto only the name.

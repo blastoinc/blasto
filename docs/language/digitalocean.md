@@ -129,7 +129,7 @@ spacesRequest("PUT", "/cafe-menu/today.txt?acl", "", { headers: { "x-amz-acl": "
 
 Spaces understands most of the calls of Amazon S3. The [Spaces guide](https://docs.digitalocean.com/reference/api/spaces/) lists them. For a list and other questions the reply is XML text.
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` and `spacesRequestBytes` return a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` and `spacesRequestBytes` return a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 These calls can change or delete anything your token or key may touch. Never let a visitor choose the path.
 

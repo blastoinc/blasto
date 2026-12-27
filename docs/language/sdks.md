@@ -54,7 +54,7 @@ function main(): void {
 
 The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Copy the path from the service's own guide, starting after the web address. The last input is the JSON to send, or empty text for none.
 
-Use [`encode`](core-modules.md) from `blasto:url` for text that a person typed, so a space or `&` cannot change the path. `requestBytes` takes the same inputs and returns a picture, sound or PDF as base64.
+Use [`encode`](core-modules.md) from `blasto:url` for text that a person typed, so a space or `&` cannot change the path. `requestBytes` takes the same inputs and returns a picture, sound or PDF as base64. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 **`request` can do anything your key allows**, including deleting records or spending money. Give the key only the access your program needs.
 

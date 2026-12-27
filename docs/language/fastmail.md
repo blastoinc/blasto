@@ -71,7 +71,7 @@ run("Mailbox/get", "{\"ids\":null}")
 
 The result is the answer of that method. Read the names in the [JMAP mail guide](https://www.rfc-editor.org/rfc/rfc8621.html). When a list of changes is refused in part, `run` still returns the whole answer, so look for `notCreated`, `notUpdated` and `notDestroyed` in it.
 
-`request` sends any method, path and body to Fastmail's main address, and `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+`request` sends any method, path and body to Fastmail's main address, and `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 ## Function reference
 

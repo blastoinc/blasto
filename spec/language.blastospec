@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 45,
+  "revision": 46,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -588,6 +588,11 @@
     {
       "id": "stdlib.saas",
       "rule": "The source preview adds REST modules for mail, shops, social apps and office tools. blasto:gmail, blasto:outlook and blasto:fastmail list and search messages and threads, read a message and an attachment, create, update and delete drafts, send a message or a draft, manage labels or folders, mark read or unread, archive, trash and delete. blasto:gmail, blasto:outlook, blasto:fastmail, blasto:imap and blasto:smtp check and write a message the same way. It has to, subject and body, and can have from, cc, bcc, replyTo, html, inReplyTo and any number of attachments. An unknown field, an address or a subject with a line break, or a broken file stops the call before anything is sent, so a value can never add a header or a person. updateDraft in blasto:outlook refuses attachments and inReplyTo, which Outlook cannot change. blasto:fastmail reads its addresses from the Fastmail session and sends the token only over https or to this computer. It turns every refused change into a reason, even when the service answers with HTTP 200, changes or deletes a draft only when the message is a draft, and gets an attachment only from the message that was named. updateDraft saves the new draft before it deletes the old one and returns the new ID. deleteLabel keeps a folder that still has messages. run(method, json) in blasto:fastmail calls any JMAP method. blasto:imap does the same mailbox jobs on a native IMAP server. blasto:smtp sends a message, a reply or a forward, including attachments. Tokens and passwords come from environment variables such as GMAIL_ACCESS_TOKEN. urlEnv can name a local http://127.0.0.1 address for tests. REST modules work in native programs, native servers and Workers. IMAP works in all of these too. Every one of these REST modules has request(method, path, body) and requestBytes for any part of its service, with the same path, body and header rules as the service modules, and takes headers, maxRetries and timeoutMs. maxRetries defaults to 0. Each sends its token the way its service asks: Shopify and Amazon in a header of their own, Trello with a key and a token, ClickUp with or without Bearer, and Jira and WooCommerce as a name and a password. The marketplace of Amazon and the account of DocuSign come from an environment variable. A list call that takes fields, as in asana, calendly, amazon orders, docusign and square, needs a name and a value such as limit=10. When a file download is sent to another address, the module asks there without the token, and only over https or on the same address. createPost in blasto:linkedin returns the ID of the new post.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.uploads",
+      "rule": "request and requestBytes in a module that takes headers can send a file. A Content-Type that ends in ;base64, such as image/png;base64, says that the body is base64 text. The service gets the bytes and the kind without the mark. A Content-Type of multipart/form-data without a boundary says that the body is a JSON list of parts, as for postMultipart in blasto:http, and Blasto adds the boundary. A broken base64 text, a missing kind or a wrong part stops the call before anything is sent. A signature covers the real bytes. A file can hold 16 MiB, or 4 MiB in a Worker. A GET sends no file. put in blasto:s3 follows the same rule. Native programs and Workers send the same bytes.",
       "severity": "must"
     },
     {

@@ -40,7 +40,7 @@ This module works in native programs, native servers and Cloudflare Workers.
 request("GET", "/api/0/projects/", "")
 ```
 
-The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB.
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 
 This part needs an auth token in `SENTRY_TOKEN`. The DSN can only send events.
 

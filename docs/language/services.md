@@ -103,7 +103,7 @@ function main(): void {
 
 - The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body.
 - A `GET` has no body, so put its values in the path, as in `/v1/customers?limit=3`.
-- `requestBytes` returns a picture, sound or PDF as base64. It can be up to 16 MiB. A text reply can be up to 1 MiB.
+- `requestBytes` returns a picture, sound or PDF as base64. It can be up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file).
 - Stripe and Twilio take fields in a form, and Blasto writes it from your JSON. For another kind of body, add a `Content-Type` header.
 - A request that can change something is sent once, unless you set `maxRetries` or give Stripe an `idempotencyKey`.
 
