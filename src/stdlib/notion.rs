@@ -25,6 +25,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_notion_search",
             inputs: &[Input::Text("bodyJson")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_notion_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_notion_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -40,6 +50,16 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "maxRetries",
             rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
             kind: OptionKind::Count,
         },
     ],
@@ -86,6 +106,7 @@ mod runtime {
             token_env: Some("CAFE_TOKEN"),
             base_url_env: Some("CAFE_BASE"),
             max_retries: Some(0),
+            ..none()
         };
         let data = message(blasto_notion_get_page("page123".into(), options));
         assert_eq!(data["tokenEnv"], "CAFE_TOKEN");

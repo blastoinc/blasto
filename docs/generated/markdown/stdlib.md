@@ -1401,6 +1401,8 @@ Guide: `docs/language/services.md`
 | `payInvoice(id: string, fieldsJson: string): string` | `string` | Collect payment for a Stripe invoice. |
 | `createTransfer(fieldsJson: string): string` | `string` | Send money to a connected Stripe account. |
 | `createConnectionToken(): string` | `string` | Create a short-lived token that a Stripe card reader app needs. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Stripe with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Stripe with your key and return a file as base64. |
 
 ## blasto:slack
 
@@ -1416,6 +1418,8 @@ Guide: `docs/language/services.md`
 | `updateMessage(channel: string, ts: string, text: string): string` | `string` | Change a Slack message. |
 | `listChannels(): string` | `string` | List Slack channels as JSON. |
 | `getUser(id: string): string` | `string` | Read a Slack user by ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Slack with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Slack with your key and return a file as base64. |
 
 ## blasto:twilio
 
@@ -1444,6 +1448,8 @@ Guide: `docs/language/services.md`
 | `addServiceNumber(serviceSid: string, fieldsJson: string): string` | `string` | Add a phone number to a messaging service. |
 | `startVerification(serviceSid: string, to: string, channel: string): string` | `string` | Send someone a sign-in code with Twilio Verify. |
 | `checkVerification(serviceSid: string, to: string, code: string): string` | `string` | Check the code that someone typed. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Twilio with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Twilio with your key and return a file as base64. |
 
 ## blasto:sendgrid
 
@@ -1456,6 +1462,8 @@ Guide: `docs/language/services.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `sendEmail(mailJson: string): string` | `string` | Send an email with SendGrid from a JSON body. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of SendGrid with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of SendGrid with your key and return a file as base64. |
 
 ## blasto:resend
 
@@ -1469,6 +1477,8 @@ Guide: `docs/language/services.md`
 | --- | --- | --- |
 | `sendEmail(mailJson: string): string` | `string` | Send an email with Resend from a JSON body. |
 | `getEmail(id: string): string` | `string` | Read a Resend email by ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Resend with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Resend with your key and return a file as base64. |
 
 ## blasto:discord
 
@@ -1485,6 +1495,8 @@ Guide: `docs/language/services.md`
 | `editMessage(channelId: string, messageId: string, content: string): string` | `string` | Change a Discord message. |
 | `deleteMessage(channelId: string, messageId: string): string` | `string` | Delete a Discord message. |
 | `getMe(): string` | `string` | Read the Discord bot that owns the token. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Discord with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Discord with your key and return a file as base64. |
 
 ## blasto:openai
 
@@ -1499,6 +1511,8 @@ Guide: `docs/language/services.md`
 | `chat(bodyJson: string): string` | `string` | Send a chat request to OpenAI as JSON. |
 | `embeddings(bodyJson: string): string` | `string` | Ask OpenAI for embeddings from a JSON body. |
 | `listModels(): string` | `string` | List OpenAI models as JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenAI with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenAI with your key and return a file as base64. |
 
 ## blasto:anthropic
 
@@ -1511,6 +1525,8 @@ Guide: `docs/language/services.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `messages(bodyJson: string): string` | `string` | Send a message request to Anthropic as JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Anthropic with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Anthropic with your key and return a file as base64. |
 
 ## blasto:xai
 
@@ -1524,6 +1540,8 @@ Guide: `docs/language/services.md`
 | --- | --- | --- |
 | `chat(bodyJson: string): string` | `string` | Send a chat request to xAI as JSON. |
 | `listModels(): string` | `string` | List xAI models as JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of xAI with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of xAI with your key and return a file as base64. |
 
 ## blasto:github
 
@@ -1540,6 +1558,8 @@ Guide: `docs/language/services.md`
 | `createIssue(owner: string, repo: string, issueJson: string): string` | `string` | Create a GitHub issue from a JSON body. |
 | `getUser(login: string): string` | `string` | Read a GitHub user by login. |
 | `listPulls(owner: string, repo: string): string` | `string` | List pull requests in a GitHub repository. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of GitHub with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of GitHub with your key and return a file as base64. |
 
 ## blasto:linear
 
@@ -1554,6 +1574,8 @@ Guide: `docs/language/services.md`
 | `query(bodyJson: string): string` | `string` | Send a GraphQL request to Linear as JSON. |
 | `createIssue(issueJson: string): string` | `string` | Create a Linear issue from a JSON body. |
 | `getIssue(id: string): string` | `string` | Read a Linear issue by ID. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Linear with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Linear with your key and return a file as base64. |
 
 ## blasto:notion
 
@@ -1569,6 +1591,8 @@ Guide: `docs/language/services.md`
 | `queryDatabase(id: string, bodyJson: string): string` | `string` | Query a Notion database with a JSON body. |
 | `createPage(bodyJson: string): string` | `string` | Create a Notion page from a JSON body. |
 | `search(bodyJson: string): string` | `string` | Search Notion with a JSON body. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Notion with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Notion with your key and return a file as base64. |
 
 ## blasto:hubspot
 
@@ -1584,6 +1608,8 @@ Guide: `docs/language/services.md`
 | `createContact(bodyJson: string): string` | `string` | Create a HubSpot contact from a JSON body. |
 | `updateContact(id: string, bodyJson: string): string` | `string` | Update a HubSpot contact from a JSON body. |
 | `listContacts(): string` | `string` | List HubSpot contacts as JSON. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of HubSpot with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of HubSpot with your key and return a file as base64. |
 
 ## blasto:salesforce
 
@@ -1599,6 +1625,8 @@ Guide: `docs/language/services.md`
 | `getRecord(sobject: string, id: string): string` | `string` | Read a Salesforce record by type and ID. |
 | `createRecord(sobject: string, bodyJson: string): string` | `string` | Create a Salesforce record from a JSON body. |
 | `updateRecord(sobject: string, id: string, bodyJson: string): string` | `string` | Update a Salesforce record from a JSON body. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Salesforce with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Salesforce with your key and return a file as base64. |
 
 ## blasto:cgi
 

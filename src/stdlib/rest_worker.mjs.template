@@ -14,7 +14,7 @@ function blastoRestB64(text) {
 }
 
 async function host_rest(request, env) {
-  const maxBytes = 1024 * 1024
+  const maxBytes = (request.bytes ? 16 : 1) * 1024 * 1024
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const token = read(request.tokenEnv)
   if (!token) return `!missing environment variable ${request.tokenEnv}`
@@ -32,7 +32,7 @@ async function host_rest(request, env) {
     return `!environment variable ${request.baseEnv} is not a usable web address`
   }
   let path = request.path
-  if (path.includes('/Accounts/ACCOUNT')) {
+  if (request.userEnv && path.includes('/Accounts/ACCOUNT')) {
     const sid = read(request.userEnv)
     if (!sid) return `!missing environment variable ${request.userEnv}`
     if (!/^[A-Za-z0-9_.:-]{1,256}$/.test(sid)) {
@@ -41,22 +41,22 @@ async function host_rest(request, env) {
     path = path.replace('/Accounts/ACCOUNT', `/Accounts/${sid}`)
   }
   const address = `${base.replace(/\/$/, '')}${path}`
-  const headers = { 'User-Agent': 'blasto' }
-  if (request.contentType) headers['Content-Type'] = request.contentType
-  for (const [name, value] of request.extra ?? []) headers[name] = value
+  const headers = new Headers({ 'User-Agent': 'blasto' })
+  if (request.contentType) headers.set('Content-Type', request.contentType)
+  for (const [name, value] of request.extra ?? []) headers.set(name, value)
   if (request.auth === 'basic') {
     const user = read(request.userEnv)
     if (!user) return `!missing environment variable ${request.userEnv}`
-    headers.Authorization = `Basic ${blastoRestB64(`${user}:${token}`)}`
+    headers.set('Authorization', `Basic ${blastoRestB64(`${user}:${token}`)}`)
   } else if (request.auth === 'bearer') {
-    headers[request.authHeader] = `Bearer ${token}`
+    headers.set(request.authHeader, `Bearer ${token}`)
   } else if (request.auth === 'bot') {
-    headers[request.authHeader] = `Bot ${token}`
+    headers.set(request.authHeader, `Bot ${token}`)
   } else {
-    headers[request.authHeader] = token
+    headers.set(request.authHeader, token)
   }
   const retries = request.retries ?? 2
-  const end = Date.now() + 30000
+  const end = Date.now() + (request.timeoutMs ?? 30000)
   for (let attempt = 0; ; attempt++) {
     try {
       const response = await fetch(address, {
@@ -79,15 +79,23 @@ async function host_rest(request, env) {
       const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
       let size = 0
       let text = ''
+      let binary = ''
       for await (const chunk of response.body ?? []) {
         size += chunk.byteLength
-        if (size > maxBytes) return '!the reply exceeds 1 MiB'
+        if (size > maxBytes) return `!the reply exceeds ${request.bytes ? 16 : 1} MiB`
+        if (request.bytes) {
+          for (let i = 0; i < chunk.length; i += 8192) {
+            binary += String.fromCharCode(...chunk.subarray(i, i + 8192))
+          }
+          continue
+        }
         try {
           text += decoder.decode(chunk, { stream: true })
         } catch {
           return '!the reply is not UTF-8 text'
         }
       }
+      if (request.bytes) return '=' + btoa(binary)
       try {
         text += decoder.decode()
       } catch {

@@ -45,3 +45,19 @@ Example: `getUser("cafe")`
 List pull requests in a GitHub repository.
 
 Example: `listPulls("cafe", "menu")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of GitHub with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of GitHub with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach every part of the main services
+
+Source preview. The 14 modules in [Payments, messages and other services](docs/language/services.md) had between 1 and 29 named calls each. `request` and `requestBytes` now reach the rest of each service with the same key, in native programs and Workers.
+
+- Every function also takes `headers` and `timeoutMs`. A program cannot replace the sign-in or leave the service's address.
+- A general request that can change something is sent once, unless the program sets `maxRetries` or a Stripe `idempotencyKey`.
+- Stripe fields can hold lists and other objects. Twilio fields can hold lists, so one message can carry several pictures.
+- Twilio has one address per product. `product` names it, such as `lookups`.
+- Text written as `\ud83c\udf75` in the fields now becomes one emoji instead of an error.
+
+`tests/stdlib_rest.rs` and `tests/stdlib_rest_worker.mjs` check these on a local server. No account was used. These modules cannot upload a binary file yet. [language.blastospec](spec/language.blastospec) revision 30 changes the rule for owner review. No website or package was published.
+
 ## Match the services' current guides
 
 Source preview. Several calls in the [SDK modules](docs/language/sdks.md) did not do what they said, because a service had changed or the call was wrong from the start. Each fix follows the service's own guide.

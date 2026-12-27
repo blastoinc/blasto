@@ -4,6 +4,10 @@ struct BlastoNotionOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_notion_options(
@@ -25,14 +29,14 @@ fn blasto_notion_call(
     options: BlastoNotionOptions,
 ) -> Result<String, String> {
     let (token_env, base_env, user_env, retries) = blasto_notion_options(&options)?;
-    blasto_notion_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "notion",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "https://api.notion.com",
+        default_base: "https://api.notion.com".into(),
         base_env,
         token_env,
         auth: "bearer",
@@ -40,7 +44,10 @@ fn blasto_notion_call(
         extra: vec![("Notion-Version", "2022-06-28".into())],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_notion_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_notion_get_page(id: String, options: BlastoNotionOptions) -> Result<String, String> {
@@ -66,4 +73,29 @@ fn blasto_notion_search(body_json: String, options: BlastoNotionOptions) -> Resu
     let body = blasto_rest_json(&body_json)?;
     let path = "/v1/search".to_owned();
     blasto_notion_call("search", "POST", path, body, "application/json", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_notion_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoNotionOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_notion_call("request", method, path, body, kind, options)
+}
+
+fn blasto_notion_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoNotionOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_notion_request(method, path, body, options)
 }

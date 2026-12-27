@@ -25,6 +25,11 @@ const server = createServer(async (request, response) => {
     response.writeHead(401).end('no')
     return
   }
+  if (request.url === '/late') return
+  if (request.url === '/photo.png') {
+    response.writeHead(200).end(Buffer.alloc(2000000, 0xff))
+    return
+  }
   response.writeHead(200, { 'Content-Type': 'application/json' }).end('{"ok":true}')
 })
 
@@ -32,7 +37,7 @@ try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))
   const { port } = server.address()
   const source = `import { getCustomer, createCustomer, createSubscription } from "blasto:stripe";
-import { postMessage } from "blasto:slack";
+import { postMessage, request, requestBytes } from "blasto:slack";
 import { sendSms, checkVerification } from "blasto:twilio";
 import { sendEmail } from "blasto:resend";
 import { sendGridMail } from "./sendgrid.blasto";
@@ -63,6 +68,15 @@ import { getRecord } from "blasto:salesforce";
 }
 @GET("/slack", "reply") function slackReply(): string {
   if (const reply = postMessage("cafe", "Tea", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
+}
+@GET("/any", "reply") function anyReply(): string {
+  if (const reply = request("PUT", "/views.open?a=1", "{\\"view\\":\\"tea\\"}", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", headers: { "User-Agent": "cafe" }, timeoutMs: 5000 })) { return reply; } else (const reason) { return "failed " + reason; }
+}
+@GET("/photo", "reply") function photoReply(): string {
+  if (const reply = requestBytes("GET", "/photo.png", "", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE" })) { return reply; } else (const reason) { return "failed " + reason; }
+}
+@GET("/late", "reply") function lateReply(): string {
+  if (const reply = request("GET", "/late", "", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", timeoutMs: 100, maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
 }
 @GET("/twilio", "reply") function twilioReply(): string {
   if (const reply = sendSms("+15551212", "+15550000", "Tea", { tokenEnv: "CAFE_TOKEN", baseUrlEnv: "CAFE_BASE", accountEnv: "CAFE_ACCOUNT", maxRetries: 0 })) { return reply; } else (const reason) { return "failed " + reason; }
@@ -152,6 +166,15 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   assert.equal(await call('missing'), 'failed stripe refused the key')
   assert.equal(await call('slack'), '{"ok":true}')
   assert.equal(last('/chat.postMessage').headers.authorization, 'Bearer sample-token')
+  assert.equal(await call('any'), '{"ok":true}')
+  const any = last('/views.open?a=1')
+  assert.equal(any.method, 'PUT')
+  assert.equal(any.body, '{"view":"tea"}')
+  assert.equal(any.headers['user-agent'], 'cafe')
+  assert.equal(any.headers['content-type'], 'application/json')
+  assert.equal(any.headers.authorization, 'Bearer sample-token')
+  assert.equal(await call('photo'), Buffer.alloc(2000000, 0xff).toString('base64'))
+  assert.equal(await call('late'), 'failed the service took too long to answer')
   assert.equal(await call('twilio'), '{"ok":true}')
   assert.equal(last('/2010-04-01/Accounts/ACcafe/Messages.json').method, 'POST')
   assert.match(last('/2010-04-01/Accounts/ACcafe/Messages.json').headers.authorization, /^Basic /)

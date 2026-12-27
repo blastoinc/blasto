@@ -4,6 +4,10 @@ struct BlastoSlackOptions {
     token_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     max_retries: Option<u32>,
+    headers: Vec<(&'static str, String)>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 fn blasto_slack_options(
@@ -25,14 +29,14 @@ fn blasto_slack_call(
     options: BlastoSlackOptions,
 ) -> Result<String, String> {
     let (token_env, base_env, user_env, retries) = blasto_slack_options(&options)?;
-    blasto_slack_transport(BlastoRestRequest {
+    let request = BlastoRestRequest {
         module: "slack",
         action,
         method,
         path,
         body,
         content_type,
-        default_base: "https://slack.com/api",
+        default_base: "https://slack.com/api".into(),
         base_env,
         token_env,
         auth: "bearer",
@@ -40,7 +44,10 @@ fn blasto_slack_call(
         extra: vec![],
         user_env,
         retries,
-    })
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    blasto_slack_transport(blasto_rest_ready(request, options.headers)?)
 }
 
 fn blasto_slack_post_message(channel: String, text: String, options: BlastoSlackOptions) -> Result<String, String> {
@@ -74,4 +81,29 @@ fn blasto_slack_get_user(id: String, options: BlastoSlackOptions) -> Result<Stri
     let e0 = blasto_rest_id(&id)?;
     let path = format!("/users.info?user={e0}");
     blasto_slack_call("getUser", "GET", path, String::new(), "", options)
+}
+
+// Reach any part of the service. A lost reply does not mean that nothing
+// happened, so a change is sent once unless the program sets maxRetries.
+fn blasto_slack_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoSlackOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    if method != "GET" {
+        options.max_retries.get_or_insert(0);
+    }
+    blasto_slack_call("request", method, path, body, kind, options)
+}
+
+fn blasto_slack_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoSlackOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_slack_request(method, path, body, options)
 }

@@ -98,6 +98,16 @@ pub(super) static MODULE: Module = Module {
                 Input::Text("code"),
             ],
         },
+        Function {
+            name: "request",
+            rust: "blasto_twilio_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_twilio_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     options: &[
         OptionField {
@@ -118,6 +128,21 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "maxRetries",
             rust: "max_retries",
+            kind: OptionKind::Count,
+        },
+        OptionField {
+            name: "product",
+            rust: "product",
+            kind: OptionKind::BindingFor(&["request", "requestBytes"]),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::Headers,
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
             kind: OptionKind::Count,
         },
     ],
@@ -174,6 +199,7 @@ mod runtime {
             base_url_env: Some("CAFE_BASE"),
             account_env: Some("CAFE_ACCOUNT"),
             max_retries: Some(0),
+            ..none()
         };
         let data = message(blasto_twilio_send_sms(
             "+15551212".into(),
@@ -247,5 +273,27 @@ mod runtime {
         )
         .unwrap_err();
         assert!(err.contains("maxRetries"), "{err}");
+    }
+    #[test]
+    fn a_general_request_reaches_each_product() {
+        let ask = |product, path: &str| {
+            let options = BlastoTwilioOptions {
+                product,
+                ..Default::default()
+            };
+            blasto_twilio_request("GET", path.into(), String::new(), options)
+        };
+        let data = message(ask(Some("lookups"), "/v2/PhoneNumbers/+15551212"));
+        assert_eq!(data["defaultBase"], "https://lookups.twilio.com");
+        assert_eq!(data["baseEnv"], "TWILIO_API_BASE");
+        let data = message(ask(Some("verify"), "/v2/Services"));
+        assert_eq!(data["defaultBase"], "https://verify.twilio.com");
+        assert_eq!(data["baseEnv"], "TWILIO_VERIFY_BASE");
+        let data = message(ask(None, "/2010-04-01/Accounts/ACCOUNT/Usage.json"));
+        assert_eq!(data["defaultBase"], "https://api.twilio.com");
+        for name in ["", "example.com/", "a.b", "Lookups"] {
+            let reason = ask(Some(name), "/v2").unwrap_err();
+            assert!(reason.contains("product name"), "{reason}");
+        }
     }
 }

@@ -16,6 +16,42 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Call any path of Anthropic with your key and return the reply as text.",
+      "example": "request(\"GET\", \"/menu\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Anthropic with your key and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/menu.pdf\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/services.md",
@@ -32,6 +68,14 @@
     {
       "description": "How many more times to try after a failed Anthropic call.",
       "name": "maxRetries"
+    },
+    {
+      "description": "Extra headers as names and text values. Never put a key here.",
+      "name": "headers"
+    },
+    {
+      "description": "The time limit in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Ask Anthropic for a message reply.",

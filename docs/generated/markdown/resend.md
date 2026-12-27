@@ -21,3 +21,19 @@ Example: `sendEmail("{\"from\":\"cafe@example.com\",\"to\":[\"guest@example.com\
 Read a Resend email by ID.
 
 Example: `getEmail("email_tea")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Resend with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Resend with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`
