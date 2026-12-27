@@ -159,6 +159,12 @@ pub fn compile_module(
     opt: &Options,
 ) -> Result<PathBuf, Failure> {
     stdlib::check_target(&code, opt)?;
+    if code.reads_stdin {
+        return Err(Failure::new(
+            "target",
+            "@stdin does not support Cloudflare Workers. Use an ordinary input and pass the text to run",
+        ));
+    }
     let modules = stdlib::link(&mut code, Host::WorkerModule);
     let program = backend::compile(scratch, &code, opt, false)?;
     let directory = scratch.0.join("worker-module");

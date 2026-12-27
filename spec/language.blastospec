@@ -487,7 +487,7 @@
     },
     {
       "id": "stdlib.worker-module",
-      "rule": "After 0.8.0, build --emit=worker-module keeps the program's own main and writes program.wasm, host.mjs and host.d.mts to a new directory. run(program, inputs, env) in host.mjs makes the calls the program asks for and returns what it printed. It supports the modules that run on Workers, and any other module stops with a target error. The host makes each call once, apart from retries the program asks for, then starts the program again with the same inputs, the same time and every reply so far. Printed text and inputs never pass for a request or a reply. One run makes at most 20 calls and returns at most 4 MiB unless maxBytes changes it. The host reads only the variables and bindings in env.",
+      "rule": "After 0.8.0, build --emit=worker-module keeps the program's own main and writes program.wasm, host.mjs and host.d.mts to a new directory. run(program, inputs, env) in host.mjs makes the calls the program asks for and returns what it printed. It supports the modules that run on Workers, and any other module stops with a target error, as does @stdin. The host makes each call once, apart from retries the program asks for, then starts the program again with the same inputs, the same time and every reply so far. Printed text and inputs never pass for a request or a reply. One run makes at most 20 calls and returns at most 4 MiB unless maxBytes changes it. The host reads only the variables and bindings in env.",
       "severity": "must"
     },
     {

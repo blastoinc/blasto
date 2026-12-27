@@ -106,7 +106,7 @@ If the website replies with `Mint tea`, the page shows `Today's drink: Mint tea`
 - **Stay within the limits.** One run can make up to 20 calls and return up to 4 MiB of text. Change the text limit with `run(program, inputs, env, { maxBytes: 1000 })`.
 - **Check who is asking.** Your Worker decides who may start the program. Never let a visitor choose an address that the program calls.
 
-The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support live streams, WebSockets or a direct database connection. The folder also has `host.d.mts` with types for TypeScript.
+The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`, live streams, WebSockets or a direct database connection. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
 
 ## What Blasto builds
 
