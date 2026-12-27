@@ -5,8 +5,11 @@ async function host_r2(call, env) {
   if (typeof bucket?.get !== 'function') return host_sign(call.sign, env)
   try {
     if (call.action === 'put') {
-      const httpMetadata = { contentType: call.sign.request.contentType }
-      await bucket.put(call.key, call.sign.request.body, { httpMetadata })
+      const { body, contentType, extra } = call.sign.request
+      // Save the kind of file and hints such as Cache-Control with the object.
+      const httpMetadata = new Headers(extra)
+      if (contentType) httpMetadata.set('Content-Type', contentType)
+      await bucket.put(call.key, blastoRestSent(body), { httpMetadata })
       return '=OK'
     }
     if (call.action === 'delete') {
