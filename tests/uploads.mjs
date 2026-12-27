@@ -50,6 +50,8 @@ const server = createServer(async (request, response) => {
   const chunks = []
   for await (const chunk of request) chunks.push(chunk)
   const body = Buffer.concat(chunks)
+  // A slow run can outlast an idle connection, so never use one twice.
+  response.setHeader('Connection', 'close')
   const { method, url, headers } = request
   if (headers['x-amz-date']) {
     try {
