@@ -103,6 +103,7 @@ async function serve(options = {}) {
       const { identityId, emailId } = args.create.send
       if (options.refuse) return { created: null, notCreated: { send: { type: 'forbiddenToSend', description: 'private-detail' } } }
       sent.push({ identityId, raw: mails.get(emailId).raw })
+      if (options.stuck) return { created: { send: { id: 's1' } }, also: options.stuck }
       assert.equal(patch(mails.get(emailId), args.onSuccessUpdateEmail['#send']), null)
       return { created: { send: { id: 's1' } }, also: ['Email/set', { updated: { [emailId]: null } }] }
     }
@@ -283,6 +284,14 @@ try {
     ])
     assert.match(await strict.call('send', tea), /^!the message is not marked as sent\..*\(forbiddenToSend\)$/)
     assert.equal((await strict.json('listDrafts')).length, 1)
+    // The message went out, but it is still in Drafts.
+    for (const stuck of [['Email/set', { notUpdated: { 'm-new2': { type: 'forbidden' } } }], ['error', { type: 'serverFail' }]]) {
+      const half = await open({ stuck })
+      assert.match(await half.call('send', tea), /^!Fastmail accepted this, .*Do not send it again$/)
+      const [{ id }] = await half.json('listDrafts')
+      assert.match(await half.call('sendDraft', id), /^!Fastmail accepted this, .*Do not send it again$/)
+      assert.equal(half.sent.length, 2)
+    }
     assert.match(await readOnly.call('send', tea), /^!this Fastmail token may not send mail/)
     assert.equal(readOnly.mails.size, 1)
     assert.match((await readOnly.json('createDraft', tea)).id, /^m-new/)

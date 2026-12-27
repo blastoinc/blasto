@@ -49,7 +49,7 @@ This sends the message, keeps a copy in Sent and returns its ID, such as `{"id":
 
 `to`, `subject` and `body` are required. A misspelled field or a broken address stops the call before anything is sent. The JSON can hold up to 1 MiB.
 
-If a send fails part of the way, the message stays in Drafts and the reason tells you to look there first. Check Sent too before you try again.
+If a send fails part of the way, the message stays in Drafts and the reason tells you to look there first. Check Sent too before you try again. When Fastmail sent the message but could not move it to Sent, the reason says not to send it again.
 
 A saved draft never changes in Fastmail. `updateDraft` saves a new one, deletes the old one and returns the new ID.
 
