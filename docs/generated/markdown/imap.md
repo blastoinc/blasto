@@ -18,7 +18,7 @@ Example: `listMessages("tea")`
 
 `listThreads(query: string): string`
 
-List threads that match a search.
+List messages that match a search, like listMessages.
 
 Example: `listThreads("tea")`
 
@@ -28,15 +28,15 @@ Example: `listThreads("tea")`
 
 Read one message, including its text.
 
-Example: `getMessage("msg-1")`
+Example: `getMessage("12")`
 
 ## getAttachment
 
 `getAttachment(id: string, attachmentId: string): string`
 
-Read one attachment as JSON with its bytes.
+Read the whole message that holds an attachment.
 
-Example: `getAttachment("msg-1", "att-1")`
+Example: `getAttachment("12", "2")`
 
 ## listDrafts
 
@@ -60,7 +60,7 @@ Example: `createDraft("{\"to\":\"a@b.c\",\"subject\":\"Hi\",\"body\":\"Tea\"}")`
 
 Replace a saved draft.
 
-Example: `updateDraft("draft-1", "{\"to\":\"a@b.c\",\"subject\":\"Hi\",\"body\":\"Tea\"}")`
+Example: `updateDraft("3", "{\"to\":\"a@b.c\",\"subject\":\"Hi\",\"body\":\"Tea\"}")`
 
 ## deleteDraft
 
@@ -68,13 +68,13 @@ Example: `updateDraft("draft-1", "{\"to\":\"a@b.c\",\"subject\":\"Hi\",\"body\":
 
 Delete a saved draft.
 
-Example: `deleteDraft("draft-1")`
+Example: `deleteDraft("3")`
 
 ## send
 
 `send(json: string): string`
 
-Send a message. JSON can include a reply, a forward or attachments.
+Save a message in Sent. Use blasto:smtp to deliver it.
 
 Example: `send("{\"to\":\"a@b.c\",\"subject\":\"Hi\",\"body\":\"Tea\"}")`
 
@@ -82,15 +82,15 @@ Example: `send("{\"to\":\"a@b.c\",\"subject\":\"Hi\",\"body\":\"Tea\"}")`
 
 `sendDraft(id: string): string`
 
-Send a saved draft.
+Move a draft to Sent. Use blasto:smtp to deliver it.
 
-Example: `sendDraft("draft-1")`
+Example: `sendDraft("3")`
 
 ## listLabels
 
 `listLabels(): string`
 
-List labels or folders.
+List folders.
 
 Example: `listLabels()`
 
@@ -98,7 +98,7 @@ Example: `listLabels()`
 
 `createLabel(name: string): string`
 
-Create a label or folder.
+Create a folder.
 
 Example: `createLabel("Orders")`
 
@@ -106,25 +106,25 @@ Example: `createLabel("Orders")`
 
 `deleteLabel(id: string): string`
 
-Delete a label or folder.
+Delete a folder.
 
-Example: `deleteLabel("label-1")`
+Example: `deleteLabel("Orders")`
 
 ## addLabel
 
 `addLabel(id: string, labelId: string): string`
 
-Add a label or folder to a message.
+Move a message to a folder.
 
-Example: `addLabel("msg-1", "label-1")`
+Example: `addLabel("12", "Orders")`
 
 ## removeLabel
 
 `removeLabel(id: string, labelId: string): string`
 
-Remove a label or folder from a message.
+Move a message from the inbox to Trash.
 
-Example: `removeLabel("msg-1", "label-1")`
+Example: `removeLabel("12", "Orders")`
 
 ## markRead
 
@@ -132,7 +132,7 @@ Example: `removeLabel("msg-1", "label-1")`
 
 Mark a message as read.
 
-Example: `markRead("msg-1")`
+Example: `markRead("12")`
 
 ## markUnread
 
@@ -140,7 +140,7 @@ Example: `markRead("msg-1")`
 
 Mark a message as unread.
 
-Example: `markUnread("msg-1")`
+Example: `markUnread("12")`
 
 ## archive
 
@@ -148,7 +148,7 @@ Example: `markUnread("msg-1")`
 
 Archive a message.
 
-Example: `archive("msg-1")`
+Example: `archive("12")`
 
 ## trash
 
@@ -156,7 +156,7 @@ Example: `archive("msg-1")`
 
 Move a message to trash.
 
-Example: `trash("msg-1")`
+Example: `trash("12")`
 
 ## deleteMessage
 
@@ -164,4 +164,4 @@ Example: `trash("msg-1")`
 
 Delete a message.
 
-Example: `deleteMessage("msg-1")`
+Example: `deleteMessage("12")`
