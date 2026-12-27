@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Azure from a Worker
+
+Source preview. `blasto:azure` now works in a Cloudflare Worker with the same five calls. A Worker cannot run the Azure SDK, so `host.mjs` calls the REST services with `fetch`. Native programs still use the SDK. A Worker signs in with a client secret, because it has no `az login` or managed identity. The secret can go only to four fixed Microsoft addresses.
+
+`tests/azure_worker.mjs` runs one program both ways against a local server and expects the same requests and replies. It covers odd file names, an empty and a long file, queue text with markup, missing items and bad settings. The test then answers in place of Azure to check the sign-in, the addresses, token reuse, a refused token and a busy service. No Azure account was used, and sign-in for Azure China and Azure Government was not tried against the real services. [language.blastospec](spec/language.blastospec) revision 26 changes the rule for owner review. No website or package was published.
+
 ## Google Cloud from a Worker
 
 Source preview. `blasto:gcp` now works in a Cloudflare Worker with the same five calls. A Worker cannot run Google's Rust libraries, so `host.mjs` calls the REST services with `fetch`. Native programs still use the libraries. A Worker signs in with the JSON key of a service account from `GOOGLE_SERVICE_ACCOUNT_KEY`, because it has no `gcloud` sign-in to read.
