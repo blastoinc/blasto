@@ -137,6 +137,34 @@ mod runtime {
     }
 
     #[test]
+    fn placeholders_are_counted_outside_quotes_and_comments() {
+        for (sql, needed) in [
+            ("SELECT 1", 0),
+            ("INSERT INTO menu VALUES (?, ?)", 2),
+            ("SELECT ?1, ?1", 1),
+            ("SELECT ?2", 2),
+            ("SELECT $1, ?03", 3),
+            ("INSERT INTO a VALUES (?1); INSERT INTO a VALUES (?1)", 1),
+            ("CREATE TABLE a (b); INSERT INTO a VALUES (?); SELECT ?", 2),
+            ("SELECT 'it''s ?', \"?\", `?`, [?], ?", 1),
+            ("SELECT ? -- ?\n, ? /* ? ' */, ?", 3),
+            ("SELECT cost$1, é$2, 5 - ?", 1),
+            ("SELECT '?", 0),
+        ] {
+            assert_eq!(blasto_sql_needed(sql), needed, "{sql}");
+        }
+        for (sql, count, unused) in [
+            ("SELECT 1", 0, false),
+            ("SELECT 1", 1, true),
+            ("SELECT $1, $2", 2, false),
+            ("SELECT $01", 1, false),
+            ("SELECT $10", 1, true),
+        ] {
+            assert_eq!(blasto_sql_unused(sql, count), unused, "{sql}");
+        }
+    }
+
+    #[test]
     fn exact_numbers_and_ids_keep_every_digit() {
         let numeric = |weight: i16, sign: u16, scale: u16, digits: &[u16]| {
             let head = [digits.len() as u16, weight as u16, sign, scale];

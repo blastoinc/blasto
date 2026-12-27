@@ -94,9 +94,14 @@ await Promise.all(databases.map(async (url, index) => {
     if (kind === 'sqlite') {
       await check('[{"a":1,"b":1}]', 'query', 'SELECT ?1 AS a, ?1 AS b', '[1]')
       await check('0', 'execute', 'CREATE TABLE a (b TEXT); CREATE INDEX c ON a (b); DROP TABLE a')
+      // One statement can make the table for the next, with values too.
+      const make = 'CREATE TABLE a (b); INSERT INTO a VALUES (?1); INSERT INTO a VALUES (?1)'
+      await check(wrong, 'execute', make, '[]')
+      await check('2', 'execute', make, '[5]')
+      await check('[{"b":5},{"b":5}]', 'query', 'SELECT b FROM a')
     }
     if (postgres) {
-      await check('{"a":1,"b":1}', 'queryOne', 'SELECT $1 AS a, $1 AS b', '[1]')
+      await check('{"a":1,"b":1}', 'queryOne', 'SELECT $1 AS a, $01 AS b', '[1]')
       // The same SQL can take another kind of value the next time.
       await check('{"a":"5"}\n{"a":"2.5"}', 'queryOne', 'SELECT $1::text AS a', '[5]', '[2.5]')
       await check('{"a":"2.5"}\n{"a":"5"}', 'queryOne', 'SELECT $1::text AS a', '[2.5]', '[5]')

@@ -152,13 +152,6 @@ impl sqlx::Encode<'_, sqlx::Postgres> for BlastoSqlUnknown {
 
 const BLASTO_SQL_COUNT: &str = "give one value for each placeholder in the SQL";
 
-// PostgreSQL counts a value even if the SQL never mentions its placeholder.
-fn blasto_sql_unused(sql: &str, count: usize) -> bool {
-    let digit = |rest: &str| rest.starts_with(|next: char| next.is_ascii_digit());
-    let last = format!("${count}");
-    count > 0 && sql.split(&last).skip(1).all(digit)
-}
-
 // Each database has its own types in sqlx, so write the steps once here.
 macro_rules! blasto_sql_run_on {
     ($request:expr, $pool:expr, $db:ty, $null:expr, $empty:ty, $cell:ident) => {{
@@ -196,41 +189,46 @@ macro_rules! blasto_sql_run_on {
                 };
                 let kinds: Vec<_> = $values.iter().map(kind).collect();
                 let name = <$db as sqlx::Database>::NAME;
-                let mut statement = Err(BLASTO_SQL_COUNT.to_owned());
-                if name != "PostgreSQL" || !blasto_sql_unused($sql, kinds.len()) {
-                    let mut prepared = $connection.prepare_with($sql, &kinds).await;
-                    // PostgreSQL remembers a statement with its first types.
-                    // Forget it if they changed, or it reads 2.5 as a whole number.
-                    if let Ok(Some(sqlx::Either::Left(needed))) =
-                        prepared.as_ref().map(|statement| statement.parameters())
-                    {
-                        let mut pairs = needed.iter().zip(&kinds).zip($values);
-                        if pairs.any(|((needed, kind), value)| {
-                            needed != kind && !matches!(value, BlastoSqlValue::Null)
-                        }) {
-                            let cleared = $connection.clear_cached_statements().await;
-                            cleared.map_err(|error| blasto_sql_reason(&error))?;
-                            prepared = $connection.prepare_with($sql, &kinds).await;
+                let wrong = match name {
+                    // One statement can make the table for the next, so SQLite
+                    // cannot prepare the list before it runs.
+                    "SQLite" => blasto_sql_needed($sql) != kinds.len(),
+                    "PostgreSQL" => blasto_sql_unused($sql, kinds.len()),
+                    _ => false,
+                };
+                if wrong {
+                    Err(BLASTO_SQL_COUNT.to_owned())
+                } else if name == "SQLite" {
+                    Ok(())
+                } else {
+                    match $connection.prepare_with($sql, &kinds).await {
+                        Ok(statement) => {
+                            let (needed, changed) = match statement.parameters() {
+                                Some(sqlx::Either::Left(needed)) => {
+                                    let mut pairs = needed.iter().zip(&kinds).zip($values);
+                                    let changed = pairs.any(|((needed, kind), value)| {
+                                        needed != kind && !matches!(value, BlastoSqlValue::Null)
+                                    });
+                                    (needed.len(), changed)
+                                }
+                                Some(sqlx::Either::Right(needed)) => (needed, false),
+                                None => (kinds.len(), false),
+                            };
+                            // PostgreSQL remembers a statement with its first types.
+                            // Forget it if they changed, or it reads 2.5 as a whole
+                            // number.
+                            if changed {
+                                let cleared = $connection.clear_cached_statements().await;
+                                cleared.map_err(|error| blasto_sql_reason(&error))?;
+                            }
+                            if needed == kinds.len() {
+                                Ok(())
+                            } else {
+                                Err(BLASTO_SQL_COUNT.to_owned())
+                            }
                         }
+                        Err(error) => Err(blasto_sql_reason(&error)),
                     }
-                    statement = prepared.map_err(|error| blasto_sql_reason(&error));
-                }
-                match statement {
-                    Ok(statement) => {
-                        let needed = statement.parameters().map(|needed| match needed {
-                            sqlx::Either::Left(kinds) => kinds.len(),
-                            sqlx::Either::Right(count) => count,
-                        });
-                        if needed.is_none_or(|needed| needed == kinds.len()) {
-                            Ok(())
-                        } else {
-                            Err(BLASTO_SQL_COUNT.to_owned())
-                        }
-                    }
-                    // SQLite can take a list of statements, where one makes the
-                    // table for the next. Those only fit once they run.
-                    Err(_) if $values.is_empty() && name == "SQLite" => Ok(()),
-                    Err(reason) => Err(reason),
                 }
             }};
         }
