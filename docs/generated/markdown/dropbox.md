@@ -37,3 +37,19 @@ Example: `deleteFile("/menu.txt")`
 List a folder as JSON with the name, path and type of each entry.
 
 Example: `listFolder("/")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Dropbox with your token and return the reply as text.
+
+Example: `request("POST", "/2/sharing/create_shared_link_with_settings", "{\"path\":\"/menu.txt\"}")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Dropbox with your token and return a file as base64.
+
+Example: `requestBytes("POST", "/2/files/download", "{\"path\":\"/menu.pdf\"}")`

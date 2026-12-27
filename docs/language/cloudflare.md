@@ -140,6 +140,20 @@ For a missing key, the reason is `no value is saved for this key`.
 
 `blasto test` never opens a connection. Every call fails with `the network is off in tests`, so you can test your backup.
 
+## Reach the rest of Cloudflare
+
+`request` sends any method, path and body to Cloudflare with your token and returns the reply as text.
+
+```text
+request("GET", "/accounts/ACCOUNT/r2/buckets", "")
+```
+
+This one lists your R2 buckets. Write the word `ACCOUNT` as it is. Blasto puts the ID from `CLOUDFLARE_ACCOUNT_ID` in its place, in a native program and in a Worker. Find each path in the [Cloudflare guide](https://developers.cloudflare.com/api/), and leave `/client/v4` out.
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+These calls can change or delete anything your token may touch. Never let a visitor choose the path.
+
 ## Function reference
 
 | Function | Result |
@@ -152,6 +166,8 @@ For a missing key, the reason is `no value is saved for this key`.
 | `kvDelete(key)` | `OK`, even if nothing was saved. |
 | `apiGet(path)` | The reply as text. |
 | `apiPost(path, bodyJson)` | The reply as text, or `OK` if it is empty. |
+| `request(method, path, body)` | The reply of any path of Cloudflare as text, or `OK` if it is empty. |
+| `requestBytes(method, path, body)` | A file as base64. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end. A key here is the name of a file or a value. It is not a password.
 
@@ -160,8 +176,11 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `binding` | `"BUCKET"` for R2, `"KV"` for KV | The name of the binding. Workers only. |
 | `bucketEnv` | `"CLOUDFLARE_R2_BUCKET"` | The variable with the bucket. R2 in native programs. |
 | `namespaceEnv` | `"CLOUDFLARE_KV_NAMESPACE_ID"` | The variable with the namespace ID. KV in native programs. |
-| `accountIdEnv` | `"CLOUDFLARE_ACCOUNT_ID"` | The variable with the account ID. R2 and KV in native programs. |
+| `accountIdEnv` | `"CLOUDFLARE_ACCOUNT_ID"` | The variable with the account ID. R2 and KV in native programs, and `ACCOUNT` in a path. |
 | `tokenEnv` | `"CLOUDFLARE_API_TOKEN"` | The variable with the token. The API everywhere, and KV in native programs. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 

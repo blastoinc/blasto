@@ -53,3 +53,19 @@ Example: `apiPost("/v2/tags", "{\"name\":\"cafe\"}")`
 Call the DigitalOcean API with DELETE. Return OK if the reply is empty.
 
 Example: `apiDelete("/v2/tags/cafe")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of DigitalOcean with your token and return the reply as text.
+
+Example: `request("GET", "/v2/droplets", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of DigitalOcean with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/v2/kubernetes/clusters/id/kubeconfig", "")`

@@ -28,13 +28,40 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_dropbox_list_folder",
             inputs: PATH,
         },
+        Function {
+            name: "request",
+            rust: "blasto_dropbox_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_dropbox_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // The option names a variable. No option holds a token.
-    options: &[OptionField {
-        name: "tokenEnv",
-        rust: "token_env",
-        kind: OptionKind::Env,
-    }],
+    options: &[
+        OptionField {
+            name: "tokenEnv",
+            rust: "token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+    ],
     options_type: "BlastoDropboxOptions",
     renamed: &[
         ("getFile", "download"),
@@ -58,7 +85,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("dropbox.rs.template");
+    include!("rest_worker.rs.template");
     include!("dropbox_worker.rs.template");
 
     // Stand in for the Worker so a message can be inspected here.
@@ -96,6 +125,7 @@ mod runtime {
         }
         let options = BlastoDropboxOptions {
             token_env: Some("CAFE_TOKEN"),
+            ..Default::default()
         };
         let data = message(blasto_dropbox_download(path(), options));
         assert_eq!(data["token"], "CAFE_TOKEN");

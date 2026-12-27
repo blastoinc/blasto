@@ -4,7 +4,7 @@ use super::{Function, Input, Module, OptionField, OptionKind};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
 const SPACES: &[&str] = &["spacesGet", "spacesPut", "spacesDelete"];
-const API: &[&str] = &["apiGet", "apiPost", "apiDelete"];
+const API: &[&str] = &["apiGet", "apiPost", "apiDelete", "request", "requestBytes"];
 
 pub(super) static MODULE: Module = Module {
     name: "digitalocean",
@@ -44,6 +44,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_digitalocean_api_delete",
             inputs: &[Input::Text("path")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_digitalocean_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_digitalocean_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // No option holds a key. The Spaces key has fixed variable names.
     options: &[
@@ -56,6 +66,21 @@ pub(super) static MODULE: Module = Module {
             name: "regionEnv",
             rust: "region_env",
             kind: OptionKind::EnvFor(SPACES),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
         },
     ],
     options_type: "BlastoDigitaloceanOptions",
@@ -80,7 +105,9 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("rest.rs.template");
     include!("digitalocean.rs.template");
+    include!("rest_offline.rs.template");
 
     // Show what a client would receive.
     fn blasto_digitalocean_transport(sent: BlastoDigitaloceanRequest) -> Result<String, String> {
@@ -131,6 +158,7 @@ mod runtime {
         let options = || BlastoDigitaloceanOptions {
             token_env: Some("CAFE_TOKEN"),
             region_env: Some("CAFE_REGION"),
+            ..Default::default()
         };
         let saved = blasto_digitalocean_spaces_get(bucket(), key(), options());
         assert!(saved.unwrap().ends_with("CAFE_REGION"));

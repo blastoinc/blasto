@@ -30,6 +30,16 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_bunny_purge_cache",
             inputs: &[Input::Text("url")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_bunny_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_bunny_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // Every option names a variable. No option holds a key.
     options: &[
@@ -52,6 +62,26 @@ pub(super) static MODULE: Module = Module {
             name: "regionEnv",
             rust: "region_env",
             kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "streamKeyEnv",
+            rust: "stream_key_env",
+            kind: OptionKind::EnvFor(super::GENERAL),
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
         },
     ],
     options_type: "BlastoBunnyOptions",
@@ -78,7 +108,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("bunny.rs.template");
+    include!("rest_worker.rs.template");
     include!("bunny_worker.rs.template");
 
     // Stand in for the Worker so a message can be inspected here.
@@ -143,6 +175,7 @@ mod runtime {
             api_key_env: Some("CAFE_API_KEY"),
             zone_env: Some("CAFE_ZONE"),
             region_env: Some("CAFE_REGION"),
+            ..Default::default()
         };
         let data = message(blasto_bunny_get_file(path(), options));
         assert_eq!(data["key"], "CAFE_KEY");

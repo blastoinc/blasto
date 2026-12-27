@@ -6,6 +6,12 @@ const BLASTO_DIGITALOCEAN_LIMIT: usize = 1024 * 1024;
 struct BlastoDigitaloceanOptions {
     token_env: Option<&'static str>,
     region_env: Option<&'static str>,
+    // Only request and requestBytes take these.
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 struct BlastoDigitaloceanRequest {
@@ -178,4 +184,45 @@ fn blasto_digitalocean_text(bytes: Vec<u8>) -> Result<String, String> {
         return Err("the reply exceeds 1 MiB".into());
     }
     String::from_utf8(bytes).map_err(|_| "the reply is not UTF-8 text".into())
+}
+
+/// Send any method and path of DigitalOcean through the shared REST transport.
+fn blasto_digitalocean_request(
+    method: &'static str,
+    path: String,
+    body: String,
+    options: BlastoDigitaloceanOptions,
+) -> Result<String, String> {
+    let (body, kind) = blasto_rest_body(method, body, &options.headers)?;
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "DigitalOcean",
+        action: "request",
+        method,
+        path,
+        content_type: kind,
+        body,
+        default_base: "https://api.digitalocean.com".into(),
+        base_env: "DO_API_URL",
+        token_env: options.token_env.unwrap_or("DIGITALOCEAN_TOKEN"),
+        auth: "bearer",
+        auth_header: "Authorization",
+        extra: vec![],
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_digitalocean_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoDigitaloceanOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_digitalocean_request(method, path, body, options)
 }

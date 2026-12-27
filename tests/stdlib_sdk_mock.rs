@@ -766,6 +766,217 @@ fn gdrive_rejected_token_returns_a_reason() {
     );
 }
 
+/// `request` and `requestBytes` in a module with a transport of its own.
+fn general(module: &str) -> String {
+    let say = |call: &str| {
+        format!("if (const reply = {call}) {{ console.log(reply); }} else (const reason) {{ console.log(\"failed \" + reason); }}")
+    };
+    let mut source = format!("import {{ request, requestBytes }} from \"blasto:{module}\";\n");
+    source += "function main(action: string, path: string, text: string): void {\n";
+    for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+        let call = say(&format!("request(\"{method}\", path, text)"));
+        source += &format!("    if (action === \"{method}\") {{ {call} }}\n");
+    }
+    let file = say("requestBytes(\"POST\", path, text)");
+    source += &format!("    if (action === \"file\") {{ {file} }}\n");
+    let plain = r#"request("POST", path, text, { headers: { "Content-Type": "text/plain", "Dropbox-API-Arg": "{\"path\":\"/tea.txt\"}" }, maxRetries: 1, timeoutMs: 5000 })"#;
+    source += &format!("    if (action === \"plain\") {{ {} }}\n}}\n", say(plain));
+    source
+}
+
+#[test]
+fn a_general_call_checks_in_every_file_module() {
+    for module in ["dropbox", "gdrive", "bunny", "cloudflare", "digitalocean"] {
+        check(&format!("{module}-general"), &general(module));
+    }
+}
+
+#[test]
+#[ignore = "downloads packages for the first build"]
+fn a_general_call_reaches_every_part_of_a_file_service() {
+    const OK: &str = r#"{"ok":true}"#;
+    let account = "0123456789abcdef0123456789abcdef";
+    let mock = Mock::new(|request| match request.method.as_str() {
+        "DELETE" => reply(204, ""),
+        _ if request.path == "/missing" => reply(404, "private-detail"),
+        _ => reply(200, OK),
+    });
+    let mut env: Vec<(&str, String)> = vec![
+        ("DROPBOX_ACCESS_TOKEN", "sample-token".into()),
+        ("GOOGLE_DRIVE_ACCESS_TOKEN", "sample-token".into()),
+        ("CLOUDFLARE_API_TOKEN", "sample-token".into()),
+        ("CLOUDFLARE_ACCOUNT_ID", account.into()),
+        ("DIGITALOCEAN_TOKEN", "sample-token".into()),
+        ("BUNNY_API_KEY", "sample-api".into()),
+        ("BUNNY_STREAM_KEY", "sample-stream".into()),
+    ];
+    for name in [
+        "DROPBOX_API_URL",
+        "GOOGLE_DRIVE_API_URL",
+        "CLOUDFLARE_API_URL",
+        "DO_API_URL",
+        "BUNNY_API_URL",
+        "BUNNY_STREAM_URL",
+    ] {
+        env.push((name, mock.url.clone()));
+    }
+    let buckets = format!("PUT /accounts/{account}/r2/buckets");
+    let bearer = ("authorization", "Bearer sample-token");
+    let fields = r#"{"path":"/tea.txt"}"#;
+    // The call, then the request it must send with its body and one header.
+    type Row<'a> = (
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        &'a str,
+        (&'a str, &'a str),
+    );
+    let calls: [(&str, &[Row]); 5] = [
+        (
+            "dropbox",
+            &[
+                (
+                    "POST",
+                    "/2/file_requests/list_v2",
+                    "{}",
+                    "POST /2/file_requests/list_v2",
+                    "{}",
+                    bearer,
+                ),
+                (
+                    "POST",
+                    "/2/files/list_folder/longpoll",
+                    "{}",
+                    "POST /2/files/list_folder/longpoll",
+                    "{}",
+                    ("authorization", ""),
+                ),
+                (
+                    "file",
+                    "/2/files/get_thumbnail_v2",
+                    "{\"a\":\"☕\"}",
+                    "POST /2/files/get_thumbnail_v2",
+                    "",
+                    ("dropbox-api-arg", r#"{"a":"\u2615"}"#),
+                ),
+                (
+                    "plain",
+                    "/2/files/upload",
+                    "Tea",
+                    "POST /2/files/upload",
+                    "Tea",
+                    ("dropbox-api-arg", fields),
+                ),
+            ],
+        ),
+        (
+            "gdrive",
+            &[
+                (
+                    "GET",
+                    "/drive/v3/about?fields=user",
+                    "",
+                    "GET /drive/v3/about?fields=user",
+                    "",
+                    bearer,
+                ),
+                (
+                    "PATCH",
+                    "/drive/v3/files/a1",
+                    "{}",
+                    "PATCH /drive/v3/files/a1",
+                    "{}",
+                    bearer,
+                ),
+                (
+                    "plain",
+                    "/upload/drive/v3/files?uploadType=media",
+                    "Tea",
+                    "POST /upload/drive/v3/files?uploadType=media",
+                    "Tea",
+                    ("content-type", "text/plain"),
+                ),
+            ],
+        ),
+        (
+            "bunny",
+            &[
+                (
+                    "GET",
+                    "/pullzone",
+                    "",
+                    "GET /pullzone",
+                    "",
+                    ("accesskey", "sample-api"),
+                ),
+                (
+                    "DELETE",
+                    "/library/7/videos/v1",
+                    "",
+                    "DELETE /library/7/videos/v1",
+                    "",
+                    ("accesskey", "sample-stream"),
+                ),
+            ],
+        ),
+        (
+            "cloudflare",
+            &[
+                (
+                    "PUT",
+                    "/accounts/ACCOUNT/r2/buckets",
+                    "{}",
+                    &buckets,
+                    "{}",
+                    bearer,
+                ),
+                ("DELETE", "/zones/z1", "", "DELETE /zones/z1", "", bearer),
+            ],
+        ),
+        (
+            "digitalocean",
+            &[
+                ("PUT", "/v2/apps/a1", "{}", "PUT /v2/apps/a1", "{}", bearer),
+                (
+                    "DELETE",
+                    "/v2/droplets/7/firewalls",
+                    r#"{"ids":[7]}"#,
+                    "DELETE /v2/droplets/7/firewalls",
+                    r#"{"ids":[7]}"#,
+                    bearer,
+                ),
+            ],
+        ),
+    ];
+    for (module, rows) in calls {
+        let program = build(&format!("{module}-general"), &general(module));
+        for (action, path, text, line, body, (header, value)) in rows {
+            let answer = run(&program, action, path, text, &env);
+            let expected = match *action {
+                "DELETE" => "OK",
+                "file" => "eyJvayI6dHJ1ZX0=",
+                _ => OK,
+            };
+            assert_eq!(answer, expected, "{module} {path}");
+            let seen = mock.seen();
+            let last = seen.last().unwrap();
+            assert_eq!(format!("{} {}", last.method, last.path), *line, "{module}");
+            assert_eq!(last.text(), *body, "{module} {path}");
+            assert_eq!(last.header(header), *value, "{module} {path} {header}");
+        }
+        let missing = run(&program, "GET", "/missing", "", &env);
+        assert!(
+            missing.starts_with("failed ") && missing.ends_with("found nothing at this path"),
+            "{missing}"
+        );
+        let sent = mock.seen().len();
+        let away = run(&program, "GET", "//away.test/", "", &env);
+        assert!(away.starts_with("failed "), "{away}");
+        assert_eq!(mock.seen().len(), sent, "{module}");
+    }
+}
+
 struct Cache {
     url: String,
     seen: Arc<Mutex<Vec<String>>>,

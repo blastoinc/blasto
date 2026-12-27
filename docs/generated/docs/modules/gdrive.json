@@ -65,6 +65,42 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Call any path of Google Drive with your token and return the reply as text.",
+      "example": "request(\"GET\", \"/drive/v3/about?fields=user\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "request",
+      "result": "string",
+      "signature": "request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Call any path of Google Drive with your token and return a file as base64.",
+      "example": "requestBytes(\"GET\", \"/drive/v3/files/file-id?alt=media\", \"\")",
+      "inputs": [
+        "method: GET | POST | PUT | PATCH | DELETE",
+        "path: string",
+        "body: string"
+      ],
+      "name": "requestBytes",
+      "result": "string",
+      "signature": "requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/gdrive.md",
@@ -73,6 +109,18 @@
     {
       "description": "The variable with the Google Drive access token.",
       "name": "tokenEnv"
+    },
+    {
+      "description": "Extra headers for request and requestBytes. Never put a token here.",
+      "name": "headers"
+    },
+    {
+      "description": "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice.",
+      "name": "maxRetries"
+    },
+    {
+      "description": "The time limit of request in milliseconds, up to 300000.",
+      "name": "timeoutMs"
     }
   ],
   "summary": "Save, read and find text files in Google Drive.",

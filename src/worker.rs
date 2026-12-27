@@ -369,12 +369,12 @@ mod tests {
             }
 
             let script = adapter(&modules);
-            let hosts = format!("const hosts = {{ {module}: host_{module} }}");
+            let hosts = format!("const hosts = {{ rest: host_rest, {module}: host_{module} }}");
             assert!(script.contains(&hosts));
             for part in parts {
                 assert!(script.contains(part), "{part}");
             }
-            assert_eq!(script.matches("await fetch(").count(), 1);
+            assert_eq!(script.matches("await fetch(").count(), 3);
             assert!(script.contains("redirect: 'manual'"));
             assert_eq!(script.matches("__BLASTO").count(), 1);
         }
@@ -407,7 +407,7 @@ mod tests {
         }
 
         let script = adapter(&modules);
-        assert!(script.contains("const hosts = { cloudflare: host_cloudflare }"));
+        assert!(script.contains("const hosts = { rest: host_rest, cloudflare: host_cloudflare }"));
         for call in [
             "bucket.get(target)",
             "bucket.put(target, body, ",
@@ -416,11 +416,11 @@ mod tests {
             "store.put(target, body)",
             "store.delete(target)",
             "fetch(`https://api.cloudflare.com/client/v4${target}`",
-            "redirect: 'manual'",
             "env?.[token]",
         ] {
             assert_eq!(script.matches(call).count(), 1, "{call}");
         }
+        assert_eq!(script.matches("redirect: 'manual'").count(), 3);
         assert_eq!(script.matches("env?.[binding]").count(), 2);
         assert_eq!(script.matches("__BLASTO").count(), 1);
     }

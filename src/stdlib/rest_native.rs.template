@@ -118,7 +118,7 @@ fn blasto_rest_beside(
 fn blasto_rest_auth(
     request: &BlastoRestRequest,
 ) -> Result<Option<(&'static str, reqwest::header::HeaderValue)>, String> {
-    if request.auth == "routing" {
+    if matches!(request.auth, "routing" | "none") {
         return Ok(None);
     }
     if request.auth == "basic" {

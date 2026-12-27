@@ -311,6 +311,11 @@ const REST_MODULES: &[&str] = &[
     "datadog",
     "sentry",
     "pagerduty",
+    "dropbox",
+    "gdrive",
+    "bunny",
+    "cloudflare",
+    "digitalocean",
 ];
 
 pub(crate) fn uses_rest(modules: &[&Module]) -> bool {
@@ -407,6 +412,8 @@ pub(crate) enum OptionKind {
     KeyEnv { only: &'static [&'static str] },
     /// Header names with ordinary text values.
     Headers,
+    /// The same, for an option that only the named functions accept.
+    HeadersFor(&'static [&'static str]),
     /// Header names with environment variable names as values.
     HeadersEnv,
     /// A fixed, public name such as a binding. It can never hold an address.
@@ -417,6 +424,8 @@ pub(crate) enum OptionKind {
     Seconds { only: &'static str },
     /// A whole number, as a `u32`. The runtime checks its range.
     Count,
+    /// The same, for an option that only the named functions accept.
+    CountFor(&'static [&'static str]),
     /// `true` or `false`.
     Flag,
     /// Ordinary text for one fixed header.
@@ -440,6 +449,9 @@ const REST_REQUEST: &[Input] = &[
     Input::Text("path"),
     Input::Text("body"),
 ];
+/// The functions that send through the shared REST transport in a module whose
+/// other functions have a transport of their own.
+const GENERAL: &[&str] = &["request", "requestBytes"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Host {
@@ -495,6 +507,7 @@ impl OptionKind {
     pub fn only(&self) -> &[&'static str] {
         match self {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
+            Self::HeadersFor(names) | Self::CountFor(names) => names,
             Self::Seconds { only } => std::slice::from_ref(only),
             Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],
@@ -984,7 +997,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 3);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // They share one HTTP client with `blasto:http`, on the same terms.
@@ -1015,14 +1028,15 @@ function main(): void {}"#;
         }
         assert_eq!(code.lines.len(), code.rust.lines().count());
         let script = worker_hosts(&modules, Host::Worker);
-        let hosts = "{ bunny: host_bunny, dropbox: host_dropbox, gdrive: host_gdrive }";
+        let hosts =
+            "{ rest: host_rest, bunny: host_bunny, dropbox: host_dropbox, gdrive: host_gdrive }";
         assert!(script.contains(hosts));
         for module in &modules {
             let start = format!("async function host_{}(request, env) {{", module.name);
             assert_eq!(script.matches(&start).count(), 1);
         }
-        assert_eq!(script.matches("await fetch(").count(), 3);
-        assert_eq!(script.matches("redirect: 'manual'").count(), 3);
+        assert_eq!(script.matches("await fetch(").count(), 5);
+        assert_eq!(script.matches("redirect: 'manual'").count(), 5);
         assert_eq!(script.matches("AbortSignal.timeout(30000)").count(), 3);
     }
 
@@ -1052,7 +1066,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 3);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // Every SDK stays at a version that builds with Rust 1.88.

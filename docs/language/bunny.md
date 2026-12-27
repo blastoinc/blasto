@@ -49,7 +49,7 @@ getFile("menus/today.txt", { accessKeyEnv: "CAFE_KEY", zoneEnv: "CAFE_ZONE" })
 
 The compiler rejects anything that does not look like a variable name and does not repeat it in the error. This check cannot spot every secret, so review your code before you share it.
 
-To try a native program against a server on this computer, set `BUNNY_STORAGE_URL` or `BUNNY_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. A Worker still talks to bunny.net.
+To try a native program against a server on this computer, set `BUNNY_STORAGE_URL` or `BUNNY_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request` and `requestBytes` read `BUNNY_API_URL` or `BUNNY_STREAM_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to bunny.net.
 
 Bunny uses two kinds of key. The password of a zone works for its files. The API key of your account works for `purgeCache` and for much more, so keep it extra safe.
 
@@ -125,6 +125,26 @@ The same calls use Cloudflare's own `fetch`. The keys, the zone and the region c
 
 One visit can make up to 20 calls. Your route is public. Return only what every visitor may see, and do not save or delete files in a route.
 
+## Reach the rest of bunny.net
+
+`request` sends any method, path and body to bunny.net with your key and returns the reply as text.
+
+```text
+request("GET", "/pullzone", "")
+```
+
+This one lists your pull zones, which are the sites that Bunny delivers. It uses the API key of the account in `BUNNY_API_KEY`. Find each path in the [bunny.net guide](https://bunny.net/docs/reference/bunnynet-api-overview).
+
+A path that starts with `/library/` goes to Bunny Stream, which keeps videos. It needs the key of the video library in `BUNNY_STREAM_KEY`.
+
+```text
+request("GET", "/library/LIBRARY_ID/videos", "")
+```
+
+The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. Uploads hold text only.
+
+These calls can change or delete anything your key may touch. Never let a visitor choose the path.
+
 ## Function reference
 
 | Function | Result |
@@ -134,6 +154,8 @@ One visit can make up to 20 calls. Your route is public. Return only what every 
 | `deleteFile(path)` | `OK`. If the path is a folder, Bunny deletes everything in it. |
 | `listFiles(folderPath)` | JSON text with the `name` and `type` of each entry. |
 | `purgeCache(url)` | `OK`. It drops the saved copies of one web address. |
+| `request(method, path, body)` | The reply of any path of bunny.net as text, or `OK` if it is empty. |
+| `requestBytes(method, path, body)` | A file as base64. |
 
 Every input is a string. Every function returns a `string` and accepts options in braces at the end.
 
@@ -142,7 +164,11 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `accessKeyEnv` | `"BUNNY_STORAGE_KEY"` | The variable with the password of the storage zone. |
 | `zoneEnv` | `"BUNNY_STORAGE_ZONE"` | The variable with the name of the storage zone. |
 | `regionEnv` | `"BUNNY_STORAGE_REGION"` | The variable with the region. Without it, Blasto uses the main region. If you name a variable here, it must be set. |
-| `apiKeyEnv` | `"BUNNY_API_KEY"` | The variable with the API key of the account. Only `purgeCache` uses it. |
+| `apiKeyEnv` | `"BUNNY_API_KEY"` | The variable with the API key of the account. For `purgeCache`, `request` and `requestBytes`. |
+| `streamKeyEnv` | `"BUNNY_STREAM_KEY"` | The variable with the key of a video library. For `request` and `requestBytes`. |
+| `headers` | None | Extra headers for `request` and `requestBytes`. Never put a key here. |
+| `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
+| `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 

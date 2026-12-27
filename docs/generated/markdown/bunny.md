@@ -45,3 +45,19 @@ Example: `listFiles("/")`
 Drop saved copies of one web address from the CDN.
 
 Example: `purgeCache("https://example.com/menu.txt")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of bunny.net with your token and return the reply as text.
+
+Example: `request("GET", "/pullzone", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of bunny.net with your token and return a file as base64.
+
+Example: `requestBytes("GET", "/videolibrary", "")`

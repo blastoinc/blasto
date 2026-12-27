@@ -230,6 +230,8 @@ Guide: `docs/language/digitalocean.md`
 | `apiGet(path: string): string` | `string` | Call the DigitalOcean API with GET and return the reply as text. |
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the DigitalOcean API with POST. Return OK if the reply is empty. |
 | `apiDelete(path: string): string` | `string` | Call the DigitalOcean API with DELETE. Return OK if the reply is empty. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DigitalOcean with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of DigitalOcean with your token and return a file as base64. |
 
 ## blasto:cloudflare
 
@@ -249,6 +251,8 @@ Guide: `docs/language/cloudflare.md`
 | `kvDelete(key: string): string` | `string` | Delete a KV key. Succeed even if nothing was saved. |
 | `apiGet(path: string): string` | `string` | Call the Cloudflare API with GET and return the reply as text. |
 | `apiPost(path: string, bodyJson: string): string` | `string` | Call the Cloudflare API with POST. Return OK if the reply is empty. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudflare with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudflare with your token and return a file as base64. |
 
 ## blasto:bunny
 
@@ -265,6 +269,8 @@ Guide: `docs/language/bunny.md`
 | `deleteFile(path: string): string` | `string` | Delete a file. If the path is a folder, delete everything in it. |
 | `listFiles(folderPath: string): string` | `string` | List a folder as JSON with the name and type of each entry. |
 | `purgeCache(url: string): string` | `string` | Drop saved copies of one web address from the CDN. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of bunny.net with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of bunny.net with your token and return a file as base64. |
 
 ## blasto:dropbox
 
@@ -280,6 +286,8 @@ Guide: `docs/language/dropbox.md`
 | `upload(path: string, body: string): string` | `string` | Save a text file. Replace an older file and create missing folders. |
 | `deleteFile(path: string): string` | `string` | Delete a file. If the path is a folder, delete everything in it. |
 | `listFolder(path: string): string` | `string` | List a folder as JSON with the name, path and type of each entry. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Dropbox with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Dropbox with your token and return a file as base64. |
 
 ## blasto:gdrive
 
@@ -295,6 +303,8 @@ Guide: `docs/language/gdrive.md`
 | `upload(name: string, body: string): string` | `string` | Create a text file in the top folder and return its ID. |
 | `deleteFile(fileId: string): string` | `string` | Delete a file permanently. A folder ID deletes the files in it too. |
 | `listFiles(query: string): string` | `string` | Find files and return JSON with the id, name and mimeType of each. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Drive with your token and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Drive with your token and return a file as base64. |
 
 ## blasto:gmail
 

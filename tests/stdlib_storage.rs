@@ -313,6 +313,50 @@ fn a_key_in_the_source_is_rejected_without_repeating_it() {
 }
 
 #[test]
+fn an_option_that_a_call_cannot_use_is_refused() {
+    for (module, name, call) in [
+        (
+            "bunny",
+            "getFile",
+            "getFile(\"today.txt\", { timeoutMs: 5 })",
+        ),
+        (
+            "dropbox",
+            "download",
+            "download(\"/today.txt\", { maxRetries: 1 })",
+        ),
+        (
+            "gdrive",
+            "listFiles",
+            "listFiles(\"\", { headers: { Accept: \"a\" } })",
+        ),
+        (
+            "cloudflare",
+            "apiGet",
+            "apiGet(\"/zones\", { timeoutMs: 5 })",
+        ),
+        (
+            "digitalocean",
+            "apiGet",
+            "apiGet(\"/v2/account\", { timeoutMs: 5 })",
+        ),
+    ] {
+        let work = Work::new(&format!(
+            "import {{ {name} }} from \"blasto:{module}\";\nfunction main(): void {{\nconsole.log({call});\n}}"
+        ));
+        let output = work.run(&["check", "cafe.blasto", "--json"]);
+        assert!(!output.status.success(), "{call}");
+        let error: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(error["line"], 3, "{error}");
+        let text = error.to_string();
+        assert!(
+            text.contains("only with `request`, `requestBytes`"),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_wrong_type_points_to_the_call() {
     for (module, name, call) in [
         ("bunny", "putFile", "putFile(\"today.txt\", 5)"),

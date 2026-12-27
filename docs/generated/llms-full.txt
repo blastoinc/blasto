@@ -267,6 +267,8 @@ Example: `spacesGet("cafe", "menu.txt")`
 - `apiGet(path: string): string`: Call the DigitalOcean API with GET and return the reply as text. Example: `apiGet("/v2/account")`
 - `apiPost(path: string, bodyJson: string): string`: Call the DigitalOcean API with POST. Return OK if the reply is empty. Example: `apiPost("/v2/tags", "{\"name\":\"cafe\"}")`
 - `apiDelete(path: string): string`: Call the DigitalOcean API with DELETE. Return OK if the reply is empty. Example: `apiDelete("/v2/tags/cafe")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DigitalOcean with your token and return the reply as text. Example: `request("GET", "/v2/droplets", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of DigitalOcean with your token and return a file as base64. Example: `requestBytes("GET", "/v2/kubernetes/clusters/id/kubeconfig", "")`
 
 ### blasto:cloudflare
 
@@ -280,8 +282,10 @@ Example: `r2Get("menu.txt")`
 - `kvGet(key: string): string`: Read text from Workers KV. Fail if there is none. Example: `kvGet("drink")`
 - `kvPut(key: string, value: string): string`: Save text in Workers KV. Replace any older value. Example: `kvPut("drink", "Mint tea")`
 - `kvDelete(key: string): string`: Delete a KV key. Succeed even if nothing was saved. Example: `kvDelete("drink")`
-- `apiGet(path: string): string`: Call the Cloudflare API with GET and return the reply as text. Example: `apiGet("/client/v4/user")`
-- `apiPost(path: string, bodyJson: string): string`: Call the Cloudflare API with POST. Return OK if the reply is empty. Example: `apiPost("/client/v4/accounts", "{}")`
+- `apiGet(path: string): string`: Call the Cloudflare API with GET and return the reply as text. Example: `apiGet("/user")`
+- `apiPost(path: string, bodyJson: string): string`: Call the Cloudflare API with POST. Return OK if the reply is empty. Example: `apiPost("/zones", "{\"name\":\"cafe.example\"}")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudflare with your token and return the reply as text. Example: `request("GET", "/zones", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Cloudflare with your token and return a file as base64. Example: `requestBytes("GET", "/accounts/ACCOUNT/images/v1/tea/blob", "")`
 
 ### blasto:bunny
 
@@ -294,6 +298,8 @@ Example: `getFile("menu.txt")`
 - `deleteFile(path: string): string`: Delete a file. If the path is a folder, delete everything in it. Example: `deleteFile("menu.txt")`
 - `listFiles(folderPath: string): string`: List a folder as JSON with the name and type of each entry. Example: `listFiles("/")`
 - `purgeCache(url: string): string`: Drop saved copies of one web address from the CDN. Example: `purgeCache("https://example.com/menu.txt")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of bunny.net with your token and return the reply as text. Example: `request("GET", "/pullzone", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of bunny.net with your token and return a file as base64. Example: `requestBytes("GET", "/videolibrary", "")`
 
 ### blasto:dropbox
 
@@ -305,6 +311,8 @@ Example: `download("/menu.txt")`
 - `upload(path: string, body: string): string`: Save a text file. Replace an older file and create missing folders. Example: `upload("/menu.txt", "Tea")`
 - `deleteFile(path: string): string`: Delete a file. If the path is a folder, delete everything in it. Example: `deleteFile("/menu.txt")`
 - `listFolder(path: string): string`: List a folder as JSON with the name, path and type of each entry. Example: `listFolder("/")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Dropbox with your token and return the reply as text. Example: `request("POST", "/2/sharing/create_shared_link_with_settings", "{\"path\":\"/menu.txt\"}")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Dropbox with your token and return a file as base64. Example: `requestBytes("POST", "/2/files/download", "{\"path\":\"/menu.pdf\"}")`
 
 ### blasto:gdrive
 
@@ -316,6 +324,8 @@ Example: `download("file-id")`
 - `upload(name: string, body: string): string`: Create a text file in the top folder and return its ID. Example: `upload("menu.txt", "Tea")`
 - `deleteFile(fileId: string): string`: Delete a file permanently. A folder ID deletes the files in it too. Example: `deleteFile("file-id")`
 - `listFiles(query: string): string`: Find files and return JSON with the id, name and mimeType of each. Example: `listFiles("name = 'menu.txt'")`
+- `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Drive with your token and return the reply as text. Example: `request("GET", "/drive/v3/about?fields=user", "")`
+- `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of Google Drive with your token and return a file as base64. Example: `requestBytes("GET", "/drive/v3/files/file-id?alt=media", "")`
 
 ### blasto:gmail
 

@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reach every part of the file and cloud services
+
+Source preview. [Dropbox](docs/language/dropbox.md), [Google Drive](docs/language/gdrive.md), [bunny.net](docs/language/bunny.md), [Cloudflare](docs/language/cloudflare.md) and [DigitalOcean](docs/language/digitalocean.md) gained `request` and `requestBytes`. The older calls keep their own transport, because it turns each problem into a clear reason such as `nothing in Dropbox has this path`.
+
+- `headers`, `maxRetries` and `timeoutMs` work only with the two new calls. The compiler refuses them elsewhere, so an option is never ignored in silence.
+- Dropbox serves its paths from three addresses and reads the fields of a file call from a header. The lists of those paths come from the official Python client, version 12.
+- Bunny Stream has its own address and key. A path under `/library/` uses them.
+- The generated Cloudflare examples used `/client/v4/user`, which the module refuses. They now use `/user`.
+
+`tests/stdlib_sdk_mock.rs` builds a program for each module with the real packages and checks the address, sign-in and body on a local server. `tests/stdlib_office_worker.mjs` does the same in a Worker for all but DigitalOcean, which does not run there. No account was used. Uploads still hold text only, and Google Drive needs a token for these calls. [language.blastospec](spec/language.blastospec) revision 36 changes the rule for owner review. No website or package was published.
+
 ## Make seven app services work, and reach all of them
 
 Source preview. [Supabase](docs/language/supabase.md), [Firebase](docs/language/firebase.md), [Auth0](docs/language/auth0.md), [Clerk](docs/language/clerk.md), [Datadog](docs/language/datadog.md), [Sentry](docs/language/sentry.md) and [PagerDuty](docs/language/pagerduty.md) now share the REST transport and have `request` and `requestBytes`. Each call was checked against the service's guide or its official client.

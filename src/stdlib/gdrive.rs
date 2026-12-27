@@ -28,13 +28,40 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_gdrive_list_files",
             inputs: &[Input::Text("query")],
         },
+        Function {
+            name: "request",
+            rust: "blasto_gdrive_request",
+            inputs: super::REST_REQUEST,
+        },
+        Function {
+            name: "requestBytes",
+            rust: "blasto_gdrive_request_bytes",
+            inputs: super::REST_REQUEST,
+        },
     ],
     // The option names a variable. No option holds a token.
-    options: &[OptionField {
-        name: "tokenEnv",
-        rust: "token_env",
-        kind: OptionKind::Env,
-    }],
+    options: &[
+        OptionField {
+            name: "tokenEnv",
+            rust: "token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "headers",
+            rust: "headers",
+            kind: OptionKind::HeadersFor(super::GENERAL),
+        },
+        OptionField {
+            name: "maxRetries",
+            rust: "max_retries",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(super::GENERAL),
+        },
+    ],
     options_type: "BlastoGdriveOptions",
     renamed: &[
         ("getFile", "download"),
@@ -58,7 +85,9 @@ pub(super) static MODULE: Module = Module {
 mod runtime {
     use crate::json::quoted;
 
+    include!("rest.rs.template");
     include!("gdrive.rs.template");
+    include!("rest_worker.rs.template");
     include!("gdrive_worker.rs.template");
 
     const FILES: &str = "https://www.googleapis.com/drive/v3/files";
@@ -90,6 +119,7 @@ mod runtime {
 
         let options = BlastoGdriveOptions {
             token_env: Some("CAFE_TOKEN"),
+            ..Default::default()
         };
         let data = message(blasto_gdrive_delete_file(file(), options));
         assert_eq!(data["method"], "DELETE");

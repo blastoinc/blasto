@@ -5,6 +5,12 @@ const BLASTO_DROPBOX_LIMIT: usize = 1024 * 1024;
 #[derive(Default)]
 struct BlastoDropboxOptions {
     token_env: Option<&'static str>,
+    // Only request and requestBytes take these.
+    headers: Vec<(&'static str, String)>,
+    max_retries: Option<u32>,
+    timeout_ms: Option<u32>,
+    // Set by requestBytes, never by a program.
+    bytes: bool,
 }
 
 struct BlastoDropboxRequest {
@@ -109,4 +115,116 @@ fn blasto_dropbox_text(bytes: Vec<u8>) -> Result<String, String> {
         .ok()
         .filter(|text| !text.contains('\0'))
         .ok_or_else(|| "the file is not UTF-8 text".into())
+}
+
+/// Dropbox takes the fields of these paths in a header, since the reply or the
+/// body is a file.
+const BLASTO_DROPBOX_FIELDS: &str = "Dropbox-API-Arg";
+const BLASTO_DROPBOX_READS: &[&str] = &[
+    "account/get_photo",
+    "files/download",
+    "files/download_zip",
+    "files/export",
+    "files/get_preview",
+    "files/get_thumbnail",
+    "paper/docs/download",
+    "riviera/download_transform_output",
+    "sharing/get_shared_link_file",
+];
+const BLASTO_DROPBOX_WRITES: &[&str] = &[
+    "files/alpha/upload",
+    "files/paper/create",
+    "files/paper/update",
+    "files/upload",
+    "files/upload_session/append",
+    "files/upload_session/append_batch",
+    "files/upload_session/finish",
+    "files/upload_session/start",
+    "paper/docs/create",
+    "paper/docs/update",
+];
+
+/// A header holds only ordinary letters, so write the others as \u codes.
+fn blasto_dropbox_header(json: &str) -> String {
+    let mut text = String::new();
+    for c in json.chars() {
+        match c {
+            '\n' | '\r' | '\t' => text.push(' '),
+            ' '..='~' => text.push(c),
+            _ => {
+                let mut units = [0; 2];
+                for unit in c.encode_utf16(&mut units) {
+                    text.push_str(&format!("\\u{unit:04x}"));
+                }
+            }
+        }
+    }
+    text
+}
+
+/// Send any method and path of Dropbox through the shared REST transport.
+fn blasto_dropbox_request(
+    method: &'static str,
+    path: String,
+    mut body: String,
+    mut options: BlastoDropboxOptions,
+) -> Result<String, String> {
+    let route = path.split('?').next().unwrap_or("").strip_prefix("/2/").unwrap_or("");
+    let route = route.split("_v").next().unwrap_or("").to_owned();
+    let (site, auth) = match route.as_str() {
+        "files/list_folder/longpoll" => ("notify", "none"),
+        "files/get_thumbnail_batch" => ("content", "bearer"),
+        "paper/docs/download" | "paper/docs/create" | "paper/docs/update" => ("api", "bearer"),
+        "files/paper/create" | "files/paper/update" => ("api", "bearer"),
+        route if BLASTO_DROPBOX_READS.contains(&route) => ("content", "bearer"),
+        route if BLASTO_DROPBOX_WRITES.contains(&route) => ("content", "bearer"),
+        _ => ("api", "bearer"),
+    };
+    if BLASTO_DROPBOX_READS.contains(&route.as_str()) && !body.is_empty() {
+        // Dropbox reads the fields of a download from a header.
+        let fields = blasto_rest_json(&std::mem::take(&mut body))?;
+        options.headers.push((BLASTO_DROPBOX_FIELDS, fields));
+    }
+    for (name, value) in &mut options.headers {
+        if name.eq_ignore_ascii_case(BLASTO_DROPBOX_FIELDS) {
+            *value = blasto_dropbox_header(value);
+        }
+    }
+    let (body, kind) = if BLASTO_DROPBOX_WRITES.contains(&route.as_str()) {
+        blasto_rest_text(&body)?;
+        (body, "application/octet-stream")
+    } else {
+        blasto_rest_body(method, body, &options.headers)?
+    };
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "Dropbox",
+        action: "request",
+        method,
+        path,
+        content_type: kind,
+        body,
+        default_base: format!("https://{site}.dropboxapi.com"),
+        base_env: "DROPBOX_API_URL",
+        token_env: options.token_env.unwrap_or("DROPBOX_ACCESS_TOKEN"),
+        auth,
+        auth_header: "Authorization",
+        extra: vec![],
+        user_env: "",
+        retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
+        timeout_ms: options.timeout_ms,
+        bytes: options.bytes,
+    };
+    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    Ok(if reply.is_empty() && !options.bytes { "OK".into() } else { reply })
+}
+
+fn blasto_dropbox_request_bytes(
+    method: &'static str,
+    path: String,
+    body: String,
+    mut options: BlastoDropboxOptions,
+) -> Result<String, String> {
+    options.bytes = true;
+    blasto_dropbox_request(method, path, body, options)
 }
