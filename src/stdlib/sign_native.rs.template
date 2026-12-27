@@ -72,11 +72,15 @@ fn blasto_sign_keys(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
     if !sign.region.is_empty() {
         keys.region = sign.region.clone();
     }
+    let key = sign.region_env;
+    if keys.region.is_empty() {
+        return Err(format!("missing environment variable {key}"));
+    }
     // A region becomes part of the address that receives the signed request.
     let allowed = |b: u8| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-';
-    if keys.region.is_empty() || keys.region.len() > 63 || !keys.region.bytes().all(allowed) {
-        let key = sign.region_env;
-        return Err(format!("environment variable {key} must hold a region such as us-east-1"));
+    if keys.region.len() > 63 || !keys.region.bytes().all(allowed) {
+        let example = if key.starts_with("DO_") { "nyc3" } else { "us-east-1" };
+        return Err(format!("environment variable {key} must hold a region such as {example}"));
     }
     Ok(keys)
 }

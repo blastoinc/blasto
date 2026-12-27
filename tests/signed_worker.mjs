@@ -1,4 +1,4 @@
-// Send the same signed calls to S3, R2, SQS and any AWS service from a native
+// Send the same signed calls to S3, R2, SQS, Spaces and any AWS service from a native
 // program and from a Worker. A local server checks every signature by itself.
 // Usage: node tests/signed_worker.mjs <blasto>
 // Nothing leaves this computer and every key is made up.
@@ -40,14 +40,21 @@ file('queue', 'sqs', 'send, receive, delete, run', {
   send: 'send(a, b)', receive: 'receive(a)', delete: 'delete(a, b)', run: 'run(a, b)', named: 'send(a, b, { urlEnv: "CAFE_REGION" })',
 })
 file('cloud', 'aws', 'request, requestBytes', { ...general, quick: 'request("GET", a, "", { timeoutMs: 300 })', named: 'request("GET", a, "", { signAs: "tea-shop", regionEnv: "CAFE_REGION" })' })
+const spaces = Object.fromEntries(Object.entries({ GET: general.GET, bytes: general.bytes, POST: 'request("POST", a, b)' }).map(([name, code]) => [name, code.replace('request', 'spacesRequest')]))
+file('ocean', 'digitalocean', 'spacesGet, spacesPut, spacesDelete, spacesRequest, spacesRequestBytes, apiGet, apiPost, apiDelete', {
+  get: 'spacesGet(a, b)', put: 'spacesPut(a, b, c)', delete: 'spacesDelete(a, b)', named: 'spacesGet(a, b, { regionEnv: "CAFE_REGION" })', ...spaces,
+  look: 'apiGet(a)', add: 'apiPost(a, b)', drop: 'apiDelete(a)',
+})
 writeFileSync(join(folder, 'cafe.blasto'), `import { store } from "./store.blasto";
 import { bucket } from "./bucket.blasto";
 import { queue } from "./queue.blasto";
 import { cloud } from "./cloud.blasto";
+import { ocean } from "./ocean.blasto";
 function main(place: string, action: string, a: string, b: string, c: string): void {
     if (place === "store") { console.log(store(action, a, b, c)); }
     if (place === "bucket") { console.log(bucket(action, a, b, c)); }
     if (place === "queue") { console.log(queue(action, a, b, c)); }
+    if (place === "ocean") { console.log(ocean(action, a, b, c)); }
     if (place === "cloud") { console.log(cloud(action, a, b, c)); }
 }`)
 
@@ -60,6 +67,11 @@ const server = createServer(async (request, response) => {
   for await (const chunk of request) chunks.push(chunk)
   const body = Buffer.concat(chunks)
   if (request.url === '/slow-keys') { slow++; return }
+  if (request.url.startsWith('/v2/droplets')) {
+    seen.push({ method: request.method, url: request.url, sign: request.headers.authorization, body: body.toString() })
+    if (request.url.endsWith('/none')) return response.writeHead(404).end('practice-detail')
+    return request.method === 'DELETE' ? response.writeHead(204).end() : response.end('{"droplets":[]}')
+  }
   let where
   try {
     where = check(request, body)
@@ -111,6 +123,7 @@ try {
     AWS_ACCESS_KEY_ID: 'PRACTICEID', AWS_SECRET_ACCESS_KEY: secret, AWS_SESSION_TOKEN: 'practice+token/==',
     AWS_REGION: 'us-east-1', CAFE_REGION: 'eu-central-1',
     AWS_ENDPOINT_URL: local, S3_ENDPOINT_URL: local, SQS_ENDPOINT_URL: local,
+    DO_SPACES_ENDPOINT: local, DO_API_URL: local, DO_SPACES_REGION: 'nyc3', DO_SPACES_KEY: 'PRACTICEID', DO_SPACES_SECRET: secret, DIGITALOCEAN_TOKEN: 'practice-token',
     R2_ENDPOINT_URL: `${local}/`, R2_BUCKET: 'cafe-menu', R2_ACCESS_KEY_ID: 'PRACTICEID', R2_SECRET_ACCESS_KEY: secret,
   }
   const quiet = { PATH: process.env.PATH, HOME: folder, AWS_EC2_METADATA_DISABLED: 'true' }
@@ -172,6 +185,22 @@ try {
   await same('OK', ['bucket', 'put', 'today.txt', 'Tea'], { ...settings, R2_ENDPOINT_URL: `${local}/cafe-menu` })
   await same('Tea', ['bucket', 'get', 'today.txt'])
 
+  // DigitalOcean Spaces has keys of its own, and its API takes a token.
+  const [filed] = await same('OK', ['ocean', 'put', 'cafe-menu', 'spaces/été 1.txt', text])
+  assert.deepEqual([filed.region, filed.url, filed.token], ['nyc3', '/cafe-menu/spaces/%C3%A9t%C3%A9%201.txt', undefined])
+  await same(text, ['ocean', 'get', 'cafe-menu', 'spaces/été 1.txt'])
+  assert.equal((await same(text, ['ocean', 'named', 'cafe-menu', 'spaces/été 1.txt']))[0].region, 'eu-central-1')
+  await same('OK', ['ocean', 'delete', 'cafe-menu', 'spaces/été 1.txt'])
+  await same('!no object is saved under this key', ['ocean', 'get', 'cafe-menu', 'spaces/été 1.txt'])
+  await same('<Result>/cafe-menu?list-type=2</Result>', ['ocean', 'GET', '/cafe-menu?list-type=2'])
+  await same('//4A', ['ocean', 'bytes', '/cafe-menu/bytes'])
+  assert.equal((await same('<Result>/cafe-menu?delete=</Result>', ['ocean', 'POST', '/cafe-menu?delete', xml]))[0].md5, gone.md5)
+  const [listed] = await same('{"droplets":[]}', ['ocean', 'look', '/v2/droplets?page=2'])
+  assert.deepEqual([listed.url, listed.sign], ['/v2/droplets?page=2', 'Bearer practice-token'])
+  assert.equal((await same('{"droplets":[]}', ['ocean', 'add', '/v2/droplets', '{"name":"cafe"}']))[0].body, '{"name":"cafe"}')
+  await same('OK', ['ocean', 'drop', '/v2/droplets/5'])
+  await same('!DigitalOcean found nothing at this path', ['ocean', 'look', '/v2/droplets/none'])
+
   const orders = 'https://sqs.eu-west-1.amazonaws.com/123456789012/orders'
   const [sent] = await same('message-1', ['queue', 'send', orders, text])
   assert.deepEqual(JSON.parse(sent.body), { QueueUrl: orders, MessageBody: text })
@@ -202,6 +231,10 @@ try {
   // Nothing goes out when a setting is missing or wrong.
   const none = async (expected, args, env) => assert.equal((await same(expected, args, env)).length, 0)
   await none('!missing environment variable R2_SECRET_ACCESS_KEY', ['bucket', 'get', 'a'], without('R2_SECRET_ACCESS_KEY'))
+  await none('!missing environment variable DO_SPACES_KEY', ['ocean', 'get', 'cafe-menu', 'a'], without('DO_SPACES_KEY'))
+  await none('!missing environment variable DO_SPACES_REGION', ['ocean', 'get', 'cafe-menu', 'a'], without('DO_SPACES_REGION'))
+  await none('!environment variable DO_SPACES_REGION must hold a region such as nyc3', ['ocean', 'get', 'cafe-menu', 'a'], { ...settings, DO_SPACES_REGION: 'x.test/' })
+  await none('!missing environment variable DIGITALOCEAN_TOKEN', ['ocean', 'look', '/v2/droplets'], without('DIGITALOCEAN_TOKEN'))
   await none('!missing environment variable R2_BUCKET', ['bucket', 'get', 'a'], without('R2_BUCKET'))
   await none('!missing environment variable CLOUDFLARE_ACCOUNT_ID', ['bucket', 'get', 'a'], without('R2_ENDPOINT_URL'))
   await none('!environment variable CLOUDFLARE_ACCOUNT_ID is not a usable id', ['bucket', 'get', 'a'], { ...without('R2_ENDPOINT_URL'), CLOUDFLARE_ACCOUNT_ID: 'x.test/' })
@@ -222,11 +255,13 @@ try {
   try {
     let address
     globalThis.fetch = async url => { address = String(url); return Response.json({ MessageId: '1' }) }
-    const far = { ...without('AWS_ENDPOINT_URL', 'S3_ENDPOINT_URL', 'SQS_ENDPOINT_URL', 'R2_ENDPOINT_URL'), CLOUDFLARE_ACCOUNT_ID: 'a1b2' }
+    const far = { ...without('AWS_ENDPOINT_URL', 'S3_ENDPOINT_URL', 'SQS_ENDPOINT_URL', 'R2_ENDPOINT_URL', 'DO_SPACES_ENDPOINT', 'DO_API_URL'), CLOUDFLARE_ACCOUNT_ID: 'a1b2' }
     for (const [args, expected, region] of [
       [['store', 'get', 'cafe.menu', 'a b'], 'https://s3.us-east-1.amazonaws.com/cafe.menu/a%20b'],
       [['store', 'get', 'cafe', 'a'], 'https://s3.cn-north-1.amazonaws.com.cn/cafe/a', 'cn-north-1'],
       [['bucket', 'get', 'a'], 'https://a1b2.r2.cloudflarestorage.com/cafe-menu/a'],
+      [['ocean', 'get', 'cafe', 'a'], 'https://nyc3.digitaloceanspaces.com/cafe/a'],
+      [['ocean', 'look', '/v2/droplets'], 'https://api.digitalocean.com/v2/droplets'],
       [['queue', 'send', orders, 'Tea'], 'https://sqs.eu-west-1.amazonaws.com/'],
       [['cloud', 'GET', 'https://sns.REGION.amazonaws.com/?a=1'], 'https://sns.us-east-1.amazonaws.com/?a=1'],
     ]) {

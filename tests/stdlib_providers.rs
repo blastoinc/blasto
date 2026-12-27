@@ -89,6 +89,19 @@ function main(): void {
 }
 "#;
 
+// A module that cannot run in a Worker.
+const MEMCACHED: &str = r#"import { get } from "blasto:memcached";
+
+@GET("/menu")
+function menu(): string {
+    return get("menu") ?? "Tea";
+}
+
+function main(): void {
+    console.log(menu());
+}
+"#;
+
 const CLOUDFLARE: &str = r#"import { r2Get, r2Put, r2Delete, kvGet, kvPut, kvDelete, apiGet, apiPost } from "blasto:cloudflare";
 
 @GET("/menu")
@@ -205,31 +218,31 @@ fn generated_azure_code_uses_the_sdk_and_its_own_credentials() {
     }
     assert!(!rust.contains("Err(\"the network is off"));
     assert_eq!(rust.matches("fn blasto_azure_transport(").count(), 1);
-    assert!(!rust.contains("fn blasto_digitalocean_transport("));
+    assert!(!rust.contains("fn blasto_digitalocean_spaces("));
 }
 
 #[test]
 fn generated_digitalocean_code_reads_only_its_own_variables() {
     let rust = Work::new(DIGITALOCEAN).rust();
     for part in [
-        "https://{region}.digitaloceanspaces.com",
-        "https://api.digitalocean.com{}",
-        "blasto_digitalocean_env(\"DO_SPACES_KEY\")",
-        "blasto_digitalocean_env(\"DO_SPACES_SECRET\")",
+        "https://REGION.digitaloceanspaces.com",
+        "https://api.digitalocean.com",
+        "id_env: \"DO_SPACES_KEY\"",
+        "secret_env: \"DO_SPACES_SECRET\"",
         "unwrap_or(\"DO_SPACES_REGION\")",
         "unwrap_or(\"DIGITALOCEAN_TOKEN\")",
         "redirect::Policy::none()",
-        "token.set_sensitive(true)",
         "region_env: Some(\"CAFE_REGION\")",
         "token_env: Some(\"CAFE_TOKEN\")",
+        "fn blasto_sign_headers(",
         "from_secs(30)",
     ] {
         assert!(rust.contains(part), "{part}");
     }
     // The settings of an AWS account must not change where a request goes.
     assert!(!rust.contains("aws_config::"));
+    assert!(!rust.contains("aws_sdk_s3"));
     assert!(!rust.contains("Err(\"the network is off"));
-    assert_eq!(rust.matches("fn blasto_digitalocean_transport(").count(), 1);
 }
 
 #[test]
@@ -306,11 +319,11 @@ fn a_wrong_type_points_to_the_call() {
 
 #[test]
 fn a_worker_build_stops_before_it_needs_any_tools() {
-    let work = Work::new(DIGITALOCEAN);
+    let work = Work::new(MEMCACHED);
     let output = work.run(&["build", "cafe.blasto", "--emit=worker", "-o", "worker"]);
     assert_eq!(output.status.code(), Some(1));
     let stderr = String::from_utf8(output.stderr).unwrap();
-    let problem = "`blasto:digitalocean` does not support Cloudflare Workers";
+    let problem = "`blasto:memcached` does not support Cloudflare Workers";
     assert!(stderr.contains(problem), "{stderr}");
     assert!(
         stderr.contains("Use a native program or a native server"),
@@ -322,7 +335,7 @@ fn a_worker_build_stops_before_it_needs_any_tools() {
 
 #[test]
 fn other_unsupported_builds_explain_where_each_module_works() {
-    for (source, has_worker) in [(AZURE, true), (DIGITALOCEAN, false), (CLOUDFLARE, true)] {
+    for (source, has_worker) in [(AZURE, true), (MEMCACHED, false), (DIGITALOCEAN, true)] {
         let work = Work::new(source);
         for (args, place) in [
             (&["--emit=cgi"][..], "CGI builds"),

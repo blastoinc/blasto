@@ -349,7 +349,10 @@ const SIGN_ENV: &str = include_str!("sign_env.rs.template");
 const SIGN_CHAIN_MODULES: &[&str] = &["aws", "s3", "sqs"];
 
 pub(crate) fn uses_sign(modules: &[&Module]) -> bool {
-    uses_sign_chain(modules) || modules.iter().any(|module| module.name == "r2")
+    uses_sign_chain(modules)
+        || modules
+            .iter()
+            .any(|module| matches!(module.name, "r2" | "digitalocean"))
 }
 
 fn uses_sign_chain(modules: &[&Module]) -> bool {
@@ -1105,19 +1108,12 @@ function main(): void {}"#;
         let mut code = translate(source, Mode::Server);
         let worker = std::iter::once("--emit=worker".to_string());
         let opt = Options::parse("build", worker).unwrap();
-        // The Azure and Cloudflare calls can run there. The last one cannot.
-        let error = check_target(&code, &opt).unwrap_err();
-        assert_eq!(error.line(), Some(7));
-        assert_eq!(
-            error.message(),
-            "`blasto:digitalocean` does not support Cloudflare Workers. \
-             Use a native program or a native server"
-        );
+        check_target(&code, &opt).unwrap();
         let modules = link(&mut code, Host::Server);
         assert_eq!(modules.len(), 3);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // Every SDK stays at a version that builds with Rust 1.88.

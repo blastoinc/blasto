@@ -15,7 +15,8 @@ async function host_sign(sign, env) {
   if (!region) return missing(sign.regionEnv)
   // The region becomes part of the address that receives the signed request.
   if (!/^[a-z0-9-]{1,63}$/.test(region)) {
-    return `!environment variable ${sign.regionEnv} must hold a region such as us-east-1`
+    const example = sign.regionEnv.startsWith('DO_') ? 'nyc3' : 'us-east-1'
+    return `!environment variable ${sign.regionEnv} must hold a region such as ${example}`
   }
   let base = read(request.baseEnv)
   if (!base) {

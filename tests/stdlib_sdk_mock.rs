@@ -529,11 +529,11 @@ fn digitalocean_rejected_token_returns_a_reason() {
     let env = digitalocean_env(&mock.url);
     assert_eq!(
         run(&program, "api", "", "", &env),
-        "failed DigitalOcean refused the token"
+        "failed DigitalOcean refused the key or token. It may have expired"
     );
     assert_eq!(
         run(&program, "get", "", "", &env),
-        "failed DigitalOcean refused the Spaces key"
+        "failed DigitalOcean Spaces refused the keys"
     );
 }
 
