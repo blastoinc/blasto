@@ -44,7 +44,7 @@ fn blasto_asana_call(
 
 // Asana reads every body from a field named data.
 fn blasto_asana_data(json: String) -> Result<String, String> {
-    match blasto_rest_parse(&json)? {
+    match blasto_rest_parse(json.trim())? {
         BlastoRestJson::Object(fields) if fields.iter().any(|(name, _)| name == "data") => Ok(json),
         BlastoRestJson::Object(_) => Ok(format!("{{\"data\":{json}}}")),
         _ => Err("write the task as a JSON object".into()),

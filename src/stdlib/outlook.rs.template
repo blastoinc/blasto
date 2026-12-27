@@ -246,11 +246,11 @@ fn blasto_outlook_delete_label(id: String, options: BlastoOutlookOptions) -> Res
 }
 
 fn blasto_outlook_add_label(id: String, labelId: String, options: BlastoOutlookOptions) -> Result<String, String> {
-    blasto_outlook_call("addLabel", "POST", format!("/v1.0/me/messages/{}/move", blasto_rest_id(&id)?), format!("{{\"destinationId\":\"{}\"}}", blasto_rest_id(&labelId)?), options)
+    blasto_outlook_call("addLabel", "POST", format!("/v1.0/me/messages/{}/move", blasto_rest_id(&id)?), format!("{{\"destinationId\":{}}}", blasto_rest_id_json(&labelId)?), options)
 }
 
 fn blasto_outlook_remove_label(id: String, labelId: String, options: BlastoOutlookOptions) -> Result<String, String> {
-    blasto_outlook_call("removeLabel", "POST", format!("/v1.0/me/messages/{}/move", blasto_rest_id(&id)?), format!("{{\"destinationId\":\"{}\"}}", blasto_rest_id(&labelId)?), options)
+    blasto_outlook_call("removeLabel", "POST", format!("/v1.0/me/messages/{}/move", blasto_rest_id(&id)?), format!("{{\"destinationId\":{}}}", blasto_rest_id_json(&labelId)?), options)
 }
 
 fn blasto_outlook_mark_read(id: String, options: BlastoOutlookOptions) -> Result<String, String> {

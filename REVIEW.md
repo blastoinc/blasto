@@ -18,7 +18,7 @@ Checking the calls against each service's guide showed that many could not have 
 - A OneDrive download follows the service to the file, without the token. IDs from Outlook, Teams and OneDrive are no longer refused.
 - `listOrders` in `blasto:paypal` is gone, since PayPal has no such call.
 
-`tests/stdlib_saas.rs` checks the address, sign-in and body of 39 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 31 changes the rule for owner review. No website or package was published.
+`tests/stdlib_saas.rs` checks the address, sign-in and body of 43 calls on a local server, and `tests/stdlib_office_worker.mjs` checks 12 in a Worker. No account was used. The Microsoft calendar filter and the Reddit form could not be confirmed in a current guide. `blasto:x` and `blasto:fastmail` keep their own transport for now. The mail writer in Gmail and Outlook is unchanged and needs its own review. [language.blastospec](spec/language.blastospec) revision 31 changes the rule for owner review. No website or package was published.
 
 ## Reach every part of the main services
 

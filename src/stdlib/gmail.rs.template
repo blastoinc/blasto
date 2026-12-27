@@ -219,7 +219,7 @@ fn blasto_gmail_send(json: String, options: BlastoGmailOptions) -> Result<String
 }
 
 fn blasto_gmail_send_draft(id: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("sendDraft", "POST", "/gmail/v1/users/me/drafts/send".into(), format!("{{\"id\":\"{}\"}}", blasto_rest_id(&id)?), options)
+    blasto_gmail_call("sendDraft", "POST", "/gmail/v1/users/me/drafts/send".into(), format!("{{\"id\":{}}}", blasto_rest_id_json(&id)?), options)
 }
 
 fn blasto_gmail_list_labels(options: BlastoGmailOptions) -> Result<String, String> {
@@ -237,11 +237,11 @@ fn blasto_gmail_delete_label(id: String, options: BlastoGmailOptions) -> Result<
 }
 
 fn blasto_gmail_add_label(id: String, labelId: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("addLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), format!("{{\"addLabelIds\":[\"{}\"]}}", blasto_rest_id(&labelId)?), options)
+    blasto_gmail_call("addLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), format!("{{\"addLabelIds\":[{}]}}", blasto_rest_id_json(&labelId)?), options)
 }
 
 fn blasto_gmail_remove_label(id: String, labelId: String, options: BlastoGmailOptions) -> Result<String, String> {
-    blasto_gmail_call("removeLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), format!("{{\"removeLabelIds\":[\"{}\"]}}", blasto_rest_id(&labelId)?), options)
+    blasto_gmail_call("removeLabel", "POST", format!("/gmail/v1/users/me/messages/{}/modify", blasto_rest_id(&id)?), format!("{{\"removeLabelIds\":[{}]}}", blasto_rest_id_json(&labelId)?), options)
 }
 
 fn blasto_gmail_mark_read(id: String, options: BlastoGmailOptions) -> Result<String, String> {

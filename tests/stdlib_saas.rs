@@ -328,6 +328,7 @@ const CALLS: &[Call] = &[
     call("asana", r#"listTasks("project=12&limit=5")"#, "GET /api/1.0/tasks?project=12&limit=5", "", BEARER),
     call("asana", r#"createTask("{\"name\":\"Tea\"}")"#, "POST /api/1.0/tasks", r#"{"data":{"name":"Tea"}}"#, BEARER),
     call("asana", r#"updateTask("7", "{\"data\":{\"name\":\"Tea\"}}")"#, "PUT /api/1.0/tasks/7", r#"{"data":{"name":"Tea"}}"#, BEARER),
+    call("asana", r#"createTask("{\"custom_fields\":{\"9\":1.5e+3}}")"#, "POST /api/1.0/tasks", r#"{"data":{"custom_fields":{"9":1.5e+3}}}"#, BEARER),
     call("calendly", r#"listEvents("user=https://api.calendly.com/users/ME")"#, "GET /scheduled_events?user=https://api.calendly.com/users/ME", "", BEARER),
     call("clickup", r#"getTask("9hx")"#, "GET /api/v2/task/9hx", "", BEARER),
     call("docusign", r#"listEnvelopes("from_date=2026-12-01")"#, "GET /restapi/v2.1/accounts/ACC-1/envelopes?from_date=2026-12-01", "", BEARER),
@@ -348,6 +349,9 @@ const CALLS: &[Call] = &[
     call("onedrive", r#"deleteFile("A1!7")"#, "DELETE /v1.0/me/drive/items/A1%217", "", BEARER),
     call("outlook", r#"listMessages("green \"tea\"")"#, "GET /v1.0/me/messages?$search=%22green%20%20tea%22", "", BEARER),
     call("outlook", r#"listMessages("")"#, "GET /v1.0/me/messages", "", BEARER),
+    call("gmail", r#"removeLabel("m1", "Label+1=")"#, "POST /gmail/v1/users/me/messages/m1/modify", r#"{"removeLabelIds":["Label+1="]}"#, BEARER),
+    call("gmail", r#"sendDraft("d+1")"#, "POST /gmail/v1/users/me/drafts/send", r#"{"id":"d+1"}"#, BEARER),
+    call("outlook", r#"addLabel("m+1=", "folder+1=")"#, "POST /v1.0/me/messages/m%2B1%3D/move", r#"{"destinationId":"folder+1="}"#, BEARER),
     call("outlook", r#"markRead("AAMk=")"#, "PATCH /v1.0/me/messages/AAMk%3D", r#"{"isRead":true}"#, BEARER),
     call("paypal", r#"captureOrder("5O1")"#, "POST /v2/checkout/orders/5O1/capture", "{}", BEARER),
     call("reddit", r#"submitPost("{\"sr\":\"tea\",\"kind\":\"self\",\"title\":\"Hi & bye\"}")"#, "POST /api/submit", "sr=tea&kind=self&title=Hi%20%26%20bye", FORM),
@@ -362,6 +366,8 @@ const CALLS: &[Call] = &[
 ];
 
 const REFUSED: &[(&str, &str, &str)] = &[
+    ("asana", r#"createTask("{\"n\":1e}")"#, "write"),
+    ("reddit", r#"comment("{\"text\":1e3}")"#, "write"),
     ("asana", r#"listTasks("tea")"#, "write fields such as"),
     (
         "asana",
@@ -424,6 +430,7 @@ fn office_run(program: &Path, index: usize, url: &str, token: &str) -> String {
         "GOOGLE_CALENDAR",
         "GOOGLE_CONTACTS",
         "GOOGLE_SHEETS",
+        "GMAIL",
         "LINKEDIN",
         "META",
         "MSCALENDAR",
