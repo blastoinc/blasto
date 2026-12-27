@@ -36,4 +36,4 @@ Example: `execute("UPDATE drinks SET price = ?", "[3]")`
 
 Run a list of statements together. Return how many rows each one changed.
 
-Example: `transaction("[\"UPDATE drinks SET stock = stock - 1\",\"INSERT INTO sales (name) VALUES ('Tea')\"]")`
+Example: `transaction(`[{"sql": "UPDATE drinks SET stock = stock - 1"}, {"sql": "INSERT INTO sales VALUES (?)", "params": ["Tea"]}]`)`

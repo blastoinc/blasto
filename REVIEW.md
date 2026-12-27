@@ -2,11 +2,21 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## MySQL from a Worker
+
+Source preview. A Worker could reach MySQL only through a web gateway. `blasto:mysql` now talks to a Cloudflare Hyperdrive binding with a small client written for this module, so no package or `nodejs_compat` flag is needed. Hyperdrive has no prepared statements for MySQL, so the client writes each value as quoted text, hex or a number. It finds placeholders only outside quotes and comments, and it works the same whether or not the server treats a backslash as special. The client never allows two statements in one message.
+
+`transaction` is new on both targets. `changes` sets how many rows a statement must match, so a program can refuse a sale or a lost update without keeping a connection open. Native programs now return columns the way `blasto:sql` does. That changes `BOOLEAN` from a number to `true` or `false`, and adds decimals, dates, bytes and JSON, which failed before. The reference example for `transaction` in `blasto:sql` used a form that the module rejects. It is corrected.
+
+The MySQL driver sends extra values without a warning, and MySQL then reads the wrong bytes. A native `UPDATE` with one value too many could save a number nobody sent. `blasto:mysql` now counts the `?` marks before it runs a statement. `blasto:sql` still needs the same fix in its own change.
+
+`tests/mysql_worker.mjs` runs one program as a native build and as a Worker against a real MySQL 8.0 server and compares every reply. It covers sign-in, awkward text under three server settings, 35 kinds of column, undone transactions and limits. MySQL rounds `FLOAT` to six digits in text replies, the only kind Hyperdrive allows, so the guide shows how to ask for every digit. The [example](examples/worker-mysql/) also ran under Wrangler 4.176.0 with a local MySQL. No Cloudflare account or live Hyperdrive was used. Hyperdrive caches reads for about a minute by default, and the guide says when to turn that off. [language.blastospec](spec/language.blastospec) revision 17 adds the rule for owner review. No website or package was published.
+
 ## Calls from a program inside a Worker
 
 Source preview. Programs with their own `main` could not use modules such as `blasto:http` in WebAssembly. `blasto build --emit=worker-module` now writes `program.wasm`, `host.mjs` and `host.d.mts`. An existing Worker calls `run(program, inputs, env)`. The host makes one call at a time and starts the program again with the same inputs, a fixed time and all replies. Replies travel as WASI environment variables, which inputs cannot set. Requests follow a random mark that changes on every run, so printed text cannot pass for a request. The generated Rust still forbids unsafe code. A run can make 20 calls. Modules without a Worker version stop the build with the usual target error.
 
-`tests/worker_calls.mjs` builds the [three examples](examples/worker-calls/) and checks replies, missing secrets, forged text, single delivery, parallel runs and limits against a local server. The examples also ran under Wrangler 4.176.0 on this computer. Real applications were not changed. Streams, WebSockets and a direct MySQL connection are still open. [language.blastospec](spec/language.blastospec) revision 16 adds the rule for owner review. No website or package was published.
+`tests/worker_calls.mjs` builds the [three examples](examples/worker-calls/) and checks replies, missing secrets, forged text, single delivery, parallel runs and limits against a local server. The examples also ran under Wrangler 4.176.0 on this computer. Real applications were not changed. Streams and WebSockets are still open. [language.blastospec](spec/language.blastospec) revision 16 adds the rule for owner review. No website or package was published.
 
 ## Stripe billing calls and safe retries
 

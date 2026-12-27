@@ -1,0 +1,15 @@
+import { transaction } from "blasto:mysql";
+
+/// Sell one cup. Take it from the stock and save the sale, or do neither.
+function main(name: string): void {
+    const drink = JSON.stringify(name);
+    const sale = `[
+        {"sql": "UPDATE stock SET cups = cups - 1 WHERE name = ? AND cups > 0", "params": [${drink}], "changes": 1},
+        {"sql": "INSERT INTO sales (name) VALUES (?)", "params": [${drink}]}
+    ]`;
+    if (const counts = transaction(sale)) {
+        console.log(`Enjoy your ${name}`);
+    } else (const reason) {
+        console.log(`No ${name} today: ${reason}`);
+    }
+}

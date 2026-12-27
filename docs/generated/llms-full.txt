@@ -127,7 +127,7 @@ Example: `query("SELECT name FROM drinks", "[]")`
 - `query(sql: string, params?: string): string`: Run a statement and return every row as a JSON list of objects. Example: `query("SELECT name FROM drinks", "[]")`
 - `queryOne(sql: string, params?: string): string`: Return the first row as a JSON object. Fail if there is none. Example: `queryOne("SELECT name FROM drinks WHERE id = ?", "[1]")`
 - `execute(sql: string, params?: string): string`: Run a change and return how many rows changed, as text. Example: `execute("UPDATE drinks SET price = ?", "[3]")`
-- `transaction(statements: string): string`: Run a list of statements together. Return how many rows each one changed. Example: `transaction("[\"UPDATE drinks SET stock = stock - 1\",\"INSERT INTO sales (name) VALUES ('Tea')\"]")`
+- `transaction(statements: string): string`: Run a list of statements together. Return how many rows each one changed. Example: `transaction(`[{"sql": "UPDATE drinks SET stock = stock - 1"}, {"sql": "INSERT INTO sales VALUES (?)", "params": ["Tea"]}]`)`
 
 ### blasto:postgres
 
@@ -141,13 +141,14 @@ Example: `query("SELECT name FROM drinks")`
 
 ### blasto:mysql
 
-Read and change rows in MySQL, or through a REST gateway.
+Read and change rows in MySQL, from your computer or a Worker.
 
 Example: `query("SELECT name FROM drinks")`
 
 - `query(sql: string, params?: string): string`: Run a statement and return every row as a JSON list of objects. Example: `query("SELECT name FROM drinks")`
 - `queryOne(sql: string, params?: string): string`: Return the first row as a JSON object. Fail if there is none. Example: `queryOne("SELECT name FROM drinks WHERE id = ?", "[1]")`
 - `execute(sql: string, params?: string): string`: Run a change and return how many rows changed, as text. Example: `execute("UPDATE drinks SET price = ?", "[3]")`
+- `transaction(statements: string): string`: Run a list of statements together. All of them take effect or none does. Example: `transaction(`[{"sql": "UPDATE drinks SET stock = stock - 1"}, {"sql": "INSERT INTO sales VALUES (?)", "params": ["Tea"]}]`)`
 
 ### blasto:mongodb
 

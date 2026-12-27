@@ -1,0 +1,7 @@
+CREATE DATABASE cafe CHARACTER SET utf8mb4;
+CREATE USER 'cafe'@'%' IDENTIFIED BY 'practice';
+GRANT ALL ON cafe.* TO 'cafe'@'%';
+USE cafe;
+CREATE TABLE stock (name VARCHAR(80) PRIMARY KEY, cups INT NOT NULL);
+CREATE TABLE sales (id INT AUTO_INCREMENT PRIMARY KEY, name VARCHAR(80) NOT NULL);
+INSERT INTO stock VALUES ('Coffee', 5), ('Tea', 1);

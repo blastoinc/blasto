@@ -117,7 +117,7 @@ With a source build after 0.5.0, [read one ticket from JSON](syntax.md#read-one-
 
 ## Save data in a database
 
-**Source preview.** Keep the menu in a database so you can change it without editing the program. With a source build, [`blasto:sql`](sql.md) works with PostgreSQL, MySQL and SQLite. On Cloudflare Workers it uses D1. Save [two changes together](sql.md#change-two-things-together) so neither happens alone. [`blasto:mongodb`](mongodb.md) saves and finds documents in MongoDB. [`blasto:postgres`](postgres.md) and [`blasto:mysql`](mysql.md) talk to those databases directly on a native computer, and through a REST gateway in a Worker.
+**Source preview.** Keep the menu in a database so you can change it without editing the program. With a source build, [`blasto:sql`](sql.md) works with PostgreSQL, MySQL and SQLite. On Cloudflare Workers it uses D1. Save [two changes together](sql.md#change-two-things-together) so neither happens alone. [`blasto:mongodb`](mongodb.md) saves and finds documents in MongoDB. [`blasto:postgres`](postgres.md) and [`blasto:mysql`](mysql.md) talk to those databases directly on a native computer. In a Worker, MySQL uses a [Cloudflare Hyperdrive binding](mysql.md#use-it-in-a-cloudflare-worker) and PostgreSQL uses a REST gateway.
 
 ## Remember an answer for later
 

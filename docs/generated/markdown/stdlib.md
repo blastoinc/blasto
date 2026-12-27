@@ -60,7 +60,7 @@ Guide: `docs/language/postgres.md`
 
 ## blasto:mysql
 
-Read and change rows in MySQL, or through a REST gateway.
+Read and change rows in MySQL, from your computer or a Worker.
 
 Example: `query("SELECT name FROM drinks")`
 
@@ -71,6 +71,7 @@ Guide: `docs/language/mysql.md`
 | `query(sql: string, params?: string): string` | `string` | Run a statement and return every row as a JSON list of objects. |
 | `queryOne(sql: string, params?: string): string` | `string` | Return the first row as a JSON object. Fail if there is none. |
 | `execute(sql: string, params?: string): string` | `string` | Run a change and return how many rows changed, as text. |
+| `transaction(statements: string): string` | `string` | Run a list of statements together. All of them take effect or none does. |
 
 ## blasto:mongodb
 
