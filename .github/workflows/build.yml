@@ -169,6 +169,9 @@ jobs:
       - name: Read and change a PostgreSQL menu
         if: runner.os == 'Linux'
         run: node tests/postgres_native.mjs "$CLI" postgres://postgres:root@127.0.0.1:5432/postgres
+      - name: Read and save mail on local IMAP servers
+        if: runner.os == 'Linux'
+        run: node tests/imap.mjs "$CLI"
       - name: Compare email from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/smtp_worker.mjs "$CLI"
