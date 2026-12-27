@@ -42,6 +42,13 @@ const programs = {
         const reply = post(url, "Tea") ?? "failed";
         if (reply === "failed") { console.log(reply); }
     }`,
+  rust: `import { post } from "blasto:http";
+    function main(url: string): void {
+        rust { print!("One "); }
+        const reply = post(url, "Tea") ?? "failed";
+        console.log(reply);
+        rust { print!("Bye"); }
+    }`,
   quiet: 'function main(): void {}',
 }
 
@@ -160,6 +167,9 @@ try {
     // Nothing is printed after the last call.
     assert.equal(await text('last', 'run', [site + '/echo'], { maxBytes: 6 }), 'Before')
     assert.equal(await text('last', 'stream', [site + '/echo']), 'Before\n')
+    for (const how of ['run', 'stream']) {
+      assert.equal(await text('rust', how, [site + '/echo']), 'One Tea\nBye')
+    }
     assert.equal(await text('quiet', 'run'), '')
     assert.equal(await text('quiet', 'stream'), '')
     assert.equal(await text('echo', 'run', [site + '/echo', 'Tea', ''], { maxBytes: 4 }), 'Tea\n')

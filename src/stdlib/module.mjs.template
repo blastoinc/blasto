@@ -7,7 +7,7 @@ const maxRequest = 33554432 // Room for one upload on top of the printed text.
 export async function run(program, args, env = {}, options = {}) {
   let output = ''
   await start(program, args, env, options, text => { output += text })
-  return output.slice(0, -1)
+  return output.endsWith('\n') ? output.slice(0, -1) : output
 }
 
 // Send each line as soon as the program prints it.
@@ -68,8 +68,10 @@ async function paused(program, args, maxBytes, send, answer) {
     if (line.length > maxBytes + maxRequest) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
     let ready = ''
     for (const item of lines) {
-      if (item.startsWith(mark)) request = item.slice(mark.length)
-      else ready += item + '\n'
+      // A Rust block can print text without a line break before a call.
+      const at = item.indexOf(mark)
+      ready += at === -1 ? item + '\n' : item.slice(0, at)
+      if (at !== -1) request = item.slice(at + mark.length)
     }
     send(ready)
   }
@@ -102,6 +104,7 @@ async function paused(program, args, maxBytes, send, answer) {
     if (error !== exit) throw error
   }
   finish()
+  send(line)
 }
 
 // Older runtimes cannot pause. Start the program again for each reply, with
