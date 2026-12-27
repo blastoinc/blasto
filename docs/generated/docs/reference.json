@@ -5530,7 +5530,7 @@
           }
         },
         {
-          "description": "List threads that match a search.",
+          "description": "List messages that match a search, like listMessages.",
           "example": "listThreads(\"tea\")",
           "inputs": [
             "query: string"
@@ -5547,7 +5547,7 @@
         },
         {
           "description": "Read one message, including its text.",
-          "example": "getMessage(\"msg-1\")",
+          "example": "getMessage(\"12\")",
           "inputs": [
             "id: string"
           ],
@@ -5562,8 +5562,8 @@
           }
         },
         {
-          "description": "Read one attachment as JSON with its bytes.",
-          "example": "getAttachment(\"msg-1\", \"att-1\")",
+          "description": "Read the whole message that holds an attachment.",
+          "example": "getAttachment(\"12\", \"2\")",
           "inputs": [
             "id: string",
             "attachmentId: string"
@@ -5610,7 +5610,7 @@
         },
         {
           "description": "Replace a saved draft.",
-          "example": "updateDraft(\"draft-1\", \"{\\\"to\\\":\\\"a@b.c\\\",\\\"subject\\\":\\\"Hi\\\",\\\"body\\\":\\\"Tea\\\"}\")",
+          "example": "updateDraft(\"3\", \"{\\\"to\\\":\\\"a@b.c\\\",\\\"subject\\\":\\\"Hi\\\",\\\"body\\\":\\\"Tea\\\"}\")",
           "inputs": [
             "id: string",
             "json: string"
@@ -5627,7 +5627,7 @@
         },
         {
           "description": "Delete a saved draft.",
-          "example": "deleteDraft(\"draft-1\")",
+          "example": "deleteDraft(\"3\")",
           "inputs": [
             "id: string"
           ],
@@ -5642,7 +5642,7 @@
           }
         },
         {
-          "description": "Send a message. JSON can include a reply, a forward or attachments.",
+          "description": "Save a message in Sent. Use blasto:smtp to deliver it.",
           "example": "send(\"{\\\"to\\\":\\\"a@b.c\\\",\\\"subject\\\":\\\"Hi\\\",\\\"body\\\":\\\"Tea\\\"}\")",
           "inputs": [
             "json: string"
@@ -5658,8 +5658,8 @@
           }
         },
         {
-          "description": "Send a saved draft.",
-          "example": "sendDraft(\"draft-1\")",
+          "description": "Move a draft to Sent. Use blasto:smtp to deliver it.",
+          "example": "sendDraft(\"3\")",
           "inputs": [
             "id: string"
           ],
@@ -5674,7 +5674,7 @@
           }
         },
         {
-          "description": "List labels or folders.",
+          "description": "List folders.",
           "example": "listLabels()",
           "inputs": [],
           "name": "listLabels",
@@ -5688,7 +5688,7 @@
           }
         },
         {
-          "description": "Create a label or folder.",
+          "description": "Create a folder.",
           "example": "createLabel(\"Orders\")",
           "inputs": [
             "name: string"
@@ -5704,8 +5704,8 @@
           }
         },
         {
-          "description": "Delete a label or folder.",
-          "example": "deleteLabel(\"label-1\")",
+          "description": "Delete a folder.",
+          "example": "deleteLabel(\"Orders\")",
           "inputs": [
             "id: string"
           ],
@@ -5720,8 +5720,8 @@
           }
         },
         {
-          "description": "Add a label or folder to a message.",
-          "example": "addLabel(\"msg-1\", \"label-1\")",
+          "description": "Move a message to a folder.",
+          "example": "addLabel(\"12\", \"Orders\")",
           "inputs": [
             "id: string",
             "labelId: string"
@@ -5737,8 +5737,8 @@
           }
         },
         {
-          "description": "Remove a label or folder from a message.",
-          "example": "removeLabel(\"msg-1\", \"label-1\")",
+          "description": "Move a message from the inbox to Trash.",
+          "example": "removeLabel(\"12\", \"Orders\")",
           "inputs": [
             "id: string",
             "labelId: string"
@@ -5755,7 +5755,7 @@
         },
         {
           "description": "Mark a message as read.",
-          "example": "markRead(\"msg-1\")",
+          "example": "markRead(\"12\")",
           "inputs": [
             "id: string"
           ],
@@ -5771,7 +5771,7 @@
         },
         {
           "description": "Mark a message as unread.",
-          "example": "markUnread(\"msg-1\")",
+          "example": "markUnread(\"12\")",
           "inputs": [
             "id: string"
           ],
@@ -5787,7 +5787,7 @@
         },
         {
           "description": "Archive a message.",
-          "example": "archive(\"msg-1\")",
+          "example": "archive(\"12\")",
           "inputs": [
             "id: string"
           ],
@@ -5803,7 +5803,7 @@
         },
         {
           "description": "Move a message to trash.",
-          "example": "trash(\"msg-1\")",
+          "example": "trash(\"12\")",
           "inputs": [
             "id: string"
           ],
@@ -5819,7 +5819,7 @@
         },
         {
           "description": "Delete a message.",
-          "example": "deleteMessage(\"msg-1\")",
+          "example": "deleteMessage(\"12\")",
           "inputs": [
             "id: string"
           ],
@@ -5838,11 +5838,11 @@
       "name": "blasto:imap",
       "options": [
         {
-          "description": "The variable with the access token or password.",
+          "description": "The variable with the password.",
           "name": "tokenEnv"
         },
         {
-          "description": "The variable with the base address.",
+          "description": "The variable with the mail server address.",
           "name": "urlEnv"
         },
         {
