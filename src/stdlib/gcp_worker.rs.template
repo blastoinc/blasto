@@ -1,0 +1,30 @@
+fn blasto_gcp_transport(request: BlastoGcpRequest) -> Result<String, String> {
+    let kind = match request.action {
+        "pubsubPublish" => "topics",
+        "getSecret" => "secrets",
+        _ => "",
+    };
+    // The host replaces the empty project in a short name such as
+    // projects//topics/orders with the one in its settings.
+    let target = if kind.is_empty() {
+        request.target
+    } else {
+        blasto_gcp_path(kind, &request.target, "")
+    };
+    let message = format!(
+        r#"{{"module":"gcp","action":{},"target":{},"object":{},"body":{},"projectEnv":{}}}"#,
+        quoted(request.action),
+        quoted(&target),
+        quoted(&request.object),
+        quoted(&request.body),
+        quoted(request.project_env)
+    );
+    blasto_std_host(&message).map_err(|reason| {
+        // A rejection arrives as "code 404 NOT_FOUND".
+        let Some(rest) = reason.strip_prefix("code ") else {
+            return reason;
+        };
+        let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
+        blasto_gcp_rejected(request.action, status.parse().ok(), code)
+    })
+}

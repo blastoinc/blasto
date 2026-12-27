@@ -3320,7 +3320,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3338,7 +3338,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3355,7 +3355,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3372,7 +3372,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         },
         {
@@ -3388,7 +3388,7 @@
             "browser": false,
             "native": true,
             "wasi": false,
-            "workers": false
+            "workers": true
           }
         }
       ],
@@ -3405,7 +3405,7 @@
         "browser": false,
         "native": true,
         "wasi": false,
-        "workers": false
+        "workers": true
       }
     },
     {
