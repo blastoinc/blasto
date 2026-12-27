@@ -59,6 +59,8 @@ function azure(method, url, headers, body) {
     if (path.endsWith('/busy') && seen.length < 3) return fail(503, 'ServerBusy')
     if (path.endsWith('/empty')) return [200, '']
     if (path.endsWith('/bytes')) return [200, Buffer.from([0xff, 0xfe, 0])]
+    if (path.endsWith('/moved')) return [302, '', { location: '/any/bytes' }]
+    if (path.endsWith('/astray')) return [302, '', { location: '/any/none' }]
     return [200, `reply to ${pathname + search}`]
   }
   if (path.startsWith('/secrets/')) {
@@ -184,6 +186,10 @@ try {
   assert.equal(cosmos.sign, 'type%3Daad%26ver%3D1.0%26sig%3Dlocal-token')
   await same('OK', 'GET', `${manage}/empty`)
   await same('//4A', 'bytes', `${manage}/bytes`)
+  // A download can move. The token stays behind.
+  const hops = await same('//4A', 'bytes', `${manage}/moved`)
+  assert.deepEqual(hops.map(hop => hop.sign), ['Bearer local-token', undefined])
+  await same('!Azure has nothing at this address', 'bytes', `${manage}/astray`)
   await same('!Azure has nothing at this address', 'GET', `${manage}/none`)
   await same('!Azure rejected the request with code ResourceNotFound', 'GET', `${manage}/gone`)
   await same('!this Azure identity may not do that', 'GET', `${manage}/denied`)
