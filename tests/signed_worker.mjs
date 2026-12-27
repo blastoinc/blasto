@@ -39,7 +39,7 @@ file('bucket', 'r2', 'get, put, delete, request, requestBytes', {
 file('queue', 'sqs', 'send, receive, delete, run', {
   send: 'send(a, b)', receive: 'receive(a)', delete: 'delete(a, b)', run: 'run(a, b)', named: 'send(a, b, { urlEnv: "CAFE_REGION" })',
 })
-file('cloud', 'aws', 'request, requestBytes', { ...general, named: 'request("GET", a, "", { signAs: "tea-shop", regionEnv: "CAFE_REGION" })' })
+file('cloud', 'aws', 'request, requestBytes', { ...general, quick: 'request("GET", a, "", { timeoutMs: 300 })', named: 'request("GET", a, "", { signAs: "tea-shop", regionEnv: "CAFE_REGION" })' })
 writeFileSync(join(folder, 'cafe.blasto'), `import { store } from "./store.blasto";
 import { bucket } from "./bucket.blasto";
 import { queue } from "./queue.blasto";
@@ -52,12 +52,14 @@ function main(place: string, action: string, a: string, b: string, c: string): v
 }`)
 
 let seen = []
+let slow = 0
 let problem
 const objects = new Map()
 const server = createServer(async (request, response) => {
   const chunks = []
   for await (const chunk of request) chunks.push(chunk)
   const body = Buffer.concat(chunks)
+  if (request.url === '/slow-keys') { slow++; return }
   let where
   try {
     where = check(request, body)
@@ -203,6 +205,12 @@ try {
   await none('!environment variable AWS_REGION must hold a region such as us-east-1', ['store', 'get', 'cafe-menu', 'a'], { ...settings, AWS_REGION: 'x.test/' })
   assert.equal(await targets.worker(['store', 'get', 'cafe-menu', 'a', ''], without('AWS_ACCESS_KEY_ID')), '!missing environment variable AWS_ACCESS_KEY_ID')
 
+  // Finding the keys counts toward the time limit of a call.
+  const started = Date.now()
+  const hidden = { ...without('AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN'), AWS_CONTAINER_CREDENTIALS_FULL_URI: `${local}/slow-keys` }
+  assert.equal(await targets.native(['cloud', 'quick', 'https://sns.REGION.amazonaws.com/', '', ''], hidden), '!AWS took too long to answer')
+  assert(slow > 0 && Date.now() - started < 3000, `${Date.now() - started} ms`)
+
   // Without a test address, requests go to the right place.
   const real = globalThis.fetch
   try {
@@ -241,5 +249,6 @@ try {
   assert.equal(seen.length, 0)
   console.log('Signed calls passed as a native program and as a Worker')
 } finally {
+  server.closeAllConnections()
   server.close()
 }

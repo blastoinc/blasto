@@ -28,7 +28,7 @@ fn blasto_sign_find(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
                 .enable_all()
                 .build()
                 .map_err(|_| "could not start the AWS client")?;
-            let limit = Duration::from_secs(__BLASTO_SECONDS__);
+            let limit = blasto_rest_time(sign.request.timeout_ms);
             let find = async {
                 let client = aws_smithy_http_client::Builder::new()
                     .tls_provider(Provider::Rustls(CryptoMode::Ring))
@@ -39,8 +39,10 @@ fn blasto_sign_find(sign: &BlastoSign) -> Result<BlastoSignKeys, String> {
                 let keys = config.credentials_provider()?.provide_credentials().await.ok()?;
                 Some((keys, region.unwrap_or_default()))
             };
-            let found = runtime
-                .block_on(async { tokio::time::timeout(limit, find).await })
+            let found = runtime.block_on(async { tokio::time::timeout(limit, find).await });
+            // Do not wait for a search that is still busy.
+            runtime.shutdown_background();
+            let found = found
                 .map_err(|_| "AWS took too long to answer")?
                 .ok_or("could not sign the request. Check the AWS credentials")?;
             if let Ok(mut saved) = SAVED.lock() {
