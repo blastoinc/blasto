@@ -28,6 +28,12 @@ Guide: `docs/language/http.md`
 | `requestJson(method: GET \| POST \| PUT \| PATCH \| DELETE \| HEAD \| OPTIONS, url: string, json: string): string` | `string` | Send JSON with a named method. Leave json empty for GET. |
 | `postForm(url: string, fields: string): string` | `string` | POST a JSON object of form fields. Spaces and accents are encoded. |
 | `postMultipart(url: string, parts: string): string` | `string` | POST a JSON list of text or file parts. |
+| `getStream(url: string): string` | `string` | Start a GET request and return a value for reading the reply while it arrives. |
+| `postStream(url: string, body: string): string` | `string` | POST a string body and return a value for reading the reply while it arrives. |
+| `requestStream(method: GET \| POST \| PUT \| PATCH \| DELETE \| HEAD \| OPTIONS, url: string, body: string): string` | `string` | Send a named method and return a value for reading the reply while it arrives. |
+| `next(reply: string): string` | `string` | Wait for more text of an open reply and return all of it that has arrived. Empty text means the reply has ended. |
+| `nextEvent(reply: string): string` | `string` | Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended. |
+| `close(reply: string): string` | `string` | Stop reading an open reply before its end. Returns OK. |
 
 ## blasto:sql
 
@@ -972,6 +978,8 @@ Guide: `docs/language/sdks.md`
 | `getTransactionHistory(id: string): string` | `string` | Read transaction history on the App Store and return the reply as text. |
 | `getSubscriptionStatuses(id: string): string` | `string` | Read subscription statuses on the App Store and return the reply as text. |
 | `lookupOrder(id: string): string` | `string` | Look up order on the App Store and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the App Store with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of the App Store with your key and return a file as base64. |
 
 ## blasto:apns
 
@@ -984,6 +992,8 @@ Guide: `docs/language/sdks.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `send(id: string, json: string): string` | `string` | Send items on Apple Push Notification service and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Push Notification service with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Push Notification service with your key and return a file as base64. |
 
 ## blasto:applepay
 
@@ -996,6 +1006,8 @@ Guide: `docs/language/sdks.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `startSession(json: string): string` | `string` | Start session on Apple Pay and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Pay with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Apple Pay with your key and return a file as base64. |
 
 ## blasto:cloudkit
 
@@ -1010,6 +1022,8 @@ Guide: `docs/language/sdks.md`
 | `queryRecords(id: string, json: string): string` | `string` | Call queryRecords on CloudKit and return the reply as text. |
 | `lookupRecords(id: string, json: string): string` | `string` | Look up records on CloudKit and return the reply as text. |
 | `modifyRecords(id: string, json: string): string` | `string` | Change records on CloudKit and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of CloudKit with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of CloudKit with your key and return a file as base64. |
 
 ## blasto:quickbooks
 
@@ -1025,6 +1039,8 @@ Guide: `docs/language/sdks.md`
 | `getInvoice(companyId: string, id: string): string` | `string` | Read invoice on QuickBooks and return the reply as text. |
 | `createInvoice(id: string, json: string): string` | `string` | Create invoice on QuickBooks and return the reply as text. |
 | `query(id: string, query: string): string` | `string` | Run a query on QuickBooks and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of QuickBooks with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of QuickBooks with your key and return a file as base64. |
 
 ## blasto:xero
 
@@ -1040,6 +1056,8 @@ Guide: `docs/language/sdks.md`
 | `getInvoices(): string` | `string` | Read invoices on Xero and return the reply as text. |
 | `createInvoice(json: string): string` | `string` | Create invoice on Xero and return the reply as text. |
 | `getContacts(): string` | `string` | Read contacts on Xero and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Xero with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Xero with your key and return a file as base64. |
 
 ## blasto:plaid
 
@@ -1055,6 +1073,8 @@ Guide: `docs/language/sdks.md`
 | `exchangePublicToken(json: string): string` | `string` | Exchange public token on Plaid and return the reply as text. |
 | `getAccounts(json: string): string` | `string` | Read accounts on Plaid and return the reply as text. |
 | `getTransactions(json: string): string` | `string` | Read transactions on Plaid and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Plaid with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Plaid with your key and return a file as base64. |
 
 ## blasto:coinbase
 
@@ -1070,6 +1090,8 @@ Guide: `docs/language/sdks.md`
 | `getAccount(id: string): string` | `string` | Read account on Coinbase and return the reply as text. |
 | `sendMoney(id: string, json: string): string` | `string` | Send money on Coinbase and return the reply as text. |
 | `getExchangeRates(): string` | `string` | Read exchange rates on Coinbase and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Coinbase with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Coinbase with your key and return a file as base64. |
 
 ## blasto:zendesk
 
@@ -1085,6 +1107,8 @@ Guide: `docs/language/sdks.md`
 | `createTicket(json: string): string` | `string` | Create ticket on Zendesk and return the reply as text. |
 | `listTickets(): string` | `string` | List tickets on Zendesk and return the reply as text. |
 | `updateTicket(id: string, json: string): string` | `string` | Change ticket on Zendesk and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Zendesk with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Zendesk with your key and return a file as base64. |
 
 ## blasto:intercom
 
@@ -1100,6 +1124,8 @@ Guide: `docs/language/sdks.md`
 | `createContact(json: string): string` | `string` | Create contact on Intercom and return the reply as text. |
 | `listConversations(): string` | `string` | List conversations on Intercom and return the reply as text. |
 | `reply(id: string, json: string): string` | `string` | Reply with items on Intercom and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Intercom with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Intercom with your key and return a file as base64. |
 
 ## blasto:freshdesk
 
@@ -1115,6 +1141,8 @@ Guide: `docs/language/sdks.md`
 | `createTicket(json: string): string` | `string` | Create ticket on Freshdesk and return the reply as text. |
 | `listTickets(): string` | `string` | List tickets on Freshdesk and return the reply as text. |
 | `updateTicket(id: string, json: string): string` | `string` | Change ticket on Freshdesk and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Freshdesk with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Freshdesk with your key and return a file as base64. |
 
 ## blasto:shippo
 
@@ -1130,6 +1158,8 @@ Guide: `docs/language/sdks.md`
 | `getRates(id: string): string` | `string` | Read rates on Shippo and return the reply as text. |
 | `createTransaction(json: string): string` | `string` | Create transaction on Shippo and return the reply as text. |
 | `getTracking(id: string, id2: string): string` | `string` | Read tracking on Shippo and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shippo with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Shippo with your key and return a file as base64. |
 
 ## blasto:easypost
 
@@ -1145,6 +1175,8 @@ Guide: `docs/language/sdks.md`
 | `buyShipment(id: string, json: string): string` | `string` | Buy shipment on EasyPost and return the reply as text. |
 | `getTracker(id: string): string` | `string` | Read tracker on EasyPost and return the reply as text. |
 | `createTracker(json: string): string` | `string` | Create tracker on EasyPost and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of EasyPost with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of EasyPost with your key and return a file as base64. |
 
 ## blasto:ups
 
@@ -1159,6 +1191,8 @@ Guide: `docs/language/sdks.md`
 | `track(id: string): string` | `string` | Track items on UPS and return the reply as text. |
 | `rate(json: string): string` | `string` | Get rates for items on UPS and return the reply as text. |
 | `ship(json: string): string` | `string` | Ship items on UPS and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of UPS with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of UPS with your key and return a file as base64. |
 
 ## blasto:fedex
 
@@ -1173,6 +1207,8 @@ Guide: `docs/language/sdks.md`
 | `track(json: string): string` | `string` | Track items on FedEx and return the reply as text. |
 | `rate(json: string): string` | `string` | Get rates for items on FedEx and return the reply as text. |
 | `ship(json: string): string` | `string` | Ship items on FedEx and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of FedEx with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of FedEx with your key and return a file as base64. |
 
 ## blasto:usps
 
@@ -1187,6 +1223,8 @@ Guide: `docs/language/sdks.md`
 | `track(id: string): string` | `string` | Track items on USPS and return the reply as text. |
 | `rate(json: string): string` | `string` | Get rates for items on USPS and return the reply as text. |
 | `createLabel(json: string): string` | `string` | Create label on USPS and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of USPS with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of USPS with your key and return a file as base64. |
 
 ## blasto:mux
 
@@ -1202,6 +1240,8 @@ Guide: `docs/language/sdks.md`
 | `getAsset(id: string): string` | `string` | Read asset on Mux and return the reply as text. |
 | `createLiveStream(json: string): string` | `string` | Create live stream on Mux and return the reply as text. |
 | `getLiveStream(id: string): string` | `string` | Read live stream on Mux and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mux with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mux with your key and return a file as base64. |
 
 ## blasto:cloudinary
 
@@ -1216,6 +1256,8 @@ Guide: `docs/language/sdks.md`
 | `upload(id: string, json: string): string` | `string` | Upload items on Cloudinary and return the reply as text. |
 | `getResource(id: string, id2: string): string` | `string` | Read resource on Cloudinary and return the reply as text. |
 | `deleteResource(id: string, id2: string, json: string): string` | `string` | Delete resource on Cloudinary and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudinary with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Cloudinary with your key and return a file as base64. |
 
 ## blasto:elevenlabs
 
@@ -1230,6 +1272,8 @@ Guide: `docs/language/sdks.md`
 | `textToSpeech(id: string, json: string): string` | `string` | Turn text into speech with ElevenLabs and return the audio as base64. |
 | `listVoices(): string` | `string` | List voices on ElevenLabs and return the reply as text. |
 | `getVoice(id: string): string` | `string` | Read voice on ElevenLabs and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ElevenLabs with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of ElevenLabs with your key and return a file as base64. |
 
 ## blasto:spotify
 
@@ -1245,6 +1289,8 @@ Guide: `docs/language/sdks.md`
 | `search(q: string): string` | `string` | Search Spotify and return the reply as text. |
 | `getPlaylist(id: string): string` | `string` | Read playlist on Spotify and return the reply as text. |
 | `getMe(): string` | `string` | Read the signed-in Spotify account. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Spotify with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Spotify with your key and return a file as base64. |
 
 ## blasto:figma
 
@@ -1260,6 +1306,8 @@ Guide: `docs/language/sdks.md`
 | `getFileNodes(id: string, ids: string): string` | `string` | Read file nodes on Figma and return the reply as text. |
 | `getComments(id: string): string` | `string` | Read comments on Figma and return the reply as text. |
 | `postComment(id: string, json: string): string` | `string` | Post comment on Figma and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Figma with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Figma with your key and return a file as base64. |
 
 ## blasto:gmaps
 
@@ -1275,6 +1323,8 @@ Guide: `docs/language/sdks.md`
 | `reverseGeocode(latlng: string): string` | `string` | Look up the address of a map point with Google Maps and return the reply as text. |
 | `directions(origin: string, destination: string): string` | `string` | Call directions on Google Maps and return the reply as text. |
 | `distanceMatrix(origins: string, destinations: string): string` | `string` | Call distanceMatrix on Google Maps and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Maps with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Google Maps with your key and return a file as base64. |
 
 ## blasto:mapbox
 
@@ -1289,6 +1339,8 @@ Guide: `docs/language/sdks.md`
 | `geocode(id: string): string` | `string` | Look up items on Mapbox and return the reply as text. |
 | `reverseGeocode(id: string): string` | `string` | Look up the address of a map point with Mapbox and return the reply as text. |
 | `directions(id: string): string` | `string` | Call directions on Mapbox and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mapbox with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of Mapbox with your key and return a file as base64. |
 
 ## blasto:openweather
 
@@ -1303,6 +1355,8 @@ Guide: `docs/language/sdks.md`
 | `current(q: string): string` | `string` | Read the current weather from OpenWeather and return the reply as text. |
 | `forecast(q: string): string` | `string` | Read the weather forecast from OpenWeather and return the reply as text. |
 | `geocode(q: string): string` | `string` | Look up items on OpenWeather and return the reply as text. |
+| `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenWeather with your key and return the reply as text. |
+| `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OpenWeather with your key and return a file as base64. |
 
 ## blasto:stripe
 

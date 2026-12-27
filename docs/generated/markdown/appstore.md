@@ -37,3 +37,19 @@ Example: `getSubscriptionStatuses("123")`
 Look up order on the App Store and return the reply as text.
 
 Example: `lookupOrder("123")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of the App Store with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of the App Store with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

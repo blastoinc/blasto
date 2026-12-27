@@ -133,3 +133,51 @@ Example: `postForm("https://example.com/orders", "{\"item\":\"Mint tea\"}")`
 POST a JSON list of text or file parts.
 
 Example: `postMultipart("https://example.com/photos", "[{\"name\":\"note\",\"text\":\"Tea\"}]")`
+
+## getStream
+
+`getStream(url: string): string`
+
+Start a GET request and return a value for reading the reply while it arrives.
+
+Example: `getStream("https://example.com/news")`
+
+## postStream
+
+`postStream(url: string, body: string): string`
+
+POST a string body and return a value for reading the reply while it arrives.
+
+Example: `postStream("https://example.com/chat", "{}")`
+
+## requestStream
+
+`requestStream(method: GET | POST | PUT | PATCH | DELETE | HEAD | OPTIONS, url: string, body: string): string`
+
+Send a named method and return a value for reading the reply while it arrives.
+
+Example: `requestStream("PUT", "https://example.com/menu", "Tea")`
+
+## next
+
+`next(reply: string): string`
+
+Wait for more text of an open reply and return all of it that has arrived. Empty text means the reply has ended.
+
+Example: `next(reply)`
+
+## nextEvent
+
+`nextEvent(reply: string): string`
+
+Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended.
+
+Example: `nextEvent(reply)`
+
+## close
+
+`close(reply: string): string`
+
+Stop reading an open reply before its end. Returns OK.
+
+Example: `close(reply)`

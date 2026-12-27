@@ -34,6 +34,8 @@ enum BlastoHttpShape {
     Base64,
     Full,
     FullBase64,
+    // The text arrives later, one part at a time.
+    Stream,
 }
 
 struct BlastoHttpBody {
@@ -249,6 +251,193 @@ fn blasto_http_post_multipart(
     blasto_http_send("POST", url, body, BlastoHttpShape::Text, options)
 }
 
+fn blasto_http_get_stream(url: String, options: BlastoHttpOptions) -> Result<String, String> {
+    blasto_http_request_stream("GET", url, String::new(), options)
+}
+
+fn blasto_http_post_stream(
+    url: String,
+    body: String,
+    options: BlastoHttpOptions,
+) -> Result<String, String> {
+    blasto_http_request_stream("POST", url, body, options)
+}
+
+// A program can keep this many replies open at a time.
+const BLASTO_HTTP_OPEN: usize = 8;
+
+/// One open reply. The transport supplies the text and this reads messages.
+struct BlastoHttpStream {
+    source: BlastoHttpSource,
+    // Text that arrived and has not been returned yet.
+    text: String,
+    // Bytes of `text` that hold no line end.
+    scanned: usize,
+    // The `data` lines of the message being read.
+    data: String,
+    // A line ended with a carriage return, so a line feed right after it
+    // belongs to the same line end.
+    skip: bool,
+    started: bool,
+}
+
+#[derive(Default)]
+struct BlastoHttpStreams {
+    last: u32,
+    open: std::collections::BTreeMap<u32, BlastoHttpStream>,
+}
+
+std::thread_local! {
+    static BLASTO_HTTP_STREAMS: std::cell::RefCell<BlastoHttpStreams> =
+        std::cell::RefCell::new(BlastoHttpStreams::default());
+}
+
+// A server thread starts every request without open replies.
+fn blasto_http_forget() {
+    BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| streams.open.clear());
+}
+
+// Start a request and return a number that stands for its reply.
+fn blasto_http_request_stream(
+    method: &'static str,
+    url: String,
+    body: String,
+    options: BlastoHttpOptions,
+) -> Result<String, String> {
+    let body = BlastoHttpBody::text(body, BLASTO_HTTP_LARGE);
+    let request = blasto_http_prepare(method, url, body, BlastoHttpShape::Stream, options)?;
+    let id = BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| {
+        if streams.open.len() == BLASTO_HTTP_OPEN {
+            return Err(format!(
+                "{BLASTO_HTTP_OPEN} replies are open. Read one to its end or close it first"
+            ));
+        }
+        streams.last += 1;
+        Ok(streams.last)
+    })?;
+    let stream = BlastoHttpStream {
+        source: blasto_http_start(id, request)?,
+        text: String::new(),
+        scanned: 0,
+        data: String::new(),
+        skip: false,
+        started: false,
+    };
+    BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| streams.open.insert(id, stream));
+    Ok(id.to_string())
+}
+
+// The text that has arrived since the last call. It waits when there is none.
+// Empty text means the reply has ended.
+fn blasto_http_next(reply: String) -> Result<String, String> {
+    blasto_http_read_stream(&reply, |stream| {
+        stream.scanned = 0;
+        Ok(Some(std::mem::take(&mut stream.text)).filter(|text| !text.is_empty()))
+    })
+}
+
+// The text of the next message in a reply of server-sent events.
+fn blasto_http_next_event(reply: String) -> Result<String, String> {
+    blasto_http_read_stream(&reply, BlastoHttpStream::event)
+}
+
+// Stop early. A reply that has already ended needs no close.
+fn blasto_http_close(reply: String) -> Result<String, String> {
+    if let Some((_, stream)) = blasto_http_take(&reply)? {
+        stream.source.close();
+    }
+    Ok("OK".into())
+}
+
+// Take a reply out of the list, so nothing stays borrowed during a wait. A
+// reply that has ended is no longer in the list, but its number was given out.
+fn blasto_http_take(reply: &str) -> Result<Option<(u32, BlastoHttpStream)>, String> {
+    BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| {
+        let id = reply.parse().ok().filter(|id| (1..=streams.last).contains(id));
+        let id = id.ok_or("use the value that getStream, postStream or requestStream returned")?;
+        Ok(streams.open.remove(&id).map(|stream| (id, stream)))
+    })
+}
+
+fn blasto_http_read_stream(
+    reply: &str,
+    read: fn(&mut BlastoHttpStream) -> Result<Option<String>, String>,
+) -> Result<String, String> {
+    let Some((id, mut stream)) = blasto_http_take(reply)? else {
+        return Ok(String::new());
+    };
+    loop {
+        match read(&mut stream) {
+            Ok(None) => {}
+            Ok(Some(text)) => {
+                BLASTO_HTTP_STREAMS.with_borrow_mut(|streams| streams.open.insert(id, stream));
+                return Ok(text);
+            }
+            Err(reason) => {
+                stream.source.close();
+                return Err(reason);
+            }
+        }
+        // A failure here ends the reply too.
+        match stream.source.pull()? {
+            Some(text) => stream.text.push_str(&text),
+            None => return Ok(String::new()),
+        }
+    }
+}
+
+impl BlastoHttpStream {
+    // Follow the rules of a browser's EventSource. Lines end with CR, LF or
+    // both, an empty line ends a message, and other fields are left out. Skip
+    // a message without text, since empty text means the reply has ended.
+    fn event(&mut self) -> Result<Option<String>, String> {
+        let mut start = 0;
+        let mut from = std::mem::take(&mut self.scanned);
+        let mut found = None;
+        if !self.started && !self.text.is_empty() {
+            self.started = true;
+            if self.text.starts_with('\u{feff}') {
+                start = '\u{feff}'.len_utf8();
+            }
+        }
+        while found.is_none() {
+            if self.skip && start < self.text.len() {
+                self.skip = false;
+                start += usize::from(self.text[start..].starts_with('\n'));
+            }
+            from = from.max(start);
+            let Some(end) = self.text[from..].find(['\n', '\r']) else {
+                break;
+            };
+            let end = from + end;
+            let line = &self.text[start..end];
+            self.skip = self.text[end..].starts_with('\r');
+            start = end + 1;
+            if line.is_empty() {
+                self.data.pop();
+                found = Some(std::mem::take(&mut self.data)).filter(|data| !data.is_empty());
+                continue;
+            }
+            let (field, value) = line.split_once(':').unwrap_or((line, ""));
+            if field == "data" {
+                self.data.push_str(value.strip_prefix(' ').unwrap_or(value));
+                self.data.push('\n');
+            }
+            if self.data.len() > BLASTO_HTTP_LIMIT {
+                break;
+            }
+        }
+        self.text.drain(..start);
+        if found.is_none() {
+            self.scanned = self.text.len();
+            if self.data.len().max(self.text.len()) > BLASTO_HTTP_LIMIT {
+                return Err("a message exceeds 1 MiB".into());
+            }
+        }
+        Ok(found)
+    }
+}
+
 fn blasto_http_send(
     method: &'static str,
     url: String,
@@ -408,6 +597,8 @@ fn blasto_http_finish(shape: BlastoHttpShape, reply: BlastoHttpReply) -> Result<
     match shape {
         BlastoHttpShape::Text => return blasto_http_text(reply.body),
         BlastoHttpShape::Base64 => return Ok(blasto_http_encode(&reply.body)),
+        // A stream has only started here. Its text comes from `next`.
+        BlastoHttpShape::Stream => return Ok(String::new()),
         BlastoHttpShape::Full | BlastoHttpShape::FullBase64 => {}
     }
     let text = std::str::from_utf8(&reply.body)

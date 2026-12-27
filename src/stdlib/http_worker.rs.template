@@ -7,10 +7,39 @@ fn blasto_http_transport(request: BlastoHttpRequest) -> Result<String, String> {
         let limit = blasto_http_mib(BLASTO_HTTP_WORKER_LARGE);
         return Err(format!("the request exceeds {limit}"));
     }
-    blasto_std_host(&blasto_http_message(&request))
+    blasto_std_host(&blasto_http_message(&request, 0))
 }
 
-fn blasto_http_message(request: &BlastoHttpRequest) -> String {
+// The Worker keeps the reply open under the same number.
+struct BlastoHttpSource(u32);
+
+fn blasto_http_start(id: u32, request: BlastoHttpRequest) -> Result<BlastoHttpSource, String> {
+    if request.body.len() > BLASTO_HTTP_WORKER_LARGE {
+        let limit = blasto_http_mib(BLASTO_HTTP_WORKER_LARGE);
+        return Err(format!("the request exceeds {limit}"));
+    }
+    blasto_std_host(&blasto_http_message(&request, id))?;
+    Ok(BlastoHttpSource(id))
+}
+
+impl BlastoHttpSource {
+    fn ask(&self, shape: &str) -> Result<String, String> {
+        let id = self.0;
+        blasto_std_host(&format!(
+            r#"{{"module":"http","shape":"{shape}","stream":{id}}}"#
+        ))
+    }
+
+    fn pull(&mut self) -> Result<Option<String>, String> {
+        Ok(Some(self.ask("next")?).filter(|text| !text.is_empty()))
+    }
+
+    fn close(self) {
+        let _ = self.ask("close");
+    }
+}
+
+fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
     let headers: Vec<_> = request
         .headers
         .iter()
@@ -44,9 +73,10 @@ fn blasto_http_message(request: &BlastoHttpRequest) -> String {
         BlastoHttpShape::Base64 => "base64",
         BlastoHttpShape::Full => "full",
         BlastoHttpShape::FullBase64 => "fullBase64",
+        BlastoHttpShape::Stream => "stream",
     };
     format!(
-        r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"jsonEnv":[{}],"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{}}}"#,
+        r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"jsonEnv":[{}],"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{},"stream":{stream}}}"#,
         quoted(request.method),
         quoted(&request.url),
         headers.join(","),

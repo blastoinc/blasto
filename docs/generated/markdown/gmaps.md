@@ -37,3 +37,19 @@ Example: `directions("Rochester", "Buffalo")`
 Call distanceMatrix on Google Maps and return the reply as text.
 
 Example: `distanceMatrix("Rochester", "Buffalo")`
+
+## request
+
+`request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Maps with your key and return the reply as text.
+
+Example: `request("GET", "/menu", "")`
+
+## requestBytes
+
+`requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`
+
+Call any path of Google Maps with your key and return a file as base64.
+
+Example: `requestBytes("GET", "/menu.pdf", "")`

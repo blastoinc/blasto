@@ -179,6 +179,9 @@ jobs:
       - name: Compare Azure calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/azure_worker.mjs "$CLI"
+      - name: Read replies piece by piece in native programs and Workers
+        if: runner.os == 'Linux'
+        run: node tests/http_stream.mjs "$CLI"
       - name: Test JavaScript calls, the CGI ticket desk and the offline shopping list
         if: runner.os == 'Linux'
         run: |
