@@ -1,0 +1,112 @@
+// Keep WebSockets open while the program runs. A reply starts with "=" for a
+// result or "!" for a reason. Reasons never repeat an address or a secret.
+async function host_websocket(request, env, run) {
+  const name = `websocket ${request.stream}`
+  if (request.shape === 'open') {
+    const opened = response => {
+      const socket = response.webSocket
+      const chosen = response.headers.get('sec-websocket-protocol')
+      if (!socket) return '!the server did not open a WebSocket'
+      const line = blastoWebsocket(socket, request.http.timeoutMs)
+      if (chosen && !request.protocols.split(',').includes(chosen)) {
+        line.close()
+        return '!the server chose a protocol that the program did not offer'
+      }
+      run.open.set(name, line)
+      return '='
+    }
+    return host_http(request.http, env, { ...run, opened })
+  }
+  const line = run.open.get(name)
+  if (!line) return '!this connection is closed'
+  if (request.wait) return line.next()
+  if (request.code !== undefined) {
+    line.close(request.code, request.reason)
+    run.open.delete(name)
+    return '='
+  }
+  return line.send(request.text ?? Uint8Array.from(atob(request.base64), c => c.charCodeAt(0)))
+}
+
+function blastoWebsocket(socket, timeoutMs) {
+  // A Worker has 128 MB for everything and cannot ask a server to wait.
+  const most = 4194304
+  const ready = []
+  let waiting = 0
+  let total = 0
+  let ended = false
+  let wake = () => {}
+  const add = (item, size = 0, last = false) => {
+    if (ended) return
+    ended = last
+    // Many tiny messages take room too.
+    size += 64
+    waiting += size
+    ready.push([item, size])
+    wake()
+  }
+  const stop = (code, reason) => {
+    try {
+      socket.close(code, reason)
+    } catch {}
+  }
+  const fail = (code, reason) => {
+    add('!' + reason, 0, true)
+    stop(code, '')
+  }
+  const encode = bytes => {
+    let binary = ''
+    for (let at = 0; at < bytes.length; at += 8192) {
+      binary += String.fromCharCode(...bytes.subarray(at, at + 8192))
+    }
+    return btoa(binary)
+  }
+  socket.addEventListener('message', ({ data }) => {
+    const text = typeof data === 'string'
+    const bytes = text ? new TextEncoder().encode(data) : new Uint8Array(data)
+    total += bytes.length
+    if (bytes.length > most) return fail(1009, 'a message exceeds 4 MiB, the limit in a Worker')
+    if (total > 4 * most) return fail(1009, 'the messages exceed 16 MiB, the limit in a Worker')
+    if (waiting + bytes.length > 2 * most) return fail(1009, 'messages came faster than the program read them')
+    add(text && !data.includes('\0') ? '=t' + data : '=b' + encode(bytes), bytes.length)
+  })
+  socket.addEventListener('close', ({ code, reason }) => {
+    // 1006 means that no goodbye came.
+    add(code === 1006 ? '!the connection broke off' : `=c${code || 1005} ${reason ?? ''}`, 0, true)
+    stop(1000, '')
+  })
+  socket.addEventListener('error', () => add('!the connection broke off', 0, true))
+  // Newer Workers would hand over a Blob, which can only be read later.
+  socket.binaryType = 'arraybuffer'
+  socket.accept()
+  return {
+    send(data) {
+      if (ended) return '!this connection is closed'
+      try {
+        socket.send(data)
+        return '='
+      } catch {
+        return '!this connection is closed'
+      }
+    },
+    close(code = 1000, reason = '') {
+      ended = true
+      stop(code, reason)
+    },
+    async next() {
+      if (!ready.length && !ended) {
+        let timer
+        await new Promise(done => {
+          wake = done
+          timer = setTimeout(done, timeoutMs)
+        })
+        clearTimeout(timer)
+        wake = () => {}
+      }
+      if (!ready.length) return ended ? '!this connection is closed' : '=w'
+      const [item, size] = ready.shift()
+      waiting -= size
+      return item
+    },
+  }
+}

@@ -290,6 +290,7 @@ jobs:
           python3 examples/migration/cart.py --docker-php --blasto "$CLI" --repair \
             --wrangler "$RUNNER_TEMP/worker/node_modules/.bin/wrangler"
           node tests/worker_live.mjs "$CLI" "$RUNNER_TEMP/worker/node_modules/.bin/wrangler"
+          node tests/websocket.mjs "$CLI" "$RUNNER_TEMP/worker/node_modules/.bin/wrangler"
       - name: Keep the local cart available across failed edits and an offline repair
         if: runner.os == 'Linux'
         run: python3 examples/migration/test-cart-dev.py "$CLI"

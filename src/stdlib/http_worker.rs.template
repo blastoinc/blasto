@@ -74,6 +74,7 @@ fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
         BlastoHttpShape::Full => "full",
         BlastoHttpShape::FullBase64 => "fullBase64",
         BlastoHttpShape::Stream => "stream",
+        BlastoHttpShape::Socket => "socket",
     };
     format!(
         r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"jsonEnv":[{}],"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{},"stream":{stream}}}"#,

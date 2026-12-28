@@ -2,6 +2,22 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a connection open with a WebSocket
+
+Source preview. A program could read a long reply, but it could not write back over the same connection. [`blasto:websocket`](docs/language/websocket.md) now opens a WebSocket from a native program, a web route or a Worker.
+
+- The start of the connection is a request of `blasto:http`. The address, the headers, the secrets, the retries and the time limit follow the same checks.
+- `next` returns text and `nextFull` returns any message as JSON. Empty text means a normal end. A broken connection is a failure, so a program can tell the two apart.
+- A file message is never lost when a program asks for text. It waits for `nextFull`.
+- A native program uses `tokio-tungstenite` for the messages. A background task reads ahead up to 256 KiB, answers pings and then lets the service wait.
+- A Worker uses Cloudflare's own WebSocket. It cannot make a service wait, so unread messages have a limit.
+- A subprotocol that the program did not offer ends the connection.
+- [The WebSocket check](tests/websocket.mjs) runs the same calls on both targets and in Cloudflare's local runtime. It covers refusals, a false handshake, pings, files, long messages, lost connections and 20 visitors at once.
+- Cloudflare's runtime reports a false handshake as `HTTP 502`. A native program says that the server did not open a WebSocket.
+- Not tested: a real service and a deployed Worker. Not included: accepting connections in a Blasto server, and message compression.
+
+[language.blastospec](spec/language.blastospec) revision 49 changes the rules for owner review. No website or package was published.
+
 ## Read the whole reply of a service
 
 Source preview. A service module returned only the body of a good reply. A program could not see the next page in a `Link` header, a request limit, or why a service refused. [`requestFull`](docs/language/stdlib.md#read-the-whole-reply) now returns the status, the headers and the body.
@@ -9,7 +25,7 @@ Source preview. A service module returned only the body of a good reply. A progr
 - All 85 modules with `requestBytes` have it. The inputs, options and checks are the same.
 - A refusal such as 422 is a normal reply here, with the words of the service in `body`. `request` still turns it into a short reason without those words.
 - The address is left out, because Firebase, Google Maps and others carry the key there.
-- For signed services, `requestFull` tries again after 429 and 5xx. It does not try again after an AWS 400 that means "slow down", as `request` does.
+- `requestFull` tries again after the same replies as `request`. That includes an AWS 400 that means "slow down".
 - [The reply check](tests/replies.mjs) compares both targets for one module of each kind of sender, with refusals, files, empty replies, repeated headers and a reply that is too large.
 - Not tested: a real account at any service.
 

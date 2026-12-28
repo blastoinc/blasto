@@ -1,0 +1,12 @@
+// Place an order and follow it over one open connection.
+import { connect, send, next } from "blasto:websocket";
+
+function main(url: string, drink: string): void {
+    const kitchen = connect(url);
+    console.log(send(kitchen, drink));
+    let message = next(kitchen);
+    while (message !== "") {
+        console.log(message);
+        message = next(kitchen);
+    }
+}

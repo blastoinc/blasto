@@ -12,6 +12,7 @@
 
 ## Modules
 - [blasto:http](docs/modules/http.json): Send requests to web services and return the reply as text.
+- [blasto:websocket](docs/modules/websocket.json): Keep a connection open and exchange messages, such as in a chat.
 - [blasto:sql](docs/modules/sql.json): Read and change rows in PostgreSQL, MySQL, SQLite or Cloudflare D1.
 - [blasto:postgres](docs/modules/postgres.json): Read and change rows in PostgreSQL, or through a REST gateway.
 - [blasto:mysql](docs/modules/mysql.json): Read and change rows in MySQL, from your computer or a Worker.
@@ -203,6 +204,7 @@
 - [trello](../../language/trello.md)
 - [types](../../language/types.md)
 - [web](../../language/web.md)
+- [websocket](../../language/websocket.md)
 - [woocommerce](../../language/woocommerce.md)
 - [worker](../../language/worker.md)
 - [x](../../language/x.md)

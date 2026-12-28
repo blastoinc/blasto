@@ -57,6 +57,8 @@ const server = createServer(async (request, response) => {
   if (path === '/a/empty') return say(204, undefined)
   if (path === '/a/zero') return say(200, 'a\0b')
   if (path === '/a/busy') return seen.length === 1 ? say(503, 'busy') : say(200, 'ready')
+  // AWS can also say "slow down" with HTTP 400.
+  if (path === '/a/slow') return seen.length === 1 ? say(400, '{"__type":"com.amazonaws.sqs#ThrottlingException"}') : say(200, 'ready')
   if (path === '/a/large') return say(200, 'x'.repeat(2 * 1024 * 1024))
   if (path === '/a/huge') return say(200, 'x'.repeat(17 * 1024 * 1024))
   say(200, body)
@@ -116,6 +118,7 @@ try {
     assert.equal((await same(name, 'GET', '/a/large')).body.length, 2 * 1024 * 1024)
     for (const start of Object.values(targets)) assert.match(await start([name, 'GET', '/a/huge', '']), /^!the reply exceeds (4|16) MiB$/)
   }
+  assert.equal((await same('s3', 'GET', '/a/slow')).body, 'ready')
   assert.equal(await same('link', '', '/a/menu'), link)
   assert.equal(await same('link', '', '/a/photo'), 'none')
   console.log('Native programs and Workers return the same whole replies.')

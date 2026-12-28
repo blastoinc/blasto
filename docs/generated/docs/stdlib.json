@@ -426,6 +426,170 @@
       }
     },
     {
+      "example": "connect(\"wss://example.com/orders\")",
+      "functions": [
+        {
+          "description": "Open a WebSocket and return a value for sending and reading messages.",
+          "example": "connect(\"wss://example.com/orders\")",
+          "inputs": [
+            "url: string"
+          ],
+          "name": "connect",
+          "result": "string",
+          "signature": "connect(url: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send a text message over an open connection. Returns OK.",
+          "example": "send(socket, \"Tea\")",
+          "inputs": [
+            "socket: string",
+            "text: string"
+          ],
+          "name": "send",
+          "result": "string",
+          "signature": "send(socket: string, text: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Send a file or other bytes written as base64. Returns OK.",
+          "example": "sendBytes(socket, \"VGVh\")",
+          "inputs": [
+            "socket: string",
+            "base64: string"
+          ],
+          "name": "sendBytes",
+          "result": "string",
+          "signature": "sendBytes(socket: string, base64: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for the next text message. Empty text means the connection has closed.",
+          "example": "next(socket)",
+          "inputs": [
+            "socket: string"
+          ],
+          "name": "next",
+          "result": "string",
+          "signature": "next(socket: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for the next message of any kind and return it as JSON.",
+          "example": "nextFull(socket)",
+          "inputs": [
+            "socket: string"
+          ],
+          "name": "nextFull",
+          "result": "string",
+          "signature": "nextFull(socket: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Close the connection. Returns OK.",
+          "example": "close(socket)",
+          "inputs": [
+            "socket: string"
+          ],
+          "name": "close",
+          "result": "string",
+          "signature": "close(socket: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Close the connection with a code from 3000 to 4999 and a reason.",
+          "example": "closeWith(socket, 4000, \"All done\")",
+          "inputs": [
+            "socket: string",
+            "code: u32",
+            "reason: string"
+          ],
+          "name": "closeWith",
+          "result": "string",
+          "signature": "closeWith(socket: string, code: u32, reason: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        }
+      ],
+      "guide": "docs/language/websocket.md",
+      "name": "blasto:websocket",
+      "options": [
+        {
+          "description": "Plain headers for the start of the connection. Put a name with a dash in quotes.",
+          "name": "headers"
+        },
+        {
+          "description": "The environment variable that holds a bearer token.",
+          "name": "bearerEnv"
+        },
+        {
+          "description": "The environment variable that holds a user name and password with a colon between them.",
+          "name": "basicEnv"
+        },
+        {
+          "description": "Headers whose values come from environment variables.",
+          "name": "headersEnv"
+        },
+        {
+          "description": "Parts after the ? of the address whose values come from environment variables.",
+          "name": "queryEnv"
+        },
+        {
+          "description": "The name of the message format that both sides agree on, such as graphql-transport-ws.",
+          "name": "protocol"
+        },
+        {
+          "description": "How many more times to try to connect.",
+          "name": "maxRetries"
+        },
+        {
+          "description": "How long to wait for the connection and then for each message, in milliseconds.",
+          "name": "timeoutMs"
+        }
+      ],
+      "summary": "Keep a connection open and exchange messages, such as in a chat.",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "example": "query(\"SELECT name FROM drinks\", \"[]\")",
       "functions": [
         {

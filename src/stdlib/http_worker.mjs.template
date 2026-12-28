@@ -52,7 +52,7 @@ async function host_http(request, env, run) {
   const end = Date.now() + request.timeoutMs
   // A stream may take longer than one limit. Its limit covers the start and
   // then each wait for more text.
-  const control = shape === 'stream' ? new AbortController() : null
+  const control = shape === 'stream' || shape === 'socket' ? new AbortController() : null
   const signal = control?.signal ?? AbortSignal.timeout(request.timeoutMs)
   const timer = control && setTimeout(() => control.abort(), request.timeoutMs)
   const problem = (reason, again = false) => ({ reason: '!' + reason, again })
@@ -98,11 +98,19 @@ async function host_http(request, env, run) {
 
   async function read(response, url) {
     const { status, ok } = response
+    if (shape === 'socket' && status === 101) {
+      clearTimeout(timer)
+      return { text: run.opened(response) }
+    }
     const again = status === 429 || status >= 500
     const retryAfter = response.headers.get('retry-after')
     if (!ok && !full) {
       await response.body?.cancel()
       return { ...problem(`HTTP ${status}`, again), retryAfter }
+    }
+    if (shape === 'socket') {
+      await response.body?.cancel()
+      return problem('the server did not open a WebSocket')
     }
     if (control) {
       clearTimeout(timer)

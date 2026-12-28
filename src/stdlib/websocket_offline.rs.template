@@ -1,0 +1,24 @@
+// Used by check and test. No code here can open a connection.
+const BLASTO_WEBSOCKET_LARGE: usize = BLASTO_HTTP_LARGE;
+
+struct BlastoWebsocketSource;
+
+fn blasto_websocket_start(
+    _id: u32,
+    _request: BlastoHttpRequest,
+    _protocols: &[String],
+) -> Result<BlastoWebsocketSource, String> {
+    Err("the network is off in tests".into())
+}
+
+impl BlastoWebsocketSource {
+    fn send(&mut self, _message: BlastoWebsocketEvent) -> Result<(), String> {
+        Err(BLASTO_WEBSOCKET_CLOSED.into())
+    }
+
+    fn pull(&mut self) -> Result<Option<BlastoWebsocketEvent>, String> {
+        Err(BLASTO_WEBSOCKET_BROKEN.into())
+    }
+
+    fn close(self, _code: u16, _reason: &str) {}
+}

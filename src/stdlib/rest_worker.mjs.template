@@ -195,7 +195,21 @@ async function host_rest(request, env) {
       const moved = () => file && [301, 302, 303, 307, 308].includes(response.status)
       const follows = ['gcp', 'azure'].includes(request.module) && moved()
       const refused = !request.full && request.auth === 'signed' && !response.ok && !follows
-      const code = refused ? await blastoRestCode(response) : ''
+      let code = refused ? await blastoRestCode(response) : ''
+      // A caller who wants the whole reply still needs its text after this.
+      if (request.full && request.auth === 'signed' && !response.ok && response.status !== 304) {
+        const { status, headers } = response
+        const chunks = []
+        let size = 0
+        for await (const chunk of response.body ?? []) {
+          size += chunk.byteLength
+          if (size > maxBytes) return `!the reply exceeds ${maxMiB} MiB`
+          chunks.push(chunk)
+        }
+        const body = new Blob(chunks)
+        code = await blastoRestCode(new Response(body, { headers }))
+        response = new Response(body, { status, headers })
+      }
       const again = response.status === 429 || response.status >= 500 || blastoRestSlow.test(code)
       if (again && attempt < retries && Date.now() + 500 * 2 ** attempt < end) {
         if (!refused) await response.body?.cancel()

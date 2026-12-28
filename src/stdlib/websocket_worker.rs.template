@@ -1,0 +1,62 @@
+const BLASTO_WEBSOCKET_LARGE: usize = BLASTO_HTTP_WORKER_LARGE;
+
+// The Worker keeps the connection open under this number.
+struct BlastoWebsocketSource(u32);
+
+fn blasto_websocket_start(
+    id: u32,
+    mut request: BlastoHttpRequest,
+    protocols: &[String],
+) -> Result<BlastoWebsocketSource, String> {
+    // The Worker adds the rest of the handshake.
+    request.headers.push(("Upgrade", "websocket".into()));
+    let http = blasto_http_message(&request, id);
+    let protocols = quoted(&protocols.join(","));
+    blasto_std_host(&format!(
+        r#"{{"module":"websocket","shape":"open","stream":{id},"protocols":{protocols},"http":{http}}}"#
+    ))?;
+    Ok(BlastoWebsocketSource(id))
+}
+
+impl BlastoWebsocketSource {
+    // Every step counts as a part, like the parts of a long reply.
+    fn ask(&self, step: &str) -> Result<String, String> {
+        let id = self.0;
+        blasto_std_host(&format!(
+            r#"{{"module":"websocket","shape":"next","stream":{id},{step}}}"#
+        ))
+    }
+
+    fn send(&mut self, message: BlastoWebsocketEvent) -> Result<(), String> {
+        let step = match message {
+            BlastoWebsocketEvent::Text(text) => format!(r#""text":{}"#, quoted(&text)),
+            BlastoWebsocketEvent::Bytes(bytes) => {
+                format!(r#""base64":"{}""#, blasto_http_encode(&bytes))
+            }
+            BlastoWebsocketEvent::Closed(..) => return Ok(()),
+        };
+        self.ask(&step).map(|_| ())
+    }
+
+    fn pull(&mut self) -> Result<Option<BlastoWebsocketEvent>, String> {
+        let reply = self.ask(r#""wait":true"#)?;
+        let broken = || BLASTO_WEBSOCKET_BROKEN.to_owned();
+        let rest = reply.get(1..).unwrap_or_default();
+        Ok(match reply.as_bytes().first() {
+            Some(b't') => Some(BlastoWebsocketEvent::Text(rest.into())),
+            Some(b'b') => {
+                Some(BlastoWebsocketEvent::Bytes(blasto_http_decode(rest).ok_or_else(broken)?))
+            }
+            Some(b'c') => {
+                let (code, reason) = rest.split_once(' ').ok_or_else(broken)?;
+                let code = code.parse().map_err(|_| broken())?;
+                Some(BlastoWebsocketEvent::Closed(code, reason.into()))
+            }
+            _ => None,
+        })
+    }
+
+    fn close(self, code: u16, reason: &str) {
+        let _ = self.ask(&format!(r#""code":{code},"reason":{}"#, quoted(reason)));
+    }
+}

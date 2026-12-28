@@ -189,8 +189,12 @@ fn dispatch(program: &mut Translation, signature: &str) {
     if program.uses_loop_budget {
         reset += "BLASTO_REMAINING.set(BLASTO_LIMIT); ";
     }
-    // A handler can leave a reply or a message open.
-    for (name, visit) in [("http", "Http"), ("rabbitmq", "Rabbitmq")] {
+    // A handler can leave a reply, a message or a connection open.
+    for (name, visit) in [
+        ("http", "Http"),
+        ("rabbitmq", "Rabbitmq"),
+        ("websocket", "Websocket"),
+    ] {
         let uses = |usage: &crate::stdlib::Usage| usage.modules.iter().any(|m| m.name == name);
         if program.stdlib.as_ref().is_some_and(uses) {
             reset += &format!("let _{name} = Blasto{visit}Visit; ");

@@ -35,6 +35,24 @@ Guide: `docs/language/http.md`
 | `nextEvent(reply: string): string` | `string` | Wait for the next message in a reply of server-sent events and return its data. Empty text means the reply has ended. |
 | `close(reply: string): string` | `string` | Stop reading an open reply before its end. Returns OK. |
 
+## blasto:websocket
+
+Keep a connection open and exchange messages, such as in a chat.
+
+Example: `connect("wss://example.com/orders")`
+
+Guide: `docs/language/websocket.md`
+
+| Function | Result | What it does |
+| --- | --- | --- |
+| `connect(url: string): string` | `string` | Open a WebSocket and return a value for sending and reading messages. |
+| `send(socket: string, text: string): string` | `string` | Send a text message over an open connection. Returns OK. |
+| `sendBytes(socket: string, base64: string): string` | `string` | Send a file or other bytes written as base64. Returns OK. |
+| `next(socket: string): string` | `string` | Wait for the next text message. Empty text means the connection has closed. |
+| `nextFull(socket: string): string` | `string` | Wait for the next message of any kind and return it as JSON. |
+| `close(socket: string): string` | `string` | Close the connection. Returns OK. |
+| `closeWith(socket: string, code: u32, reason: string): string` | `string` | Close the connection with a code from 3000 to 4999 and a reason. |
+
 ## blasto:sql
 
 Read and change rows in PostgreSQL, MySQL, SQLite or Cloudflare D1.

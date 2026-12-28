@@ -171,7 +171,7 @@ function main(url: string, question: string): void {
 }
 ```
 
-The [small example](https://github.com/blastoinc/blasto/tree/main/examples/streaming) runs this with a pretend service on your computer. It prints `Tea takes`, `about three` and `minutes.` one second apart.
+The [small example](https://github.com/blastoinc/blasto/tree/main/examples/streaming) runs this with a pretend service on your computer. It prints `Tea takes`, `about three` and `minutes.` one second apart. If your program also needs to write while the reply arrives, use a [WebSocket](websocket.md).
 
 `postStream` sends the request and returns once the service starts to answer. `nextEvent` waits for the next message. When the answer is complete, it returns an empty string.
 
