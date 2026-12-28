@@ -903,7 +903,13 @@ impl BlastoKafkaCluster {
     fn patient(&self, place: &str, name: &str, body: &str, topics: &str, parts: &str) -> Result<BlastoWireJson, String> {
         for step in 1.. {
             let reply = self.ask(place, name, body)?;
-            let busy = |item: &BlastoWireJson| blasto_kafka_busy(item.get("errorCode").number());
+            // Code 3 comes from a server that has not yet heard of a new
+            // partition. The list of partitions shows that it exists.
+            let known = matches!(name, "ListOffsets" | "Fetch" | "OffsetCommit");
+            let busy = |item: &BlastoWireJson| {
+                let code = item.get("errorCode").number();
+                blasto_kafka_busy(code) || (known && code == 3)
+            };
             let mut list = reply.get(topics).list().iter().flat_map(|topic| topic.get(parts).list());
             if step == BLASTO_KAFKA_TRIES || !(list.any(busy) || busy(&reply)) {
                 return Ok(reply);

@@ -173,6 +173,13 @@ Source preview. [RabbitMQ](docs/language/rabbitmq.md) could send one text and re
 
 [language.blastospec](spec/language.blastospec) revision 45 changes the rules for owner review. No website or package was published.
 
+## Wait for a new Kafka partition
+
+Source preview. Right after a topic grew, one of its servers could answer that it did not know the new partition. `describeTopic`, `consume` and `readMessages` then stopped with "Kafka has no topic with that name, or no partition with that number". They now ask again for about two seconds, as `produce` already did. Saving the place of a group does the same.
+
+- A unit test plays a server that needs a moment. It failed before the change. It also checks that the call gives up in the end and that other problems do not wait.
+- The full Linux check met this once with two real Kafka 4.4 servers.
+
 ## Reach all of Kafka, also from a Worker
 
 `blasto:kafka` could send one text and read partition 0. It now has 16 functions, and `command` sends any of the 79 requests in the protocol of Kafka 4.4. The same program runs in a Worker.
