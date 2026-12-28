@@ -825,12 +825,18 @@ fn blasto_memcached_translate(
             let mut packet = blasto_memcached_packet(line, 0x10, &group, &[], &[], 0)?;
             while packet.status == 0 && !packet.key.is_empty() {
                 let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
-                let text = format!("STAT {} {}", text(&packet.key), text(&packet.value));
-                total += text.len();
+                total += packet.key.len() + packet.value.len();
                 if total > BLASTO_MEMCACHED_LIMIT {
                     return Err(BLASTO_MEMCACHED_LARGE.into());
                 }
-                lines.push(Text(text));
+                if words == ["detail", "dump"] {
+                    // One answer holds the whole text form, with its end.
+                    let all = text(&packet.value);
+                    let all = all.lines().filter(|line| !line.is_empty() && *line != "END");
+                    lines.extend(all.map(|line| Text(line.to_owned())));
+                } else {
+                    lines.push(Text(format!("STAT {} {}", text(&packet.key), text(&packet.value))));
+                }
                 packet = blasto_memcached_read(line)?;
             }
             if packet.status != 0 {
@@ -877,7 +883,8 @@ fn blasto_memcached_translate(
             (key, value) = (word, &request.value);
             (says[0], says[1]) = ("STORED", "NOT_STORED");
         }
-        ("delete", [word]) => (code, key, says[0]) = (0x04, word, "DELETED"),
+        // The text form takes a zero here from older programs.
+        ("delete", [word] | [word, "0"]) => (code, key, says[0]) = (0x04, word, "DELETED"),
         ("incr" | "decr", [word, amount]) => {
             code = if name == "incr" { 0x05 } else { 0x06 };
             key = word;
@@ -893,7 +900,9 @@ fn blasto_memcached_translate(
         ("flush_all", []) => code = 0x08,
         ("flush_all", [ttl]) => {
             code = 0x08;
-            extras.extend(time(ttl)?.to_be_bytes());
+            // A time in the past means now.
+            let now = ttl.parse::<i64>().is_ok_and(|ttl| ttl < 0);
+            extras.extend(if now { 0 } else { whole(ttl)? }.to_be_bytes());
         }
         ("version", []) => (code, says[0]) = (0x0b, "VERSION"),
         ("mn", []) => (code, says[0]) = (0x0a, "MN"),

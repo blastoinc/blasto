@@ -286,12 +286,22 @@ try {
       await is(said('0'), 'command', 'decr', list(['sum', '30']))
       await is(said('DELETED'), 'command', 'delete', list(['sum']))
       await is(said('NOT_FOUND'), 'command', 'delete', list(['sum']))
+      await is(said('STORED'), 'send', 'set', list(['sum', '0', '0']), '7')
+      await is(said('DELETED'), 'command', 'delete', list(['sum', '0']))
+      await is(said('END'), 'command', 'get', list(['sum']))
       await is(said('STORED'), 'send', 'set', list(['late', '0', '-1']), 'x')
       await is(said('END'), 'command', 'get', list(['late']))
       await is(word, 'command', 'incr', list(['pie', 'x']))
       await is(word, 'send', 'append', list(['pie', 'bad', '0']), 'x')
       await is(word, 'send', 'prepend', list(['pie', '0', 'bad']), 'x')
       await is(said('OK'), 'command', 'stats', list(['detail', 'on']))
+      if (place !== 'binary password') {
+        await is(said('STORED'), 'send', 'set', list(['cup:tea', '0', '0']), 'x')
+        await is(said('STORED'), 'send', 'set', list(['jar:tea', '0', '0']), 'x')
+        const { reply, lines } = JSON.parse(await call(url, 'command', 'stats', list(['detail', 'dump'])))
+        assert.equal(reply, 'END')
+        assert.deepEqual(lines.map(line => line.replace(/ get .*/, '')).sort(), ['PREFIX cup', 'PREFIX jar'])
+      }
       await is(said('OK'), 'command', 'stats', list(['detail', 'off']))
       await is(said('RESET'), 'command', 'stats', list(['reset']))
       await is(said('MN'), 'word', 'mn')
@@ -300,6 +310,9 @@ try {
       await is(said('END', [], { values: [{ key: 'pie', flags: 0, value: 'Plum' }] }), 'command', 'get', list(['pie']))
       if (place.includes('binary')) {
         await is('!this cache uses the older form, which does not have this command. Try ?protocol=ascii at the end of the address', 'command', 'mg', list(['pie', 'v']))
+        await is(said('OK'), 'command', 'flush_all', list(['-1']))
+        await is(said('END'), 'command', 'get', list(['pie']))
+        await is(said('STORED'), 'send', 'set', list(['pie', '0', '0']), 'Plum')
         await is(said('OK'), 'word', 'flush_all')
         await is(said('END'), 'command', 'get', list(['pie']))
         continue
