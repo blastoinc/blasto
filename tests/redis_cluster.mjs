@@ -192,6 +192,17 @@ try {
     const silent = net.createServer(socket => socket.on('error', () => {}))
     await new Promise(done => silent.listen(0, '127.0.0.1', done))
     assert.equal(await use(['set', 'drink', 'Tea'], { REDIS_URL: `${address(silent.address().port)},${address(ports[home])}` }), 'OK')
+    // A Worker call that is already over does not reach a later server. Make its
+    // long limits short for this check.
+    if (side === 'worker') {
+      const { setTimeout } = globalThis
+      globalThis.setTimeout = (work, time, ...rest) => setTimeout(work, time >= 5000 ? time / 20 : time, ...rest)
+      const many = [...Array(8).fill(address(silent.address().port)), address(ports[home])].join(',')
+      assert.equal(await use(['incr', 'late', ''], { REDIS_URL: many }), '!the cache took too long to answer')
+      await wait(1500)
+      globalThis.setTimeout = setTimeout
+      await is('0', 'del', 'late')
+    }
     silent.close()
 
     // A server that leaves out the name means the computer that answered, and

@@ -50,16 +50,35 @@ async function host_redis(request, env, run) {
   }
 }
 
+// A call that has already failed must not connect again and send its command.
+function redisLimit(keep) {
+  const reason = 'the cache took too long to answer'
+  let over = false
+  return {
+    stop() {
+      over = true
+      return reason
+    },
+    opened(socket) {
+      keep(socket)
+      if (!over) return
+      try { socket.close()?.catch(() => {}) } catch {}
+      throw reason
+    },
+  }
+}
+
 async function redisServer(request, url) {
   let open
   let timer
+  const limit = redisLimit(socket => { open = socket })
   const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject('the cache took too long to answer'), 30000)
+    timer = setTimeout(() => reject(limit.stop()), 30000)
   })
   // A string is a fixed reason. Anything else could hold private details.
   try {
     const run = line => redisRun(request, line)
-    return '=' + await Promise.race([redisFollow(request, url, socket => { open = socket }, run), late])
+    return '=' + await Promise.race([redisFollow(request, url, limit.opened, run), late])
   } catch (error) {
     return '!' + (typeof error === 'string' ? error : 'could not connect to the cache')
   } finally {
@@ -90,11 +109,12 @@ async function redisListen({ shape, stream, timeoutMs, call }, env, run) {
     }
     const start = async () => {
       let timer
+      const limit = redisLimit(open => { socket = open })
       const late = new Promise((_, reject) => {
-        timer = setTimeout(() => reject('the cache took too long to answer'), 30000)
+        timer = setTimeout(() => reject(limit.stop()), 30000)
       })
       try {
-        return await Promise.race([redisFollow(call, url, open => { socket = open }, join), late])
+        return await Promise.race([redisFollow(call, url, limit.opened, join), late])
       } catch (error) {
         try { socket?.close()?.catch(() => {}) } catch {}
         throw typeof error === 'string' ? error : 'could not connect to the cache'

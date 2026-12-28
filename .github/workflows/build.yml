@@ -174,7 +174,13 @@ jobs:
         run: |
           command -v redis-server || (sudo apt-get update && sudo apt-get install -y redis-server)
           node --no-warnings tests/redis.mjs "$CLI"
-          node --no-warnings tests/redis_cluster.mjs "$CLI"
+          # The cluster test needs Redis 7. Ubuntu 22.04 has an older one.
+          name=redis-7.2.11
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/redis.tgz" "https://download.redis.io/releases/$name.tar.gz"
+          echo "2f9886eca68d30114ad6a01da65631f8007d802fd3e6c9fac711251e6390323d  $RUNNER_TEMP/redis.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/redis.tgz" -C "$RUNNER_TEMP"
+          make -C "$RUNNER_TEMP/$name" -j4 MALLOC=libc redis-server > /dev/null
+          PATH="$RUNNER_TEMP/$name/src:$PATH" node --no-warnings tests/redis_cluster.mjs "$CLI"
       - name: Use real Memcached servers from a native program and a Worker
         if: runner.os == 'Linux'
         run: |
