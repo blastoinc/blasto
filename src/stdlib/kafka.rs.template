@@ -20,6 +20,7 @@ struct BlastoKafkaOptions {
     key: Option<String>,
     headers: Option<String>,
     compress: Option<bool>,
+    compress_as: Option<String>,
     group: Option<String>,
     offset: Option<String>,
     partition: Option<u32>,
@@ -600,12 +601,17 @@ impl BlastoKafkaMessage {
 /// The size of the numbers between the checksum and the first message.
 const BLASTO_KAFKA_HEAD: usize = 40;
 
+/// Kafka's number for a way to make messages smaller.
+fn blasto_kafka_form(name: &str) -> Option<u8> {
+    ["gzip", "snappy", "lz4", "zstd"].iter().position(|known| *known == name).map(|at| at as u8 + 1)
+}
+
 /// Pack messages the way Kafka stores them. A transaction also gives the
 /// numbers of its sender.
 fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
     let mut sender = [("producerId", -1i64), ("producerEpoch", -1), ("baseSequence", -1)];
     let mut transaction = false;
-    let mut compress = false;
+    let mut form = 0;
     let list = match value {
         BlastoWireJson::Map(map) => {
             for (name, value) in map {
@@ -614,7 +620,10 @@ fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
                         found.1 = number.parse().map_err(|_| BLASTO_KAFKA_VALUE)?;
                     }
                     (None, BlastoWireJson::Flag(flag)) if name == "transactional" => transaction = *flag,
-                    (None, BlastoWireJson::Flag(flag)) if name == "compress" => compress = *flag,
+                    (None, BlastoWireJson::Flag(flag)) if name == "compress" => form = u8::from(*flag),
+                    (None, BlastoWireJson::Text(text)) if name == "compress" => {
+                        form = blasto_kafka_form(text).ok_or(BLASTO_KAFKA_VALUE)?;
+                    }
                     (None, BlastoWireJson::List(_)) if name == "messages" => {}
                     _ => return Err(BLASTO_KAFKA_VALUE),
                 }
@@ -657,12 +666,19 @@ fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
         body.extend(record);
     }
     // The numbers in front stay as they are.
-    let small = compress.then(|| blasto_pack_gzip(&body[BLASTO_KAFKA_HEAD..]));
+    let plain = &body[BLASTO_KAFKA_HEAD..];
+    let small = match form {
+        1 => Some(blasto_pack_gzip(plain)),
+        2 => Some(blasto_pack_snappy(plain)),
+        3 => Some(blasto_pack_lz4(plain)),
+        4 => Some(blasto_pack_zstd(plain)),
+        _ => None,
+    };
     if let Some(small) = small.filter(|small| small.len() < body.len() - BLASTO_KAFKA_HEAD) {
         body.truncate(BLASTO_KAFKA_HEAD);
         body.extend(small);
         // The last bits of the second byte say how the messages are packed.
-        body[1] |= 1;
+        body[1] |= form;
     }
     let mut out = vec![0; 8];
     out.extend((body.len() as i32 + 9).to_be_bytes());
@@ -1002,6 +1018,9 @@ fn blasto_kafka_spread(key: &[u8]) -> i64 {
 
 /// Send messages and return where each one landed.
 fn blasto_kafka_send_all(topic: &str, messages: &[BlastoWireJson], options: &BlastoKafkaOptions) -> Result<Vec<(i64, i64)>, String> {
+    if options.compress_as.as_ref().is_some_and(|form| blasto_kafka_form(form).is_none()) {
+        return Err("compressAs can be gzip, snappy, lz4 or zstd".into());
+    }
     let wrong = "write each message as text, or as an object with value, key, headers, partition and timestamp";
     let cluster = BlastoKafkaCluster::open(BlastoKafkaCall::new(options), Some(topic), true)?;
     let parts = cluster.partitions();
@@ -1027,6 +1046,11 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoWireJson], options: &Bla
     if missing {
         return Err("this topic has no partition with that number".into());
     }
+    let compress = match (options.compress, &options.compress_as) {
+        (Some(false), _) | (None, None) => "false".into(),
+        (Some(true), None) => "true".into(),
+        (_, Some(form)) => blasto_wire_quote(form),
+    };
     let mut offsets = vec![0; messages.len()];
     let mut done = false;
     let half = |reason: String, done: bool| match reason.as_str() {
@@ -1046,7 +1070,6 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoWireJson], options: &Bla
                 let mine = messages.iter().zip(&places).filter(|(_, place)| *place == part);
                 let mut out = String::new();
                 BlastoWireJson::List(mine.map(|(message, _)| message.clone()).collect()).write(&mut out);
-                let compress = options.compress.unwrap_or(false);
                 data.push(format!("{{\"index\":{part},\"records\":{{\"compress\":{compress},\"messages\":{out}}}}}"));
             }
             let body = format!(
@@ -1255,7 +1278,7 @@ fn blasto_kafka_change(options: &BlastoKafkaOptions, name: &str, body: &str, lis
 }
 
 fn blasto_kafka_simple(options: &BlastoKafkaOptions) -> bool {
-    let texts = [&options.key, &options.headers, &options.group, &options.offset];
+    let texts = [&options.key, &options.headers, &options.group, &options.offset, &options.compress_as];
     let counts = [options.partition, options.limit, options.wait_ms];
     texts.iter().all(|text| text.is_none()) && counts.iter().all(Option::is_none) && options.compress != Some(true)
 }

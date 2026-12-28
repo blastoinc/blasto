@@ -86,6 +86,12 @@ produceMany("orders", ["Tea", "Pie"], { compress: true })
 
 You read them as usual. Any Kafka program can open them, because this is the common gzip form. Messages that would not get smaller are sent as they are.
 
+If other programs on your server expect another form, name it with `compressAs`. It can be `gzip`, `snappy`, `lz4` or `zstd`.
+
+```text
+produceMany("orders", ["Tea", "Pie"], { compressAs: "zstd" })
+```
+
 If a call runs out of time, Kafka may still have saved the message. The reason says so. Send it again only if a second copy does no harm.
 
 ## Set up topics and groups
@@ -173,7 +179,7 @@ You can also set `KAFKA_REST_URL` to a small web service of your own that passes
 | `deleteGroup(group)` | `OK` when Kafka has forgotten the group. |
 | `command(name, fields)` | The whole reply to any request as JSON. |
 
-`produce` and `produceMany` also take `compress: true`. For the `Produce` request of `command`, write `records` as `{"compress":true,"messages":["Tea"]}`.
+`produce` and `produceMany` also take `compress: true` or `compressAs`. For the `Produce` request of `command`, write `records` as `{"compress":true,"messages":["Tea"]}`, or name the form as in `{"compress":"lz4","messages":["Tea"]}`.
 
 Every function also takes these options.
 
