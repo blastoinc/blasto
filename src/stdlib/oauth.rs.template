@@ -45,6 +45,8 @@ enum BlastoOauthEnd {
     Both(&'static str),
     /// Send the token with the ID and the secret of the app.
     Access(&'static str),
+    /// The same, with the token once more as proof. The lasting one goes with it.
+    Twice(&'static str),
     /// Send the token in a header, as in any other call.
     Bearer(&'static str),
     /// The same with DELETE.
@@ -409,7 +411,7 @@ const BLASTO_OAUTH_SERVICES: &[BlastoOauthService] = &[
         label: "Coinbase",
         sign_in: "https://login.coinbase.com/oauth2/auth",
         tokens: "https://login.coinbase.com/oauth2/token",
-        end: BlastoOauthEnd::Both("https://login.coinbase.com/oauth2/revoke"),
+        end: BlastoOauthEnd::Twice("https://login.coinbase.com/oauth2/revoke"),
         pkce: true,
         comma: true,
         ..BLASTO_OAUTH_PLAIN
@@ -417,6 +419,11 @@ const BLASTO_OAUTH_SERVICES: &[BlastoOauthService] = &[
 ];
 
 impl BlastoOauthService {
+    /// Discord refuses one of its scopes together with the second secret code.
+    fn takes_pkce(&self, scopes: &str) -> bool {
+        self.pkce && !(self.name == "discord" && scopes.split_whitespace().any(|scope| scope == "role_connections.write"))
+    }
+
     fn find(name: &str) -> Result<&'static Self, String> {
         let mut all = BLASTO_OAUTH_SERVICES.iter();
         all.find(|service| service.name == name)
@@ -558,7 +565,7 @@ fn blasto_oauth_sign_in_url(pending: String, options: BlastoOauthOptions) -> Res
         let scopes = scopes.join(if service.comma { "," } else { " " });
         fields.push(("scope".into(), scopes));
     }
-    if service.pkce {
+    if service.takes_pkce(saved.get("scopes")) {
         let hex = blasto_crypto_sha256(saved.get("verifier").into(), BlastoCryptoOptions::default())?;
         let pair = |at: usize| u8::from_str_radix(hex.get(at..at + 2)?, 16).ok();
         let bytes: Option<Vec<_>> = (0..hex.len()).step_by(2).map(pair).collect();
@@ -609,7 +616,7 @@ fn blasto_oauth_finish(
         ("code", reply.get("code")),
         ("redirect_uri", saved.get("returnTo")),
     ];
-    if service.pkce {
+    if service.takes_pkce(saved.get("scopes")) {
         fields.push(("code_verifier", saved.get("verifier")));
     }
     fields.extend(service.more);
@@ -695,6 +702,15 @@ fn blasto_oauth_sign_out(account: String, options: BlastoOauthOptions) -> Result
             ));
         }
         BlastoOauthEnd::Access(page) => send(page, token)?,
+        BlastoOauthEnd::Twice(page) => {
+            // Coinbase answers 200 even when it did nothing.
+            let until = saved.time("until");
+            if until != 0 && blasto_oauth_now()? >= until {
+                return Err(format!("the token for {} has ended. Use the account from fresh", service.label));
+            }
+            let fields = [("token", token), ("access_token", token)];
+            blasto_oauth_send(service, "POST", page, site, &fields, BlastoOauthProof::App, &options)?
+        }
         BlastoOauthEnd::Both(page) => {
             if refresh.is_empty() {
                 send(page, token)?

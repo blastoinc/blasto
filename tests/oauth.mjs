@@ -302,6 +302,25 @@ try {
     await run(['signOut', accounts.google])
     assert.match(log[0].sent.token, /^refresh-/)
     assert.match(await run(['signOut', accounts.github]), /^!GitHub has no address for this/)
+    // Coinbase wants the current token twice, and says OK to anything.
+    assert.equal(await run(['signOut', accounts.coinbase]), 'OK')
+    assert.equal(log.length, 1)
+    assert.match(log[0].sent.token, /^token-/)
+    assert.deepEqual(log[0].sent, { token: log[0].sent.token, access_token: log[0].sent.token, client_id: id, client_secret: secret })
+    seconds = 1
+    const { account: old } = await connect('coinbase')
+    seconds = 3600
+    await new Promise(done => setTimeout(done, 1100))
+    assert.equal(await run(['signOut', old]), '!the token for Coinbase has ended. Use the account from fresh')
+    assert.equal(log.length, 0)
+    // Discord refuses this scope together with a second secret code.
+    {
+      const { pending, page } = await begin('discord', 'identify role_connections.write')
+      assert.equal(page.searchParams.get('scope'), 'identify role_connections.write')
+      assert(!page.searchParams.has('code_challenge') && !page.searchParams.has('code_challenge_method'))
+      assert(!(await run(['finish', pending, `code=1&state=${page.searchParams.get('state')}`])).startsWith('!'))
+      assert.deepEqual([log[0].sent.code_verifier, log[0].sent.client_secret], [undefined, secret])
+    }
     await run(['signOut', accounts.meta])
     assert.equal(log[0].method, 'DELETE')
     await run(['signOut', accounts.square])
