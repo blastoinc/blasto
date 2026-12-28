@@ -194,6 +194,7 @@ jobs:
           echo "379af0b4faeb8d5263ed4024ff0781021578fbbc0744b368c245fa8045824155  $RUNNER_TEMP/mongodb.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/mongodb.tgz" -C "$RUNNER_TEMP"
           node --no-warnings tests/mongodb.mjs "$CLI" "$RUNNER_TEMP/$name/bin/mongod"
+          node --no-warnings tests/mongodb_sign_in.mjs "$CLI" "$RUNNER_TEMP/$name/bin/mongod"
       - name: Use real Kafka servers from a native program and a Worker
         if: runner.os == 'Linux'
         run: |

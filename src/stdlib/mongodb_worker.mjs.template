@@ -118,7 +118,7 @@ async function mongodbFollow(call, read, lines, token) {
   const given = mongodbDocument(call.filter)
   if (given.size && !token) token = given
   for (const item of [given, ...pipeline]) mongodbBytes(item)
-  const { ask, fresh } = await mongodbReady(call, read, lines)
+  const { ask, fresh } = await mongodbReady(call, read, lines, true)
   const how = mongodbMap([
     ...call.fullDocument ? [['fullDocument', 'updateLookup']] : [],
     ...call.beforeChange ? [['fullDocumentBeforeChange', 'whenAvailable']] : [],
@@ -203,16 +203,18 @@ function mongodbWatch(state, start, timeoutMs) {
 }
 
 // Find the server and the database of a call.
-async function mongodbReady(request, read, lines) {
+async function mongodbReady(request, read, lines, reads) {
   const database = request.databaseIsEnv ? read(request.database) : request.database
   if (!database) throw `missing environment variable ${request.database}`
   const uri = read(request.uri)
   if (!uri) throw `missing environment variable ${request.uri}`
-  const place = await mongodbPlace(uri, request.uri)
-  const line = await mongodbOpen(place, lines)
+  const place = await mongodbPlace(uri, request.uri, read)
+  const { line, prefer } = await mongodbOpen(place, lines, reads)
+  // A server that only copies changes answers when a question allows it.
+  const allows = name => prefer && name !== 'getMore' && name !== 'killCursors'
   return {
     line,
-    ask: (...parts) => line.ask(database, mongodbMap(parts)),
+    ask: (...parts) => line.ask(database, mongodbMap([...parts, ...allows(parts[0][0]) ? [['$readPreference', prefer]] : []])),
     safe: place.concern.size ? [['writeConcern', place.concern]] : [],
     fresh: place.level ? [['readConcern', mongodbMap([['level', place.level]])]] : [],
   }
@@ -302,7 +304,7 @@ async function mongodbRun(request, read, lines) {
   const projection = mongodbDocument(request.projection)
   if (action.endsWith('File')) {
     mongodbBytes(filter)
-    return mongodbFiles(request, filter, await mongodbReady(request, read, lines))
+    return mongodbFiles(request, filter, await mongodbReady(request, read, lines, action === 'downloadFile'))
   }
   const several = ['insertMany', 'aggregate', 'transaction'].includes(action)
   const given = several ? mongodbParse(request.document) : request.document ? mongodbDocument(request.document) : new Map()
@@ -320,7 +322,9 @@ async function mongodbRun(request, read, lines) {
   // Turn the values into bytes before anything connects.
   for (const item of [filter, sort, projection, ...several ? given : [given]]) mongodbBytes(item)
 
-  const { line, ask, safe, fresh } = await mongodbReady(request, read, lines)
+  const reads = ['find', 'findOne', 'countDocuments', 'distinct'].includes(action)
+    || (action === 'aggregate' && !given.some(step => step.has('$out') || step.has('$merge')))
+  const { line, ask, safe, fresh } = await mongodbReady(request, read, lines, reads)
   // Read every document of a search, up to the size limit.
   const list = async (reply) => {
     const texts = []
@@ -424,16 +428,19 @@ function mongodbReply(reply) {
 }
 
 // Read mongodb://name:password@host:port,host:port/database?option=value.
-async function mongodbPlace(uri, name) {
+async function mongodbPlace(uri, name, read) {
   const invalid = `environment variable ${name} is not a valid MongoDB address`
   const [, srv, sign, list, path = '', query = ''] = /^mongodb(\+srv)?:\/\/(?:([^@/]*)@)?([^/?@]+)(?:\/([^?]*))?(?:\?(.*))?$/s.exec(uri) ?? []
   if (!list) throw invalid
   const options = new Map()
+  const tags = []
   const learn = text => {
     for (const part of text.split('&').filter(Boolean)) {
       const [, key, value] = /^([^=]+)=(.*)$/s.exec(part) ?? []
       if (!key) throw invalid
       options.set(key.toLowerCase(), decodeURIComponent(value))
+      // Each of these is another choice, so all of them count.
+      if (key.toLowerCase() === 'readpreferencetags') tags.push(mongodbPairs(decodeURIComponent(value)))
     }
   }
   let user, password, source, hosts
@@ -460,16 +467,41 @@ async function mongodbPlace(uri, name) {
   const on = key => options.get(key) === 'true'
   const secure = options.has('tls') || options.has('ssl') ? on('tls') || on('ssl') : Boolean(srv)
   const way = options.get('authmechanism') ?? ''
-  if (!['', 'DEFAULT', 'SCRAM-SHA-1', 'SCRAM-SHA-256'].includes(way)) {
-    throw 'a Worker can sign in to MongoDB only with a user name and password'
+  if (way === 'MONGODB-X509') throw 'a Worker cannot sign in to MongoDB with a certificate. Use a user name and password or an AWS account'
+  if (!['', 'DEFAULT', 'SCRAM-SHA-1', 'SCRAM-SHA-256', 'MONGODB-AWS', 'PLAIN'].includes(way)) {
+    throw 'a Worker can sign in to MongoDB only with a user name and password or an AWS account'
   }
+  let token
+  if (way === 'MONGODB-AWS') {
+    token = mongodbPairs(options.get('authmechanismproperties') ?? '').get('AWS_SESSION_TOKEN')
+    if (!user) {
+      [user, password, token] = ['AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN'].map(key => read(key))
+      if (!user || !password) throw `missing environment variable ${user ? 'AWS_SECRET_ACCESS_KEY' : 'AWS_ACCESS_KEY_ID'}`
+    }
+    if (!/^[!-+\--~]+$/.test(user) || !/^[!-~]*$/.test(token ?? '')) throw 'the AWS key is not valid'
+  }
+  // This way sends the password itself.
+  if (way === 'PLAIN' && !secure) throw 'add tls=true to the address to sign in with PLAIN'
+  const outside = way === 'MONGODB-AWS' || way === 'PLAIN'
+  // Reading from a server that is behind by a limited time would need all of
+  // them to compare. The main server is never behind.
+  const mode = options.has('maxstalenessseconds') ? 'primary' : options.get('readpreference') ?? 'primary'
+  if (!['primary', 'primaryPreferred', 'secondary', 'secondaryPreferred', 'nearest'].includes(mode)) throw invalid
   const concern = new Map()
   const w = options.get('w')
   if (w) concern.set('w', /^\d+$/.test(w) ? BigInt(w) : w)
   if (options.has('journal')) concern.set('j', on('journal'))
   if (/^\d+$/.test(options.get('wtimeoutms') ?? '')) concern.set('wtimeout', BigInt(options.get('wtimeoutms')))
   const level = options.get('readconcernlevel')
-  return { hosts, secure, user, password, way, concern, level, direct: on('directconnection'), group: options.get('replicaset'), source: options.get('authsource') || source || 'admin' }
+  return { hosts, secure, user, password, token, way, concern, level, mode, tags, direct: on('directconnection'), group: options.get('replicaset'), source: outside ? '$external' : options.get('authsource') || source || 'admin' }
+}
+
+// Read name:value,name:value.
+function mongodbPairs(text) {
+  return mongodbMap(text.split(',').filter(Boolean).map(part => {
+    const cut = part.indexOf(':')
+    return cut < 0 ? [part, ''] : [part.slice(0, cut), part.slice(cut + 1)]
+  }))
 }
 
 // A mongodb+srv:// address keeps its servers in DNS. A Worker asks over HTTPS.
@@ -501,12 +533,29 @@ async function mongodbLookup(host) {
   return { hosts, options: allowed.filter(part => /^(authSource|replicaSet|loadBalanced)=/i.test(part)).join('&') }
 }
 
+// How well a server of a group fits a read, from 0 for the best. Without a
+// number it does not fit.
+function mongodbFit({ mode, tags }, main, reply) {
+  const labels = reply.get('tags')
+  const at = tags.length ? tags.findIndex(set => [...set].every(([name, value]) => labels?.get(name) === value)) : 0
+  if (main && mode !== 'nearest') return { primaryPreferred: 0, secondaryPreferred: 1000 }[mode]
+  if (at < 0) return undefined
+  return mode === 'primaryPreferred' ? at + 1 : at
+}
+
 // Only one server of a group accepts changes. Any server can say which one.
-async function mongodbOpen(place, lines) {
+// A read can go to another server if the address allows it.
+async function mongodbOpen(place, lines, reads) {
   const { connect } = await import('cloudflare:sockets')
-  const { hosts, user, source } = place
+  const { hosts, user, source, mode, tags } = place
+  const picks = reads && mode !== 'primary' && !place.direct
+  const wish = mongodbMap([['mode', mode], ...tags.length ? [['tags', tags]] : []])
+  let spare
   const tried = new Set()
   const queue = [...hosts]
+  // Spread the reads over the servers.
+  const mix = list => list.map(item => [Math.random(), item]).sort((a, b) => a[0] - b[0]).map(([, item]) => item)
+  if (picks) queue.splice(0, queue.length, ...mix(queue))
   let answered = false
   let other = false
   while (queue.length && tried.size < 10 && !lines.over) {
@@ -522,7 +571,7 @@ async function mongodbOpen(place, lines) {
       lines.push(line)
       const client = mongodbMap([['driver', mongodbMap([['name', 'blasto'], ['version', '1']])], ['os', mongodbMap([['type', 'Worker']])]])
       reply = await Promise.race([line.ask('admin', mongodbMap([['hello', 1n], ['client', client],
-        ...user ? [['saslSupportedMechs', `${source}.${user}`]] : []])), late])
+        ...user && source !== '$external' ? [['saslSupportedMechs', `${source}.${user}`]] : []])), late])
     } catch {
       line?.close()
       continue
@@ -537,20 +586,47 @@ async function mongodbOpen(place, lines) {
       line.close()
       continue
     }
-    if (reply.get('isWritablePrimary') || place.direct) {
-      if (user) await mongodbSign(line, place, reply.get('saslSupportedMechs'))
-      return line
+    const main = reply.get('isWritablePrimary')
+    const sign = () => user ? mongodbSign(line, place, reply.get('saslSupportedMechs')) : undefined
+    // A router passes a question on to a server that fits.
+    const router = reply.get('msg') === 'isdbgrid'
+    if (router || place.direct || (main && (!picks || !reply.get('setName')))) {
+      await sign()
+      const only = place.direct && reply.get('setName') && !main
+      return { line, prefer: !reads ? undefined : router && mode !== 'primary' ? wish : only ? mongodbMap([['mode', 'primaryPreferred']]) : undefined }
     }
-    line.close()
-    const [, hostname, port] = /^(.+):(\d+)$/.exec(reply.get('primary') ?? '') ?? []
-    if (hostname) queue.unshift({ hostname, port: Number(port) })
+    const names = [reply.get('primary'), ...picks ? mix([...reply.get('hosts') ?? [], ...reply.get('passives') ?? []]) : []]
+    const more = names.flatMap(name => {
+      const [, hostname, port] = /^(.+):(\d+)$/.exec(name ?? '') ?? []
+      return hostname ? [{ hostname, port: Number(port) }] : []
+    })
+    if (!picks) {
+      line.close()
+      queue.unshift(...more)
+      continue
+    }
+    queue.push(...more)
+    const rank = main || (reply.get('secondary') && !reply.get('hidden')) ? mongodbFit(place, main, reply) : undefined
+    if (rank === undefined || rank >= (spare?.rank ?? Infinity)) {
+      line.close()
+      continue
+    }
+    spare?.line.close()
+    spare = { line, rank, sign }
+    if (rank === 0) break
+  }
+  if (spare && !lines.over) {
+    await spare.sign()
+    return { line: spare.line, prefer: wish }
   }
   if (other) throw 'the database is not in the group that the address names in replicaSet'
+  if (answered && picks) throw 'the database has no server that fits readPreference in the address right now'
   throw answered ? 'the database has no server that accepts changes right now' : 'could not connect to the database'
 }
 
 // Prove the password without sending it, and check that the server knows it too.
-async function mongodbSign(line, { user, password, source, way }, known) {
+async function mongodbSign(line, place, known) {
+  const { user, password, source, way } = place
   const strong = way === 'SCRAM-SHA-256' || (way !== 'SCRAM-SHA-1' && known?.includes?.('SCRAM-SHA-256'))
   const hash = strong ? 'SHA-256' : 'SHA-1'
   const bytes = text => new TextEncoder().encode(text)
@@ -564,7 +640,13 @@ async function mongodbSign(line, { user, password, source, way }, known) {
     }
     return { reply, text: new TextDecoder().decode(reply.get('payload')?.bytes) }
   }
-  const payload = text => mongodbSpecial(5, mongodbBinary(bytes(text), 0))
+  const payload = data => mongodbSpecial(5, mongodbBinary(typeof data === 'string' ? bytes(data) : data, 0))
+  if (way === 'PLAIN') {
+    const { reply } = await ask(['saslStart', 1n], ['mechanism', way], ['payload', payload(`\0${user}\0${password}`)])
+    if (!reply.get('done')) throw mongodbRefused
+    return
+  }
+  if (way === 'MONGODB-AWS') return mongodbSignAws(place, ask, payload)
   // Different ways to type a password must give the same bytes. The first list
   // holds other kinds of space, and the second holds letters nobody can see.
   let secret = password.replace(/[\u00a0\u1680\u2000-\u200b\u202f\u205f\u3000]/g, ' ')
@@ -598,6 +680,41 @@ async function mongodbSign(line, { user, password, source, way }, known) {
   for (let last = second.reply, tries = 0; !last.get('done') && tries < 3; tries++) {
     last = (await ask(['saslContinue', 1n], id, ['payload', payload('')])).reply
   }
+}
+
+// Sign a question to AWS with the key. The database asks it and learns whose
+// key it is, and never sees the key.
+async function mongodbSignAws({ user, password, token }, ask, payload) {
+  const mine = crypto.getRandomValues(new Uint8Array(32))
+  const first = (await ask(['saslStart', 1n], ['mechanism', 'MONGODB-AWS'],
+    ['payload', payload(mongodbBytes(new Map([['r', mongodbSpecial(5, mongodbBinary(mine, 0))], ['p', 110n]])))])).reply
+  const said = mongodbRead(first.get('payload')?.bytes ?? new Uint8Array(5))
+  const both = said.get('s')?.bytes
+  const host = said.get('h')
+  if (both?.length !== 64 || !mine.every((byte, at) => both[at] === byte)) throw mongodbRefused
+  if (typeof host !== 'string' || host.length > 255 || !/^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*$/.test(host)) throw mongodbRefused
+  const region = host === 'sts.amazonaws.com' ? 'us-east-1' : host.split('.')[1] ?? 'us-east-1'
+
+  const bytes = text => new TextEncoder().encode(text)
+  const hex = data => Array.from(new Uint8Array(data), byte => byte.toString(16).padStart(2, '0')).join('')
+  const hash = async text => hex(await crypto.subtle.digest('SHA-256', bytes(text)))
+  const mac = async (key, text) => new Uint8Array(await crypto.subtle.sign('HMAC',
+    await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), bytes(text)))
+  const body = 'Action=GetCallerIdentity&Version=2011-06-15'
+  const time = new Date().toISOString().replace(/[-:]|\.\d+/g, '')
+  const headers = [['content-length', body.length], ['content-type', 'application/x-www-form-urlencoded'], ['host', host], ['x-amz-date', time],
+    ...token ? [['x-amz-security-token', token]] : [],
+    ['x-mongodb-gs2-cb-flag', 'n'], ['x-mongodb-server-nonce', btoa(String.fromCharCode(...both))]]
+  const names = headers.map(([name]) => name).join(';')
+  const request = ['POST', '/', '', ...headers.map(([name, value]) => `${name}:${value}`), '', names, await hash(body)].join('\n')
+  const scope = `${time.slice(0, 8)}/${region}/sts/aws4_request`
+  let key = bytes(`AWS4${password}`)
+  for (const part of scope.split('/')) key = await mac(key, part)
+  const signature = hex(await mac(key, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${await hash(request)}`))
+  const proof = mongodbMap([['a', `AWS4-HMAC-SHA256 Credential=${user}/${scope}, SignedHeaders=${names}, Signature=${signature}`],
+    ['d', time], ...token ? [['t', token]] : []])
+  const { reply } = await ask(['saslContinue', 1n], ['conversationId', first.get('conversationId')], ['payload', payload(mongodbBytes(proof))])
+  if (!reply.get('done')) throw mongodbRefused
 }
 
 // Send one command at a time and read its reply.
