@@ -286,6 +286,14 @@
       "name": "accessTokenEnv"
     },
     {
+      "description": "The variable with your own certificate, as a path or as text. The default is KAFKA_CERTIFICATE.",
+      "name": "certificateEnv"
+    },
+    {
+      "description": "The variable with the key of your certificate. The default is KAFKA_CERTIFICATE_KEY.",
+      "name": "certificateKeyEnv"
+    },
+    {
       "description": "Keep messages with the same key in order, in one partition.",
       "name": "key"
     },

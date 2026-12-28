@@ -3,10 +3,12 @@ struct BlastoRabbitmqWire(u32);
 impl BlastoRabbitmqWire {
     fn open(call: &BlastoRabbitmqCall, id: u32) -> Result<Self, String> {
         blasto_std_host(&format!(
-            r#"{{"module":"rabbitmq","shape":"open","line":{id},"url":{},"rest":{},"about":{}}}"#,
+            r#"{{"module":"rabbitmq","shape":"open","line":{id},"url":{},"rest":{},"about":{},"certificate":{},"own":{}}}"#,
             quoted(call.url_env),
             quoted(call.rest_env),
-            quoted(&blasto_wire_base64(&blasto_rabbitmq_about()))
+            quoted(&blasto_wire_base64(&blasto_rabbitmq_about())),
+            quoted(call.certificate_env),
+            call.own
         ))?;
         Ok(Self(id))
     }

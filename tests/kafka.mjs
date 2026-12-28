@@ -29,6 +29,7 @@ const calls = {
   createTopic: 'createTopic(a)', wide: 'createTopic(a, { partitions: 3, copies: 1 })', copied: 'createTopic(a, { copies: 5 })', deleteTopic: 'deleteTopic(a)', setPartitions: 'setPartitions(a, 4)',
   getSettings: 'getSettings(a)', setSetting: 'setSetting(a, b, c)', listGroups: 'listGroups()', getOffsets: 'getOffsets(a)',
   saveOffset: 'saveOffset(a, b, c)', saveSecond: 'saveOffset(a, b, c, { partition: 1 })', deleteGroup: 'deleteGroup(a)', command: 'command(a, b)', there: 'command(a, b, { server: 1 })', other: 'command(a, b, { server: 2 })', nowhere: 'command(a, b, { server: 9 })',
+  own: 'consume(a, { certificateEnv: "CAFE_CERTIFICATE", certificateKeyEnv: "CAFE_KEY" })',
   signed: 'consume(a, { userEnv: "CAFE_USER", passwordEnv: "CAFE_PASSWORD" })', token: 'consume(a, { accessTokenEnv: "CAFE_TOKEN" })',
 }
 const names = [...new Set(Object.values(calls).map(code => code.split('(')[0]))]
@@ -75,25 +76,29 @@ const free = () => new Promise(done => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)) })
 })
 const control = await free()
-const ports = [[await free(), await free(), await free()], [await free(), await free(), await free()]]
-const [open, signed, safe] = ports[0]
+const ports = [[await free(), await free(), await free(), await free()], [await free(), await free(), await free(), await free()]]
+const [open, signed, safe, strict] = ports[0]
 const password = 'pa"ss,=é'
 const certificate = (name, ...extra) => execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
   '-subj', `/CN=${name}`, '-keyout', `${name}.key`, '-out', `${name}.pem`, ...extra], { cwd: folder, stdio: 'ignore' })
 certificate('signer')
 certificate('kafka', '-CA', 'signer.pem', '-CAkey', 'signer.key', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost', '-addext', 'basicConstraints=critical,CA:FALSE')
 trust = readFileSync(join(folder, 'signer.pem'))
+// A program with its own certificate, and one that Kafka does not know.
+const client = ['-addext', 'basicConstraints=critical,CA:FALSE', '-addext', 'extendedKeyUsage=clientAuth']
+certificate('sam', '-CA', 'signer.pem', '-CAkey', 'signer.key', ...client)
+certificate('stranger', ...client)
 writeFileSync(join(folder, 'both.pem'), readFileSync(join(folder, 'kafka.key'), 'utf8') + readFileSync(join(folder, 'kafka.pem'), 'utf8'))
 const login = 'org.apache.kafka.common.security'
-ports.forEach(([open, signed, safe], at) => writeFileSync(join(folder, `server${at}.properties`), `
+ports.forEach(([open, signed, safe, strict], at) => writeFileSync(join(folder, `server${at}.properties`), `
 process.roles=${at ? 'broker' : 'broker,controller'}
 node.id=${at + 1}
 controller.quorum.voters=1@127.0.0.1:${control}
 controller.listener.names=CONTROLLER
 inter.broker.listener.name=OPEN
-listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
-advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe}
-listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,CONTROLLER:PLAINTEXT
+listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
+advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict}
+listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,STRICT:SSL,CONTROLLER:PLAINTEXT
 listener.name.signed.sasl.enabled.mechanisms=SCRAM-SHA-512,PLAIN
 listener.name.signed.scram-sha-512.sasl.jaas.config=${login}.scram.ScramLoginModule required;
 listener.name.signed.plain.sasl.jaas.config=${login}.plain.PlainLoginModule required user_plain="plain-secret";
@@ -102,6 +107,11 @@ listener.name.safe.scram-sha-256.sasl.jaas.config=${login}.scram.ScramLoginModul
 listener.name.safe.oauthbearer.sasl.jaas.config=${login}.oauthbearer.OAuthBearerLoginModule required unsecuredLoginStringClaim_sub="cafe";
 listener.name.safe.ssl.keystore.type=PEM
 listener.name.safe.ssl.keystore.location=${join(folder, 'both.pem')}
+listener.name.strict.ssl.keystore.type=PEM
+listener.name.strict.ssl.keystore.location=${join(folder, 'both.pem')}
+listener.name.strict.ssl.truststore.type=PEM
+listener.name.strict.ssl.truststore.location=${join(folder, 'signer.pem')}
+listener.name.strict.ssl.client.auth=required
 log.dirs=${join(folder, `data${at}`)}
 num.partitions=1
 offsets.topic.replication.factor=1
@@ -379,6 +389,31 @@ try {
       else assert.equal(said, wanted, `${side} ${action} ${JSON.stringify(env)}`)
       assert(!said.includes('secret'))
     }
+  }
+  // Show the server a certificate. It asks for one on this port.
+  const file = name => join(folder, name)
+  const read = name => readFileSync(file(name), 'utf8')
+  writeFileSync(file('sam-both.pem'), read('sam.key') + read('sam.pem'))
+  const strictly = { ...certificateFile, KAFKA_BROKERS: `127.0.0.1:${strict}` }
+  const owned = { KAFKA_CERTIFICATE: file('sam.pem'), KAFKA_CERTIFICATE_KEY: file('sam.key') }
+  const unknown = '!Kafka did not accept a certificate from this program'
+  for (const [env, action, wanted] of [
+    [{ ...strictly, ...owned }, 'consume', '["Mint tea"]'],
+    [{ ...strictly, KAFKA_CERTIFICATE: read('sam.pem'), KAFKA_CERTIFICATE_KEY: read('sam.key') }, 'consume', '["Mint tea"]'],
+    [{ ...strictly, KAFKA_CERTIFICATE: file('sam-both.pem') }, 'consume', '["Mint tea"]'],
+    [{ ...strictly, CAFE_CERTIFICATE: file('sam.pem'), CAFE_KEY: file('sam.key') }, 'own', '["Mint tea"]'],
+    [{ ...certificateFile, ...name, ...owned, KAFKA_BROKERS: encrypted }, 'consume', '["Mint tea"]'],
+    [{ ...strictly, ...owned, KAFKA_CERTIFICATE: file('stranger.pem'), KAFKA_CERTIFICATE_KEY: file('stranger.key') }, 'consume', unknown],
+    [{ ...strictly, KAFKA_BROKERS: `kafka+ssl://127.0.0.1:${strict}` }, 'consume', unknown],
+    [{ ...strictly, KAFKA_CERTIFICATE: file('sam.pem') }, 'consume', '!missing environment variable KAFKA_CERTIFICATE_KEY'],
+    [{ ...strictly, ...owned }, 'own', '!missing environment variable CAFE_CERTIFICATE'],
+    [{ ...strictly, ...owned, KAFKA_CERTIFICATE: file('none.pem') }, 'consume', '!could not read the file in KAFKA_CERTIFICATE'],
+    [{ ...strictly, ...owned, KAFKA_CERTIFICATE: file('sam.key') }, 'consume', '!KAFKA_CERTIFICATE holds no certificate in the PEM form'],
+    [{ ...strictly, ...owned, KAFKA_CERTIFICATE_KEY: file('sam.pem') }, 'consume', '!KAFKA_CERTIFICATE_KEY holds no key in the PEM form, or the key has a password'],
+    [{ ...strictly, ...owned, KAFKA_CERTIFICATE_KEY: file('stranger.key') }, 'consume', '!the certificate and the key of this program do not fit together'],
+  ]) assert.equal(await sides.native(env, action, 'native-java'), wanted, JSON.stringify(env))
+  for (const [env, action] of [[{ ...strictly, ...owned }, 'consume'], [strictly, 'own']]) {
+    assert.equal(await sides.worker(env, action, 'worker-java'), '!a Worker cannot use its own certificate for Kafka')
   }
   // PLAIN sends the password itself, so check it apart from the others.
   const hidden = { KAFKA_BROKERS: `127.0.0.1:${signed}`, KAFKA_USER: 'plain', KAFKA_PASSWORD: 'plain-secret' }

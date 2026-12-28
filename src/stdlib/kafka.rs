@@ -122,6 +122,16 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "certificateEnv",
+            rust: "certificate_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "certificateKeyEnv",
+            rust: "certificate_key_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "key",
             rust: "key",
             kind: OptionKind::TextFor(&["produce"]),
