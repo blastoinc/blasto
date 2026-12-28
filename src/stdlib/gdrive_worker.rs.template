@@ -1,6 +1,7 @@
 // Send the name of the token's variable, and the Worker reads it. Only an
 // account from blasto:oauth is already here.
 fn blasto_gdrive_transport(request: BlastoGdriveRequest) -> Result<String, String> {
+    blasto_rest_fits_body(&request.body)?;
     let account = blasto_account()?.map_or(String::new(), |account| account.token);
     blasto_std_host(&blasto_gdrive_message(&request, &account))
         .map_err(|reason| blasto_gdrive_reply(request.action, reason))
@@ -20,8 +21,9 @@ fn blasto_gdrive_reply(action: &str, reason: String) -> String {
 fn blasto_gdrive_message(request: &BlastoGdriveRequest, account: &str) -> String {
     let (content_type, body) = if request.action == "upload" {
         let name = quoted(&request.name);
-        let details = format!(r#"{{"name":{name},"mimeType":"text/plain"}}"#);
-        blasto_gdrive_multipart(&details, &request.body)
+        let kind = quoted(blasto_gdrive_kind(&request.kind));
+        let details = format!(r#"{{"name":{name},"mimeType":{kind}}}"#);
+        blasto_gdrive_multipart(&details, &request.body, &request.kind)
     } else {
         Default::default()
     };

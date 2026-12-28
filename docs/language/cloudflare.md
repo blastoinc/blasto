@@ -159,9 +159,11 @@ These calls can change or delete anything your token may touch. Never let a visi
 | Function | Result |
 | --- | --- |
 | `r2Get(key)` | The text of the file. It fails if there is none. |
+| `r2GetBytes(key)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `r2Put(key, body)` | `OK`. It replaces an older file with the same key. |
 | `r2Delete(key)` | `OK`, even if there was no such file. |
 | `kvGet(key)` | The saved text. It fails if there is none. |
+| `kvGetBytes(key)` | Any saved value as base64, up to 16 MiB. |
 | `kvPut(key, value)` | `OK`. It replaces any older value. |
 | `kvDelete(key)` | `OK`, even if nothing was saved. |
 | `apiGet(path)` | The reply as text. |
@@ -179,13 +181,14 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `namespaceEnv` | `"CLOUDFLARE_KV_NAMESPACE_ID"` | The variable with the namespace ID. KV in native programs. |
 | `accountIdEnv` | `"CLOUDFLARE_ACCOUNT_ID"` | The variable with the account ID. R2 and KV in native programs, and `ACCOUNT` in a path. |
 | `tokenEnv` | `"CLOUDFLARE_API_TOKEN"` | The variable with the token. The API everywhere, and KV in native programs. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `r2Put`, `kvPut`, `request`, `requestBytes` and `requestFull`. `kvPut` takes only a `Content-Type`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files, values, requests and replies hold UTF-8 text up to 1 MiB. `r2Put` marks the file as plain text.
+- `r2Get`, `kvGet`, requests and replies hold UTF-8 text up to 1 MiB. `r2Put` marks the file as plain text unless you name another kind. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
+- A native program can use another address for a local test or a bucket with a jurisdiction. Set `R2_ENDPOINT_URL` for R2 and `CLOUDFLARE_API_URL` for everything else.
 - An R2 key can hold up to 1024 bytes and a KV key up to 512 bytes. A KV key cannot be `.` or `..`.
 - A KV change can take 60 seconds or more to reach every place in the world. KV also allows one write to the same key each second.
 - `kvPut` keeps a value until you change or remove it. To let it run out, use `ttlSeconds` in a Worker with [`blasto:redis`](redis.md#use-it-in-a-cloudflare-worker).

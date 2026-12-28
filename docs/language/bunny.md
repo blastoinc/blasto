@@ -150,6 +150,7 @@ These calls can change or delete anything your key may touch. Never let a visito
 | Function | Result |
 | --- | --- |
 | `getFile(path)` | The text of the file. It fails if there is none. |
+| `getFileBytes(path)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `putFile(path, body)` | `OK`. It replaces an older file with the same path and creates missing folders. |
 | `deleteFile(path)` | `OK`. If the path is a folder, Bunny deletes everything in it. |
 | `listFiles(folderPath)` | JSON text with the `name` and `type` of each entry. |
@@ -167,13 +168,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `regionEnv` | `"BUNNY_STORAGE_REGION"` | The variable with the region. Without it, Blasto uses the main region. If you name a variable here, it must be set. |
 | `apiKeyEnv` | `"BUNNY_API_KEY"` | The variable with the API key of the account. For `purgeCache`, `request`, `requestBytes` and `requestFull`. |
 | `streamKeyEnv` | `"BUNNY_STREAM_KEY"` | The variable with the key of a video library. For `request`, `requestBytes` and `requestFull`. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `putFile`, `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files hold UTF-8 text up to 1 MiB. Images fail.
+- `getFile` returns UTF-8 text up to 1 MiB, so an image fails there. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
 - A list can hold up to 1 MiB of names. Bunny sends more details than that for each file, so a folder with many thousands of files fails.
 - A path can hold up to 1024 bytes. It cannot contain empty parts, `.`, `..` or `\`.
 - `blasto:dropbox` and `blasto:gdrive` also have a `deleteFile`. Import each one in its own file.

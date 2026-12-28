@@ -133,3 +133,51 @@ Example: `command("{\"ping\":1}")`
 Run commands that all succeed or all fail. Return their replies as a JSON list.
 
 Example: `transaction("[{\"delete\":\"drinks\",\"deletes\":[]}]")`
+
+## uploadFile
+
+`uploadFile(name: string, bytes: string): string`
+
+Save a file from base64 bytes and return its ID.
+
+Example: `uploadFile("menu.txt", "VGVh")`
+
+## downloadFile
+
+`downloadFile(id: string): string`
+
+Return the bytes of a saved file as base64.
+
+Example: `downloadFile("65f0c0ffee65f0c0ffee65f0")`
+
+## deleteFile
+
+`deleteFile(id: string): string`
+
+Delete a saved file and return how many were removed.
+
+Example: `deleteFile("65f0c0ffee65f0c0ffee65f0")`
+
+## watch
+
+`watch(collection?: string): string`
+
+Follow the changes of a collection. Return a value for next and close.
+
+Example: `watch("orders")`
+
+## next
+
+`next(watch: string): string`
+
+Wait for the next change and return it as JSON.
+
+Example: `next(changes)`
+
+## close
+
+`close(watch: string): string`
+
+Stop following the changes.
+
+Example: `close(changes)`

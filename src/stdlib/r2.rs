@@ -11,6 +11,11 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("key")],
         },
         Function {
+            name: "getBytes",
+            rust: "blasto_r2_get_bytes",
+            inputs: &[Input::Text("key")],
+        },
+        Function {
             name: "put",
             rust: "blasto_r2_put",
             inputs: &[Input::Text("key"), Input::Text("body")],

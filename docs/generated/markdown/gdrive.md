@@ -14,6 +14,14 @@ Read a text file from Google Drive by ID.
 
 Example: `download("file-id")`
 
+## downloadBytes
+
+`downloadBytes(fileId: string): string`
+
+Read any file from Google Drive as base64. Fail if there is none.
+
+Example: `downloadBytes("file-id")`
+
 ## upload
 
 `upload(name: string, body: string): string`

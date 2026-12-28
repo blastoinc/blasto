@@ -1496,7 +1496,7 @@ mod tests {
             (
                 "azure",
                 "getSecret(name, { accountEnv: \"CAFE_ACCOUNT\" })",
-                "use `accountEnv` only with `blobGet`, `blobPut`, `blobDelete`, `queueSend`",
+                "use `accountEnv` only with `blobGet`, `blobGetBytes`, `blobPut`, `blobDelete`, `queueSend`",
             ),
             (
                 "azure",
@@ -1506,12 +1506,12 @@ mod tests {
             (
                 "digitalocean",
                 "apiGet(name, { regionEnv: \"CAFE_REGION\" })",
-                "use `regionEnv` only with `spacesGet`, `spacesPut`, `spacesDelete`",
+                "use `regionEnv` only with `spacesGet`, `spacesGetBytes`, `spacesPut`, `spacesDelete`",
             ),
             (
                 "cloudflare",
                 "kvGet(name, { bucketEnv: \"CAFE_BUCKET\" })",
-                "use `bucketEnv` only with `r2Get`, `r2Put`, `r2Delete`",
+                "use `bucketEnv` only with `r2Get`, `r2GetBytes`, `r2Put`, `r2Delete`",
             ),
             (
                 "cloudflare",

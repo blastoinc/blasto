@@ -4,6 +4,9 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
 
+// The calls that take headers.
+const SAVES: &[&str] = &["s3Put", "request", "requestBytes", "requestFull"];
+
 pub(super) static MODULE: Module = Module {
     name: "aws",
     uses_http: false,
@@ -11,6 +14,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "s3Get",
             rust: "blasto_aws_s3_get",
+            inputs: OBJECT,
+        },
+        Function {
+            name: "s3GetBytes",
+            rust: "blasto_aws_s3_get_bytes",
             inputs: OBJECT,
         },
         Function {
@@ -68,7 +76,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",

@@ -19,6 +19,23 @@
       }
     },
     {
+      "description": "Read any file from Cloud Storage as base64. Fail if there is none.",
+      "example": "storageGetBytes(\"cafe\", \"menu.pdf\")",
+      "inputs": [
+        "bucket: string",
+        "object: string"
+      ],
+      "name": "storageGetBytes",
+      "result": "string",
+      "signature": "storageGetBytes(bucket: string, object: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save text in Cloud Storage. Replace an older object with the same name.",
       "example": "storagePut(\"cafe\", \"menu.txt\", \"Tea\")",
       "inputs": [
@@ -153,7 +170,7 @@
       "name": "scope"
     },
     {
-      "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
+      "description": "Extra headers for storagePut, request, requestBytes and requestFull, such as Accept. Never put a key here.",
       "name": "headers"
     },
     {

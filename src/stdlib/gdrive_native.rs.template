@@ -112,8 +112,8 @@ fn blasto_gdrive_exchange(
     };
     match request.action {
         "upload" => {
-            let details = serde_json::json!({ "name": request.name, "mimeType": "text/plain" });
-            let parts = blasto_gdrive_multipart(&details.to_string(), &request.body);
+            let details = serde_json::json!({ "name": request.name, "mimeType": blasto_gdrive_kind(&request.kind) });
+            let parts = blasto_gdrive_multipart(&details.to_string(), &request.body, &request.kind);
             let reply = blasto_gdrive_call(&request, &request.url, &token, Some(parts))?;
             let file = blasto_gdrive_json(&reply)?;
             let id = file["id"].as_str().map(str::to_owned);
@@ -152,6 +152,9 @@ fn blasto_gdrive_exchange(
         }
         _ => {
             let bytes = blasto_gdrive_call(&request, &request.url, &token, None)?;
+            if request.action == "downloadBytes" {
+                return blasto_rest_file(&bytes);
+            }
             blasto_gdrive_text(bytes)
         }
     }
@@ -211,9 +214,12 @@ fn blasto_gdrive_call(
     }
     let reply = call.send().map_err(|error| blasto_gdrive_reason(&error))?;
     let status = reply.status();
-    let download = status.is_success() && request.action == "download";
     // A page of a list can be larger than the names a program gets from it.
-    let times = if download { 1 } else { 8 };
+    let times = match request.action {
+        "download" if status.is_success() => 1,
+        "downloadBytes" => 16,
+        _ => 8,
+    };
     let mut bytes = Vec::new();
     reply
         .take(times * BLASTO_GDRIVE_LIMIT as u64 + 1)

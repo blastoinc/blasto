@@ -19,6 +19,23 @@
       }
     },
     {
+      "description": "Read any file from Spaces as base64. Fail if there is none.",
+      "example": "spacesGetBytes(\"cafe\", \"menu.pdf\")",
+      "inputs": [
+        "bucket: string",
+        "key: string"
+      ],
+      "name": "spacesGetBytes",
+      "result": "string",
+      "signature": "spacesGetBytes(bucket: string, key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save text in Spaces. Replace an older file with the same key.",
       "example": "spacesPut(\"cafe\", \"menu.txt\", \"Tea\")",
       "inputs": [
@@ -223,7 +240,7 @@
       "name": "regionEnv"
     },
     {
-      "description": "Extra headers for the four general calls, such as request. Never put a token here.",
+      "description": "Extra headers for spacesPut and the general calls, such as request. Never put a token here.",
       "name": "headers"
     },
     {

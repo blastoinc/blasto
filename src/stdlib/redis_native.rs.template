@@ -6,7 +6,7 @@ fn blasto_redis_transport(request: BlastoRedisRequest) -> Result<String, String>
     let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_redis_exchange(&request));
+        let _ = sender.send(blasto_redis_exchange(&request, std::time::Instant::now() + limit));
     });
     receiver.recv_timeout(limit).unwrap_or_else(|error| match error {
         RecvTimeoutError::Timeout => Err("the cache took too long to answer".into()),
@@ -14,57 +14,189 @@ fn blasto_redis_transport(request: BlastoRedisRequest) -> Result<String, String>
     })
 }
 
+// One server of a cluster. None stands for the address in the variable.
+type BlastoRedisPlace = Option<(String, u16)>;
+
 // Connections that finished their last call and wait for the next one.
-static BLASTO_REDIS_IDLE: std::sync::Mutex<Vec<(&'static str, redis::Connection)>> =
+static BLASTO_REDIS_IDLE: std::sync::Mutex<Vec<(&'static str, BlastoRedisPlace, BlastoRedisLink)>> =
     std::sync::Mutex::new(Vec::new());
 
-fn blasto_redis_exchange(request: &BlastoRedisRequest) -> Result<String, String> {
-    let mut connection = blasto_redis_open(request.url_env)?;
+struct BlastoRedisLink {
+    connection: redis::Connection,
+    // The computer that answered, which can be any of several addresses.
+    host: String,
+}
+
+fn blasto_redis_exchange(request: &BlastoRedisRequest, until: std::time::Instant) -> Result<String, String> {
     // A broken call can leave half a reply behind. Drop its connection, so the
     // next call never reads it.
-    let answer = blasto_redis_run(request, &mut connection)
-        .map_err(|error| blasto_redis_reason(request.action, &error))?;
+    let run = |connection: &mut redis::Connection| blasto_redis_run(request, connection);
+    let (answer, link, place) = blasto_redis_follow(request, until, run)?;
     if let Ok(mut idle) = BLASTO_REDIS_IDLE.lock() {
-        if idle.len() < 5 {
-            idle.push((request.url_env, connection));
+        if idle.iter().filter(|(_, other, _)| *other == place).count() < 5 && idle.len() < 50 {
+            idle.push((request.url_env, place, link));
         }
     }
     answer
 }
 
-fn blasto_redis_idle(key: &str) -> Option<redis::Connection> {
-    let mut idle = BLASTO_REDIS_IDLE.lock().ok()?;
-    let index = idle.iter().position(|(name, _)| *name == key)?;
-    Some(idle.swap_remove(index).1)
+// What the servers of a cluster said so far: who holds which slot, and which
+// commands start with a key.
+struct BlastoRedisCluster {
+    slots: std::collections::BTreeMap<(&'static str, u16), (String, u16)>,
+    names: std::collections::BTreeSet<Vec<u8>>,
 }
 
-fn blasto_redis_open(key: &'static str) -> Result<redis::Connection, String> {
+static BLASTO_REDIS_CLUSTER: std::sync::Mutex<BlastoRedisCluster> = std::sync::Mutex::new(BlastoRedisCluster {
+    slots: std::collections::BTreeMap::new(),
+    names: std::collections::BTreeSet::new(),
+});
+
+// The name of each command, and the slot of the word after it.
+fn blasto_redis_slots(request: &BlastoRedisRequest) -> Vec<(Vec<u8>, u16)> {
+    if request.commands.is_empty() {
+        return vec![(request.action.as_bytes().to_vec(), blasto_redis_slot(request.key.as_bytes()))];
+    }
+    let word = |text: &String| {
+        if request.bytes { blasto_wire_unbase64(text).unwrap_or_default() } else { text.as_bytes().to_vec() }
+    };
+    let commands = request.commands.iter().filter(|words| words.len() > 1);
+    commands.map(|words| (word(&words[0]), blasto_redis_slot(&word(&words[1])))).collect()
+}
+
+/// Do something on the server that holds the keys. A server that does not have
+/// them runs nothing and names the right one, so it is safe to ask there.
+fn blasto_redis_follow<T>(
+    request: &BlastoRedisRequest,
+    until: std::time::Instant,
+    mut run: impl FnMut(&mut redis::Connection) -> Result<T, redis::RedisError>,
+) -> Result<(T, BlastoRedisLink, BlastoRedisPlace), String> {
+    use redis::{ErrorKind, ServerErrorKind};
+
+    let slots = blasto_redis_slots(request);
+    let mut place = BLASTO_REDIS_CLUSTER.lock().ok().and_then(|cluster| {
+        let mut known = slots.iter().filter(|(name, _)| cluster.names.contains(name));
+        known.find_map(|(_, slot)| cluster.slots.get(&(request.url_env, *slot)).cloned())
+    });
+    let mut guess = place.is_some();
+    let mut asking = false;
+    let sharded = request.commands.first().is_some_and(|words| words[0] == "SSUBSCRIBE");
+    for _ in 0..8 {
+        let mut link = match blasto_redis_open(request.url_env, &place, sharded, until) {
+            // That server may be gone. Nothing was sent, so ask at the address.
+            Err(_) if guess => {
+                if let Ok(mut cluster) = BLASTO_REDIS_CLUSTER.lock() {
+                    cluster.slots.retain(|_, other| Some(&*other) != place.as_ref());
+                }
+                (place, guess) = (None, false);
+                continue;
+            }
+            found => found?,
+        };
+        let reply = if asking { redis::cmd("ASKING").exec(&mut link.connection) } else { Ok(()) };
+        // The caller already has a reason. Sending the command now could make it
+        // count twice.
+        if std::time::Instant::now() >= until {
+            return Err("the cache took too long to answer".into());
+        }
+        let error = match reply.and_then(|()| run(&mut link.connection)) {
+            Ok(found) => return Ok((found, link, place)),
+            Err(error) => error,
+        };
+        let to = error.redirect_node().and_then(|(address, slot)| {
+            let (host, port) = address.rsplit_once(':')?;
+            // Without a name, it is another port of the same computer.
+            let host = if host.is_empty() { link.host.clone() } else { host.to_owned() };
+            Some(((host, port.parse().ok()?), slot))
+        });
+        let Some((to, slot)) = to.filter(|((host, _), _)| host != "?") else {
+            return Err(blasto_redis_reason(request.action, &error));
+        };
+        // A key that is on its way to another server is there for one question.
+        asking = matches!(error.kind(), ErrorKind::Server(ServerErrorKind::Ask));
+        if !asking {
+            if let Ok(mut cluster) = BLASTO_REDIS_CLUSTER.lock() {
+                let names = slots.iter().filter(|(_, other)| *other == slot);
+                cluster.names.extend(names.map(|(name, _)| name.clone()).take(32));
+                cluster.slots.insert((request.url_env, slot), to.clone());
+            }
+        }
+        (place, guess) = (Some(to), false);
+    }
+    Err("the cluster is moving these keys. Try again".into())
+}
+
+fn blasto_redis_idle(key: &str, place: &BlastoRedisPlace) -> Option<BlastoRedisLink> {
+    let mut idle = BLASTO_REDIS_IDLE.lock().ok()?;
+    let index = idle.iter().position(|(name, other, _)| *name == key && other == place)?;
+    Some(idle.swap_remove(index).2)
+}
+
+fn blasto_redis_open(
+    key: &'static str,
+    place: &BlastoRedisPlace,
+    sharded: bool,
+    until: std::time::Instant,
+) -> Result<BlastoRedisLink, String> {
     // The server may have closed an idle connection. Ask before using it, since
     // sending incr twice could count twice.
-    while let Some(mut connection) = blasto_redis_idle(key) {
-        if redis::cmd("PING").exec(&mut connection).is_ok() {
-            return Ok(connection);
+    while let Some(mut link) = blasto_redis_idle(key, place).filter(|_| !sharded) {
+        if redis::cmd("PING").exec(&mut link.connection).is_ok() {
+            return Ok(link);
         }
     }
     let url = std::env::var(key)
         .ok()
         .filter(|url| !url.is_empty())
         .ok_or_else(|| format!("missing environment variable {key}"))?;
-    if !blasto_redis_address(&url) {
+    let addresses = blasto_redis_addresses(&url);
+    if !addresses.iter().all(|url| blasto_redis_address(url)) {
         return Err(format!(
             "environment variable {key} must start with redis:// or rediss://"
         ));
     }
+    let mut result = Err("could not connect to the cache".to_owned());
+    // A cluster still works while one of its servers is away.
+    for url in addresses {
+        if std::time::Instant::now() >= until {
+            break;
+        }
+        result = blasto_redis_connect(key, url, place, sharded);
+        if place.is_some() || !matches!(&result, Err(reason) if reason == "could not connect to the cache") {
+            break;
+        }
+    }
+    result
+}
+
+fn blasto_redis_connect(
+    key: &str,
+    url: &str,
+    place: &BlastoRedisPlace,
+    sharded: bool,
+) -> Result<BlastoRedisLink, String> {
+    let mut host = String::new();
     let client = redis::IntoConnectionInfo::into_connection_info(url)
         .and_then(|info| {
             // A user may need no password. The client signs in only with one.
-            let settings = info.redis_settings().clone();
-            let open = settings.username().is_some() && settings.password().is_none();
-            redis::Client::open(if open {
-                info.set_redis_settings(settings.set_password(""))
-            } else {
-                info
-            })
+            let mut settings = info.redis_settings().clone();
+            if settings.username().is_some() && settings.password().is_none() {
+                settings = settings.set_password("");
+            }
+            // The package reads sharded messages only in the newer form.
+            if sharded {
+                settings = settings.set_protocol(redis::ProtocolVersion::RESP3);
+            }
+            let addr = blasto_redis_beside(info.addr(), place);
+            if let redis::ConnectionAddr::Tcp(name, _) | redis::ConnectionAddr::TcpTls { host: name, .. } = &addr {
+                host = name.clone();
+            }
+            // Notice a server that went away without a word.
+            let alive = redis::io::tcp::socket2::TcpKeepalive::new()
+                .with_time(std::time::Duration::from_secs(30))
+                .with_interval(std::time::Duration::from_secs(10));
+            let tcp = info.tcp_settings().clone().set_keepalive(alive);
+            redis::Client::open(info.set_redis_settings(settings).set_addr(addr).set_tcp_settings(tcp))
         })
         .map_err(|_| format!("environment variable {key} is not a valid Redis address"))?;
     // A rediss:// address needs a crypto provider. Keep one that is already set.
@@ -72,10 +204,31 @@ fn blasto_redis_open(key: &'static str) -> Result<redis::Connection, String> {
     // Stop before the whole call does, so the reason names the connection.
     let wait = std::time::Duration::from_secs(std::cmp::min(__BLASTO_SECONDS__, 10)) / 2;
     let reason = |error: redis::RedisError| blasto_redis_reason("connect", &error);
-    let connection = client.get_connection_with_timeout(wait).map_err(reason)?;
+    // The package waits for each answer of the sign-in on its own. Limit them
+    // together, so a silent server leaves time for the next one.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(client.get_connection_with_timeout(wait));
+    });
+    let found = receiver.recv_timeout(wait).map_err(|_| "could not connect to the cache")?;
+    let connection = found.map_err(reason)?;
     connection.set_read_timeout(Some(wait)).map_err(reason)?;
     connection.set_write_timeout(Some(wait)).map_err(reason)?;
-    Ok(connection)
+    Ok(BlastoRedisLink { connection, host })
+}
+
+// Another server of the same cluster, with the same kind of connection.
+fn blasto_redis_beside(addr: &redis::ConnectionAddr, place: &BlastoRedisPlace) -> redis::ConnectionAddr {
+    use redis::ConnectionAddr::{Tcp, TcpTls};
+
+    let Some((name, port)) = place.clone() else { return addr.clone() };
+    match addr {
+        Tcp(..) => Tcp(name, port),
+        TcpTls { insecure, tls_params, .. } => {
+            TcpTls { host: name, port, insecure: *insecure, tls_params: tls_params.clone() }
+        }
+        other => other.clone(),
+    }
 }
 
 // The outer result says whether the connection still works. The inner one is
@@ -148,7 +301,12 @@ fn blasto_redis_general(
             build(words).exec(connection)?;
         }
         match redis::cmd("EXEC").query(connection) {
-            Err(error) if error.code().is_some() => {
+            // With these codes, a cluster ran nothing.
+            Err(error)
+                if error.code().is_some_and(|code| {
+                    !matches!(code, "MOVED" | "ASK" | "CROSSSLOT" | "TRYAGAIN" | "CLUSTERDOWN" | "EXECABORT")
+                }) =>
+            {
                 let reason = blasto_redis_reason(request.action, &error);
                 return Ok(Err(format!("{reason}. The other commands took effect")));
             }
@@ -262,26 +420,50 @@ fn blasto_redis_listen(
     let open = std::sync::Arc::new(());
     let still = std::sync::Arc::downgrade(&open);
     std::thread::spawn(move || {
+        let words = &request.commands[0];
         let start = || {
-            let mut connection = blasto_redis_open(request.url_env)?;
-            let early = blasto_redis_join(&request.commands[0], &mut connection)
-                .map_err(|error| blasto_redis_reason(request.action, &error))?;
-            Ok((connection, early))
+            let until = std::time::Instant::now() + limit;
+            blasto_redis_follow(&request, until, |connection| blasto_redis_join(words, connection))
         };
-        let (mut connection, early) = match start() {
+        let (mut early, mut link, _) = match start() {
             Ok(found) => found,
             Err(reason) => return drop(ready.send(Err(reason))),
         };
-        if ready.send(Ok(())).is_err() || early.into_iter().any(|one| sender.send(one).is_err()) {
+        if ready.send(Ok(())).is_err() {
             return;
         }
-        blasto_redis_read(&mut connection, &sender, &still);
+        loop {
+            if early.into_iter().any(|one| sender.send(one).is_err()) {
+                return;
+            }
+            blasto_redis_read(&mut link.connection, &sender, &still);
+            if !request.reconnect {
+                return;
+            }
+            let mut pause = std::time::Duration::from_millis(100);
+            (early, link) = loop {
+                std::thread::sleep(pause);
+                pause = (pause * 2).min(std::time::Duration::from_secs(2));
+                if still.strong_count() == 0 {
+                    return;
+                }
+                match start() {
+                    Ok((early, link, _)) => break (early, link),
+                    // Asking again would not help here.
+                    Err(reason) if BLASTO_REDIS_FINAL.contains(&reason.as_str()) => return,
+                    Err(_) => {}
+                }
+            };
+        }
     });
     match opened.recv_timeout(limit) {
         Ok(found) => found.map(|()| BlastoRedisSource { messages, wait, _open: open }),
         Err(_) => Err("the cache took too long to answer".into()),
     }
 }
+
+const BLASTO_REDIS_FINAL: [&str; 2] =
+    ["the cache refused the user name or password", "this cache user may not do that"];
 
 fn blasto_redis_join(
     words: &[String],
@@ -293,10 +475,13 @@ fn blasto_redis_join(
         command.arg(name);
     }
     // Redis confirms each channel. The first answer is a refusal if there is one.
-    let _: redis::Value = command.query(connection)?;
-    let mut missing = words.len() - 2;
+    connection.send_packed_command(&command.get_packed_command())?;
+    let mut missing = words.len() - 1;
     while missing > 0 {
-        let reply = redis::Msg::from_owned_value(connection.recv_response()?);
+        let reply = match connection.recv_response()? {
+            redis::Value::ServerError(error) => return Err(error.into()),
+            reply => redis::Msg::from_owned_value(reply),
+        };
         match reply.as_ref().and_then(blasto_redis_told) {
             Some(message) => early.push_back(message),
             None => missing -= 1,
@@ -323,6 +508,10 @@ fn blasto_redis_read(
     if connection.set_read_timeout(Some(pause)).is_err() {
         return;
     }
+    // A cluster can move a sharded channel to another server. It says so once.
+    let (pushed, notes) = std::sync::mpsc::channel();
+    connection.set_push_sender(pushed);
+    let moved = || notes.try_iter().any(|note: redis::PushInfo| note.kind == redis::PushKind::SUnsubscribe);
     // This keeps the part of a message that came in before a pause.
     let mut waiting = connection.as_pubsub();
     while still.strong_count() > 0 {
@@ -335,6 +524,9 @@ fn blasto_redis_read(
             }
             Err(error) if error.is_timeout() => {}
             Err(_) => break,
+        }
+        if moved() {
+            break;
         }
     }
     // Dropping it would ask Redis to stop first. The connection closes anyway.

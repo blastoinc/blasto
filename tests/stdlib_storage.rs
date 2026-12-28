@@ -349,10 +349,13 @@ fn an_option_that_a_call_cannot_use_is_refused() {
         let error: Value = serde_json::from_slice(&output.stdout).unwrap();
         assert_eq!(error["line"], 3, "{error}");
         let text = error.to_string();
-        assert!(
-            text.contains("only with `request`, `requestBytes`"),
-            "{text}"
-        );
+        // The functions that save a file take headers too.
+        let calls = if name == "listFiles" {
+            "only with `upload`, `request`, `requestBytes`"
+        } else {
+            "only with `request`, `requestBytes`"
+        };
+        assert!(text.contains(calls), "{text}");
     }
 }
 

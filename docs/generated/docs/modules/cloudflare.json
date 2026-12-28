@@ -18,6 +18,22 @@
       }
     },
     {
+      "description": "Read any file from R2 as base64. Fail if there is none.",
+      "example": "r2GetBytes(\"menu.pdf\")",
+      "inputs": [
+        "key: string"
+      ],
+      "name": "r2GetBytes",
+      "result": "string",
+      "signature": "r2GetBytes(key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save text in R2. Replace an older file with the same key.",
       "example": "r2Put(\"menu.txt\", \"Tea\")",
       "inputs": [
@@ -59,6 +75,22 @@
       "name": "kvGet",
       "result": "string",
       "signature": "kvGet(key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Read any file from Workers KV as base64. Fail if there is none.",
+      "example": "kvGetBytes(\"photo\")",
+      "inputs": [
+        "key: string"
+      ],
+      "name": "kvGetBytes",
+      "result": "string",
+      "signature": "kvGetBytes(key: string): string",
       "targets": {
         "browser": false,
         "native": true,
@@ -211,7 +243,7 @@
       "name": "binding"
     },
     {
-      "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+      "description": "Extra headers for r2Put, kvPut, request, requestBytes and requestFull. Never put a token here.",
       "name": "headers"
     },
     {

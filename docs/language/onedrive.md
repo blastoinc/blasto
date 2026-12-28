@@ -56,6 +56,7 @@ The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is 
 | --- | --- |
 | `listFiles` | Find files by name, or list the top folder when the text is empty. |
 | `download` | Read a text file by its ID. |
+| `downloadBytes` | Read any file as base64, up to 16 MiB. |
 | `upload` | Save a file. Replace an older file with the same name. |
 | `deleteFile` | Delete a file by its ID. |
 | `request` | Call any path of OneDrive with your token and return the reply as text. |

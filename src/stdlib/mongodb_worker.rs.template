@@ -30,12 +30,48 @@ fn blasto_mongodb_message(request: &BlastoMongodbRequest) -> String {
         .map(|(name, text)| format!("{}:{}", quoted(name), quoted(text)))
         .collect();
     format!(
-        r#"{{{},"limit":{},"skip":{},"upsert":{},"refused":{},"databaseIsEnv":{}}}"#,
+        r#"{{{},"limit":{},"skip":{},"upsert":{},"fullDocument":{},"beforeChange":{},"refused":{},"databaseIsEnv":{}}}"#,
         texts.join(","),
         request.limit,
         request.skip,
         request.upsert,
+        request.full_document,
+        request.before_change,
         quoted(if request.simple { "" } else { BLASTO_MONGODB_SIMPLE }),
         request.database.is_none(),
     )
+}
+
+// The Worker keeps the watch open under this number.
+struct BlastoMongodbSource(u32);
+
+fn blasto_mongodb_listen(
+    id: u32,
+    request: BlastoMongodbRequest,
+    timeout_ms: Option<u32>,
+) -> Result<BlastoMongodbSource, String> {
+    let wait = timeout_ms.unwrap_or(30_000);
+    let call = blasto_mongodb_message(&request);
+    blasto_std_host(&format!(
+        r#"{{"module":"mongodb","shape":"open","stream":{id},"timeoutMs":{wait},"call":{call}}}"#
+    ))
+    .map_err(blasto_mongodb_explain)?;
+    Ok(BlastoMongodbSource(id))
+}
+
+impl BlastoMongodbSource {
+    fn ask(&self, shape: &str) -> Result<String, String> {
+        let id = self.0;
+        blasto_std_host(&format!(r#"{{"module":"mongodb","shape":"{shape}","stream":{id}}}"#))
+            .map_err(blasto_mongodb_explain)
+    }
+
+    // An empty reply means that nothing came in time.
+    fn pull(&mut self) -> Result<Option<String>, String> {
+        self.ask("next").map(|reply| Some(reply).filter(|reply| !reply.is_empty()))
+    }
+
+    fn close(self) {
+        let _ = self.ask("close");
+    }
 }

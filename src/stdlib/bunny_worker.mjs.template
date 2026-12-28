@@ -2,7 +2,7 @@
 // "=" for text or "!" for a reason. Reasons never repeat a path or a key.
 async function host_bunny(request, env) {
   const maxBytes = 1024 * 1024
-  const { action, method, path, body, key, zone, region, regionRequired } = request
+  const { action, method, path, body, headers, key, zone, region, regionRequired } = request
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const secret = read(key)
   if (!secret) return `!missing environment variable ${key}`
@@ -28,18 +28,23 @@ async function host_bunny(request, env) {
     const response = await fetch(address, {
       method,
       headers: {
+        ...Object.fromEntries(headers),
         AccessKey: secret,
         'User-Agent': 'blasto',
-        ...(sends ? { 'Content-Type': 'application/octet-stream' } : {}),
+        ...(sends && !headers.length ? { 'Content-Type': 'application/octet-stream' } : {}),
       },
-      body: sends ? body : undefined,
+      body: sends ? blastoRestSent(body) : undefined,
       // A redirect could carry the key to another site.
       redirect: 'manual',
       signal: AbortSignal.timeout(30000),
     })
-    if (!response.ok || (action !== 'getFile' && action !== 'listFiles')) {
+    if (!response.ok || !['getFile', 'getFileBytes', 'listFiles'].includes(action)) {
       await response.body?.cancel()
       return response.ok ? '=OK' : `!HTTP ${response.status}`
+    }
+    if (action === 'getFileBytes') {
+      const file = await blastoRestBase64(response.body)
+      return file === null ? '!the file exceeds 16 MiB' : '=' + file
     }
     // A list arrives with more details than the program gets.
     const limit = action === 'listFiles' ? 8 * maxBytes : maxBytes

@@ -16,6 +16,11 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("id")],
         },
         Function {
+            name: "downloadBytes",
+            rust: "blasto_onedrive_download_bytes",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
             name: "upload",
             rust: "blasto_onedrive_upload",
             inputs: &[Input::Text("name"), Input::Text("body")],

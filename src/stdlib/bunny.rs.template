@@ -9,7 +9,7 @@ struct BlastoBunnyOptions {
     zone_env: Option<&'static str>,
     region_env: Option<&'static str>,
     stream_key_env: Option<&'static str>,
-    // Only request and requestBytes take these.
+    // Only putFile and the general calls take these.
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -22,8 +22,9 @@ struct BlastoBunnyRequest {
     method: &'static str,
     // An encoded path inside the storage zone. A purge has the whole address.
     path: String,
-    // Empty for every action except putFile.
+    // Empty for every action except putFile. Bytes come behind a mark.
     body: String,
+    headers: Vec<(&'static str, String)>,
     // The variables with the key, the zone and the region.
     key_env: &'static str,
     zone_env: &'static str,
@@ -34,6 +35,10 @@ struct BlastoBunnyRequest {
 
 fn blasto_bunny_get_file(path: String, options: BlastoBunnyOptions) -> Result<String, String> {
     blasto_bunny_file("getFile", "GET", path, String::new(), options)
+}
+
+fn blasto_bunny_get_file_bytes(path: String, options: BlastoBunnyOptions) -> Result<String, String> {
+    blasto_bunny_file("getFileBytes", "GET", path, String::new(), options)
 }
 
 fn blasto_bunny_put_file(
@@ -81,11 +86,15 @@ fn blasto_bunny_file(
     action: &'static str,
     method: &'static str,
     path: String,
-    body: String,
-    options: BlastoBunnyOptions,
+    mut body: String,
+    mut options: BlastoBunnyOptions,
 ) -> Result<String, String> {
-    if body.len() > BLASTO_BUNNY_LIMIT {
-        return Err("the text exceeds 1 MiB".into());
+    if options.headers.is_empty() {
+        if body.len() > BLASTO_BUNNY_LIMIT {
+            return Err("the text exceeds 1 MiB".into());
+        }
+    } else {
+        (body, options.headers) = blasto_rest_save(body, options.headers, "AccessKey")?;
     }
     blasto_bunny_send(action, method, blasto_bunny_path(&path)?, body, options)
 }
@@ -107,6 +116,7 @@ fn blasto_bunny_send(
         method,
         path,
         body,
+        headers: options.headers,
         key_env,
         zone_env: options.zone_env.unwrap_or("BUNNY_STORAGE_ZONE"),
         region_env: options.region_env.unwrap_or("BUNNY_STORAGE_REGION"),

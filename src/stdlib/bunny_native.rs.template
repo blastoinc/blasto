@@ -116,27 +116,38 @@ fn blasto_bunny_exchange(request: BlastoBunnyRequest) -> Result<String, String> 
     let mut call = client.request(method, url).header("AccessKey", key);
     if matches!(request.method, "PUT" | "POST") {
         // An empty body still needs a length.
-        call = call
-            .header("Content-Type", "application/octet-stream")
-            .body(request.body);
+        if request.headers.is_empty() {
+            call = call.header("Content-Type", "application/octet-stream");
+        }
+        for (name, value) in &request.headers {
+            call = call.header(*name, value);
+        }
+        call = call.body(blasto_rest_sent(&request.body));
     }
     let reply = call.send().map_err(|error| blasto_bunny_reason(&error))?;
     let status = reply.status();
     if !status.is_success() {
         return Err(blasto_bunny_rejected(request.action, status.as_u16()));
     }
-    if !matches!(request.action, "getFile" | "listFiles") {
+    if !matches!(request.action, "getFile" | "getFileBytes" | "listFiles") {
         return Ok("OK".into());
     }
     // A list arrives with more details than the program gets.
     let list = request.action == "listFiles";
-    let times = if list { 8 } else { 1 };
+    let times = match request.action {
+        "getFileBytes" => 16,
+        "listFiles" => 8,
+        _ => 1,
+    };
     let limit = times * BLASTO_BUNNY_LIMIT as u64;
     let mut bytes = Vec::new();
     reply
         .take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "could not read the reply")?;
+    if request.action == "getFileBytes" {
+        return blasto_rest_file(&bytes);
+    }
     if !list {
         return blasto_bunny_text(bytes);
     }

@@ -5,7 +5,7 @@ const BLASTO_DROPBOX_LIMIT: usize = 1024 * 1024;
 #[derive(Default)]
 struct BlastoDropboxOptions {
     token_env: Option<&'static str>,
-    // Only request, requestBytes and requestFull take these.
+    // Only the general calls take these. An upload takes a kind of file too.
     app_key_env: Option<&'static str>,
     app_secret_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
@@ -18,13 +18,20 @@ struct BlastoDropboxOptions {
 struct BlastoDropboxRequest {
     action: &'static str,
     path: String,
-    // Empty for every action except upload.
+    // Empty for every action except upload. Bytes come behind a mark.
     body: String,
     token_env: &'static str,
 }
 
 fn blasto_dropbox_download(path: String, options: BlastoDropboxOptions) -> Result<String, String> {
     blasto_dropbox_send("download", path, String::new(), options)
+}
+
+fn blasto_dropbox_download_bytes(
+    path: String,
+    options: BlastoDropboxOptions,
+) -> Result<String, String> {
+    blasto_dropbox_send("downloadBytes", path, String::new(), options)
 }
 
 fn blasto_dropbox_upload(
@@ -54,14 +61,17 @@ fn blasto_dropbox_list_folder(
 fn blasto_dropbox_send(
     action: &'static str,
     path: String,
-    body: String,
+    mut body: String,
     options: BlastoDropboxOptions,
 ) -> Result<String, String> {
     let top = action == "listFolder" && path.is_empty();
     if !top && !blasto_dropbox_path(&path) {
         return Err("use a path that starts with /, such as /menus/today.txt".into());
     }
-    if body.len() > BLASTO_DROPBOX_LIMIT {
+    if !options.headers.is_empty() {
+        // Dropbox finds the kind of a file by its name.
+        (body, _) = blasto_rest_save_plain(body, options.headers)?;
+    } else if body.len() > BLASTO_DROPBOX_LIMIT {
         return Err("the text exceeds 1 MiB".into());
     }
     blasto_dropbox_transport(BlastoDropboxRequest {

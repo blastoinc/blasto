@@ -46,6 +46,24 @@ fn blasto_rest_sent(body: &str) -> Vec<u8> {
     }
 }
 
+// A file as base64, up to 16 MiB.
+#[allow(dead_code)]
+fn blasto_rest_file(bytes: &[u8]) -> Result<String, String> {
+    if bytes.len() > BLASTO_REST_BYTES_LIMIT {
+        return Err("the file exceeds 16 MiB".into());
+    }
+    Ok(blasto_http_encode(bytes))
+}
+
+// The headers as JSON pairs, for the host of a Worker.
+#[allow(dead_code)]
+fn blasto_rest_pairs(headers: &[(&'static str, String)]) -> String {
+    let quote = blasto_http_quote;
+    let pairs: Vec<_> =
+        headers.iter().map(|(name, value)| format!("[{},{}]", quote(name), quote(value))).collect();
+    format!("[{}]", pairs.join(","))
+}
+
 // Check a request before it goes out, and add the headers of the program. A
 // header of the program replaces one of the module, but never the sign-in.
 fn blasto_rest_ready(
@@ -129,6 +147,71 @@ fn blasto_rest_body(
         blasto_rest_json(&body)?;
     }
     Ok((body, "application/json"))
+}
+
+// A body with its headers.
+#[allow(dead_code)]
+type BlastoRestSaved = (String, Vec<(&'static str, String)>);
+
+// The body and the headers of a file that a module saves in its own way. Bytes
+// come out behind the mark.
+#[allow(dead_code)]
+fn blasto_rest_save(
+    body: String,
+    headers: Vec<(&'static str, String)>,
+    auth_header: &'static str,
+) -> Result<BlastoRestSaved, String> {
+    if blasto_http_uploads(&headers).is_none() {
+        blasto_rest_text(&body)?;
+    }
+    let request = BlastoRestRequest {
+        module: "rest",
+        label: "",
+        action: "",
+        method: "PUT",
+        path: "/".into(),
+        body,
+        content_type: "text/plain; charset=utf-8",
+        default_base: String::new(),
+        base_env: "",
+        token_env: "",
+        auth: "none",
+        auth_header,
+        extra: vec![],
+        user_env: "",
+        retries: 0,
+        timeout_ms: None,
+        answer: BlastoAnswer::Text,
+    };
+    let mut ready = blasto_rest_ready(request, headers)?;
+    // The module adds the sign-in itself.
+    ready.extra.retain(|(name, _)| !name.eq_ignore_ascii_case("Authorization"));
+    if !ready.content_type.is_empty() {
+        ready.extra.push(("Content-Type", ready.content_type.into()));
+    }
+    Ok((ready.body, ready.extra))
+}
+
+// The same for a service that keeps only the bytes and at most their kind.
+#[allow(dead_code)]
+fn blasto_rest_save_plain(
+    body: String,
+    headers: Vec<(&'static str, String)>,
+) -> Result<(String, String), String> {
+    if headers.iter().any(|(name, _)| !name.eq_ignore_ascii_case("Content-Type")) {
+        return Err("this call takes only a Content-Type header".into());
+    }
+    let (body, headers) = blasto_rest_save(body, headers, "Authorization")?;
+    let kind = headers.into_iter().find(|(name, _)| name.eq_ignore_ascii_case("Content-Type"));
+    Ok((body, kind.map_or(String::new(), |(_, kind)| kind)))
+}
+
+// Save plain text unless the program names another kind.
+#[allow(dead_code)]
+fn blasto_rest_kind(headers: &mut Vec<(&'static str, String)>) {
+    if !headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("Content-Type")) {
+        headers.push(("Content-Type", "text/plain; charset=utf-8".into()));
+    }
 }
 
 // Keep a call below the base address, on the same site.

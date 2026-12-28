@@ -44,7 +44,7 @@ async function host_dropbox(request, env) {
         'Content-Type': 'application/octet-stream',
         'Dropbox-API-Arg': header({ path, mode: 'overwrite' }),
       }
-      const response = await send('https://content.dropboxapi.com/2/files/upload', headers, body)
+      const response = await send('https://content.dropboxapi.com/2/files/upload', headers, blastoRestSent(body))
       await response.body?.cancel()
       return '=OK'
     }
@@ -75,6 +75,10 @@ async function host_dropbox(request, env) {
     const response = await send('https://content.dropboxapi.com/2/files/download', {
       'Dropbox-API-Arg': header({ path }),
     })
+    if (action === 'downloadBytes') {
+      const file = await blastoRestBase64(response.body)
+      return file === null ? '!the file exceeds 16 MiB' : '=' + file
+    }
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
     let size = 0
     let text = ''

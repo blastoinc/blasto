@@ -11,7 +11,11 @@ fn blasto_rest_transport(request: BlastoRestRequest) -> Result<String, String> {
 
 // A Worker has 128 MB for everything, so it stops at a smaller size.
 fn blasto_rest_fits(request: &BlastoRestRequest) -> Result<(), String> {
-    if request.body.len() > 4 * 1024 * 1024 / 3 * 4 + 16 {
+    blasto_rest_fits_body(&request.body)
+}
+
+fn blasto_rest_fits_body(body: &str) -> Result<(), String> {
+    if body.len() > 4 * 1024 * 1024 / 3 * 4 + 16 {
         return Err("the file exceeds 4 MiB, the limit in a Worker".into());
     }
     Ok(())

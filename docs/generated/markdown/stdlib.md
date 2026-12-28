@@ -123,6 +123,12 @@ Guide: `docs/language/mongodb.md`
 | `aggregate(collection: string, pipeline: string): string` | `string` | Run a list of steps, such as grouping and adding up. Return a JSON list. |
 | `command(command: string): string` | `string` | Run any database command and return its whole reply as JSON. |
 | `transaction(commands: string): string` | `string` | Run commands that all succeed or all fail. Return their replies as a JSON list. |
+| `uploadFile(name: string, bytes: string): string` | `string` | Save a file from base64 bytes and return its ID. |
+| `downloadFile(id: string): string` | `string` | Return the bytes of a saved file as base64. |
+| `deleteFile(id: string): string` | `string` | Delete a saved file and return how many were removed. |
+| `watch(collection?: string): string` | `string` | Follow the changes of a collection. Return a value for next and close. |
+| `next(watch: string): string` | `string` | Wait for the next change and return it as JSON. |
+| `close(watch: string): string` | `string` | Stop following the changes. |
 
 ## blasto:redis
 
@@ -268,6 +274,7 @@ Guide: `docs/language/aws.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `s3Get(bucket: string, key: string): string` | `string` | Read a text file from S3. Fail if there is none. |
+| `s3GetBytes(bucket: string, key: string): string` | `string` | Read any file from S3 as base64. Fail if there is none. |
 | `s3Put(bucket: string, key: string, body: string): string` | `string` | Save text in S3. Replace an older file with the same key. |
 | `s3Delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
 | `sqsSend(queueUrl: string, message: string): string` | `string` | Send a message to SQS and return the message ID. |
@@ -287,6 +294,7 @@ Guide: `docs/language/gcp.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `storageGet(bucket: string, object: string): string` | `string` | Read a text object from Cloud Storage. Fail if there is none. |
+| `storageGetBytes(bucket: string, object: string): string` | `string` | Read any file from Cloud Storage as base64. Fail if there is none. |
 | `storagePut(bucket: string, object: string, body: string): string` | `string` | Save text in Cloud Storage. Replace an older object with the same name. |
 | `storageDelete(bucket: string, object: string): string` | `string` | Delete a Cloud Storage object. Fail if there is none. |
 | `pubsubPublish(topic: string, message: string): string` | `string` | Publish a message and return its ID. |
@@ -306,6 +314,7 @@ Guide: `docs/language/azure.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `blobGet(container: string, blob: string): string` | `string` | Read a text blob. Fail if there is none. |
+| `blobGetBytes(container: string, blob: string): string` | `string` | Read any file from Blob Storage as base64. Fail if there is none. |
 | `blobPut(container: string, blob: string, body: string): string` | `string` | Save a text blob. Replace an older file with the same name. |
 | `blobDelete(container: string, blob: string): string` | `string` | Delete a blob. Fail if there is none. |
 | `queueSend(queue: string, message: string): string` | `string` | Send a queue message and return its ID. |
@@ -325,6 +334,7 @@ Guide: `docs/language/digitalocean.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `spacesGet(bucket: string, key: string): string` | `string` | Read a text file from Spaces. Fail if there is none. |
+| `spacesGetBytes(bucket: string, key: string): string` | `string` | Read any file from Spaces as base64. Fail if there is none. |
 | `spacesPut(bucket: string, key: string, body: string): string` | `string` | Save text in Spaces. Replace an older file with the same key. |
 | `spacesDelete(bucket: string, key: string): string` | `string` | Delete a Spaces object. Succeed even if it was already gone. |
 | `spacesRequest(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Send any method and path to Spaces and return the reply as text. The path starts with the bucket. |
@@ -348,9 +358,11 @@ Guide: `docs/language/cloudflare.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `r2Get(key: string): string` | `string` | Read a text file from R2. Fail if there is none. |
+| `r2GetBytes(key: string): string` | `string` | Read any file from R2 as base64. Fail if there is none. |
 | `r2Put(key: string, body: string): string` | `string` | Save text in R2. Replace an older file with the same key. |
 | `r2Delete(key: string): string` | `string` | Delete an R2 object. Succeed even if it was already gone. |
 | `kvGet(key: string): string` | `string` | Read text from Workers KV. Fail if there is none. |
+| `kvGetBytes(key: string): string` | `string` | Read any file from Workers KV as base64. Fail if there is none. |
 | `kvPut(key: string, value: string): string` | `string` | Save text in Workers KV. Replace any older value. |
 | `kvDelete(key: string): string` | `string` | Delete a KV key. Succeed even if nothing was saved. |
 | `apiGet(path: string): string` | `string` | Call the Cloudflare API with GET and return the reply as text. |
@@ -370,6 +382,7 @@ Guide: `docs/language/bunny.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `getFile(path: string): string` | `string` | Read a text file from Bunny Storage. Fail if there is none. |
+| `getFileBytes(path: string): string` | `string` | Read any file from Bunny Storage as base64. Fail if there is none. |
 | `putFile(path: string, body: string): string` | `string` | Save a text file. Replace an older file and create missing folders. |
 | `deleteFile(path: string): string` | `string` | Delete a file. If the path is a folder, delete everything in it. |
 | `listFiles(folderPath: string): string` | `string` | List a folder as JSON with the name and type of each entry. |
@@ -389,6 +402,7 @@ Guide: `docs/language/dropbox.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `download(path: string): string` | `string` | Read a text file from Dropbox. Fail if there is none. |
+| `downloadBytes(path: string): string` | `string` | Read any file from Dropbox as base64. Fail if there is none. |
 | `upload(path: string, body: string): string` | `string` | Save a text file. Replace an older file and create missing folders. |
 | `deleteFile(path: string): string` | `string` | Delete a file. If the path is a folder, delete everything in it. |
 | `listFolder(path: string): string` | `string` | List a folder as JSON with the name, path and type of each entry. |
@@ -407,6 +421,7 @@ Guide: `docs/language/gdrive.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `download(fileId: string): string` | `string` | Read a text file from Google Drive by ID. |
+| `downloadBytes(fileId: string): string` | `string` | Read any file from Google Drive as base64. Fail if there is none. |
 | `upload(name: string, body: string): string` | `string` | Create a text file in the top folder and return its ID. |
 | `deleteFile(fileId: string): string` | `string` | Delete a file permanently. A folder ID deletes the files in it too. |
 | `listFiles(query: string): string` | `string` | Find files and return JSON with the id, name and mimeType of each. |
@@ -584,6 +599,7 @@ Guide: `docs/language/onedrive.md`
 | --- | --- | --- |
 | `listFiles(query: string): string` | `string` | Find files by name, or list the top folder when the text is empty. |
 | `download(id: string): string` | `string` | Read a text file by its ID. |
+| `downloadBytes(id: string): string` | `string` | Read any file from OneDrive as base64. Fail if there is none. |
 | `upload(name: string, body: string): string` | `string` | Save a file. Replace an older file with the same name. |
 | `deleteFile(id: string): string` | `string` | Delete a file by its ID. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any path of OneDrive with your token and return the reply as text. |
@@ -1136,6 +1152,7 @@ Guide: `docs/language/s3.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `get(bucket: string, key: string): string` | `string` | Read a text file from S3. Fail if there is none. |
+| `getBytes(bucket: string, key: string): string` | `string` | Read any file from S3 as base64. Fail if there is none. |
 | `put(bucket: string, key: string, body: string): string` | `string` | Save text in S3. Replace an older file with the same key. |
 | `delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return the reply as text. |
@@ -1153,6 +1170,7 @@ Guide: `docs/language/r2.md`
 | Function | Result | What it does |
 | --- | --- | --- |
 | `get(key: string): string` | `string` | Read a text file from R2. Fail if there is none. |
+| `getBytes(key: string): string` | `string` | Read any file from R2 as base64. Fail if there is none. |
 | `put(key: string, body: string): string` | `string` | Save text in R2. Replace an older file with the same key. |
 | `delete(key: string): string` | `string` | Delete an R2 object. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of R2 with a signed request and return the reply as text. |

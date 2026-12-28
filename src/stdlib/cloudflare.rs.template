@@ -10,7 +10,7 @@ struct BlastoCloudflareOptions {
     bucket_env: Option<&'static str>,
     namespace_env: Option<&'static str>,
     binding: Option<&'static str>,
-    // Only request and requestBytes take these.
+    // Only r2Put, kvPut and the general calls take these.
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -22,8 +22,12 @@ struct BlastoCloudflareRequest {
     action: &'static str,
     // A key in R2 or KV, or the path of an API call.
     target: String,
-    // The text to save or the JSON to send. Empty for every other action.
+    // The text to save or the JSON to send. Empty for every other action. Bytes
+    // come behind a mark.
     body: String,
+    headers: Vec<(&'static str, String)>,
+    // Return a file as base64.
+    bytes: bool,
     // Native programs read the variables. In a Worker, R2 and KV calls use the
     // binding and API calls use the token.
     token_env: &'static str,
@@ -37,6 +41,14 @@ fn blasto_cloudflare_r2_get(
     key: String,
     options: BlastoCloudflareOptions,
 ) -> Result<String, String> {
+    blasto_cloudflare_store("r2Get", key, String::new(), options)
+}
+
+fn blasto_cloudflare_r2_get_bytes(
+    key: String,
+    mut options: BlastoCloudflareOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
     blasto_cloudflare_store("r2Get", key, String::new(), options)
 }
 
@@ -59,6 +71,14 @@ fn blasto_cloudflare_kv_get(
     key: String,
     options: BlastoCloudflareOptions,
 ) -> Result<String, String> {
+    blasto_cloudflare_store("kvGet", key, String::new(), options)
+}
+
+fn blasto_cloudflare_kv_get_bytes(
+    key: String,
+    mut options: BlastoCloudflareOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
     blasto_cloudflare_store("kvGet", key, String::new(), options)
 }
 
@@ -98,8 +118,8 @@ fn blasto_cloudflare_api_post(
 fn blasto_cloudflare_store(
     action: &'static str,
     key: String,
-    body: String,
-    options: BlastoCloudflareOptions,
+    mut body: String,
+    mut options: BlastoCloudflareOptions,
 ) -> Result<String, String> {
     let kv = action.starts_with("kv");
     let longest = if kv { 512 } else { 1024 };
@@ -108,6 +128,13 @@ fn blasto_cloudflare_store(
     }
     if kv && (key == "." || key == "..") {
         return Err("Workers KV cannot use . or .. as a key".into());
+    }
+    if kv && !options.headers.is_empty() {
+        // Workers KV keeps no kind.
+        (body, _) = blasto_rest_save_plain(body, options.headers)?;
+        options.headers = Vec::new();
+    } else if !options.headers.is_empty() {
+        (body, options.headers) = blasto_rest_save(body, options.headers, "Authorization")?;
     }
     let (store_env, binding) = if kv {
         let namespace = options.namespace_env;
@@ -120,6 +147,8 @@ fn blasto_cloudflare_store(
         action,
         target: key,
         body,
+        headers: options.headers,
+        bytes: options.answer == BlastoAnswer::Bytes,
         token_env: options.token_env.unwrap_or("CLOUDFLARE_API_TOKEN"),
         account_id_env: options.account_id_env.unwrap_or("CLOUDFLARE_ACCOUNT_ID"),
         store_env,
@@ -140,6 +169,8 @@ fn blasto_cloudflare_api(
         action,
         target: path,
         body,
+        headers: Vec::new(),
+        bytes: false,
         token_env: options.token_env.unwrap_or("CLOUDFLARE_API_TOKEN"),
         account_id_env: "",
         store_env: "",
@@ -148,7 +179,8 @@ fn blasto_cloudflare_api(
 }
 
 fn blasto_cloudflare_send(request: BlastoCloudflareRequest) -> Result<String, String> {
-    if request.body.len() > BLASTO_CLOUDFLARE_LIMIT {
+    let file = request.body.starts_with(BLASTO_REST_FILE);
+    if !file && request.body.len() > BLASTO_CLOUDFLARE_LIMIT {
         return Err("the text exceeds 1 MiB".into());
     }
     blasto_cloudflare_transport(request)
