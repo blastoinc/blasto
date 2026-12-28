@@ -40,6 +40,7 @@ const table = [
   ['token listLabels', call('listLabels', 0, 'accessTokenEnv: "MAIL_TOKEN"')],
   ['waitForMail', 'waitForMail(first)'],
   ['in waitForMail', 'waitForMail(first, { folder: box })'],
+  ['soon waitForMail', 'waitForMail(first, { timeoutMs: 4000 })'],
   ['brief waitForMail', 'waitForMail(first, { timeoutMs: 700 })'],
 ]
 const source = `import { ${Object.keys({ ...calls, ...others }).join(', ')}, waitForMail } from "blasto:imap";
@@ -134,7 +135,7 @@ function serve(options = {}) {
             say('+ idling')
             // News about something else must not keep the connection open.
             if (options.chatty) { const chat = setInterval(() => say('* OK Still here'), 50); socket.on('close', () => clearInterval(chat)); continue }
-            if (!options.sudden && !options.quiet) setTimeout(() => { say('* OK Still here'); say('* 2 FETCH (FLAGS (\\Seen))'); mail.push(43, 44); say('* 4 EXISTS') }, 100)
+            if (!options.sudden && !options.quiet) setTimeout(() => { say('* OK Still here'); say('* 2 FETCH (FLAGS (\\Seen))'); mail.push(...options.late ? [options.late] : [43, 44]); say(`* ${mail.length} EXISTS`) }, 100)
             continue
           }
           if (name === 'EXAMINE' && !options.old) say(`* OK [UIDNEXT ${mail.at(-1) + 1}] Next`)
@@ -342,6 +343,8 @@ try {
     [{ ...idles, sudden: true }, 'waitForMail', '', '44', [['EXAMINE', 'INBOX'], look(43), ['IDLE'], ['DONE'], look(43)]],
     [{ ...idles, slow: true }, 'waitForMail', '', '43', [['EXAMINE', 'INBOX'], look(43), look(43)]],
     [{ ...idles, old: true }, 'waitForMail', '', '43', [['EXAMINE', 'INBOX'], ['UID', 'SEARCH', 'ALL'], look(43), ['IDLE'], ['DONE'], look(43)]],
+    // A web route has four seconds, also for a very full folder.
+    [{ ...idles, old: true, mail: Array.from({ length: 40000 }, (_, at) => at + 1), late: 40009 }, 'soon waitForMail', '', '40009', [['EXAMINE', 'INBOX'], ['UID', 'SEARCH', 'ALL'], look(40001), ['IDLE'], ['DONE'], look(40001)]],
     [{ ...idles, offers: '', slow: true }, 'waitForMail', '42', '43', [['EXAMINE', 'INBOX'], look(43), look(43)]],
     [{ ...idles, quiet: true }, 'brief waitForMail', '', '!no new mail came in time', [['EXAMINE', 'INBOX'], look(43), ['IDLE']]],
     [{ ...idles, offers: '' }, 'brief waitForMail', '', '!no new mail came in time', [['EXAMINE', 'INBOX'], look(43)]],

@@ -499,11 +499,16 @@ fn blasto_imap_next(reply: &[u8]) -> Option<u32> {
     rest.split(']').next()?.trim().parse().ok()
 }
 
-/// Find the first message after this one in `* SEARCH 41 42`.
-fn blasto_imap_first(reply: &[u8], after: u32) -> Option<u32> {
+/// Read the numbers in `* SEARCH 41 42`.
+fn blasto_imap_found(reply: &[u8]) -> Vec<u32> {
     let text = String::from_utf8_lossy(reply).to_ascii_uppercase();
     let lines = text.lines().filter_map(|line| line.strip_prefix("* SEARCH"));
-    lines.flat_map(str::split_whitespace).filter_map(|id| id.parse().ok()).filter(|id| *id > after).min()
+    lines.flat_map(str::split_whitespace).filter_map(|id| id.parse().ok()).collect()
+}
+
+/// Find the first message after this one.
+fn blasto_imap_first(reply: &[u8], after: u32) -> Option<u32> {
+    blasto_imap_found(reply).into_iter().filter(|id| *id > after).min()
 }
 
 /// See if a line says that the folder has another message, as `* 4 EXISTS`.

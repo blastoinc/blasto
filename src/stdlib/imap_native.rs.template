@@ -270,14 +270,7 @@ impl BlastoImapLine {
         let after = match after.or_else(|| Some(blasto_imap_next(opened)?.saturating_sub(1))) {
             Some(after) => after,
             // An old server does not say which number comes next.
-            None => {
-                let mut last = 0;
-                let all = self.run("UID SEARCH ALL")?.all;
-                while let Some(id) = blasto_imap_first(&all, last) {
-                    last = id;
-                }
-                last
-            }
+            None => blasto_imap_found(&self.run("UID SEARCH ALL")?.all).into_iter().max().unwrap_or(0),
         };
         loop {
             let reply = self.run(&format!("UID SEARCH UID {}:*", after.saturating_add(1)))?.all;
