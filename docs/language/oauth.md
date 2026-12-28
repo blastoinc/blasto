@@ -171,7 +171,8 @@ A scope names one thing your app may do. Ask only for what you need, and write s
 - **Meta.** `finish` trades the first token for one of about 60 days. Meta gives no lasting token, so the person signs in again after that.
 - **LinkedIn.** A sign-in lasts 60 days. Only some partners of LinkedIn can renew it.
 - **Coinbase.** Add the scope `offline_access`. Leave out scopes that send money unless your app really needs them.
-- **ClickUp, Intercom and Calendly.** You choose what the app may do in their settings. Use `""` for the scopes. A customer of Intercom in Europe or Australia needs another sign-in page. Name a variable with its address in `signInUrlEnv`.
+- **Calendly.** Name every scope that your calls need, such as `users:read scheduled_events:read`. With `""`, a new Calendly app connects but may do nothing. See [the list of scopes](https://developer.calendly.com/docs/authentication/scopes).
+- **ClickUp and Intercom.** You choose what the app may do in their settings. Use `""` for the scopes. A customer of Intercom in Europe or Australia needs another sign-in page. Name a variable with its address in `signInUrlEnv`.
 
 These rules were checked with local stand-in servers, not with a real account of each service. The Salesforce, QuickBooks, Xero and Coinbase rules could not be compared with their guides.
 
