@@ -307,6 +307,8 @@ try {
     assert.deepEqual(pieces.flat(), long)
     assert(pieces.length > 1)
     await is('OK', 'setSetting', big, 'max.message.bytes', '1000')
+    // Kafka answers first and uses the new setting a moment later.
+    for (let tries = 0; tries < 50 && await ask('produce', big, long[0]) === 'OK'; tries++) await new Promise(done => setTimeout(done, 100))
     await is('!the message is larger than Kafka allows', 'produce', big, long[0])
     await is('OK', 'deleteTopic', big)
   }
