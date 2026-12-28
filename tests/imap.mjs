@@ -241,7 +241,9 @@ try {
   const one = async (side, options, action, first, second, { url, env = {}, trust = true, box = 'Orders' } = {}) => {
     const server = await serve(options)
     servers.push(server)
+    // The system can give a new server the port of an earlier one.
     if (trust) trusted.set(server.port, signer)
+    else trusted.delete(server.port)
     const values = {
       IMAP_URL: url?.(server.port) ?? `${options.imaps ? 'imaps' : 'imap'}://127.0.0.1:${server.port}`,
       IMAP_USER: user, IMAP_PASSWORD: password, ...(trust && { SSL_CERT_FILE: join(folder, 'signer.pem') }), ...env,
