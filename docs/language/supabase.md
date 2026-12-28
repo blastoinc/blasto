@@ -47,6 +47,25 @@ update("menu", "id=eq.1", "{\"price\":4}")
 
 The middle text names the rows to change. `update` and `remove` refuse an empty one, since that would reach the whole table. Write a space as `%20`.
 
+## Act for a signed-in person
+
+A key can reach every row. To show people only their own orders, sign them in and pass their access token as `userToken`. Supabase then follows the [row rules](https://supabase.com/docs/guides/database/postgres/row-level-security) that you wrote for them.
+
+```text
+import { request, select } from "blasto:supabase";
+import { get } from "blasto:json";
+
+function orders(login: string): string {
+    const session = request("POST", "/auth/v1/token?grant_type=password", login);
+    const token = get(session, "/access_token");
+    return select("orders", "select=drink", { userToken: token });
+}
+```
+
+`login` is JSON such as `{"email":"sam@cafe.test","password":"..."}`. The call still sends your key, and the person's token decides which rows come back. Turn on row rules for each table first, or everyone sees every row.
+
+A token lasts one hour unless you change that in Supabase. An empty or broken token stops the call, so it never falls back to the key alone.
+
 ## Plan for a failure
 
 A call by itself stops the program when it fails. Add a backup after `??` or read the reason in an `else` block.
@@ -86,6 +105,7 @@ Every function returns a `string` and accepts options in braces at the end.
 | `endpointEnv` | `"SUPABASE_URL"` | The variable with the project address. |
 | `tokenEnv` | `"SUPABASE_KEY"` | The variable with the key. |
 | `extraEnv` | `"SUPABASE_SCHEMA"` | The variable with the name of a schema. Leave it empty for `public`. |
+| `userToken` | None | The access token of a signed-in person. It is text, not the name of a variable. |
 | `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a key here. |
 | `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |

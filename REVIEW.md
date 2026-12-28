@@ -63,6 +63,16 @@ Source preview. Blasto could open packed Kafka messages but sent its own unpacke
 
 [language.blastospec](spec/language.blastospec) revision 53 changes the rule for owner review. No website or package was published.
 
+## Use Supabase as a signed-in person
+
+Source preview. Every function of [`blasto:supabase`](docs/language/supabase.md#act-for-a-signed-in-person) takes the option `userToken`. Supabase then applies the row rules of that person, even when the program holds a secret key.
+
+- The key goes in the `apikey` header and the token in `Authorization`, as Supabase's guide says. An older key, which is also a token, no longer fills `Authorization` in such a call.
+- An empty or broken token stops the call. Without that, the call would use the key, which can reach every row.
+- `tests/supabase.mjs` covers both kinds of key and both targets with a local server. A real Supabase project was not tested.
+
+[language.blastospec](spec/language.blastospec) revision 58 changes the rule for owner review. Revisions 56 and 57 belong to other open changes. No website or package was published.
+
 ## Wait for new mail over IMAP
 
 Source preview. A program could read a mailbox but had to keep asking for news. [`waitForMail`](docs/language/imap.md#wait-for-new-mail) of `blasto:imap` waits with the `IDLE` command and returns the lasting ID of the next message.

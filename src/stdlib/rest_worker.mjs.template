@@ -172,8 +172,8 @@ async function host_rest(request, env) {
     return `!environment variable ${request.userEnv} is not a valid header value`
   }
   if (request.auth === 'supabase') {
-    // Only the older keys are tokens too.
-    if (token.startsWith('eyJ')) headers.set('Authorization', `Bearer ${token}`)
+    // Only the older keys are tokens too. The token of a person comes first.
+    if (token.startsWith('eyJ') && !headers.has('Authorization')) headers.set('Authorization', `Bearer ${token}`)
     if (more) headers.set(request.method === 'GET' ? 'Accept-Profile' : 'Content-Profile', more)
   } else if (request.auth === 'datadog' && more) {
     headers.set('DD-APPLICATION-KEY', more)

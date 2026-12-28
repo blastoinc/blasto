@@ -12560,6 +12560,10 @@
           "name": "extraEnv"
         },
         {
+          "description": "The access token of a signed-in person, as text. Supabase then applies the row rules of that person.",
+          "name": "userToken"
+        },
+        {
           "description": "Extra headers as names and text values. Never put a token here.",
           "name": "headers"
         },
