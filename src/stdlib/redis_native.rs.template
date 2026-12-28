@@ -18,17 +18,23 @@ fn blasto_redis_transport(request: BlastoRedisRequest) -> Result<String, String>
 type BlastoRedisPlace = Option<(String, u16)>;
 
 // Connections that finished their last call and wait for the next one.
-static BLASTO_REDIS_IDLE: std::sync::Mutex<Vec<(&'static str, BlastoRedisPlace, redis::Connection)>> =
+static BLASTO_REDIS_IDLE: std::sync::Mutex<Vec<(&'static str, BlastoRedisPlace, BlastoRedisLink)>> =
     std::sync::Mutex::new(Vec::new());
+
+struct BlastoRedisLink {
+    connection: redis::Connection,
+    // The computer that answered, which can be any of several addresses.
+    host: String,
+}
 
 fn blasto_redis_exchange(request: &BlastoRedisRequest) -> Result<String, String> {
     // A broken call can leave half a reply behind. Drop its connection, so the
     // next call never reads it.
     let run = |connection: &mut redis::Connection| blasto_redis_run(request, connection);
-    let (answer, connection, place) = blasto_redis_follow(request, run)?;
+    let (answer, link, place) = blasto_redis_follow(request, run)?;
     if let Ok(mut idle) = BLASTO_REDIS_IDLE.lock() {
         if idle.iter().filter(|(_, other, _)| *other == place).count() < 5 && idle.len() < 50 {
-            idle.push((request.url_env, place, connection));
+            idle.push((request.url_env, place, link));
         }
     }
     answer
@@ -63,7 +69,7 @@ fn blasto_redis_slots(request: &BlastoRedisRequest) -> Vec<(Vec<u8>, u16)> {
 fn blasto_redis_follow<T>(
     request: &BlastoRedisRequest,
     mut run: impl FnMut(&mut redis::Connection) -> Result<T, redis::RedisError>,
-) -> Result<(T, redis::Connection, BlastoRedisPlace), String> {
+) -> Result<(T, BlastoRedisLink, BlastoRedisPlace), String> {
     use redis::{ErrorKind, ServerErrorKind};
 
     let slots = blasto_redis_slots(request);
@@ -75,7 +81,7 @@ fn blasto_redis_follow<T>(
     let mut asking = false;
     let sharded = request.commands.first().is_some_and(|words| words[0] == "SSUBSCRIBE");
     for _ in 0..8 {
-        let mut connection = match blasto_redis_open(request.url_env, &place, sharded) {
+        let mut link = match blasto_redis_open(request.url_env, &place, sharded) {
             // That server may be gone. Nothing was sent, so ask at the address.
             Err(_) if guess => {
                 if let Ok(mut cluster) = BLASTO_REDIS_CLUSTER.lock() {
@@ -86,18 +92,15 @@ fn blasto_redis_follow<T>(
             }
             found => found?,
         };
-        let reply = if asking { redis::cmd("ASKING").exec(&mut connection) } else { Ok(()) };
-        let error = match reply.and_then(|()| run(&mut connection)) {
-            Ok(found) => return Ok((found, connection, place)),
+        let reply = if asking { redis::cmd("ASKING").exec(&mut link.connection) } else { Ok(()) };
+        let error = match reply.and_then(|()| run(&mut link.connection)) {
+            Ok(found) => return Ok((found, link, place)),
             Err(error) => error,
         };
         let to = error.redirect_node().and_then(|(address, slot)| {
             let (host, port) = address.rsplit_once(':')?;
             // Without a name, it is another port of the same computer.
-            let host = match (host, &place) {
-                ("", Some((host, _))) => host.clone(),
-                (host, _) => host.to_owned(),
-            };
+            let host = if host.is_empty() { link.host.clone() } else { host.to_owned() };
             Some(((host, port.parse().ok()?), slot))
         });
         let Some((to, slot)) = to.filter(|((host, _), _)| host != "?") else {
@@ -117,7 +120,7 @@ fn blasto_redis_follow<T>(
     Err("the cluster is moving these keys. Try again".into())
 }
 
-fn blasto_redis_idle(key: &str, place: &BlastoRedisPlace) -> Option<redis::Connection> {
+fn blasto_redis_idle(key: &str, place: &BlastoRedisPlace) -> Option<BlastoRedisLink> {
     let mut idle = BLASTO_REDIS_IDLE.lock().ok()?;
     let index = idle.iter().position(|(name, other, _)| *name == key && other == place)?;
     Some(idle.swap_remove(index).2)
@@ -127,12 +130,12 @@ fn blasto_redis_open(
     key: &'static str,
     place: &BlastoRedisPlace,
     sharded: bool,
-) -> Result<redis::Connection, String> {
+) -> Result<BlastoRedisLink, String> {
     // The server may have closed an idle connection. Ask before using it, since
     // sending incr twice could count twice.
-    while let Some(mut connection) = blasto_redis_idle(key, place).filter(|_| !sharded) {
-        if redis::cmd("PING").exec(&mut connection).is_ok() {
-            return Ok(connection);
+    while let Some(mut link) = blasto_redis_idle(key, place).filter(|_| !sharded) {
+        if redis::cmd("PING").exec(&mut link.connection).is_ok() {
+            return Ok(link);
         }
     }
     let url = std::env::var(key)
@@ -161,7 +164,8 @@ fn blasto_redis_connect(
     url: &str,
     place: &BlastoRedisPlace,
     sharded: bool,
-) -> Result<redis::Connection, String> {
+) -> Result<BlastoRedisLink, String> {
+    let mut host = String::new();
     let client = redis::IntoConnectionInfo::into_connection_info(url)
         .and_then(|info| {
             // A user may need no password. The client signs in only with one.
@@ -174,6 +178,9 @@ fn blasto_redis_connect(
                 settings = settings.set_protocol(redis::ProtocolVersion::RESP3);
             }
             let addr = blasto_redis_beside(info.addr(), place);
+            if let redis::ConnectionAddr::Tcp(name, _) | redis::ConnectionAddr::TcpTls { host: name, .. } = &addr {
+                host = name.clone();
+            }
             // Notice a server that went away without a word.
             let alive = redis::io::tcp::socket2::TcpKeepalive::new()
                 .with_time(std::time::Duration::from_secs(30))
@@ -190,7 +197,7 @@ fn blasto_redis_connect(
     let connection = client.get_connection_with_timeout(wait).map_err(reason)?;
     connection.set_read_timeout(Some(wait)).map_err(reason)?;
     connection.set_write_timeout(Some(wait)).map_err(reason)?;
-    Ok(connection)
+    Ok(BlastoRedisLink { connection, host })
 }
 
 // Another server of the same cluster, with the same kind of connection.
@@ -198,11 +205,10 @@ fn blasto_redis_beside(addr: &redis::ConnectionAddr, place: &BlastoRedisPlace) -
     use redis::ConnectionAddr::{Tcp, TcpTls};
 
     let Some((name, port)) = place.clone() else { return addr.clone() };
-    let name = |host: &String| if name.is_empty() { host.clone() } else { name.clone() };
     match addr {
-        Tcp(host, _) => Tcp(name(host), port),
-        TcpTls { host, insecure, tls_params, .. } => {
-            TcpTls { host: name(host), port, insecure: *insecure, tls_params: tls_params.clone() }
+        Tcp(..) => Tcp(name, port),
+        TcpTls { insecure, tls_params, .. } => {
+            TcpTls { host: name, port, insecure: *insecure, tls_params: tls_params.clone() }
         }
         other => other.clone(),
     }
@@ -399,7 +405,7 @@ fn blasto_redis_listen(
     std::thread::spawn(move || {
         let words = &request.commands[0];
         let start = || blasto_redis_follow(&request, |connection| blasto_redis_join(words, connection));
-        let (mut early, mut connection, _) = match start() {
+        let (mut early, mut link, _) = match start() {
             Ok(found) => found,
             Err(reason) => return drop(ready.send(Err(reason))),
         };
@@ -410,19 +416,19 @@ fn blasto_redis_listen(
             if early.into_iter().any(|one| sender.send(one).is_err()) {
                 return;
             }
-            blasto_redis_read(&mut connection, &sender, &still);
+            blasto_redis_read(&mut link.connection, &sender, &still);
             if !request.reconnect {
                 return;
             }
             let mut pause = std::time::Duration::from_millis(100);
-            (early, connection) = loop {
+            (early, link) = loop {
                 std::thread::sleep(pause);
                 pause = (pause * 2).min(std::time::Duration::from_secs(2));
                 if still.strong_count() == 0 {
                     return;
                 }
                 match start() {
-                    Ok((early, connection, _)) => break (early, connection),
+                    Ok((early, link, _)) => break (early, link),
                     // Asking again would not help here.
                     Err(reason) if BLASTO_REDIS_FINAL.contains(&reason.as_str()) => return,
                     Err(_) => {}

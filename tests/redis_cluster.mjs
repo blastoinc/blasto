@@ -187,6 +187,20 @@ try {
     assert.equal(await use(['set', 'cup', 'Tea'], { REDIS_URL: `${address(away)}, ${address(ports[2])}` }), 'OK')
     assert.equal(await use(['get', 'cup', ''], { REDIS_URL: address(away) }), '!could not connect to the cache')
     await is('1', 'del', 'cup')
+
+    // A server that never answers does not use up the time of the next one.
+    const silent = net.createServer(socket => socket.on('error', () => {}))
+    await new Promise(done => silent.listen(0, '127.0.0.1', done))
+    assert.equal(await use(['set', 'drink', 'Tea'], { REDIS_URL: `${address(silent.address().port)},${address(ports[home])}` }), 'OK')
+    silent.close()
+
+    // A server that leaves out the name means the computer that answered, and
+    // not the first address.
+    for (const port of ports) await ask(port, 'CONFIG', 'SET', 'cluster-preferred-endpoint-type', 'unknown-endpoint')
+    const elsewhere = `redis://:${encodeURIComponent(password)}@127.0.0.2:${away}`
+    assert.equal(await use(['get', 'drink', ''], { REDIS_URL: `${elsewhere},${address(ports[home])}` }), 'Tea')
+    for (const port of ports) await ask(port, 'CONFIG', 'SET', 'cluster-preferred-endpoint-type', 'ip')
+    await is('1', 'del', 'drink')
   }
 
   // The server that holds a key goes away for good and another one takes over.

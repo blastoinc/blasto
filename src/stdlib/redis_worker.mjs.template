@@ -276,10 +276,18 @@ async function redisJoin(action, url, name, opened, place) {
   // Every address has the same sign-in, so one is enough for a known server.
   const list = place ? all.slice(0, 1) : all
   for (const one of list) {
+    const check = Boolean(place) || all.length > 1
+    let socket
+    let timer
+    // A server that never answers must not use up the time of the next one.
+    const late = new Promise((_, reject) => { if (check) timer = setTimeout(() => reject(new Error('late')), 5000) })
     try {
-      return await redisEnter(action, one, name, opened, place, all.length > 1)
+      return await Promise.race([redisEnter(action, one, name, open => opened(socket = open), place, check), late])
     } catch (error) {
+      try { socket?.close()?.catch(() => {}) } catch {}
       if (typeof error === 'string' || one === list.at(-1)) throw error
+    } finally {
+      clearTimeout(timer)
     }
   }
 }
@@ -312,7 +320,7 @@ async function redisEnter(action, url, name, opened, to, check) {
   if (user || password) await ask(user ? ['AUTH', user, password] : ['AUTH', password])
   if (Number(database)) await ask(['SELECT', database])
   // Find out now whether this server answers, before a command goes out.
-  if (check || to) await line.ask(['PING'])
+  if (check) await line.ask(['PING'])
   return { ask: line.ask, read: line.read, host: at.hostname }
 }
 
