@@ -2251,6 +2251,7 @@ const NOTES: &[Note] = &[
     n("crypto", "verifyHmacSha256", "boolean", "Return true if the HMAC matches and false if not.", "verifyHmacSha256(\"Tea\", hmacSha256(\"Tea\", { keyEnv: \"NOTE_KEY\" }), { keyEnv: \"NOTE_KEY\" })", None),
     n("crypto", "hmacSha1", "string", "Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it.", "hmacSha1(\"Tea\", { keyEnv: \"NOTE_KEY\" })", None),
     n("crypto", "verifyHmacSha1", "boolean", "Return true if the HMAC-SHA1 code matches and false if not.", "verifyHmacSha1(\"Tea\", hmacSha1(\"Tea\", { keyEnv: \"NOTE_KEY\" }), { keyEnv: \"NOTE_KEY\" })", None),
+    n("crypto", "verifyEd25519", "boolean", "Return true if an Ed25519 signature matches the text and the public key, and false if not.", "verifyEd25519(\"Tea\", hexEncode(\"a signature has exactly sixty-four bytes, so this one has as many\"), hexEncode(\"a public key has thirty-two bytes\"))", None),
     n("crypto", "signJwt", "string", "Sign a token with a private key and return it. Add a key ID, or empty text for none.", "signJwt(\"{\\\"exp\\\":1900000000}\", \"key-1\", { keyEnv: \"SIGNING_KEY\" })", None),
     n("crypto", "verifyJwt", "string", "Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON.", "verifyJwt(\"token\", \"{}\", \"https://login.example\", \"cafe\")", None),
     n("crypto", "encrypt", "string", "Lock text with AES-GCM and return base64.", "encrypt(\"No nuts, please\", { keyEnv: \"NOTE_KEY\" })", None),

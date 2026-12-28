@@ -119,6 +119,24 @@
       }
     },
     {
+      "description": "Return true if an Ed25519 signature matches the text and the public key, and false if not.",
+      "example": "verifyEd25519(\"Tea\", hexEncode(\"a signature has exactly sixty-four bytes, so this one has as many\"), hexEncode(\"a public key has thirty-two bytes\"))",
+      "inputs": [
+        "text: string",
+        "signature: string",
+        "publicKey: string"
+      ],
+      "name": "verifyEd25519",
+      "result": "boolean",
+      "signature": "verifyEd25519(text: string, signature: string, publicKey: string): boolean",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Sign a token with a private key and return it. Add a key ID, or empty text for none.",
       "example": "signJwt(\"{\\\"exp\\\":1900000000}\", \"key-1\", { keyEnv: \"SIGNING_KEY\" })",
       "inputs": [

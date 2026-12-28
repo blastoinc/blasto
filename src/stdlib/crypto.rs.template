@@ -16,7 +16,8 @@ struct BlastoCryptoRequest {
     count: u32,
     // The name of the variable with the key. Empty when no key is needed.
     key_env: &'static str,
-    // What a sign-in token must name. Empty for other actions.
+    // What a sign-in token must name. Empty for other actions, except that a
+    // signature check keeps the public key in issuer.
     issuer: String,
     audience: String,
 }
@@ -66,6 +67,24 @@ fn blasto_crypto_verify_hmac_sha1(
     options: BlastoCryptoOptions,
 ) -> Result<String, String> {
     blasto_crypto_compare("verifyHmacSha1", text, expected, options)
+}
+
+fn blasto_crypto_verify_ed25519(
+    text: String,
+    signature: String,
+    key: String,
+    options: BlastoCryptoOptions,
+) -> Result<String, String> {
+    if !blasto_crypto_sized(&signature, &[(128, 0), (86, 2)]) {
+        return Err("use a signature of 64 bytes, as hex or base64".into());
+    }
+    // A key can come by itself or inside the usual 44-byte wrapper.
+    if !blasto_crypto_sized(&key, &[(64, 0), (43, 1), (88, 0), (59, 1)]) {
+        return Err("use an Ed25519 public key, as hex or base64".into());
+    }
+    let mut request = blasto_crypto_prepare("verifyEd25519", text, signature, 0, options)?;
+    request.issuer = key;
+    blasto_crypto_transport(request)
 }
 
 fn blasto_crypto_sign_jwt(
@@ -246,6 +265,17 @@ fn blasto_crypto_code(code: &str, hex: usize, base64: usize) -> bool {
     }
     let letter = |b: u8| b.is_ascii_alphanumeric() || b == b'+' || b == b'/';
     code.len() == base64 && code.ends_with('=') && code.trim_end_matches('=').bytes().all(letter)
+}
+
+// Hex, or base64 in either alphabet with or without its padding. Each size gives
+// the letters and the padding. Hex has none.
+fn blasto_crypto_sized(value: &str, sizes: &[(usize, usize)]) -> bool {
+    sizes.iter().any(|(letters, padding)| {
+        let body = value.strip_suffix(&"=".repeat(*padding)).unwrap_or(value);
+        let hex = *padding == 0;
+        let digit = |b: u8| if hex { b.is_ascii_hexdigit() } else { b.is_ascii_alphanumeric() || b"+/-_".contains(&b) };
+        body.len() == *letters && body.bytes().all(digit)
+    })
 }
 
 fn blasto_crypto_text(bytes: Vec<u8>) -> Result<String, String> {

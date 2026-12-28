@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check an Ed25519 signature
+
+Source preview. `verifyEd25519(text, signature, publicKey)` in `blasto:crypto` answers `true` or `false`. Blasto could already check these signatures inside a sign-in token, but not on their own. Blasto Pulse needs it for its signed license.
+
+- The public key is an ordinary input, since it is not a secret. It can be the bare 32 bytes or the usual SPKI wrapper.
+- A signature or key of the wrong size is a failure with a reason, not `false`.
+- Native programs use `ring` and Workers use Web Crypto, both already in use here.
+
+`tests/stdlib_crypto.mjs` compares both with signatures from Node.js in hex, base64 and base64url, and tries changed text, another key and wrong sizes.
+
+[language.blastospec](spec/language.blastospec) revision 78 updates the crypto rule for owner review. No website or package was published.
+
 ## Connect from your own Node.js server
 
 Source preview. A program built with `--emit=worker-module` could make web requests from Node.js but could not open MySQL, SMTP and other lasting connections, because those came only from Cloudflare.

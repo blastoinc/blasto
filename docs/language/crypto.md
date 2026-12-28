@@ -115,6 +115,22 @@ If the reason is `no key in the list matches the token`, the service may have ch
 
 `verifyJwt` does not check a `nonce`. If you sent one when the person signed in, compare it with the `nonce` in the claims.
 
+## Check a signature
+
+**Source preview.** Some services sign what they send you with a private key and publish the matching public key. Discord does this for its messages, and license files often work this way. `verifyEd25519` tells you if the text is real.
+
+```text
+import { verifyEd25519 } from "blasto:crypto";
+
+function real(order: string, signature: string, publicKey: string): boolean {
+    return (verifyEd25519(order, signature, publicKey) ?? "false") === "true";
+}
+```
+
+Change one letter of the order and the answer is `false`. The signature and the key can be hex or base64. Check the text exactly as it arrived, before you read or change it.
+
+A signature does not say when it was made. Look for a time in the text and refuse old ones.
+
 ## Sign a token
 
 Some services, such as Sign in with Apple and Google Cloud, ask your program to sign a token of its own.
@@ -183,6 +199,7 @@ Your route is public. Do not return a decrypted note to every visitor.
 | `verifyHmacSha256(text, code, { keyEnv })` | `true` if the code matches and `false` if not. |
 | `hmacSha1(text, { keyEnv })` | A code for services that still use SHA-1, as 40 lowercase hex digits. |
 | `verifyHmacSha1(text, code, { keyEnv })` | `true` if the code matches and `false` if not. |
+| `verifyEd25519(text, signature, publicKey)` | `true` if the signature matches and `false` if not. **Source preview.** |
 | `signJwt(claimsJson, keyId, { keyEnv })` | A signed token. |
 | `verifyJwt(token, keysJson, issuer, audience)` | The claims in the token as JSON. It fails if any check fails. |
 | `encrypt(plaintext, { keyEnv })` | The locked text in base64. |
@@ -213,6 +230,8 @@ Your route is public. Do not return a decrypted note to every visitor.
 | `environment variable NAME must hold a 32-byte key in base64 or hex` | Make the key with one of the `openssl` commands above. |
 | `the encrypted text was changed or the key is different` | You have the whole text and the key that locked it. |
 | `use a code of 64 hex digits or 44 base64 characters` | The code has no label or spaces. |
+| `use a signature of 64 bytes, as hex or base64` | The signature is complete and has no label or spaces. |
+| `use an Ed25519 public key, as hex or base64` | The key is 32 bytes, or 44 bytes with the usual wrapper around it. |
 | `no key in the list matches the token` | Read the service's key list again. |
 | `the token came from a different issuer` or `the token is for a different audience` | The issuer and audience match the service's guide exactly. |
 | `environment variable NAME must hold a PKCS#8 private key in PEM` | The key starts with `-----BEGIN PRIVATE KEY-----`. Change an older file with `openssl pkcs8 -topk8 -nocrypt -in old.pem`. |
