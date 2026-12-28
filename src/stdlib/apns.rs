@@ -33,6 +33,21 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "privateKeyEnv",
+            rust: "private_key_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "keyIdEnv",
+            rust: "key_id_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "teamIdEnv",
+            rust: "team_id_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
@@ -77,6 +92,7 @@ mod runtime {
     include!("upload.rs.template");
     include!("http.rs.template");
     include!("sdkrest.rs.template");
+    include!("apple.rs.template");
     include!("apns.rs.template");
     include!("apns_offline.rs.template");
 

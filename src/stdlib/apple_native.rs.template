@@ -1,0 +1,118 @@
+fn blasto_apple_proof(
+    apple: &BlastoApple,
+    request: &BlastoSdkRestRequest,
+) -> Result<Option<String>, String> {
+    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P256_SHA256_FIXED_SIGNING};
+
+    static TOKENS: std::sync::Mutex<Vec<(String, u64, String)>> = std::sync::Mutex::new(Vec::new());
+    let read = |name: &str| std::env::var(name).ok().filter(|text| !text.is_empty());
+    let missing = |name: &str| format!("missing environment variable {name}");
+    let file = match read(apple.key_env) {
+        Some(file) => file,
+        None if apple.named => return Err(missing(apple.key_env)),
+        None => return Ok(None),
+    };
+    let id = |name: &str| {
+        let text = read(name).ok_or_else(|| missing(name))?;
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b".-_".contains(&b);
+        if text.bytes().all(plain) {
+            Ok(text)
+        } else {
+            Err(format!("environment variable {name} must hold only letters, digits, dots and dashes"))
+        }
+    };
+    let key_id = id(apple.id_env)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|_| "the clock of this computer is wrong")?
+        .as_secs();
+    let sign = |text: &str, kind: &'static ring::signature::EcdsaSigningAlgorithm| {
+        let random = ring::rand::SystemRandom::new();
+        blasto_apple_key(&file)
+            .and_then(|der| ring::signature::EcdsaKeyPair::from_pkcs8(kind, &der, &random).ok())
+            .and_then(|key| key.sign(&random, text.as_bytes()).ok())
+            .map(|code| blasto_http_encode(code.as_ref()))
+            .ok_or_else(|| {
+                format!("environment variable {} must hold the whole private key file", apple.key_env)
+            })
+    };
+    if apple.issuer_env.is_empty() {
+        let time = blasto_apple_time(now);
+        let hash = ring::digest::digest(&ring::digest::SHA256, request.body.as_bytes());
+        let path = request.path.split('?').next().unwrap_or_default();
+        let text = format!("{time}:{}:{path}", blasto_http_encode(hash.as_ref()));
+        let code = sign(&text, &ECDSA_P256_SHA256_ASN1_SIGNING)?;
+        return Ok(Some(format!("{key_id}\n{time}\n{code}")));
+    }
+    // Apple refuses push tokens that change too often, so keep each one for 40 minutes.
+    let issuer = id(apple.issuer_env)?;
+    let bundle = if apple.audience.is_empty() { String::new() } else { id(apple.bundle_env)? };
+    let name = [&*key_id, &*issuer, apple.audience, &*bundle, &*file].join("\n");
+    let mut tokens = TOKENS.lock().unwrap_or_else(|broken| broken.into_inner());
+    tokens.retain(|(_, made, _)| now.abs_diff(*made) < 2400);
+    if let Some((_, _, token)) = tokens.iter().find(|(other, ..)| *other == name) {
+        return Ok(Some(token.clone()));
+    }
+    let mut claims = format!(r#"{{"iss":"{issuer}","iat":{now}"#);
+    if !apple.audience.is_empty() {
+        let more = format!(r#","exp":{},"aud":"{}","bid":"{bundle}""#, now + 3600, apple.audience);
+        claims.push_str(&more);
+    }
+    claims.push('}');
+    let safe = |text: String| text.replace('+', "-").replace('/', "_").replace('=', "");
+    let part = |text: String| safe(blasto_http_encode(text.as_bytes()));
+    let header = format!(r#"{{"alg":"ES256","kid":"{key_id}","typ":"JWT"}}"#);
+    let text = format!("{}.{}", part(header), part(claims));
+    let token = format!("{text}.{}", safe(sign(&text, &ECDSA_P256_SHA256_FIXED_SIGNING)?));
+    if tokens.len() == 100 {
+        tokens.clear();
+    }
+    tokens.push((name, now, token.clone()));
+    Ok(Some(token))
+}
+
+// The bytes of a key file as Apple or openssl writes it.
+fn blasto_apple_key(file: &str) -> Option<Vec<u8>> {
+    // A variable often holds the file on one line, with \n for each line break.
+    let file = file.replace("\\n", "\n");
+    let inside = |name: &str| {
+        let (_, rest) = file.split_once(&format!("-----BEGIN {name}-----"))?;
+        let (body, _) = rest.split_once(&format!("-----END {name}-----"))?;
+        blasto_http_decode(&body.split_whitespace().collect::<String>())
+    };
+    if let Some(key) = inside("PRIVATE KEY") {
+        return Some(key);
+    }
+    // openssl leaves out the outer part, which names the kind of key.
+    let block = |tag: u8, body: &[u8]| {
+        let size = body.len();
+        let mut out = match size {
+            0..=127 => vec![tag, size as u8],
+            128..=255 => vec![tag, 0x81, size as u8],
+            _ => vec![tag, 0x82, (size >> 8) as u8, size as u8],
+        };
+        out.extend_from_slice(body);
+        out
+    };
+    let kind = [
+        0x30, 0x13, 6, 7, 0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1, 6, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7,
+    ];
+    let key = inside("EC PRIVATE KEY").filter(|key| key.len() < 1000)?;
+    Some(block(0x30, &[&[2, 1, 0], &kind[..], &block(4, &key)].concat()))
+}
+
+fn blasto_apple_time(seconds: u64) -> String {
+    // Count years from 1 March, so a leap day comes last.
+    let day = seconds / 86_400 + 719_468;
+    let era = day / 146_097;
+    let day = day % 146_097;
+    let year = (day - day / 1460 + day / 36_524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * day + 2) / 153;
+    let date = day - (153 * month + 2) / 5 + 1;
+    let month = if month < 10 { month + 3 } else { month - 9 };
+    let year = era * 400 + year + u64::from(month < 3);
+    let time = seconds % 86_400;
+    let (hour, minute, second) = (time / 3600, time / 60 % 60, time % 60);
+    format!("{year:04}-{month:02}-{date:02}T{hour:02}:{minute:02}:{second:02}Z")
+}

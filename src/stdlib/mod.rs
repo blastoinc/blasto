@@ -378,6 +378,19 @@ fn uses_sign_chain(modules: &[&Module]) -> bool {
         .any(|module| SIGN_CHAIN_MODULES.contains(&module.name))
 }
 
+/// Modules that can sign with the private key file from an Apple account.
+pub(crate) const APPLE_RUNTIME: &str = include_str!("apple.rs.template");
+const APPLE_SEND: &str = include_str!("apple_send.rs.template");
+const APPLE_NATIVE: &str = include_str!("apple_native.rs.template");
+const APPLE_WORKER: &str = include_str!("apple_worker.rs.template");
+const APPLE_WORKER_JS: &str = include_str!("apple_worker.mjs.template");
+
+pub(crate) fn uses_apple(modules: &[&Module]) -> bool {
+    modules
+        .iter()
+        .any(|module| matches!(module.name, "appstore" | "apns" | "cloudkit"))
+}
+
 /// Modules that check and write a whole email with `mail.rs.template`.
 pub(crate) fn uses_words(modules: &[&Module]) -> bool {
     modules.iter().any(|module| module.name == "imap") || uses_wire(modules)
@@ -726,6 +739,10 @@ pub(crate) fn link(code: &mut Translation, host: Host) -> Vec<&'static Module> {
             SDKREST_NATIVE
         });
     }
+    if uses_apple(&modules) {
+        transport.push_str(if worker { APPLE_WORKER } else { APPLE_NATIVE });
+        transport.push_str(APPLE_SEND);
+    }
     // A server handler shares its thread and has five seconds to reply.
     let seconds = if host == Host::Server { "4" } else { "30" };
     if uses_rest(&modules) {
@@ -796,6 +813,11 @@ pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
         functions.push_str(SIGN_WORKER_JS);
         functions.push('\n');
         names.push("sign: host_sign".into());
+    }
+    if uses_apple(modules) {
+        functions.push_str(APPLE_WORKER_JS);
+        functions.push('\n');
+        names.push("apple: host_apple".into());
     }
     for module in modules {
         if let Some(worker) = &module.worker {

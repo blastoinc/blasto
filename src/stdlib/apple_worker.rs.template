@@ -1,0 +1,19 @@
+// Send the names of the variables, never their values. The Worker signs.
+fn blasto_apple_proof(
+    apple: &BlastoApple,
+    request: &BlastoSdkRestRequest,
+) -> Result<Option<String>, String> {
+    let signed = apple.issuer_env.is_empty();
+    let message = format!(
+        r#"{{"module":"apple","keyEnv":{},"named":{},"idEnv":{},"issuerEnv":{},"audience":{},"bundleEnv":{},"path":{},"body":{}}}"#,
+        quoted(apple.key_env),
+        apple.named,
+        quoted(apple.id_env),
+        quoted(apple.issuer_env),
+        quoted(apple.audience),
+        quoted(apple.bundle_env),
+        quoted(request.path.split('?').next().unwrap_or_default()),
+        quoted(if signed { &request.body } else { "" })
+    );
+    Ok(Some(blasto_std_host(&message)?).filter(|proof| !proof.is_empty()))
+}

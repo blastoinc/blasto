@@ -32,6 +32,19 @@ Source preview. A program could download a photo but not save it, because [`blas
 
 [language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
 
+## Sign in to Apple with a key file
+
+Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/language/sdks.md#sign-in-to-apple-with-a-key-file) needed a token made somewhere else, while Apple gives people a private key file. These modules now sign with that file.
+
+- A native program signs with `ring`. A Worker signs with Web Crypto and never passes the key to the program.
+- App Store and push tokens are kept in memory for 40 minutes from their own start, because Apple refuses push tokens that change more than once in 20 minutes. App Store tokens end after an hour.
+- The file can be in the form Apple gives or the form `openssl` makes, and on one line with `\n`.
+- `tests/apple.mjs` checks every signature with a local server, from a native program and a Worker.
+- Apple's guide does not say how to encode the CloudKit signature. This uses DER in base64, the usual form.
+- Not tested: a real Apple account, and push delivery from a Worker.
+
+[language.blastospec](spec/language.blastospec) revision 55 changes the rule for owner review. No website or package was published.
+
 ## Longer lists of else if
 
 Source preview. A list of choices stopped at 31 `else if` branches, because each one counted as a [nesting level](docs/language/syntax.md#loop-limits). An `if` with all its branches is now one level and can have 256 of them. Blocks inside each other still stop at 32 levels. Lists inside each other share the 256.

@@ -1,0 +1,25 @@
+// Shared by the modules for Apple. An Apple account gives a private key file,
+// and the program signs with it. A token made somewhere else works too.
+struct BlastoApple {
+    key_env: &'static str,
+    // False when the program names no variable of a key. Then it signs only if
+    // the usual variable has one, and sends the token otherwise.
+    named: bool,
+    id_env: &'static str,
+    // Who made a token. Empty for CloudKit, which wants a signature on each request.
+    issuer_env: &'static str,
+    // Only the App Store wants these two.
+    audience: &'static str,
+    bundle_env: &'static str,
+}
+
+fn blasto_apple_choice(
+    apple: BlastoApple,
+    token_env: Option<&'static str>,
+) -> Result<Option<BlastoApple>, String> {
+    match token_env {
+        Some(_) if apple.named => Err("choose a token or a private key, not both".into()),
+        Some(_) => Ok(None),
+        None => Ok(Some(apple)),
+    }
+}

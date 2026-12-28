@@ -43,6 +43,16 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "privateKeyEnv",
+            rust: "private_key_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "keyIdEnv",
+            rust: "key_id_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "baseUrlEnv",
             rust: "base_url_env",
             kind: OptionKind::Env,
@@ -73,7 +83,8 @@ pub(super) static MODULE: Module = Module {
     runtime: include_str!("cloudkit.rs.template"),
     offline: include_str!("cloudkit_offline.rs.template"),
     native: include_str!("cloudkit_native.rs.template"),
-    crates: "",
+    // This signs with the private key file from Apple.
+    crates: include_str!("apple.crates.template"),
     worker: Some(WorkerHost {
         rust: include_str!("cloudkit_worker.rs.template"),
         javascript: "",
@@ -86,6 +97,7 @@ mod runtime {
     include!("upload.rs.template");
     include!("http.rs.template");
     include!("sdkrest.rs.template");
+    include!("apple.rs.template");
     include!("cloudkit.rs.template");
     include!("cloudkit_offline.rs.template");
 

@@ -1,0 +1,33 @@
+// The host makes the proof, so a Worker never passes a key to the program.
+fn blasto_apple_send(
+    mut request: BlastoSdkRestRequest,
+    apple: Option<BlastoApple>,
+) -> Result<String, String> {
+    let Some(apple) = apple else {
+        return blasto_sdkrest_send(request);
+    };
+    let Some(proof) = blasto_apple_proof(&apple, &request)? else {
+        return blasto_sdkrest_send(request);
+    };
+    if apple.issuer_env.is_empty() {
+        let names = [
+            "X-Apple-CloudKit-Request-KeyID",
+            "X-Apple-CloudKit-Request-ISO8601Date",
+            "X-Apple-CloudKit-Request-SignatureV1",
+        ];
+        for (name, value) in names.into_iter().zip(proof.split('\n')) {
+            if request.headers.iter().any(|(other, _)| other.eq_ignore_ascii_case(name)) {
+                return Err(format!("leave the {name} header out. The module adds it"));
+            }
+            request.headers.push((name, value.into()));
+        }
+        // The signature covers the text of the body.
+        if blasto_http_uploads(&request.headers).is_some() {
+            return Err("send JSON text to CloudKit when you use a private key".into());
+        }
+    } else {
+        request.headers.push(("Authorization", format!("Bearer {proof}")));
+    }
+    request.auth = BlastoSdkRestAuth::Signed;
+    blasto_sdkrest_send(request)
+}
