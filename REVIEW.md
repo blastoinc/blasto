@@ -39,11 +39,11 @@ Source preview. [`blasto:oauth`](docs/language/oauth.md) also connects Linear, D
 - Jira, DocuSign and Xero need to know which site, account or company to use. `finish` asks the service, and stops when more than one fits.
 - An account of Zendesk, Jira or DocuSign carries its own address, so its token cannot go to another company.
 - `tests/oauth.mjs` runs every service with a local sign-in server from both targets. A native program cannot reach a local copy of Jira or Zendesk, so their calls are tested only from a Worker.
-- Their sign-in pages were compared with the guide of each service, except Xero, Coinbase and the sign-in page of Zendesk, which could not be read. The addresses for tokens answered a made-up request.
+- Their sign-in pages were compared with the guide of each service, except Xero and the sign-in page of Zendesk, which could not be read. The addresses for tokens answered a made-up request.
+- Coinbase ends the access only when the current token is sent twice, and answers 200 either way. `signOut` follows its guide and refuses an old token. Discord refuses PKCE with `role_connections.write`, so that sign-in goes without it. `tests/oauth.mjs` covers both.
 - Not tested: a real account of any service.
 
-[language.blastospec](spec/language.blastospec) revision 56 changes the rule for owner review. No website or package was published.
-- Coinbase ends the access only when the current token is sent twice, and answers 200 either way. `signOut` follows its guide and refuses an old token. Discord refuses PKCE with `role_connections.write`, so that sign-in goes without it. `tests/oauth.mjs` fails on both without the change.
+[language.blastospec](spec/language.blastospec) revision 60 changes the rule for owner review. No website or package was published.
 
 ## Sign in to Apple with a key file
 
