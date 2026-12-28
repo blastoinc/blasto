@@ -6,7 +6,7 @@ fn blasto_redis_transport(request: BlastoRedisRequest) -> Result<String, String>
     let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_redis_exchange(&request));
+        let _ = sender.send(blasto_redis_exchange(&request, std::time::Instant::now() + limit));
     });
     receiver.recv_timeout(limit).unwrap_or_else(|error| match error {
         RecvTimeoutError::Timeout => Err("the cache took too long to answer".into()),
@@ -27,11 +27,11 @@ struct BlastoRedisLink {
     host: String,
 }
 
-fn blasto_redis_exchange(request: &BlastoRedisRequest) -> Result<String, String> {
+fn blasto_redis_exchange(request: &BlastoRedisRequest, until: std::time::Instant) -> Result<String, String> {
     // A broken call can leave half a reply behind. Drop its connection, so the
     // next call never reads it.
     let run = |connection: &mut redis::Connection| blasto_redis_run(request, connection);
-    let (answer, link, place) = blasto_redis_follow(request, run)?;
+    let (answer, link, place) = blasto_redis_follow(request, until, run)?;
     if let Ok(mut idle) = BLASTO_REDIS_IDLE.lock() {
         if idle.iter().filter(|(_, other, _)| *other == place).count() < 5 && idle.len() < 50 {
             idle.push((request.url_env, place, link));
@@ -68,6 +68,7 @@ fn blasto_redis_slots(request: &BlastoRedisRequest) -> Vec<(Vec<u8>, u16)> {
 /// them runs nothing and names the right one, so it is safe to ask there.
 fn blasto_redis_follow<T>(
     request: &BlastoRedisRequest,
+    until: std::time::Instant,
     mut run: impl FnMut(&mut redis::Connection) -> Result<T, redis::RedisError>,
 ) -> Result<(T, BlastoRedisLink, BlastoRedisPlace), String> {
     use redis::{ErrorKind, ServerErrorKind};
@@ -81,7 +82,7 @@ fn blasto_redis_follow<T>(
     let mut asking = false;
     let sharded = request.commands.first().is_some_and(|words| words[0] == "SSUBSCRIBE");
     for _ in 0..8 {
-        let mut link = match blasto_redis_open(request.url_env, &place, sharded) {
+        let mut link = match blasto_redis_open(request.url_env, &place, sharded, until) {
             // That server may be gone. Nothing was sent, so ask at the address.
             Err(_) if guess => {
                 if let Ok(mut cluster) = BLASTO_REDIS_CLUSTER.lock() {
@@ -92,6 +93,11 @@ fn blasto_redis_follow<T>(
             }
             found => found?,
         };
+        // The caller already has a reason. Sending the command now could make it
+        // count twice.
+        if std::time::Instant::now() >= until {
+            return Err("the cache took too long to answer".into());
+        }
         let reply = if asking { redis::cmd("ASKING").exec(&mut link.connection) } else { Ok(()) };
         let error = match reply.and_then(|()| run(&mut link.connection)) {
             Ok(found) => return Ok((found, link, place)),
@@ -130,6 +136,7 @@ fn blasto_redis_open(
     key: &'static str,
     place: &BlastoRedisPlace,
     sharded: bool,
+    until: std::time::Instant,
 ) -> Result<BlastoRedisLink, String> {
     // The server may have closed an idle connection. Ask before using it, since
     // sending incr twice could count twice.
@@ -151,6 +158,9 @@ fn blasto_redis_open(
     let mut result = Err("could not connect to the cache".to_owned());
     // A cluster still works while one of its servers is away.
     for url in addresses {
+        if std::time::Instant::now() >= until {
+            break;
+        }
         result = blasto_redis_connect(key, url, place, sharded);
         if place.is_some() || !matches!(&result, Err(reason) if reason == "could not connect to the cache") {
             break;
@@ -194,7 +204,14 @@ fn blasto_redis_connect(
     // Stop before the whole call does, so the reason names the connection.
     let wait = std::time::Duration::from_secs(std::cmp::min(__BLASTO_SECONDS__, 10)) / 2;
     let reason = |error: redis::RedisError| blasto_redis_reason("connect", &error);
-    let connection = client.get_connection_with_timeout(wait).map_err(reason)?;
+    // The package waits for each answer of the sign-in on its own. Limit them
+    // together, so a silent server leaves time for the next one.
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = sender.send(client.get_connection_with_timeout(wait));
+    });
+    let found = receiver.recv_timeout(wait).map_err(|_| "could not connect to the cache")?;
+    let connection = found.map_err(reason)?;
     connection.set_read_timeout(Some(wait)).map_err(reason)?;
     connection.set_write_timeout(Some(wait)).map_err(reason)?;
     Ok(BlastoRedisLink { connection, host })
@@ -404,7 +421,10 @@ fn blasto_redis_listen(
     let still = std::sync::Arc::downgrade(&open);
     std::thread::spawn(move || {
         let words = &request.commands[0];
-        let start = || blasto_redis_follow(&request, |connection| blasto_redis_join(words, connection));
+        let start = || {
+            let until = std::time::Instant::now() + limit;
+            blasto_redis_follow(&request, until, |connection| blasto_redis_join(words, connection))
+        };
         let (mut early, mut link, _) = match start() {
             Ok(found) => found,
             Err(reason) => return drop(ready.send(Err(reason))),
