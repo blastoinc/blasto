@@ -553,6 +553,11 @@ fn blasto_rest_rejected(module: &str, status: u16) -> String {
 }
 
 fn blasto_rest_base_ok(url: &str) -> bool {
+    blasto_rest_base_fits(url, false)
+}
+
+// With `open`, plain http may also reach a server on the same private network.
+fn blasto_rest_base_fits(url: &str, open: bool) -> bool {
     let rest = if let Some(rest) = url.strip_prefix("https://") {
         rest
     } else if let Some(rest) = url.strip_prefix("http://") {
@@ -561,7 +566,7 @@ fn blasto_rest_base_ok(url: &str) -> bool {
             || host.starts_with("127.0.0.1:")
             || host == "localhost"
             || host.starts_with("localhost:");
-        if !local {
+        if !local && (!open || host.is_empty()) {
             return false;
         }
         rest
@@ -574,8 +579,8 @@ fn blasto_rest_base_ok(url: &str) -> bool {
     url.len() <= 2048 && url.bytes().all(|b| b.is_ascii_graphic())
 }
 
-fn blasto_rest_join(base: &str, path: &str) -> Result<String, String> {
-    if !blasto_rest_base_ok(base) {
+fn blasto_rest_join(base: &str, path: &str, open: bool) -> Result<String, String> {
+    if !blasto_rest_base_fits(base, open) {
         return Err("use an https address, or http on this computer for a local test".into());
     }
     blasto_rest_path(path)?;

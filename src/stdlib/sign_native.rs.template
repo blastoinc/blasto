@@ -24,7 +24,7 @@ fn blasto_sign_transport(mut sign: BlastoSign) -> Result<String, String> {
             .map_err(|_| format!("environment variable {} is not a usable id", sign.account_env))?;
         base = base.replace("ACCOUNT", &account);
     }
-    if !blasto_rest_base_ok(&base) {
+    if !blasto_rest_base_fits(&base, request.auth == "signed-open") {
         let key = request.base_env;
         return Err(format!("environment variable {key} is not a usable web address"));
     }
@@ -125,7 +125,7 @@ fn blasto_sign_headers(
     service: &str,
     keys: &BlastoSignKeys,
 ) -> Result<Vec<(&'static str, String)>, String> {
-    let url = blasto_rest_join(base, &request.path)?;
+    let url = blasto_rest_join(base, &request.path, request.auth == "signed-open")?;
     let url = reqwest::Url::parse(&url).map_err(|_| "invalid request")?;
     let mut host = url.host_str().unwrap_or("").to_owned();
     if let Some(port) = url.port() {

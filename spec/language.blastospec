@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 81,
+  "revision": 82,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -493,6 +493,11 @@
     {
       "id": "stdlib.rabbitmq",
       "rule": "blasto:rabbitmq speaks to the server in RABBITMQ_URL itself, the same way in native programs and Workers. If the variable in restEnv is set, publish and get without options use that REST gateway and every other queue call stops with a reason. A password is never sent to another computer without an encrypted connection with a trusted certificate. Only 127.0.0.1, ::1 and localhost can skip encryption. publish, publishMany and publishTo return OK only after RabbitMQ confirmed every message, and a message stays on disk unless its properties say otherwise. publish and publishMany make a durable queue only if there is none and never change one that exists. If no queue takes a message, the call fails. A message that RabbitMQ may have saved is never sent again, and the reason says that it may be saved. get and getMessages remove only messages that they return. readMessages puts every message back. take keeps a message on its own connection until ack, reject or requeue. Each id works once, a program holds at most 8, and a message left open goes back to RabbitMQ when the program or the server handler ends. One reply holds at most 1 MiB, and the rest stays in the queue. ask returns the answer sent to its replyTo. command and commands send any client command of AMQP 0-9-1 by name with checked JSON fields, and check every step before the first one runs. They refuse connection and channel commands. listQueues, request and requestBytes call the management API in RABBITMQ_API_URL with the sign-in from RABBITMQ_URL. Reasons never include an address, a password, a name, a message or the server's words. A native program can show its own certificate, named by RABBITMQ_CERTIFICATE and RABBITMQ_CERTIFICATE_KEY or by certificateEnv and certificateKeyEnv, as a path or as PEM text. Without a name in the address, the certificate also signs in. A Worker returns a reason instead of leaving the certificate out.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.s3.http",
+      "rule": "blasto:s3 needs an https address in S3_ENDPOINT_URL, or http on this computer. With allowHttp: true, it also accepts http for another server, such as one on a private network. An address with a user name or password is refused either way. The secret key is never sent.",
       "severity": "must"
     },
     {

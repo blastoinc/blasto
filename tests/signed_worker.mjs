@@ -29,9 +29,10 @@ const general = {
   PUT: 'request("PUT", a, b)',
   bytes: 'requestBytes("GET", a, "")',
 }
-file('store', 's3', 'get, put, delete, request, requestBytes', {
+file('store', 's3', 'get, getBytes, put, delete, request, requestBytes', {
   get: 'get(a, b)', put: 'put(a, b, c, { headers: { "Cache-Control": "no-store", "x-amz-meta-note": "two  words" } })', delete: 'delete(a, b)',
   GET: general.GET, PUT: general.PUT, bytes: general.bytes, POST: 'request("POST", a, b)',
+  save: 'put(a, b, c, { allowHttp: true })', open: 'getBytes(a, b, { allowHttp: true })',
 })
 file('bucket', 'r2', 'get, put, delete, request, requestBytes', {
   get: 'get(a)', put: 'put(a, b)', delete: 'delete(a)', GET: general.GET, PUT: general.PUT, bytes: general.bytes,
@@ -243,6 +244,18 @@ try {
   await none('!missing environment variable AWS_REGION', ['store', 'get', 'cafe-menu', 'a'], without('AWS_REGION'))
   await none('!environment variable AWS_REGION must hold a region such as us-east-1', ['store', 'get', 'cafe-menu', 'a'], { ...settings, AWS_REGION: 'x.test/' })
   assert.equal(await targets.worker(['store', 'get', 'cafe-menu', 'a', ''], without('AWS_ACCESS_KEY_ID')), '!missing environment variable AWS_ACCESS_KEY_ID')
+
+  // Plain http to another computer needs allowHttp. LOCALHOST is this computer
+  // under a name that the address check does not know.
+  const other = { ...without(), S3_ENDPOINT_URL: local.replace('127.0.0.1', 'LOCALHOST') }
+  for (const target of ['native', 'worker']) {
+    assert.equal(await targets[target](['store', 'get', 'cafe-menu', 'own', ''], other), '!environment variable S3_ENDPOINT_URL is not a usable web address')
+    assert.equal(await targets[target](['store', 'save', 'cafe-menu', 'own', 'Tea'], other), 'OK')
+    assert.equal(await targets[target](['store', 'open', 'cafe-menu', 'own', ''], other), 'VGVh')
+    assert.equal(await targets[target](['store', 'open', 'cafe-menu', 'missing', ''], other), '!no object is saved under this key')
+    const wrong = { ...other, S3_ENDPOINT_URL: 'http://key@storage:9000' }
+    assert.equal(await targets[target](['store', 'open', 'cafe-menu', 'own', ''], wrong), '!environment variable S3_ENDPOINT_URL is not a usable web address')
+  }
 
   // Finding the keys counts toward the time limit of a call.
   const started = Date.now()

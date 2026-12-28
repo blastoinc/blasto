@@ -2,6 +2,15 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Save files on a private S3 server
+
+Source preview. `allowHttp: true` in `blasto:s3` accepts a plain `http` address, such as `http://storage:9000` for a MinIO server on a private network. Blasto Pulse and Command Center support such servers today, and `blasto:s3` refused every `http` address that was not on the same computer.
+
+- Without `allowHttp`, nothing changed. The other modules take no such option.
+- A signed request never holds the secret key, but the files travel unencrypted. The guide says to keep `https` for everything that leaves the private network.
+
+`tests/signed_worker.mjs` saves and reads a file this way as a native program and as a Worker. [language.blastospec](spec/language.blastospec) revision 82 adds the rule for owner review. No website or package was published.
+
 ## Send mail through a private server
 
 Source preview. `send(mail, { relay: true })` sends through a mail server that trusts its own network and asks for no password. Blasto Pulse supports such servers today, and `blasto:smtp` always wanted a user name and password.

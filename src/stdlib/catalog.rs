@@ -1036,6 +1036,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("s3", "headers", "Extra headers, such as Cache-Control. Never put a key here."),
     ("s3", "maxRetries", "How many more times to try a busy service, from 0 to 10. A repeated request can act twice."),
     ("s3", "timeoutMs", "The time limit in milliseconds, up to 300000."),
+    ("s3", "allowHttp", "Accept a plain http address, for a server on your own network."),
     (
         "datadog",
         "endpointEnv",

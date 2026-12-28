@@ -30,7 +30,7 @@ async function host_sign(sign, env) {
     if (!/^[A-Za-z0-9_.-]{1,128}$/.test(account)) return `!environment variable ${sign.accountEnv} is not a usable id`
     base = base.replaceAll('ACCOUNT', account)
   }
-  if (!blastoRestBaseOk(base)) return `!environment variable ${request.baseEnv} is not a usable web address`
+  if (!blastoRestBaseOk(base, request.auth === 'signed-open')) return `!environment variable ${request.baseEnv} is not a usable web address`
   let path = request.path
   if (sign.bucketEnv && /^\/BUCKET($|[/?])/.test(path)) {
     const bucket = read(sign.bucketEnv)

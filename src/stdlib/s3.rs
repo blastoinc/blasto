@@ -71,6 +71,11 @@ pub(super) static MODULE: Module = Module {
             rust: "timeout_ms",
             kind: OptionKind::Count,
         },
+        OptionField {
+            name: "allowHttp",
+            rust: "allow_http",
+            kind: OptionKind::Flag,
+        },
     ],
     options_type: "BlastoS3Options",
     renamed: &[
@@ -161,6 +166,31 @@ mod runtime {
             let refused = send("GET", "", vec![(name, "a".into())]);
             assert!(refused.unwrap_err().contains("leave the"), "{name}");
         }
+    }
+
+    #[test]
+    fn only_allow_http_reaches_a_private_server() {
+        let private = "http://storage:9000";
+        assert!(!blasto_rest_base_ok(private));
+        assert!(blasto_rest_base_fits(private, true));
+        for wrong in [
+            "http://",
+            "http:///cafe",
+            "http://key@storage",
+            "ftp://storage",
+        ] {
+            assert!(!blasto_rest_base_fits(wrong, true), "{wrong}");
+        }
+        let auth = |allow_http| {
+            let options = BlastoS3Options {
+                allow_http,
+                ..Default::default()
+            };
+            message(blasto_s3_get("cafe".into(), "a".into(), options))["request"]["auth"].clone()
+        };
+        assert_eq!(auth(Some(true)), "signed-open");
+        assert_eq!(auth(Some(false)), "signed");
+        assert_eq!(auth(None), "signed");
     }
 
     #[test]
