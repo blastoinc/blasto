@@ -5,7 +5,7 @@
 // of the messages, so both sides must agree with them.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { pbkdf2Sync, randomBytes } from 'node:crypto'
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import http from 'node:http'
@@ -31,6 +31,7 @@ const calls = {
   saveOffset: 'saveOffset(a, b, c)', saveSecond: 'saveOffset(a, b, c, { partition: 1 })', deleteGroup: 'deleteGroup(a)', command: 'command(a, b)', there: 'command(a, b, { server: 1 })', other: 'command(a, b, { server: 2 })', nowhere: 'command(a, b, { server: 9 })',
   own: 'consume(a, { certificateEnv: "CAFE_CERTIFICATE", certificateKeyEnv: "CAFE_KEY" })',
   signed: 'consume(a, { userEnv: "CAFE_USER", passwordEnv: "CAFE_PASSWORD" })', token: 'consume(a, { accessTokenEnv: "CAFE_TOKEN" })',
+  aws: 'consume(a, { awsRegionEnv: "AWS_REGION" })', mixed: 'consume(a, { awsRegionEnv: "AWS_REGION", accessTokenEnv: "CAFE_TOKEN" })',
 }
 const names = [...new Set(Object.values(calls).map(code => code.split('(')[0]))]
 writeFileSync(join(folder, 'cafe.blasto'), `import { ${names.join(', ')} } from "blasto:kafka";
@@ -44,6 +45,50 @@ ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
         }
     }
 }
+`)
+
+// Read as one of several programs. It says what it read, and saves after each time.
+writeFileSync(join(folder, 'shared.blasto'), `import { joinGroup, next, nextFull, done, close, consume, command } from "blasto:kafka";
+function round(reader: string, full: boolean, save: boolean): void {
+    if (full) {
+        if (const list = nextFull(reader)) { console.log(list); } else (const reason) { console.log("!" + reason); }
+    } else {
+        if (const list = next(reader)) { console.log(list); } else (const reason) { console.log("!" + reason); }
+    }
+    if (save) {
+        if (const said = done(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+    }
+}
+function main(way: string, group: string, topics: string, rounds: string): void {
+    if (const reader = joinGroup(group, topics, { limit: 5, waitMs: 1000, workMs: 6000 })) {
+        if (way === "late") {
+            round(reader, true, false);
+            // Work for longer than workMs.
+            if (const none = consume("quiet", { waitMs: 9000 })) { console.log(none); } else (const reason) { console.log("!" + reason); }
+            if (const said = done(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+            round(reader, true, true);
+        } else if (way === "expire") {
+            round(reader, false, true);
+            // Kafka deletes messages that this reader has not seen yet.
+            if (const said = command("DeleteRecords", \`{"timeoutMs":9000,"topics":[{"name":"\${rounds}","partitions":[{"partitionIndex":0,"offset":8}]}]}\`)) { console.log("deleted"); } else (const reason) { console.log("!" + reason); }
+            round(reader, false, true);
+        } else {
+            if (const second = joinGroup(group, topics, { urlEnv: "KAFKA_BROKERS" })) { console.log(second); } else (const reason) { console.log("!" + reason); }
+            for (let time = 0; time < rounds.length; time++) {
+                round(reader, way !== "text", way !== "forget");
+            }
+        }
+        if (const said = close(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+        if (const said = next(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+    } else (const reason) { console.log("!" + reason); }
+}
+`)
+
+// A web page that never says goodbye to the group.
+writeFileSync(join(folder, 'leaver.blasto'), `import { joinGroup, next } from "blasto:kafka";
+@GET("/read", "list")
+function read(): string { return next(joinGroup("leaving staff", "[\\"leaving\\"]", { limit: 1, waitMs: 1000 }) ?? "") ?? "failed"; }
+function main(): void {}
 `)
 
 // Stand in for the sockets of a Worker, with the same methods.
@@ -76,7 +121,7 @@ const free = () => new Promise(done => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)) })
 })
 const control = await free()
-const ports = [[await free(), await free(), await free(), await free()], [await free(), await free(), await free(), await free()]]
+const ports = [[await free(), await free(), await free(), await free(), await free(), await free()], [await free(), await free(), await free(), await free(), await free(), await free()]]
 const [open, signed, safe, strict] = ports[0]
 const password = 'pa"ss,=é'
 const certificate = (name, ...extra) => execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
@@ -90,15 +135,15 @@ certificate('sam', '-CA', 'signer.pem', '-CAkey', 'signer.key', ...client)
 certificate('stranger', ...client)
 writeFileSync(join(folder, 'both.pem'), readFileSync(join(folder, 'kafka.key'), 'utf8') + readFileSync(join(folder, 'kafka.pem'), 'utf8'))
 const login = 'org.apache.kafka.common.security'
-ports.forEach(([open, signed, safe, strict], at) => writeFileSync(join(folder, `server${at}.properties`), `
+ports.forEach(([open, signed, safe, strict, behind, front], at) => writeFileSync(join(folder, `server${at}.properties`), `
 process.roles=${at ? 'broker' : 'broker,controller'}
 node.id=${at + 1}
 controller.quorum.voters=1@127.0.0.1:${control}
 controller.listener.names=CONTROLLER
 inter.broker.listener.name=OPEN
-listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
-advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict}
-listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,STRICT:SSL,CONTROLLER:PLAINTEXT
+listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict},BEHIND://127.0.0.1:${behind}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
+advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict},BEHIND://127.0.0.1:${front}
+listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,STRICT:SSL,BEHIND:PLAINTEXT,CONTROLLER:PLAINTEXT
 listener.name.signed.sasl.enabled.mechanisms=SCRAM-SHA-512,PLAIN
 listener.name.signed.scram-sha-512.sasl.jaas.config=${login}.scram.ScramLoginModule required;
 listener.name.signed.plain.sasl.jaas.config=${login}.plain.PlainLoginModule required user_plain="plain-secret";
@@ -121,6 +166,66 @@ transaction.state.log.min.isr=1
 transaction.state.log.num.partitions=3
 group.initial.rebalance.delay.ms=0
 `))
+// Kafka itself does not know an AWS key. A door in front of each server checks it
+// the way Amazon does, and then lets everything through.
+const aws = { AWS_ACCESS_KEY_ID: 'PRACTICEID', AWS_SECRET_ACCESS_KEY: 'practice/secret+key' }
+let session = ''
+let problem
+const hash = text => createHash('sha256').update(text).digest('hex')
+const allowed = said => {
+  const token = /^n,,\x01auth=Bearer ([\w-]+)\x01\x01$/.exec(said)[1]
+  const url = new URL(Buffer.from(token, 'base64url').toString())
+  assert.equal(url.host, 'kafka.eu-west-1.amazonaws.com')
+  const [, query, signature] = /^\?(.+)&X-Amz-Signature=([0-9a-f]{64})&User-Agent=blasto$/.exec(url.search)
+  const read = name => url.searchParams.get(name)
+  const time = read('X-Amz-Date')
+  assert(Math.abs(Date.parse(time.replace(/(....)(..)(..)T(..)(..)(..)Z/, '$1-$2-$3T$4:$5:$6Z')) - Date.now()) < 60000)
+  const scope = `${time.slice(0, 8)}/eu-west-1/kafka-cluster/aws4_request`
+  const fields = { Action: 'kafka-cluster:Connect', 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${aws.AWS_ACCESS_KEY_ID}/${scope}`,
+    'X-Amz-Date': time, 'X-Amz-Expires': '900', ...session && { 'X-Amz-Security-Token': session }, 'X-Amz-SignedHeaders': 'host' }
+  const safe = text => encodeURIComponent(text).replace(/[!'()*]/g, letter => `%${letter.charCodeAt(0).toString(16).toUpperCase()}`)
+  assert.equal(query, Object.entries(fields).map(([name, value]) => `${name}=${safe(value)}`).join('&'))
+  const text = `AWS4-HMAC-SHA256\n${time}\n${scope}\n${hash(`GET\n/\n${query}\nhost:${url.host}\n\nhost\n${hash('')}`)}`
+  const key = scope.split('/').reduce((key, part) => createHmac('sha256', key).update(part).digest(), `AWS4${aws.AWS_SECRET_ACCESS_KEY}`)
+  return createHmac('sha256', key).update(text).digest('hex') === signature
+}
+const doors = await Promise.all(ports.map(([, , , , behind, front]) => new Promise(done => {
+  const door = net.createServer(socket => {
+    socket.on('error', () => {})
+    let held = Buffer.alloc(0)
+    const listen = data => {
+      held = Buffer.concat([held, data])
+      if (held.length < 4 || held.length < held.readInt32BE(0) + 4) return
+      const frame = held.subarray(4, held.readInt32BE(0) + 4)
+      held = held.subarray(frame.length + 4)
+      const body = frame.subarray(10 + frame.readInt16BE(8))
+      const answer = (...parts) => {
+        const all = Buffer.concat([frame.subarray(4, 8), ...parts])
+        const size = Buffer.alloc(4)
+        size.writeInt32BE(all.length)
+        socket.write(Buffer.concat([size, all]))
+      }
+      try {
+        if (frame.readInt16BE(0) === 17) {
+          assert.equal(body.toString('utf8', 2), 'OAUTHBEARER')
+          return answer(Buffer.from([0, 0, 0, 0, 0, 1, 0, 11]), Buffer.from('OAUTHBEARER'))
+        }
+        assert.equal(frame.readInt16BE(0), 36)
+        if (!allowed(body.toString('utf8', 4))) return answer(Buffer.from([0, 58, 255, 255, 0, 0, 0, 0]))
+        answer(Buffer.from([0, 0, 255, 255, 0, 0, 0, 0]))
+      } catch (error) {
+        problem = error
+        return socket.destroy()
+      }
+      socket.off('data', listen)
+      const inside = net.connect(behind, '127.0.0.1')
+      inside.on('error', () => socket.destroy())
+      if (held.length) inside.write(held)
+      socket.pipe(inside).pipe(socket)
+    }
+    socket.on('data', listen)
+  }).listen(front, '127.0.0.1', () => done(door))
+})))
 const java = (heap, ...args) => [`-Xmx${heap}`, '-cp', join(kafka, 'libs', '*'), ...args]
 const tool = (main, args, input = '') => new Promise((done, fail) => {
   const child = execFile('java', java('256m', main, ...args), { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem.slice(0, 2000) + out.slice(0, 2000))) : done(out))
@@ -254,12 +359,12 @@ try {
     const books = `${side}-books`
     await is('OK', 'createTopic', books)
     // Code 51 means that the last transaction is still ending. With 14 to 16
-    // the server is still getting ready for its first one. Code 6 means that
-    // the server has not yet heard that it leads the new topic.
+    // the server is still getting ready for its first one. Codes 3 and 6 mean
+    // that the server has not yet heard of the new topic, or that it leads it.
     const ready = async (code, ...args) => {
       for (let tries = 0; ; tries++) {
         const reply = await json('command', ...args)
-        if (tries === 200 || ![6, 14, 15, 16, 51].includes(code(reply))) return reply
+        if (tries === 200 || ![3, 6, 14, 15, 16, 51].includes(code(reply))) return reply
         await wait(100)
       }
     }
@@ -411,6 +516,175 @@ try {
       assert(!said.includes('secret'))
     }
   }
+  // Several programs share a group.
+  const buildShared = (file, ...args) => new Promise((done, fail) => execFile(cli, ['build', file, ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
+  await Promise.all([buildShared('shared.blasto', '-o', 'shared'), buildShared('shared.blasto', '--emit=worker-module', '-o', 'shared-worker')])
+  const { run: runShared } = await import(pathToFileURL(join(folder, 'shared-worker/host.mjs')))
+  const sharedProgram = await WebAssembly.compile(readFileSync(join(folder, 'shared-worker/program.wasm')))
+  // One letter for each time to read.
+  const turns = ([way, group, topics, count]) => [way, group, topics, way === 'expire' ? count : 'x'.repeat(count)]
+  const readers = {
+    native: (...args) => new Promise((done, fail) => execFile(join(folder, 'shared'), turns(args), { env: plain, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.trimEnd().split('\n')))),
+    worker: async (...args) => (await runShared(sharedProgram, turns(args), plain)).trimEnd().split('\n'),
+  }
+  const twice = '!this program already reads for that group. Close that reader first'
+  const left = ['OK', '!this reader is closed']
+  assert.equal(await sides.native(plain, 'createTopic', 'quiet'), 'OK')
+  const send = (topic, list) => sides.native(plain, 'produceMany', topic, list.map(([partition, value]) => ({ partition, value })))
+  const values = lines => lines.filter(line => line.startsWith('[')).flatMap(line => JSON.parse(line)).map(item => item.value)
+  await Promise.all(Object.entries(readers).map(async ([side, read]) => {
+    const [topic, more, group] = [`${side}-shared`, `${side}-more`, `${side} staff`]
+    assert.equal(await sides.native(plain, 'wide', topic), 'OK')
+    assert.equal(await sides.native(plain, 'createTopic', more), 'OK')
+    await send(topic, [0, 1, 2].flatMap(part => [1, 2, 3].map(number => [part, `${part}.${number}`])))
+    await send(more, [[0, 'more']])
+    const both = JSON.stringify([topic, more])
+    // Without done, the same messages come again. One reader gets everything.
+    const first = await read('forget', group, both, '4')
+    assert.equal(first[0], twice)
+    assert.deepEqual(first.slice(-2), left)
+    const all = ['0.1', '0.2', '0.3', '1.1', '1.2', '1.3', '2.1', '2.2', '2.3', 'more']
+    assert.deepEqual(values(first).sort(), all, side + first.join('|'))
+    const item = JSON.parse(first[1])[0]
+    assert.deepEqual(Object.keys(item).slice(0, 3), ['topic', 'partition', 'offset'])
+    const second = await read('all', group, both, '4')
+    assert.deepEqual(values(second).sort(), all, side + second.join('|'))
+    assert(!second.some(line => line.startsWith('!') && !left.includes(line) && line !== twice), second.join())
+    assert.deepEqual(values(await read('all', group, both, '1')), [])
+    // Text needs next, and anything else needs nextFull.
+    await send(more, [[0, 'plain']])
+    assert.deepEqual((await read('text', group, both, '1')).slice(1), ['["plain"]', 'OK', ...left])
+    assert.match(await sides.native(plain, 'produceMany', more, [{ valueBase64: 'AP8=' }]), /offset/)
+    assert.deepEqual((await read('text', group, both, '1')).slice(1), ['!a message is a file, not text. Read it with nextFull', 'OK', ...left])
+    assert.equal(JSON.parse((await read('all', group, both, '1'))[1])[0].valueBase64, 'AP8=')
+    // A program that works for too long loses its share, and reads again.
+    await send(more, [[0, 'slow']])
+    const late = await read('late', group, JSON.stringify([more]), '')
+    assert.equal(late[2], '!another reader may have these messages now. Read again with next', late.join())
+    assert.equal(JSON.parse(late[0])[0].value, 'slow')
+    assert.equal(late[3], late[0])
+    assert.equal(late[4], 'OK')
+    // Old messages can be gone before a reader gets to them.
+    const old = `${side}-old`
+    assert.equal(await sides.native(plain, 'createTopic', old), 'OK')
+    await send(old, Array.from({ length: 10 }, (_, at) => [0, `old ${at}`]))
+    assert.deepEqual(await read('expire', group, JSON.stringify([old]), old), ['["old 0","old 1","old 2","old 3","old 4"]', 'OK', 'deleted', '["old 8","old 9"]', 'OK', ...left])
+    // A message that is too long to show stays where it is.
+    const long = `${side}-long`
+    assert.equal(await sides.native(plain, 'createTopic', long), 'OK')
+    await tool('org.apache.kafka.tools.ConsoleProducer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', long], '\t'.repeat(600000) + '\nafter\n')
+    const stuck = await read('all', group, JSON.stringify([long]), '2')
+    assert.deepEqual(stuck.slice(1), ['!the reply exceeds 1 MiB', 'OK', '!the reply exceeds 1 MiB', 'OK', ...left])
+    assert.equal((await read('all', group, '["no-such-topic"]', '1'))[0], '!Kafka has no topic with that name, or no partition with that number')
+  }))
+  // A Worker leaves the group with each visit. Kafka only deletes an empty group.
+  await buildShared('leaver.blasto', '--emit=worker', '-o', 'leaver')
+  const leaver = join(folder, 'leaver/worker.mjs')
+  globalThis.blastoTestProgram = await WebAssembly.compile(readFileSync(join(folder, 'leaver/program.wasm')))
+  writeFileSync(leaver, readFileSync(leaver, 'utf8').replace(/import program from .*/, 'const program = globalThis.blastoTestProgram'))
+  const { handle } = await import(pathToFileURL(leaver))
+  assert.equal(await sides.native(plain, 'createTopic', 'leaving'), 'OK')
+  await send('leaving', [[0, 'tea']])
+  for (let visit = 0; visit < 2; visit++) {
+    assert.deepEqual(await (await handle(new Request('https://cafe.test/read'), plain)).json(), { list: '["tea"]' })
+    assert.equal(await sides.native(plain, 'deleteGroup', 'leaving staff'), 'OK')
+  }
+  // A topic can start again with fewer partitions while a program reads it.
+  for (const [side, read] of Object.entries(readers)) {
+    const topic = `${side}-smaller`
+    assert.equal(await sides.native(plain, 'wide', topic), 'OK')
+    await send(topic, [0, 1, 2].map(part => [part, `before ${part}`]))
+    const lines = read('all', `${topic} staff`, JSON.stringify([topic]), '9')
+    for (let tries = 0; !(await sides.native(plain, 'listGroups')).includes(`${topic} staff`); tries++) { assert(tries < 100); await wait(200) }
+    await wait(1500)
+    assert.equal(await sides.native(plain, 'deleteTopic', topic), 'OK')
+    for (let tries = 0; await sides.native(plain, 'createTopic', topic) !== 'OK'; tries++) { assert(tries < 50); await wait(100) }
+    await wait(500)
+    await send(topic, [1, 2, 3].map(number => [0, `after ${number}`]))
+    const seen = values(await lines)
+    assert(seen.includes('before 2') && seen.includes('after 3'), `${side} ${(await lines).join('\n')}`)
+  }
+  // A native program, a Worker and Kafka's own reader share one group.
+  assert.equal(await sides.native(plain, 'wide', 'mixed'), 'OK')
+  const known = spawn('java', java('256m', 'org.apache.kafka.tools.consumer.ConsoleConsumer', '--bootstrap-server', plain.KAFKA_BROKERS, '--topic', 'mixed', '--group', 'mixed staff', '--from-beginning'), { stdio: ['ignore', 'pipe', 'ignore'] })
+  let shown = ''
+  known.stdout.on('data', data => { shown += data })
+  try {
+    await send('mixed', [0, 1, 2].map(part => [part, `warm ${part}`]))
+    for (let tries = 0; shown.trim().split('\n').length < 3; tries++) { assert(tries < 100, 'the Java reader did not start'); await wait(300) }
+    const share = side => readers[side]('all', 'mixed staff', '["mixed"]', '8')
+    // A Worker can make 20 calls in one visit, so it comes back for more.
+    const again = async () => [...await share('worker'), ...await share('worker')]
+    const pair = Promise.all([readers.native('all', 'mixed staff', '["mixed"]', '16'), again()])
+    // Send until every program had its share.
+    let sent = 0
+    const busy = (async () => {
+      for (; sent < 40; sent++) {
+        await send('mixed', [0, 1, 2].map(part => [part, `${part}.${sent}`]))
+        await wait(250)
+      }
+    })()
+    const [[one, two]] = await Promise.all([pair, busy])
+    for (let tries = 0; ; tries++) {
+      const seen = new Set([...values(one), ...values(two), ...shown.trim().split('\n')])
+      const missing = [0, 1, 2].flatMap(part => Array.from({ length: 40 }, (_, at) => `${part}.${at}`)).filter(value => !seen.has(value))
+      if (!missing.length) break
+      assert(tries < 100, `nobody read ${missing}`)
+      await wait(300)
+    }
+    // Each of the three programs had a partition of its own for a while.
+    for (const lines of [one, two]) {
+      assert(values(lines).length > 0, lines.join('\n'))
+      assert(lines.some(line => line.startsWith('[{') && new Set(JSON.parse(line).map(item => item.partition)).size === 1), lines.join('\n'))
+    }
+  } finally {
+    known.kill()
+  }
+
+  // The first program of a group also watches the topics of the others.
+  assert.equal(await sides.native(plain, 'createTopic', 'first-only'), 'OK')
+  assert.equal(await sides.native(plain, 'createTopic', 'grows'), 'OK')
+  let ended = false
+  const first = readers.native('all', 'growing staff', '["first-only"]', '45').then(lines => { ended = true; return lines })
+  for (let tries = 0; !/"growing staff"/.test(await sides.native(plain, 'listGroups')); tries++) { assert(tries < 100); await wait(200) }
+  await wait(1500)
+  const follower = spawn('java', java('256m', 'org.apache.kafka.tools.consumer.ConsoleConsumer', '--bootstrap-server', plain.KAFKA_BROKERS, '--topic', 'grows', '--group', 'growing staff', '--from-beginning'), { stdio: ['ignore', 'pipe', 'ignore'] })
+  let grown = ''
+  follower.stdout.on('data', data => { grown += data })
+  const hears = async word => { for (let tries = 0; !grown.includes(word); tries++) { assert(tries < 120 && !ended, `the Java reader missed ${word}`); await wait(200) } }
+  try {
+    await send('grows', [[0, 'before']])
+    await hears('before')
+    assert.equal(await sides.native(plain, 'setPartitions', 'grows'), 'OK')
+    await send('grows', [[1, 'after']])
+    await hears('after')
+  } finally {
+    follower.kill()
+  }
+  await first
+
+  // Sign in with an AWS key at the door in front of Kafka.
+  for (const [side, use] of Object.entries(sides)) {
+    const words = `${side}-java`
+    const env = { ...aws, KAFKA_BROKERS: `127.0.0.1:${ports[0][5]}`, AWS_REGION: 'eu-west-1' }
+    const { AWS_ACCESS_KEY_ID: id, ...half } = env
+    for (const [more, action, wanted] of [
+      [env, 'aws', '["Mint tea"]'],
+      [{ ...env, AWS_SESSION_TOKEN: "practice//token+1==(!*')" }, 'aws', '["Mint tea"]'],
+      [{ ...env, KAFKA_USER: 'nobody' }, 'aws', '["Mint tea"]'],
+      [{ ...env, AWS_SECRET_ACCESS_KEY: 'wrong-secret' }, 'aws', '!Kafka refused the AWS key'],
+      [{ ...env, KAFKA_BROKERS: `127.0.0.1:${signed}` }, 'aws', '!Kafka does not accept an AWS key here'],
+      [half, 'aws', '!missing environment variable AWS_ACCESS_KEY_ID'],
+      [{ ...env, AWS_REGION: '' }, 'aws', '!missing environment variable AWS_REGION'],
+      [{ ...env, AWS_REGION: 'eu/west' }, 'aws', '!environment variable AWS_REGION must hold a region such as us-east-1'],
+      [{ ...env, CAFE_TOKEN: 'a' }, 'mixed', '!sign in with AWS or with a password or token, not both'],
+    ]) {
+      session = more.AWS_SESSION_TOKEN ?? ''
+      assert.equal(await use(more, action, words), wanted, `${side} ${wanted} ${problem?.stack ?? ''}`)
+      assert.equal(problem, undefined)
+    }
+  }
+
   // Show the server a certificate. It asks for one on this port.
   const file = name => join(folder, name)
   const read = name => readFileSync(file(name), 'utf8')
@@ -483,6 +757,7 @@ try {
   throw error
 } finally {
   for (const server of servers) server.kill()
+  for (const door of doors) door.close()
   await stopped
   rmSync(folder, { recursive: true, force: true })
 }

@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Make WebSocket messages smaller
+
+Source preview. `connect` now takes `compress`, which offers the usual compression of WebSockets, `permessage-deflate`.
+
+- It is off by default. The size of a compressed message can give a secret away when strangers can add text to the same connection.
+- Cloudflare does the work in a Worker once the program asks for it. A native program does it with `flate2`, because `tokio-tungstenite` cannot.
+- A message that opens to more than 16 MiB is refused before it fills the memory.
+- Messages under 64 bytes go out as they are, because they would only grow.
+
+`tests/websocket.mjs` checks the text and the bytes on the line with a server of its own, and with the `ws` server when Wrangler is there.
+
+[language.blastospec](spec/language.blastospec) revision 74 changes the rule for owner review. No website or package was published.
 ## Open a WebSocket again after a break
 
 Source preview. A WebSocket that broke off stayed closed, so a program that runs all day had to notice that and connect again itself. `connect` now takes `reconnect` and `startWith`.
@@ -14,6 +26,30 @@ Source preview. A WebSocket that broke off stayed closed, so a program that runs
 `tests/websocket.mjs` breaks connections off, restarts a server on the same port and compares a native program, a Worker and Cloudflare's local runtime.
 
 [language.blastospec](spec/language.blastospec) revision 73 changes the rule for owner review. No website or package was published.
+## Share a Kafka group between programs
+
+Source preview. `consume` with a group works for one program at a time. `joinGroup` now makes a program one of several that share the topics of a group. `next` and `nextFull` read its part, `done` saves the place and `close` hands the part to the others.
+
+- It uses Kafka's usual way to share, with the `range` rule, so Java programs can be in the same group.
+- Kafka knows a member by a name and not by its connection. Nothing stays connected between two calls, and a Worker can take part too.
+- `done` is a step of its own. A program that stops halfway never loses a message, but it can see one twice.
+- Two readers of one group in the same program would wait for each other, so the second one gets a reason.
+- A web handler leaves its groups at the end of the visit. A program with its own `main` should call `close`.
+
+In `tests/kafka.mjs` a native program, a Worker and Kafka's own Java reader share one group while messages arrive, and every message is read. The test also covers a program that never says `done` and one that works for too long.
+
+[language.blastospec](spec/language.blastospec) revision 72 changes the rule for owner review. No website or package was published.
+## Sign in to Amazon's Kafka with an AWS key
+
+Source preview. `blasto:kafka` could not sign in to Amazon MSK with an AWS key. With `awsRegionEnv` it now can, from native programs and Workers. It signs an address with the key and sends that as the access token, in the form that Amazon's own signing package makes. The secret key is never sent.
+
+- Every connection gets a fresh signature, so nothing has to be renewed.
+- The key comes only from the usual AWS variables. Finding the role of an AWS server would need Amazon's larger package.
+- `awsRegionEnv` together with a named password or token stops with a reason.
+
+In `tests/kafka.mjs` a small door in front of two real Kafka servers checks the signature and then lets everything through. No AWS account was used.
+
+[language.blastospec](spec/language.blastospec) revision 71 changes the rule for owner review. No website or package was published.
 ## Sign in to MongoDB in more ways and read from a copy
 
 Source preview. A Worker could sign in to MongoDB only with a user name and password and always asked the main server. It now also signs in with an AWS account or through LDAP, and it follows `readPreference` and `readPreferenceTags` in the address.

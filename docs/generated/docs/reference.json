@@ -2693,6 +2693,10 @@
           "name": "reconnect"
         },
         {
+          "description": "Make longer messages smaller on the way, if the service can do that too.",
+          "name": "compress"
+        },
+        {
           "description": "A text to send each time the connection opens, such as what you want to hear about.",
           "name": "startWith"
         }
@@ -4282,6 +4286,87 @@
           }
         },
         {
+          "description": "Share the messages of topics with other programs in a group, and return a reader.",
+          "example": "joinGroup(\"kitchen\", [\"orders\"])",
+          "inputs": [
+            "group: string",
+            "topics?: list | string"
+          ],
+          "name": "joinGroup",
+          "result": "string",
+          "signature": "joinGroup(group: string, topics?: list | string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the text of the next messages in this program's share as a JSON list.",
+          "example": "next(reader)",
+          "inputs": [
+            "reader: string"
+          ],
+          "name": "next",
+          "result": "string",
+          "signature": "next(reader: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read the next messages with their topic, place, key, time and headers as a JSON list.",
+          "example": "nextFull(reader)",
+          "inputs": [
+            "reader: string"
+          ],
+          "name": "nextFull",
+          "result": "string",
+          "signature": "nextFull(reader: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Save that the messages up to here are done. Returns OK.",
+          "example": "done(reader)",
+          "inputs": [
+            "reader: string"
+          ],
+          "name": "done",
+          "result": "string",
+          "signature": "done(reader: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Leave the group, so that others take over at once. Returns OK.",
+          "example": "close(reader)",
+          "inputs": [
+            "reader: string"
+          ],
+          "name": "close",
+          "result": "string",
+          "signature": "close(reader: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
           "description": "Send any Kafka request and return its whole reply as JSON.",
           "example": "command(\"DescribeCluster\", \"{}\")",
           "inputs": [
@@ -4321,6 +4406,10 @@
         {
           "description": "The variable with an access token, used in place of a password.",
           "name": "accessTokenEnv"
+        },
+        {
+          "description": "The variable with the AWS region, to sign in to Amazon MSK with your AWS key in place of a password.",
+          "name": "awsRegionEnv"
         },
         {
           "description": "The variable with your own certificate, as a path or as text. The default is KAFKA_CERTIFICATE.",
@@ -4365,6 +4454,10 @@
         {
           "description": "How long to wait for a new message if none is there yet.",
           "name": "waitMs"
+        },
+        {
+          "description": "How long the program may work before it asks for more. After that, Kafka gives its share to others. The default is 45000.",
+          "name": "workMs"
         },
         {
           "description": "How many parts a new topic has.",

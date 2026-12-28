@@ -126,6 +126,46 @@ Forget a group and its places.
 
 Example: `deleteGroup("kitchen")`
 
+## joinGroup
+
+`joinGroup(group: string, topics?: list | string): string`
+
+Share the messages of topics with other programs in a group, and return a reader.
+
+Example: `joinGroup("kitchen", ["orders"])`
+
+## next
+
+`next(reader: string): string`
+
+Read the text of the next messages in this program's share as a JSON list.
+
+Example: `next(reader)`
+
+## nextFull
+
+`nextFull(reader: string): string`
+
+Read the next messages with their topic, place, key, time and headers as a JSON list.
+
+Example: `nextFull(reader)`
+
+## done
+
+`done(reader: string): string`
+
+Save that the messages up to here are done. Returns OK.
+
+Example: `done(reader)`
+
+## close
+
+`close(reader: string): string`
+
+Leave the group, so that others take over at once. Returns OK.
+
+Example: `close(reader)`
+
 ## command
 
 `command(name: string, fields: string): string`

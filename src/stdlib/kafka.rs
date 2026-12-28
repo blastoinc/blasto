@@ -2,6 +2,8 @@
 //! any other request that a Kafka client can make.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
+const READER: &[Input] = &[Input::Open("reader")];
+
 pub(super) static MODULE: Module = Module {
     name: "kafka",
     uses_http: false,
@@ -90,6 +92,31 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("group")],
         },
         Function {
+            name: "joinGroup",
+            rust: "blasto_kafka_join_group",
+            inputs: &[Input::Text("group"), Input::Values("topics")],
+        },
+        Function {
+            name: "next",
+            rust: "blasto_kafka_next",
+            inputs: READER,
+        },
+        Function {
+            name: "nextFull",
+            rust: "blasto_kafka_next_full",
+            inputs: READER,
+        },
+        Function {
+            name: "done",
+            rust: "blasto_kafka_done",
+            inputs: READER,
+        },
+        Function {
+            name: "close",
+            rust: "blasto_kafka_close",
+            inputs: READER,
+        },
+        Function {
             name: "command",
             rust: "blasto_kafka_command",
             inputs: &[Input::Text("name"), Input::Text("fields")],
@@ -119,6 +146,11 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "accessTokenEnv",
             rust: "access_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "awsRegionEnv",
+            rust: "aws_region_env",
             kind: OptionKind::Env,
         },
         OptionField {
@@ -175,12 +207,17 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "limit",
             rust: "limit",
-            kind: OptionKind::CountFor(&["consume", "readMessages"]),
+            kind: OptionKind::CountFor(&["consume", "readMessages", "joinGroup"]),
         },
         OptionField {
             name: "waitMs",
             rust: "wait_ms",
-            kind: OptionKind::CountFor(&["consume", "readMessages"]),
+            kind: OptionKind::CountFor(&["consume", "readMessages", "joinGroup"]),
+        },
+        OptionField {
+            name: "workMs",
+            rust: "work_ms",
+            kind: OptionKind::CountFor(&["joinGroup"]),
         },
         OptionField {
             name: "partitions",
@@ -206,11 +243,14 @@ pub(super) static MODULE: Module = Module {
         ("request", "command"),
         ("commit", "saveOffset"),
         ("addPartitions", "setPartitions"),
+        ("subscribe", "joinGroup"),
+        ("leaveGroup", "close"),
     ],
     runtime: concat!(
         include_str!("unpack.rs.template"),
         include_str!("pack.rs.template"),
         include_str!("kafka.rs.template"),
+        include_str!("kafka_group.rs.template"),
         "/// Every request that a client can send, for all versions of Kafka. Blasto's\n",
         "/// scripts/kafka-schema.py explains the form.\n",
         "const BLASTO_KAFKA_SCHEMA: &str = r#\"",
@@ -236,6 +276,7 @@ mod runtime {
     include!("unpack.rs.template");
     include!("pack.rs.template");
     include!("kafka.rs.template");
+    include!("kafka_group.rs.template");
     include!("kafka_worker.rs.template");
     const BLASTO_KAFKA_SCHEMA: &str = include_str!("kafka_schema.txt");
 
@@ -277,6 +318,7 @@ mod runtime {
         assert_eq!(data["url"], "KAFKA_BROKERS");
         assert_eq!(data["password"], "KAFKA_PASSWORD");
         assert_eq!(data["signIn"], false);
+        assert_eq!(data["awsRegion"], "");
         assert_eq!(data["frames"].as_array().unwrap().len(), 2);
         assert!(!sent.contains("Tea"));
     }
@@ -520,6 +562,138 @@ mod runtime {
         assert!(blasto_pack_lz4(&[7; 100_000]).len() < 1000);
         assert!(blasto_pack_zstd(&[7; 100_000]).len() < 100);
         assert!(blasto_pack_gzip(&[7; 100_000]).len() < 1000);
+    }
+
+    #[test]
+    fn programs_of_a_group_share_every_partition_once() {
+        let topics = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        let members = [
+            ("b".to_owned(), topics(&["orders", "bills"])),
+            ("a".to_owned(), topics(&["orders"])),
+            ("c".to_owned(), topics(&["orders", "gone"])),
+        ];
+        let counts = [("bills".to_owned(), 1), ("orders".to_owned(), 5)];
+        let shares = blasto_kafka_share(&members, &counts);
+        let shown: Vec<_> = shares
+            .iter()
+            .map(|(name, share)| format!("{name} {share:?}"))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                r#"a [("orders", [0, 1])]"#,
+                r#"b [("bills", [0]), ("orders", [2, 3])]"#,
+                r#"c [("orders", [4])]"#
+            ]
+        );
+        // What this program writes for another one, it can read itself.
+        let read = blasto_kafka_read_share(&blasto_kafka_write_share(&shares[1].1)).unwrap();
+        let bills = ("bills".to_owned(), 0);
+        let orders = |part| ("orders".to_owned(), part);
+        assert_eq!(read, [bills, orders(2), orders(3)]);
+        assert_eq!(blasto_kafka_read_share(&[]), Some(Vec::new()));
+        assert_eq!(blasto_kafka_read_share(&[0, 0, 0, 0, 0, 9]), None);
+        // Newer Java programs add more after the topics.
+        let wants = b"\0\x03\0\0\0\x02\0\x05bills\0\x06orders\xff\xff\xff\xff\0\0";
+        assert_eq!(blasto_kafka_wants(wants).unwrap(), ["bills", "orders"]);
+        assert_eq!(blasto_kafka_wants(&wants[..14]), None);
+    }
+
+    #[test]
+    fn a_partition_keeps_its_own_offsets_and_its_turn() {
+        // Kafka lists partitions in any order.
+        let cluster = BlastoKafkaCluster {
+            call: BlastoKafkaCall::new(&BlastoKafkaOptions::default()),
+            versions: Vec::new(),
+            known: json(
+                r#"{"topics":[{"name":"orders","partitions":[{"partitionIndex":2,"leaderId":1},{"partitionIndex":0,"leaderId":2},{"partitionIndex":1,"leaderId":1}]},{"name":"bills","partitions":[{"partitionIndex":0,"leaderId":3}]}]}"#,
+            ),
+        };
+        assert_eq!(cluster.partitions_of("orders"), [(0, 2), (1, 1), (2, 1)]);
+        assert_eq!(cluster.partitions_of("bills"), [(0, 3)]);
+        // The first one stays first, so taking turns works.
+        assert_eq!(blasto_kafka_once([2, 1, 2, 3, 1].into_iter()), [2, 1, 3]);
+    }
+
+    #[test]
+    fn a_message_that_cannot_be_shown_is_not_passed_over() {
+        let write = |name: &str, version: i16, body: &str| {
+            let api = blasto_kafka_api(name).unwrap();
+            let mut out = BlastoKafkaWriter {
+                version,
+                compact: false,
+                out: 1i32.to_be_bytes().to_vec(),
+            };
+            out.fields(&api.reply, &json(body)).unwrap();
+            out.out
+        };
+        // JSON needs two characters for each tab.
+        let tabs = "\\t".repeat(600_000);
+        let packed = blasto_kafka_pack(&json(&format!(r#"["{tabs}"]"#))).unwrap();
+        let fetched = format!(
+            r#"{{"responses":[{{"topic":"orders","partitions":[{{"partitionIndex":0,"highWatermark":1,"records":"{}"}}]}}]}}"#,
+            blasto_wire_base64(&packed)
+        );
+        let cluster = BlastoKafkaCluster {
+            call: BlastoKafkaCall::new(&BlastoKafkaOptions::default()),
+            versions: vec![(1, 4, 4)],
+            known: json(r#"{"brokers":[{"nodeId":1,"host":"late.test","port":9092}]}"#),
+        };
+        let spot = BlastoKafkaSpot {
+            topic: "orders".into(),
+            part: 0,
+            leader: 1,
+            at: 0,
+            end: i64::MAX,
+        };
+        REPLIES.with(|all| *all.borrow_mut() = vec![write("Fetch", 4, &fetched)]);
+        let mut spots = [spot];
+        let found = blasto_kafka_gather(&cluster, &mut spots, 10, 1000, true, true).unwrap();
+        // The reader keeps its old spots when this fails.
+        assert!(BlastoWireJson::List(found).show().is_err());
+    }
+
+    #[test]
+    fn older_servers_let_one_member_leave() {
+        let api = blasto_kafka_api("LeaveGroup").unwrap();
+        let one = json(r#"{"groupId":"kitchen","memberId":"a"}"#);
+        let list = json(r#"{"groupId":"kitchen","members":[{"memberId":"a"}]}"#);
+        for version in api.span.0..=api.span.1 {
+            let body = if version >= 3 { &list } else { &one };
+            assert!(
+                blasto_kafka_frame(&api, version, 1, body).is_ok(),
+                "{version}"
+            );
+        }
+        assert!(blasto_kafka_frame(&api, 2, 1, &list).is_err());
+    }
+
+    #[test]
+    fn a_reader_is_checked_before_a_connection() {
+        let join = |group: &str, topics: &str, options| {
+            blasto_kafka_join_group(group.into(), topics.into(), options).unwrap_err()
+        };
+        let none = BlastoKafkaOptions::default;
+        assert!(join("", "[\"orders\"]", none()).starts_with("use a group name"));
+        assert!(join("kitchen", "[]", none()).starts_with("use a list of 1 to 100"));
+        assert!(join("kitchen", "[1", none()).starts_with("use a list of 1 to 100"));
+        let work = BlastoKafkaOptions {
+            work_ms: Some(10),
+            ..none()
+        };
+        assert!(join("kitchen", "[\"orders\"]", work).starts_with("use a workMs"));
+        let wait = BlastoKafkaOptions {
+            wait_ms: Some(20_001),
+            ..none()
+        };
+        assert!(join("kitchen", "[\"orders\"]", wait).starts_with("use a waitMs"));
+        for reply in [
+            blasto_kafka_next("7".into()),
+            blasto_kafka_done("".into()),
+            blasto_kafka_close("tea".into()),
+        ] {
+            assert_eq!(reply.unwrap_err(), "use the value that joinGroup returned");
+        }
     }
 
     #[test]

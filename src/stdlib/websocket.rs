@@ -90,6 +90,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Flag,
         },
         OptionField {
+            name: "compress",
+            rust: "compress",
+            kind: OptionKind::Flag,
+        },
+        OptionField {
             name: "startWith",
             rust: "start_with",
             kind: OptionKind::TextFor(&["connect"]),
@@ -157,6 +162,7 @@ mod runtime {
             bearer_env: Some("CAFE_TOKEN"),
             query_env: vec![("key", "CAFE_KEY")],
             protocol: Some("tea.v2, tea.v1".into()),
+            compress: Some(true),
             timeout_ms: Some(500),
             ..Default::default()
         };
@@ -172,7 +178,7 @@ mod runtime {
         assert_eq!(sent["http"]["queryEnv"][0][1], "CAFE_KEY");
         assert_eq!(
             sent["http"]["headers"].to_string(),
-            r#"[["Sec-WebSocket-Protocol","tea.v2, tea.v1"],["User-Agent","blasto"],["Upgrade","websocket"]]"#
+            r#"[["Sec-WebSocket-Protocol","tea.v2, tea.v1"],["Sec-WebSocket-Extensions","permessage-deflate"],["User-Agent","blasto"],["Upgrade","websocket"]]"#
         );
     }
 

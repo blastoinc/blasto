@@ -97,6 +97,16 @@ const kitchen = connect("wss://cafe.example/orders", {
 
 The last form is the goodbye of the other side, with its code and reason. `next` skips a message with empty text, while `nextFull` returns it.
 
+## Make messages smaller
+
+A kitchen that sends the whole menu again and again repeats a lot of words. `compress: true` squeezes longer messages on the way, much like a zip file. Your program still reads and writes ordinary text.
+
+```text
+const kitchen = connect("wss://cafe.example/orders", { compress: true });
+```
+
+This works if the service can do it too. Otherwise messages travel as they are. Leave it off when one connection carries both a secret and text from strangers, because the size of a message can give a secret away.
+
 ## Close a connection
 
 `close(kitchen)` says goodbye. `closeWith(kitchen, 4000, "All done")` adds your own code and reason. Use the code 1000 or one from 3000 to 4999. The end of the program or of a web request closes everything that is still open.
@@ -105,7 +115,7 @@ The last form is the goodbye of the other side, with its code and reason. `next`
 
 | Build | What happens |
 | --- | --- |
-| Native program or server | Rust opens the connection. The build needs Cargo and downloads `reqwest` and `tokio-tungstenite`. |
+| Native program or server | Rust opens the connection. The build needs Cargo and downloads `reqwest`, `tokio-tungstenite` and `flate2`. |
 | [Cloudflare Worker](worker.md) | The Worker opens the connection with Cloudflare's own `fetch`. |
 | Browser or plain WASI program | Not supported. |
 
@@ -145,5 +155,6 @@ Each function returns text, or fails with a reason.
 | `protocol` | The message format both sides agree on, such as `"graphql-transport-ws"`. Separate several names with commas. |
 | `maxRetries` | How many more times to try to connect, from 0 to 10. The default is 0. |
 | `reconnect` | `true` connects again after a break. The default is `false`. |
+| `compress` | `true` makes longer messages smaller on the way. The default is `false`. |
 | `startWith` | A text to send each time the connection opens. |
 | `timeoutMs` | How long to wait for the connection and for each message, up to 300000 milliseconds. |

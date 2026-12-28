@@ -23,6 +23,14 @@ const CONFIG: &str = r#"{
 // The first argument identifies the route in declaration order. Parse and
 // check the bounds again in WASI, even when running the module without JS.
 fn dispatch(code: &mut Translation, routes: &[Route]) {
+    // The host closes what a visit leaves open, but only the program can tell
+    // Kafka that it is gone. That comes before the result, which ends the visit.
+    let kafka = |usage: &stdlib::Usage| usage.modules.iter().any(|m| m.name == "kafka");
+    let leave = if code.stdlib.as_ref().is_some_and(kafka) {
+        "let _kafka = BlastoKafkaVisit; "
+    } else {
+        ""
+    };
     // With a standard module, saved replies follow the route's own arguments
     // and "=" separates a result from a request for the next reply.
     let (rest, prefix) = if code.stdlib.is_some() {
@@ -52,7 +60,7 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
         code.emit(
             line,
             &format!(
-                r#"println!("{prefix}{{}}", f_{}({}));"#,
+                r#"println!("{prefix}{{}}", {{ {leave}f_{}({}) }});"#,
                 route.helper,
                 args.join(", ")
             ),
@@ -230,7 +238,7 @@ mod tests {
         assert!(!code.rust.contains("std::env::var"));
         let entry = code.rust.split_once("fn main()").unwrap().1;
         assert!(entry.contains(r#"is_some_and(|arg| arg != "--std")"#));
-        assert!(entry.contains(r#"println!("={}", f_menu("#));
+        assert!(entry.contains(r#"println!("={}", { f_menu("#));
 
         let script = adapter(&modules);
         assert!(script.contains("export async function handle(request, env) {"));

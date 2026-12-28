@@ -210,6 +210,11 @@ Guide: `docs/language/kafka.md`
 | `getOffsets(group: string): string` | `string` | Read the place of a group in each topic as a JSON list. |
 | `saveOffset(group: string, topic: string, offset: string): string` | `string` | Move a group to another place in a topic. |
 | `deleteGroup(group: string): string` | `string` | Forget a group and its places. |
+| `joinGroup(group: string, topics?: list \| string): string` | `string` | Share the messages of topics with other programs in a group, and return a reader. |
+| `next(reader: string): string` | `string` | Read the text of the next messages in this program's share as a JSON list. |
+| `nextFull(reader: string): string` | `string` | Read the next messages with their topic, place, key, time and headers as a JSON list. |
+| `done(reader: string): string` | `string` | Save that the messages up to here are done. Returns OK. |
+| `close(reader: string): string` | `string` | Leave the group, so that others take over at once. Returns OK. |
 | `command(name: string, fields: string): string` | `string` | Send any Kafka request and return its whole reply as JSON. |
 
 ## blasto:rabbitmq

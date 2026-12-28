@@ -59,6 +59,7 @@ fn blasto_websocket_start(
         ("Sec-WebSocket-Version", "13".into()),
         ("Sec-WebSocket-Key", key),
     ]);
+    let offered = request.headers.iter().any(|(_, value)| value == BLASTO_WEBSOCKET_DEFLATE);
     // Wait on another thread, away from a server's own Tokio threads.
     let opening = std::thread::spawn(move || {
         let runtime = blasto_websocket_runtime().ok_or("could not start the HTTP client")?;
@@ -88,14 +89,264 @@ fn blasto_websocket_start(
     if header("sec-websocket-protocol").is_some_and(|name| !protocols.iter().any(|own| own == name)) {
         return Err("the server chose a protocol that the program did not offer".into());
     }
+    let squeeze = blasto_websocket_squeeze(offered, header("sec-websocket-extensions"))?;
     let limits = protocol::WebSocketConfig::default()
         .max_message_size(Some(BLASTO_WEBSOCKET_LARGE))
         .max_frame_size(Some(BLASTO_WEBSOCKET_LARGE));
     let inbox = std::sync::Arc::new(BlastoWebsocketInbox::default());
     let (outbox, notes) = tokio::sync::mpsc::unbounded_channel();
-    let pump = blasto_websocket_pump(upgraded, limits, inbox.clone(), notes);
+    let pump = blasto_websocket_pump(upgraded, squeeze, limits, inbox.clone(), notes);
     let task = runtime.runtime.spawn(pump).abort_handle();
     Ok(BlastoWebsocketSource { inbox, outbox, task, wait, end })
+}
+
+/// Read the server's answer about compression. The result says whether this
+/// side and the other side start afresh with every message.
+fn blasto_websocket_squeeze(offered: bool, answer: Option<&str>) -> Result<Option<(bool, bool)>, String> {
+    let Some(answer) = answer else { return Ok(None) };
+    let strange = "the server chose a kind of compression that the program did not offer";
+    let mut parts = answer.split(';').map(str::trim);
+    if !offered || parts.next() != Some(BLASTO_WEBSOCKET_DEFLATE) {
+        return Err(strange.into());
+    }
+    let (mut own, mut other) = (false, false);
+    for part in parts {
+        match part.split_once('=').map_or((part, ""), |(name, value)| (name.trim(), value.trim())) {
+            ("client_no_context_takeover", "") => own = true,
+            ("server_no_context_takeover", "") => other = true,
+            // A smaller window needs nothing from the reader.
+            ("server_max_window_bits", _) => {}
+            _ => return Err(strange.into()),
+        }
+    }
+    Ok(Some((own, other)))
+}
+
+struct BlastoWebsocketPacker {
+    deflate: flate2::Compress,
+    fresh: bool,
+}
+
+impl BlastoWebsocketPacker {
+    fn new(fresh: bool) -> Self {
+        Self { deflate: flate2::Compress::new(flate2::Compression::default(), false), fresh }
+    }
+
+    fn pack(
+        &mut self,
+        message: tokio_tungstenite::tungstenite::Message,
+    ) -> tokio_tungstenite::tungstenite::Message {
+        use tokio_tungstenite::tungstenite::{
+            protocol::frame::{coding::{Data, OpCode}, Frame, FrameHeader},
+            Message,
+        };
+
+        // A short message would only grow.
+        let (kind, bytes) = match &message {
+            Message::Text(text) if text.len() >= 64 => (Data::Text, text.as_bytes()),
+            Message::Binary(bytes) if bytes.len() >= 64 => (Data::Binary, bytes.as_ref()),
+            _ => return message,
+        };
+        if self.fresh {
+            self.deflate.reset();
+        }
+        let start = self.deflate.total_in();
+        let mut out = Vec::with_capacity(bytes.len() / 2 + 64);
+        loop {
+            let done = (self.deflate.total_in() - start) as usize;
+            let packed = self.deflate.compress_vec(&bytes[done..], &mut out, flate2::FlushCompress::Sync);
+            // Room left over means that everything is out.
+            let whole = (self.deflate.total_in() - start) as usize == bytes.len();
+            if packed.is_err() || (whole && out.len() < out.capacity()) {
+                break;
+            }
+            out.reserve(out.len().max(1024));
+        }
+        // The other side adds this mark again.
+        if out.ends_with(&[0, 0, 255, 255]) {
+            out.truncate(out.len() - 4);
+        }
+        let header = FrameHeader { rsv1: true, opcode: OpCode::Data(kind), ..Default::default() };
+        Message::Frame(Frame::from_payload(header, out.into()))
+    }
+}
+
+/// Turns compressed messages into ordinary ones before the library reads them.
+struct BlastoWebsocketUnpacker {
+    inflate: flate2::Decompress,
+    fresh: bool,
+    raw: Vec<u8>,
+    // Bytes to hand on, and how many of them are gone already.
+    ready: Vec<u8>,
+    taken: usize,
+    // How much of an ordinary message still has to pass.
+    pass: usize,
+    // The kind of a compressed message and its parts so far.
+    packed: Option<(u8, Vec<u8>)>,
+}
+
+impl BlastoWebsocketUnpacker {
+    fn new(fresh: bool) -> Self {
+        Self {
+            inflate: flate2::Decompress::new(false),
+            fresh,
+            raw: Vec::new(),
+            ready: Vec::new(),
+            taken: 0,
+            pass: 0,
+            packed: None,
+        }
+    }
+
+    /// Move on by one step. The answer is false if more bytes must come first,
+    /// and `None` if the other side breaks the rules.
+    fn step(&mut self) -> Option<bool> {
+        if self.pass > 0 {
+            let size = self.pass.min(self.raw.len());
+            self.ready.extend(self.raw.drain(..size));
+            self.pass -= size;
+            return Some(size > 0);
+        }
+        let [first, second, ..] = self.raw[..] else { return Some(false) };
+        let extra = match second & 127 { 126 => 2, 127 => 8, _ => 0 };
+        let start = 2 + extra;
+        let Some(long) = self.raw.get(2..start) else { return Some(false) };
+        let size = match extra {
+            0 => usize::from(second & 127),
+            _ => long.iter().try_fold(0usize, |size, byte| size.checked_mul(256)?.checked_add(usize::from(*byte)))?,
+        };
+        let (kind, marked) = (first & 15, first & 64 != 0);
+        if kind >= 8 || (!marked && self.packed.is_none()) {
+            self.ready.extend(self.raw.drain(..start));
+            self.pass = size;
+            return Some(true);
+        }
+        // Only the first part of a message has the mark, and a server hides
+        // nothing.
+        if marked != (kind != 0) || marked != self.packed.is_none() || second > 127 {
+            return None;
+        }
+        // Bytes that do not get smaller grow a little on the way.
+        let most = BLASTO_WEBSOCKET_LARGE + BLASTO_WEBSOCKET_LARGE / 64;
+        if size.saturating_add(self.packed.as_ref().map_or(0, |packed| packed.1.len())) > most {
+            self.head(2, BLASTO_WEBSOCKET_LARGE + 1);
+            return Some(true);
+        }
+        if self.raw.len() < start + size {
+            return Some(false);
+        }
+        let packed = self.packed.get_or_insert((kind, Vec::new()));
+        packed.1.extend(&self.raw[start..start + size]);
+        self.raw.drain(..start + size);
+        if first & 128 == 0 {
+            return Some(true);
+        }
+        let (kind, mut packed) = self.packed.take()?;
+        packed.extend([0, 0, 255, 255]);
+        let text = self.unpack(&packed)?;
+        self.head(kind, text.len());
+        // The library refuses the size of a message that is too long.
+        if text.len() <= BLASTO_WEBSOCKET_LARGE {
+            self.ready.extend(text);
+        }
+        Some(true)
+    }
+
+    fn head(&mut self, kind: u8, size: usize) {
+        self.ready.extend([128 | kind, 127]);
+        self.ready.extend((size as u64).to_be_bytes());
+    }
+
+    fn unpack(&mut self, packed: &[u8]) -> Option<Vec<u8>> {
+        let start = self.inflate.total_in();
+        let mut out = Vec::with_capacity((packed.len() * 4).min(BLASTO_WEBSOCKET_LARGE + 1));
+        let mut ended = false;
+        // A few bytes can become a huge message, so stop after the limit.
+        while out.len() <= BLASTO_WEBSOCKET_LARGE {
+            let done = (self.inflate.total_in() - start) as usize;
+            let sync = flate2::FlushDecompress::Sync;
+            let before = out.len();
+            let status = self.inflate.decompress_vec(&packed[done..], &mut out, sync).ok()?;
+            ended = status == flate2::Status::StreamEnd;
+            let whole = (self.inflate.total_in() - start) as usize == packed.len();
+            if ended || (whole && out.len() < out.capacity()) {
+                break;
+            }
+            if out.len() < out.capacity() && out.len() == before && status == flate2::Status::BufError {
+                return None;
+            }
+            out.reserve(out.len().max(1024));
+        }
+        if self.fresh || ended {
+            self.inflate.reset(false);
+        }
+        Some(out)
+    }
+}
+
+struct BlastoWebsocketWire {
+    line: reqwest::Upgraded,
+    unpacker: Option<BlastoWebsocketUnpacker>,
+}
+
+impl tokio::io::AsyncRead for BlastoWebsocketWire {
+    fn poll_read(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+        buffer: &mut tokio::io::ReadBuf<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        use std::{pin::Pin, task::Poll};
+
+        let Self { line, unpacker } = &mut *self;
+        let Some(unpacker) = unpacker else {
+            return Pin::new(line).poll_read(context, buffer);
+        };
+        loop {
+            let ready = &unpacker.ready[unpacker.taken..];
+            if !ready.is_empty() {
+                let size = ready.len().min(buffer.remaining());
+                buffer.put_slice(&ready[..size]);
+                unpacker.taken += size;
+                return Poll::Ready(Ok(()));
+            }
+            unpacker.ready.clear();
+            unpacker.taken = 0;
+            if unpacker.step().ok_or(std::io::ErrorKind::InvalidData)? {
+                continue;
+            }
+            let mut chunk = [0; 16 * 1024];
+            let mut chunk = tokio::io::ReadBuf::new(&mut chunk);
+            std::task::ready!(Pin::new(&mut *line).poll_read(context, &mut chunk))?;
+            if chunk.filled().is_empty() {
+                return Poll::Ready(Ok(()));
+            }
+            unpacker.raw.extend(chunk.filled());
+        }
+    }
+}
+
+impl tokio::io::AsyncWrite for BlastoWebsocketWire {
+    fn poll_write(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+        bytes: &[u8],
+    ) -> std::task::Poll<std::io::Result<usize>> {
+        std::pin::Pin::new(&mut self.line).poll_write(context, bytes)
+    }
+
+    fn poll_flush(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.line).poll_flush(context)
+    }
+
+    fn poll_shutdown(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<std::io::Result<()>> {
+        std::pin::Pin::new(&mut self.line).poll_shutdown(context)
+    }
 }
 
 enum BlastoWebsocketStep {
@@ -113,6 +364,7 @@ enum BlastoWebsocketStep {
 
 async fn blasto_websocket_pump(
     upgraded: reqwest::Upgraded,
+    squeeze: Option<(bool, bool)>,
     limits: tokio_tungstenite::tungstenite::protocol::WebSocketConfig,
     inbox: std::sync::Arc<BlastoWebsocketInbox>,
     mut notes: tokio::sync::mpsc::UnboundedReceiver<BlastoWebsocketNote>,
@@ -122,8 +374,10 @@ async fn blasto_websocket_pump(
     use tokio_tungstenite::tungstenite::{protocol::Role, Error, Message};
 
     const AHEAD: usize = 256 * 1024;
+    let mut packer = squeeze.map(|(fresh, _)| BlastoWebsocketPacker::new(fresh));
+    let unpacker = squeeze.map(|(_, fresh)| BlastoWebsocketUnpacker::new(fresh));
     let line = tokio_tungstenite::WebSocketStream::from_raw_socket(
-        upgraded,
+        BlastoWebsocketWire { line: upgraded, unpacker },
         Role::Client,
         Some(limits),
     );
@@ -150,6 +404,10 @@ async fn blasto_websocket_pump(
         match step.await {
             BlastoWebsocketStep::Send(note) => match note {
                 Some((message, sent)) => {
+                    let message = match &mut packer {
+                        Some(packer) => packer.pack(message),
+                        None => message,
+                    };
                     // Without a word on `sent`, the program learns of the failure.
                     if writer.send(message).await.is_ok() {
                         let _ = sent.send(());

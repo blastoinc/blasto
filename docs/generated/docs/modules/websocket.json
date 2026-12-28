@@ -158,6 +158,10 @@
       "name": "reconnect"
     },
     {
+      "description": "Make longer messages smaller on the way, if the service can do that too.",
+      "name": "compress"
+    },
+    {
       "description": "A text to send each time the connection opens, such as what you want to hear about.",
       "name": "startWith"
     }

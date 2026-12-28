@@ -9,6 +9,8 @@ import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request as ask } from 'node:http'
 import { createServer as createSecureServer } from 'node:tls'
+import { createRequire } from 'node:module'
+import zlib from 'node:zlib'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -25,6 +27,7 @@ function line(socket, client, on, head) {
   let rest = Buffer.alloc(0)
   let parts = []
   let kind
+  let marked
   const frame = (type, data = '', last = true) => {
     const body = Buffer.from(data)
     const size = body.length < 126 ? [body.length] : body.length < 65536 ? [126, body.length >> 8, body.length & 255] : [127, 0, 0, 0, 0, ...new Uint8Array(new Uint32Array([body.length]).buffer).reverse()]
@@ -37,7 +40,8 @@ function line(socket, client, on, head) {
     rest = Buffer.concat([rest, chunk])
     for (;;) {
       if (rest.length < 2) return
-      const type = rest[0] & 15
+      const first = rest[0]
+      const type = first & 15
       const last = rest[0] & 128
       const masked = rest[1] & 128
       let size = rest[1] & 127
@@ -52,10 +56,10 @@ function line(socket, client, on, head) {
       if (mask) for (let i = 0; i < size; i++) body[i] ^= mask[i % 4]
       rest = rest.subarray(at + size)
       if (type >= 8) { on(type, body); continue }
-      if (type) kind = type
+      if (type) { kind = type; marked = Boolean(first & 64) }
       parts.push(body)
       if (!last) continue
-      on(kind, Buffer.concat(parts))
+      on(kind, Buffer.concat(parts), marked)
       parts = []
     }
   }
@@ -63,6 +67,26 @@ function line(socket, client, on, head) {
   socket.on('data', read)
   socket.on('error', () => {})
   return frame
+}
+
+// Compress like a server that keeps what it learned, or that starts afresh.
+const SMALL = 64
+function squeezer(fresh) {
+  const mark = Buffer.from([0, 0, 255, 255])
+  const flush = { finishFlush: zlib.constants.Z_SYNC_FLUSH, windowBits: 10 }
+  if (fresh) return { pack: async data => zlib.deflateRawSync(data, flush).subarray(0, -4), unpack: async data => zlib.inflateRawSync(Buffer.concat([data, mark]), { finishFlush: flush.finishFlush }) }
+  const run = stream => {
+    let last = Promise.resolve()
+    return data => last = last.then(() => new Promise((done, fail) => {
+      const parts = []
+      const add = part => parts.push(part)
+      stream.on('data', add).once('error', fail)
+      stream.write(data)
+      stream.flush(zlib.constants.Z_SYNC_FLUSH, () => { stream.off('data', add).off('error', fail); done(Buffer.concat(parts)) })
+    }))
+  }
+  const [pack, unpack] = [run(zlib.createDeflateRaw()), run(zlib.createInflateRaw())]
+  return { pack: async data => (await pack(data)).subarray(0, -4), unpack: data => unpack(Buffer.concat([data, mark])) }
 }
 
 const seen = []
@@ -86,11 +110,31 @@ server.on('upgrade', (request, socket, head) => {
   if (path === '/busy' && ++tries % 3) return refuse(503)
   const key = path === '/liar' ? 'wrong' : headers['sec-websocket-key']
   const chosen = path === '/other' ? 'coffee' : headers['sec-websocket-protocol']?.split(', ')[0]
+  const asked = headers['sec-websocket-extensions'] === 'permessage-deflate'
+  const squeeze = path.startsWith('/squeeze') && asked && squeezer(path === '/squeeze-fresh')
+  const extension = path === '/strange' ? 'x-tea' : !squeeze ? '' : 'permessage-deflate' + (path === '/squeeze-fresh' ? '; client_no_context_takeover; server_no_context_takeover; server_max_window_bits=10' : '')
   active++
   socket.on('close', () => active--)
   socket.on('end', () => socket.end())
-  const say = line(socket, false, (type, body) => {
+  let order = Promise.resolve()
+  const say = line(socket, false, (type, body, marked) => {
     visit.got.push([type, body])
+    if (squeeze && type < CLOSE) {
+      const size = body.length
+      order = order.then(async () => {
+        const text = marked ? await squeeze.unpack(body) : body
+        visit.sizes = [...visit.sizes ?? [], [text.length, size]]
+        const packed = await squeeze.pack(text)
+        // Send it in parts, with a ping in between.
+        const half = packed.length >> 1
+        say(type | SMALL, packed.subarray(0, half), false)
+        say(PING, 'now')
+        say(0, packed.subarray(half))
+        // A message may also come as it is.
+        say(TEXT, 'plain')
+      })
+      return
+    }
     if (type === CLOSE) return socket.end(Buffer.from([0x88, body.length, ...body]))
     if (type === PONG || type === PING) return
     if (path === '/echo') return say(type, body)
@@ -107,7 +151,10 @@ server.on('upgrade', (request, socket, head) => {
       if (visit.got.length === 2) say(CLOSE, goodbye(1000, 'closed for today'))
     }
   }, head)
-  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(key)}\r\n${chosen ? `Sec-WebSocket-Protocol: ${chosen}\r\n` : ''}\r\n`)
+  socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(key)}\r\n${chosen ? `Sec-WebSocket-Protocol: ${chosen}\r\n` : ''}${extension ? `Sec-WebSocket-Extensions: ${extension}\r\n` : ''}\r\n`)
+  if (path === '/squeeze-huge') return squeeze.pack('x'.repeat(17 << 20)).then(packed => { say(TEXT | SMALL, packed) })
+  if (path === '/squeeze-most') return squeeze.pack(randomBytes(16 << 20)).then(packed => { assert(packed.length > 16 << 20); say(BYTES | SMALL, packed) })
+  if (path === '/squeeze-wrong') return say(TEXT | SMALL, Buffer.from([255, 255, 1, 2, 3]))
   if (path === '/mixed') {
     say(TEXT, '')
     say(TEXT, 'Tea "für" 5 😀\n')
@@ -189,6 +236,7 @@ function open(url: string, kind: string): string {
     if (kind === "protocol") { return connect(url, { protocol: "tea.v2, tea.v1" }); }
     if (kind === "retry") { return connect(url, { maxRetries: 2 }); }
     if (kind === "again") { return connect(url, { reconnect: true, startWith: "hello", timeoutMs: 5000 }); }
+    if (kind === "small") { return connect(url, { compress: true }); }
     if (kind === "short") { return connect(url, { timeoutMs: 400 }); }
     return connect(url);
 }
@@ -202,7 +250,7 @@ function main(url: string, kind: string, step: string): void {
     // Apple needs HTTP/2, and a WebSocket needs HTTP/1.1.
     if (step === "push") { say(push("POST", "/3/device/1", "{}")); return; }
     if (step === "open") {
-        if (const text = connect(url, { protocol: "tea.v2" })) { say("open"); } else (const reason) { say("!" + reason); }
+        if (const text = connect(url, { protocol: "tea.v2", compress: kind === "small" })) { say("open"); } else (const reason) { say("!" + reason); }
         return;
     }
     const socket = open(url, kind);
@@ -234,6 +282,7 @@ function main(url: string, kind: string, step: string): void {
         say(text);
     }
     if (step === "size") { say(\`\${next(socket).length}\`); say(read(socket)); }
+    if (step === "full size") { say(\`\${readFull(socket).length}\`); }
     if (step === "patient") {
         let text = read(socket);
         while (text.startsWith("!no message")) { say(text); text = read(socket); }
@@ -253,6 +302,20 @@ function main(url: string, kind: string, step: string): void {
         say(read(socket));
         say(send(socket, "Tea"));
         say(read(socket));
+    }
+    if (step === "squeeze") {
+        const menu = "Mint tea, black tea and é. ".repeat(4000);
+        for (let time = 0; time < 3; time++) {
+            say(send(socket, \`\${time} \${menu}\`));
+            if (read(socket) === \`\${time} \${menu}\`) { say("same"); }
+            say(read(socket));
+        }
+        say(send(socket, "short"));
+        say(read(socket) + read(socket));
+        say(sendBytes(socket, "iVAA//4K".repeat(20000)));
+        if (readFull(socket) === "{\\"type\\":\\"bytes\\",\\"base64\\":\\"" + "iVAA//4K".repeat(20000) + "\\"}") { say("same file"); }
+        say(read(socket));
+        say(close(socket));
     }
     if (step === "leave") { say(send(socket, "Tea")); }
 }
@@ -437,6 +500,46 @@ try {
   assert.equal(await targets.worker([`${local}/flood`, 'usual', 'busy']), 'Tea at last')
   await quiet('flood')
   assert.deepEqual(seen[from].got[0], [CLOSE, goodbye(1009)])
+  // Longer messages get smaller on the way. Cloudflare does this by itself.
+  const squeezed = [...Array(3).fill(['OK', 'same', 'plain']).flat(), 'OK', 'shortplain', 'OK', 'same file', 'plain', 'OK'].join('\n')
+  const real = Object.entries(targets).filter(([name]) => /native|cloudflare/.test(name))
+  for (const [name, start] of real) {
+    for (const path of ['/squeeze', '/squeeze-fresh']) {
+      const at = seen.length
+      assert.equal(await start([local + path, 'small', 'squeeze']), squeezed, name + path)
+      const sizes = seen[at].sizes
+      assert.equal(sizes.length, 5)
+      for (const [whole, sent] of [...sizes.slice(0, 3), sizes[4]]) assert(whole > 100000 && sent < whole / 50, `${name} ${path} ${sizes}`)
+      // A side that remembers the last message needs even less.
+      if (path === '/squeeze') assert(sizes[1][1] < sizes[0][1], `${name} ${sizes}`)
+      await quiet(name + path)
+    }
+  }
+  assert.match(await targets.native([`${local}/squeeze-huge`, 'small', 'full']), /^!a message exceeds 16 MiB$/)
+  assert.equal(await targets.native([`${local}/squeeze-most`, 'small', 'full size']), String(Math.ceil((16 << 20) / 3) * 4 + '{"type":"bytes","base64":""}'.length))
+  assert.equal(await targets.native([`${local}/squeeze-wrong`, 'small', 'full']), '!the connection broke off')
+  for (const kind of ['usual', 'small']) assert.equal(await targets.native([`${local}/strange`, kind, 'open']), '!the server chose a kind of compression that the program did not offer')
+  // A service that cannot do it still works.
+  for (const [visit] of await same('OK', '/echo', 'leave', 'small')) assert.equal(visit.headers['sec-websocket-extensions'], 'permessage-deflate')
+  if (wrangler) {
+    // Wrangler brings the usual WebSocket server of Node.js along.
+    const near = createRequire(createRequire(join(dirname(wrangler), 'x')).resolve('miniflare'))
+    const { WebSocketServer } = near('ws')
+    for (const more of [{}, { serverNoContextTakeover: true, clientNoContextTakeover: true, serverMaxWindowBits: 10 }]) {
+      const other = new WebSocketServer({ port: 0, host: '127.0.0.1', perMessageDeflate: { threshold: 0, ...more } })
+      await new Promise(ready => other.on('listening', ready))
+      let packed = 0
+      other.on('connection', one => one.on('message', (data, binary) => { packed += one.extensions === 'permessage-deflate'; one.send(data, { binary }); one.send('plain') }))
+      try {
+        for (const [name, start] of real) assert.equal(await start([`ws://127.0.0.1:${other.address().port}/`, 'small', 'squeeze']), squeezed, `${name} with ws`)
+        assert.equal(packed, 5 * real.length)
+      } finally {
+        other.clients.forEach(one => one.terminate())
+        other.close()
+      }
+    }
+  }
+
   // An encrypted connection asks for HTTP/1.1 only. The program does not trust
   // this server, so it stops right after that.
   let offered
