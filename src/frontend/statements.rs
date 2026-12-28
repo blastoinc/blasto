@@ -149,6 +149,12 @@ impl<'a> Parser<'a> {
                 return self.error("use console.log in a void function and return a value here");
             }
             self.console_log(output, &indent)?;
+        } else if self.at_word("process.stdout.write") {
+            if !block.is_void() {
+                return self
+                    .error("use process.stdout.write in a void function and return a value here");
+            }
+            self.stdout_write(output, &indent)?;
         } else if block.is_void()
             && self.at_word("fail")
             && self.failure_statement(output, &indent)?
@@ -430,6 +436,25 @@ impl<'a> Parser<'a> {
         let format = "{}".repeat(parts.len());
         let values = parts.join(", ");
         output.emit(line, &format!("{indent}println!(\"{format}\", {values});"));
+        Ok(())
+    }
+
+    // Print text as it is, with no line break. Rust holds back a line until it
+    // ends, so send it on right away.
+    fn stdout_write(&mut self, output: &mut Translation, indent: &str) -> Parsed<()> {
+        let line = self.line();
+        self.expect("process.stdout.write")?;
+        self.expect("(")?;
+        let value = self.expression(0)?;
+        if self.take(",") {
+            return self.error("process.stdout.write takes one string. Join the parts with +");
+        }
+        self.expect(")")?;
+        self.expect(";")?;
+        output.emit(
+            line,
+            &format!("{indent}{{ let text: String = {value}; print!(\"{{text}}\"); let _ = std::io::Write::flush(&mut std::io::stdout()); }}"),
+        );
         Ok(())
     }
 

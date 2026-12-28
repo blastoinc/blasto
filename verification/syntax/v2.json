@@ -783,9 +783,65 @@
       },
       "stdout": "name: Cafe\nmenu:\n  - Tea\n",
       "tests": 1
+    },
+    {
+      "name": "print-part-of-a-line",
+      "source": [
+        "function dots(count: u8): void {",
+        "    for (let i: u8 = 0; i < count; i++) { process.stdout.write(\".\"); }",
+        "}",
+        "function main(name: string): void {",
+        "    process.stdout.write(\"Tea {}\");",
+        "    process.stdout.write(` for ${name}`);",
+        "    process.stdout.write(name + name);",
+        "    dots(3);",
+        "    console.log(\" ready\");",
+        "    process.stdout.write(\"\");",
+        "    process.stdout.write(\"Bye\\n\");",
+        "    process.stdout.write(name);",
+        "}"
+      ],
+      "args": [
+        "Zoë"
+      ],
+      "stdout": "Tea {} for ZoëZoëZoë... ready\nBye\nZoë",
+      "tests": 0
     }
   ],
   "reject": [
+    {
+      "name": "reject-write-number",
+      "source": [
+        "function main(): void {",
+        "    const count: u32 = 3;",
+        "    process.stdout.write(count);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-write-two-values",
+      "source": [
+        "function main(): void {",
+        "    process.stdout.write(\"Tea\", \"Cake\");",
+        "}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-write-in-value-function",
+      "source": [
+        "function price(): u32 {",
+        "    process.stdout.write(\"Tea\");",
+        "    return 3;",
+        "}",
+        "function main(): void { console.log(price()); }"
+      ],
+      "code": "parse",
+      "line": 2
+    },
     {
       "name": "reject-list-at-no-fallback",
       "source": [

@@ -500,8 +500,9 @@ pub(super) fn request(
     }
     if completing {
         items.extend(builtins().iter().map(|f| completion(f, field(f, "name"))));
-        // console.log is a statement in the grammar, outside the builtin catalog.
+        // These are statements in the grammar, outside the builtin catalog.
         items.push(json!({"label":"console.log","kind":3,"detail":"console.log(value): void"}));
+        items.push(json!({"label":"process.stdout.write","kind":3,"detail":"process.stdout.write(text: string): void"}));
         for word in [
             "function",
             "interface",

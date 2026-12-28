@@ -165,13 +165,14 @@ function main(url: string, question: string): void {
     let message = nextEvent(reply);
     while (message !== "") {
         const words = get(message, "/text") ?? "";
-        console.log(words);
+        process.stdout.write(words);
         message = nextEvent(reply);
     }
+    console.log("");
 }
 ```
 
-The [small example](https://github.com/blastoinc/blasto/tree/main/examples/streaming) runs this with a pretend service on your computer. It prints `Tea takes`, `about three` and `minutes.` one second apart. If your program also needs to write while the reply arrives, use a [WebSocket](websocket.md).
+The [small example](https://github.com/blastoinc/blasto/tree/main/examples/streaming) runs this with a pretend service on your computer. `Tea takes about three minutes.` appears a few words at a time, because `process.stdout.write` prints text without a line break. If your program also needs to write while the reply arrives, use a [WebSocket](websocket.md).
 
 `postStream` sends the request and returns once the service starts to answer. `nextEvent` waits for the next message. When the answer is complete, it returns an empty string.
 

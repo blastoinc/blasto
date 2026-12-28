@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Print part of a line
+
+Source preview. `console.log` always ends the line, so an answer that arrives in pieces took one line per piece. [`process.stdout.write`](docs/language/syntax.md#print-one-line-in-steps) prints a string as it is, as in Node.js.
+
+- It takes one string. A number is a compile error with a hint to use a template string.
+- The text goes out right away in a native program. In a Worker it goes out before the next call.
+- It is a statement for a `void` function, like `console.log`. It returns nothing, unlike Node.js.
+- The [syntax cases](verification/syntax/v2.json) compare native and WASI output. The [Worker check](tests/worker_live.mjs) reads part of a line while a call is still open.
+
+[language.blastospec](spec/language.blastospec) revision 50 changes the rule for owner review. No website or package was published.
+
 ## Keep a connection open with a WebSocket
 
 Source preview. A program could read a long reply, but it could not write back over the same connection. [`blasto:websocket`](docs/language/websocket.md) now opens a WebSocket from a native program, a web route or a Worker.
