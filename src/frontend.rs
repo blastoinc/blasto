@@ -1021,6 +1021,7 @@ fn keyword(name: &str) -> bool {
 }
 
 const MAX_BLOCK_DEPTH: usize = 32;
+const MAX_ELSE_IFS: usize = 256;
 
 struct Parser<'a> {
     source: &'a str,
@@ -1931,25 +1932,30 @@ function main(): void { if (true) { console.log(count(true)); } }"#;
                 "{bad}"
             );
         }
-        for levels in [32, 33] {
-            for body in [
-                format!("{}{}", "if (true) {".repeat(levels), "}".repeat(levels)),
-                format!(
-                    "{}if (true) {{}} else {{}}",
-                    "if (false) {} else ".repeat(levels - 1)
+        // A list of choices has a limit of its own.
+        let nested = |levels| format!("{}{}", "if (true) {".repeat(levels), "}".repeat(levels));
+        let chained = |count| {
+            format!(
+                "{}if (true) {{}} else {{}}",
+                "if (false) {} else ".repeat(count)
+            )
+        };
+        for works in [true, false] {
+            for (body, reason) in [
+                (nested(if works { 32 } else { 33 }), "at most 32 levels"),
+                (
+                    chained(if works { 256 } else { 257 }),
+                    "at most 256 `else if`",
                 ),
             ] {
                 let source = format!("function main(): void {{ {body} }}");
-                assert_eq!(translate(&source).is_ok(), levels == 32, "{body}");
+                assert_eq!(translate(&source).is_ok(), works, "{body}");
                 let helper =
                     format!("function f(): u8 {{ {body} return 1; }} function main(): void {{}}");
-                if levels == 32 {
+                if works {
                     translate(&helper).unwrap();
                 } else {
-                    assert!(translate(&helper)
-                        .unwrap_err()
-                        .message
-                        .contains("32 levels"));
+                    assert!(translate(&helper).unwrap_err().message.contains(reason));
                 }
             }
         }

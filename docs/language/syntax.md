@@ -715,7 +715,7 @@ Run `target/release/blasto examples/seat-numbers.blasto`. Change the condition t
 
 - Each run, test or web request gets 1,000,000 iterations across loops and helper calls. A counted loop or `while` uses one iteration each time its condition is true. Exceeding the limit stops the calculation. A web handler returns HTTP 500.
 - Like `map`, the source preview methods `some`, `every`, `find` and `findLast` count the full list length toward this limit, even when the search stops early.
-- You can nest statement blocks 32 levels deep, including up to 16 loops. Each `else if` counts as another level.
+- You can nest statement blocks 32 levels deep, including up to 16 loops. An `if` can have up to 256 `else if` branches, and together they count as one level. When an `if` sits inside a branch of another list, both lists share the 256.
 - Files with loops or mutable locals support tests and coverage. The current `fix`, `replay`, `generate` and live hotfix commands reject them.
 
 ## Keep a name and price together with records
