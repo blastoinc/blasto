@@ -53,6 +53,37 @@ function blastoRestSent(body) {
   return Uint8Array.from(atob(body.slice(8)), (c) => c.charCodeAt(0))
 }
 
+// Read up to 16 MiB as base64. Return null for more.
+async function blastoRestBase64(parts) {
+  let size = 0
+  let binary = ''
+  for await (const part of parts ?? []) {
+    size += part.byteLength
+    if (size > 16 * 1024 * 1024) return null
+    for (let i = 0; i < part.length; i += 8192) binary += String.fromCharCode(...part.subarray(i, i + 8192))
+  }
+  return btoa(binary)
+}
+
+// An R2 binding takes options where a signed request has headers.
+async function blastoRestStore(bucket, key, body, headers) {
+  const httpMetadata = new Headers()
+  const customMetadata = {}
+  const onlyIf = new Headers()
+  const options = { httpMetadata, customMetadata }
+  for (const [given, value] of headers) {
+    const name = given.toLowerCase()
+    if (/^(content-(type|language|disposition|encoding)|cache-control|expires)$/.test(name)) httpMetadata.set(name, value)
+    else if (name.startsWith('x-amz-meta-')) customMetadata[name.slice(11)] = value
+    else if (/^if-(none-)?match$|^if-(un)?modified-since$/.test(name)) onlyIf.set(name, value)
+    else if (name === 'x-amz-storage-class' && ['STANDARD', 'STANDARD_IA'].includes(value)) options.storageClass = value === 'STANDARD' ? 'Standard' : 'InfrequentAccess'
+    else if (name === 'content-md5' && /^[A-Za-z0-9+/]{22}==$/.test(value)) options.md5 = blastoRestSent('\0base64,' + value)
+    else return `!an R2 binding cannot use the ${given} header`
+  }
+  if ([...onlyIf].length) options.onlyIf = onlyIf
+  return await bucket.put(key, blastoRestSent(body), options) === null ? '!HTTP 412 PreconditionFailed' : '=OK'
+}
+
 // The status, the headers and the body, even if the service refused.
 function blastoRestWhole(response, binary) {
   const headers = new Map()

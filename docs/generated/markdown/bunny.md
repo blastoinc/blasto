@@ -14,6 +14,14 @@ Read a text file from Bunny Storage. Fail if there is none.
 
 Example: `getFile("menu.txt")`
 
+## getFileBytes
+
+`getFileBytes(path: string): string`
+
+Read any file from Bunny Storage as base64. Fail if there is none.
+
+Example: `getFileBytes("menu.pdf")`
+
 ## putFile
 
 `putFile(path: string, body: string): string`

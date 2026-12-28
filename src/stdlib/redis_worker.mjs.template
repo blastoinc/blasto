@@ -50,15 +50,35 @@ async function host_redis(request, env, run) {
   }
 }
 
+// A call that has already failed must not connect again and send its command.
+function redisLimit(keep) {
+  const reason = 'the cache took too long to answer'
+  let over = false
+  return {
+    stop() {
+      over = true
+      return reason
+    },
+    opened(socket) {
+      keep(socket)
+      if (!over) return
+      try { socket.close()?.catch(() => {}) } catch {}
+      throw reason
+    },
+  }
+}
+
 async function redisServer(request, url) {
   let open
   let timer
+  const limit = redisLimit(socket => { open = socket })
   const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject('the cache took too long to answer'), 30000)
+    timer = setTimeout(() => reject(limit.stop()), 30000)
   })
   // A string is a fixed reason. Anything else could hold private details.
   try {
-    return '=' + await Promise.race([redisRun(request, url, socket => { open = socket }), late])
+    const run = line => redisRun(request, line)
+    return '=' + await Promise.race([redisFollow(request, url, limit.opened, run), late])
   } catch (error) {
     return '!' + (typeof error === 'string' ? error : 'could not connect to the cache')
   } finally {
@@ -74,33 +94,39 @@ async function redisListen({ shape, stream, timeoutMs, call }, env, run) {
     const url = env?.[call.url]
     if (typeof url !== 'string' || !url) return `!missing environment variable ${call.url}`
     let socket
-    let timer
-    const late = new Promise((_, reject) => {
-      timer = setTimeout(() => reject('the cache took too long to answer'), 30000)
-    })
-    const join = async () => {
-      const line = await redisJoin(call.action, url, call.url, open => { socket = open })
+    const join = async line => {
       const [words] = call.commands
       // Redis confirms each channel. A message can come in between.
       const early = []
       const first = await line.ask(words)
-      if (first?.code !== undefined) throw redisRejected(call.action, first)
+      if (first?.code !== undefined) throw redisRefused(call.action, first)
       for (let missing = words.length - 2; missing > 0;) {
         const message = redisMessage(await line.read())
         if (message) early.push(message)
         else missing--
       }
-      return { line, early }
+      return { line, early, socket }
+    }
+    const start = async () => {
+      let timer
+      const limit = redisLimit(open => { socket = open })
+      const late = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(limit.stop()), 30000)
+      })
+      try {
+        return await Promise.race([redisFollow(call, url, limit.opened, join), late])
+      } catch (error) {
+        try { socket?.close()?.catch(() => {}) } catch {}
+        throw typeof error === 'string' ? error : 'could not connect to the cache'
+      } finally {
+        clearTimeout(timer)
+      }
     }
     try {
-      const { line, early } = await Promise.race([join(), late])
-      run.open.set(name, redisSubscription(line, early, socket, timeoutMs))
+      run.open.set(name, redisSubscription(await start(), timeoutMs, call.reconnect && start))
       return '='
-    } catch (error) {
-      try { socket?.close()?.catch(() => {}) } catch {}
-      return '!' + (typeof error === 'string' ? error : 'could not connect to the cache')
-    } finally {
-      clearTimeout(timer)
+    } catch (reason) {
+      return '!' + reason
     }
   }
   const subscription = run.open.get(name)
@@ -112,28 +138,56 @@ async function redisListen({ shape, stream, timeoutMs, call }, env, run) {
   return subscription ? subscription.next() : '!this subscription is closed'
 }
 
-function redisSubscription(line, early, socket, timeoutMs) {
+function redisSubscription({ line, early, socket }, timeoutMs, again) {
   // A message that is still on its way when the time runs out stays here for
-  // the next call.
+  // the next call. So does a new connection.
   let coming
+  let closed = false
+  let pause = 100
+  const reopen = async () => {
+    await new Promise(done => setTimeout(done, pause))
+    pause = Math.min(pause * 2, 2000)
+    if (closed) return { broken: true }
+    try {
+      const open = await again()
+      if (closed) open.socket.close()?.catch(() => {})
+      return { open }
+    } catch (reason) {
+      // Asking again would not help with these.
+      return { broken: true, final: ['the cache refused the user name or password', 'this cache user may not do that'].includes(reason) }
+    }
+  }
   return {
     async next() {
-      if (early.length) return '=' + early.shift()
       const end = Date.now() + timeoutMs
       for (;;) {
+        if (early.length) return '=' + early.shift()
         coming ??= line.read().then(reply => ({ reply }), () => ({ broken: true }))
         let timer
         const late = new Promise(done => { timer = setTimeout(done, Math.max(0, end - Date.now())) })
         const found = await Promise.race([coming, late])
         clearTimeout(timer)
         if (!found) return '='
-        if (found.broken) return '!the connection to the cache broke off'
         coming = undefined
+        if (found.open) {
+          ({ line, early, socket } = found.open)
+          pause = 100
+          continue
+        }
+        // A cluster can move a sharded channel to another server.
+        const broken = found.broken || redisWord(found.reply) === 'sunsubscribe'
+        if (broken && (!again || found.final)) return '!the connection to the cache broke off'
+        if (broken) {
+          try { socket.close()?.catch(() => {}) } catch {}
+          coming = reopen()
+          continue
+        }
         const message = redisMessage(found.reply)
         if (message) return '=' + message
       }
     },
     close() {
+      closed = true
       try { socket.close()?.catch(() => {}) } catch {}
     },
   }
@@ -142,11 +196,15 @@ function redisSubscription(line, early, socket, timeoutMs) {
 // The channel, the pattern and the message, or nothing for another reply.
 function redisMessage(reply) {
   if (!Array.isArray(reply)) return ''
-  const [kind, ...parts] = reply.map(item => item instanceof Uint8Array ? item : new Uint8Array(0))
-  const word = new TextDecoder().decode(kind)
-  if (word === 'message') return [parts[0], new Uint8Array(0), parts[1]].map(redisBase64).join(' ')
+  const [, ...parts] = reply.map(item => item instanceof Uint8Array ? item : new Uint8Array(0))
+  const word = redisWord(reply)
+  if (word === 'message' || word === 'smessage') return [parts[0], new Uint8Array(0), parts[1]].map(redisBase64).join(' ')
   if (word === 'pmessage') return [parts[1], parts[0], parts[2]].map(redisBase64).join(' ')
   return ''
+}
+
+function redisWord(reply) {
+  return Array.isArray(reply) && reply[0] instanceof Uint8Array ? new TextDecoder().decode(reply[0]) : ''
 }
 
 function redisBase64(bytes) {
@@ -159,9 +217,103 @@ function redisBytes(text) {
   return Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
 }
 
+// What the servers of each cluster said so far: who holds which slot, and which
+// commands start with a key.
+const redisClusters = new Map()
+
+// A cluster keeps each key in one of 16384 slots. Only the part in braces
+// counts, if a key has one.
+function redisSlot(word) {
+  let key = typeof word === 'string' ? new TextEncoder().encode(word) : word
+  const open = key.indexOf(123) + 1
+  const end = open ? key.indexOf(125, open) : -1
+  if (end > open) key = key.subarray(open, end)
+  let sum = 0
+  for (const byte of key) {
+    sum ^= byte << 8
+    for (let bit = 0; bit < 8; bit++) sum = (sum & 0x8000 ? sum << 1 ^ 0x1021 : sum << 1) & 0xffff
+  }
+  return sum % 16384
+}
+
+// Do something on the server that holds the keys. A server that does not have
+// them runs nothing and names the right one, so it is safe to ask there.
+async function redisFollow(request, url, opened, run) {
+  const { action, key, bytes } = request
+  const cluster = redisClusters.get(url) ?? { slots: new Map(), names: new Set() }
+  const word = text => bytes ? redisBytes(text) : text
+  const slots = !request.commands.length ? [[action, redisSlot(key)]]
+    : request.commands.filter(words => words.length > 1).map(words => [bytes ? atob(words[0]) : words[0], redisSlot(word(words[1]))])
+  let place = slots.filter(([name]) => cluster.names.has(name)).map(([, slot]) => cluster.slots.get(slot)).find(found => found)
+  let guess = Boolean(place)
+  let asking = false
+  for (let turn = 0; turn < 8; turn++) {
+    let socket
+    let line
+    try {
+      line = await redisJoin(action, url, request.url, open => opened(socket = open), place)
+      if (asking) await line.ask(['ASKING'])
+    } catch (error) {
+      if (!guess) throw error
+      // That server may be gone. Nothing was sent, so ask at the address.
+      for (const [slot, other] of cluster.slots) if (other === place) cluster.slots.delete(slot)
+      place = undefined
+      guess = false
+      continue
+    }
+    try {
+      return await run(line)
+    } catch (error) {
+      const [, slot, host, port] = /^(\d+) (.*):(\d+)$/.exec(error?.moved ?? '') ?? []
+      if (!port || host === '?') throw error?.moved === undefined ? error : 'the cache rejected the request'
+      try { socket.close()?.catch(() => {}) } catch {}
+      // Without a name, it is another port of the same computer.
+      place = `${host || line.host}:${port}`
+      guess = false
+      // A key that is on its way to another server is there for one question.
+      asking = error.ask
+      if (asking) continue
+      cluster.slots.set(Number(slot), place)
+      for (const [name, other] of slots) if (other === Number(slot) && cluster.names.size < 500) cluster.names.add(name)
+      if (redisClusters.size > 20) redisClusters.clear()
+      redisClusters.set(url, cluster)
+    }
+  }
+  throw 'the cluster is moving these keys. Try again'
+}
+
+// A fixed reason, or the server to ask instead.
+function redisRefused(action, reply) {
+  const { code, detail } = reply
+  return code === 'MOVED' || code === 'ASK' ? { moved: detail, ask: code === 'ASK' } : redisRejected(action, reply)
+}
+
+// A cluster can have several addresses with commas between them. It still works
+// while one of its servers is away.
+async function redisJoin(action, url, name, opened, place) {
+  const all = url.split(/,(?=\s*rediss?:\/\/)/).map(one => one.trim())
+  if (!all.every(one => /^rediss?:\/\//.test(one))) throw `environment variable ${name} must start with redis:// or rediss://`
+  // Every address has the same sign-in, so one is enough for a known server.
+  const list = place ? all.slice(0, 1) : all
+  for (const one of list) {
+    const check = Boolean(place) || all.length > 1
+    let socket
+    let timer
+    // A server that never answers must not use up the time of the next one.
+    const late = new Promise((_, reject) => { if (check) timer = setTimeout(() => reject(new Error('late')), 5000) })
+    try {
+      return await Promise.race([redisEnter(action, one, name, open => opened(socket = open), place, check), late])
+    } catch (error) {
+      try { socket?.close()?.catch(() => {}) } catch {}
+      if (typeof error === 'string' || one === list.at(-1)) throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+}
+
 // Connect, sign in and choose the database.
-async function redisJoin(action, url, name, opened) {
-  if (!/^rediss?:\/\//.test(url)) throw `environment variable ${name} must start with redis:// or rediss://`
+async function redisEnter(action, url, name, opened, to, check) {
   let place, user, password, database
   try {
     place = new URL(url)
@@ -176,6 +328,7 @@ async function redisJoin(action, url, name, opened) {
   // Only Workers have this module, so load it when a program needs it.
   const { connect } = await import('cloudflare:sockets')
   const at = { hostname: place.hostname.replace(/^\[|\]$/g, ''), port: Number(place.port || 6379) }
+  if (to) [at.hostname, at.port] = [to.slice(0, to.lastIndexOf(':')), Number(to.slice(to.lastIndexOf(':') + 1))]
   const socket = connect(at, { secureTransport: place.protocol === 'rediss:' ? 'on' : 'off', allowHalfOpen: false })
   opened(socket)
   const line = redisLine(socket)
@@ -186,15 +339,16 @@ async function redisJoin(action, url, name, opened) {
   }
   if (user || password) await ask(user ? ['AUTH', user, password] : ['AUTH', password])
   if (Number(database)) await ask(['SELECT', database])
-  return { ask: line.ask, read: line.read }
+  // Find out now whether this server answers, before a command goes out.
+  if (check) await line.ask(['PING'])
+  return { ask: line.ask, read: line.read, host: at.hostname }
 }
 
-async function redisRun(request, url, opened) {
+async function redisRun(request, line) {
   const { action, key, value, ttl, bytes } = request
-  const line = await redisJoin(action, url, request.url, opened)
   const ask = async words => {
     const reply = await line.ask(words)
-    if (reply?.code !== undefined) throw redisRejected(action, reply)
+    if (reply?.code !== undefined) throw redisRefused(action, reply)
     return reply
   }
   const commands = bytes ? request.commands.map(words => words.map(redisBytes)) : request.commands
@@ -282,6 +436,9 @@ function redisRejected(action, { code, detail }) {
   if (code === 'NOPERM') return 'this cache user may not do that'
   if (code === 'WRONGTYPE') return 'the key holds a list or another kind of value'
   if (code === 'OOM') return 'the cache is full'
+  if (code === 'CROSSSLOT') return 'a cluster can only use these names together if they share a part in braces, such as {menu}'
+  if (code === 'TRYAGAIN') return 'the cluster is moving these keys. Try again'
+  if (code === 'CLUSTERDOWN') return 'the cluster is not ready. Try again'
   return /^[A-Z]{1,16}$/.test(code) ? `the cache rejected the request with code ${code}` : 'the cache rejected the request'
 }
 

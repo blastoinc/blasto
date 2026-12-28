@@ -410,12 +410,12 @@ mod tests {
         assert!(script.contains("const hosts = { rest: host_rest, cloudflare: host_cloudflare }"));
         for call in [
             "bucket.get(target)",
-            "bucket.put(target, body, ",
+            "blastoRestStore(bucket, target, body, ",
             "bucket.delete(target)",
             "store.get(target, 'arrayBuffer')",
-            "store.put(target, body)",
+            "store.put(target, blastoRestSent(body))",
             "store.delete(target)",
-            "fetch(`https://api.cloudflare.com/client/v4${target}`",
+            "fetch(base.replace(/\\/+$/, '') + target",
             "env?.[token]",
         ] {
             assert_eq!(script.matches(call).count(), 1, "{call}");

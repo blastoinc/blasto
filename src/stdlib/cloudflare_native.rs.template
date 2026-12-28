@@ -42,6 +42,17 @@ fn blasto_cloudflare_env(key: &str) -> Result<String, String> {
         .ok_or_else(|| format!("missing environment variable {key}"))
 }
 
+// Another address, for a local test or a bucket with a jurisdiction.
+fn blasto_cloudflare_base(key: &str, usual: impl Fn() -> String) -> Result<String, String> {
+    let Ok(base) = blasto_cloudflare_env(key) else {
+        return Ok(usual());
+    };
+    if !blasto_rest_base_ok(&base) {
+        return Err(format!("environment variable {key} is not a usable web address"));
+    }
+    Ok(base.trim_end_matches('/').to_owned())
+}
+
 fn blasto_cloudflare_env_id(key: &str) -> Result<String, String> {
     let id = blasto_cloudflare_env(key)?;
     if !blasto_cloudflare_id(&id) {
@@ -82,7 +93,9 @@ fn blasto_cloudflare_client(key: &'static str) -> Result<aws_sdk_s3::Client, Str
     let config = aws_sdk_s3::Config::builder()
         .behavior_version(BehaviorVersion::latest())
         .http_client(http)
-        .endpoint_url(format!("https://{account}.r2.cloudflarestorage.com"))
+        .endpoint_url(blasto_cloudflare_base("R2_ENDPOINT_URL", || {
+            format!("https://{account}.r2.cloudflarestorage.com")
+        })?)
         .force_path_style(true)
         // R2 has no regions. The SDK still needs a name to sign with.
         .region(Region::new("auto"))
@@ -109,12 +122,20 @@ async fn blasto_cloudflare_run(request: BlastoCloudflareRequest) -> Result<Strin
     let client = blasto_cloudflare_client(request.account_id_env)?;
     match request.action {
         "r2Put" => {
+            let body = blasto_rest_sent(&request.body);
+            let mut headers = request.headers;
+            blasto_rest_kind(&mut headers);
             client
                 .put_object()
                 .bucket(bucket)
                 .key(request.target)
-                .content_type("text/plain; charset=utf-8")
-                .body(request.body.into_bytes().into())
+                .body(body.into())
+                .customize()
+                .mutate_request(move |sent| {
+                    for (name, value) in &headers {
+                        sent.headers_mut().insert(name.to_ascii_lowercase(), value.clone());
+                    }
+                })
                 .send()
                 .await
                 .map_err(blasto_cloudflare_reason)?;
@@ -143,9 +164,12 @@ async fn blasto_cloudflare_run(request: BlastoCloudflareRequest) -> Result<Strin
                 let part = part.map_err(|_| "could not read the whole object")?;
                 bytes.extend_from_slice(&part);
                 // Stop early, so a huge object cannot fill the memory.
-                if bytes.len() > BLASTO_CLOUDFLARE_LIMIT {
+                if bytes.len() > if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_CLOUDFLARE_LIMIT } {
                     break;
                 }
+            }
+            if request.bytes {
+                return blasto_rest_file(&bytes);
             }
             blasto_cloudflare_text(bytes)
         }
@@ -203,7 +227,10 @@ async fn blasto_cloudflare_call(request: BlastoCloudflareRequest) -> Result<Stri
     } else {
         request.target
     };
-    let url = format!("https://api.cloudflare.com/client/v4{path}");
+    let base = blasto_cloudflare_base("CLOUDFLARE_API_URL", || {
+        "https://api.cloudflare.com/client/v4".into()
+    })?;
+    let url = format!("{base}{path}");
     let mut call = client
         .request(method, url)
         .header("Authorization", token)
@@ -214,7 +241,7 @@ async fn blasto_cloudflare_call(request: BlastoCloudflareRequest) -> Result<Stri
         } else {
             "application/json"
         };
-        call = call.header("Content-Type", kind).body(request.body);
+        call = call.header("Content-Type", kind).body(blasto_rest_sent(&request.body));
     }
     // The error itself can contain the full address.
     let mut reply = call
@@ -240,9 +267,12 @@ async fn blasto_cloudflare_call(request: BlastoCloudflareRequest) -> Result<Stri
     {
         bytes.extend_from_slice(&part);
         // Stop early, so a huge reply cannot fill the memory.
-        if bytes.len() > BLASTO_CLOUDFLARE_LIMIT {
+        if bytes.len() > if request.bytes { BLASTO_REST_BYTES_LIMIT } else { BLASTO_CLOUDFLARE_LIMIT } {
             break;
         }
+    }
+    if request.bytes {
+        return blasto_rest_file(&bytes);
     }
     // An empty value in KV is still a value.
     if bytes.is_empty() && !kv {

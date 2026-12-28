@@ -2,3 +2,21 @@
 fn blasto_mongodb_transport(_request: BlastoMongodbRequest) -> Result<String, String> {
     Err("the network is off in tests".into())
 }
+
+struct BlastoMongodbSource;
+
+fn blasto_mongodb_listen(
+    _id: u32,
+    _request: BlastoMongodbRequest,
+    _timeout_ms: Option<u32>,
+) -> Result<BlastoMongodbSource, String> {
+    Err("the network is off in tests".into())
+}
+
+impl BlastoMongodbSource {
+    fn pull(&mut self) -> Result<Option<String>, String> {
+        Err(BLASTO_MONGODB_ENDED.into())
+    }
+
+    fn close(self) {}
+}

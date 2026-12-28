@@ -6,11 +6,7 @@ async function host_r2(call, env) {
   try {
     if (call.action === 'put') {
       const { body, contentType, extra } = call.sign.request
-      // Save the kind of file and hints such as Cache-Control with the object.
-      const httpMetadata = new Headers(extra)
-      if (contentType) httpMetadata.set('Content-Type', contentType)
-      await bucket.put(call.key, blastoRestSent(body), { httpMetadata })
-      return '=OK'
+      return await blastoRestStore(bucket, call.key, body, contentType ? [...extra, ['Content-Type', contentType]] : extra)
     }
     if (call.action === 'delete') {
       await bucket.delete(call.key)
@@ -18,6 +14,10 @@ async function host_r2(call, env) {
     }
     const object = await bucket.get(call.key)
     if (!object) return '!no object is saved under this key'
+    if (call.sign.request.bytes) {
+      const file = await blastoRestBase64(object.body)
+      return file === null ? '!the reply exceeds 16 MiB' : '=' + file
+    }
     if (object.size > 1048576) {
       await object.body?.cancel()
       return '!the reply exceeds 1 MiB'

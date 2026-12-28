@@ -401,7 +401,7 @@ pub(crate) fn uses_words(modules: &[&Module]) -> bool {
 pub(crate) fn uses_wire(modules: &[&Module]) -> bool {
     modules
         .iter()
-        .any(|module| ["kafka", "rabbitmq", "memcached", "redis"].contains(&module.name))
+        .any(|module| ["kafka", "rabbitmq", "memcached", "redis", "mongodb"].contains(&module.name))
 }
 
 pub(crate) const MAIL_RUNTIME: &str = include_str!("mail.rs.template");

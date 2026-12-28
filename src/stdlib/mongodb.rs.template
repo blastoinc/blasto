@@ -1,6 +1,8 @@
 // Check every request here before a driver sees it. Reasons are fixed text.
 // They never repeat an address, a filter or a document.
 const BLASTO_MONGODB_LIMIT: usize = 1024 * 1024;
+// A saved file can be larger, since it travels in parts.
+const BLASTO_MONGODB_FILE: usize = 16 * 1024 * 1024;
 
 #[derive(Default)]
 struct BlastoMongodbOptions {
@@ -13,14 +15,25 @@ struct BlastoMongodbOptions {
     limit: Option<u32>,
     skip: Option<u32>,
     upsert: Option<bool>,
+    bucket: Option<&'static str>,
+    metadata: Option<String>,
+    pipeline: Option<String>,
+    resume_after: Option<String>,
+    full_document: Option<bool>,
+    before_change: Option<bool>,
+    timeout_ms: Option<u32>,
 }
 
 struct BlastoMongodbRequest {
     action: &'static str,
+    // For a file, this is the name of the bucket.
     collection: String,
+    // For a new file, this is its metadata. For a watch, it is where to go on.
     filter: String,
     // The document, update, pipeline or command. Empty for a read or a delete.
+    // For a new file, these are its bytes in base64.
     document: String,
+    // For a file, this is its name or its ID.
     field: String,
     sort: String,
     projection: String,
@@ -28,6 +41,8 @@ struct BlastoMongodbRequest {
     limit: u32,
     skip: u32,
     upsert: bool,
+    full_document: bool,
+    before_change: bool,
     // A REST gateway knows only the first five functions, without extras.
     simple: bool,
     uri_env: &'static str,
@@ -170,6 +185,140 @@ fn blasto_mongodb_transaction(
     blasto_mongodb_send("transaction", [String::new(), "{}".into(), commands, String::new()], options)
 }
 
+fn blasto_mongodb_upload_file(
+    name: String,
+    bytes: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    if name.is_empty() || name.len() > 1000 || name.contains('\0') {
+        return Err("use a file name such as menu.pdf".into());
+    }
+    let size = blasto_wire_unbase64(&bytes).map(|bytes| bytes.len());
+    if size.ok_or("write the bytes of the file as base64")? > BLASTO_MONGODB_FILE {
+        return Err("the file exceeds 16 MiB".into());
+    }
+    blasto_mongodb_file("uploadFile", bytes, name, options)
+}
+
+fn blasto_mongodb_download_file(
+    id: String,
+    options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    blasto_mongodb_file("downloadFile", String::new(), id, options)
+}
+
+fn blasto_mongodb_delete_file(id: String, options: BlastoMongodbOptions) -> Result<String, String> {
+    blasto_mongodb_file("deleteFile", String::new(), id, options)
+}
+
+fn blasto_mongodb_file(
+    action: &'static str,
+    bytes: String,
+    field: String,
+    mut options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    if field.is_empty() || field.len() > 1000 {
+        return Err("use the ID that uploadFile returned".into());
+    }
+    let bucket = options.bucket.unwrap_or("fs").to_owned();
+    let metadata = options.metadata.take().unwrap_or_else(|| "{}".into());
+    let mut request = blasto_mongodb_prepare(action, [bucket, metadata, String::new(), field], options)?;
+    request.document = bytes;
+    blasto_mongodb_transport(request)
+}
+
+struct BlastoMongodbLine {
+    source: BlastoMongodbSource,
+}
+
+const BLASTO_MONGODB_CLOSED: &str = "this watch is closed";
+const BLASTO_MONGODB_ENDED: &str = "the watch has ended. The collection is gone or has a new name";
+
+// A program can keep this many watches open at a time.
+const BLASTO_MONGODB_OPEN: usize = 8;
+
+// Numbers are never used twice, so a watch opened on another thread cannot
+// pass for one of this thread's own.
+static BLASTO_MONGODB_LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+#[derive(Default)]
+struct BlastoMongodbLines {
+    given: std::collections::BTreeSet<u32>,
+    open: std::collections::BTreeMap<u32, BlastoMongodbLine>,
+}
+
+std::thread_local! {
+    static BLASTO_MONGODB_LINES: std::cell::RefCell<BlastoMongodbLines> =
+        std::cell::RefCell::new(BlastoMongodbLines::default());
+}
+
+// Close what a server's handler left open, even after a panic.
+struct BlastoMongodbVisit;
+
+impl Drop for BlastoMongodbVisit {
+    fn drop(&mut self) {
+        BLASTO_MONGODB_LINES.with_borrow_mut(std::mem::take);
+    }
+}
+
+/// Follow the changes of a collection, or of the whole database without a
+/// name. Return a number that stands for the watch.
+fn blasto_mongodb_watch(
+    collection: String,
+    mut options: BlastoMongodbOptions,
+) -> Result<String, String> {
+    if options.timeout_ms.is_some_and(|ms| !(1..=600_000).contains(&ms)) {
+        return Err("use a timeoutMs from 1 to 600000".into());
+    }
+    let timeout_ms = options.timeout_ms;
+    let pipeline = options.pipeline.take().unwrap_or_else(|| "[]".into());
+    let after = options.resume_after.take().unwrap_or_else(|| "{}".into());
+    if !after.trim().starts_with('{') {
+        return Err("give resumeAfter the _id of a change".into());
+    }
+    let request = blasto_mongodb_prepare("watch", [collection, after, pipeline, String::new()], options)?;
+    let id = BLASTO_MONGODB_LINES.with_borrow_mut(|lines| {
+        if lines.open.len() == BLASTO_MONGODB_OPEN {
+            return Err(format!("{BLASTO_MONGODB_OPEN} watches are open. Close one first"));
+        }
+        let last = BLASTO_MONGODB_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        lines.given.insert(last.wrapping_add(1));
+        Ok(last.wrapping_add(1))
+    })?;
+    let source = blasto_mongodb_listen(id, request, timeout_ms)?;
+    let line = BlastoMongodbLine { source };
+    BLASTO_MONGODB_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
+    Ok(id.to_string())
+}
+
+// Take a watch out of the list, so nothing stays borrowed during a wait.
+fn blasto_mongodb_take(watch: &str) -> Result<Option<(u32, BlastoMongodbLine)>, String> {
+    BLASTO_MONGODB_LINES.with_borrow_mut(|lines| {
+        let id = watch.parse().ok().filter(|id| lines.given.contains(id));
+        let id = id.ok_or("use the value that watch returned")?;
+        Ok(lines.open.remove(&id).map(|line| (id, line)))
+    })
+}
+
+// Wait for one change. A watch that failed is gone after this.
+fn blasto_mongodb_next(watch: String) -> Result<String, String> {
+    let (id, mut line) = blasto_mongodb_take(&watch)?.ok_or(BLASTO_MONGODB_CLOSED)?;
+    let found = line.source.pull()?;
+    BLASTO_MONGODB_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
+    let change = found.ok_or("no change came in time")?;
+    if change.len() > BLASTO_MONGODB_LIMIT {
+        return Err("the change exceeds 1 MiB".into());
+    }
+    Ok(change)
+}
+
+fn blasto_mongodb_close(watch: String) -> Result<String, String> {
+    if let Some((_, line)) = blasto_mongodb_take(&watch)? {
+        line.source.close();
+    }
+    Ok("OK".into())
+}
+
 fn blasto_mongodb_send(
     action: &'static str,
     parts: [String; 4],
@@ -183,7 +332,8 @@ fn blasto_mongodb_prepare(
     [collection, filter, document, field]: [String; 4],
     options: BlastoMongodbOptions,
 ) -> Result<BlastoMongodbRequest, String> {
-    let whole = matches!(action, "command" | "transaction");
+    let whole = matches!(action, "command" | "transaction")
+        || (action == "watch" && collection.is_empty());
     if !whole
         && (collection.is_empty()
             || collection.len() > 200
@@ -198,10 +348,15 @@ fn blasto_mongodb_prepare(
     };
     let object = |text: &str| between(text, '{', '}');
     if !object(&filter) {
-        return Err("write the filter as a JSON object".into());
+        return Err(match action {
+            "uploadFile" => "write the metadata as a JSON object",
+            "watch" => "give resumeAfter the _id of a change",
+            _ => "write the filter as a JSON object",
+        }
+        .into());
     }
     let wrong = match action {
-        "insertMany" | "aggregate" | "transaction" => !between(&document, '[', ']'),
+        "insertMany" | "aggregate" | "transaction" | "watch" => !between(&document, '[', ']'),
         "insertOne" | "updateOne" | "updateMany" | "replaceOne" | "findOneAndUpdate"
         | "command" => !object(&document),
         _ => false,
@@ -209,7 +364,7 @@ fn blasto_mongodb_prepare(
     if wrong {
         return Err(match action {
             "insertMany" => "write the documents as a JSON array of objects",
-            "aggregate" => "write the pipeline as a JSON array of steps",
+            "aggregate" | "watch" => "write the pipeline as a JSON array of steps",
             "transaction" => "write the commands as a JSON array of objects",
             "command" => "write the command as a JSON object",
             _ => "write the document or update as a JSON object",
@@ -252,6 +407,8 @@ fn blasto_mongodb_prepare(
         limit: options.limit.unwrap_or(0),
         skip: options.skip.unwrap_or(0),
         upsert: options.upsert.unwrap_or(false),
+        full_document: options.full_document.unwrap_or(false),
+        before_change: options.before_change.unwrap_or(false),
         simple,
         uri_env: options.uri_env.unwrap_or("MONGODB_URI"),
         database_env: options.database_env.unwrap_or("MONGODB_DATABASE"),
@@ -269,6 +426,9 @@ fn blasto_mongodb_rejected(code: i32) -> String {
         13 => "this database user may not do that".into(),
         18 => "the database refused the user name or password".into(),
         20 | 263 => "the database cannot do this here. A transaction needs a replica set".into(),
+        40573 => "the database cannot do this here. A watch needs a replica set".into(),
+        260 => "give resumeAfter the _id of a change".into(),
+        286 => "the database no longer has the changes since then. Start a new watch".into(),
         26 => "the database has no such collection".into(),
         59 => "the database does not know this command".into(),
         112 => "another program changed the same document. Try again".into(),

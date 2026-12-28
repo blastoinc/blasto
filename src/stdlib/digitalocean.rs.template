@@ -68,6 +68,15 @@ fn blasto_digitalocean_spaces_get(
     blasto_digitalocean_spaces("get", "GET", path, String::new(), "", options)
 }
 
+fn blasto_digitalocean_spaces_get_bytes(
+    bucket: String,
+    key: String,
+    mut options: BlastoDigitaloceanOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
+    blasto_digitalocean_spaces_get(bucket, key, options)
+}
+
 fn blasto_digitalocean_spaces_put(
     bucket: String,
     key: String,
@@ -75,7 +84,10 @@ fn blasto_digitalocean_spaces_put(
     options: BlastoDigitaloceanOptions,
 ) -> Result<String, String> {
     let path = blasto_digitalocean_object(&bucket, &key)?;
-    blasto_rest_text(&body)?;
+    // A file can be larger than text. The check of its bytes comes later.
+    if blasto_http_uploads(&options.headers).is_none() {
+        blasto_rest_text(&body)?;
+    }
     let kind = "text/plain; charset=utf-8";
     blasto_digitalocean_spaces("put", "PUT", path, body, kind, options)?;
     Ok("OK".into())

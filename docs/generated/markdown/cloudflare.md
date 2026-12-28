@@ -14,6 +14,14 @@ Read a text file from R2. Fail if there is none.
 
 Example: `r2Get("menu.txt")`
 
+## r2GetBytes
+
+`r2GetBytes(key: string): string`
+
+Read any file from R2 as base64. Fail if there is none.
+
+Example: `r2GetBytes("menu.pdf")`
+
 ## r2Put
 
 `r2Put(key: string, body: string): string`
@@ -37,6 +45,14 @@ Example: `r2Delete("menu.txt")`
 Read text from Workers KV. Fail if there is none.
 
 Example: `kvGet("drink")`
+
+## kvGetBytes
+
+`kvGetBytes(key: string): string`
+
+Read any file from Workers KV as base64. Fail if there is none.
+
+Example: `kvGetBytes("photo")`
 
 ## kvPut
 

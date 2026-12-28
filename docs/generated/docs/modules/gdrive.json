@@ -18,6 +18,22 @@
       }
     },
     {
+      "description": "Read any file from Google Drive as base64. Fail if there is none.",
+      "example": "downloadBytes(\"file-id\")",
+      "inputs": [
+        "fileId: string"
+      ],
+      "name": "downloadBytes",
+      "result": "string",
+      "signature": "downloadBytes(fileId: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Create a text file in the top folder and return its ID.",
       "example": "upload(\"menu.txt\", \"Tea\")",
       "inputs": [
@@ -129,7 +145,7 @@
       "name": "tokenEnv"
     },
     {
-      "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+      "description": "Extra headers for upload, request, requestBytes and requestFull. Never put a token here.",
       "name": "headers"
     },
     {

@@ -12,6 +12,8 @@ struct BlastoAzureOptions {
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
     answer: BlastoAnswer,
+    // Set by a blob call that carries bytes or headers, never by a program.
+    blob: Option<&'static str>,
 }
 
 struct BlastoAzureRequest {
@@ -34,12 +36,29 @@ fn blasto_azure_blob_get(
     blasto_azure_blob("blobGet", container, blob, String::new(), options)
 }
 
+fn blasto_azure_blob_get_bytes(
+    container: String,
+    blob: String,
+    mut options: BlastoAzureOptions,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
+    blasto_azure_blob_call("blobGet", "GET", container, blob, String::new(), options)
+}
+
 fn blasto_azure_blob_put(
     container: String,
     blob: String,
     body: String,
-    options: BlastoAzureOptions,
+    mut options: BlastoAzureOptions,
 ) -> Result<String, String> {
+    if !options.headers.is_empty() {
+        blasto_rest_kind(&mut options.headers);
+        if !options.headers.iter().any(|(name, _)| name.eq_ignore_ascii_case("x-ms-blob-type")) {
+            options.headers.push(("x-ms-blob-type", "BlockBlob".into()));
+        }
+        blasto_azure_blob_call("blobPut", "PUT", container, blob, body, options)?;
+        return Ok("OK".into());
+    }
     blasto_azure_blob("blobPut", container, blob, body, options)
 }
 
@@ -98,14 +117,25 @@ fn blasto_azure_get_secret(
     })
 }
 
-fn blasto_azure_blob(
+// The general call can carry bytes and headers. The transport puts in the name
+// of the storage account.
+fn blasto_azure_blob_call(
     action: &'static str,
+    method: &'static str,
     container: String,
     blob: String,
     body: String,
-    options: BlastoAzureOptions,
+    mut options: BlastoAzureOptions,
 ) -> Result<String, String> {
-    if !blasto_azure_name(&container) {
+    blasto_azure_blob_name(&container, &blob)?;
+    (options.max_retries, options.blob) = (Some(2), Some(action));
+    let blob = blasto_rest_encode(&blob);
+    let url = format!("https://account.blob.core.windows.net/{container}/{blob}");
+    blasto_azure_request(method, url, body, options)
+}
+
+fn blasto_azure_blob_name(container: &str, blob: &str) -> Result<(), String> {
+    if !blasto_azure_name(container) {
         return Err(
             "use a container name of 3 to 63 small letters, digits and single dashes".into(),
         );
@@ -114,6 +144,17 @@ fn blasto_azure_blob(
     if blob.is_empty() || long || blob == "." || blob == ".." || blob.contains(char::is_control) {
         return Err("use a blob name of 1 to 1024 characters on one line".into());
     }
+    Ok(())
+}
+
+fn blasto_azure_blob(
+    action: &'static str,
+    container: String,
+    blob: String,
+    body: String,
+    options: BlastoAzureOptions,
+) -> Result<String, String> {
+    blasto_azure_blob_name(&container, &blob)?;
     if body.len() > BLASTO_AZURE_LIMIT {
         return Err("the text exceeds 1 MiB".into());
     }
@@ -228,6 +269,8 @@ struct BlastoAzureCall {
     cosmos: bool,
     // Storage and Cosmos DB want the time of the request.
     dated: bool,
+    // The variable with the storage account, for a call that has only a blob.
+    account_env: Option<&'static str>,
 }
 
 fn blasto_azure_request(
@@ -277,12 +320,15 @@ fn blasto_azure_request(
         answer: options.answer,
     };
     let request = blasto_rest_ready(request, options.headers)?;
+    let action = options.blob.unwrap_or("request");
+    let account = options.account_env.unwrap_or("AZURE_STORAGE_ACCOUNT");
     let named = request.extra.iter().any(|(name, _)| name.eq_ignore_ascii_case("x-ms-date"));
     let reply = blasto_azure_call(BlastoAzureCall {
         request,
         scope,
         cosmos: place.kind == "cosmos",
         dated: !place.kind.is_empty() && !named,
+        account_env: options.blob.map(|_| account),
     })
     .map_err(|reason| {
         // A refusal arrives as "HTTP 404 ResourceNotFound".
@@ -290,7 +336,7 @@ fn blasto_azure_request(
             return reason;
         };
         let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
-        blasto_azure_rejected("request", status.parse().unwrap_or(0), code)
+        blasto_azure_rejected(action, status.parse().unwrap_or(0), code)
     })?;
     Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }

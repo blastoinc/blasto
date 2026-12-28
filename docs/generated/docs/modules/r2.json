@@ -18,6 +18,22 @@
       }
     },
     {
+      "description": "Read any file from R2 as base64. Fail if there is none.",
+      "example": "getBytes(\"menu.pdf\")",
+      "inputs": [
+        "key: string"
+      ],
+      "name": "getBytes",
+      "result": "string",
+      "signature": "getBytes(key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save text in R2. Replace an older file with the same key.",
       "example": "put(\"menu.txt\", \"Tea\")",
       "inputs": [

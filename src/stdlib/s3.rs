@@ -11,6 +11,11 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("bucket"), Input::Text("key")],
         },
         Function {
+            name: "getBytes",
+            rust: "blasto_s3_get_bytes",
+            inputs: &[Input::Text("bucket"), Input::Text("key")],
+        },
+        Function {
             name: "put",
             rust: "blasto_s3_put",
             inputs: &[

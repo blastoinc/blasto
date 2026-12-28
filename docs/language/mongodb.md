@@ -136,6 +136,52 @@ transaction(`[
 
 It returns the replies as a JSON list. MongoDB allows this only on a replica set, which is a group of servers with the same data. MongoDB Atlas always has one. A server on your own computer needs [one more step](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/).
 
+## Save a file
+
+A menu as a PDF does not fit into a normal document. `uploadFile` cuts a file into parts and saves them. It takes the bytes as base64 text and returns an ID. `downloadFile` puts the parts together again.
+
+```text
+const id = uploadFile("menu.txt", "VGVh", { metadata: `{"page":1}` });
+console.log(downloadFile(id));
+console.log(deleteFile(id));
+```
+
+It prints `VGVh`, which is `Tea` in base64, and then `1` for the one file that is gone.
+
+This form is called GridFS. Other programs and MongoDB's own tools read the same files. MongoDB lists them in a collection named `fs.files`, so the functions you know work there too. This finds the newest menu.
+
+```text
+findOne("fs.files", `{"filename":"menu.txt"}`, { sort: `{"uploadDate":-1}` })
+```
+
+Use `bucket` to keep a second group of files, such as `{ bucket: "photos" }`.
+
+## Watch for changes
+
+Show each new order in the kitchen at once. `watch` follows a collection, and `next` waits for one change.
+
+```text
+import { close, next, watch } from "blasto:mongodb";
+
+function main(): void {
+    const orders = watch("orders", { timeoutMs: 60000 });
+    console.log(next(orders));
+    console.log(close(orders));
+}
+```
+
+Start it, and save an order with the first program on this page. It prints the change as JSON. `operationType` says what happened, such as `insert`, `update` or `delete`. A new document is in `fullDocument`.
+
+If nothing happens in time, `next` fails with `no change came in time`. The watch stays open, so call `next` again. If the connection breaks off, Blasto connects again and goes on at the same place.
+
+- `watch()` without a name follows every collection of the database.
+- `fullDocument` adds the whole document to an update.
+- `beforeChange` adds the document from before the change. The collection must [keep these first](https://www.mongodb.com/docs/manual/reference/command/collMod/).
+- `pipeline` picks the changes you want, such as `[{"$match":{"operationType":"insert"}}]`.
+- `resumeAfter` goes on after a change from an earlier run. Give it the `_id` of that change, written as JSON. MongoDB keeps changes only for a while.
+
+Like `transaction`, this needs a replica set. A program can keep 8 watches open.
+
 ## Plan for a failure
 
 A call by itself stops the program when it fails. Add a backup after `??` or read the reason in an `else` block.
@@ -182,8 +228,14 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | `aggregate(collection, pipeline)` | The result of a list of steps, as a JSON list. |
 | `command(command)` | The whole reply, as a JSON object. |
 | `transaction(commands)` | The replies, as a JSON list. |
+| `uploadFile(name, bytes)` | The ID of the saved file. |
+| `downloadFile(id)` | The bytes of the file, as base64. |
+| `deleteFile(id)` | How many files were removed, `0` or `1`. |
+| `watch(collection)` | A value for `next` and `close`. |
+| `next(watch)` | The next change, as a JSON object. |
+| `close(watch)` | `OK`. |
 
-Every input is a string. The filter, document, update and command hold a JSON object. The documents, pipeline and commands hold a JSON list. You can leave the filter out of `find`, `findOne`, `countDocuments` and `distinct` to match everything. Every function returns a `string` and accepts options in braces at the end.
+Every input is a string. The filter, document, update and command hold a JSON object. The documents, pipeline and commands hold a JSON list. You can leave the filter out of `find`, `findOne`, `countDocuments` and `distinct` to match everything. Every function returns a `string`. All except `next` and `close` accept options in braces at the end.
 
 | Option | Default | Use |
 | --- | --- | --- |
@@ -196,10 +248,18 @@ Every input is a string. The filter, document, update and command hold a JSON ob
 | `limit` | None | The most documents to return, as a `u32`. For `find`. |
 | `skip` | `0` | How many documents to pass over first, as a `u32`. For `find`. |
 | `upsert` | `false` | Add a document when none matches. For `updateOne`, `updateMany`, `replaceOne` and `findOneAndUpdate`. |
+| `bucket` | `"fs"` | The group of files. For the three file functions. |
+| `metadata` | None | More about the file, as JSON. For `uploadFile`. |
+| `pipeline` | None | Steps that pick the changes, as JSON. For `watch`. |
+| `resumeAfter` | None | The `_id` of the last change you handled. For `watch`. |
+| `fullDocument` | `false` | Add the whole document to an update. For `watch`. |
+| `beforeChange` | `false` | Add the document from before the change. For `watch`. |
+| `timeoutMs` | `30000` | How long `next` waits, from 1 to 600000 milliseconds. For `watch`. |
 
 ## Limits
 
 - A filter and document together can hold up to 1 MiB. So can a reply. Use a narrower filter if a search finds too much.
+- A file can hold up to 16 MiB. A single change of a watch can hold up to 1 MiB.
 - An update needs operators such as `$set` or `$inc`. Use `replaceOne` for a whole new document.
 - If `insertMany` fails, the documents before the bad one stay. Put them in a `transaction` if that matters.
 - `command` and `transaction` return only the first part of a long search. Use `find` or `aggregate` for those.
@@ -216,7 +276,12 @@ Every input is a string. The filter, document, update and command hold a JSON ob
 | `a document with the same unique value already exists` | The `_id` or another value that must be unique. |
 | `a filter or document is not valid JSON` | Quotes and commas. Use `JSON.stringify` for text. |
 | `the database does not understand a part of this request` | The spelling of operators and steps, such as `$group`. |
-| `the database cannot do this here. A transaction needs a replica set` | See [Change two things together](#change-two-things-together). |
+| `the database cannot do this here. A transaction needs a replica set` | See [Change two things together](#change-two-things-together). A watch gives a similar reason. |
+| `no change came in time` | Nothing happened yet. Call `next` again. |
+| `the watch has ended. The collection is gone or has a new name` | Start a new watch. |
+| `the database no longer has the changes since then. Start a new watch` | The program was away for too long. Read the collection again. |
+| `no file has this ID` | Use the ID that `uploadFile` returned, and the same `bucket`. |
+| `a part of the saved file is missing` | Save the file again. |
 | `the database has no server that accepts changes right now` | Wait a moment and try again. A group may be choosing a new main server. |
 | `the database rejected the request with code ...` | Look up the code in the [MongoDB list](https://www.mongodb.com/docs/manual/reference/error-codes/). |
 

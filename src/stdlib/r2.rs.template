@@ -68,6 +68,11 @@ fn blasto_r2_get(key: String, options: BlastoR2Options) -> Result<String, String
     blasto_r2_object("get", "GET", key, String::new(), options)
 }
 
+fn blasto_r2_get_bytes(key: String, mut options: BlastoR2Options) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
+    blasto_r2_get(key, options)
+}
+
 fn blasto_r2_put(key: String, body: String, options: BlastoR2Options) -> Result<String, String> {
     blasto_r2_object("put", "PUT", key, body, options)?;
     Ok("OK".into())

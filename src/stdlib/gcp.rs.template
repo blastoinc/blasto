@@ -10,6 +10,8 @@ struct BlastoGcpOptions {
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
     answer: BlastoAnswer,
+    // Set by a storage call that carries bytes or headers, never by a program.
+    storage: Option<&'static str>,
 }
 
 struct BlastoGcpRequest {
@@ -32,12 +34,34 @@ fn blasto_gcp_storage_get(
     blasto_gcp_object("storageGet", bucket, object, String::new(), options)
 }
 
+fn blasto_gcp_storage_get_bytes(
+    bucket: String,
+    object: String,
+    mut options: BlastoGcpOptions,
+) -> Result<String, String> {
+    blasto_gcp_place_of(&bucket, &object)?;
+    (options.max_retries, options.storage) = (Some(2), Some("storageGet"));
+    let object = blasto_rest_encode(&object);
+    let url = format!("https://storage.googleapis.com/storage/v1/b/{bucket}/o/{object}?alt=media");
+    blasto_gcp_request_bytes("GET", url, String::new(), options)
+}
+
 fn blasto_gcp_storage_put(
     bucket: String,
     object: String,
     body: String,
-    options: BlastoGcpOptions,
+    mut options: BlastoGcpOptions,
 ) -> Result<String, String> {
+    if !options.headers.is_empty() {
+        blasto_gcp_place_of(&bucket, &object)?;
+        blasto_rest_kind(&mut options.headers);
+        (options.max_retries, options.storage) = (Some(2), Some("storagePut"));
+        // This address takes headers such as Cache-Control and x-goog-meta-page.
+        let object = blasto_rest_encode(&object);
+        let url = format!("https://storage.googleapis.com/{bucket}/{object}");
+        blasto_gcp_request("PUT", url, body, options)?;
+        return Ok("OK".into());
+    }
     blasto_gcp_object("storagePut", bucket, object, body, options)
 }
 
@@ -70,6 +94,20 @@ fn blasto_gcp_get_secret(name: String, options: BlastoGcpOptions) -> Result<Stri
     blasto_gcp_send("getSecret", name, String::new(), String::new(), options)
 }
 
+fn blasto_gcp_place_of(bucket: &str, object: &str) -> Result<(), String> {
+    if bucket.len() < 3 || !blasto_gcp_part(bucket) {
+        return Err("use a bucket name of 3 or more letters, digits, dots and dashes".into());
+    }
+    if object.is_empty()
+        || object.len() > 1024
+        || object.contains(['\0', '\r', '\n'])
+        || matches!(object, "." | "..")
+    {
+        return Err("use an object name of 1 to 1024 bytes on one line".into());
+    }
+    Ok(())
+}
+
 fn blasto_gcp_object(
     action: &'static str,
     bucket: String,
@@ -77,16 +115,7 @@ fn blasto_gcp_object(
     body: String,
     options: BlastoGcpOptions,
 ) -> Result<String, String> {
-    if bucket.len() < 3 || !blasto_gcp_part(&bucket) {
-        return Err("use a bucket name of 3 or more letters, digits, dots and dashes".into());
-    }
-    if object.is_empty()
-        || object.len() > 1024
-        || object.contains(['\0', '\r', '\n'])
-        || matches!(object.as_str(), "." | "..")
-    {
-        return Err("use an object name of 1 to 1024 bytes on one line".into());
-    }
+    blasto_gcp_place_of(&bucket, &object)?;
     blasto_gcp_send(action, bucket, object, body, options)
 }
 
@@ -219,7 +248,8 @@ fn blasto_gcp_request(
             .scope
             .unwrap_or("https://www.googleapis.com/auth/cloud-platform"),
     };
-    let reply = blasto_gcp_call(call).map_err(blasto_gcp_refused)?;
+    let reply = blasto_gcp_call(call)
+        .map_err(|reason| blasto_gcp_refused(options.storage.unwrap_or("request"), reason))?;
     Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 
@@ -284,10 +314,10 @@ fn blasto_gcp_project(
 }
 
 // A refusal of a general call arrives as "HTTP 404 NOT_FOUND".
-fn blasto_gcp_refused(reason: String) -> String {
+fn blasto_gcp_refused(action: &str, reason: String) -> String {
     let Some(rest) = reason.strip_prefix("HTTP ") else {
         return reason;
     };
     let (status, code) = rest.split_once(' ').unwrap_or((rest, ""));
-    blasto_gcp_rejected("request", status.parse().ok(), code)
+    blasto_gcp_rejected(action, status.parse().ok(), code)
 }

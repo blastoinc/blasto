@@ -306,7 +306,19 @@ fn blasto_azure_call(mut call: BlastoAzureCall) -> Result<String, String> {
     if call.dated {
         call.request.extra.push(("x-ms-date", blasto_azure_date(std::time::SystemTime::now())));
     }
-    let key = "AZURE_API_URL";
+    let mut key = "AZURE_API_URL";
+    if let Some(account) = call.account_env {
+        key = "AZURE_STORAGE_BLOB_URL";
+        if blasto_azure_read(key).is_none() {
+            let place = blasto_azure_env(account)?;
+            if !blasto_azure_account(&place) {
+                return Err(format!(
+                    "environment variable {account} must hold the name of a storage account"
+                ));
+            }
+            call.request.default_base = format!("https://{place}.blob.core.windows.net");
+        }
+    }
     let token = if let Some(url) = blasto_azure_read(key) {
         if !blasto_azure_loopback(&url) {
             return Err(format!("environment variable {key} must be a local http address"));
