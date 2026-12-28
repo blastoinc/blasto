@@ -801,6 +801,19 @@ fn gdrive_request_uses_the_google_sign_in() {
     );
     let said = run(&program, "GET", "no-slash", "", &env);
     assert!(!said.contains("sign in"), "{said}");
+    // A sign-in that never ends counts toward the time limit of the call.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let person = format!(
+        r#"{{"type":"authorized_user","client_id":"a","client_secret":"b","refresh_token":"c","token_uri":"http://{}"}}"#,
+        silent.local_addr().unwrap()
+    );
+    fs::write(&file, person).unwrap();
+    env[2].1 = file.to_str().unwrap().into();
+    let start = std::time::Instant::now();
+    let said = run(&program, "plain", "/drive/v3/files", "Tea", &env);
+    assert!(said.contains("sign in"), "{said}");
+    let took = start.elapsed();
+    assert!((4..9).contains(&took.as_secs()), "{took:?}");
     assert_eq!(mock.seen().len(), 2);
 }
 

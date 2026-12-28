@@ -41,7 +41,7 @@ fn blasto_gdrive_token(named: Option<&str>) -> Result<String, String> {
         Some(_) => Err(format!("environment variable {key} is not a valid token")),
         // Never swap a variable the program named for another account.
         None if named.is_some() => Err(format!("missing environment variable {key}")),
-        None => blasto_gdrive_sign_in(),
+        None => blasto_gdrive_sign_in(BLASTO_GDRIVE_WAIT),
     }
 }
 
@@ -63,7 +63,7 @@ fn blasto_gdrive_runtime() -> Option<&'static tokio::runtime::Runtime> {
 
 // Google's own library finds Application Default Credentials and keeps the
 // access token fresh. No Blasto option can hold a key.
-fn blasto_gdrive_sign_in() -> Result<String, String> {
+fn blasto_gdrive_sign_in(wait: std::time::Duration) -> Result<String, String> {
     use google_cloud_auth::credentials::{AccessTokenCredentials, Builder};
 
     static SIGN_IN: tokio::sync::OnceCell<AccessTokenCredentials> =
@@ -71,7 +71,7 @@ fn blasto_gdrive_sign_in() -> Result<String, String> {
     let help = format!("set {BLASTO_GDRIVE_TOKEN} or sign in with a Google account for Drive");
     let runtime = blasto_gdrive_runtime().ok_or("could not start the Google sign-in")?;
     let token = runtime.block_on(async {
-        tokio::time::timeout(BLASTO_GDRIVE_WAIT, async {
+        tokio::time::timeout(wait, async {
             let start = || async {
                 Builder::default()
                     .with_scopes(["https://www.googleapis.com/auth/drive"])
@@ -88,13 +88,18 @@ fn blasto_gdrive_sign_in() -> Result<String, String> {
 }
 
 // The Google sign-in of this computer for request, when no variable holds a
-// token. It stays off the server's own threads, like every other call.
-fn blasto_gdrive_person() -> Result<Option<String>, String> {
+// token. It stays off the server's own threads, like every other call. One
+// limit covers the sign-in and the request, so the request gets what is left.
+fn blasto_gdrive_person(timeout_ms: &mut Option<u32>) -> Result<Option<String>, String> {
     if std::env::var(BLASTO_GDRIVE_TOKEN).is_ok_and(|token| !token.is_empty()) {
         return Ok(None);
     }
-    let failed = |_| "the Google sign-in failed".to_owned();
-    std::thread::spawn(blasto_gdrive_sign_in).join().map_err(failed)?.map(Some)
+    let (start, wait) = (std::time::Instant::now(), blasto_rest_time(*timeout_ms));
+    let signed = std::thread::spawn(move || blasto_gdrive_sign_in(wait)).join();
+    let token = signed.map_err(|_| "the Google sign-in failed")??;
+    let left = wait.saturating_sub(start.elapsed()).as_millis();
+    *timeout_ms = Some(u32::try_from(left).unwrap_or(u32::MAX).max(1));
+    Ok(Some(token))
 }
 
 fn blasto_gdrive_exchange(

@@ -198,7 +198,7 @@ fn blasto_gdrive_request(
     let mut request = blasto_rest_ready(request, options.headers)?;
     // An account from blasto:oauth or a variable the program named comes first.
     if request.auth == "bearer" && options.token_env.is_none() {
-        if let Some(token) = blasto_gdrive_person()? {
+        if let Some(token) = blasto_gdrive_person(&mut request.timeout_ms)? {
             request.extra.push(("Authorization", format!("Bearer {token}")));
             request.auth = "none";
             request.token_env = "";
