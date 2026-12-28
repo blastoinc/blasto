@@ -79,6 +79,9 @@ function serve(options = {}) {
     const say = text => socket.write(Buffer.from(text + '\r\n', 'latin1'))
     socket.on('error', () => {})
     socket.on('data', data => {
+      // A program that wants encryption from the start sends other bytes, many
+      // of them random. A server without encryption cannot read any of them.
+      if (!safe && data[0] === 22) { socket.removeAllListeners('data'); return }
       held += data.toString('latin1')
       for (;;) {
         // Read one word, or stop until more arrives.
