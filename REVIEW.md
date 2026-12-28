@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Ask another Worker directly
+
+Source preview. Calls in `blasto:http` take `serviceBinding`, the name of a Cloudflare service binding. Workers in one account cannot always reach each other at their public addresses, so apps such as Blasto Pulse need the binding to check a license.
+
+- The name is fixed text in the source, like the names of secrets.
+- A missing binding is a failure. The call never falls back to the public address, because a wrong setup should show itself.
+- A redirect to another site leaves the binding for good. Keys stay behind too, as before.
+- A native program refuses the option before it sends anything.
+
+`tests/worker_calls.mjs` covers the request, a missing binding and both kinds of redirect.
+
+[language.blastospec](spec/language.blastospec) revision 76 adds one rule for owner review. No website or package was published.
+
 ## Let visitors in over a WebSocket
 
 Source preview. `@WEBSOCKET("/path")` above a `void` function keeps a connection open for each visitor of a native server or Worker. The first input stands for the visitor, so the functions of `blasto:websocket` work unchanged.

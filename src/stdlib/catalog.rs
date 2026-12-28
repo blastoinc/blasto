@@ -337,6 +337,11 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "http",
+        "serviceBinding",
+        "The name of a service binding. The request goes straight to that Worker. Workers only.",
+    ),
+    (
+        "http",
         "idempotencyKey",
         "Text for the Idempotency-Key header. Every try sends the same text.",
     ),

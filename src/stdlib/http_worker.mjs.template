@@ -9,6 +9,10 @@ async function host_http(request, env, run) {
     return '=OK'
   }
   const full = shape === 'full' || shape === 'fullBase64'
+  const service = request.serviceBinding ? env?.[request.serviceBinding] : null
+  if (request.serviceBinding && typeof service?.fetch !== 'function') {
+    return `!missing service binding ${request.serviceBinding}`
+  }
   const secrets = []
   for (const [name, prefix, key] of request.secrets) {
     const secret = env?.[key]
@@ -69,7 +73,11 @@ async function host_http(request, env, run) {
       if (trusted) for (const [name, value] of secrets) headers.set(name, value)
       // A redirect could carry a secret header to another site. Follow one
       // only when asked, with the checks below.
-      const response = await fetch(url.href, { method, headers, body, redirect: 'manual', signal })
+      const options = { method, headers, body, redirect: 'manual', signal }
+      // A redirect to another site leaves the bound Worker for good.
+      const response = service && trusted
+        ? await service.fetch(url.href, options)
+        : await fetch(url.href, options)
       const { status } = response
       const place = response.headers.get('location')
       const moved = [301, 302, 303, 307, 308].includes(status)

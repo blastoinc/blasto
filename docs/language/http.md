@@ -240,6 +240,26 @@ The key never enters the compiled Blasto program. The Worker adds it as the requ
 
 A Blasto program in a Worker cannot pause. For each call, the Worker makes the request and starts your function again with the reply. Earlier replies are saved, so each request goes out once. One visit can make up to 20 calls. Long calculations before a call run again, so make calls first.
 
+### Ask another Worker of yours
+
+Your café has two Workers. One shows the menu and the other runs the kitchen. A [service binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/) lets the first ask the second directly, without a trip over the public internet.
+
+Add it to the `wrangler.jsonc` of the menu Worker.
+
+```json
+"services": [{ "binding": "KITCHEN", "service": "cafe-kitchen" }]
+```
+
+Then name it in the call.
+
+```text
+const drink = get("https://kitchen.example.com/today", { serviceBinding: "KITCHEN" }) ?? "Water";
+```
+
+The kitchen Worker sees the whole address, so it can still tell `/today` from `/orders`. If the binding is missing, the call fails and nothing goes to the public address. A program that [runs in a Worker you already have](worker.md#let-your-own-program-make-calls) needs `{ KITCHEN: env.KITCHEN }` in `env`. On your computer, the call fails with `serviceBinding works only in a Cloudflare Worker`.
+
+If you allow redirects, a redirect to another site leaves the binding and uses the public internet.
+
 ## Function reference
 
 | Function | Request |
@@ -284,6 +304,7 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | `headers` | `{ Accept: "text/plain" }` | Plain headers. Put a name with a dash in quotes. |
 | `bearerEnv` | `"CAFE_TOKEN"` | The variable that holds a bearer token. |
 | `headersEnv` | `{ "X-Api-Key": "CAFE_KEY" }` | Headers with values from variables. |
+| `serviceBinding` | `"KITCHEN"` | Another Worker of yours that answers the call. Workers only. |
 | `maxRetries` | `3` | How many more times to try, from 0 to 10. The default is 0. |
 | `retryDelayMs` | `500` | The first wait in milliseconds. It doubles each time, up to 30 seconds. |
 | `idempotencyKey` | `"order-1042"` | Text for the `Idempotency-Key` header. Every try sends the same text. |
@@ -315,6 +336,7 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | `request timed out` | The service is slow. Try later. |
 | `request failed` | The connection broke. A Worker also uses this when it cannot connect. |
 | `missing environment variable NAME` | The variable is set where the program runs. |
+| `missing service binding NAME` | `wrangler.jsonc` lists the binding. A Worker that runs your own program must also pass it in `env`. |
 | `the reply exceeds 1 MiB` | Ask the service for less at a time, or use `getBytes`. |
 | `the reply is not UTF-8 text` | The address returns text. For a file, use `getBytes`. |
 | `8 replies are open. Read one to its end or close it first` | Close the replies you no longer need. |
