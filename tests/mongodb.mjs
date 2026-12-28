@@ -204,6 +204,7 @@ try {
   await native({ ...env, MONGODB_DATABASE: 'shop' }, pad(['command', { createUser: 'pat', pwd: password, roles: [{ role: 'read', db: 'cafe' }] }]))
   // The server stores this password without the hidden letter, and with a plain space.
   await native({ ...env, MONGODB_DATABASE: 'admin' }, pad(['command', { createUser: 'zoe', pwd: 'pa\u00adss\u00a0ﬁve', roles: ['root'], mechanisms: ['SCRAM-SHA-256'] }]))
+  await native({ ...env, MONGODB_DATABASE: 'admin' }, pad(['command', { createUser: 'lee, a=b', pwd: password, roles: ['root'], mechanisms: ['SCRAM-SHA-1', 'SCRAM-SHA-256'] }]))
   const refused = '!the database refused the user name or password'
   const down = await free()
   for (const [expected, more, only] of [
@@ -211,6 +212,8 @@ try {
     ['4', settings('sam=é', '&authMechanism=SCRAM-SHA-1')], ['4', settings('pat', '&authSource=shop')],
     ['4', settings('zoe', '', 'pa\u00adss\u00a0ﬁve')], ['4', settings('zoe', '', 'pass five')], ['4', settings('sam=é', '&readConcernLevel=majority')],
     ['4', { MONGODB_URI: env.MONGODB_URI.replace(place, `127.0.0.1:${down},${place}`) }],
+    ['4', settings('lee, a=b')], ['4', settings('lee, a=b', '&authMechanism=SCRAM-SHA-256')],
+    [refused, settings('lee, a=b', '', 'wrong')],
     [refused, settings('sam=é', '', 'wrong')], [refused, settings('old', '', 'wrong')], [refused, settings('nobody')],
     ['!the database rejected the request with code', alone, true],
     ['!could not connect to the database', { MONGODB_URI: `mongodb://127.0.0.1:${down}` }],
@@ -228,6 +231,10 @@ try {
     assert.equal(await side({ ...env, ...settings('pat', '&authSource=shop') }, pad(['deleteOne', 'orders', {}])), '!this database user may not do that')
     assert.match(await side({ ...env, MONGODB_REST_URL: 'https://db.test' }, pad(['countDocuments', 'orders', {}])), /^!a REST gateway has only/)
   }
+
+  const older = { ...env, ...settings('lee, a=b', '&authMechanism=SCRAM-SHA-1') }
+  assert.equal(await native(older, pad(['countDocuments', 'orders', {}])), '!a MongoDB user name with a comma needs SCRAM-SHA-256')
+  assert.equal(await worker(older, pad(['countDocuments', 'orders', {}])), '4')
 
   // Every read asks for the freshness in the address. The server refuses a level that it does not know.
   const strange = { ...env, ...settings('sam=é', '&readConcernLevel=tea') }

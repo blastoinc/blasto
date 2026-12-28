@@ -207,6 +207,15 @@ Source preview. [IMAP](docs/language/imap.md) gained `command`, which sends any 
 
 `tests/imap.mjs` runs every call on both targets, first against a small server that records each command and then against Dovecot, a real mail server. Gmail, Microsoft and a deployed Worker were not tested. [language.blastospec](spec/language.blastospec) revision 43 changes the rules for owner review. No website or package was published.
 
+## MongoDB user names with a comma
+
+Source preview. A native program can now sign in to [MongoDB](docs/language/mongodb.md) as a user whose name has a comma, such as `lee, a=b`. A Worker already could.
+
+- The Rust package sends the name as it is, but a comma ends the name in the sign-in message. Blasto now writes the comma in its safe form.
+- This works with SCRAM-SHA-256. The older SCRAM-SHA-1 also mixes the name into the password, so a native program stops there with a reason.
+
+`tests/mongodb.mjs` signs in to a real MongoDB 8 server with such a name from both targets. It fails without the change. No website or package was published.
+
 ## Reach all of MongoDB, also from a Worker
 
 Source preview. [MongoDB](docs/language/mongodb.md) grew from 5 functions to 16. `command` sends any database command, and `transaction` runs several that all succeed or all fail.

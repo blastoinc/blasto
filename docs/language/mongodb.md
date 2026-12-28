@@ -203,7 +203,7 @@ Every input is a string. The filter, document, update and command hold a JSON ob
 - An update needs operators such as `$set` or `$inc`. Use `replaceOne` for a whole new document.
 - If `insertMany` fails, the documents before the bad one stay. Put them in a `transaction` if that matters.
 - `command` and `transaction` return only the first part of a long search. Use `find` or `aggregate` for those.
-- A native program cannot sign in with a comma in the user name. The Rust package has a mistake there.
+- In a native program, a user name with a comma works only with SCRAM-SHA-256. MongoDB sets that up for new users unless you choose otherwise.
 - A call stops after 30 seconds in a program and after 4 seconds in a native server.
 - Check before you save an order again after a failure. The first try may have worked.
 
