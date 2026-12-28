@@ -25,10 +25,11 @@ fn blasto_azure_call(call: BlastoAzureCall) -> Result<String, String> {
 
 fn blasto_azure_message(call: &BlastoAzureCall) -> String {
     format!(
-        r#"{{"module":"azure","action":"request","scope":{},"cosmos":{},"dated":{},"request":{}}}"#,
+        r#"{{"module":"azure","action":"request","scope":{},"cosmos":{},"dated":{},"placeEnv":{},"request":{}}}"#,
         quoted(&call.scope),
         call.cosmos,
         call.dated,
+        quoted(call.account_env.unwrap_or_default()),
         blasto_rest_message(&call.request)
     )
 }

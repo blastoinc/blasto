@@ -8,7 +8,7 @@ fn blasto_redis_message(request: &BlastoRedisRequest) -> String {
     let list = |items: Vec<String>| format!("[{}]", items.join(","));
     let words = |words: &Vec<String>| list(words.iter().map(|word| quoted(word)).collect());
     format!(
-        r#"{{"module":"redis","action":{},"key":{},"value":{},"ttl":{},"url":{},"binding":{},"commands":{},"bytes":{}}}"#,
+        r#"{{"module":"redis","action":{},"key":{},"value":{},"ttl":{},"url":{},"binding":{},"commands":{},"bytes":{},"reconnect":{}}}"#,
         quoted(request.action),
         quoted(&request.key),
         quoted(&request.value),
@@ -16,7 +16,8 @@ fn blasto_redis_message(request: &BlastoRedisRequest) -> String {
         quoted(request.url_env),
         quoted(request.binding.unwrap_or_default()),
         list(request.commands.iter().map(words).collect()),
-        request.bytes
+        request.bytes,
+        request.reconnect
     )
 }
 

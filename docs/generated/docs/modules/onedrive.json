@@ -34,6 +34,22 @@
       }
     },
     {
+      "description": "Read any file from OneDrive as base64. Fail if there is none.",
+      "example": "downloadBytes(\"01MENU\")",
+      "inputs": [
+        "id: string"
+      ],
+      "name": "downloadBytes",
+      "result": "string",
+      "signature": "downloadBytes(id: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save a file. Replace an older file with the same name.",
       "example": "upload(\"menu.txt\", \"Tea\")",
       "inputs": [

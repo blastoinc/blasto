@@ -6,6 +6,8 @@ const COLLECTION: Input = Input::Text("collection");
 const FILTER: Input = Input::Text("filter");
 const ANY: Input = Input::Optional("filter", "{}");
 
+const WATCH: &[Input] = &[Input::Open("watch")];
+
 pub(super) static MODULE: Module = Module {
     name: "mongodb",
     uses_http: false,
@@ -90,6 +92,36 @@ pub(super) static MODULE: Module = Module {
             rust: "blasto_mongodb_transaction",
             inputs: &[Input::Text("commands")],
         },
+        Function {
+            name: "uploadFile",
+            rust: "blasto_mongodb_upload_file",
+            inputs: &[Input::Text("name"), Input::Text("bytes")],
+        },
+        Function {
+            name: "downloadFile",
+            rust: "blasto_mongodb_download_file",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "deleteFile",
+            rust: "blasto_mongodb_delete_file",
+            inputs: &[Input::Text("id")],
+        },
+        Function {
+            name: "watch",
+            rust: "blasto_mongodb_watch",
+            inputs: &[Input::Optional("collection", "")],
+        },
+        Function {
+            name: "next",
+            rust: "blasto_mongodb_next",
+            inputs: WATCH,
+        },
+        Function {
+            name: "close",
+            rust: "blasto_mongodb_close",
+            inputs: WATCH,
+        },
     ],
     options: &[
         OptionField {
@@ -142,6 +174,41 @@ pub(super) static MODULE: Module = Module {
                 "findOneAndUpdate",
             ]),
         },
+        OptionField {
+            name: "bucket",
+            rust: "bucket",
+            kind: OptionKind::NameFor(&["uploadFile", "downloadFile", "deleteFile"]),
+        },
+        OptionField {
+            name: "metadata",
+            rust: "metadata",
+            kind: OptionKind::TextFor(&["uploadFile"]),
+        },
+        OptionField {
+            name: "pipeline",
+            rust: "pipeline",
+            kind: OptionKind::TextFor(&["watch"]),
+        },
+        OptionField {
+            name: "resumeAfter",
+            rust: "resume_after",
+            kind: OptionKind::TextFor(&["watch"]),
+        },
+        OptionField {
+            name: "fullDocument",
+            rust: "full_document",
+            kind: OptionKind::FlagFor(&["watch"]),
+        },
+        OptionField {
+            name: "beforeChange",
+            rust: "before_change",
+            kind: OptionKind::FlagFor(&["watch"]),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(&["watch"]),
+        },
     ],
     options_type: "BlastoMongodbOptions",
     renamed: &[
@@ -165,7 +232,27 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code)]
 mod runtime {
+    include!("words.rs.template");
+    include!("wire.rs.template");
     include!("mongodb.rs.template");
+
+    struct BlastoMongodbSource(Vec<String>);
+
+    fn blasto_mongodb_listen(
+        _id: u32,
+        request: BlastoMongodbRequest,
+        _timeout_ms: Option<u32>,
+    ) -> Result<BlastoMongodbSource, String> {
+        Ok(BlastoMongodbSource(vec![request.document, request.filter]))
+    }
+
+    impl BlastoMongodbSource {
+        fn pull(&mut self) -> Result<Option<String>, String> {
+            Ok(self.0.pop())
+        }
+
+        fn close(self) {}
+    }
 
     // Show what the driver would receive.
     fn blasto_mongodb_transport(request: BlastoMongodbRequest) -> Result<String, String> {
@@ -330,6 +417,51 @@ mod runtime {
         assert!(blasto_mongodb_insert_one("orders".into(), document, none()).is_err());
         assert!(blasto_mongodb_text(large.clone()).is_ok());
         assert!(blasto_mongodb_text(large + "x").is_err());
+    }
+
+    #[test]
+    fn files_and_watches_check_their_parts() {
+        let none = BlastoMongodbOptions::default;
+        let saved = blasto_mongodb_upload_file("menu.txt".into(), "VGVh".into(), none());
+        assert!(saved.unwrap().starts_with("uploadFile fs {} VGVh "));
+        for (name, bytes) in [("", "VGVh"), ("a\0b", "VGVh"), ("menu.txt", "V?")] {
+            assert!(blasto_mongodb_upload_file(name.into(), bytes.into(), none()).is_err());
+        }
+        let options = BlastoMongodbOptions {
+            bucket: Some("menus"),
+            ..none()
+        };
+        let read = blasto_mongodb_download_file("tea".into(), options).unwrap();
+        assert!(read.starts_with("downloadFile menus "));
+        assert!(blasto_mongodb_delete_file(String::new(), none()).is_err());
+
+        let id = blasto_mongodb_watch(String::new(), none()).unwrap();
+        assert_eq!(blasto_mongodb_next(id.clone()).unwrap(), "{}");
+        assert_eq!(blasto_mongodb_next(id.clone()).unwrap(), "[]");
+        let late = blasto_mongodb_next(id.clone());
+        assert_eq!(late.unwrap_err(), "no change came in time");
+        assert_eq!(blasto_mongodb_close(id.clone()).unwrap(), "OK");
+        assert_eq!(blasto_mongodb_next(id).unwrap_err(), BLASTO_MONGODB_CLOSED);
+        assert!(blasto_mongodb_next("0".into()).is_err());
+        for (after, pipeline, timeout_ms) in [
+            (Some("tea"), None, None),
+            (None, Some("{}"), None),
+            (None, None, Some(0)),
+        ] {
+            let options = BlastoMongodbOptions {
+                resume_after: after.map(str::to_owned),
+                pipeline: pipeline.map(str::to_owned),
+                timeout_ms,
+                ..none()
+            };
+            assert!(blasto_mongodb_watch("orders".into(), options).is_err());
+        }
+        for _ in 0..BLASTO_MONGODB_OPEN {
+            blasto_mongodb_watch("orders".into(), none()).unwrap();
+        }
+        assert!(blasto_mongodb_watch("orders".into(), none()).is_err());
+        drop(BlastoMongodbVisit);
+        assert!(blasto_mongodb_watch("orders".into(), none()).is_ok());
     }
 
     #[test]

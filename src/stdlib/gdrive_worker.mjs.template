@@ -57,6 +57,10 @@ async function host_gdrive(request, env) {
       if (typeof file?.id !== 'string') return '!Google Drive sent an unexpected reply'
       return '=' + file.id
     }
+    if (action === 'downloadBytes') {
+      const file = await blastoRestBase64(response.body)
+      return file === null ? '!the file exceeds 16 MiB' : '=' + file
+    }
     const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
     let size = 0
     let text = ''

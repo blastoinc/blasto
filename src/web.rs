@@ -196,6 +196,7 @@ fn dispatch(program: &mut Translation, signature: &str) {
         ("websocket", "Websocket"),
         ("redis", "Redis"),
         ("kafka", "Kafka"),
+        ("mongodb", "Mongodb"),
     ] {
         let uses = |usage: &crate::stdlib::Usage| usage.modules.iter().any(|m| m.name == name);
         if program.stdlib.as_ref().is_some_and(uses) {

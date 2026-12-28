@@ -55,9 +55,15 @@ fn blasto_onedrive_download(id: String, options: BlastoOnedriveOptions) -> Resul
     blasto_onedrive_call("download", "GET", format!("/v1.0/me/drive/items/{}/content", blasto_rest_id(&id)?), String::new(), options)
 }
 
+fn blasto_onedrive_download_bytes(id: String, mut options: BlastoOnedriveOptions) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
+    blasto_onedrive_download(id, options)
+}
+
 fn blasto_onedrive_upload(name: String, body: String, options: BlastoOnedriveOptions) -> Result<String, String> {
     blasto_rest_text(&name)?;
     if name.trim().is_empty() { return Err("use a name of 1 or more bytes".into()); }
+    if blasto_http_uploads(&options.headers).is_none() { blasto_rest_text(&body)?; }
     blasto_onedrive_call("upload", "PUT", format!("/v1.0/me/drive/root:/{}:/content", blasto_rest_encode(&name)), body, options)
 }
 

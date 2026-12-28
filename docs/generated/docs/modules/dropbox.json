@@ -18,6 +18,22 @@
       }
     },
     {
+      "description": "Read any file from Dropbox as base64. Fail if there is none.",
+      "example": "downloadBytes(\"/menu.pdf\")",
+      "inputs": [
+        "path: string"
+      ],
+      "name": "downloadBytes",
+      "result": "string",
+      "signature": "downloadBytes(path: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save a text file. Replace an older file and create missing folders.",
       "example": "upload(\"/menu.txt\", \"Tea\")",
       "inputs": [
@@ -137,7 +153,7 @@
       "name": "appSecretEnv"
     },
     {
-      "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+      "description": "Extra headers for upload, request, requestBytes and requestFull. Never put a token here.",
       "name": "headers"
     },
     {

@@ -138,6 +138,7 @@ These calls can change or delete anything your token or key may touch. Never let
 | Function | Result |
 | --- | --- |
 | `spacesGet(bucket, key)` | The text of the file. It fails if there is none. |
+| `spacesGetBytes(bucket, key)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `spacesPut(bucket, key, body)` | `OK`. It replaces an older file with the same key. |
 | `spacesDelete(bucket, key)` | `OK`, even if there was no such file. |
 | `spacesRequest(method, path, body)` | The reply of any path of Spaces as text, or `OK` if it is empty. |
@@ -156,13 +157,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `regionEnv` | `"DO_SPACES_REGION"` | The variable with the region. For Spaces only. |
 | `tokenEnv` | `"DIGITALOCEAN_TOKEN"` | The variable with the API token. For the API only. |
-| `headers` | None | Extra headers for `request`, `spacesRequest` and the functions that start with those names. Never put a key here. |
+| `headers` | None | Extra headers for `spacesPut`, `request`, `spacesRequest` and the functions that start with those names. Never put a key here. |
 | `maxRetries` | `0` | How many more times these four calls try a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of these four calls in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files, requests and replies hold UTF-8 text up to 1 MiB. `spacesPut` marks the file as plain text and keeps it private.
+- `spacesGet`, requests and replies hold UTF-8 text up to 1 MiB. `spacesPut` marks the file as plain text unless you name another kind, and keeps it private. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
 - A long list from the API comes in pages. Add `?page=2` to the path to read the next one.
 - The body for `apiPost` must be JSON that starts with `{` or `[`.
 - `blasto:cloudflare` also has `apiGet` and `apiPost`. Import each module in its own file.

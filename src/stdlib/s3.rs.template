@@ -49,6 +49,15 @@ fn blasto_s3_get(bucket: String, key: String, options: BlastoS3Options) -> Resul
     blasto_s3_send("get", "GET", path, String::new(), "", options)
 }
 
+fn blasto_s3_get_bytes(
+    bucket: String,
+    key: String,
+    mut options: BlastoS3Options,
+) -> Result<String, String> {
+    options.answer = BlastoAnswer::Bytes;
+    blasto_s3_get(bucket, key, options)
+}
+
 fn blasto_s3_put(
     bucket: String,
     key: String,

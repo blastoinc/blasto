@@ -14,6 +14,14 @@ Read a text object from Cloud Storage. Fail if there is none.
 
 Example: `storageGet("cafe", "menu.txt")`
 
+## storageGetBytes
+
+`storageGetBytes(bucket: string, object: string): string`
+
+Read any file from Cloud Storage as base64. Fail if there is none.
+
+Example: `storageGetBytes("cafe", "menu.pdf")`
+
 ## storagePut
 
 `storagePut(bucket: string, object: string, body: string): string`

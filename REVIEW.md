@@ -26,6 +26,42 @@ Source preview. `blasto:kafka` could not sign in to Amazon MSK with an AWS key. 
 In `tests/kafka.mjs` a small door in front of two real Kafka servers checks the signature and then lets everything through. No AWS account was used.
 
 [language.blastospec](spec/language.blastospec) revision 71 changes the rule for owner review. No website or package was published.
+## Save and read any file with the storage functions
+
+Source preview. `s3Put`, `blobPut`, `storagePut`, `putFile`, `spacesPut`, `r2Put`, `kvPut` and the `upload` functions could save only text. Now they take the `Content-Type` with `;base64` that `put` in `blasto:s3` already knew, and most of them keep other headers too. Twelve new functions whose names end in `Bytes` read any file of up to 16 MiB as base64.
+
+- One way of writing a file for every service was chosen over a second function for each save. Without headers nothing changes.
+- `put` in `blasto:r2` through a binding dropped headers such as `x-amz-meta-page`. It now keeps them as custom metadata, honours `If-None-Match`, `Content-MD5` and the storage class, and names a header that a binding cannot use.
+- Text replies stay at 1 MiB. That limit protects a program that reads text into memory. Files have the larger limit.
+- A native `blasto:cloudflare` program accepts `R2_ENDPOINT_URL` and `CLOUDFLARE_API_URL`, as `blasto:r2` and `request` do. The test needs them.
+
+`tests/storage_files.mjs` saves and reads through every one of these functions, native and in a Worker, with a local stand-in for each service that checks the signatures of S3. The options of the R2 binding were also tried once by hand on the R2 of Cloudflare's local runtime. No real cloud account was used.
+
+[language.blastospec](spec/language.blastospec) revision 69 changes the rule for owner review. No website or package was published.
+
+## Save files in MongoDB and follow its changes
+
+Source preview. `blasto:mongodb` gains `uploadFile`, `downloadFile` and `deleteFile` for files, and `watch`, `next` and `close` for change streams. They work in native programs and Workers.
+
+- Files use GridFS, the form of every MongoDB driver, with parts of 255 KiB and the usual indexes. A failed upload removes its parts. A download checks that no part is missing. A file can hold 16 MiB, since it travels in parts.
+- A watch continues after a lost connection or a change of the main server without losing a change. `resumeAfter` continues an earlier run.
+- A native program that ends right after `close` leaves its place on the server open. The server removes it after some minutes.
+
+`tests/mongodb.mjs` uses a real MongoDB server. Each side reads the files of the other, and the server steps down during a watch. MongoDB's Python driver read a file from Blasto and Blasto read one from it. That comparison was run once by hand.
+
+[language.blastospec](spec/language.blastospec) revision 68 changes the rule for owner review. No website or package was published.
+## Follow a Redis Cluster, use sharded channels and reconnect
+
+Source preview. `blasto:redis` talked to one server and stopped with a code when a cluster sent it elsewhere. It now follows the cluster in native programs and Workers, for single commands, transactions and subscriptions.
+
+- A server that does not hold a key runs nothing and names the right one, so asking there is safe. Blasto remembers the slot and, for a command whose first value is the key, goes straight there next time. If that server is gone, it starts again at the address. No command is sent twice after a server accepted it.
+- `REDIS_URL` can hold several addresses with commas between them.
+- `sharded` listens with `SSUBSCRIBE`. `reconnect` subscribes again after a break and follows a sharded channel to another server. Messages in between are lost, so it is off unless a program asks for it.
+- A native connection now notices a server that went away without a word.
+
+`tests/redis_cluster.mjs` starts a cluster of three real servers. It moves a key and a channel between them, breaks connections and stops a server. No hosted cluster was used.
+
+[language.blastospec](spec/language.blastospec) revision 67 changes the rule for owner review. No website or package was published.
 ## Send any everyday command to an older Memcached sign-in
 
 Source preview. An address with a user name uses the older binary form of Memcached, and there `command` always failed. It now sends the 18 everyday commands in that form. The reply is the same JSON as in the text form, so a program does not need to know which one its server uses. The newer commands that start with `m` do not exist in the binary form, except `mn`. They still return a reason that names `?protocol=ascii`.

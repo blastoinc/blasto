@@ -14,6 +14,14 @@ Read a text blob. Fail if there is none.
 
 Example: `blobGet("cafe", "menu.txt")`
 
+## blobGetBytes
+
+`blobGetBytes(container: string, blob: string): string`
+
+Read any file from Blob Storage as base64. Fail if there is none.
+
+Example: `blobGetBytes("cafe", "menu.pdf")`
+
 ## blobPut
 
 `blobPut(container: string, blob: string, body: string): string`

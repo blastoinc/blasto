@@ -155,6 +155,7 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | Function | Result |
 | --- | --- |
 | `s3Get(bucket, key)` | The text of the file. It fails if there is none. |
+| `s3GetBytes(bucket, key)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `s3Put(bucket, key, body)` | `OK`. It replaces an older file with the same key. |
 | `s3Delete(bucket, key)` | `OK`, even if there was no such file. |
 | `sqsSend(queueUrl, message)` | The ID of the message. |
@@ -169,13 +170,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `regionEnv` | The SDK looks for `AWS_REGION` first | The variable with the region. |
 | `signAs` | The name in the address | The service name for the signature of `request`, `requestBytes` and `requestFull`. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `s3Put`, `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files and messages hold UTF-8 text up to 1 MiB. A queue can have a lower limit of its own. `s3Put` marks the file as plain text.
+- `s3Get` and messages hold UTF-8 text up to 1 MiB. A queue can have a lower limit of its own. `s3Put` marks the file as plain text unless you name another kind. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
 - `getSecret` reads text secrets. It fails for a secret saved as bytes.
 - `blasto:gcp` and `blasto:azure` also have a `getSecret`. Import each one in its own file.
 - A call stops after 30 seconds in a native program or a Worker and after 4 seconds in a native server. Finding your sign-in counts too.

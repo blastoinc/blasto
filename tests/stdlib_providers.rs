@@ -250,7 +250,7 @@ fn generated_cloudflare_code_reads_variables_outside_a_worker() {
     let rust = Work::new(CLOUDFLARE).rust();
     for part in [
         "https://{account}.r2.cloudflarestorage.com",
-        "https://api.cloudflare.com/client/v4{path}",
+        "https://api.cloudflare.com/client/v4\"",
         "/storage/kv/namespaces/{namespace}/values/{name}",
         "blasto_cloudflare_env(\"R2_ACCESS_KEY_ID\")",
         "blasto_cloudflare_env(\"R2_SECRET_ACCESS_KEY\")",

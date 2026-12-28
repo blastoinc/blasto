@@ -14,6 +14,14 @@ Read a text file from Spaces. Fail if there is none.
 
 Example: `spacesGet("cafe", "menu.txt")`
 
+## spacesGetBytes
+
+`spacesGetBytes(bucket: string, key: string): string`
+
+Read any file from Spaces as base64. Fail if there is none.
+
+Example: `spacesGetBytes("cafe", "menu.pdf")`
+
 ## spacesPut
 
 `spacesPut(bucket: string, key: string, body: string): string`

@@ -82,7 +82,7 @@ impl dropbox_sdk::client_trait::HttpClient for BlastoDropboxClient {
             result_header: result,
             content_length: reply.content_length(),
             // Stop early, so a huge reply cannot fill the memory.
-            body: Box::new(reply.take(8 * BLASTO_DROPBOX_LIMIT as u64)),
+            body: Box::new(reply.take(16 * BLASTO_DROPBOX_LIMIT as u64 + 1)),
         })
     }
 }
@@ -159,7 +159,7 @@ fn blasto_dropbox_exchange(
     match request.action {
         "upload" => {
             let file = types::UploadArg::new(request.path).with_mode(types::WriteMode::Overwrite);
-            files::upload(&client, &file, request.body.as_bytes()).map_err(|error| {
+            files::upload(&client, &file, &blasto_rest_sent(&request.body)).map_err(|error| {
                 blasto_dropbox_reason(error, |problem| match problem {
                     types::UploadError::Path(problem) => blasto_dropbox_write(&problem.reason),
                     _ => "",
@@ -220,13 +220,17 @@ fn blasto_dropbox_exchange(
                     _ => "",
                 })
             })?;
+            let times = if request.action == "downloadBytes" { 16 } else { 1 };
             let mut bytes = Vec::new();
             reply
                 .body
                 .ok_or("could not read the reply")?
-                .take(BLASTO_DROPBOX_LIMIT as u64 + 1)
+                .take(times * BLASTO_DROPBOX_LIMIT as u64 + 1)
                 .read_to_end(&mut bytes)
                 .map_err(|_| "could not read the reply")?;
+            if request.action == "downloadBytes" {
+                return blasto_rest_file(&bytes);
+            }
             blasto_dropbox_text(bytes)
         }
     }

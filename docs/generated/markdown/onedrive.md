@@ -22,6 +22,14 @@ Read a text file by its ID.
 
 Example: `download("01MENU")`
 
+## downloadBytes
+
+`downloadBytes(id: string): string`
+
+Read any file from OneDrive as base64. Fail if there is none.
+
+Example: `downloadBytes("01MENU")`
+
 ## upload
 
 `upload(name: string, body: string): string`

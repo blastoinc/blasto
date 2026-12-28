@@ -28,7 +28,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:mongodb`](mongodb.md) | Reads and changes documents in MongoDB. | `mongodb`, the official driver | The same database, or a REST gateway named by `MONGODB_REST_URL` |
 | [`blasto:redis`](redis.md) | Saves text or a file under a name, counts things and waits for messages. `command` reaches the rest of Redis. | `redis` | A Redis address, or a Cloudflare Workers KV binding for saved values |
 | [`blasto:memcached`](memcached.md) | Keeps text or a file for a short time so you can reuse it. `command` sends any other command. | `rustls` for an encrypted connection | The same server over an encrypted connection |
-| [`blasto:kafka`](kafka.md) | Sends and reads messages with Kafka, and manages topics and groups. `command` sends any other request. | `rustls` for an encrypted connection | The same servers, or a REST gateway named by `KAFKA_REST_URL` |
+| [`blasto:kafka`](kafka.md) | Sends and reads messages with Kafka, shares them between programs, and manages topics and groups. `command` sends any other request. | `rustls` for an encrypted connection | The same servers, or a REST gateway named by `KAFKA_REST_URL` |
 | [`blasto:rabbitmq`](rabbitmq.md) | Sends and reads messages with RabbitMQ, and manages queues. `command` sends any other command. | `rustls` for an encrypted connection | The same server, or a REST gateway named by `RABBITMQ_REST_URL` |
 | [`blasto:sqs`](sqs.md) | Sends, reads and deletes messages on Amazon SQS. `run` reaches the rest of the service. | `reqwest`, with the sign-in of the AWS SDK | Signed calls with `fetch` and Web Crypto |
 | [`blasto:aws`](aws.md) | Saves files in S3, sends messages with SQS and reads secrets on AWS. `request` reaches every other AWS service. | The official AWS SDK for Rust | Signed calls with `fetch` and Web Crypto |
@@ -132,6 +132,36 @@ function main(): void {
 ```
 
 S3 gets a normal PNG file with the kind `image/png`. A service that already gives you base64, such as `requestBytes`, needs no `Bytes.toBase64`.
+
+The named functions of a storage module do the same with less to write. This saves the photo and prints it as base64.
+
+```text
+import { readBytes } from "blasto:fs";
+import { put, getBytes } from "blasto:s3";
+
+function main(): void {
+    if (const photo = readBytes("tea.png")) {
+        console.log(put("menu", "tea.png", Bytes.toBase64(photo), { headers: { "Content-Type": "image/png;base64" } }));
+        console.log(getBytes("menu", "tea.png"));
+    } else (const reason) {
+        console.log(reason);
+    }
+}
+```
+
+| Module | Save | Read a file as base64 | A note about the file |
+| --- | --- | --- | --- |
+| `blasto:s3` and `blasto:r2` | `put` | `getBytes` | `x-amz-meta-page` |
+| `blasto:aws` | `s3Put` | `s3GetBytes` | `x-amz-meta-page` |
+| `blasto:azure` | `blobPut` | `blobGetBytes` | `x-ms-meta-page` |
+| `blasto:gcp` | `storagePut` | `storageGetBytes` | `x-goog-meta-page` |
+| `blasto:digitalocean` | `spacesPut` | `spacesGetBytes` | `x-amz-meta-page` |
+| `blasto:cloudflare` | `r2Put` | `r2GetBytes` | `x-amz-meta-page` |
+| `blasto:cloudflare` | `kvPut` | `kvGetBytes` | None |
+| `blasto:bunny` | `putFile` | `getFileBytes` | None |
+| `blasto:dropbox`, `blasto:gdrive` and `blasto:onedrive` | `upload` | `downloadBytes` | None |
+
+The last column shows a header that keeps a short note with the file. `page` is a name you choose. Many of these services also keep a header such as `Cache-Control`. Reading as base64 works for files up to 16 MiB. Reading as text stops at 1 MiB, since it is meant for text your program works with. A Worker sends files of up to 4 MiB.
 
 Some services want the file inside a form. Their guide says `multipart/form-data`. Use those words as the `Content-Type` and list the parts as JSON. This posts the photo with a short text to a Discord channel.
 

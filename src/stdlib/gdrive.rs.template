@@ -8,7 +8,7 @@ const BLASTO_GDRIVE_TOKEN: &str = "GOOGLE_DRIVE_ACCESS_TOKEN";
 #[derive(Default)]
 struct BlastoGdriveOptions {
     token_env: Option<&'static str>,
-    // Only request and requestBytes take these.
+    // Only upload and the general calls take these.
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -23,6 +23,8 @@ struct BlastoGdriveRequest {
     // The name and the text of a new file. Empty for every other action.
     name: String,
     body: String,
+    // The kind of a new file. Its body is base64 when it holds bytes.
+    kind: String,
     // Without a name here, a native program can use its Google sign-in.
     token_env: Option<&'static str>,
 }
@@ -32,15 +34,23 @@ fn blasto_gdrive_download(file_id: String, options: BlastoGdriveOptions) -> Resu
     blasto_gdrive_send("download", "GET", url, options)
 }
 
+fn blasto_gdrive_download_bytes(file_id: String, options: BlastoGdriveOptions) -> Result<String, String> {
+    let url = blasto_gdrive_file(&file_id)? + "&alt=media";
+    blasto_gdrive_send("downloadBytes", "GET", url, options)
+}
+
 fn blasto_gdrive_upload(
     name: String,
-    body: String,
+    mut body: String,
     options: BlastoGdriveOptions,
 ) -> Result<String, String> {
     if name.is_empty() || name.len() > 1024 || name.contains(['\0', '\r', '\n']) {
         return Err("use a file name of 1 to 1024 bytes on one line".into());
     }
-    if body.len() > BLASTO_GDRIVE_LIMIT {
+    let mut kind = "text/plain".to_owned();
+    if !options.headers.is_empty() {
+        (body, kind) = blasto_rest_save_plain(body, options.headers)?;
+    } else if body.len() > BLASTO_GDRIVE_LIMIT {
         return Err("the text exceeds 1 MiB".into());
     }
     blasto_gdrive_transport(BlastoGdriveRequest {
@@ -51,6 +61,7 @@ fn blasto_gdrive_upload(
         ),
         name,
         body,
+        kind,
         token_env: options.token_env,
     })
 }
@@ -92,6 +103,7 @@ fn blasto_gdrive_send(
         url,
         name: String::new(),
         body: String::new(),
+        kind: String::new(),
         token_env: options.token_env,
     })
 }
@@ -122,16 +134,28 @@ fn blasto_gdrive_valid(token: &str) -> bool {
     !token.is_empty() && token.bytes().all(|b| b.is_ascii_graphic())
 }
 
-// Join the details and the text of a new file. The line between them must not
+// Google keeps the kind of a file without details such as its charset.
+fn blasto_gdrive_kind(kind: &str) -> &str {
+    kind.split(';').next().unwrap_or(kind).trim_end()
+}
+
+// Join the details and the content of a new file. The line between them must not
 // appear in either one. Returns the content type, then the body.
-fn blasto_gdrive_multipart(details: &str, text: &str) -> (String, String) {
+fn blasto_gdrive_multipart(details: &str, body: &str, kind: &str) -> (String, String) {
+    // Google turns base64 back into bytes.
+    let (text, coded) = match body.strip_prefix(BLASTO_REST_FILE) {
+        Some(file) => (file, "\r\nContent-Transfer-Encoding: base64"),
+        None => (body, ""),
+    };
+    // Text without another kind stays UTF-8.
+    let kind = if kind == "text/plain" { "text/plain; charset=UTF-8" } else { kind };
     let mut line = String::from("blasto-file");
     while details.contains(&line) || text.contains(&line) {
         line.push('-');
         line.push_str(&line.len().to_string());
     }
     let body = format!(
-        "--{line}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{details}\r\n--{line}\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n{text}\r\n--{line}--\r\n"
+        "--{line}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{details}\r\n--{line}\r\nContent-Type: {kind}{coded}\r\n\r\n{text}\r\n--{line}--\r\n"
     );
     (format!("multipart/related; boundary={line}"), body)
 }
@@ -149,7 +173,7 @@ fn blasto_gdrive_rejected(action: &str, status: u16, word: &str) -> String {
         }
         (403, "storageQuotaExceeded") => "this Google Drive is full",
         (403, _) => "this Google account or token may not do that",
-        (404, _) if matches!(action, "download" | "deleteFile") => {
+        (404, _) if matches!(action, "download" | "downloadBytes" | "deleteFile") => {
             "no file that this account can see has this ID"
         }
         (400, _) if action == "listFiles" => "Google Drive could not read this search",

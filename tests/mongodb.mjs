@@ -23,14 +23,31 @@ const calls = {
   findOneAndUpdate: 'findOneAndUpdate(a, b, c)', count: 'findOneAndUpdate(a, b, c, { upsert: true })', findOneAndDelete: 'findOneAndDelete(a, b, { sort: c })',
   deleteOne: 'deleteOne(a, b)', deleteMany: 'deleteMany(a, b)', countDocuments: 'countDocuments(a, b)', distinct: 'distinct(a, b, c)',
   aggregate: 'aggregate(a, b)', command: 'command(a)', admin: 'command(a, { database: "admin" })', transaction: 'transaction(a)',
+  upload: 'uploadFile(a, b, { metadata: c })', one: 'uploadFile(a, "VGVh".repeat(87041))', three: 'uploadFile(a, "VGVh".repeat(261120))', download: 'downloadFile(a)', deleteFile: 'deleteFile(a)',
+  menus: 'uploadFile(a, b, { bucket: "menus" })', menu: 'downloadFile(a, { bucket: "menus" })',
 }
-const names = [...new Set(Object.values(calls).map(code => code.split('(')[0]))]
+const names = [...new Set(Object.values(calls).map(code => code.split('(')[0])), 'watch', 'next', 'close']
 writeFileSync(join(folder, 'cafe.blasto'), `import { ${names.join(', ')} } from "blasto:mongodb";
 function main(action: string, a: string, b: string, c: string): void {
 ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
         if (const text = ${code}) { console.log(text); } else (const reason) { console.log("!" + reason); }
     }`).join('\n')}
+    if (action === "size") {
+        if (const text = downloadFile(a)) { console.log(text.length); } else (const reason) { console.log("!" + reason); }
+    }
+    if (action === "watch") {
+        let line = "";
+        if (a === "") { line = opened(watch({ pipeline: "[{\\"$match\\":{}}]", fullDocument: true, beforeChange: true })); }
+        else if (c === "short") { line = opened(watch(a, { timeoutMs: 700 })); }
+        else if (c === "") { line = opened(watch(a, { timeoutMs: 20000 })); }
+        else { line = opened(watch(a, { resumeAfter: c })); }
+        for (const step of b.split(",")) {
+            if (const text = next(line)) { console.log(text); } else (const reason) { console.log("!" + reason); }
+        }
+        console.log(close(line));
+    }
 }
+function opened(watch: string): string { return watch; }
 `)
 
 // Stand in for the sockets and the MD5 of a Worker, with the same methods.
@@ -57,7 +74,7 @@ const port = await free()
 writeFileSync(join(folder, 'key'), randomBytes(48).toString('base64'), { mode: 0o600 })
 mkdirSync(join(folder, 'data'))
 const server = spawn(process.argv[3] ?? 'mongod', ['--port', port, '--bind_ip', '127.0.0.1', '--dbpath', join(folder, 'data'),
-  '--replSet', 'cafe', '--keyFile', join(folder, 'key'), '--wiredTigerCacheSizeGB', '0.25', '--quiet'], { stdio: 'ignore' })
+  '--replSet', 'cafe', '--keyFile', join(folder, 'key'), '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--setParameter', 'enableTestCommands=1'], { stdio: 'ignore' })
 const failed = new Promise((_, reject) => server.on('error', reject))
 const stopped = new Promise(done => server.on('exit', done))
 try {
@@ -67,7 +84,7 @@ try {
   const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
   const text = value => typeof value === 'string' ? value : JSON.stringify(value)
   const native = (env, args) => new Promise((done, fail) => execFile(join(folder, 'cafe'), args, { env, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1))))
-  const worker = async (env, args) => (await run(program, args, env)).replace(/\n$/, '')
+  const worker = async (env, args) => (await run(program, args, env, { maxBytes: 1 << 24 })).replace(/\n$/, '')
   const pad = args => [...args.map(text), '', '', ''].slice(0, 4)
 
   // Set up the group and its people through the local exception for a new server.
@@ -164,6 +181,117 @@ try {
     assert.equal(await side(env, pad(['transaction', [...move('a', 'b'), { insert: 'orders', documents: [a] }]])), '!a document with the same unique value already exists')
     assert.equal(await side(env, pad(['transaction', [...move('a', 'b'), { find: 'orders', $tea: 1 }]])), '!the database does not understand a part of this request')
     assert.equal(await side(env, pad(['findOne', 'orders', { _id: 'b' }])), '{"_id":"b","item":"Cake","count":2}')
+  }
+
+  // Files travel in parts of 255 KiB, and either side reads what the other saved.
+  const letters = size => 'VGVh'.repeat(size / 3)
+  for (const write of [native, worker]) {
+    const only = size => pad(['download', size])
+    const notes = [['none.txt', ''], ['tea.txt', 'VGU='], ['menu 😀.pdf', '/wAB']]
+    for (const [name, bytes] of notes) {
+      const id = await write(env, pad(['upload', name, bytes, { page: 1 }]))
+      assert.match(id, /^[\da-f]{24}$/)
+      for (const read of [native, worker]) assert.equal(await read(env, only(id)), bytes, name)
+    }
+    const plain = 255 * 1024
+    for (const [name, size] of [['one', plain + 3], ['three', plain * 3]]) {
+      const id = await write(env, pad([name, 'menu.pdf']))
+      for (const read of [native, worker]) assert.equal(await read(env, only(id)), letters(size))
+      const file = JSON.parse(await write(env, pad(['findOne', 'fs.files', { _id: { $oid: id } }])))
+      assert.deepEqual([file.length, file.chunkSize, file.filename, 'metadata' in file], [size, plain, 'menu.pdf', false])
+      assert.match(file.uploadDate.$date, /^20\d\d-/)
+      assert.equal(await write(env, pad(['countDocuments', 'fs.chunks', { files_id: { $oid: id } }])), String(Math.ceil(size / plain)))
+      // Without one part, the file is not whole.
+      await write(env, pad(['deleteOne', 'fs.chunks', { files_id: { $oid: id }, n: 0 }]))
+      for (const read of [native, worker]) assert.equal(await read(env, only(id)), '!a part of the saved file is missing')
+      assert.equal(await write(env, pad(['deleteFile', id])), '1')
+      assert.equal(await write(env, pad(['deleteFile', id])), '0')
+      assert.equal(await write(env, pad(['countDocuments', 'fs.chunks', { files_id: { $oid: id } }])), '0')
+      assert.equal(await write(env, only(id)), '!no file has this ID')
+    }
+    assert.match(await write(env, pad(['findOne', 'fs.files', { filename: 'tea.txt' }])), /"length":2,.*"metadata":\{"page":1\}/)
+    assert.match(await write(env, pad(['command', { listIndexes: 'fs.chunks' }])), /"name":"files_id_1_n_1".*"unique":true|"unique":true.*"name":"files_id_1_n_1"/)
+    const id = await write(env, pad(['menus', 'tea.txt', 'VGVh']))
+    assert.equal(await write(env, pad(['menu', id])), 'VGVh')
+    assert.equal(await write(env, only(id)), '!no file has this ID')
+    assert.equal(await write(env, pad(['menus', 'tea.txt', 'V?'])), '!write the bytes of the file as base64')
+    assert.equal(await write(env, pad(['menus', '', ''])), '!use a file name such as menu.pdf')
+    // The server saves a file and still reports a problem. Nothing stays behind.
+    const counts = async () => [await write(env, pad(['countDocuments', 'fs.files', '{}'])), await write(env, pad(['countDocuments', 'fs.chunks', '{}']))]
+    const before = await counts()
+    const problem = { failCommands: ['insert'], namespace: 'cafe.fs.files', writeConcernError: { code: 64, errmsg: 'waiting for replication timed out' } }
+    assert.match(await write(env, pad(['admin', { configureFailPoint: 'failCommand', mode: { times: 1 }, data: problem }])), /"ok":1/)
+    assert.match(await write(env, pad(['upload', 'torn.txt', 'VGVh', '{}'])), /^!/)
+    assert.deepEqual(await counts(), before)
+  }
+  // Text in a program ends at 1 MiB, but a file can come from somewhere else.
+  const most = await worker(env, pad(['upload', 'large', letters(16777215) + 'VA==', '{}']))
+  for (const read of [native, worker]) assert.equal(await read(env, pad(['size', most])), '22369624')
+  assert.equal(await worker(env, pad(['upload', 'large', letters(16777218), '{}'])), '!the file exceeds 16 MiB')
+  await worker(env, pad(['deleteFile', most]))
+  // Another program can save larger parts than Blasto does, up to almost 16 MiB.
+  const nine = 9 * 1024 * 1024
+  const double = { $reduce: { input: { $range: [0, 20] }, initialValue: 'VGVhVGVhVGVh', in: { $concat: ['$$value', '$$value'] } } }
+  const wide = [{ $documents: [{ _id: 'wide', files_id: 'wide', n: 0 }] }, { $set: { data: { $convert: { input: double, to: 'binData', format: 'base64' } } } }, { $merge: { into: 'fs.chunks' } }]
+  assert.match(await native(env, pad(['command', { aggregate: 1, pipeline: wide, cursor: {} }])), /"ok":1/)
+  await native(env, pad(['insertOne', 'fs.files', { _id: 'wide', length: nine, chunkSize: nine, filename: 'wide' }]))
+  for (const read of [native, worker]) assert.equal(await read(env, pad(['size', 'wide'])), String(nine / 3 * 4))
+  await worker(env, pad(['deleteFile', 'wide']))
+
+  // Follow the changes of a collection, through a change of the main server.
+  for (const side of [native, worker]) {
+    const reads = async () => (await side(env, pad(['admin', { aggregate: 1, pipeline: [{ $currentOp: { allUsers: true, idleCursors: true } }, { $match: { 'cursor.tailable': true } }], cursor: {} }]))).split('"tailable":true').length - 1
+    const until = async (count, what) => { for (let tries = 0; await reads() !== count; tries++) { assert(tries < 100, what); await wait(100) } }
+    // A native program that ends right after close leaves the rest to the server.
+    const start = async (...args) => {
+      const before = await reads()
+      const said = side(env, pad(['watch', ...args]))
+      await until(before + 1, 'nobody watches')
+      return { said, over: () => side === worker ? until(before, 'the watch is still open') : undefined }
+    }
+    await reset()
+    const first = await start('orders', 'a,b,c')
+    await side(env, pad(['updateOne', 'orders', { _id: 'a' }, { $set: { count: 3 } }]))
+    await side(env, pad(['insertOne', 'other', { item: 'Pie' }]))
+    await wait(300)
+    // The only server steps down for a moment and then takes over again.
+    await side(env, pad(['admin', { replSetStepDown: 1, force: true }]))
+    for (let tries = 0; !(await side(env, pad(['deleteOne', 'orders', { _id: 'b' }]))).startsWith('1'); tries++) { assert(tries < 60); await wait(500) }
+    await side(env, pad(['deleteOne', 'orders', { _id: 'c' }]))
+    const lines = (await first.said).split('\n')
+    assert.equal(lines.pop(), 'OK')
+    const changes = lines.map(line => JSON.parse(line))
+    assert.deepEqual(changes.map(change => [change.operationType, change.documentKey._id]), [['update', 'a'], ['delete', 'b'], ['delete', 'c']])
+    assert.deepEqual(changes[0].updateDescription.updatedFields, { count: 3 })
+    await first.over()
+
+    // Go on after a change that was handled before.
+    const later = await side(env, pad(['watch', 'orders', 'a,b', changes[0]._id]))
+    assert.deepEqual(later.split('\n'), [...lines.slice(1), 'OK'])
+    assert.equal(await side(env, pad(['watch', 'orders', 'a', 'short'])), '!no change came in time\nOK')
+
+    // Ten large changes wait together. They do not fit into one reply.
+    const large = Array.from({ length: 10 }, (_, at) => ({ _id: `large-${at}`, text: 'x'.repeat(900000) }))
+    for (const item of large) assert.equal(await worker(env, pad(['insertOne', 'orders', item])), item._id)
+    const pile = await side(env, pad(['watch', 'orders', large.map(() => 'a').join(','), changes[2]._id]))
+    assert.deepEqual(pile.split('\n').slice(0, -1).map(line => JSON.parse(line).documentKey._id), large.map(item => item._id))
+    await side(env, pad(['deleteMany', 'orders', { text: { $exists: true } }]))
+
+    // The whole database, with the document before and after.
+    await side(env, pad(['command', { collMod: 'orders', changeStreamPreAndPostImages: { enabled: true } }]))
+    const both = await start('', 'a,b')
+    await side(env, pad(['updateOne', 'orders', { _id: 'a' }, { $set: { count: 4 } }]))
+    await side(env, pad(['insertOne', 'other', { _id: side === native ? 1 : 2, item: 'Pie' }]))
+    const [one, two] = (await both.said).split('\n').slice(0, 2).map(line => JSON.parse(line))
+    assert.deepEqual([one.fullDocumentBeforeChange.count, one.fullDocument.count, two.ns.coll], [3, 4, 'other'])
+    await both.over()
+
+    // A watch ends with its collection, and mistakes have a reason.
+    const gone = await start('orders', 'a,b,c,d')
+    await side(env, pad(['command', { drop: 'orders' }]))
+    const last = (await gone.said).split('\n')
+    assert.deepEqual(last.slice(0, 2).map(line => JSON.parse(line).operationType), ['drop', 'invalidate'])
+    assert.deepEqual(last.slice(2), ['!the watch has ended. The collection is gone or has a new name', '!this watch is closed', 'OK'])
   }
 
   // Every kind of value comes back the same from both sides.

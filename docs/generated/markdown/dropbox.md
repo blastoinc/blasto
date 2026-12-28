@@ -14,6 +14,14 @@ Read a text file from Dropbox. Fail if there is none.
 
 Example: `download("/menu.txt")`
 
+## downloadBytes
+
+`downloadBytes(path: string): string`
+
+Read any file from Dropbox as base64. Fail if there is none.
+
+Example: `downloadBytes("/menu.pdf")`
+
 ## upload
 
 `upload(path: string, body: string): string`

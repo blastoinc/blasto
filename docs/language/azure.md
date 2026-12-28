@@ -186,6 +186,7 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | Function | Result |
 | --- | --- |
 | `blobGet(container, blob)` | The text of the file. It fails if there is none. |
+| `blobGetBytes(container, blob)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `blobPut(container, blob, body)` | `OK`. It replaces an older file with the same name. |
 | `blobDelete(container, blob)` | `OK`. It fails if there is no such file. |
 | `queueSend(queue, message)` | The ID of the message. |
@@ -201,13 +202,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | `accountEnv` | `"AZURE_STORAGE_ACCOUNT"` | The variable with the name of the storage account. For blobs and queues only. |
 | `vaultUrlEnv` | `"AZURE_KEYVAULT_URL"` | The variable with the address of the vault. For `getSecret` only. |
 | `scope` | The one for the address | What the token of `request` is good for. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `blobPut`, `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- A file holds UTF-8 text up to 1 MiB. `blobPut` marks it as plain text.
+- `blobGet` returns UTF-8 text up to 1 MiB. `blobPut` marks the file as plain text unless you name another kind. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
 - A queue message holds up to 64 KiB. It cannot be empty or contain control characters, apart from tabs and new lines.
 - Blobs and queues work in the public Azure cloud only. `getSecret` also accepts vault addresses from Azure China and Azure Government. For a client secret there, set `AZURE_AUTHORITY_HOST` to the sign-in address of that cloud.
 - `blasto:aws` and `blasto:gcp` also have a `getSecret`. Import each one in its own file.

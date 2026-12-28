@@ -3,7 +3,16 @@
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const BLOB: &[Input] = &[Input::Text("container"), Input::Text("blob")];
-const STORAGE: &[&str] = &["blobGet", "blobPut", "blobDelete", "queueSend"];
+const STORAGE: &[&str] = &[
+    "blobGet",
+    "blobGetBytes",
+    "blobPut",
+    "blobDelete",
+    "queueSend",
+];
+
+// The calls that take headers.
+const SAVES: &[&str] = &["blobPut", "request", "requestBytes", "requestFull"];
 
 pub(super) static MODULE: Module = Module {
     name: "azure",
@@ -12,6 +21,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "blobGet",
             rust: "blasto_azure_blob_get",
+            inputs: BLOB,
+        },
+        Function {
+            name: "blobGetBytes",
+            rust: "blasto_azure_blob_get_bytes",
             inputs: BLOB,
         },
         Function {
@@ -74,7 +88,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",

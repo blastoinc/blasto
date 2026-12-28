@@ -1,8 +1,9 @@
 // Speak to MongoDB itself over a socket, or to a REST gateway if its address is
 // set. A reply starts with "=" for text, "!" for a reason or "!#" for a code.
 // Reasons never repeat an address, a filter, a document or a database message.
-async function host_mongodb(request, env) {
+async function host_mongodb(request, env, run) {
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
+  if (request.shape) return mongodbListen(request, read, run)
   const endpoint = read(request.endpoint)
   if (!endpoint) return mongodbServer(request, read)
   if (request.refused) return '!' + request.refused
@@ -55,7 +56,14 @@ const mongodbLarge = 'the reply exceeds 1 MiB. Use a narrower filter'
 const mongodbRefused = 'the database refused the user name or password'
 
 async function mongodbServer(request, read) {
+  return mongodbLimited(lines => mongodbRun(request, read, lines))
+}
+
+// Work with a time limit, and close every connection at the end. With `keep`,
+// they stay open if the work was done.
+async function mongodbLimited(work, keep) {
   const lines = []
+  let done = false
   let timer
   const late = new Promise((_, reject) => {
     timer = setTimeout(() => reject('the database took too long to answer'), 30000)
@@ -63,7 +71,9 @@ async function mongodbServer(request, read) {
   // A string is a fixed reason and a number is a code. Anything else could hold
   // private details.
   try {
-    return '=' + await Promise.race([mongodbRun(request, read, lines), late])
+    const text = await Promise.race([work(lines), late])
+    done = true
+    return '=' + text
   } catch (error) {
     if (typeof error === 'number') return `!#${error}`
     return '!' + (typeof error === 'string' ? error : 'could not connect to the database')
@@ -71,8 +81,218 @@ async function mongodbServer(request, read) {
     clearTimeout(timer)
     // The call is over, so it must not try another server or change anything.
     lines.over = true
-    for (const line of lines) line.close()
+    if (!keep || !done) for (const line of lines) line.close()
   }
+}
+
+// Keep a connection open that follows the changes of a collection.
+async function mongodbListen({ shape, stream, timeoutMs, call }, read, run) {
+  const name = `mongodb ${stream}`
+  if (shape === 'open') {
+    if (read(call.endpoint)) return '!' + call.refused
+    const after = {}
+    const start = () => mongodbLimited(async lines => {
+      after.open = await mongodbFollow(call, read, lines, after.token)
+      return ''
+    }, true)
+    const reply = await start()
+    if (reply === '=') run.open.set(name, mongodbWatch(after, start, timeoutMs))
+    return reply
+  }
+  const watch = run.open.get(name)
+  if (shape === 'close') {
+    run.open.delete(name)
+    await watch?.close()
+    return '='
+  }
+  return watch ? watch.next() : '!this watch is closed'
+}
+
+// A few changes at a time. A whole pile of large ones would not fit into one reply.
+const mongodbFew = ['batchSize', 4n]
+
+// Ask for the changes after `token`, or from now on.
+async function mongodbFollow(call, read, lines, token) {
+  const pipeline = mongodbParse(call.document)
+  if (!pipeline.every(item => item instanceof Map)) throw 'a filter or document is not valid JSON'
+  const given = mongodbDocument(call.filter)
+  if (given.size && !token) token = given
+  for (const item of [given, ...pipeline]) mongodbBytes(item)
+  const { ask, fresh } = await mongodbReady(call, read, lines)
+  const how = mongodbMap([
+    ...call.fullDocument ? [['fullDocument', 'updateLookup']] : [],
+    ...call.beforeChange ? [['fullDocumentBeforeChange', 'whenAvailable']] : [],
+    ...token ? [['resumeAfter', token]] : [],
+  ])
+  const reply = await ask(['aggregate', call.collection || 1n], ['pipeline', [mongodbMap([['$changeStream', how]]), ...pipeline]], ['cursor', mongodbMap([mongodbFew])], ...fresh)
+  return { ask, cursor: reply.get('cursor'), batch: 'firstBatch', close: () => { for (const line of lines) line.close() } }
+}
+
+function mongodbWatch(state, start, timeoutMs) {
+  // The server lost its place or its role. Another try can go on from there.
+  const passing = [6, 7, 43, 63, 89, 91, 133, 134, 150, 189, 234, 262, 9001, 10107, 11600, 11602, 13388, 13435, 13436]
+  const ready = []
+  // A question that is still on its way when the time runs out stays here for
+  // the next call.
+  let coming
+  let closed = false
+  const learn = () => {
+    const { cursor, batch } = state.open
+    const items = cursor.get(batch)
+    ready.push(...items.map(mongodbJson))
+    const token = cursor.get('postBatchResumeToken') ?? items.at(-1)?.get('_id')
+    if (token) state.token = mongodbDocument(mongodbJson(token))
+  }
+  const more = async () => {
+    const { ask, cursor } = state.open
+    const id = cursor.get('id')
+    if (!id) return { over: '!the watch has ended. The collection is gone or has a new name' }
+    try {
+      const name = cursor.get('ns').replace(/^[^.]*\./, '')
+      const reply = await ask(['getMore', mongodbLong(id)], ['collection', name], mongodbFew, ['maxTimeMS', 1000n])
+      state.open = { ...state.open, cursor: reply.get('cursor'), batch: 'nextBatch' }
+    } catch (error) {
+      if (typeof error === 'number' && !passing.includes(error)) return { over: `!#${error}` }
+      if (typeof error === 'string') return { over: '!' + error }
+      state.open.close()
+      const end = Date.now() + 15000
+      for (let pause = 100; ; pause = Math.min(pause * 2, 2000)) {
+        if (closed) return { over: '!this watch is closed' }
+        const reply = await start()
+        if (closed) state.open.close()
+        if (reply === '=') break
+        if (Date.now() > end || (reply.startsWith('!#') && !passing.includes(Number(reply.slice(2))))) return { over: reply }
+        await new Promise(done => setTimeout(done, pause))
+      }
+    }
+    return {}
+  }
+  learn()
+  return {
+    async next() {
+      const end = Date.now() + timeoutMs
+      for (;;) {
+        if (ready.length) return '=' + ready.shift()
+        coming ??= more()
+        let timer
+        const late = new Promise(done => { timer = setTimeout(done, Math.max(0, end - Date.now())) })
+        const found = await Promise.race([coming, late])
+        clearTimeout(timer)
+        if (!found) return '='
+        coming = undefined
+        if (found.over) {
+          state.open.close()
+          return found.over
+        }
+        learn()
+      }
+    },
+    // Tell the server that nobody reads on, if it is not busy with a question.
+    async close() {
+      closed = true
+      const { ask, cursor, close } = state.open
+      const id = cursor.get('id')
+      if (!coming && id) {
+        const name = cursor.get('ns').replace(/^[^.]*\./, '')
+        const wait = new Promise(done => setTimeout(done, 1000))
+        await Promise.race([ask(['killCursors', name], ['cursors', [mongodbLong(id)]]).catch(() => {}), wait])
+      }
+      close()
+    },
+  }
+}
+
+// Find the server and the database of a call.
+async function mongodbReady(request, read, lines) {
+  const database = request.databaseIsEnv ? read(request.database) : request.database
+  if (!database) throw `missing environment variable ${request.database}`
+  const uri = read(request.uri)
+  if (!uri) throw `missing environment variable ${request.uri}`
+  const place = await mongodbPlace(uri, request.uri)
+  const line = await mongodbOpen(place, lines)
+  return {
+    line,
+    ask: (...parts) => line.ask(database, mongodbMap(parts)),
+    safe: place.concern.size ? [['writeConcern', place.concern]] : [],
+    fresh: place.level ? [['readConcern', mongodbMap([['level', place.level]])]] : [],
+  }
+}
+
+const mongodbHex = text => mongodbSpecial(7, Uint8Array.from(text.match(/../g), pair => parseInt(pair, 16)))
+
+// A file is one document in BUCKET.files and one for each part in BUCKET.chunks.
+// Every MongoDB driver uses this form, which is called GridFS.
+async function mongodbFiles({ action, collection, field, document }, metadata, { ask, safe, fresh }) {
+  const files = `${collection}.files`
+  const chunks = `${collection}.chunks`
+  const torn = 'a part of the saved file is missing'
+  const most = 16 * mongodbLimit
+  const remove = async (place, filter, limit, concern = safe) => (await ask(['delete', place], ['deletes', [mongodbMap([['q', mongodbMap(filter)], ['limit', limit]])]], ...concern)).get('n')
+  if (action === 'uploadFile') {
+    const size = 255 * 1024
+    const plain = atob(document)
+    // The first file of a bucket also makes its indexes.
+    const found = await ask(['find', files], ['projection', mongodbMap([['_id', 1n]])], ['limit', 1n], ['singleBatch', true])
+    if (!found.get('cursor').get('firstBatch').length) {
+      for (const [place, name, keys, more] of [[files, 'filename_1_uploadDate_1', ['filename', 'uploadDate'], []], [chunks, 'files_id_1_n_1', ['files_id', 'n'], [['unique', true]]]]) {
+        await ask(['createIndexes', place], ['indexes', [mongodbMap([['key', mongodbMap(keys.map(key => [key, 1n]))], ['name', name], ...more])]])
+      }
+    }
+    const id = mongodbNewId()
+    try {
+      // Send about 4 MiB at a time.
+      for (let from = 0; from < plain.length; from += 16 * size) {
+        const parts = []
+        for (let at = from; at < Math.min(plain.length, from + 16 * size); at += size) {
+          const bytes = Uint8Array.from(plain.slice(at, at + size), char => char.charCodeAt(0))
+          parts.push(mongodbMap([['_id', mongodbNewId()], ['files_id', id], ['n', BigInt(at / size)], ['data', mongodbSpecial(5, mongodbBinary(bytes, 0))]]))
+        }
+        await ask(['insert', chunks], ['documents', parts], ...safe)
+      }
+      const file = [['_id', id], ['length', mongodbLong(BigInt(plain.length))], ['chunkSize', BigInt(size)],
+        ['uploadDate', mongodbSpecial(9, mongodbLong(BigInt(Date.now())).bytes)], ['filename', field], ...metadata.size ? [['metadata', metadata]] : []]
+      await ask(['insert', files], ['documents', [mongodbMap(file)]], ...safe)
+    } catch (error) {
+      // Leave nothing behind. The server may have saved the file although it
+      // reported a problem, so remove it first and its parts after that.
+      const plain = [['writeConcern', mongodbMap([['w', 1n]])]]
+      await remove(files, [['_id', id]], 1n, plain).then(() => remove(chunks, [['files_id', id]], 0n, plain)).catch(() => {})
+      throw error
+    }
+    return Array.from(id.bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  }
+  const id = /^[\da-f]{24}$/i.test(field) ? mongodbHex(field) : field
+  if (action === 'deleteFile') {
+    const count = await remove(files, [['_id', id]], 1n)
+    await remove(chunks, [['files_id', id]], 0n)
+    return String(count)
+  }
+  const [file] = (await ask(['find', files], ['filter', mongodbMap([['_id', id]])], ['limit', 1n], ['singleBatch', true], ...fresh)).get('cursor').get('firstBatch')
+  if (!file) throw 'no file has this ID'
+  const length = Number(file.get('length'))
+  if (!(length >= 0)) throw torn
+  if (length > most) throw 'the file exceeds 16 MiB'
+  const parts = []
+  let size = 0
+  // Eight parts at a time have the usual size. A larger part comes alone.
+  const batch = ['batchSize', Number(file.get('chunkSize')) > mongodbLimit / 2 ? 1n : 8n]
+  let cursor = (await ask(['find', chunks], ['filter', mongodbMap([['files_id', id]])], ['sort', mongodbMap([['n', 1n]])], batch, ...fresh)).get('cursor')
+  for (let from = 'firstBatch'; ; from = 'nextBatch') {
+    for (const part of cursor.get(from)) {
+      const bytes = part.get('data')?.bytes
+      size += bytes?.length ?? 0
+      if (!bytes || Number(part.get('n')) !== parts.length || size > length) throw torn
+      parts.push(bytes)
+    }
+    if (!cursor.get('id')) break
+    cursor = (await ask(['getMore', mongodbLong(cursor.get('id'))], ['collection', chunks], batch)).get('cursor')
+  }
+  if (size < length) throw torn
+  const all = mongodbJoin(parts)
+  // Three bytes make four letters, so whole groups can be joined.
+  const texts = []
+  for (let at = 0; at < all.length; at += 8190) texts.push(btoa(String.fromCharCode(...all.subarray(at, at + 8190))))
+  return texts.join('')
 }
 
 async function mongodbRun(request, read, lines) {
@@ -80,6 +300,10 @@ async function mongodbRun(request, read, lines) {
   const filter = mongodbDocument(request.filter)
   const sort = mongodbDocument(request.sort)
   const projection = mongodbDocument(request.projection)
+  if (action.endsWith('File')) {
+    mongodbBytes(filter)
+    return mongodbFiles(request, filter, await mongodbReady(request, read, lines))
+  }
   const several = ['insertMany', 'aggregate', 'transaction'].includes(action)
   const given = several ? mongodbParse(request.document) : request.document ? mongodbDocument(request.document) : new Map()
   if (several && !(Array.isArray(given) && given.every(item => item instanceof Map))) {
@@ -96,16 +320,7 @@ async function mongodbRun(request, read, lines) {
   // Turn the values into bytes before anything connects.
   for (const item of [filter, sort, projection, ...several ? given : [given]]) mongodbBytes(item)
 
-  const database = request.databaseIsEnv ? read(request.database) : request.database
-  if (!database) throw `missing environment variable ${request.database}`
-  const uri = read(request.uri)
-  if (!uri) throw `missing environment variable ${request.uri}`
-  const place = await mongodbPlace(uri, request.uri)
-  const line = await mongodbOpen(place, lines)
-
-  const ask = (...parts) => line.ask(database, mongodbMap(parts))
-  const safe = place.concern.size ? [['writeConcern', place.concern]] : []
-  const fresh = place.level ? [['readConcern', mongodbMap([['level', place.level]])]] : []
+  const { line, ask, safe, fresh } = await mongodbReady(request, read, lines)
   // Read every document of a search, up to the size limit.
   const list = async (reply) => {
     const texts = []
@@ -425,7 +640,8 @@ function mongodbLine(socket) {
       const start = await take(4)
       const size = new DataView(start.buffer, start.byteOffset).getInt32(0, true)
       if (size < 26) throw 'the address did not answer like a MongoDB server'
-      if (size > 8 * mongodbLimit) throw mongodbLarge
+      // A reply is one document of up to 16 MiB with a little around it.
+      if (size > 17 * mongodbLimit) throw mongodbLarge
       const rest = await take(size - 4)
       const view = new DataView(rest.buffer, rest.byteOffset, rest.length)
       if (view.getInt32(8, true) !== 2013 || rest[16] !== 0) throw 'the address did not answer like a MongoDB server'

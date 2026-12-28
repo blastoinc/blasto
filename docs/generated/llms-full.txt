@@ -192,6 +192,12 @@ Example: `find("drinks")`
 - `aggregate(collection: string, pipeline: string): string`: Run a list of steps, such as grouping and adding up. Return a JSON list. Example: `aggregate("drinks", "[{\"$sort\":{\"price\":1}}]")`
 - `command(command: string): string`: Run any database command and return its whole reply as JSON. Example: `command("{\"ping\":1}")`
 - `transaction(commands: string): string`: Run commands that all succeed or all fail. Return their replies as a JSON list. Example: `transaction("[{\"delete\":\"drinks\",\"deletes\":[]}]")`
+- `uploadFile(name: string, bytes: string): string`: Save a file from base64 bytes and return its ID. Example: `uploadFile("menu.txt", "VGVh")`
+- `downloadFile(id: string): string`: Return the bytes of a saved file as base64. Example: `downloadFile("65f0c0ffee65f0c0ffee65f0")`
+- `deleteFile(id: string): string`: Delete a saved file and return how many were removed. Example: `deleteFile("65f0c0ffee65f0c0ffee65f0")`
+- `watch(collection?: string): string`: Follow the changes of a collection. Return a value for next and close. Example: `watch("orders")`
+- `next(watch: string): string`: Wait for the next change and return it as JSON. Example: `next(changes)`
+- `close(watch: string): string`: Stop following the changes. Example: `close(changes)`
 
 ### blasto:redis
 
@@ -261,6 +267,11 @@ Example: `produce("orders", "Tea")`
 - `getOffsets(group: string): string`: Read the place of a group in each topic as a JSON list. Example: `getOffsets("kitchen")`
 - `saveOffset(group: string, topic: string, offset: string): string`: Move a group to another place in a topic. Example: `saveOffset("kitchen", "orders", "0")`
 - `deleteGroup(group: string): string`: Forget a group and its places. Example: `deleteGroup("kitchen")`
+- `joinGroup(group: string, topics?: list | string): string`: Share the messages of topics with other programs in a group, and return a reader. Example: `joinGroup("kitchen", ["orders"])`
+- `next(reader: string): string`: Read the text of the next messages in this program's share as a JSON list. Example: `next(reader)`
+- `nextFull(reader: string): string`: Read the next messages with their topic, place, key, time and headers as a JSON list. Example: `nextFull(reader)`
+- `done(reader: string): string`: Save that the messages up to here are done. Returns OK. Example: `done(reader)`
+- `close(reader: string): string`: Leave the group, so that others take over at once. Returns OK. Example: `close(reader)`
 - `command(name: string, fields: string): string`: Send any Kafka request and return its whole reply as JSON. Example: `command("DescribeCluster", "{}")`
 
 ### blasto:rabbitmq
@@ -313,6 +324,7 @@ Save files in S3, send messages with SQS and read secrets on AWS.
 Example: `s3Get("cafe", "menu.txt")`
 
 - `s3Get(bucket: string, key: string): string`: Read a text file from S3. Fail if there is none. Example: `s3Get("cafe", "menu.txt")`
+- `s3GetBytes(bucket: string, key: string): string`: Read any file from S3 as base64. Fail if there is none. Example: `s3GetBytes("cafe", "menu.pdf")`
 - `s3Put(bucket: string, key: string, body: string): string`: Save text in S3. Replace an older file with the same key. Example: `s3Put("cafe", "menu.txt", "Tea")`
 - `s3Delete(bucket: string, key: string): string`: Delete an S3 object. Succeed even if it was already gone. Example: `s3Delete("cafe", "menu.txt")`
 - `sqsSend(queueUrl: string, message: string): string`: Send a message to SQS and return the message ID. Example: `sqsSend("https://sqs.example/queue", "Tea")`
@@ -328,6 +340,7 @@ Save files, send messages and read secrets on Google Cloud.
 Example: `storageGet("cafe", "menu.txt")`
 
 - `storageGet(bucket: string, object: string): string`: Read a text object from Cloud Storage. Fail if there is none. Example: `storageGet("cafe", "menu.txt")`
+- `storageGetBytes(bucket: string, object: string): string`: Read any file from Cloud Storage as base64. Fail if there is none. Example: `storageGetBytes("cafe", "menu.pdf")`
 - `storagePut(bucket: string, object: string, body: string): string`: Save text in Cloud Storage. Replace an older object with the same name. Example: `storagePut("cafe", "menu.txt", "Tea")`
 - `storageDelete(bucket: string, object: string): string`: Delete a Cloud Storage object. Fail if there is none. Example: `storageDelete("cafe", "menu.txt")`
 - `pubsubPublish(topic: string, message: string): string`: Publish a message and return its ID. Example: `pubsubPublish("orders", "Tea")`
@@ -343,6 +356,7 @@ Save files, send messages and read secrets on Azure.
 Example: `blobGet("cafe", "menu.txt")`
 
 - `blobGet(container: string, blob: string): string`: Read a text blob. Fail if there is none. Example: `blobGet("cafe", "menu.txt")`
+- `blobGetBytes(container: string, blob: string): string`: Read any file from Blob Storage as base64. Fail if there is none. Example: `blobGetBytes("cafe", "menu.pdf")`
 - `blobPut(container: string, blob: string, body: string): string`: Save a text blob. Replace an older file with the same name. Example: `blobPut("cafe", "menu.txt", "Tea")`
 - `blobDelete(container: string, blob: string): string`: Delete a blob. Fail if there is none. Example: `blobDelete("cafe", "menu.txt")`
 - `queueSend(queue: string, message: string): string`: Send a queue message and return its ID. Example: `queueSend("orders", "Tea")`
@@ -358,6 +372,7 @@ Save files in Spaces and call the DigitalOcean API.
 Example: `spacesGet("cafe", "menu.txt")`
 
 - `spacesGet(bucket: string, key: string): string`: Read a text file from Spaces. Fail if there is none. Example: `spacesGet("cafe", "menu.txt")`
+- `spacesGetBytes(bucket: string, key: string): string`: Read any file from Spaces as base64. Fail if there is none. Example: `spacesGetBytes("cafe", "menu.pdf")`
 - `spacesPut(bucket: string, key: string, body: string): string`: Save text in Spaces. Replace an older file with the same key. Example: `spacesPut("cafe", "menu.txt", "Tea")`
 - `spacesDelete(bucket: string, key: string): string`: Delete a Spaces object. Succeed even if it was already gone. Example: `spacesDelete("cafe", "menu.txt")`
 - `spacesRequest(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Send any method and path to Spaces and return the reply as text. The path starts with the bucket. Example: `spacesRequest("GET", "/cafe-menu?list-type=2", "")`
@@ -377,9 +392,11 @@ Save files in R2, save text in Workers KV and call the Cloudflare API.
 Example: `r2Get("menu.txt")`
 
 - `r2Get(key: string): string`: Read a text file from R2. Fail if there is none. Example: `r2Get("menu.txt")`
+- `r2GetBytes(key: string): string`: Read any file from R2 as base64. Fail if there is none. Example: `r2GetBytes("menu.pdf")`
 - `r2Put(key: string, body: string): string`: Save text in R2. Replace an older file with the same key. Example: `r2Put("menu.txt", "Tea")`
 - `r2Delete(key: string): string`: Delete an R2 object. Succeed even if it was already gone. Example: `r2Delete("menu.txt")`
 - `kvGet(key: string): string`: Read text from Workers KV. Fail if there is none. Example: `kvGet("drink")`
+- `kvGetBytes(key: string): string`: Read any file from Workers KV as base64. Fail if there is none. Example: `kvGetBytes("photo")`
 - `kvPut(key: string, value: string): string`: Save text in Workers KV. Replace any older value. Example: `kvPut("drink", "Mint tea")`
 - `kvDelete(key: string): string`: Delete a KV key. Succeed even if nothing was saved. Example: `kvDelete("drink")`
 - `apiGet(path: string): string`: Call the Cloudflare API with GET and return the reply as text. Example: `apiGet("/user")`
@@ -395,6 +412,7 @@ Save text files in Bunny Storage and clear the delivery cache.
 Example: `getFile("menu.txt")`
 
 - `getFile(path: string): string`: Read a text file from Bunny Storage. Fail if there is none. Example: `getFile("menu.txt")`
+- `getFileBytes(path: string): string`: Read any file from Bunny Storage as base64. Fail if there is none. Example: `getFileBytes("menu.pdf")`
 - `putFile(path: string, body: string): string`: Save a text file. Replace an older file and create missing folders. Example: `putFile("menu.txt", "Tea")`
 - `deleteFile(path: string): string`: Delete a file. If the path is a folder, delete everything in it. Example: `deleteFile("menu.txt")`
 - `listFiles(folderPath: string): string`: List a folder as JSON with the name and type of each entry. Example: `listFiles("/")`
@@ -410,6 +428,7 @@ Save, read and list text files in Dropbox.
 Example: `download("/menu.txt")`
 
 - `download(path: string): string`: Read a text file from Dropbox. Fail if there is none. Example: `download("/menu.txt")`
+- `downloadBytes(path: string): string`: Read any file from Dropbox as base64. Fail if there is none. Example: `downloadBytes("/menu.pdf")`
 - `upload(path: string, body: string): string`: Save a text file. Replace an older file and create missing folders. Example: `upload("/menu.txt", "Tea")`
 - `deleteFile(path: string): string`: Delete a file. If the path is a folder, delete everything in it. Example: `deleteFile("/menu.txt")`
 - `listFolder(path: string): string`: List a folder as JSON with the name, path and type of each entry. Example: `listFolder("/")`
@@ -424,6 +443,7 @@ Save, read and find text files in Google Drive.
 Example: `download("file-id")`
 
 - `download(fileId: string): string`: Read a text file from Google Drive by ID. Example: `download("file-id")`
+- `downloadBytes(fileId: string): string`: Read any file from Google Drive as base64. Fail if there is none. Example: `downloadBytes("file-id")`
 - `upload(name: string, body: string): string`: Create a text file in the top folder and return its ID. Example: `upload("menu.txt", "Tea")`
 - `deleteFile(fileId: string): string`: Delete a file permanently. A folder ID deletes the files in it too. Example: `deleteFile("file-id")`
 - `listFiles(query: string): string`: Find files and return JSON with the id, name and mimeType of each. Example: `listFiles("name = 'menu.txt'")`
@@ -569,6 +589,7 @@ Example: `listFiles("menu")`
 
 - `listFiles(query: string): string`: Find files by name, or list the top folder when the text is empty. Example: `listFiles("menu")`
 - `download(id: string): string`: Read a text file by its ID. Example: `download("01MENU")`
+- `downloadBytes(id: string): string`: Read any file from OneDrive as base64. Fail if there is none. Example: `downloadBytes("01MENU")`
 - `upload(name: string, body: string): string`: Save a file. Replace an older file with the same name. Example: `upload("menu.txt", "Tea")`
 - `deleteFile(id: string): string`: Delete a file by its ID. Example: `deleteFile("01MENU")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any path of OneDrive with your token and return the reply as text. Example: `request("GET", "/menu", "")`
@@ -1009,6 +1030,7 @@ Save, read and delete files in Amazon S3.
 Example: `get("cafe", "menu.txt")`
 
 - `get(bucket: string, key: string): string`: Read a text file from S3. Fail if there is none. Example: `get("cafe", "menu.txt")`
+- `getBytes(bucket: string, key: string): string`: Read any file from S3 as base64. Fail if there is none. Example: `getBytes("cafe", "menu.pdf")`
 - `put(bucket: string, key: string, body: string): string`: Save text in S3. Replace an older file with the same key. Example: `put("cafe", "menu.txt", "Tea")`
 - `delete(bucket: string, key: string): string`: Delete an S3 object. Succeed even if it was already gone. Example: `delete("cafe", "menu.txt")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return the reply as text. Example: `request("GET", "/cafe?list-type=2&prefix=menus/", "")`
@@ -1022,6 +1044,7 @@ Save, read and delete files in Cloudflare R2.
 Example: `get("menu.txt")`
 
 - `get(key: string): string`: Read a text file from R2. Fail if there is none. Example: `get("menu.txt")`
+- `getBytes(key: string): string`: Read any file from R2 as base64. Fail if there is none. Example: `getBytes("menu.pdf")`
 - `put(key: string, body: string): string`: Save text in R2. Replace an older file with the same key. Example: `put("menu.txt", "Tea")`
 - `delete(key: string): string`: Delete an R2 object. Example: `delete("menu.txt")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of R2 with a signed request and return the reply as text. Example: `request("GET", "/BUCKET?list-type=2&prefix=menus/", "")`
