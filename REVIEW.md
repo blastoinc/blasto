@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Sign in to Amazon's Kafka with an AWS key
+
+Source preview. `blasto:kafka` could not sign in to Amazon MSK with an AWS key. With `awsRegionEnv` it now can, from native programs and Workers. It signs an address with the key and sends that as the access token, in the form that Amazon's own signing package makes. The secret key is never sent.
+
+- Every connection gets a fresh signature, so nothing has to be renewed.
+- The key comes only from the usual AWS variables. Finding the role of an AWS server would need Amazon's larger package.
+- `awsRegionEnv` together with a named password or token stops with a reason.
+
+In `tests/kafka.mjs` a small door in front of two real Kafka servers checks the signature and then lets everything through. No AWS account was used.
+
+[language.blastospec](spec/language.blastospec) revision 71 changes the rule for owner review. No website or package was published.
 ## Send any everyday command to an older Memcached sign-in
 
 Source preview. An address with a user name uses the older binary form of Memcached, and there `command` always failed. It now sends the 18 everyday commands in that form. The reply is the same JSON as in the text form, so a program does not need to know which one its server uses. The newer commands that start with `m` do not exist in the binary form, except `mn`. They still return a reason that names `?protocol=ascii`.

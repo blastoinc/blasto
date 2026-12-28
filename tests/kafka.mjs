@@ -5,7 +5,7 @@
 // of the messages, so both sides must agree with them.
 import assert from 'node:assert/strict'
 import { execFile, execFileSync, spawn } from 'node:child_process'
-import { pbkdf2Sync, randomBytes } from 'node:crypto'
+import { createHash, createHmac, pbkdf2Sync, randomBytes } from 'node:crypto'
 import { mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import http from 'node:http'
@@ -31,6 +31,7 @@ const calls = {
   saveOffset: 'saveOffset(a, b, c)', saveSecond: 'saveOffset(a, b, c, { partition: 1 })', deleteGroup: 'deleteGroup(a)', command: 'command(a, b)', there: 'command(a, b, { server: 1 })', other: 'command(a, b, { server: 2 })', nowhere: 'command(a, b, { server: 9 })',
   own: 'consume(a, { certificateEnv: "CAFE_CERTIFICATE", certificateKeyEnv: "CAFE_KEY" })',
   signed: 'consume(a, { userEnv: "CAFE_USER", passwordEnv: "CAFE_PASSWORD" })', token: 'consume(a, { accessTokenEnv: "CAFE_TOKEN" })',
+  aws: 'consume(a, { awsRegionEnv: "AWS_REGION" })', mixed: 'consume(a, { awsRegionEnv: "AWS_REGION", accessTokenEnv: "CAFE_TOKEN" })',
 }
 const names = [...new Set(Object.values(calls).map(code => code.split('(')[0]))]
 writeFileSync(join(folder, 'cafe.blasto'), `import { ${names.join(', ')} } from "blasto:kafka";
@@ -76,7 +77,7 @@ const free = () => new Promise(done => {
   const server = net.createServer().listen(0, '127.0.0.1', () => { const { port } = server.address(); server.close(() => done(port)) })
 })
 const control = await free()
-const ports = [[await free(), await free(), await free(), await free()], [await free(), await free(), await free(), await free()]]
+const ports = [[await free(), await free(), await free(), await free(), await free(), await free()], [await free(), await free(), await free(), await free(), await free(), await free()]]
 const [open, signed, safe, strict] = ports[0]
 const password = 'pa"ss,=é'
 const certificate = (name, ...extra) => execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-days', '2',
@@ -90,15 +91,15 @@ certificate('sam', '-CA', 'signer.pem', '-CAkey', 'signer.key', ...client)
 certificate('stranger', ...client)
 writeFileSync(join(folder, 'both.pem'), readFileSync(join(folder, 'kafka.key'), 'utf8') + readFileSync(join(folder, 'kafka.pem'), 'utf8'))
 const login = 'org.apache.kafka.common.security'
-ports.forEach(([open, signed, safe, strict], at) => writeFileSync(join(folder, `server${at}.properties`), `
+ports.forEach(([open, signed, safe, strict, behind, front], at) => writeFileSync(join(folder, `server${at}.properties`), `
 process.roles=${at ? 'broker' : 'broker,controller'}
 node.id=${at + 1}
 controller.quorum.voters=1@127.0.0.1:${control}
 controller.listener.names=CONTROLLER
 inter.broker.listener.name=OPEN
-listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
-advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict}
-listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,STRICT:SSL,CONTROLLER:PLAINTEXT
+listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict},BEHIND://127.0.0.1:${behind}${at ? '' : `,CONTROLLER://127.0.0.1:${control}`}
+advertised.listeners=OPEN://127.0.0.1:${open},SIGNED://127.0.0.1:${signed},SAFE://127.0.0.1:${safe},STRICT://127.0.0.1:${strict},BEHIND://127.0.0.1:${front}
+listener.security.protocol.map=OPEN:PLAINTEXT,SIGNED:SASL_PLAINTEXT,SAFE:SASL_SSL,STRICT:SSL,BEHIND:PLAINTEXT,CONTROLLER:PLAINTEXT
 listener.name.signed.sasl.enabled.mechanisms=SCRAM-SHA-512,PLAIN
 listener.name.signed.scram-sha-512.sasl.jaas.config=${login}.scram.ScramLoginModule required;
 listener.name.signed.plain.sasl.jaas.config=${login}.plain.PlainLoginModule required user_plain="plain-secret";
@@ -121,6 +122,66 @@ transaction.state.log.min.isr=1
 transaction.state.log.num.partitions=3
 group.initial.rebalance.delay.ms=0
 `))
+// Kafka itself does not know an AWS key. A door in front of each server checks it
+// the way Amazon does, and then lets everything through.
+const aws = { AWS_ACCESS_KEY_ID: 'PRACTICEID', AWS_SECRET_ACCESS_KEY: 'practice/secret+key' }
+let session = ''
+let problem
+const hash = text => createHash('sha256').update(text).digest('hex')
+const allowed = said => {
+  const token = /^n,,\x01auth=Bearer ([\w-]+)\x01\x01$/.exec(said)[1]
+  const url = new URL(Buffer.from(token, 'base64url').toString())
+  assert.equal(url.host, 'kafka.eu-west-1.amazonaws.com')
+  const [, query, signature] = /^\?(.+)&X-Amz-Signature=([0-9a-f]{64})&User-Agent=blasto$/.exec(url.search)
+  const read = name => url.searchParams.get(name)
+  const time = read('X-Amz-Date')
+  assert(Math.abs(Date.parse(time.replace(/(....)(..)(..)T(..)(..)(..)Z/, '$1-$2-$3T$4:$5:$6Z')) - Date.now()) < 60000)
+  const scope = `${time.slice(0, 8)}/eu-west-1/kafka-cluster/aws4_request`
+  const fields = { Action: 'kafka-cluster:Connect', 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256', 'X-Amz-Credential': `${aws.AWS_ACCESS_KEY_ID}/${scope}`,
+    'X-Amz-Date': time, 'X-Amz-Expires': '900', ...session && { 'X-Amz-Security-Token': session }, 'X-Amz-SignedHeaders': 'host' }
+  const safe = text => encodeURIComponent(text).replace(/[!'()*]/g, letter => `%${letter.charCodeAt(0).toString(16).toUpperCase()}`)
+  assert.equal(query, Object.entries(fields).map(([name, value]) => `${name}=${safe(value)}`).join('&'))
+  const text = `AWS4-HMAC-SHA256\n${time}\n${scope}\n${hash(`GET\n/\n${query}\nhost:${url.host}\n\nhost\n${hash('')}`)}`
+  const key = scope.split('/').reduce((key, part) => createHmac('sha256', key).update(part).digest(), `AWS4${aws.AWS_SECRET_ACCESS_KEY}`)
+  return createHmac('sha256', key).update(text).digest('hex') === signature
+}
+const doors = await Promise.all(ports.map(([, , , , behind, front]) => new Promise(done => {
+  const door = net.createServer(socket => {
+    socket.on('error', () => {})
+    let held = Buffer.alloc(0)
+    const listen = data => {
+      held = Buffer.concat([held, data])
+      if (held.length < 4 || held.length < held.readInt32BE(0) + 4) return
+      const frame = held.subarray(4, held.readInt32BE(0) + 4)
+      held = held.subarray(frame.length + 4)
+      const body = frame.subarray(10 + frame.readInt16BE(8))
+      const answer = (...parts) => {
+        const all = Buffer.concat([frame.subarray(4, 8), ...parts])
+        const size = Buffer.alloc(4)
+        size.writeInt32BE(all.length)
+        socket.write(Buffer.concat([size, all]))
+      }
+      try {
+        if (frame.readInt16BE(0) === 17) {
+          assert.equal(body.toString('utf8', 2), 'OAUTHBEARER')
+          return answer(Buffer.from([0, 0, 0, 0, 0, 1, 0, 11]), Buffer.from('OAUTHBEARER'))
+        }
+        assert.equal(frame.readInt16BE(0), 36)
+        if (!allowed(body.toString('utf8', 4))) return answer(Buffer.from([0, 58, 255, 255, 0, 0, 0, 0]))
+        answer(Buffer.from([0, 0, 255, 255, 0, 0, 0, 0]))
+      } catch (error) {
+        problem = error
+        return socket.destroy()
+      }
+      socket.off('data', listen)
+      const inside = net.connect(behind, '127.0.0.1')
+      inside.on('error', () => socket.destroy())
+      if (held.length) inside.write(held)
+      socket.pipe(inside).pipe(socket)
+    }
+    socket.on('data', listen)
+  }).listen(front, '127.0.0.1', () => done(door))
+})))
 const java = (heap, ...args) => [`-Xmx${heap}`, '-cp', join(kafka, 'libs', '*'), ...args]
 const tool = (main, args, input = '') => new Promise((done, fail) => {
   const child = execFile('java', java('256m', main, ...args), { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem.slice(0, 2000) + out.slice(0, 2000))) : done(out))
@@ -411,6 +472,28 @@ try {
       assert(!said.includes('secret'))
     }
   }
+  // Sign in with an AWS key at the door in front of Kafka.
+  for (const [side, use] of Object.entries(sides)) {
+    const words = `${side}-java`
+    const env = { ...aws, KAFKA_BROKERS: `127.0.0.1:${ports[0][5]}`, AWS_REGION: 'eu-west-1' }
+    const { AWS_ACCESS_KEY_ID: id, ...half } = env
+    for (const [more, action, wanted] of [
+      [env, 'aws', '["Mint tea"]'],
+      [{ ...env, AWS_SESSION_TOKEN: "practice//token+1==(!*')" }, 'aws', '["Mint tea"]'],
+      [{ ...env, KAFKA_USER: 'nobody' }, 'aws', '["Mint tea"]'],
+      [{ ...env, AWS_SECRET_ACCESS_KEY: 'wrong-secret' }, 'aws', '!Kafka refused the AWS key'],
+      [{ ...env, KAFKA_BROKERS: `127.0.0.1:${signed}` }, 'aws', '!Kafka does not accept an AWS key here'],
+      [half, 'aws', '!missing environment variable AWS_ACCESS_KEY_ID'],
+      [{ ...env, AWS_REGION: '' }, 'aws', '!missing environment variable AWS_REGION'],
+      [{ ...env, AWS_REGION: 'eu/west' }, 'aws', '!environment variable AWS_REGION must hold a region such as us-east-1'],
+      [{ ...env, CAFE_TOKEN: 'a' }, 'mixed', '!sign in with AWS or with a password or token, not both'],
+    ]) {
+      session = more.AWS_SESSION_TOKEN ?? ''
+      assert.equal(await use(more, action, words), wanted, `${side} ${wanted} ${problem?.stack ?? ''}`)
+      assert.equal(problem, undefined)
+    }
+  }
+
   // Show the server a certificate. It asks for one on this port.
   const file = name => join(folder, name)
   const read = name => readFileSync(file(name), 'utf8')
@@ -483,6 +566,7 @@ try {
   throw error
 } finally {
   for (const server of servers) server.kill()
+  for (const door of doors) door.close()
   await stopped
   rmSync(folder, { recursive: true, force: true })
 }

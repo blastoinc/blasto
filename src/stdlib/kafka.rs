@@ -122,6 +122,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "awsRegionEnv",
+            rust: "aws_region_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "certificateEnv",
             rust: "certificate_env",
             kind: OptionKind::Env,
@@ -277,6 +282,7 @@ mod runtime {
         assert_eq!(data["url"], "KAFKA_BROKERS");
         assert_eq!(data["password"], "KAFKA_PASSWORD");
         assert_eq!(data["signIn"], false);
+        assert_eq!(data["awsRegion"], "");
         assert_eq!(data["frames"].as_array().unwrap().len(), 2);
         assert!(!sent.contains("Tea"));
     }

@@ -480,6 +480,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("kafka", "userEnv", "The variable with the user name. The default is KAFKA_USER."),
     ("kafka", "passwordEnv", "The variable with the password. The default is KAFKA_PASSWORD."),
     ("kafka", "accessTokenEnv", "The variable with an access token, used in place of a password."),
+    ("kafka", "awsRegionEnv", "The variable with the AWS region, to sign in to Amazon MSK with your AWS key in place of a password."),
     ("kafka", "certificateEnv", "The variable with your own certificate, as a path or as text. The default is KAFKA_CERTIFICATE."),
     ("kafka", "certificateKeyEnv", "The variable with the key of your certificate. The default is KAFKA_CERTIFICATE_KEY."),
     ("kafka", "key", "Keep messages with the same key in order, in one partition."),

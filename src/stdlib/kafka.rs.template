@@ -15,6 +15,7 @@ struct BlastoKafkaOptions {
     user_env: Option<&'static str>,
     password_env: Option<&'static str>,
     access_token_env: Option<&'static str>,
+    aws_region_env: Option<&'static str>,
     certificate_env: Option<&'static str>,
     certificate_key_env: Option<&'static str>,
     key: Option<String>,
@@ -39,6 +40,7 @@ struct BlastoKafkaCall {
     user_env: &'static str,
     password_env: &'static str,
     token_env: Option<&'static str>,
+    aws_region_env: Option<&'static str>,
     /// A program that names a variable expects to sign in with it.
     sign_in: bool,
     certificate_env: &'static str,
@@ -58,6 +60,7 @@ impl BlastoKafkaCall {
             user_env: options.user_env.unwrap_or("KAFKA_USER"),
             password_env: options.password_env.unwrap_or("KAFKA_PASSWORD"),
             token_env: options.access_token_env,
+            aws_region_env: options.aws_region_env,
             sign_in: options.user_env.or(options.password_env).is_some(),
             certificate_env: options.certificate_env.unwrap_or("KAFKA_CERTIFICATE"),
             certificate_key_env: options.certificate_key_env.unwrap_or("KAFKA_CERTIFICATE_KEY"),

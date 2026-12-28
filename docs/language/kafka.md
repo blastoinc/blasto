@@ -133,7 +133,22 @@ Each variable can hold the text of the file instead. If one PEM file holds both,
 
 This works in native programs. Cloudflare does not let a Worker show a certificate here, so a Worker returns a reason.
 
-Amazon's own sign-in for Kafka is not supported.
+### Use an AWS key
+
+**Source preview.** Amazon runs Kafka for you under the name **Amazon MSK**. It can let in programs by their AWS key, so there is no extra password to keep. Name the variable that holds your region with `awsRegionEnv`.
+
+```sh
+export KAFKA_BROKERS='b-1.cafe.example.kafka.us-east-1.amazonaws.com:9098'
+export AWS_REGION='us-east-1'
+export AWS_ACCESS_KEY_ID='your key ID'
+export AWS_SECRET_ACCESS_KEY='your secret key'
+```
+
+```text
+consume("orders", { awsRegionEnv: "AWS_REGION" })
+```
+
+Use port 9098 inside AWS and 9198 from the internet. Add `AWS_SESSION_TOKEN` for a short-lived key. Blasto signs in again for each call and never sends the secret key. It reads the key only from these variables, not from the role of an AWS server. This works in native programs and Workers.
 
 ## Send any other request
 
@@ -188,6 +203,7 @@ Every function also takes these options.
 | `urlEnv` | Another variable for the servers, in place of `KAFKA_BROKERS`. |
 | `userEnv` and `passwordEnv` | Other variables for the user name and password. |
 | `accessTokenEnv` | The variable with an access token. |
+| `awsRegionEnv` | The variable with the AWS region, to sign in to Amazon MSK with your AWS key. |
 | `certificateEnv` and `certificateKeyEnv` | Other variables for your own certificate and its key. |
 | `restEnv` | Another variable for the web service, in place of `KAFKA_REST_URL`. |
 
