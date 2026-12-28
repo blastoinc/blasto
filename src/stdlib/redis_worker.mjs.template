@@ -273,11 +273,13 @@ function redisRefused(action, reply) {
 async function redisJoin(action, url, name, opened, place) {
   const all = url.split(/,(?=\s*rediss?:\/\/)/).map(one => one.trim())
   if (!all.every(one => /^rediss?:\/\//.test(one))) throw `environment variable ${name} must start with redis:// or rediss://`
-  for (const one of place ? all.slice(0, 1) : all) {
+  // Every address has the same sign-in, so one is enough for a known server.
+  const list = place ? all.slice(0, 1) : all
+  for (const one of list) {
     try {
       return await redisEnter(action, one, name, opened, place, all.length > 1)
     } catch (error) {
-      if (typeof error === 'string' || one === all.at(-1)) throw error
+      if (typeof error === 'string' || one === list.at(-1)) throw error
     }
   }
 }

@@ -196,13 +196,14 @@ try {
   web = spawn(join(folder, 'web'), ['--port', String(webPort)], { env: { ...env, PORT: String(webPort) }, stdio: 'ignore' })
   const visit = async () => { try { return await (await fetch(`http://127.0.0.1:${webPort}/drink`)).text() } catch { return '' } }
   await until(async () => (await visit()).includes('Tea'), 'the web server did not start')
-  assert.equal(await sides.worker(['get', 'drink', '']), 'Tea')
+  const two = { REDIS_URL: `${address(ports[home])},${address(ports[other])}` }
+  for (const settings of [env, two]) assert.equal(await sides.worker(['get', 'drink', ''], settings), 'Tea')
   servers[owner].kill('SIGKILL')
   await until(() => ask(ports[owner], 'PING').then(() => false, () => true), 'the server is still there')
   for (const at of [home, other]) await ask(ports[at], 'CLUSTER', 'SETSLOT', slot, 'NODE', ids[other])
   await ask(ports[other], 'SET', 'drink', 'New tea')
   assert.match(await visit(), /New tea/)
-  assert.equal(await sides.worker(['get', 'drink', '']), 'New tea')
+  for (const settings of [env, two]) assert.equal(await sides.worker(['get', 'drink', ''], settings), 'New tea')
   console.log('Redis Cluster calls passed as a native program and as a Worker')
 } finally {
   web?.kill()
