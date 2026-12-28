@@ -753,6 +753,59 @@ fn gdrive_reaches_the_mock_server() {
 
 #[test]
 #[ignore = "downloads packages for the first build"]
+fn gdrive_request_uses_the_google_sign_in() {
+    let program = build("gdrive-sign-in", &general("gdrive"));
+    let dir = program.parent().unwrap();
+    // A made-up service account. Its key signs the token on this computer, so
+    // the test never asks Google.
+    let made = Command::new("openssl")
+        .args(["genpkey", "-algorithm", "RSA", "-pkeyopt"])
+        .arg("rsa_keygen_bits:2048")
+        .output()
+        .unwrap();
+    assert!(made.status.success(), "{made:?}");
+    let key = String::from_utf8(made.stdout).unwrap().replace('\r', "");
+    let account = format!(
+        r#"{{"type":"service_account","project_id":"cafe","private_key_id":"sample","private_key":"{}","client_email":"cafe@cafe.test"}}"#,
+        key.replace('\n', "\\n")
+    );
+    let file = dir.join("account.json");
+    fs::write(&file, account).unwrap();
+    let mock = Mock::new(|request| gdrive_reply(request, 200));
+    let mut env = vec![
+        ("GOOGLE_DRIVE_API_URL", mock.url.clone()),
+        ("GOOGLE_DRIVE_ACCESS_TOKEN", String::new()),
+        (
+            "GOOGLE_APPLICATION_CREDENTIALS",
+            file.to_str().unwrap().into(),
+        ),
+    ];
+    let path = "/drive/v3/files/abc123?alt=media";
+    assert_eq!(run(&program, "GET", path, "", &env), "Tea");
+    let said = mock.seen()[0].header("authorization").to_owned();
+    // The start of a signed token, {"alg" as base64.
+    assert!(said.starts_with("Bearer ey"), "{said}");
+    assert_eq!(said.split('.').count(), 3, "{said}");
+    // The variable still comes first.
+    env[1].1 = "sample-token".into();
+    assert_eq!(run(&program, "GET", path, "", &env), "Tea");
+    let seen = mock.seen();
+    assert_eq!(seen[1].header("authorization"), "Bearer sample-token");
+    // A bad path is refused before the sign-in, and a missing file has a reason.
+    env[1].1 = String::new();
+    env[2].1 = dir.join("missing.json").to_str().unwrap().into();
+    let said = run(&program, "GET", path, "", &env);
+    assert!(
+        said.contains("set GOOGLE_DRIVE_ACCESS_TOKEN or sign in"),
+        "{said}"
+    );
+    let said = run(&program, "GET", "no-slash", "", &env);
+    assert!(!said.contains("sign in"), "{said}");
+    assert_eq!(mock.seen().len(), 2);
+}
+
+#[test]
+#[ignore = "downloads packages for the first build"]
 fn gdrive_rejected_token_returns_a_reason() {
     let program = build("gdrive-401", GDRIVE);
     let mock = Mock::new(|request| gdrive_reply(request, 401));

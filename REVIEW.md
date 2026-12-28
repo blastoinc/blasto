@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Call all of Google Drive with your Google sign-in
+
+Source preview. In `blasto:gdrive`, `request`, `requestBytes` and `requestFull` needed a token in a variable. A native program now uses the Google sign-in of the computer when `GOOGLE_DRIVE_ACCESS_TOKEN` is not set, as `download` and `upload` already did. A named `tokenEnv` or a connected account still comes first and never falls back to another account.
+
+`tests/stdlib_sdk_mock.rs` signs in with a made-up service account and reads the header on a local server. No Google account was used. A Worker still needs a token or a connected account.
+
+[language.blastospec](spec/language.blastospec) revision 65 changes the rule for owner review. No website or package was published.
+
 ## Call Dropbox as the app
 
 Source preview. Dropbox has calls that take the key and the secret of an app, not the token of a person. [`blasto:dropbox`](docs/language/dropbox.md#reach-the-rest-of-dropbox) could not send them. `appKeyEnv` and `appSecretEnv` now choose this sign-in for `request`, `requestBytes` and `requestFull`.

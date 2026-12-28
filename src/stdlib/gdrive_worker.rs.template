@@ -36,3 +36,8 @@ fn blasto_gdrive_message(request: &BlastoGdriveRequest, account: &str) -> String
         quoted(account)
     )
 }
+
+// Only a native program can use the Google sign-in of a computer.
+fn blasto_gdrive_person() -> Result<Option<String>, String> {
+    Ok(None)
+}

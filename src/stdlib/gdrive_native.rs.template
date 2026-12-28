@@ -87,6 +87,16 @@ fn blasto_gdrive_sign_in() -> Result<String, String> {
     token.ok().flatten().map(|token| token.token).ok_or(help)
 }
 
+// The Google sign-in of this computer for request, when no variable holds a
+// token. It stays off the server's own threads, like every other call.
+fn blasto_gdrive_person() -> Result<Option<String>, String> {
+    if std::env::var(BLASTO_GDRIVE_TOKEN).is_ok_and(|token| !token.is_empty()) {
+        return Ok(None);
+    }
+    let failed = |_| "the Google sign-in failed".to_owned();
+    std::thread::spawn(blasto_gdrive_sign_in).join().map_err(failed)?.map(Some)
+}
+
 fn blasto_gdrive_exchange(
     request: BlastoGdriveRequest,
     account: Option<BlastoAccount>,
