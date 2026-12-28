@@ -63,6 +63,10 @@ Source preview. Blasto could open packed Kafka messages but sent its own unpacke
 
 [language.blastospec](spec/language.blastospec) revision 53 changes the rule for owner review. No website or package was published.
 
+## Ignore an encrypted greeting in the mail test
+
+`tests/imap.mjs` points a program that wants encryption at a pretend server that has none. The greeting holds random bytes. When they looked like a broken command, the pretend server stopped the whole test. It now ignores a greeting that it cannot read. With such bytes forced in, the old test fails each time and the new one passes. Blasto itself did not change.
+
 ## Wait for new mail over IMAP
 
 Source preview. A program could read a mailbox but had to keep asking for news. [`waitForMail`](docs/language/imap.md#wait-for-new-mail) of `blasto:imap` waits with the `IDLE` command and returns the lasting ID of the next message.
