@@ -22,7 +22,7 @@ const kafka = resolve(process.argv[3])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-kafka-'))
 const calls = {
   produce: 'produce(a, b)', keyed: 'produce(a, b, { key: c, headers: "{\\"shop\\":\\"é\\"}" })', placed: 'produce(a, b, { partition: 1 })',
-  small: 'produce(a, b, { compress: true })', smallMany: 'produceMany(a, b, { compress: true })',
+  small: 'produce(a, b, { compress: true })', smallMany: 'produceMany(a, b, { compress: true })', shaped: 'produceMany(a, b, { compressAs: c })',
   produceMany: 'produceMany(a, b)', consume: 'consume(a)', grouped: 'consume(a, { group: b })', few: 'consume(a, { group: b, limit: 2 })',
   readMessages: 'readMessages(a)', part: 'readMessages(a, { partition: 1 })', from: 'readMessages(a, { partition: 0, offset: b, limit: 2 })', first: 'readMessages(a, { offset: b })',
   look: 'readMessages(a, { group: b })', patient: 'consume(a, { group: b, waitMs: 3000 })', listTopics: 'listTopics()', describeTopic: 'describeTopic(a)',
@@ -343,6 +343,27 @@ try {
     const rooms = await Promise.all(['there', 'other'].map(async server => JSON.parse(await use(plain, server, 'DescribeLogDirs', { topics: null })).results))
     const size = topic => rooms.flat().flatMap(({ topics }) => topics).find(({ name }) => name === topic).partitions[0].partitionSize
     assert(size(small) * 2 < size(large), `${size(small)} and ${size(large)}`)
+    // The other forms too. Kafka's own tool opens each one, and the server
+    // opens it as well when the topic keeps its messages in another form.
+    await Promise.all(['snappy', 'lz4', 'zstd'].map(async form => {
+      const [same, other] = [`${side}-${form}`, `${side}-${form}-gzip`]
+      assert.equal(await use(plain, 'createTopic', other), 'OK')
+      assert.equal(await use(plain, 'setSetting', other, 'compression.type', 'gzip'), 'OK')
+      for (const topic of [same, other]) {
+        assert.equal(JSON.parse(await use(plain, 'shaped', topic, list, form)).length, few.length)
+        const said = await tool('org.apache.kafka.tools.consumer.ConsoleConsumer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', topic, '--from-beginning', '--max-messages', String(few.length), '--timeout-ms', '30000'])
+        assert.deepEqual(said.trimEnd().split('\n'), few, topic)
+      }
+      // Kafka keeps the bytes as they came, so their size shows the form.
+      // Longer than one block of snappy and lz4.
+      const longer = long + long.slice(0, 50000)
+      const [found] = (await Promise.all(['there', 'other'].map(async server => JSON.parse(await use(plain, server, 'DescribeLogDirs', { topics: null })).results))).flat().flatMap(({ topics }) => topics).filter(({ name }) => name === same)
+      assert(found.partitions[0].partitionSize * 1.5 < size(large), `${form} ${found.partitions[0].partitionSize}`)
+      assert.equal(await use(plain, 'shaped', same, [longer], form), JSON.stringify([{ partition: 0, offset: few.length }]))
+      const back = await tool('org.apache.kafka.tools.consumer.ConsoleConsumer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', same, '--partition', '0', '--offset', String(few.length), '--max-messages', '1', '--timeout-ms', '30000'])
+      assert.equal(back.replace(/\n$/, ''), longer)
+    }))
+    assert.equal(await use(plain, 'shaped', small, ['Tea'], 'zip'), '!compressAs can be gzip, snappy, lz4 or zstd')
   }))
 
   // Sign in with a password in three ways, or with a token.

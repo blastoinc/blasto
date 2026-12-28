@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send Kafka messages as snappy, lz4 or zstd
+
+Source preview. `blasto:kafka` read all four forms of Kafka but sent only gzip. `compressAs` now picks `gzip`, `snappy`, `lz4` or `zstd` for `produce` and `produceMany`. `compress: true` still means gzip.
+
+- The four forms share one search for repeated text. Snappy uses the blocks of Java programs. Zstd keeps its text plain and uses the usual tables, so it is quick to write and less small than the official program makes it.
+- In `tests/kafka.mjs`, Kafka's own tool opens messages of each form from a native program and a Worker. Topics that store gzip make the server open them too.
+- Not included: a choice of levels.
+
+[language.blastospec](spec/language.blastospec) revision 64 changes the rule for owner review. No website or package was published.
+
 ## Call Dropbox as the app
 
 Source preview. Dropbox has calls that take the key and the secret of an app, not the token of a person. [`blasto:dropbox`](docs/language/dropbox.md#reach-the-rest-of-dropbox) could not send them. `appKeyEnv` and `appSecretEnv` now choose this sign-in for `request`, `requestBytes` and `requestFull`.

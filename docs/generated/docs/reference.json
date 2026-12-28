@@ -4194,6 +4194,10 @@
           "name": "compress"
         },
         {
+          "description": "Make messages smaller in this form: gzip, snappy, lz4 or zstd.",
+          "name": "compressAs"
+        },
+        {
           "description": "Use only this numbered part of the topic.",
           "name": "partition"
         },
