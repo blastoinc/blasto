@@ -62,6 +62,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "userToken",
+            rust: "user_token",
+            kind: OptionKind::TextFor(&[]),
+        },
+        OptionField {
             name: "headers",
             rust: "headers",
             kind: OptionKind::Headers,
@@ -121,5 +126,15 @@ mod runtime {
             Default::default()
         )
         .is_err());
+        for token in ["", "sb_secret_tea", "a..c", "a.b.c\r\nx: y", "a.b.c.d"] {
+            let options = BlastoSupabaseOptions {
+                user_token: Some(token.into()),
+                ..Default::default()
+            };
+            assert_eq!(
+                blasto_supabase_select("menu".into(), "".into(), options).unwrap_err(),
+                "userToken is not the access token of a signed-in person"
+            );
+        }
     }
 }
