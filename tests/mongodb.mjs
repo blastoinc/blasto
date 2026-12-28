@@ -74,7 +74,7 @@ const port = await free()
 writeFileSync(join(folder, 'key'), randomBytes(48).toString('base64'), { mode: 0o600 })
 mkdirSync(join(folder, 'data'))
 const server = spawn(process.argv[3] ?? 'mongod', ['--port', port, '--bind_ip', '127.0.0.1', '--dbpath', join(folder, 'data'),
-  '--replSet', 'cafe', '--keyFile', join(folder, 'key'), '--wiredTigerCacheSizeGB', '0.25', '--quiet'], { stdio: 'ignore' })
+  '--replSet', 'cafe', '--keyFile', join(folder, 'key'), '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--setParameter', 'enableTestCommands=1'], { stdio: 'ignore' })
 const failed = new Promise((_, reject) => server.on('error', reject))
 const stopped = new Promise(done => server.on('exit', done))
 try {
@@ -84,7 +84,7 @@ try {
   const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
   const text = value => typeof value === 'string' ? value : JSON.stringify(value)
   const native = (env, args) => new Promise((done, fail) => execFile(join(folder, 'cafe'), args, { env, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.slice(0, -1))))
-  const worker = async (env, args) => (await run(program, args, env)).replace(/\n$/, '')
+  const worker = async (env, args) => (await run(program, args, env, { maxBytes: 1 << 24 })).replace(/\n$/, '')
   const pad = args => [...args.map(text), '', '', ''].slice(0, 4)
 
   // Set up the group and its people through the local exception for a new server.
@@ -216,6 +216,13 @@ try {
     assert.equal(await write(env, only(id)), '!no file has this ID')
     assert.equal(await write(env, pad(['menus', 'tea.txt', 'V?'])), '!write the bytes of the file as base64')
     assert.equal(await write(env, pad(['menus', '', ''])), '!use a file name such as menu.pdf')
+    // The server saves a file and still reports a problem. Nothing stays behind.
+    const counts = async () => [await write(env, pad(['countDocuments', 'fs.files', '{}'])), await write(env, pad(['countDocuments', 'fs.chunks', '{}']))]
+    const before = await counts()
+    const problem = { failCommands: ['insert'], namespace: 'cafe.fs.files', writeConcernError: { code: 64, errmsg: 'waiting for replication timed out' } }
+    assert.match(await write(env, pad(['admin', { configureFailPoint: 'failCommand', mode: { times: 1 }, data: problem }])), /"ok":1/)
+    assert.match(await write(env, pad(['upload', 'torn.txt', 'VGVh', '{}'])), /^!/)
+    assert.deepEqual(await counts(), before)
   }
   // Text in a program ends at 1 MiB, but a file can come from somewhere else.
   const most = await worker(env, pad(['upload', 'large', letters(16777215) + 'VA==', '{}']))
@@ -254,6 +261,13 @@ try {
     const later = await side(env, pad(['watch', 'orders', 'a,b', changes[0]._id]))
     assert.deepEqual(later.split('\n'), [...lines.slice(1), 'OK'])
     assert.equal(await side(env, pad(['watch', 'orders', 'a', 'short'])), '!no change came in time\nOK')
+
+    // Ten large changes wait together. They do not fit into one reply.
+    const large = Array.from({ length: 10 }, (_, at) => ({ _id: `large-${at}`, text: 'x'.repeat(900000) }))
+    for (const item of large) assert.equal(await worker(env, pad(['insertOne', 'orders', item])), item._id)
+    const pile = await side(env, pad(['watch', 'orders', large.map(() => 'a').join(','), changes[2]._id]))
+    assert.deepEqual(pile.split('\n').slice(0, -1).map(line => JSON.parse(line).documentKey._id), large.map(item => item._id))
+    await side(env, pad(['deleteMany', 'orders', { text: { $exists: true } }]))
 
     // The whole database, with the document before and after.
     await side(env, pad(['command', { collMod: 'orders', changeStreamPreAndPostImages: { enabled: true } }]))

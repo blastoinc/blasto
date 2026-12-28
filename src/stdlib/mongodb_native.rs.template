@@ -341,8 +341,13 @@ async fn blasto_mongodb_files(
             saved = files.insert_one(file).await.map(|_| ());
         }
         if let Err(error) = saved {
-            // Leave no parts behind that belong to no file.
-            let _ = chunks.delete_many(doc! { "files_id": id }).await;
+            // Leave nothing behind. The server may have saved the file although
+            // it reported a problem, so remove it first and its parts after that.
+            let plain = mongodb::options::WriteConcern::nodes(1);
+            let file = files.delete_one(doc! { "_id": id }).write_concern(plain.clone());
+            if file.await.is_ok() {
+                let _ = chunks.delete_many(doc! { "files_id": id }).write_concern(plain).await;
+            }
             return Err(reason(error));
         }
         return Ok(id.to_hex());

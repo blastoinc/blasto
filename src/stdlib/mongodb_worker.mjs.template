@@ -108,6 +108,9 @@ async function mongodbListen({ shape, stream, timeoutMs, call }, read, run) {
   return watch ? watch.next() : '!this watch is closed'
 }
 
+// A few changes at a time. A whole pile of large ones would not fit into one reply.
+const mongodbFew = ['batchSize', 4n]
+
 // Ask for the changes after `token`, or from now on.
 async function mongodbFollow(call, read, lines, token) {
   const pipeline = mongodbParse(call.document)
@@ -121,7 +124,7 @@ async function mongodbFollow(call, read, lines, token) {
     ...call.beforeChange ? [['fullDocumentBeforeChange', 'whenAvailable']] : [],
     ...token ? [['resumeAfter', token]] : [],
   ])
-  const reply = await ask(['aggregate', call.collection || 1n], ['pipeline', [mongodbMap([['$changeStream', how]]), ...pipeline]], ['cursor', new Map()], ...fresh)
+  const reply = await ask(['aggregate', call.collection || 1n], ['pipeline', [mongodbMap([['$changeStream', how]]), ...pipeline]], ['cursor', mongodbMap([mongodbFew])], ...fresh)
   return { ask, cursor: reply.get('cursor'), batch: 'firstBatch', close: () => { for (const line of lines) line.close() } }
 }
 
@@ -146,7 +149,7 @@ function mongodbWatch(state, start, timeoutMs) {
     if (!id) return { over: '!the watch has ended. The collection is gone or has a new name' }
     try {
       const name = cursor.get('ns').replace(/^[^.]*\./, '')
-      const reply = await ask(['getMore', mongodbLong(id)], ['collection', name], ['maxTimeMS', 1000n])
+      const reply = await ask(['getMore', mongodbLong(id)], ['collection', name], mongodbFew, ['maxTimeMS', 1000n])
       state.open = { ...state.open, cursor: reply.get('cursor'), batch: 'nextBatch' }
     } catch (error) {
       if (typeof error === 'number' && !passing.includes(error)) return { over: `!#${error}` }
@@ -224,7 +227,7 @@ async function mongodbFiles({ action, collection, field, document }, metadata, {
   const chunks = `${collection}.chunks`
   const torn = 'a part of the saved file is missing'
   const most = 16 * mongodbLimit
-  const remove = async (place, filter, limit) => (await ask(['delete', place], ['deletes', [mongodbMap([['q', mongodbMap(filter)], ['limit', limit]])]], ...safe)).get('n')
+  const remove = async (place, filter, limit, concern = safe) => (await ask(['delete', place], ['deletes', [mongodbMap([['q', mongodbMap(filter)], ['limit', limit]])]], ...concern)).get('n')
   if (action === 'uploadFile') {
     const size = 255 * 1024
     const plain = atob(document)
@@ -250,8 +253,10 @@ async function mongodbFiles({ action, collection, field, document }, metadata, {
         ['uploadDate', mongodbSpecial(9, mongodbLong(BigInt(Date.now())).bytes)], ['filename', field], ...metadata.size ? [['metadata', metadata]] : []]
       await ask(['insert', files], ['documents', [mongodbMap(file)]], ...safe)
     } catch (error) {
-      // Leave no parts behind that belong to no file.
-      await remove(chunks, [['files_id', id]], 0n).catch(() => {})
+      // Leave nothing behind. The server may have saved the file although it
+      // reported a problem, so remove it first and its parts after that.
+      const plain = [['writeConcern', mongodbMap([['w', 1n]])]]
+      await remove(files, [['_id', id]], 1n, plain).then(() => remove(chunks, [['files_id', id]], 0n, plain)).catch(() => {})
       throw error
     }
     return Array.from(id.bytes, byte => byte.toString(16).padStart(2, '0')).join('')
