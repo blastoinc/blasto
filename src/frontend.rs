@@ -2420,13 +2420,13 @@ function main(): void {
             .unwrap_err()
             .message
             .contains("64"));
-        let batch = (0..16)
+        let batch = (0..64)
             .map(|n| format!("const values{n} = [{full}];"))
             .collect::<String>();
         let code = translate(&format!("function main(): void {{ {batch} }}")).unwrap();
         assert_eq!(code.lines.len(), code.rust.lines().count());
         let extra = format!("function main(): void {{ {batch} const extra = [0]; }}");
-        assert!(translate(&extra).unwrap_err().message.contains("1024"));
+        assert!(translate(&extra).unwrap_err().message.contains("4096"));
         assert!(!translate("function main(): void {}")
             .unwrap()
             .rust

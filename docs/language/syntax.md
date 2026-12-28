@@ -328,7 +328,7 @@ You can also guard a position or a character at the end of a chain, as in `if (c
 
 ### Fixed lists
 
-A fixed list such as `const prices = [4, 5, 6];` holds 1 to 64 values of the same type. A file can use up to 1,024 items across all fixed list literals. Use a fixed list when the items stay the same. For a list that starts empty, see **Grow a shopping list** below.
+A fixed list such as `const prices = [4, 5, 6];` holds 1 to 64 values of the same type. A program can use up to 4,096 items across all fixed list literals, counting the files it imports. Version 0.8.0 allows 1,024. Use a fixed list when the items stay the same. For a list that starts empty, see **Grow a shopping list** below.
 
 To choose between two fixed lists, give each list a name first. For example, use `const small = [1]; const large = [2, 3];` and then `total(ready ? large : small)`.
 

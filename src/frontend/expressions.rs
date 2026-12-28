@@ -2,6 +2,9 @@ use super::collections::is_collection_method;
 use super::enums::{after_brackets, after_parentheses};
 use super::*;
 
+/// Across every list literal in a program, including imported files.
+const MAX_LIST_ITEMS: usize = 4096;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Guard {
     Lookup,
@@ -274,8 +277,10 @@ impl<'a> Parser<'a> {
             if values.len() == 64 {
                 return self.error("a list supports at most 64 items");
             }
-            if self.list_items == 1024 {
-                return self.error("a program supports at most 1024 list items");
+            if self.list_items == MAX_LIST_ITEMS {
+                return self.error(format!(
+                    "a program supports at most {MAX_LIST_ITEMS} list items"
+                ));
             }
             self.list_items += 1;
             values.push(self.item(depth + 1, ty)?);

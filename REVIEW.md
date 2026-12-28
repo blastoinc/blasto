@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Room for larger programs
+
+Source preview. One program can now write 4,096 list items instead of 1,024. The count covers every imported file, and Blasto Pulse reached it with 26 files of rules. The limit still bounds what one source can make the compiler build. A single list still holds 64 items.
+
+[language.blastospec](spec/language.blastospec) revision 79 updates one rule for owner review. No website or package was published.
+
 ## Check an Ed25519 signature
 
 Source preview. `verifyEd25519(text, signature, publicKey)` in `blasto:crypto` answers `true` or `false`. Blasto could already check these signatures inside a sign-in token, but not on their own. Blasto Pulse needs it for its signed license.
