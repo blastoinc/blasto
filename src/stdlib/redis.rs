@@ -108,6 +108,16 @@ pub(super) static MODULE: Module = Module {
             rust: "timeout_ms",
             kind: OptionKind::CountFor(&["subscribe"]),
         },
+        OptionField {
+            name: "sharded",
+            rust: "sharded",
+            kind: OptionKind::FlagFor(&["subscribe"]),
+        },
+        OptionField {
+            name: "reconnect",
+            rust: "reconnect",
+            kind: OptionKind::FlagFor(&["subscribe"]),
+        },
     ],
     options_type: "BlastoRedisOptions",
     renamed: &[
@@ -122,6 +132,7 @@ pub(super) static MODULE: Module = Module {
         ("getBuffer", "getBytes"),
         ("setBuffer", "setBytes"),
         ("psubscribe", "subscribe"),
+        ("ssubscribe", "subscribe"),
         ("nextMessage", "next"),
         ("unsubscribe", "close"),
     ],
@@ -401,6 +412,37 @@ mod runtime {
         assert!(blasto_redis_text(large.clone().into_bytes()).is_ok());
         assert!(blasto_redis_text((large + "x").into_bytes()).is_err());
         assert!(blasto_redis_text(vec![0xff]).is_err());
+    }
+
+    #[test]
+    fn a_cluster_has_slots_and_several_addresses() {
+        // The first two values come from the Redis Cluster specification.
+        for (key, slot) in [
+            ("123456789", 0x31c3),
+            ("", 0),
+            ("foo", 12182),
+            ("{foo}.tea", 12182),
+            ("a{foo}{bar}", 12182),
+        ] {
+            assert_eq!(blasto_redis_slot(key.as_bytes()), slot, "{key}");
+        }
+        assert_ne!(blasto_redis_slot(b"{}foo"), blasto_redis_slot(b"{}bar"));
+        for (text, count) in [
+            ("redis://a", 1),
+            ("redis://:pa,ss@a:1", 1),
+            ("redis://a:1, rediss://b:2,redis://c", 3),
+        ] {
+            let found = blasto_redis_addresses(text);
+            assert_eq!(found.len(), count, "{text}");
+            assert!(found.iter().all(|one| blasto_redis_address(one)));
+        }
+        let options = BlastoRedisOptions {
+            sharded: Some(true),
+            pattern: Some(true),
+            ..Default::default()
+        };
+        let both = blasto_redis_subscribe(r#"["orders"]"#.into(), options);
+        assert!(both.unwrap_err().contains("whole name"));
     }
 
     #[test]

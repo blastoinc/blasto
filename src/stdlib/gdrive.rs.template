@@ -195,7 +195,16 @@ fn blasto_gdrive_request(
         timeout_ms: options.timeout_ms,
         answer: options.answer,
     };
-    let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
+    let mut request = blasto_rest_ready(request, options.headers)?;
+    // An account from blasto:oauth or a variable the program named comes first.
+    if request.auth == "bearer" && options.token_env.is_none() {
+        if let Some(token) = blasto_gdrive_person(&mut request.timeout_ms)? {
+            request.extra.push(("Authorization", format!("Bearer {token}")));
+            request.auth = "none";
+            request.token_env = "";
+        }
+    }
+    let reply = blasto_rest_transport(request)?;
     Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
 }
 

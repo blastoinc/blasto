@@ -13,6 +13,51 @@ Source preview. `blasto:mongodb` gains `uploadFile`, `downloadFile` and `deleteF
 `tests/mongodb.mjs` uses a real MongoDB server. Each side reads the files of the other, and the server steps down during a watch. MongoDB's Python driver read a file from Blasto and Blasto read one from it. That comparison was run once by hand.
 
 [language.blastospec](spec/language.blastospec) revision 68 changes the rule for owner review. No website or package was published.
+## Follow a Redis Cluster, use sharded channels and reconnect
+
+Source preview. `blasto:redis` talked to one server and stopped with a code when a cluster sent it elsewhere. It now follows the cluster in native programs and Workers, for single commands, transactions and subscriptions.
+
+- A server that does not hold a key runs nothing and names the right one, so asking there is safe. Blasto remembers the slot and, for a command whose first value is the key, goes straight there next time. If that server is gone, it starts again at the address. No command is sent twice after a server accepted it.
+- `REDIS_URL` can hold several addresses with commas between them.
+- `sharded` listens with `SSUBSCRIBE`. `reconnect` subscribes again after a break and follows a sharded channel to another server. Messages in between are lost, so it is off unless a program asks for it.
+- A native connection now notices a server that went away without a word.
+
+`tests/redis_cluster.mjs` starts a cluster of three real servers. It moves a key and a channel between them, breaks connections and stops a server. No hosted cluster was used.
+
+[language.blastospec](spec/language.blastospec) revision 67 changes the rule for owner review. No website or package was published.
+## Send any everyday command to an older Memcached sign-in
+
+Source preview. An address with a user name uses the older binary form of Memcached, and there `command` always failed. It now sends the 18 everyday commands in that form. The reply is the same JSON as in the text form, so a program does not need to know which one its server uses. The newer commands that start with `m` do not exist in the binary form, except `mn`. They still return a reason that names `?protocol=ascii`.
+
+`tests/memcached.mjs` runs the same list of commands against both forms, from a native program and a Worker. The binary form now also runs against a real Memcached with a saved password when `saslpasswd2` is installed. Before this, only a stand-in spoke it.
+
+[language.blastospec](spec/language.blastospec) revision 66 changes the rule for owner review. No website or package was published.
+## Call all of Google Drive with your Google sign-in
+
+Source preview. In `blasto:gdrive`, `request`, `requestBytes` and `requestFull` needed a token in a variable. A native program now uses the Google sign-in of the computer when `GOOGLE_DRIVE_ACCESS_TOKEN` is not set, as `download` and `upload` already did. A named `tokenEnv` or a connected account still comes first and never falls back to another account.
+
+`tests/stdlib_sdk_mock.rs` signs in with a made-up service account and reads the header on a local server. No Google account was used. A Worker still needs a token or a connected account.
+
+[language.blastospec](spec/language.blastospec) revision 65 changes the rule for owner review. No website or package was published.
+## Send Kafka messages as snappy, lz4 or zstd
+
+Source preview. `blasto:kafka` read all four forms of Kafka but sent only gzip. `compressAs` now picks `gzip`, `snappy`, `lz4` or `zstd` for `produce` and `produceMany`. `compress: true` still means gzip.
+
+- The four forms share one search for repeated text. Snappy uses the blocks of Java programs. Zstd keeps its text plain and uses the usual tables, so it is quick to write and less small than the official program makes it.
+- In `tests/kafka.mjs`, Kafka's own tool opens messages of each form from a native program and a Worker. Topics that store gzip make the server open them too.
+- Not included: a choice of levels.
+
+[language.blastospec](spec/language.blastospec) revision 64 changes the rule for owner review. No website or package was published.
+## Show Kafka and RabbitMQ a client certificate
+
+Source preview. Some servers know a program by its own certificate. `blasto:kafka` and `blasto:rabbitmq` could not show one. `KAFKA_CERTIFICATE` and `RABBITMQ_CERTIFICATE` now name it, as a path or as text, with the key in a second variable.
+
+- Without a name in the address, RabbitMQ signs in with the certificate itself, through `EXTERNAL`.
+- A Worker returns a reason. In a test with Cloudflare's own runtime, `node:tls` took a certificate and left it out without an error, so the server saw none.
+- `tests/kafka.mjs` and `tests/rabbitmq.mjs` use real servers. They try a known, an unknown and a missing certificate, a wrong key and files of the wrong kind.
+- Not tested: a hosted service. Not included: keys with a password, and certificates for the management API of RabbitMQ.
+
+[language.blastospec](spec/language.blastospec) revision 63 changes both rules for owner review. No website or package was published.
 
 ## Call Dropbox as the app
 

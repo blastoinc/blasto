@@ -4,11 +4,11 @@
 // this file stands in for one that speaks the older binary form, and another one
 // adds encryption.
 import assert from 'node:assert/strict'
-import { execFile, execFileSync, spawn } from 'node:child_process'
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import net from 'node:net'
-import { tmpdir, userInfo } from 'node:os'
+import { hostname, tmpdir, userInfo } from 'node:os'
 import { join, resolve } from 'node:path'
 import { Duplex } from 'node:stream'
 import tls from 'node:tls'
@@ -78,8 +78,9 @@ const wait = time => new Promise(done => setTimeout(done, time))
 const servers = []
 const failed = []
 const start = async (...args) => {
+  const env = typeof args[0] === 'object' ? { ...process.env, ...args.shift() } : process.env
   const port = await free()
-  const server = spawn('memcached', ['-l', '127.0.0.1', '-p', port, '-u', userInfo().username, ...args], { stdio: 'ignore' })
+  const server = spawn('memcached', ['-l', '127.0.0.1', '-p', port, '-u', userInfo().username, ...args], { stdio: 'ignore', env })
   servers.push(server)
   failed.push(new Promise((_, reject) => server.on('error', reject)))
   return port
@@ -122,8 +123,10 @@ const binary = net.createServer(socket => {
       }
       if (!signed) { send(0x20); continue }
       const old = store.get(key)
-      const save = value => { store.set(key, { value, version: ++version }); send(0) }
-      if (code === 0x00 || code === 0x1d) old ? send(0, old.value, { version: old.version, extra: '\0\0\0\0' }) : send(1, 'Not found')
+      const flags = extras === 8 ? extra.subarray(0, 4) : old?.flags
+      const late = extras === 8 && extra.readUInt32BE(4) === 30 * 24 * 60 * 60 + 1
+      const save = value => { if (late) store.delete(key); else store.set(key, { value, version: ++version, flags }); send(0) }
+      if (code === 0x00 || code === 0x1d) old ? send(0, old.value, { version: old.version, extra: old.flags }) : send(1, 'Not found')
       else if (code === 0x01) expected && !old ? send(1) : expected && old.version !== expected ? send(2) : save(value)
       else if (code === 0x02) old ? send(2) : save(value)
       else if (code === 0x03) old ? save(value) : send(1)
@@ -135,15 +138,17 @@ const binary = net.createServer(socket => {
         const step = extra.readBigUInt64BE(0)
         const number = BigInt(old.value.toString())
         const next = code === 0x05 ? number + step : number > step ? number - step : 0n
-        store.set(key, { value: Buffer.from(String(next)), version: ++version })
+        store.set(key, { value: Buffer.from(String(next)), version: ++version, flags })
         const bytes = Buffer.alloc(8)
         bytes.writeBigUInt64BE(next)
         send(0, bytes)
       } else if (code === 0x08) { store.clear(); send(0) }
       else if (code === 0x0b) send(0, '1.6.0')
       else if (code === 0x0e || code === 0x0f) old ? save(Buffer.concat(code === 0x0e ? [old.value, value] : [value, old.value])) : send(5)
+      else if (code === 0x10 && key) send(0)
       else if (code === 0x10) { send(0, '1.6.0', { key: 'version' }); send(0, String(store.size), { key: 'curr_items' }); send(0) }
       else if (code === 0x1c) send(old ? 0 : 1)
+      else if (code === 0x0a) send(0)
       else send(0x81)
     }
   })
@@ -157,6 +162,16 @@ try {
   const plain = await start()
   const guarded = await start('-Y', join(folder, 'people'))
   await new Promise(done => binary.listen(0, '127.0.0.1', done))
+  // A real server speaks it too, if the tool that saves its password is here.
+  const people = join(folder, 'people.db')
+  const saved = spawnSync('saslpasswd2', ['-p', '-c', '-f', people, '-a', 'memcached', '-u', hostname(), 'sam'], { input: 'pa@ss:é1' })
+  let older
+  if (saved.error?.code === 'ENOENT') console.log('Skipped the real server with the older binary form: saslpasswd2 is missing')
+  else {
+    assert.equal(saved.status, 0, String(saved.stderr))
+    writeFileSync(join(folder, 'memcached.conf'), `mech_list: plain\nsasldb_path: ${people}\n`)
+    older = await start({ SASL_CONF_PATH: folder }, '-S')
+  }
   secure = tls.createServer({ key: readFileSync(join(folder, 'cache.key')), cert: readFileSync(join(folder, 'cache.pem')) }, socket => {
     const inner = net.connect(plain, '127.0.0.1')
     for (const side of [socket, inner]) side.on('error', () => { socket.destroy(); inner.destroy() })
@@ -179,6 +194,7 @@ try {
       plain: `memcache://127.0.0.1:${plain}`,
       'text password': `memcache://${person}@127.0.0.1:${guarded}?protocol=ascii`,
       'binary password': `memcache://${person}@127.0.0.1:${binary.address().port}`,
+      ...older && { 'real binary password': `memcache://${person}@127.0.0.1:${older}` },
       encrypted: `memcache+tls://127.0.0.1:${secure.address().port}`,
     }
     for (const [place, url] of Object.entries(places)) {
@@ -242,14 +258,67 @@ try {
       await is('!the saved value is not UTF-8 text', 'get', 'photo')
       await is('!write the file as base64 text', 'save', 'photo', 'not base64!')
       await is(missing, 'file', 'none')
-      if (place === 'binary password') {
-        await is('!this cache uses the older form, which has no other commands. Try ?protocol=ascii at the end of the address', 'word', 'version')
+      // The everyday commands answer the same way in both forms.
+      const said = (reply, words = [], more = {}) => JSON.stringify({ reply, words, ...more })
+      const list = JSON.stringify
+      const word = '!the cache does not understand a word of this command'
+      await is(said('STORED'), 'send', 'set', list(['pie', '5', '0']), 'Apple')
+      await is(said('NOT_STORED'), 'send', 'add', list(['pie', '0', '0']), 'x')
+      await is(said('NOT_STORED'), 'send', 'replace', list(['none', '0', '0']), 'x')
+      await is(said('NOT_STORED'), 'send', 'append', list(['none', '0', '0']), 'x')
+      await is(said('STORED'), 'send', 'append', list(['pie', '0', '0']), ' 3')
+      await is(said('STORED'), 'send', 'prepend', list(['pie', '0', '0']), 'Hot ')
+      await is(said('END', [], { values: [{ key: 'pie', flags: 5, value: 'Hot Apple 3' }] }), 'command', 'get', list(['pie', 'none']))
+      await is(said('END'), 'command', 'get', list(['none']))
+      const [{ version: seen }] = JSON.parse(await call(url, 'command', 'gets', list(['pie']))).values
+      await is(said('STORED'), 'send', 'cas', list(['pie', '0', '0', seen]), 'Plum')
+      await is(said('EXISTS'), 'send', 'cas', list(['pie', '0', '0', seen]), 'x')
+      await is(said('NOT_FOUND'), 'send', 'cas', list(['none', '0', '0', '7']), 'x')
+      await is(said('END', [], { values: [{ key: 'pie', flags: 0, value: 'Plum' }] }), 'command', 'gat', list(['60', 'pie']))
+      await is(said('STORED'), 'photo', 'set', list(['raw', '4294967295', '0']), photo)
+      await is(said('END', [], { values: [{ key: 'raw', flags: 4294967295, valueBase64: photo }] }), 'command', 'get', list(['raw']))
+      await is(said('TOUCHED'), 'command', 'touch', list(['pie', '60']))
+      await is(said('NOT_FOUND'), 'command', 'touch', list(['none', '60']))
+      await is(said('NOT_FOUND'), 'command', 'incr', list(['none', '1']))
+      await is('!the saved value is not a whole number', 'command', 'incr', list(['pie', '1']))
+      await is(said('STORED'), 'send', 'set', list(['sum', '0', '0']), '7')
+      await is(said('10'), 'command', 'incr', list(['sum', '3']))
+      await is(said('0'), 'command', 'decr', list(['sum', '30']))
+      await is(said('DELETED'), 'command', 'delete', list(['sum']))
+      await is(said('NOT_FOUND'), 'command', 'delete', list(['sum']))
+      await is(said('STORED'), 'send', 'set', list(['sum', '0', '0']), '7')
+      await is(said('DELETED'), 'command', 'delete', list(['sum', '0']))
+      await is(said('END'), 'command', 'get', list(['sum']))
+      await is(said('STORED'), 'send', 'set', list(['late', '0', '-1']), 'x')
+      await is(said('END'), 'command', 'get', list(['late']))
+      await is(word, 'command', 'incr', list(['pie', 'x']))
+      await is(word, 'send', 'append', list(['pie', 'bad', '0']), 'x')
+      await is(word, 'send', 'prepend', list(['pie', '0', 'bad']), 'x')
+      await is(said('OK'), 'command', 'stats', list(['detail', 'on']))
+      if (place !== 'binary password') {
+        await is(said('STORED'), 'send', 'set', list(['cup:tea', '0', '0']), 'x')
+        await is(said('STORED'), 'send', 'set', list(['jar:tea', '0', '0']), 'x')
+        const { reply, lines } = JSON.parse(await call(url, 'command', 'stats', list(['detail', 'dump'])))
+        assert.equal(reply, 'END')
+        assert.deepEqual(lines.map(line => line.replace(/ get .*/, '')).sort(), ['PREFIX cup', 'PREFIX jar'])
+      }
+      await is(said('OK'), 'command', 'stats', list(['detail', 'off']))
+      await is(said('RESET'), 'command', 'stats', list(['reset']))
+      await is(said('MN'), 'word', 'mn')
+      assert.match(await call(url, 'word', 'version'), /^{"reply":"VERSION","words":\["1\.[^"]+"\]}$/)
+      assert.match(await call(url, 'word', 'stats'), /"STAT curr_items \d+"/)
+      await is(said('END', [], { values: [{ key: 'pie', flags: 0, value: 'Plum' }] }), 'command', 'get', list(['pie']))
+      if (place.includes('binary')) {
+        await is('!this cache uses the older form, which does not have this command. Try ?protocol=ascii at the end of the address', 'command', 'mg', list(['pie', 'v']))
+        await is(said('OK'), 'command', 'flush_all', list(['-1']))
+        await is(said('END'), 'command', 'get', list(['pie']))
+        await is(said('STORED'), 'send', 'set', list(['pie', '0', '0']), 'Plum')
+        await is(said('OK'), 'word', 'flush_all')
+        await is(said('END'), 'command', 'get', list(['pie']))
         continue
       }
 
-      // Any other command, with its reply as JSON.
-      const said = (reply, words = [], more = {}) => JSON.stringify({ reply, words, ...more })
-      const list = JSON.stringify
+      // Newer commands and the rest of the text form.
       await is(said('HD'), 'send', 'ms', list(['tea', 'T60', 'F5']), 'Mint tea')
       await is(said('VA', ['f5', 's8'], { value: 'Mint tea' }), 'command', 'mg', list(['tea', 'v', 'f', 's']))
       await is(said('EN'), 'command', 'mg', list(['none', 'v']))
@@ -263,11 +332,8 @@ try {
       await is(said('END', [], { values: [{ key: 'tea', flags: 5, value: 'Mint tea 3' }] }), 'command', 'get', list(['tea', 'none']))
       await is(said('STORED'), 'send', 'set', list(['sum', '0', '0']), '7')
       await is(said('VA', [], { value: '10' }), 'command', 'ma', list(['sum', 'v', 'D3']))
-      await is(said('10'), 'command', 'incr', list(['sum', '0']))
       await is(said('HD'), 'command', 'md', list(['sum']))
       await is(said('NF'), 'command', 'md', list(['sum']))
-      await is(said('MN'), 'word', 'mn')
-      assert.equal(JSON.parse(await call(url, 'word', 'version')).reply, 'VERSION')
       assert.match(await call(url, 'command', 'me', list(['tea'])), /^{"reply":"ME","words":\["tea","exp=/)
       assert.match(await call(url, 'command', 'stats', list(['settings'])), /"STAT maxbytes \d+"/)
       assert.match(await call(url, 'command', 'lru_crawler metadump', list(['all'])), /"key=tea exp=/)
@@ -299,6 +365,7 @@ try {
     const refused = '!the cache refused the user name or password'
     assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${guarded}?protocol=ascii`, 'get', 'a'), refused)
     assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${binary.address().port}`, 'get', 'a'), refused)
+    if (older) assert.equal(await call(`memcache://sam:wrong@127.0.0.1:${older}`, 'get', 'a'), refused)
     assert.equal(await call(`memcache://127.0.0.1:${guarded}`, 'get', 'a'), '!the cache needs a user name and password')
     assert.equal(await call(`memcache://127.0.0.1:${await free()}`, 'get', 'a'), '!could not connect to the cache')
     const looks = side === 'native' ? 'memcache://127.0.0.1:11211' : 'memcache+tls://cache.example.com:11211'

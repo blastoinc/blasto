@@ -19,6 +19,8 @@ struct BlastoRedisOptions {
     base64: Option<bool>,
     pattern: Option<bool>,
     timeout_ms: Option<u32>,
+    sharded: Option<bool>,
+    reconnect: Option<bool>,
 }
 
 struct BlastoRedisRequest {
@@ -35,6 +37,8 @@ struct BlastoRedisRequest {
     commands: Vec<Vec<String>>,
     // Every word of these commands is base64, and saved values come back so.
     bytes: bool,
+    // Subscribe again when the connection breaks off.
+    reconnect: bool,
 }
 
 fn blasto_redis_get(key: String, options: BlastoRedisOptions) -> Result<String, String> {
@@ -121,6 +125,7 @@ fn blasto_redis_checked(
         binding: options.binding,
         commands: Vec::new(),
         bytes: false,
+        reconnect: false,
     })
 }
 
@@ -215,6 +220,7 @@ fn blasto_redis_commands(
         binding: None,
         commands,
         bytes: options.base64 == Some(true),
+        reconnect: options.reconnect == Some(true),
     }
 }
 
@@ -249,6 +255,39 @@ fn blasto_redis_address(url: &str) -> bool {
     url.starts_with("redis://") || url.starts_with("rediss://")
 }
 
+// A cluster keeps each key in one of 16384 slots. Only the part in braces
+// counts, if a key has one.
+fn blasto_redis_slot(key: &[u8]) -> u16 {
+    let open = key.iter().position(|byte| *byte == b'{').map(|at| at + 1);
+    let part = open.and_then(|at| {
+        let size = key[at..].iter().position(|byte| *byte == b'}')?;
+        (size > 0).then(|| &key[at..at + size])
+    });
+    let mut sum = 0u16;
+    for byte in part.unwrap_or(key) {
+        sum ^= u16::from(*byte) << 8;
+        for _ in 0..8 {
+            sum = if sum >> 15 == 1 { sum << 1 ^ 0x1021 } else { sum << 1 };
+        }
+    }
+    sum % 16384
+}
+
+/// A cluster can have several addresses with commas between them. A comma in a
+/// password does not count, since no address starts after it.
+fn blasto_redis_addresses(url: &str) -> Vec<&str> {
+    let mut found = Vec::new();
+    let mut start = 0;
+    for (at, _) in url.match_indices(',') {
+        if blasto_redis_address(url[at + 1..].trim_start()) {
+            found.push(url[start..at].trim());
+            start = at + 1;
+        }
+    }
+    found.push(url[start..].trim());
+    found
+}
+
 // A code is safe to show. The message beside it can quote names and values.
 fn blasto_redis_rejected(action: &str, code: Option<&str>, detail: &str) -> String {
     // Redis has one code for many mistakes. Name the usual ones.
@@ -271,6 +310,11 @@ fn blasto_redis_rejected(action: &str, code: Option<&str>, detail: &str) -> Stri
         Some("NOPERM") => "this cache user may not do that".into(),
         Some("WRONGTYPE") => "the key holds a list or another kind of value".into(),
         Some("OOM") => "the cache is full".into(),
+        Some("CROSSSLOT") => {
+            "a cluster can only use these names together if they share a part in braces, such as {menu}".into()
+        }
+        Some("TRYAGAIN") => "the cluster is moving these keys. Try again".into(),
+        Some("CLUSTERDOWN") => "the cluster is not ready. Try again".into(),
         Some(code) if code.len() <= 16 && code.bytes().all(|b| b.is_ascii_uppercase()) => {
             format!("the cache rejected the request with code {code}")
         }
@@ -347,7 +391,12 @@ fn blasto_redis_subscribe(
         lines.given.insert(last.wrapping_add(1));
         Ok(last.wrapping_add(1))
     })?;
-    let verb = if options.pattern == Some(true) { "PSUBSCRIBE" } else { "SUBSCRIBE" };
+    let verb = match (options.pattern == Some(true), options.sharded == Some(true)) {
+        (true, true) => return Err("a sharded channel needs its whole name. Leave out pattern".into()),
+        (true, false) => "PSUBSCRIBE",
+        (false, true) => "SSUBSCRIBE",
+        (false, false) => "SUBSCRIBE",
+    };
     let mut words = vec![verb.to_owned()];
     words.extend(names);
     let timeout_ms = options.timeout_ms;
