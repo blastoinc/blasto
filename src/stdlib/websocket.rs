@@ -300,6 +300,21 @@ mod runtime {
         assert_eq!(blasto_websocket_next(socket.clone()).unwrap(), "Last");
         assert_eq!(blasto_websocket_next(socket).unwrap(), "New");
 
+        // A service that drops everyone does not keep one call busy.
+        let socket = start(&[broken, "", "", broken, "", "", "tTea"]);
+        let next = || blasto_websocket_next(socket.clone());
+        assert_eq!(next().unwrap_err(), BLASTO_WEBSOCKET_BROKEN);
+        assert_eq!(asked(r#""shape":"open""#), 2);
+        assert_eq!(next().unwrap(), "Tea");
+
+        // The last words of a service count, even if it did not wait for ours.
+        let closed = "!this connection is closed";
+        let socket = start(&[broken, "", closed, "tSold out", "c1000 "]);
+        for text in ["Sold out", "", ""] {
+            assert_eq!(blasto_websocket_next(socket.clone()).unwrap(), text);
+        }
+        assert_eq!(asked(r#""shape":"open""#), 2);
+
         // A service that said goodbye is done.
         let socket = start(&["!this connection is closed", "c1000 "]);
         let sent = blasto_websocket_send(socket.clone(), "Tea".into());

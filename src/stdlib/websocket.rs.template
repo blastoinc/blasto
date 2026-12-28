@@ -40,7 +40,7 @@ struct BlastoWebsocketLine {
 impl BlastoWebsocketLine {
     // The next message, from a new connection if the old one is gone. One call
     // opens it once, so the program hears of a service that stays away.
-    fn pull(&mut self, id: u32) -> Result<Option<BlastoWebsocketEvent>, String> {
+    fn pull(&mut self, id: u32, opened: bool) -> Result<Option<BlastoWebsocketEvent>, String> {
         if let Some(event) = self.kept.pop_front() {
             return Ok(Some(event));
         }
@@ -54,6 +54,9 @@ impl BlastoWebsocketLine {
                 return event;
             }
         }
+        if opened {
+            return Err(BLASTO_WEBSOCKET_BROKEN.into());
+        }
         self.reopen(id)?;
         Ok(Some(BlastoWebsocketEvent::Opened))
     }
@@ -64,10 +67,12 @@ impl BlastoWebsocketLine {
         let pause = if self.tries == 0 { 0 } else { blasto_http_backoff(250, self.tries).min(10_000) };
         self.tries += 1;
         self.source.again(id, request.clone(), protocols, pause)?;
-        if let Some(text) = &self.start_with {
-            self.source.send(BlastoWebsocketEvent::Text(text.clone()))?;
-        }
         self.down = false;
+        // The other side can have said something and left already. Reading finds
+        // that out, so nothing it said is lost.
+        if let Some(text) = &self.start_with {
+            let _ = self.source.send(BlastoWebsocketEvent::Text(text.clone()));
+        }
         Ok(())
     }
 
@@ -234,7 +239,10 @@ fn blasto_websocket_connect(
     });
     let mut source = blasto_websocket_start(id, request, &protocols)?;
     if let Some(text) = &start_with {
-        source.send(BlastoWebsocketEvent::Text(text.clone()))?;
+        // The same as after a break: what came in can still be read.
+        source.send(BlastoWebsocketEvent::Text(text.clone())).or_else(|reason| {
+            if reason == BLASTO_WEBSOCKET_CLOSED { Ok(()) } else { Err(reason) }
+        })?;
     }
     let line = BlastoWebsocketLine { source, kept: Default::default(), start_with, again, down: false, tries: 0 };
     BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
@@ -289,8 +297,10 @@ fn blasto_websocket_next(socket: String) -> Result<String, String> {
     let Some((id, mut line)) = blasto_websocket_take(&socket)? else {
         return Ok(String::new());
     };
+    let mut opened = false;
     loop {
-        let event = match line.pull(id) {
+        let waiting = !line.kept.is_empty();
+        let event = match line.pull(id, opened) {
             Err(reason) if line.down => {
                 blasto_websocket_keep(id, line);
                 return Err(reason);
@@ -298,7 +308,10 @@ fn blasto_websocket_next(socket: String) -> Result<String, String> {
             event => event?,
         };
         let reply = match event {
-            Some(BlastoWebsocketEvent::Opened) => continue,
+            Some(BlastoWebsocketEvent::Opened) => {
+                opened |= !waiting;
+                continue;
+            }
             Some(BlastoWebsocketEvent::Text(text)) if text.is_empty() => continue,
             Some(BlastoWebsocketEvent::Closed(..)) => return Ok(String::new()),
             Some(BlastoWebsocketEvent::Text(text)) => Ok(text),
@@ -318,7 +331,7 @@ const BLASTO_WEBSOCKET_QUIET: &str = "no message came in time";
 // The next message as JSON, whatever it holds.
 fn blasto_websocket_next_full(socket: String) -> Result<String, String> {
     let (id, mut line) = blasto_websocket_take(&socket)?.ok_or(BLASTO_WEBSOCKET_CLOSED)?;
-    let event = match line.pull(id) {
+    let event = match line.pull(id, false) {
         Err(reason) if line.down => {
             blasto_websocket_keep(id, line);
             return Err(reason);
