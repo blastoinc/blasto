@@ -25,6 +25,18 @@ const order: Order = {
 const JSON: &str = r#"{"customer":{"name":"Sam","address":{"city":"Lima","zip":"15001"},"tags":["new","vip"]},"items":[{"name":"Tea","price":4},{"name":"Milk","price":3}],"stock":{"tea":3},"seen":[1,2],"grid":[[1,2],[],[3]],"groups":{"cold":[],"hot":[{"name":"Tea","price":4}]}}"#;
 
 #[test]
+fn a_program_picks_from_a_long_list_of_choices() {
+    let choices: String = (0..=256)
+        .map(|n| format!("if (n === {n}) {{ return \"seat {n}\"; }} else "))
+        .collect();
+    main_prints(
+        &format!("function seat(n: u32): string {{ {choices}{{ return \"none\"; }} }}"),
+        "console.log(seat(0)); console.log(seat(256)); console.log(seat(900));",
+        &["seat 0", "seat 256", "none"],
+    );
+}
+
+#[test]
 fn records_hold_records_lists_maps_and_sets() {
     let body = format!(
         r#"{MAKE}console.log(order.customer.address.city, " ", order.customer.tags[1], " ", order.items[1].name);

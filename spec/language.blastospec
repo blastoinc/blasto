@@ -308,7 +308,7 @@
     },
     {
       "id": "flow.nesting",
-      "rule": "Statement blocks nest up to 32 levels deep, including up to 16 loops. Each else if counts as a level.",
+      "rule": "Statement blocks nest up to 32 levels deep, including up to 16 loops. An if with all its else if branches counts as one level. It can have up to 256 else if branches. Lists inside each other share the 256.",
       "severity": "must"
     },
     {
