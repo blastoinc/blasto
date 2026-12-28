@@ -145,6 +145,39 @@ If the message is a file, `next` fails and keeps it for `nextFull`. The type is 
 
 Redis does not keep these messages. A program that is not listening misses them. If every order matters, save them in a list or a stream with `command`.
 
+A connection can break off, for example when the server restarts. Set `reconnect` to `true` for a program that runs all day. It then subscribes again by itself while `next` waits. Orders that came in between are lost.
+
+```text
+const orders = subscribe(["orders"], { reconnect: true });
+```
+
+## Use a Redis Cluster
+
+A big shop can spread its keys over several Redis servers that work together. This is called a Redis Cluster. Put the address of any one of them in `REDIS_URL`. Blasto asks there first, and that server says who holds the key. Blasto remembers the answer for later calls.
+
+Give more addresses with commas between them, so your program still starts while one server is away. A Worker and a native program use the first one that answers.
+
+```sh
+export REDIS_URL='rediss://:password@one.example.com:6379,rediss://:password@two.example.com:6379'
+```
+
+`transaction`, and a command with several keys, need all their keys on one server. Put the same word in braces in each key, and Redis keeps them together.
+
+```text
+transaction(`[["INCR", "{tea}sold"], ["DECR", "{tea}left"]]`)
+```
+
+A command without a key, such as `DBSIZE` or `SCAN`, reaches only the server in the address. To ask each server, give each one its own variable and use `urlEnv`.
+
+Ordinary channels work across the whole cluster. A sharded channel stays on one server, which is faster for a busy shop. Listen with `sharded` and publish with `SPUBLISH`. It needs Redis 7.
+
+```text
+const orders = subscribe(["orders"], { sharded: true, reconnect: true });
+command("SPUBLISH", ["orders", "Mint tea"]);
+```
+
+A cluster can move a sharded channel to another server. That ends the subscription, unless you set `reconnect`.
+
 ## Plan for a missing value
 
 A call by itself stops the program when it fails. `get` fails when nothing is saved under the key. Add a backup after `??` or read the reason in an `else` block.
@@ -261,6 +294,8 @@ Every input is a string, except the list of values or channels. Every function r
 | `base64` | `false` | Texts and saved values are files as base64. For `command` and `transaction`. |
 | `pattern` | `false` | Read each channel as a pattern, such as `orders.*`. For `subscribe`. |
 | `timeoutMs` | `30000` | How long `next` waits, from 1 to 600000 milliseconds. For `subscribe`. |
+| `reconnect` | `false` | Subscribe again when the connection breaks off. For `subscribe`. |
+| `sharded` | `false` | Listen to sharded channels. For `subscribe`. |
 
 ## Limits
 
@@ -268,10 +303,9 @@ Every input is a string, except the list of values or channels. Every function r
 - `get` returns text. For a file, use `getBytes`. `get` cannot read a Redis list, set or hash. Use `command` for those.
 - A command and its reply can hold up to 1 MiB each.
 - A program can keep 8 subscriptions open, each with up to 100 channels. A web route closes them when it ends, and waits at most 4 seconds in a native server.
-- A subscription does not connect again by itself. After `the connection to the cache broke off`, call `subscribe` again.
-- `SSUBSCRIBE`, the kind of channel for a Redis Cluster, is not supported.
+- Without `reconnect`, a subscription does not connect again by itself. After `the connection to the cache broke off`, call `subscribe` again. A wrong password also ends one with `reconnect`.
 - `command` refuses commands that would change the connection for later calls, such as `SELECT` and `CLIENT`. Put a database number at the end of the address, such as `redis://127.0.0.1:6379/2`.
-- Blasto talks to one server. It does not follow a Redis Cluster from server to server.
+- In a cluster, Blasto always asks the server that holds the key. It does not read from copies.
 - `incr` needs a whole number. It fails if the key holds other text.
 - `blasto:http` and `blasto:memcached` also have a `get`. Import each one in its own file.
 - A call stops after 30 seconds in a native program or a Worker and after 4 seconds in a native server.
@@ -283,7 +317,10 @@ Every input is a string, except the list of values or channels. Every function r
 | `environment variable NAME must start with redis:// or rediss://` | The start of the address. |
 | `missing KV binding NAME` | `wrangler.jsonc` lists a KV namespace with that binding name. |
 | `no message came in time` | Nothing was published. Call `next` again or set a longer `timeoutMs`. |
-| `the connection to the cache broke off` | Call `subscribe` again. |
+| `the connection to the cache broke off` | Call `subscribe` again, or set `reconnect`. |
+| `a cluster can only use these names together ...` | Put the same word in braces in each key or channel. |
+| `the cluster is moving these keys. Try again` | Wait a moment. Nothing was changed. |
+| `the cluster is not ready. Try again` | Every server of the cluster is running. |
 | `this message is a file, not text ...` | Read it with `nextFull`. |
 | `the saved value is not UTF-8 text` | Read it with `getBytes`. |
 | `write every text in the list as base64 ...` | Encode each text, also the key. |

@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Follow a Redis Cluster, use sharded channels and reconnect
+
+Source preview. `blasto:redis` talked to one server and stopped with a code when a cluster sent it elsewhere. It now follows the cluster in native programs and Workers, for single commands, transactions and subscriptions.
+
+- A server that does not hold a key runs nothing and names the right one, so asking there is safe. Blasto remembers the slot and, for a command whose first value is the key, goes straight there next time. If that server is gone, it starts again at the address. No command is sent twice after a server accepted it.
+- `REDIS_URL` can hold several addresses with commas between them.
+- `sharded` listens with `SSUBSCRIBE`. `reconnect` subscribes again after a break and follows a sharded channel to another server. Messages in between are lost, so it is off unless a program asks for it.
+- A native connection now notices a server that went away without a word.
+
+`tests/redis_cluster.mjs` starts a cluster of three real servers. It moves a key and a channel between them, breaks connections and stops a server. No hosted cluster was used.
+
+[language.blastospec](spec/language.blastospec) revision 67 changes the rule for owner review. No website or package was published.
+
 ## Call Dropbox as the app
 
 Source preview. Dropbox has calls that take the key and the secret of an app, not the token of a person. [`blasto:dropbox`](docs/language/dropbox.md#reach-the-rest-of-dropbox) could not send them. `appKeyEnv` and `appSecretEnv` now choose this sign-in for `request`, `requestBytes` and `requestFull`.

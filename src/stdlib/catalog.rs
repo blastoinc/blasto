@@ -463,6 +463,8 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("redis", "base64", "Every text in the list and every saved value in the reply is a file as base64 text."),
     ("redis", "pattern", "Read each channel name as a pattern, such as orders.*."),
     ("redis", "timeoutMs", "How long next waits for a message, in milliseconds."),
+    ("redis", "sharded", "Listen to sharded channels, which SPUBLISH uses in a Redis Cluster."),
+    ("redis", "reconnect", "Subscribe again when the connection breaks off. Messages in between are lost."),
     (
         "memcached",
         "urlEnv",
