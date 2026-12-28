@@ -1444,6 +1444,66 @@
       "line": 1
     },
     {
+      "name": "reject-websocket-needs-visitor",
+      "source": [
+        "import { next, send } from \"blasto:websocket\";",
+        "@WEBSOCKET(\"/orders\") function orders(table: u8): void { send(\"1\", \"Tea\"); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-websocket-needs-void",
+      "source": [
+        "import { next, send } from \"blasto:websocket\";",
+        "@WEBSOCKET(\"/orders\") function orders(visitor: string): string { return next(visitor); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-websocket-text-input",
+      "source": [
+        "import { next, send } from \"blasto:websocket\";",
+        "@WEBSOCKET(\"/orders\") function orders(visitor: string, name: string): void { send(visitor, name); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-websocket-protocol",
+      "source": [
+        "import { next, send } from \"blasto:websocket\";",
+        "@WEBSOCKET(\"/orders\", \"tea v1\") function orders(visitor: string): void { send(visitor, \"Tea\"); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-websocket-same-path",
+      "source": [
+        "import { next, send } from \"blasto:websocket\";",
+        "@GET(\"/orders\") function menu(): u8 { return 1; } @WEBSOCKET(\"/orders\") function orders(visitor: string): void { send(visitor, \"Tea\"); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-websocket-without-module",
+      "source": [
+        "",
+        "@WEBSOCKET(\"/orders\") function orders(visitor: string): void { console.log(visitor); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
       "name": "reject-missing-module",
       "source": [
         "import { price } from \"./missing.blasto\";",

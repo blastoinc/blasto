@@ -115,6 +115,13 @@ pub fn observe(
     result
 }
 
+/// An open connection can last all day, so only a failure is worth a report.
+pub fn visit(handler: &'static str, handle: impl FnOnce()) {
+    ACTIVE.set(Some(handler));
+    handle();
+    ACTIVE.set(None);
+}
+
 struct Watch {
     ms: u32,
     failures: HashMap<&'static str, u8>,

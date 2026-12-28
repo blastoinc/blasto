@@ -159,6 +159,7 @@ class BlastoCoverage(unittest.TestCase):
     def test_endpoint_path_in_provides_lists_a_route(self):
         self.spec("Seats.", provides=[{"endpoints": [{"method": "GET", "path": "/seats"}]}])
         self.assert_gaps('@GET("/seats")\nfunction seats(): u8 { return 5; }\n')
+        self.assert_gaps('@WEBSOCKET("/seats")\nfunction seats(visitor: string): void {}\n')
 
     def test_comparisons(self):
         self.assert_gaps(

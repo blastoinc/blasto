@@ -286,7 +286,7 @@ To share a calculation between files, [try the market example](examples/market/)
 
 **Source preview.** [Show an answer while an AI service is still writing it](examples/streaming/). A small program prints each part as it arrives. The practice service sends fixed text on your computer, so you need no key and no AI is involved.
 
-**Source preview.** [Follow an order over an open connection](examples/websocket/). The program sends an order once and prints each message from the kitchen. The kitchen runs on your computer and no AI is involved.
+**Source preview.** [Follow an order over an open connection](examples/websocket/). The program sends an order once and prints each message from the kitchen. The kitchen runs on your computer and no AI is involved. You can also [open the cafe yourself](docs/language/websocket.md#let-visitors-in) and answer each visitor.
 
 **Source preview.** [Show today's drink from another website](examples/worker-calls/) inside a Cloudflare Worker you already have. Three short programs ask for a drink, save a note and send an order. They run on your computer without a Cloudflare account. Another example [sells the last cup of tea once](examples/worker-mysql/) with MySQL. A third [emails a customer](examples/worker-mail/) when their drink is ready.
 

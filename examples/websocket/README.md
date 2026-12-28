@@ -25,4 +25,20 @@ Tea is on the stove
 Tea is ready
 ```
 
+## Open your own cafe
+
+[cafe.blasto](cafe.blasto) plays the kitchen in Blasto. Start it in the first terminal instead of `kitchen.mjs`.
+
+```sh
+target/release/blasto serve examples/websocket/cafe.blasto --port 3000
+```
+
+Then order from it.
+
+```sh
+./order ws://127.0.0.1:3000/orders Tea
+```
+
+You see the same three lines, this time without a pause. When the function ends, Blasto says goodbye to the visitor.
+
 To use a real service, see [keep a connection open](../../docs/language/websocket.md).

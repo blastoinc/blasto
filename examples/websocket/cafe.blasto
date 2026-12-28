@@ -1,0 +1,16 @@
+// Take orders over an open connection.
+import { next, send } from "blasto:websocket";
+
+/// Tell each visitor how their drink is coming along.
+@WEBSOCKET("/orders")
+function orders(visitor: string): void {
+    const drink = next(visitor);
+    if (drink !== "") {
+        send(visitor, `${drink} is on the stove`);
+        send(visitor, `${drink} is ready`);
+    }
+}
+
+function main(): void {
+    console.log("Open the cafe with blasto serve.");
+}

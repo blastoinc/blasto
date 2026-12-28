@@ -29,7 +29,7 @@ async function host_websocket(request, env, run) {
   return line.send(request.text ?? Uint8Array.from(atob(request.base64), c => c.charCodeAt(0)))
 }
 
-function blastoWebsocket(socket, timeoutMs) {
+function blastoWebsocket(socket, timeoutMs, endless = false) {
   // A Worker has 128 MB for everything and cannot ask a server to wait.
   const most = 4194304
   const ready = []
@@ -67,14 +67,16 @@ function blastoWebsocket(socket, timeoutMs) {
     const bytes = text ? new TextEncoder().encode(data) : new Uint8Array(data)
     total += bytes.length
     if (bytes.length > most) return fail(1009, 'a message exceeds 4 MiB, the limit in a Worker')
-    if (total > 4 * most) return fail(1009, 'the messages exceed 16 MiB, the limit in a Worker')
+    if (total > 4 * most && !endless) return fail(1009, 'the messages exceed 16 MiB, the limit in a Worker')
     if (waiting + bytes.length > 2 * most) return fail(1009, 'messages came faster than the program read them')
     add(text && !data.includes('\0') ? '=t' + data : '=b' + encode(bytes), bytes.length)
   })
   socket.addEventListener('close', ({ code, reason }) => {
     // 1006 means that no goodbye came.
     add(code === 1006 ? '!the connection broke off' : `=c${code || 1005} ${encode(new TextEncoder().encode(reason ?? ''))}`, 0, true)
-    stop(1000, '')
+    // Answer a goodbye with the same code. Some codes only the runtime can send.
+    const same = code >= 3000 && code <= 4999
+    stop(same ? code : 1000, same ? reason : '')
   })
   socket.addEventListener('error', () => add('!the connection broke off', 0, true))
   // Newer Workers would hand over a Blob, which can only be read later.
@@ -99,7 +101,8 @@ function blastoWebsocket(socket, timeoutMs) {
         let timer
         await new Promise(done => {
           wake = done
-          timer = setTimeout(done, timeoutMs)
+          // The function waits as long as its visitor stays.
+          if (timeoutMs) timer = setTimeout(done, timeoutMs)
         })
         clearTimeout(timer)
         wake = () => {}

@@ -2,7 +2,7 @@
 use http_body_util::Full;
 use hyper::body::{Body, Bytes, Incoming};
 use hyper::header::{
-    ALLOW, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
+    ALLOW, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY, UPGRADE,
     X_CONTENT_TYPE_OPTIONS,
 };
 use hyper::server::conn::http1;
@@ -36,8 +36,12 @@ fn route_request(req: &Request<Incoming>) -> Result<String, u16> {
     std::panic::catch_unwind(|| dispatch(path, query)).unwrap_or(Err(500))
 }
 
-async fn respond(req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
-    let result = watch::observe(|| watch_handler(req.uri().path()), || route_request(&req));
+async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
+    let result = match blasto_visit(&mut req) {
+        Some(Ok(response)) => return Ok(response),
+        Some(Err(status)) => Err(status),
+        None => watch::observe(|| watch_handler(req.uri().path()), || route_request(&req)),
+    };
     let (status, _, json) = web_response(result);
     let mut response = Response::builder()
         .status(status)
@@ -51,6 +55,9 @@ async fn respond(req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infall
         .header(REFERRER_POLICY, "no-referrer");
     if status == 405 {
         response = response.header(ALLOW, "GET");
+    }
+    if status == 426 {
+        response = response.header(UPGRADE, "websocket");
     }
     Ok(response
         .body(Full::new(Bytes::from(json)))
@@ -77,7 +84,8 @@ async fn serve(port: u16) -> io::Result<()> {
             let connection = http1::Builder::new()
                 .keep_alive(false)
                 .max_buf_size(8192)
-                .serve_connection(TokioIo::new(socket), service_fn(respond));
+                .serve_connection(TokioIo::new(socket), service_fn(respond))
+                .with_upgrades();
             // Limit connection I/O. Synchronous handlers must finish promptly.
             let _ = tokio::time::timeout(Duration::from_secs(5), connection).await;
         });

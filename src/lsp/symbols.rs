@@ -268,7 +268,10 @@ fn declaration_result(
         .trim_end()
         .lines()
         .rev()
-        .skip_while(|line| line.trim_start().starts_with("@GET"))
+        .skip_while(|line| {
+            let line = line.trim_start();
+            line.starts_with("@GET") || line.starts_with("@WEBSOCKET")
+        })
     {
         let Some(doc) = line.trim().strip_prefix("///") else {
             break;

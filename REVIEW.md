@@ -2,6 +2,21 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Let visitors in over a WebSocket
+
+Source preview. `@WEBSOCKET("/path")` above a `void` function keeps a connection open for each visitor of a native server or Worker. The first input stands for the visitor, so the functions of `blasto:websocket` work unchanged.
+
+- The path is public and has no sign-in. `--expect-get`, `routes.json` and `doctor` list it. OpenAPI cannot describe it and says that it is left out.
+- A request with an `Origin` header must come from the same host. Otherwise any website could use a guest's browser to connect.
+- A native server gives each visitor a thread and allows 64. It pings every 20 seconds, so someone who vanished does not keep a place.
+- A Worker with such a path uses the runner that pauses the program, as in `--emit=worker-module`. Other Workers are unchanged.
+- Visitors cannot reach each other yet. That needs shared state, such as Redis or a Durable Object.
+
+The runner for older runtimes lost what a program printed just before it failed. It now passes that text on.
+
+`tests/websocket_server.mjs` checks a native server and Cloudflare's local runtime, with and without pausing.
+
+[language.blastospec](spec/language.blastospec) revision 75 changes two rules for owner review. No website or package was published.
 ## Make WebSocket messages smaller
 
 Source preview. `connect` now takes `compress`, which offers the usual compression of WebSockets, `permessage-deflate`.

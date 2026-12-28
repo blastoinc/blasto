@@ -106,6 +106,8 @@ def blasto_routes(text):
     # @GET is the language's own route declaration, so it counts at any path.
     for m in re.finditer(r'@GET\s*\(\s*"(/[^"]*)"', text):
         yield "GET", m.group(1)
+    for m in re.finditer(r'@WEBSOCKET\s*\(\s*"(/[^"]*)"', text):
+        yield "WS", m.group(1)
     for m in re.finditer(ROUTE_VALUE + r"\s*[!=]==?\s*" + API_TEXT + r"\1", text):
         yield "", m.group(2)
     # Match arms: "/api/a" | "/api/b" => ... and ("GET", "/api/a") => ...

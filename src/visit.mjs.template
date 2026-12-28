@@ -1,0 +1,27 @@
+// Let a visitor in and run the function while the connection is open.
+function visit(request, env, ctx, index, args) {
+  const { protocol } = routes[index]
+  if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+    const response = json(426, { error: 'websocket_required' })
+    response.headers.set('Upgrade', 'websocket')
+    return response
+  }
+  // A page of another website must not use a visitor's browser to get in.
+  const origin = request.headers.get('Origin')
+  if (origin !== null && origin.split('://')[1]?.toLowerCase() !== new URL(request.url).host) {
+    return json(403, { error: 'forbidden' })
+  }
+  const [theirs, own] = Object.values(new WebSocketPair())
+  const line = blastoWebsocket(own, 0, canPause())
+  // The program counts its connections from 1, so the visitor comes first. At
+  // the end the visitor hears whether the function worked.
+  const visitor = { ...line, close: (code, reason) => code && line.close(code, reason) }
+  const open = new Map([['websocket 1', visitor]])
+  const print = text => console.log(text.replace(/\n$/, ''))
+  const done = start(program, [String(index), ...args], env, { maxBytes: Infinity }, print, () => {}, { open, visit: true })
+  ctx?.waitUntil?.(done.then(() => line.close(1000), () => line.close(1011)))
+  const headers = new Headers()
+  const offers = request.headers.get('Sec-WebSocket-Protocol')?.split(',').map(name => name.trim())
+  if (protocol && offers?.includes(protocol)) headers.set('Sec-WebSocket-Protocol', protocol)
+  return new Response(null, { status: 101, webSocket: theirs, headers })
+}
