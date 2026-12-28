@@ -12,6 +12,17 @@ fn blasto_websocket_start(
 }
 
 impl BlastoWebsocketSource {
+    fn again(
+        &mut self,
+        id: u32,
+        request: BlastoHttpRequest,
+        protocols: &[String],
+        _pause: u64,
+    ) -> Result<(), String> {
+        *self = blasto_websocket_start(id, request, protocols)?;
+        Ok(())
+    }
+
     fn send(&mut self, _message: BlastoWebsocketEvent) -> Result<(), String> {
         Err(BLASTO_WEBSOCKET_CLOSED.into())
     }

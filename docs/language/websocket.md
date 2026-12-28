@@ -61,12 +61,29 @@ if (const message = next(kitchen)) {
 | `HTTP 401` | The service refused the connection. The number says why. |
 | `the server did not open a WebSocket` | The address leads to an ordinary page. |
 | `no message came in time` | Nothing arrived yet. The connection is still open, so you can call `next` again. |
-| `the connection broke off` | The connection ended without a goodbye. Messages may be missing. |
+| `the connection broke off` | The connection ended without a goodbye. Messages may be missing. Call `connect` again, or set `reconnect`. |
 | `this connection is closed` | You sent something after the end. |
 | `this message is a file, not text. Read it with nextFull` | The next message holds bytes. It is still waiting for you. |
 | `the network is off in tests` | `blasto test` never opens a connection. |
 
-Blasto waits 30 seconds for the connection and for each message. `timeoutMs` changes that. A lost connection does not come back by itself. Call `connect` again.
+Blasto waits 30 seconds for the connection and for each message. `timeoutMs` changes that.
+
+## Come back after a break
+
+The kitchen restarts its computer, and your connection is gone. Set `reconnect` for a program that runs all day. It then connects again by itself while `next` waits. `startWith` is a text that goes out first on every new connection. Use it to say again what you want to hear about.
+
+```text
+const kitchen = connect("wss://cafe.example/orders", {
+    reconnect: true,
+    startWith: "follow table 3"
+});
+```
+
+- Messages sent during the break are lost. `nextFull` returns `{"type":"reconnected"}` after a break, so you can ask for what you missed. `next` goes on without a word.
+- If the service stays away, `next` stops with the reason, such as `HTTP 503`. Call it again to keep trying. Each try waits a little longer, up to 10 seconds.
+- `send` also connects again first when the connection is gone.
+- A normal goodbye still ends the connection. The codes 1001, 1012 and 1013 say that a server goes away for a moment, so they count as a break.
+- In a Worker, each new connection counts as one of the 20 outside calls.
 
 ## Send and receive files
 
@@ -127,4 +144,6 @@ Each function returns text, or fails with a reason.
 | `queryEnv` | Parts of the address after `?` whose values come from environment variables. |
 | `protocol` | The message format both sides agree on, such as `"graphql-transport-ws"`. Separate several names with commas. |
 | `maxRetries` | How many more times to try to connect, from 0 to 10. The default is 0. |
+| `reconnect` | `true` connects again after a break. The default is `false`. |
+| `startWith` | A text to send each time the connection opens. |
 | `timeoutMs` | How long to wait for the connection and for each message, up to 300000 milliseconds. |

@@ -15,6 +15,7 @@ async function host_websocket(request, env, run) {
       run.open.set(name, line)
       return '='
     }
+    if (request.pause) await new Promise(done => setTimeout(done, request.pause))
     return host_http(request.http, env, { ...run, opened })
   }
   const line = run.open.get(name)

@@ -5,15 +5,24 @@ struct BlastoWebsocketSource(u32);
 
 fn blasto_websocket_start(
     id: u32,
+    request: BlastoHttpRequest,
+    protocols: &[String],
+) -> Result<BlastoWebsocketSource, String> {
+    blasto_websocket_open(id, request, protocols, 0)
+}
+
+fn blasto_websocket_open(
+    id: u32,
     mut request: BlastoHttpRequest,
     protocols: &[String],
+    pause: u64,
 ) -> Result<BlastoWebsocketSource, String> {
     // The Worker adds the rest of the handshake.
     request.headers.push(("Upgrade", "websocket".into()));
     let http = blasto_http_message(&request, id);
     let protocols = quoted(&protocols.join(","));
     blasto_std_host(&format!(
-        r#"{{"module":"websocket","shape":"open","stream":{id},"protocols":{protocols},"http":{http}}}"#
+        r#"{{"module":"websocket","shape":"open","stream":{id},"protocols":{protocols},"pause":{pause},"http":{http}}}"#
     ))?;
     Ok(BlastoWebsocketSource(id))
 }
@@ -27,13 +36,24 @@ impl BlastoWebsocketSource {
         ))
     }
 
+    fn again(
+        &mut self,
+        id: u32,
+        request: BlastoHttpRequest,
+        protocols: &[String],
+        pause: u64,
+    ) -> Result<(), String> {
+        *self = blasto_websocket_open(id, request, protocols, pause)?;
+        Ok(())
+    }
+
     fn send(&mut self, message: BlastoWebsocketEvent) -> Result<(), String> {
         let step = match message {
             BlastoWebsocketEvent::Text(text) => format!(r#""text":{}"#, quoted(&text)),
             BlastoWebsocketEvent::Bytes(bytes) => {
                 format!(r#""base64":"{}""#, blasto_http_encode(&bytes))
             }
-            BlastoWebsocketEvent::Closed(..) => return Ok(()),
+            _ => return Ok(()),
         };
         self.ask(&step).map(|_| ())
     }

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 70,
+  "revision": 73,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -612,7 +612,7 @@
     },
     {
       "id": "stdlib.websocket",
-      "rule": "blasto:websocket opens a connection to a wss:// address, or ws:// without a secret or on this computer. connect returns a value for send, sendBytes, next, nextFull, close and closeWith. Its options are headers, headersEnv, bearerEnv, basicEnv, queryEnv, protocol, maxRetries and timeoutMs, and the start of the connection follows the checks of blasto:http. It never follows a redirect, and it refuses headers that belong to the handshake and a protocol that was not offered. next returns the next text, skips empty text and returns empty text once the other side has closed. A file message makes next fail and waits for nextFull, which returns JSON with type text, bytes or close. A connection that breaks off is a failure. When no message comes in time the call fails and the connection stays open. closeWith takes the code 1000 or 3000 to 4999 and a reason of up to 123 bytes. A program can keep 8 connections open. A message can hold 16 MiB, or 4 MiB in a Worker, where one connection can bring in 16 MiB. The end of a program or a web request closes what is open. Native programs, native servers and Workers support it. Tests never open a connection.",
+      "rule": "blasto:websocket opens a connection to a wss:// address, or ws:// without a secret or on this computer. connect returns a value for send, sendBytes, next, nextFull, close and closeWith. Its options are headers, headersEnv, bearerEnv, basicEnv, queryEnv, protocol, maxRetries, timeoutMs, reconnect and startWith, and the start of the connection follows the checks of blasto:http. It never follows a redirect, and it refuses headers that belong to the handshake and a protocol that was not offered. next returns the next text, skips empty text and returns empty text once the other side has closed. A file message makes next fail and waits for nextFull, which returns JSON with type text, bytes or close. A connection that breaks off is a failure. When no message comes in time the call fails and the connection stays open. startWith is a text that goes out first on every connection. With reconnect, a connection that broke off or ended with the code 1001, 1012 or 1013 opens again during next, nextFull or send, at most once for each call and after a pause that grows to 10 seconds. nextFull then returns the type reconnected. If it cannot open, the call fails with the reason and the next call tries again. Messages that came in before the break are still returned. closeWith takes the code 1000 or 3000 to 4999 and a reason of up to 123 bytes. A program can keep 8 connections open. A message can hold 16 MiB, or 4 MiB in a Worker, where one connection can bring in 16 MiB. The end of a program or a web request closes what is open. Native programs, native servers and Workers support it. Tests never open a connection.",
       "severity": "must"
     },
     {
