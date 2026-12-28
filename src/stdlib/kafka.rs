@@ -224,8 +224,22 @@ mod runtime {
     include!("kafka_worker.rs.template");
     const BLASTO_KAFKA_SCHEMA: &str = include_str!("kafka_schema.txt");
 
+    std::thread_local! {
+        // The replies that a pretend server still has to give.
+        static REPLIES: std::cell::RefCell<Vec<Vec<u8>>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
     // Stand in for the Worker so a request can be inspected here.
     fn blasto_std_host(request: &str) -> Result<String, String> {
+        if request.contains("late.test") {
+            let next = REPLIES.with(|replies| replies.borrow_mut().pop());
+            return next
+                .map(|reply| blasto_wire_base64(&reply))
+                .ok_or_else(|| "no more replies".into());
+        }
+        if request.contains(r#""wait":300"#) {
+            return Ok(String::new());
+        }
         if request.contains("GATEWAY") && request.contains("wire") {
             return Err("#gateway".into());
         }
@@ -341,6 +355,42 @@ mod runtime {
                 blasto_kafka_frame(&api, version, 1, &empty).unwrap();
             }
         }
+    }
+
+    #[test]
+    fn a_server_may_need_a_moment_for_a_new_partition() {
+        let api = blasto_kafka_api("ListOffsets").unwrap();
+        let reply = |code: i64| {
+            let mut out = BlastoKafkaWriter {
+                version: 2,
+                compact: false,
+                out: 1i32.to_be_bytes().to_vec(),
+            };
+            let text = format!(
+                r#"{{"topics":[{{"name":"orders","partitions":[{{"partitionIndex":0,"errorCode":{code},"timestamp":-1,"offset":7}}]}}]}}"#
+            );
+            out.fields(&api.reply, &json(&text)).unwrap();
+            out.out
+        };
+        let ends = |codes: &[i64]| {
+            // The pretend server gives the last one first.
+            let replies = codes.iter().rev().map(|code| reply(*code)).collect();
+            REPLIES.with(|all| *all.borrow_mut() = replies);
+            let cluster = BlastoKafkaCluster {
+                call: BlastoKafkaCall::new(&BlastoKafkaOptions::default()),
+                versions: vec![(2, 2, 2)],
+                known: json(r#"{"brokers":[{"nodeId":1,"host":"late.test","port":9092}]}"#),
+            };
+            cluster.ends("orders", &[(0, 1)], -1)
+        };
+        assert_eq!(ends(&[3, 6, 3, 0]), Ok(vec![(0, 7)]));
+        // It gives up in the end, and does not wait for other problems.
+        let gone = ends(&[3; 8]).unwrap_err();
+        assert!(
+            gone.starts_with("Kafka has no topic with that name"),
+            "{gone}"
+        );
+        assert_eq!(ends(&[29, 0]).unwrap_err(), blasto_kafka_code(29));
     }
 
     #[test]
