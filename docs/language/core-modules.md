@@ -107,13 +107,27 @@ function main(): void {
 | `readText(path)` | The text in the file. |
 | `writeText(path, content)` | `OK`. It replaces the whole file or makes a new one. |
 | `appendText(path, content)` | `OK`. It adds to the end of the file or makes a new one. |
+| `writeBytes(path, content)` | `OK`. The same as `writeText`, for a photo or any other bytes. |
+| `appendBytes(path, content)` | `OK`. It adds bytes to the end of the file or makes a new one. |
+| `readPart(path, start, size)` | Up to `size` bytes, starting after the first `start` bytes. Near the end of the file you get fewer, and after it none. |
 | `exists(path)` | `true` if there is a file or folder with this path. |
+| `fileInfo(path)` | JSON such as `{"size":4,"folder":false,"changed":"1798018200000"}`. The size is in bytes. The time counts milliseconds, like `nowUnixMs`. |
+| `copyFile(path, newPath)` | `OK`. It replaces a file that already has the new path. |
+| `moveFile(path, newPath)` | `OK`. It moves or renames a file, and replaces one that already has the new path. |
 | `removeFile(path)` | `OK`. The file is gone for good. It does not remove folders. |
 | `createDir(path)` | `OK`. It also makes missing folders above it. A folder that already exists is fine. |
+| `removeDir(path)` | `OK`. It removes a folder only if it is empty. |
 | `listDir(path)` | A JSON array with the names in the folder, in order. |
 
+Save a photo from a website like this. `getBytes` comes from [`blasto:http`](http.md).
+
+```text
+writeBytes("tea.png", Bytes.fromBase64(getBytes("https://example.com/tea.png")));
+```
+
 - A path such as `menu.txt` starts from the folder where you run the program.
-- Text can be up to 1 MiB. `readText` fails for a longer file or for one that is not UTF-8 text, such as a photo.
+- One call saves or reads up to 1 MiB. Read a larger file with `readPart`, one part after the other, and save one with `appendBytes`.
+- `readText` fails for a longer file or for one that is not UTF-8 text, such as a photo.
 - Do not let a visitor choose the path. They could read or replace any file the program can reach.
 - Two programs that write the same file at once can lose text. Use a [database](sql.md) for shared data.
 - A Cloudflare Worker has no disk. The compiler stops and points to the call. Use [`blasto:redis`](redis.md#use-it-in-a-cloudflare-worker) to save text there.

@@ -428,6 +428,32 @@ function main(): void {
 }
 
 #[test]
+fn a_program_can_keep_a_photo_on_disk() {
+    let work = Work::new(
+        r#"import { writeBytes, appendBytes, readPart, copyFile, moveFile, fileInfo, removeDir, createDir, exists, readBytes } from "blasto:fs";
+interface Info { size: u32; folder: boolean; changed: string; }
+function main(): void {
+    writeBytes("tea.png", Bytes.fromBase64("AP8K"));
+    appendBytes("tea.png", Bytes.fromBase64("AAE="));
+    copyFile("tea.png", "copy.png");
+    moveFile("copy.png", "old.png");
+    console.log(Bytes.toBase64(readBytes("old.png")));
+    console.log(Bytes.toBase64(readPart("old.png", 1, 3)));
+    console.log(exists("copy.png"));
+    const info: Info = JSON.parse(fileInfo("old.png"));
+    console.log(info.size);
+    console.log(info.folder);
+    createDir("empty");
+    console.log(removeDir("empty"));
+}"#,
+    );
+    let output = work.run(&["run", "cafe.blasto"]);
+    let said = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
+    let problem = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(said, "AP8KAAE=\n/woA\nfalse\n5\nfalse\nOK\n", "{problem}");
+}
+
+#[test]
 fn typed_module_guards_check_the_success_value_even_when_offline() {
     let source = r#"import { readBytes, exists } from "blasto:fs";
 function main(): void {

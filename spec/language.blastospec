@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 53,
+  "revision": 54,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -552,7 +552,7 @@
     },
     {
       "id": "stdlib.core",
-      "rule": "The core modules cover everyday jobs. blasto:fs has readBytes (up to 1 MiB of binary data), readText, writeText, appendText, exists, removeFile, createDir and listDir. blasto:path has join, dirname, basename, extension and normalize. blasto:env has get, has and currentDir. blasto:time has nowIso, nowUnixMs, formatUtc, parseIso and sleepMs. blasto:json has get, pretty, minify and validate. blasto:regex has isMatch, find and replaceAll. blasto:url has parse, encode, decode and join. blasto:compress has gzip and gunzip. blasto:process has args, run and exit. blasto:sync has set, get, has, remove, add and swap on one shared store. fs, path, env, process and sync use only Rust's own library and need no Cargo download.",
+      "rule": "The core modules cover everyday jobs. blasto:fs has readBytes (up to 1 MiB of binary data), readPart, readText, writeText, appendText, writeBytes, appendBytes, exists, fileInfo, copyFile, moveFile, removeFile, createDir, removeDir and listDir. copyFile refuses to copy a file onto itself, and removeDir removes only an empty folder. blasto:path has join, dirname, basename, extension and normalize. blasto:env has get, has and currentDir. blasto:time has nowIso, nowUnixMs, formatUtc, parseIso and sleepMs. blasto:json has get, pretty, minify and validate. blasto:regex has isMatch, find and replaceAll. blasto:url has parse, encode, decode and join. blasto:compress has gzip and gunzip. blasto:process has args, run and exit. blasto:sync has set, get, has, remove, add and swap on one shared store. fs, path, env, process and sync use only Rust's own library and need no Cargo download.",
       "severity": "must"
     },
     {

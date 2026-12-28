@@ -2,6 +2,8 @@
 use super::{Function, Input, Module};
 
 const PATH: &[Input] = &[Input::Text("path")];
+const BYTES: &[Input] = &[Input::Text("path"), Input::Bytes("content")];
+const PATHS: &[Input] = &[Input::Text("path"), Input::Text("newPath")];
 const CONTENT: &[Input] = &[Input::Text("path"), Input::Text("content")];
 
 pub(super) static MODULE: Module = Module {
@@ -29,9 +31,43 @@ pub(super) static MODULE: Module = Module {
             inputs: CONTENT,
         },
         Function {
+            name: "writeBytes",
+            rust: "blasto_fs_write_bytes",
+            inputs: BYTES,
+        },
+        Function {
+            name: "appendBytes",
+            rust: "blasto_fs_append_bytes",
+            inputs: BYTES,
+        },
+        Function {
+            name: "readPart",
+            rust: "blasto_fs_read_part",
+            inputs: &[
+                Input::Text("path"),
+                Input::Count("start"),
+                Input::Count("size"),
+            ],
+        },
+        Function {
             name: "exists",
             rust: "blasto_fs_exists",
             inputs: PATH,
+        },
+        Function {
+            name: "fileInfo",
+            rust: "blasto_fs_file_info",
+            inputs: PATH,
+        },
+        Function {
+            name: "copyFile",
+            rust: "blasto_fs_copy_file",
+            inputs: PATHS,
+        },
+        Function {
+            name: "moveFile",
+            rust: "blasto_fs_move_file",
+            inputs: PATHS,
         },
         Function {
             name: "removeFile",
@@ -41,6 +77,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "createDir",
             rust: "blasto_fs_create_dir",
+            inputs: PATH,
+        },
+        Function {
+            name: "removeDir",
+            rust: "blasto_fs_remove_dir",
             inputs: PATH,
         },
         Function {
@@ -61,6 +102,11 @@ pub(super) static MODULE: Module = Module {
         ("unlink", "removeFile"),
         ("remove", "removeFile"),
         ("mkdir", "createDir"),
+        ("rmdir", "removeDir"),
+        ("stat", "fileInfo"),
+        ("rename", "moveFile"),
+        ("copy", "copyFile"),
+        ("move", "moveFile"),
         ("readdir", "listDir"),
         ("readDir", "listDir"),
     ],
@@ -147,6 +193,77 @@ mod runtime {
 
         let names = blasto_fs_names(vec!["b\"\n".into(), "a\\".into()]);
         assert_eq!(names, Ok(r#"["a\\","b\"\n"]"#.into()));
+    }
+
+    #[test]
+    fn raw_bytes_come_back_as_they_were_saved() {
+        let folder = Folder::new("bytes");
+        let photo = || folder.path("photo.png");
+        let done = || Ok("OK".to_owned());
+        let all: Vec<u8> = (0..=255).collect();
+        assert_eq!(blasto_fs_write_bytes(photo(), all.clone()), done());
+        assert_eq!(blasto_fs_append_bytes(photo(), all.clone()), done());
+        assert_eq!(blasto_fs_read_bytes(photo()), Ok([&all[..], &all].concat()));
+        let part = |start, size| blasto_fs_read_part(photo(), start, size);
+        assert_eq!(part(254, 4), Ok(vec![254, 255, 0, 1]));
+        assert_eq!(part(510, 9), Ok(vec![254, 255]));
+        assert_eq!(part(512, 9), Ok(vec![]));
+        assert_eq!(part(u32::MAX, 9), Ok(vec![]));
+        for size in [0, BLASTO_FS_LIMIT as u32 + 1] {
+            assert!(part(0, size).unwrap_err().contains("1 to 1048576"));
+        }
+        let large = vec![0; BLASTO_FS_LIMIT + 1];
+        let reason = blasto_fs_write_bytes(photo(), large).unwrap_err();
+        assert_eq!(reason, "the content exceeds 1 MiB");
+        // Only a part of a large file comes into memory.
+        blasto_fs_append_bytes(photo(), vec![7; BLASTO_FS_LIMIT]).unwrap();
+        assert!(blasto_fs_read_bytes(photo()).is_err());
+        assert_eq!(part(BLASTO_FS_LIMIT as u32, 2), Ok(vec![7, 7]));
+    }
+
+    #[test]
+    fn a_file_can_be_copied_moved_and_described() {
+        let folder = Folder::new("move");
+        let (menu, copy) = (|| folder.path("menu"), || folder.path("copy"));
+        let done = || Ok("OK".to_owned());
+        blasto_fs_write_text(menu(), "Tea".into()).unwrap();
+        blasto_fs_write_text(copy(), "Old".into()).unwrap();
+        assert_eq!(blasto_fs_copy_file(menu(), copy()), done());
+        assert_eq!(blasto_fs_read_text(copy()), Ok("Tea".into()));
+        // A copy onto itself would empty the file.
+        for same in [menu(), folder.path("./menu")] {
+            let reason = blasto_fs_copy_file(menu(), same).unwrap_err();
+            assert_eq!(reason, "use two different paths");
+        }
+        #[cfg(unix)]
+        {
+            std::fs::hard_link(menu(), folder.path("twin")).unwrap();
+            assert!(blasto_fs_copy_file(menu(), folder.path("twin")).is_err());
+        }
+        assert_eq!(blasto_fs_read_text(menu()), Ok("Tea".into()));
+        assert_eq!(blasto_fs_move_file(menu(), folder.path("new")), done());
+        assert_eq!(blasto_fs_exists(menu()), Ok(false));
+        assert!(blasto_fs_move_file(menu(), copy()).is_err());
+        assert_eq!(blasto_fs_read_text(copy()), Ok("Tea".into()));
+        assert!(blasto_fs_copy_file(copy(), String::new()).is_err());
+
+        let about = |path| -> serde_json::Value {
+            serde_json::from_str(&blasto_fs_file_info(path).unwrap()).unwrap()
+        };
+        let file = about(copy());
+        assert_eq!((&file["size"], &file["folder"]), (&3.into(), &false.into()));
+        let changed = file["changed"].as_str().unwrap();
+        assert!(changed.parse::<u64>().unwrap() > 1_700_000_000_000);
+        assert_eq!(about(folder.path(""))["folder"], true);
+
+        // Only an empty folder can go, so nothing inside is lost by mistake.
+        blasto_fs_create_dir(folder.path("cafe/menus")).unwrap();
+        let reason = blasto_fs_remove_dir(folder.path("cafe")).unwrap_err();
+        assert_eq!(reason, "the folder is not empty");
+        assert_eq!(blasto_fs_remove_dir(folder.path("cafe/menus")), done());
+        assert_eq!(blasto_fs_remove_dir(folder.path("cafe")), done());
+        assert!(blasto_fs_remove_dir(copy()).is_err());
+        assert_eq!(blasto_fs_exists(copy()), Ok(true));
     }
 
     #[test]
