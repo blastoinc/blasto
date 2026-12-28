@@ -29,6 +29,10 @@ Source preview. Every service module used one token from an environment variable
 
 [language.blastospec](spec/language.blastospec) revision 55 adds the rule for owner review. No website or package was published.
 
+## Remove the old module generator
+
+`scripts/generate_phase34_sdks.py` wrote the first version of some service modules. Those modules now live in `src/stdlib/` and are edited there, so the script only printed a reason and stopped. The owner asked for it to go. The language, the modules and the packages stay the same. Older notes below still name it.
+
 ## Save photos and other files on disk
 
 Source preview. A program could download a photo but not save it, because [`blasto:fs`](docs/language/core-modules.md#files-and-folders) wrote only text. New functions are `writeBytes`, `appendBytes`, `readPart`, `fileInfo`, `copyFile`, `moveFile` and `removeDir`.
