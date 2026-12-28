@@ -163,6 +163,10 @@
     {
       "description": "The time limit in milliseconds, up to 300000.",
       "name": "timeoutMs"
+    },
+    {
+      "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+      "name": "account"
     }
   ],
   "summary": "Read a GitHub repository, issues, pull requests and users.",

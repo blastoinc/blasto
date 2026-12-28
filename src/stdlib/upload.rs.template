@@ -410,3 +410,33 @@ fn blasto_http_quote(text: &str) -> String {
     out.push('"');
     out
 }
+
+// An account that a person connected with blasto:oauth. The compiler sets it
+// right before one call and clears it right after.
+#[derive(Clone)]
+#[allow(dead_code)]
+struct BlastoAccount {
+    token: String,
+    // The address for calls, when each account has its own.
+    base: String,
+}
+
+thread_local! {
+    static BLASTO_ACCOUNT: std::cell::RefCell<Option<Result<BlastoAccount, String>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+#[allow(dead_code)]
+fn blasto_account() -> Result<Option<BlastoAccount>, String> {
+    BLASTO_ACCOUNT.with(|place| place.borrow().clone()).transpose()
+}
+
+/// Forget the account at the end of a call, also after a panic.
+#[allow(dead_code)]
+struct BlastoAccountEnd;
+
+impl Drop for BlastoAccountEnd {
+    fn drop(&mut self) {
+        BLASTO_ACCOUNT.with(|place| *place.borrow_mut() = None);
+    }
+}

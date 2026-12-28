@@ -73,6 +73,7 @@ mod mscalendar;
 mod mux;
 mod mysql;
 mod notion;
+mod oauth;
 mod onedrive;
 mod openai;
 mod openweather;
@@ -234,6 +235,7 @@ static MODULES: &[&Module] = &[
     &process::MODULE,
     &sync::MODULE,
     &crypto::MODULE,
+    &oauth::MODULE,
     &csv::MODULE,
     &yaml::MODULE,
     &toml::MODULE,
@@ -600,6 +602,11 @@ impl Input {
             _ => None,
         }
     }
+}
+
+/// The service whose connected accounts this module can use, if there is one.
+pub(crate) fn account_service(module: &Module) -> Option<&'static str> {
+    oauth::service(module.name)
 }
 
 pub(crate) fn module(path: &str) -> Option<&'static Module> {

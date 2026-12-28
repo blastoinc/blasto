@@ -1,6 +1,8 @@
-// Send the name of the token's variable, never its value. The Worker reads it.
+// Send the name of the token's variable, and the Worker reads it. Only an
+// account from blasto:oauth is already here.
 fn blasto_dropbox_transport(request: BlastoDropboxRequest) -> Result<String, String> {
-    blasto_std_host(&blasto_dropbox_message(&request)).map_err(blasto_dropbox_reply)
+    let account = blasto_account()?.map_or(String::new(), |account| account.token);
+    blasto_std_host(&blasto_dropbox_message(&request, &account)).map_err(blasto_dropbox_reply)
 }
 
 // The Worker reports a status and a tag. Give the same reason as a native program.
@@ -14,12 +16,13 @@ fn blasto_dropbox_reply(reason: String) -> String {
     }
 }
 
-fn blasto_dropbox_message(request: &BlastoDropboxRequest) -> String {
+fn blasto_dropbox_message(request: &BlastoDropboxRequest, account: &str) -> String {
     format!(
-        r#"{{"module":"dropbox","action":{},"path":{},"body":{},"token":{}}}"#,
+        r#"{{"module":"dropbox","action":{},"path":{},"body":{},"token":{},"account":{}}}"#,
         quoted(request.action),
         quoted(&request.path),
         quoted(&request.body),
-        quoted(request.token_env)
+        quoted(request.token_env),
+        quoted(account)
     )
 }

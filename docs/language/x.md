@@ -64,6 +64,7 @@ Every function returns a `string` and accepts options in braces at the end.
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"X_ACCESS_TOKEN"` | The variable with the access token or password. |
+| `account` | None | Someone's [connected account](oauth.md), in place of `tokenEnv`. |
 | `urlEnv` | `"X_API_URL"` | The variable with the base address. Default host: `X_API_URL`, or `https://api.x.com` when that variable is empty. |
 | `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a token here. |
 | `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |

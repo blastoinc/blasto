@@ -2,8 +2,8 @@
 // text or "!" for a reason. Reasons never repeat a name, an ID or a token.
 async function host_gdrive(request, env) {
   const maxBytes = 1024 * 1024
-  const { action, method, url, type, body, token } = request
-  const secret = env?.[token]
+  const { action, method, url, type, body, token, account } = request
+  const secret = account || env?.[token]
   if (typeof secret !== 'string' || !secret) return `!missing environment variable ${token}`
   if (!/^[!-~]+$/.test(secret)) return `!environment variable ${token} is not a valid token`
   // A long list can take several requests, so one limit covers them all.

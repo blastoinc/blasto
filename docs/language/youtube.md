@@ -62,6 +62,7 @@ Every function returns the reply as text, or `OK` when the reply is empty. It ac
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"YOUTUBE_ACCESS_TOKEN"` | The variable with the access token or password. |
+| `account` | None | Someone's [connected account](oauth.md), in place of `tokenEnv`. |
 | `urlEnv` | `"YOUTUBE_API_URL"` | The variable with the base address. Default host: `YOUTUBE_API_URL`, or `https://www.googleapis.com` when that variable is empty. |
 | `headers` | None | Extra headers, such as `{ headers: { "X-Shop": "Main" } }`. Never put a token here. |
 | `maxRetries` | `0` | How many more times to try a busy service, up to 10. A repeated request can act twice. |

@@ -143,6 +143,10 @@
     {
       "description": "The time limit in milliseconds, up to 300000.",
       "name": "timeoutMs"
+    },
+    {
+      "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+      "name": "account"
     }
   ],
   "summary": "List teams and send a short message to a channel.",

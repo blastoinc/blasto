@@ -2,6 +2,20 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Connect someone's own account
+
+Source preview. Every service module used one token from an environment variable, so all people shared one account. [`blasto:oauth`](docs/language/oauth.md) lets a person sign in to a service, and one person can connect several accounts.
+
+- Twelve services work: Google, Microsoft, Slack, GitHub, Dropbox, HubSpot, Notion, Airtable, X, Shopify, Salesforce and QuickBooks. Their accounts work with 22 modules through the option `account`.
+- An account is one text that `blasto:crypto` encrypts. Blasto has no store of its own, so a program keeps it in any database. No function returns a token.
+- The option is lowered to a guard around one call. The account is set after every other value of the call is known and cleared at its end, even after a failure.
+- An account names its service, so its token cannot go to another one. Shopify and Salesforce accounts also carry the address they belong to.
+- `tests/oauth.mjs` connects every service with a local sign-in server from both targets. It compares each request and tries wrong states, late and refused sign-ins, redirects and loud refusals.
+- PKCE is used only where the guide of a service allows it next to an app secret. Salesforce and QuickBooks refuse automated readers, so their addresses and rules are not confirmed.
+- Not tested: a real account of any service. Not included: more services, IMAP and SMTP with an account, and changing `OAUTH_KEY` without a new sign-in.
+
+[language.blastospec](spec/language.blastospec) revision 55 adds the rule for owner review. No website or package was published.
+
 ## Save photos and other files on disk
 
 Source preview. A program could download a photo but not save it, because [`blasto:fs`](docs/language/core-modules.md#files-and-folders) wrote only text. New functions are `writeBytes`, `appendBytes`, `readPart`, `fileInfo`, `copyFile`, `moveFile` and `removeDir`.

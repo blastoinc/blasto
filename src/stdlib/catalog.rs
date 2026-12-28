@@ -285,6 +285,10 @@ const MODULES: &[(&str, &str)] = &[
         "fs",
         "Read and save files on the computer that runs the program.",
     ),
+    (
+        "oauth",
+        "Let people connect their own accounts, and keep them encrypted.",
+    ),
     ("path", "Join, split and tidy file paths as text."),
     (
         "env",
@@ -1386,6 +1390,14 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("plaid", "maxRetries", "How many more times to try a busy service, from 0 to 10. A repeated request can act twice."),
     ("plaid", "timeoutMs", "The time limit in milliseconds, up to 300000."),
     ("plaid", "clientIdEnv", "The variable with the Plaid client ID."),
+    ("oauth", "clientIdEnv", "The variable with the ID of your app, such as GOOGLE_CLIENT_ID."),
+    ("oauth", "clientSecretEnv", "The variable with the secret of your app, such as GOOGLE_CLIENT_SECRET."),
+    ("oauth", "signInUrlEnv", "The variable with another sign-in page, such as a local test server."),
+    ("oauth", "tokenUrlEnv", "The variable with another address for tokens, such as a local test server."),
+    ("oauth", "site", "The shop, company or region of the person, as in my-cafe for my-cafe.myshopify.com."),
+    ("oauth", "extra", "More values for the sign-in page, as in login_hint=sam%40cafe.test."),
+    ("oauth", "renew", "Ask for a new token even if the old one still works."),
+    ("oauth", "timeoutMs", "The time limit in milliseconds, up to 300000."),
     ("quickbooks", "tokenEnv", "The variable with the QuickBooks token or key."),
     ("quickbooks", "baseUrlEnv", "The variable with another QuickBooks address, such as a local test server."),
     ("quickbooks", "headers", "Extra headers as names and text values. Never put a key here."),
@@ -2129,6 +2141,12 @@ const NOTES: &[Note] = &[
     n("fs", "createDir", "string", "Create a folder and any missing parents. An existing folder is fine.", "createDir(\"orders\")", None),
     n("fs", "removeDir", "string", "Delete an empty folder. Return OK.", "removeDir(\"orders\")", None),
     n("fs", "listDir", "string", "Return a JSON array of names in a folder, in order.", "listDir(\"orders\")", None),
+    n("oauth", "start", "string", "Begin a sign-in and return encrypted text to keep with this person's visit.", "start(\"google\", \"https://cafe.test/connected\", \"https://www.googleapis.com/auth/calendar\")", None),
+    n("oauth", "signInUrl", "string", "Return the page where the person signs in.", "signInUrl(pending)", None),
+    n("oauth", "finish", "string", "Check the values in the return address and return the connected account as encrypted text.", "finish(pending, query)", None),
+    n("oauth", "fresh", "string", "Return the account, renewed if its token ends soon. Save the result.", "fresh(account)", None),
+    n("oauth", "describe", "string", "Return the service, scopes, ID and end of an account as JSON, without any token.", "describe(account)", None),
+    n("oauth", "signOut", "string", "Ask the service to end this account's access.", "signOut(account)", None),
     n("path", "join", "string", "Join a folder and a child path.", "join(\"cafe\", \"menu.txt\")", None),
     n("path", "dirname", "string", "Return the folder part of a path.", "dirname(\"cafe/menu.txt\")", None),
     n("path", "basename", "string", "Return the last name in a path.", "basename(\"cafe/menu.txt\")", None),
@@ -2628,6 +2646,10 @@ fn catalog() -> Vec<ModuleDoc> {
                         name: option.name,
                         description: option_note(module.name, option.name),
                     })
+                    .chain(super::account_service(module).map(|_| OptionDoc {
+                        name: "account",
+                        description: "A connected account from blasto:oauth, in place of a token in a variable.",
+                    }))
                     .collect(),
                 functions,
             }

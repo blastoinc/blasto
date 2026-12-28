@@ -121,6 +121,33 @@ mod runtime {
     }
 
     #[test]
+    fn an_account_of_a_shop_stays_with_that_shop() {
+        let account = BlastoAccount {
+            token: "shop-token".into(),
+            base: "https://my-cafe.myshopify.com".into(),
+        };
+        BLASTO_ACCOUNT.with(|place| *place.borrow_mut() = Some(Ok(account)));
+        let call = || {
+            message(blasto_shopify_list_products(
+                "tea".into(),
+                Default::default(),
+            ))
+        };
+        let data = {
+            let _end = BlastoAccountEnd;
+            call()
+        };
+        assert_eq!(data["defaultBase"], "https://my-cafe.myshopify.com");
+        assert_eq!(
+            (&data["baseEnv"], &data["tokenEnv"]),
+            (&"".into(), &"".into())
+        );
+        let sign_in = serde_json::json!(["X-Shopify-Access-Token", "shop-token"]);
+        assert!(data["extra"].as_array().unwrap().contains(&sign_in));
+        assert_eq!(call()["tokenEnv"], "SHOPIFY_ACCESS_TOKEN");
+    }
+
+    #[test]
     fn bad_ids_and_text_are_rejected() {
         let result = blasto_shopify_get_product("a/b".into(), Default::default());
         let reason = result.unwrap_err();
