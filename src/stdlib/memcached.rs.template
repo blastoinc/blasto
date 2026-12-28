@@ -655,7 +655,7 @@ fn blasto_memcached_refused(word: &str, rest: &str) -> &'static str {
         _ if rest.contains("non-numeric") => "the saved value is not a whole number",
         "ERROR" if rest.contains("not enabled") => "this cache does not allow this command",
         "ERROR" => "the cache does not know this command, or it needs more words",
-        "CLIENT_ERROR" => "the cache does not understand a word of this command",
+        "CLIENT_ERROR" => BLASTO_MEMCACHED_WORD,
         _ => "the cache rejected the request",
     }
 }
@@ -677,11 +677,7 @@ fn blasto_memcached_any(
         blasto_memcached_send_line(line, "mn", None);
     }
     let list = |words: &[&str]| List(words.iter().map(|word| Text((*word).to_owned())).collect());
-    let named = |bytes: Vec<u8>| match String::from_utf8(bytes) {
-        Ok(text) if !text.contains('\0') => ("value".to_owned(), Text(text)),
-        Ok(text) => ("valueBase64".into(), Text(blasto_wire_base64(text.as_bytes()))),
-        Err(error) => ("valueBase64".into(), Text(blasto_wire_base64(error.as_bytes()))),
-    };
+    let named = blasto_memcached_named;
     let (mut values, mut lines, mut total) = (Vec::new(), Vec::new(), 0);
     let mut reply = loop {
         let text = match line.text() {
@@ -752,8 +748,190 @@ fn blasto_memcached_any(
     Ok(Map(reply))
 }
 
+/// A saved value as text, or as base64 when it is not text.
+fn blasto_memcached_named(bytes: Vec<u8>) -> (String, BlastoWireJson) {
+    let packed = |bytes: &[u8]| ("valueBase64".into(), BlastoWireJson::Text(blasto_wire_base64(bytes)));
+    match String::from_utf8(bytes) {
+        Ok(text) if !text.contains('\0') => ("value".into(), BlastoWireJson::Text(text)),
+        Ok(text) => packed(text.as_bytes()),
+        Err(error) => packed(error.as_bytes()),
+    }
+}
+
+const BLASTO_MEMCACHED_OLDER: &str = "this cache uses the older form, which does not have this command. Try ?protocol=ascii at the end of the address";
+const BLASTO_MEMCACHED_WORD: &str = "the cache does not understand a word of this command";
+
+/// Send a command from the text form as packets of the older binary form. The
+/// reply uses the words of the text form, so a program reads both the same way.
+fn blasto_memcached_translate(
+    request: &BlastoMemcachedRequest,
+    line: &mut BlastoMemcachedLine<'_>,
+) -> Result<BlastoWireJson, String> {
+    use BlastoWireJson::{List, Map, Number, Text};
+
+    let words: Vec<&str> = request.line.split(' ').collect();
+    let (name, words) = (words[0], &words[1..]);
+    let whole = |text: &str| text.parse::<u32>().map_err(|_| BLASTO_MEMCACHED_WORD);
+    // The text form takes a time below zero for a value that ends at once. Here
+    // a date long ago does the same.
+    let time = |text: &str| match text.parse::<i64>() {
+        Ok(time) if time < 0 => Ok(BLASTO_MEMCACHED_MONTH + 1),
+        _ => whole(text),
+    };
+    let reply = |word: &str, words: Vec<BlastoWireJson>| {
+        vec![("reply".to_owned(), Text(word.into())), ("words".into(), List(words))]
+    };
+    let code;
+    let (mut key, mut extras, mut value, mut version) = ("", Vec::new(), &[][..], 0);
+    // What the text form says for success, then for the answers 1, 2 and 5.
+    let mut says = ["OK", "NOT_FOUND", "EXISTS", "NOT_STORED"];
+    match (name, words) {
+        ("get" | "gets", [_, ..]) | ("gat" | "gats", [_, _, ..]) => {
+            let touch = name.starts_with("gat");
+            if touch {
+                extras.extend(time(words[0])?.to_be_bytes());
+            }
+            let (mut values, mut total) = (Vec::new(), 0);
+            for key in &words[usize::from(touch)..] {
+                let packet = blasto_memcached_packet(line, if touch { 0x1d } else { 0 }, key, &extras, &[], 0)?;
+                match packet.status {
+                    0 => {}
+                    1 => continue,
+                    status => return Err(blasto_memcached_status(status)),
+                }
+                total += packet.value.len();
+                if total > BLASTO_MEMCACHED_LIMIT {
+                    return Err(BLASTO_MEMCACHED_LARGE.into());
+                }
+                let mut value = vec![
+                    ("key".to_owned(), Text((*key).to_owned())),
+                    ("flags".into(), Number(packet.flags.to_string())),
+                    blasto_memcached_named(packet.value),
+                ];
+                if name.ends_with('s') {
+                    value.push(("version".into(), Text(packet.version.to_string())));
+                }
+                values.push(Map(value));
+            }
+            let mut end = reply("END", vec![]);
+            if !values.is_empty() {
+                end.push(("values".into(), List(values)));
+            }
+            return Ok(Map(end));
+        }
+        ("stats", _) => {
+            let group = words.join(" ");
+            let (mut lines, mut total) = (Vec::new(), 0);
+            let mut packet = blasto_memcached_packet(line, 0x10, &group, &[], &[], 0)?;
+            while packet.status == 0 && !packet.key.is_empty() {
+                let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+                total += packet.key.len() + packet.value.len();
+                if total > BLASTO_MEMCACHED_LIMIT {
+                    return Err(BLASTO_MEMCACHED_LARGE.into());
+                }
+                if words == ["detail", "dump"] {
+                    // One answer holds the whole text form, with its end.
+                    let all = text(&packet.value);
+                    let all = all.lines().filter(|line| !line.is_empty() && *line != "END");
+                    lines.extend(all.map(|line| Text(line.to_owned())));
+                } else {
+                    lines.push(Text(format!("STAT {} {}", text(&packet.key), text(&packet.value))));
+                }
+                packet = blasto_memcached_read(line)?;
+            }
+            if packet.status != 0 {
+                return Err(blasto_memcached_status(packet.status));
+            }
+            // The binary form ends every answer the same way.
+            let done = match words {
+                ["reset"] => "RESET",
+                ["detail", "on" | "off"] => "OK",
+                _ => "END",
+            };
+            let mut end = reply(done, vec![]);
+            if !lines.is_empty() {
+                end.push(("lines".into(), List(lines)));
+            }
+            return Ok(Map(end));
+        }
+        // Blasto put the size after the flags and the time.
+        ("set" | "add" | "replace", [word, flags, ttl, _]) | ("cas", [word, flags, ttl, _, _]) => {
+            (key, value) = (word, &request.value);
+            extras.extend(whole(flags)?.to_be_bytes());
+            extras.extend(time(ttl)?.to_be_bytes());
+            says[0] = "STORED";
+            code = match name {
+                "add" => 0x02,
+                "replace" => 0x03,
+                _ => 0x01,
+            };
+            match name {
+                "add" => says[2] = "NOT_STORED",
+                "replace" => says[1] = "NOT_STORED",
+                "cas" => {
+                    // Zero would save over any version.
+                    version = words[4].parse().ok().filter(|version| *version > 0).ok_or(BLASTO_MEMCACHED_WORD)?;
+                }
+                _ => {}
+            }
+        }
+        ("append" | "prepend", [word, flags, ttl, _]) => {
+            // The binary form does not carry these, but a wrong one is a mistake.
+            whole(flags)?;
+            time(ttl)?;
+            code = if name == "append" { 0x0e } else { 0x0f };
+            (key, value) = (word, &request.value);
+            (says[0], says[1]) = ("STORED", "NOT_STORED");
+        }
+        // The text form takes a zero here from older programs.
+        ("delete", [word] | [word, "0"]) => (code, key, says[0]) = (0x04, word, "DELETED"),
+        ("incr" | "decr", [word, amount]) => {
+            code = if name == "incr" { 0x05 } else { 0x06 };
+            key = word;
+            extras.extend(amount.parse::<u64>().map_err(|_| BLASTO_MEMCACHED_WORD)?.to_be_bytes());
+            extras.extend([0; 8]);
+            // Never let the server create a counter. The text form does not.
+            extras.extend([0xff; 4]);
+        }
+        ("touch", [word, ttl]) => {
+            (code, key, says[0]) = (0x1c, word, "TOUCHED");
+            extras.extend(time(ttl)?.to_be_bytes());
+        }
+        ("flush_all", []) => code = 0x08,
+        ("flush_all", [ttl]) => {
+            code = 0x08;
+            // A time in the past means now.
+            let now = ttl.parse::<i64>().is_ok_and(|ttl| ttl < 0);
+            extras.extend(if now { 0 } else { whole(ttl)? }.to_be_bytes());
+        }
+        ("version", []) => (code, says[0]) = (0x0b, "VERSION"),
+        ("mn", []) => (code, says[0]) = (0x0a, "MN"),
+        (
+            "get" | "gets" | "gat" | "gats" | "set" | "add" | "replace" | "cas" | "append" | "prepend" | "delete"
+            | "incr" | "decr" | "touch" | "flush_all" | "version" | "mn",
+            _,
+        ) => return Err(BLASTO_MEMCACHED_WORD.into()),
+        _ => return Err(BLASTO_MEMCACHED_OLDER.into()),
+    }
+    let packet = blasto_memcached_packet(line, code, key, &extras, value, version)?;
+    Ok(Map(match packet.status {
+        0 if matches!(code, 0x05 | 0x06) => {
+            let bytes = packet.value.try_into().map_err(|_| BLASTO_MEMCACHED_STRANGE)?;
+            reply(&u64::from_be_bytes(bytes).to_string(), vec![])
+        }
+        0 if code == 0x0b => reply(says[0], vec![Text(blasto_memcached_text(packet.value)?)]),
+        0 => reply(says[0], vec![]),
+        1 => reply(says[1], vec![]),
+        2 => reply(says[2], vec![]),
+        5 => reply(says[3], vec![]),
+        6 => return Err("the saved value is not a whole number".into()),
+        status => return Err(blasto_memcached_status(status)),
+    }))
+}
+
 struct BlastoMemcachedPacket {
     status: u16,
+    flags: u32,
     version: u64,
     key: Vec<u8>,
     value: Vec<u8>,
@@ -768,7 +946,7 @@ fn blasto_memcached_packets(
 
     let action = request.action;
     if action == "command" {
-        return Err("this cache uses the older form, which has no other commands. Try ?protocol=ascii at the end of the address".into());
+        return blasto_memcached_translate(request, line).map(Json);
     }
     let key = request.keys.first().map_or("", String::as_str);
     let ttl = request.ttl_seconds.to_be_bytes();
@@ -850,6 +1028,7 @@ fn blasto_memcached_packets(
 fn blasto_memcached_status(status: u16) -> String {
     match status {
         0x03 => "the value is too large for this cache",
+        0x04 => BLASTO_MEMCACHED_WORD,
         0x20 => "the cache refused the user name or password",
         0x81 => "the cache does not know this command",
         0x82 => "the cache is full",
@@ -896,8 +1075,10 @@ fn blasto_memcached_read(line: &mut BlastoMemcachedLine<'_>) -> Result<BlastoMem
     let value = body.split_off(key + extras);
     let mut version = [0; 8];
     version.copy_from_slice(&head[16..]);
+    let flags = body.get(..4).filter(|_| extras >= 4);
     Ok(BlastoMemcachedPacket {
         status: u16::from_be_bytes([head[6], head[7]]),
+        flags: flags.map_or(0, |flags| u32::from_be_bytes([flags[0], flags[1], flags[2], flags[3]])),
         version: u64::from_be_bytes(version),
         key: body.split_off(extras),
         value,

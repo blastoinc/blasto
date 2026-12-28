@@ -177,7 +177,7 @@ jobs:
       - name: Use real Memcached servers from a native program and a Worker
         if: runner.os == 'Linux'
         run: |
-          command -v memcached || (sudo apt-get update && sudo apt-get install -y memcached)
+          (command -v memcached && command -v saslpasswd2) || (sudo apt-get update && sudo apt-get install -y memcached sasl2-bin)
           node --no-warnings tests/memcached.mjs "$CLI"
       - name: Use a real MongoDB server from a native program and a Worker
         if: runner.os == 'Linux'
