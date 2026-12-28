@@ -60,8 +60,11 @@ async function host_apple({ keyEnv, named, idEnv, issuerEnv, audience, bundleEnv
     const name = `${text}\n${file}`
     if (!appleTokens.has(name)) {
       const token = `${text}.${safe(await sign(text))}`
-      if (appleTokens.size >= 100) appleTokens.clear()
-      appleTokens.set(name, token)
+      // Another request can finish first. Everyone then uses its token.
+      if (!appleTokens.has(name)) {
+        if (appleTokens.size >= 100) appleTokens.clear()
+        appleTokens.set(name, token)
+      }
     }
     return `=${appleTokens.get(name)}`
   } catch {
