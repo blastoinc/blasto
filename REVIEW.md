@@ -6,6 +6,44 @@ The website source left this repository. Specs that remain here live under `spec
 
 `scripts/generate_phase34_sdks.py` wrote the first version of some service modules. Those modules now live in `src/stdlib/` and are edited there, so the script only printed a reason and stopped. The owner asked for it to go. The language, the modules and the packages stay the same. Older notes below still name it.
 
+## Save photos and other files on disk
+
+Source preview. A program could download a photo but not save it, because [`blasto:fs`](docs/language/core-modules.md#files-and-folders) wrote only text. New functions are `writeBytes`, `appendBytes`, `readPart`, `fileInfo`, `copyFile`, `moveFile` and `removeDir`.
+
+- `readPart` reads a piece of a large file, so larger files can be read too. Its start can be up to 4 GiB.
+- One call still reads or saves up to 1 MiB, the most that encoded bytes can hold in Blasto.
+- A copy of a file onto itself would empty it, so `copyFile` stops first. On Linux and Mac this also covers two names for one file.
+- `removeDir` removes only an empty folder. Nothing deletes a folder with its files.
+- Rust's own library does all of it. No package was added.
+
+[language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
+
+## Send smaller Kafka messages
+
+Source preview. Blasto could open packed Kafka messages but sent its own unpacked. [`compress: true`](docs/language/kafka.md#keep-orders-from-one-person-in-line) of `produce` and `produceMany` now packs them as gzip.
+
+- `src/stdlib/pack.rs.template` is a small gzip writer that both targets share, so no package was added. It uses the fixed codes of the format, which are simpler and a little less tight than what other programs make.
+- A group that would grow is sent as it is.
+- Unit tests pack and open runs, copies of every length and distance, and random bytes.
+- `tests/kafka.mjs` lets Kafka's own Java program read 1000 packed messages from each target. It also uses a topic that Kafka must repack as zstd, and compares the room on disk.
+- Sending as snappy, lz4 or zstd is not included. Set `compression.type` on a topic to let Kafka store another form.
+
+[language.blastospec](spec/language.blastospec) revision 53 changes the rule for owner review. No website or package was published.
+
+## Wait for new mail over IMAP
+
+Source preview. A program could read a mailbox but had to keep asking for news. [`waitForMail`](docs/language/imap.md#wait-for-new-mail) of `blasto:imap` waits with the `IDLE` command and returns the lasting ID of the next message.
+
+- The input is the last known ID. The call first looks for anything newer, so mail between two calls is not missed.
+- It opens the folder with `EXAMINE`, which changes nothing.
+- The server can announce mail while it answers another command. Both targets look at those lines too.
+- A server without `IDLE` is asked every second.
+- When the time is over, the connection closes even if the server keeps sending other news.
+- `tests/imap.mjs` compares the commands of both targets with a stand-in server, and waits for real mail on Dovecot.
+- Not tested: a deployed Worker, and Gmail or Microsoft.
+
+[language.blastospec](spec/language.blastospec) revision 52 changes the rule for owner review. No website or package was published.
+
 ## Save files in Redis and wait for messages
 
 Source preview. [Redis](docs/language/redis.md) could keep only text, and a program could not listen to a channel. It now has `getBytes`, `setBytes`, `subscribe`, `next`, `nextFull` and `close`.
@@ -110,7 +148,7 @@ Source preview. [RabbitMQ](docs/language/rabbitmq.md) could send one text and re
 - Blasto opens messages packed with gzip, snappy, lz4 and zstd with its own small readers, because a Worker program is built without Cargo. The files of four real tools were read back whole, and damaged copies never crashed the readers.
 - [The Kafka check](tests/kafka.mjs) runs two real Kafka 4.4 servers, and each leads some partitions. Both targets run the same calls. Kafka's own Java tools write packed messages, read ours and confirm that 40 keys go to the same partitions.
 - The check found a real mistake. In a new topic one partition can save its messages while another is not ready. Only the refused part is now sent again.
-- Not tested: a hosted Kafka service and a deployed Worker. Not included: packing messages when sending, client certificates and Amazon's own sign-in.
+- Not tested: a hosted Kafka service and a deployed Worker. Not included: client certificates and Amazon's own sign-in.
 
 ## Reach all of a mailbox over IMAP, also from a Worker
 

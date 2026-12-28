@@ -22,12 +22,13 @@ const kafka = resolve(process.argv[3])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-kafka-'))
 const calls = {
   produce: 'produce(a, b)', keyed: 'produce(a, b, { key: c, headers: "{\\"shop\\":\\"é\\"}" })', placed: 'produce(a, b, { partition: 1 })',
+  small: 'produce(a, b, { compress: true })', smallMany: 'produceMany(a, b, { compress: true })',
   produceMany: 'produceMany(a, b)', consume: 'consume(a)', grouped: 'consume(a, { group: b })', few: 'consume(a, { group: b, limit: 2 })',
   readMessages: 'readMessages(a)', part: 'readMessages(a, { partition: 1 })', from: 'readMessages(a, { partition: 0, offset: b, limit: 2 })', first: 'readMessages(a, { offset: b })',
   look: 'readMessages(a, { group: b })', patient: 'consume(a, { group: b, waitMs: 3000 })', listTopics: 'listTopics()', describeTopic: 'describeTopic(a)',
   createTopic: 'createTopic(a)', wide: 'createTopic(a, { partitions: 3, copies: 1 })', copied: 'createTopic(a, { copies: 5 })', deleteTopic: 'deleteTopic(a)', setPartitions: 'setPartitions(a, 4)',
   getSettings: 'getSettings(a)', setSetting: 'setSetting(a, b, c)', listGroups: 'listGroups()', getOffsets: 'getOffsets(a)',
-  saveOffset: 'saveOffset(a, b, c)', saveSecond: 'saveOffset(a, b, c, { partition: 1 })', deleteGroup: 'deleteGroup(a)', command: 'command(a, b)', there: 'command(a, b, { server: 1 })', nowhere: 'command(a, b, { server: 9 })',
+  saveOffset: 'saveOffset(a, b, c)', saveSecond: 'saveOffset(a, b, c, { partition: 1 })', deleteGroup: 'deleteGroup(a)', command: 'command(a, b)', there: 'command(a, b, { server: 1 })', other: 'command(a, b, { server: 2 })', nowhere: 'command(a, b, { server: 9 })',
   signed: 'consume(a, { userEnv: "CAFE_USER", passwordEnv: "CAFE_PASSWORD" })', token: 'consume(a, { accessTokenEnv: "CAFE_TOKEN" })',
 }
 const names = [...new Set(Object.values(calls).map(code => code.split('(')[0]))]
@@ -310,11 +311,35 @@ try {
     await is('OK', 'deleteTopic', big)
   }
 
+  const long = 'Tea and pie. '.repeat(5000)
   // Kafka's own client packs messages in four ways. Both sides open them all.
   const lines = Array.from({ length: 3000 }, (_, at) => `order ${at} ${'tea '.repeat(at % 9)}${(at * 7919).toString(36)}`)
   await Promise.all(['gzip', 'snappy', 'lz4', 'zstd'].map(async kind => {
     await tool('org.apache.kafka.tools.ConsoleProducer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', kind, '--compression-codec', kind], lines.join('\n') + '\n')
     for (const [side, use] of Object.entries(sides)) assert.equal(await use(plain, 'consume', kind), JSON.stringify(lines), `${side} ${kind}`)
+  }))
+
+  // The other way around, Kafka opens what Blasto made smaller. A topic with
+  // another form has to open the messages to change them.
+  await Promise.all(Object.entries(sides).map(async ([side, use]) => {
+    const [small, large, changed] = ['small', 'large', 'changed'].map(name => `${side}-${name}`)
+    const few = lines.slice(0, 1000)
+    const list = few.map((value, at) => ({ value, key: `table-${at % 5}` }))
+    assert.equal(await use(plain, 'createTopic', changed), 'OK')
+    assert.equal(await use(plain, 'setSetting', changed, 'compression.type', 'zstd'), 'OK')
+    for (const [action, topic] of [['smallMany', small], ['produceMany', large], ['smallMany', changed]]) {
+      const places = JSON.parse(await use(plain, action, topic, list))
+      assert.deepEqual(places.map(({ offset }) => offset), few.map((_, at) => at))
+      assert.equal(await use(plain, 'consume', topic), JSON.stringify(few), topic)
+      const said = await tool('org.apache.kafka.tools.consumer.ConsoleConsumer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', topic, '--from-beginning', '--max-messages', String(few.length), '--timeout-ms', '30000'])
+      assert.deepEqual(said.trimEnd().split('\n'), few, topic)
+    }
+    assert.equal(await use(plain, 'small', small, long), 'OK')
+    assert.equal(JSON.parse(await use(plain, 'first', small, String(few.length)))[0].value, long)
+    // Kafka tells how much room each topic takes.
+    const rooms = await Promise.all(['there', 'other'].map(async server => JSON.parse(await use(plain, server, 'DescribeLogDirs', { topics: null })).results))
+    const size = topic => rooms.flat().flatMap(({ topics }) => topics).find(({ name }) => name === topic).partitions[0].partitionSize
+    assert(size(small) * 2 < size(large), `${size(small)} and ${size(large)}`)
   }))
 
   // Sign in with a password in three ways, or with a token.

@@ -635,6 +635,7 @@ Example: `listMessages("tea")`
 - `archive(id: string): string`: Archive a message. Example: `archive("12")`
 - `trash(id: string): string`: Move a message to trash. Example: `trash("12")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("12")`
+- `waitForMail(after: string): string`: Wait for the first message after this one and return its lasting ID. Example: `waitForMail("1042")`
 - `command(command: string, values?: list | string): string`: Send any IMAP command and read the whole reply. Example: `command("SEARCH SUBJECT ?", ["tea"])`
 
 ### blasto:smtp
@@ -1633,9 +1634,16 @@ Example: `readBytes("photo.png")`
 - `readText(path: string): string`: Read a UTF-8 file. Fail if it is missing, too large or not text. Example: `readText("menu.txt")`
 - `writeText(path: string, content: string): string`: Replace a file or create a new one. Return OK. Example: `writeText("menu.txt", "Tea")`
 - `appendText(path: string, content: string): string`: Add text to the end of a file or create a new one. Return OK. Example: `appendText("orders.txt", "Tea\n")`
+- `writeBytes(path: string, content: bytes): string`: Save bytes, such as a photo, in a new or existing file. Return OK. Example: `writeBytes("photo.png", photo)`
+- `appendBytes(path: string, content: bytes): string`: Add bytes to the end of a file or create a new one. Return OK. Example: `appendBytes("photo.png", more)`
+- `readPart(path: string, start: u32, size: u32): bytes`: Read some bytes of a large file, from a start and up to a size. Example: `readPart("film.mp4", 0, 65536)`
 - `exists(path: string): boolean`: Return true if a file or folder has this path. Example: `exists("menu.txt")`
+- `fileInfo(path: string): string`: Return the size, the time of the last change and if it is a folder, as JSON. Example: `fileInfo("menu.txt")`
+- `copyFile(path: string, newPath: string): string`: Copy a file. A file at the new path is replaced. Return OK. Example: `copyFile("menu.txt", "backup.txt")`
+- `moveFile(path: string, newPath: string): string`: Move or rename a file. A file at the new path is replaced. Return OK. Example: `moveFile("menu.txt", "old.txt")`
 - `removeFile(path: string): string`: Delete a file. Folders stay. Return OK. Example: `removeFile("menu.txt")`
 - `createDir(path: string): string`: Create a folder and any missing parents. An existing folder is fine. Example: `createDir("orders")`
+- `removeDir(path: string): string`: Delete an empty folder. Return OK. Example: `removeDir("orders")`
 - `listDir(path: string): string`: Return a JSON array of names in a folder, in order. Example: `listDir("orders")`
 
 ### blasto:path

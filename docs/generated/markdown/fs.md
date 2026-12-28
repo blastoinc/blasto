@@ -38,6 +38,30 @@ Add text to the end of a file or create a new one. Return OK.
 
 Example: `appendText("orders.txt", "Tea\n")`
 
+## writeBytes
+
+`writeBytes(path: string, content: bytes): string`
+
+Save bytes, such as a photo, in a new or existing file. Return OK.
+
+Example: `writeBytes("photo.png", photo)`
+
+## appendBytes
+
+`appendBytes(path: string, content: bytes): string`
+
+Add bytes to the end of a file or create a new one. Return OK.
+
+Example: `appendBytes("photo.png", more)`
+
+## readPart
+
+`readPart(path: string, start: u32, size: u32): bytes`
+
+Read some bytes of a large file, from a start and up to a size.
+
+Example: `readPart("film.mp4", 0, 65536)`
+
 ## exists
 
 `exists(path: string): boolean`
@@ -45,6 +69,30 @@ Example: `appendText("orders.txt", "Tea\n")`
 Return true if a file or folder has this path.
 
 Example: `exists("menu.txt")`
+
+## fileInfo
+
+`fileInfo(path: string): string`
+
+Return the size, the time of the last change and if it is a folder, as JSON.
+
+Example: `fileInfo("menu.txt")`
+
+## copyFile
+
+`copyFile(path: string, newPath: string): string`
+
+Copy a file. A file at the new path is replaced. Return OK.
+
+Example: `copyFile("menu.txt", "backup.txt")`
+
+## moveFile
+
+`moveFile(path: string, newPath: string): string`
+
+Move or rename a file. A file at the new path is replaced. Return OK.
+
+Example: `moveFile("menu.txt", "old.txt")`
 
 ## removeFile
 
@@ -61,6 +109,14 @@ Example: `removeFile("menu.txt")`
 Create a folder and any missing parents. An existing folder is fine.
 
 Example: `createDir("orders")`
+
+## removeDir
+
+`removeDir(path: string): string`
+
+Delete an empty folder. Return OK.
+
+Example: `removeDir("orders")`
 
 ## listDir
 

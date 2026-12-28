@@ -206,6 +206,14 @@ Delete a message.
 
 Example: `deleteMessage("12")`
 
+## waitForMail
+
+`waitForMail(after: string): string`
+
+Wait for the first message after this one and return its lasting ID.
+
+Example: `waitForMail("1042")`
+
 ## command
 
 `command(command: string, values?: list | string): string`

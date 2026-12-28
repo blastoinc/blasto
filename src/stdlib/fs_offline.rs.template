@@ -1,12 +1,12 @@
 // Used by check and test. No code here can open, change or remove a file.
-fn blasto_fs_bytes(_path: &std::path::Path) -> Result<Vec<u8>, String> {
+fn blasto_fs_bytes(_path: &std::path::Path, _start: u64, _size: u64) -> Result<Vec<u8>, String> {
     Err("files are off in tests".into())
 }
 
 fn blasto_fs_transport(
     _action: &str,
     _path: &std::path::Path,
-    _content: &str,
+    _content: &[u8],
 ) -> Result<String, String> {
     Err("files are off in tests".into())
 }

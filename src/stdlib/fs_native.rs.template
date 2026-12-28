@@ -1,8 +1,14 @@
-fn blasto_fs_bytes(path: &std::path::Path) -> Result<Vec<u8>, String> {
-    use std::io::Read;
+fn blasto_fs_bytes(path: &std::path::Path, start: u64, size: u64) -> Result<Vec<u8>, String> {
+    use std::io::{Read, Seek};
     let mut bytes = Vec::new();
     std::fs::File::open(path)
-        .and_then(|file| file.take(BLASTO_FS_LIMIT as u64 + 1).read_to_end(&mut bytes))
+        .and_then(|mut file| {
+            // A pipe has no places to go to, only a start.
+            if start > 0 {
+                file.seek(std::io::SeekFrom::Start(start))?;
+            }
+            file.take(size).read_to_end(&mut bytes)
+        })
         .map_err(|error| blasto_fs_reason(&error))?;
     Ok(bytes)
 }
@@ -10,7 +16,7 @@ fn blasto_fs_bytes(path: &std::path::Path) -> Result<Vec<u8>, String> {
 fn blasto_fs_transport(
     action: &str,
     path: &std::path::Path,
-    content: &str,
+    content: &[u8],
 ) -> Result<String, String> {
     blasto_fs_run(action, path, content).unwrap_or_else(|error| Err(blasto_fs_reason(&error)))
 }
@@ -18,7 +24,7 @@ fn blasto_fs_transport(
 fn blasto_fs_run(
     action: &str,
     path: &std::path::Path,
-    content: &str,
+    content: &[u8],
 ) -> std::io::Result<Result<String, String>> {
     use std::io::Write;
 
@@ -34,12 +40,44 @@ fn blasto_fs_run(
             }
             return Ok(blasto_fs_names(names));
         }
-        "writeText" => std::fs::write(path, content)?,
-        "appendText" => std::fs::OpenOptions::new()
+        "write" => std::fs::write(path, content)?,
+        "append" => std::fs::OpenOptions::new()
             .append(true)
             .create(true)
             .open(path)?
-            .write_all(content.as_bytes())?,
+            .write_all(content)?,
+        "fileInfo" => {
+            let info = path.metadata()?;
+            let changed = info.modified()?.duration_since(std::time::UNIX_EPOCH);
+            return Ok(Ok(format!(
+                "{{\"size\":{},\"folder\":{},\"changed\":\"{}\"}}",
+                info.len(),
+                info.is_dir(),
+                changed.map_or(0, |time| time.as_millis())
+            )));
+        }
+        "copyFile" | "moveFile" => {
+            let new = std::path::Path::new(std::str::from_utf8(content).unwrap_or_default());
+            if action == "moveFile" {
+                std::fs::rename(path, new)?;
+                return Ok(Ok("OK".into()));
+            }
+            // A copy onto itself would empty the file first.
+            let from = path.canonicalize()?;
+            let same = new.canonicalize().is_ok_and(|new| new == from);
+            // Two names can also stand for one file.
+            #[cfg(unix)]
+            let same = same
+                || new.metadata().is_ok_and(|new| {
+                    use std::os::unix::fs::MetadataExt;
+                    from.metadata().is_ok_and(|from| (from.dev(), from.ino()) == (new.dev(), new.ino()))
+                });
+            if same {
+                return Ok(Err("use two different paths".into()));
+            }
+            std::fs::copy(path, new)?;
+        }
+        "removeDir" => std::fs::remove_dir(path)?,
         "removeFile" => std::fs::remove_file(path)?,
         // This also makes missing parent folders. A folder may already exist.
         _ => std::fs::create_dir_all(path)?,
@@ -57,6 +95,8 @@ fn blasto_fs_reason(error: &std::io::Error) -> String {
         ErrorKind::AlreadyExists => "a file already has this path",
         ErrorKind::IsADirectory => "this path is a folder",
         ErrorKind::NotADirectory => "part of this path is not a folder",
+        ErrorKind::DirectoryNotEmpty => "the folder is not empty",
+        ErrorKind::CrossesDevices => "the new path is on another disk. Use copyFile and then removeFile",
         ErrorKind::StorageFull => "the disk is full",
         _ => "the file system refused the call",
     };

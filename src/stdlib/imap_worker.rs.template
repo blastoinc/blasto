@@ -25,8 +25,12 @@ fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
             )
         })
         .collect();
+    let wait = request.wait.map_or("null".into(), |wait| {
+        let after = wait.after.map_or("null".into(), |after| after.to_string());
+        format!(r#"{{"after":{after},"ms":{}}}"#, wait.ms)
+    });
     blasto_std_host(&format!(
-        r#"{{"module":"imap","steps":[{}],"uid":{},"show":{},"bytes":{},"url":{},"user":{},"password":{},"token":{}}}"#,
+        r#"{{"module":"imap","steps":[{}],"uid":{},"show":{},"bytes":{},"url":{},"user":{},"password":{},"token":{},"wait":{wait}}}"#,
         steps.join(","),
         request.uid,
         request.show,

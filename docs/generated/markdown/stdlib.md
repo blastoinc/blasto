@@ -662,6 +662,7 @@ Guide: `docs/language/imap.md`
 | `archive(id: string): string` | `string` | Archive a message. |
 | `trash(id: string): string` | `string` | Move a message to trash. |
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
+| `waitForMail(after: string): string` | `string` | Wait for the first message after this one and return its lasting ID. |
 | `command(command: string, values?: list \| string): string` | `string` | Send any IMAP command and read the whole reply. |
 
 ## blasto:smtp
@@ -1936,9 +1937,16 @@ Guide: `docs/language/core-modules.md`
 | `readText(path: string): string` | `string` | Read a UTF-8 file. Fail if it is missing, too large or not text. |
 | `writeText(path: string, content: string): string` | `string` | Replace a file or create a new one. Return OK. |
 | `appendText(path: string, content: string): string` | `string` | Add text to the end of a file or create a new one. Return OK. |
+| `writeBytes(path: string, content: bytes): string` | `string` | Save bytes, such as a photo, in a new or existing file. Return OK. |
+| `appendBytes(path: string, content: bytes): string` | `string` | Add bytes to the end of a file or create a new one. Return OK. |
+| `readPart(path: string, start: u32, size: u32): bytes` | `bytes` | Read some bytes of a large file, from a start and up to a size. |
 | `exists(path: string): boolean` | `boolean` | Return true if a file or folder has this path. |
+| `fileInfo(path: string): string` | `string` | Return the size, the time of the last change and if it is a folder, as JSON. |
+| `copyFile(path: string, newPath: string): string` | `string` | Copy a file. A file at the new path is replaced. Return OK. |
+| `moveFile(path: string, newPath: string): string` | `string` | Move or rename a file. A file at the new path is replaced. Return OK. |
 | `removeFile(path: string): string` | `string` | Delete a file. Folders stay. Return OK. |
 | `createDir(path: string): string` | `string` | Create a folder and any missing parents. An existing folder is fine. |
+| `removeDir(path: string): string` | `string` | Delete an empty folder. Return OK. |
 | `listDir(path: string): string` | `string` | Return a JSON array of names in a folder, in order. |
 
 ## blasto:path

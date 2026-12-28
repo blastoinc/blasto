@@ -8,6 +8,7 @@ struct BlastoImapOptions {
     access_token_env: Option<&'static str>,
     folder: Option<String>,
     uid: Option<bool>,
+    timeout_ms: Option<u32>,
 }
 
 /// A piece of a command. The pieces follow each other without a space.
@@ -49,6 +50,16 @@ struct BlastoImapRequest {
     url_env: &'static str,
     user_env: &'static str,
     access_token_env: Option<&'static str>,
+    wait: Option<BlastoImapWait>,
+}
+
+/// Wait for mail in the folder that the steps opened.
+#[derive(Clone, Copy)]
+struct BlastoImapWait {
+    /// The lasting number of the last known message, or none for mail that
+    /// comes from now on.
+    after: Option<u32>,
+    ms: u32,
 }
 
 /// IMAP numbers messages from 1. Digits alone can never name a range such as
@@ -160,6 +171,7 @@ fn blasto_imap_send_steps(steps: Vec<BlastoImapStep>, show: bool, options: Blast
         url_env: options.url_env.unwrap_or("IMAP_URL"),
         user_env: options.user_env.unwrap_or("IMAP_USER"),
         access_token_env: options.access_token_env,
+        wait: None,
     })
 }
 
@@ -199,6 +211,7 @@ fn blasto_imap_read(id: String, what: &str, bytes: bool, options: BlastoImapOpti
         url_env: options.url_env.unwrap_or("IMAP_URL"),
         user_env: options.user_env.unwrap_or("IMAP_USER"),
         access_token_env: options.access_token_env,
+        wait: None,
     })?;
     if !reply.lines().any(|line| line.starts_with("* ") && line.to_ascii_uppercase().contains(" FETCH (")) {
         return Err(BLASTO_IMAP_MISSING.into());
@@ -397,6 +410,33 @@ fn blasto_imap_delete_message(id: String, options: BlastoImapOptions) -> Result<
 
 /// Send any command. Each ? outside quotes takes the next value, which is
 /// always quoted or sent with its length, so it stays one piece of text.
+/// Return the lasting number of the first message after this one. Wait for it if
+/// there is none yet.
+fn blasto_imap_wait_for_mail(after: String, options: BlastoImapOptions) -> Result<String, String> {
+    let known = after.bytes().all(|byte| byte.is_ascii_digit()).then(|| after.parse().ok()).flatten();
+    if known.is_none() && !after.is_empty() {
+        return Err("use the ID that waitForMail returned, or one that you found with uid: true. Leave it empty to wait for the next message".into());
+    }
+    let ms = options.timeout_ms.unwrap_or(30_000);
+    if !(1..=600_000).contains(&ms) {
+        return Err("use a timeoutMs from 1 to 600000".into());
+    }
+    // This opens the folder without a change to it.
+    let mut open = blasto_imap_open_folder(&options)?;
+    open.words[0] = blasto_imap_plain("EXAMINE ");
+    blasto_imap_transport(BlastoImapRequest {
+        steps: vec![open],
+        show: true,
+        bytes: false,
+        uid: true,
+        token_env: options.token_env.unwrap_or("IMAP_PASSWORD"),
+        url_env: options.url_env.unwrap_or("IMAP_URL"),
+        user_env: options.user_env.unwrap_or("IMAP_USER"),
+        access_token_env: options.access_token_env,
+        wait: Some(BlastoImapWait { after: known, ms }),
+    })
+}
+
 fn blasto_imap_command(command: String, values: String, options: BlastoImapOptions) -> Result<String, String> {
     let command = command.trim();
     let mut rest = values.trim();
@@ -450,6 +490,32 @@ fn blasto_imap_command(command: String, values: String, options: BlastoImapOptio
     words.push(blasto_imap_plain(plain));
     steps.push(blasto_imap_step(words));
     blasto_imap_send_steps(steps, true, options)
+}
+
+/// Read the number that the next message gets from `* OK [UIDNEXT 43]`.
+fn blasto_imap_next(reply: &[u8]) -> Option<u32> {
+    let text = String::from_utf8_lossy(reply).to_ascii_uppercase();
+    let (_, rest) = text.split_once("[UIDNEXT ")?;
+    rest.split(']').next()?.trim().parse().ok()
+}
+
+/// Read the numbers in `* SEARCH 41 42`.
+fn blasto_imap_found(reply: &[u8]) -> Vec<u32> {
+    let text = String::from_utf8_lossy(reply).to_ascii_uppercase();
+    let lines = text.lines().filter_map(|line| line.strip_prefix("* SEARCH"));
+    lines.flat_map(str::split_whitespace).filter_map(|id| id.parse().ok()).collect()
+}
+
+/// Find the first message after this one.
+fn blasto_imap_first(reply: &[u8], after: u32) -> Option<u32> {
+    blasto_imap_found(reply).into_iter().filter(|id| *id > after).min()
+}
+
+/// See if a line says that the folder has another message, as `* 4 EXISTS`.
+fn blasto_imap_more(line: &[u8]) -> bool {
+    let line = String::from_utf8_lossy(line).to_ascii_uppercase();
+    let mut words = line.split_whitespace();
+    words.next() == Some("*") && words.next().is_some() && words.next() == Some("EXISTS")
 }
 
 /// One value in a reply, such as `NIL`, `"text"` or `(a list)`.

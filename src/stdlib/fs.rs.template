@@ -3,14 +3,27 @@
 const BLASTO_FS_LIMIT: usize = 1024 * 1024;
 
 fn blasto_fs_read_bytes(path: String) -> Result<Vec<u8>, String> {
-    if path.is_empty() || path.contains('\0') {
-        return Err("use a path such as menu.txt".into());
-    }
-    let bytes = blasto_fs_bytes(std::path::Path::new(&path))?;
+    let bytes = blasto_fs_bytes(blasto_fs_path(&path)?, 0, BLASTO_FS_LIMIT as u64 + 1)?;
     if bytes.len() > BLASTO_FS_LIMIT {
         return Err("the file exceeds 1 MiB".into());
     }
     Ok(bytes)
+}
+
+/// Read some bytes from the middle of a file. Fewer come back at its end.
+fn blasto_fs_read_part(path: String, start: u32, size: u32) -> Result<Vec<u8>, String> {
+    let path = blasto_fs_path(&path)?;
+    if size == 0 || size as usize > BLASTO_FS_LIMIT {
+        return Err("use a size from 1 to 1048576".into());
+    }
+    blasto_fs_bytes(path, start.into(), size.into())
+}
+
+fn blasto_fs_path(path: &str) -> Result<&std::path::Path, String> {
+    if path.is_empty() || path.contains('\0') {
+        return Err("use a path such as menu.txt".into());
+    }
+    Ok(std::path::Path::new(path))
 }
 
 fn blasto_fs_read_text(path: String) -> Result<String, String> {
@@ -18,37 +31,62 @@ fn blasto_fs_read_text(path: String) -> Result<String, String> {
 }
 
 fn blasto_fs_write_text(path: String, content: String) -> Result<String, String> {
-    blasto_fs_send("writeText", path, content)
+    blasto_fs_send("write", path, content.as_bytes())
 }
 
 fn blasto_fs_append_text(path: String, content: String) -> Result<String, String> {
-    blasto_fs_send("appendText", path, content)
+    blasto_fs_send("append", path, content.as_bytes())
+}
+
+fn blasto_fs_write_bytes(path: String, content: Vec<u8>) -> Result<String, String> {
+    blasto_fs_send("write", path, &content)
+}
+
+fn blasto_fs_append_bytes(path: String, content: Vec<u8>) -> Result<String, String> {
+    blasto_fs_send("append", path, &content)
+}
+
+fn blasto_fs_copy_file(path: String, new_path: String) -> Result<String, String> {
+    blasto_fs_path(&new_path)?;
+    blasto_fs_send("copyFile", path, new_path.as_bytes())
+}
+
+fn blasto_fs_move_file(path: String, new_path: String) -> Result<String, String> {
+    blasto_fs_path(&new_path)?;
+    blasto_fs_send("moveFile", path, new_path.as_bytes())
+}
+
+fn blasto_fs_file_info(path: String) -> Result<String, String> {
+    blasto_fs_send("fileInfo", path, &[])
+}
+
+fn blasto_fs_remove_dir(path: String) -> Result<String, String> {
+    blasto_fs_send("removeDir", path, &[])
 }
 
 fn blasto_fs_exists(path: String) -> Result<bool, String> {
-    blasto_fs_send("exists", path, String::new()).map(|found| found == "true")
+    blasto_fs_send("exists", path, &[]).map(|found| found == "true")
 }
 
 fn blasto_fs_remove_file(path: String) -> Result<String, String> {
-    blasto_fs_send("removeFile", path, String::new())
+    blasto_fs_send("removeFile", path, &[])
 }
 
 fn blasto_fs_create_dir(path: String) -> Result<String, String> {
-    blasto_fs_send("createDir", path, String::new())
+    blasto_fs_send("createDir", path, &[])
 }
 
 fn blasto_fs_list_dir(path: String) -> Result<String, String> {
-    blasto_fs_send("listDir", path, String::new())
+    blasto_fs_send("listDir", path, &[])
 }
 
-fn blasto_fs_send(action: &str, path: String, content: String) -> Result<String, String> {
-    if path.is_empty() || path.contains('\0') {
-        return Err("use a path such as menu.txt".into());
-    }
+/// The content is what to save, or the new path of a file.
+fn blasto_fs_send(action: &str, path: String, content: &[u8]) -> Result<String, String> {
+    let path = blasto_fs_path(&path)?;
     if content.len() > BLASTO_FS_LIMIT {
-        return Err("the text exceeds 1 MiB".into());
+        return Err("the content exceeds 1 MiB".into());
     }
-    blasto_fs_transport(action, std::path::Path::new(&path), &content)
+    blasto_fs_transport(action, path, content)
 }
 
 fn blasto_fs_text(bytes: Vec<u8>) -> Result<String, String> {

@@ -49,7 +49,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:onedrive`](onedrive.md) | Saves a file in OneDrive and reads it back. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:teams`](teams.md) | Lists teams and sends a channel message. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:mscalendar`](mscalendar.md) | Lists Outlook calendar events and adds a booking. | `reqwest` | Cloudflare's `fetch` |
-| [`blasto:imap`](imap.md) | Reads a mailbox and its files, saves drafts, moves messages and sends any other command. | `rustls` for an encrypted connection | A direct encrypted connection |
+| [`blasto:imap`](imap.md) | Reads a mailbox and its files, waits for new mail, saves drafts, moves messages and sends any other command. | `rustls` for an encrypted connection | A direct encrypted connection |
 | [`blasto:smtp`](smtp.md) | Sends an email, a reply or a forward. | `rustls` for an encrypted connection | Cloudflare's TCP sockets |
 | [`blasto:fastmail`](fastmail.md) | Reads the inbox, saves drafts and sends mail with Fastmail. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:shopify`](shopify.md) | Lists products and reads an order. | `reqwest` | Cloudflare's `fetch` |
@@ -81,7 +81,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:pagerduty`](pagerduty.md) | Opens, acknowledges and resolves PagerDuty incidents. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:appstore`](sdks.md) and the other [web service modules](sdks.md) | Calls Apple, finance, support, shipping, media, maps and weather APIs. | `reqwest` through `blasto:http` | Cloudflare's `fetch` |
 | [`blasto:stripe`](services.md) and the other [service modules](services.md#choose-a-module) | Calls Stripe, Slack, Twilio, email, chat, AI and CRM services. | `reqwest` | Cloudflare's `fetch` |
-| [`blasto:fs`](core-modules.md#files-and-folders) | Reads and saves files. | Rust's own `std::fs` | Not supported |
+| [`blasto:fs`](core-modules.md#files-and-folders) | Reads, saves, copies and moves files, also photos. | Rust's own `std::fs` | Not supported |
 | [`blasto:path`](core-modules.md#file-paths) | Works with the names of files and folders. | Rust's own `std::path` | JavaScript with the same rules |
 | [`blasto:env`](core-modules.md#settings-from-the-environment) | Reads settings from outside the program. | Rust's own `std::env` | Variables and secrets of the Worker |
 | [`blasto:time`](core-modules.md#dates-and-time) | Tells the time and writes dates. | `chrono` | `Date` |
