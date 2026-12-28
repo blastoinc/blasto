@@ -11,6 +11,10 @@ fn blasto_sdkrest_base(default: &str, env_name: &str) -> Result<String, String> 
 }
 
 fn blasto_sdkrest_send(request: BlastoSdkRestRequest) -> Result<String, String> {
-    let base = blasto_sdkrest_base(request.default_base, request.base_env)?;
+    // The token of one company must not go to another one.
+    let base = match blasto_account()? {
+        Some(account) if !account.base.is_empty() => account.base,
+        _ => blasto_sdkrest_base(request.default_base, request.base_env)?,
+    };
     blasto_sdkrest_call(base, request)
 }

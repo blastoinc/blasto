@@ -8,7 +8,7 @@ Native: yes. Workers: yes. WASI: no. Browser: no.
 
 ## start
 
-`start(service: google | microsoft | slack | github | dropbox | hubspot | notion | airtable | x | shopify | salesforce | quickbooks, returnUrl: string, scopes: string): string`
+`start(service: google | microsoft | slack | github | dropbox | hubspot | notion | airtable | x | shopify | salesforce | quickbooks | linear | discord | asana | calendly | clickup | figma | intercom | linkedin | meta | reddit | spotify | square | tiktok | zendesk | jira | docusign | xero | coinbase, returnUrl: string, scopes: string): string`
 
 Begin a sign-in and return encrypted text to keep with this person's visit.
 

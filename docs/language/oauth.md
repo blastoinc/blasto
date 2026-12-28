@@ -83,7 +83,7 @@ Read an account only with the person who is signed in to your own site, as in `W
 | `service` | The service, such as `google`. |
 | `site` | The shop, company or region, if you named one. |
 | `scopes` | What you asked for in `start`. |
-| `id` | The Slack workspace, Notion workspace, HubSpot account, Dropbox account or QuickBooks company. Empty for the others. |
+| `id` | The Slack workspace, Notion workspace, HubSpot account, Dropbox account, QuickBooks company, Jira site, DocuSign account or Xero organisation. Asana, Calendly, Figma, Square and TikTok name the person or shop. Empty for the others. |
 | `until` | When the token ends, in milliseconds since 1970. Empty when it has no end. |
 
 ## Always save what `fresh` returns
@@ -110,6 +110,24 @@ A person can also take back access at any time in the settings of the service. T
 | `shopify` | [`shopify`](shopify.md) | `SHOPIFY_CLIENT_ID`, `SHOPIFY_CLIENT_SECRET` |
 | `salesforce` | [`salesforce`](services.md) | `SALESFORCE_CLIENT_ID`, `SALESFORCE_CLIENT_SECRET` |
 | `quickbooks` | [`quickbooks`](sdks.md) | `QUICKBOOKS_CLIENT_ID`, `QUICKBOOKS_CLIENT_SECRET` |
+| `linear` | [`linear`](services.md) | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` |
+| `discord` | [`discord`](services.md) | `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET` |
+| `asana` | [`asana`](asana.md) | `ASANA_CLIENT_ID`, `ASANA_CLIENT_SECRET` |
+| `calendly` | [`calendly`](calendly.md) | `CALENDLY_CLIENT_ID`, `CALENDLY_CLIENT_SECRET` |
+| `clickup` | [`clickup`](clickup.md) | `CLICKUP_CLIENT_ID`, `CLICKUP_CLIENT_SECRET` |
+| `figma` | [`figma`](sdks.md) | `FIGMA_CLIENT_ID`, `FIGMA_CLIENT_SECRET` |
+| `intercom` | [`intercom`](sdks.md) | `INTERCOM_CLIENT_ID`, `INTERCOM_CLIENT_SECRET` |
+| `linkedin` | [`linkedin`](linkedin.md) | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` |
+| `meta` | [`meta`](meta.md) | `META_CLIENT_ID`, `META_CLIENT_SECRET` |
+| `reddit` | [`reddit`](reddit.md) | `REDDIT_CLIENT_ID`, `REDDIT_CLIENT_SECRET` |
+| `spotify` | [`spotify`](sdks.md) | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET` |
+| `square` | [`square`](square.md) | `SQUARE_CLIENT_ID`, `SQUARE_CLIENT_SECRET` |
+| `tiktok` | [`tiktok`](tiktok.md) | `TIKTOK_CLIENT_ID`, `TIKTOK_CLIENT_SECRET` |
+| `zendesk` | [`zendesk`](sdks.md) | `ZENDESK_CLIENT_ID`, `ZENDESK_CLIENT_SECRET` |
+| `jira` | [`jira`](jira.md) | `JIRA_CLIENT_ID`, `JIRA_CLIENT_SECRET` |
+| `docusign` | [`docusign`](docusign.md) | `DOCUSIGN_CLIENT_ID`, `DOCUSIGN_CLIENT_SECRET` |
+| `xero` | [`xero`](sdks.md) | `XERO_CLIENT_ID`, `XERO_CLIENT_SECRET` |
+| `coinbase` | [`coinbase`](sdks.md) | `COINBASE_CLIENT_ID`, `COINBASE_CLIENT_SECRET` |
 
 An account works only with the modules in its row. Any other module refuses it before it sends anything.
 
@@ -122,18 +140,28 @@ A scope names one thing your app may do. Ask only for what you need, and write s
 - **Shopify.** Set `site` to the name of the shop, as in `my-cafe` for `my-cafe.myshopify.com`. The account then calls that shop only.
 - **Salesforce.** Set `site` to `test` for a sandbox, or to your own domain, as in `my-cafe.my`. The account calls the address that Salesforce names. Add the scope `refresh_token`.
 - **QuickBooks.** The `id` from `describe` is the company ID that every call needs.
+- **Jira.** Add the scope `offline_access`. If the person can use several sites, set `site` to one of them, as in `my-cafe` for `my-cafe.atlassian.net`. The account then calls that site.
+- **DocuSign.** `finish` finds the default account of the person and its address, and every call goes there. Set `site` to `account-d` for a demo account.
+- **Xero.** The person chooses one organisation, and each call names it. Add the scope `offline_access`.
+- **Zendesk.** Set `site` to the name of the help desk, as in `my-cafe` for `my-cafe.zendesk.com`. The account calls that address only.
+- **TikTok.** `TIKTOK_CLIENT_ID` holds what TikTok calls the client key.
+- **Meta.** `finish` trades the first token for one of about 60 days. Meta gives no lasting token, so the person signs in again after that.
+- **LinkedIn.** A sign-in lasts 60 days. Only some partners of LinkedIn can renew it.
+- **Coinbase.** Add the scope `offline_access`. Leave out scopes that send money unless your app really needs them.
+- **Calendly.** Name every scope that your calls need, such as `users:read scheduled_events:read`. With `""`, a new Calendly app connects but may do nothing. See [the list of scopes](https://developer.calendly.com/docs/authentication/scopes).
+- **ClickUp and Intercom.** You choose what the app may do in their settings. Use `""` for the scopes. A customer of Intercom in Europe or Australia needs another sign-in page. Name a variable with its address in `signInUrlEnv`.
 
-These rules were checked with local stand-in servers, not with a real account of each service. The Salesforce and QuickBooks addresses could not be compared with their guides.
+These rules were checked with local stand-in servers, not with a real account of each service. The Salesforce, QuickBooks and Xero rules could not be compared with their guides.
 
 ## End the access
 
-`signOut` asks the service to end the access of your app. Then delete the account from your own data.
+`signOut` asks the service to end the access of your app. Then delete the account from your own data. Use `fresh` first, as here. Coinbase needs a token that still works.
 
 ```text
 signOut(fresh(account))
 ```
 
-Google, Slack, Dropbox, Notion and X offer this. For the others it fails with a reason that says where the person can remove your app.
+Google, Slack, Dropbox, Notion, X, Linear, Discord, Asana, Calendly, Meta, Reddit, Square, TikTok, Zendesk, Xero and Coinbase offer this. For the others it fails with a reason that says where the person can remove your app.
 
 ## Function reference
 
@@ -154,11 +182,11 @@ Google, Slack, Dropbox, Notion and X offer this. For the others it fails with a 
 | `clientSecretEnv` | `finish`, `fresh`, `signOut` | Another variable with the secret of your app. |
 | `renew` | `fresh` | `true` asks for a new token even if the old one still works. |
 | `timeoutMs` | `finish`, `fresh`, `signOut` | The time limit in milliseconds, up to 300,000. A server always stops after 4 seconds. |
-| `signInUrlEnv`, `tokenUrlEnv` | `signInUrl`, and the three that call the service | A variable with the address of a local test server. |
+| `signInUrlEnv`, `tokenUrlEnv` | `signInUrl`, and the three that call the service | A variable with another address, such as a local test server. |
 
 - The return address must start with `https://`, except on this computer. Register the same address with the service.
 - `OAUTH_KEY` is 32 bytes, in base64 or as 64 hex digits.
-- With `account`, a module ignores its token variable. You cannot set `tokenEnv` in the same call.
+- With `account`, a module ignores its token variable. You cannot set `tokenEnv`, `accountEnv` or `tenantEnv` in the same call.
 - In a Worker, opening an account counts as one of the 20 outside calls.
 - `blasto test` never opens a connection and never opens an account.
 

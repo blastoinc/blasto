@@ -125,6 +125,7 @@ mod runtime {
         let account = BlastoAccount {
             token: "shop-token".into(),
             base: "https://my-cafe.myshopify.com".into(),
+            id: String::new(),
         };
         BLASTO_ACCOUNT.with(|place| *place.borrow_mut() = Some(Ok(account)));
         let call = || {

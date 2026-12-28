@@ -32,6 +32,19 @@ Source preview. A program could download a photo but not save it, because [`blas
 
 [language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
 
+## Connect accounts of eighteen more services
+
+Source preview. [`blasto:oauth`](docs/language/oauth.md) also connects Linear, Discord, Asana, Calendly, ClickUp, Figma, Intercom, LinkedIn, Meta, Reddit, Spotify, Square, TikTok, Zendesk, Jira, DocuSign, Xero and Coinbase. Their modules take the option `account`.
+
+- Jira, DocuSign and Xero need to know which site, account or company to use. `finish` asks the service, and stops when more than one fits.
+- An account of Zendesk, Jira or DocuSign carries its own address, so its token cannot go to another company.
+- `tests/oauth.mjs` runs every service with a local sign-in server from both targets. A native program cannot reach a local copy of Jira or Zendesk, so their calls are tested only from a Worker.
+- Their sign-in pages were compared with the guide of each service, except Xero and the sign-in page of Zendesk, which could not be read. The addresses for tokens answered a made-up request.
+- Coinbase ends the access only when the current token is sent twice, and answers 200 either way. `signOut` follows its guide and refuses an old token. Discord refuses PKCE with `role_connections.write`, so that sign-in goes without it. `tests/oauth.mjs` covers both.
+- Not tested: a real account of any service.
+
+[language.blastospec](spec/language.blastospec) revision 60 changes the rule for owner review. No website or package was published.
+
 ## Sign in to Apple with a key file
 
 Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/language/sdks.md#sign-in-to-apple-with-a-key-file) needed a token made somewhere else, while Apple gives people a private key file. These modules now sign with that file.
@@ -72,6 +85,10 @@ Source preview. Every function of [`blasto:supabase`](docs/language/supabase.md#
 - `tests/supabase.mjs` covers both kinds of key and both targets with a local server. A real Supabase project was not tested.
 
 [language.blastospec](spec/language.blastospec) revision 58 changes the rule for owner review. Revisions 56 and 57 belong to other open changes. No website or package was published.
+
+## Ignore an encrypted greeting in the mail test
+
+`tests/imap.mjs` points a program that wants encryption at a pretend server that has none. The greeting holds random bytes. When they looked like a broken command, the pretend server stopped the whole test. It now ignores a greeting that it cannot read. With such bytes forced in, the old test fails each time and the new one passes. Blasto itself did not change.
 
 ## Wait for new mail over IMAP
 

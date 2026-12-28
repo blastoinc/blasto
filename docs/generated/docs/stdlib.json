@@ -7872,6 +7872,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List payments and save a customer in Square.",
@@ -8497,6 +8501,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List posts and publish an update on a Meta page.",
@@ -8649,6 +8657,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Read a LinkedIn profile and publish a post.",
@@ -8913,6 +8925,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List videos on a TikTok account.",
@@ -9067,6 +9083,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List posts and submit a post on Reddit.",
@@ -9422,6 +9442,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List and update tasks in an Asana project.",
@@ -9610,6 +9634,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Search and update issues in Jira.",
@@ -9782,6 +9810,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List and update tasks in ClickUp.",
@@ -10140,6 +10172,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List Calendly events and cancel a booking.",
@@ -10299,6 +10335,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "List envelopes and send a document for signature.",
@@ -12539,6 +12579,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Call Xero from a Blasto program.",
@@ -12848,6 +12892,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Call Coinbase from a Blasto program.",
@@ -13005,6 +13053,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Call Zendesk from a Blasto program.",
@@ -13158,6 +13210,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Call Intercom from a Blasto program.",
@@ -14623,6 +14679,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Call Spotify from a Blasto program.",
@@ -14779,6 +14839,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Call Figma from a Blasto program.",
@@ -16779,6 +16843,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Send, edit and delete messages in Discord.",
@@ -17458,6 +17526,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Query Linear and create or read an issue.",
@@ -19307,13 +19379,13 @@
           "description": "Begin a sign-in and return encrypted text to keep with this person's visit.",
           "example": "start(\"google\", \"https://cafe.test/connected\", \"https://www.googleapis.com/auth/calendar\")",
           "inputs": [
-            "service: google | microsoft | slack | github | dropbox | hubspot | notion | airtable | x | shopify | salesforce | quickbooks",
+            "service: google | microsoft | slack | github | dropbox | hubspot | notion | airtable | x | shopify | salesforce | quickbooks | linear | discord | asana | calendly | clickup | figma | intercom | linkedin | meta | reddit | spotify | square | tiktok | zendesk | jira | docusign | xero | coinbase",
             "returnUrl: string",
             "scopes: string"
           ],
           "name": "start",
           "result": "string",
-          "signature": "start(service: google | microsoft | slack | github | dropbox | hubspot | notion | airtable | x | shopify | salesforce | quickbooks, returnUrl: string, scopes: string): string",
+          "signature": "start(service: google | microsoft | slack | github | dropbox | hubspot | notion | airtable | x | shopify | salesforce | quickbooks | linear | discord | asana | calendly | clickup | figma | intercom | linkedin | meta | reddit | spotify | square | tiktok | zendesk | jira | docusign | xero | coinbase, returnUrl: string, scopes: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -19415,7 +19487,7 @@
           "name": "clientSecretEnv"
         },
         {
-          "description": "The variable with another sign-in page, such as a local test server.",
+          "description": "The variable with another sign-in page, such as one for Europe or a local test server.",
           "name": "signInUrlEnv"
         },
         {
@@ -19423,7 +19495,7 @@
           "name": "tokenUrlEnv"
         },
         {
-          "description": "The shop, company or region of the person, as in my-cafe for my-cafe.myshopify.com.",
+          "description": "The shop, company, site or region of the person, as in my-cafe for my-cafe.myshopify.com.",
           "name": "site"
         },
         {

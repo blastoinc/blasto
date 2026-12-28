@@ -12,8 +12,11 @@ import { pathToFileURL } from 'node:url'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-oauth-'))
-const services = ['google', 'microsoft', 'slack', 'github', 'dropbox', 'hubspot', 'notion', 'airtable', 'x', 'shopify', 'salesforce', 'quickbooks']
-const sites = { shopify: 'my-cafe', microsoft: 'cafe.test' }
+const services = ['google', 'microsoft', 'slack', 'github', 'dropbox', 'hubspot', 'notion', 'airtable', 'x', 'shopify', 'salesforce', 'quickbooks',
+  'linear', 'discord', 'asana', 'calendly', 'clickup', 'figma', 'intercom', 'linkedin', 'meta', 'reddit', 'spotify', 'square', 'tiktok', 'zendesk', 'jira', 'docusign', 'xero', 'coinbase']
+const sites = { shopify: 'my-cafe', microsoft: 'cafe.test', zendesk: 'my-cafe', jira: 'my-cafe', docusign: 'account-d' }
+// These have an address that depends on the account, so only a Worker test can catch their calls.
+const far = { jira: 'https://api.atlassian.com/ex/jira/site-1', zendesk: 'https://my-cafe.zendesk.com' }
 // One call for every module that takes an account.
 const modules = {
   gmail: ['google', 'GMAIL_API_URL'], gcalendar: ['google', 'GOOGLE_CALENDAR_API_URL'], gcontacts: ['google', 'GOOGLE_CONTACTS_API_URL'],
@@ -23,20 +26,28 @@ const modules = {
   slack: ['slack', 'SLACK_API_BASE'], github: ['github', 'GITHUB_API_BASE'], dropbox: ['dropbox', 'DROPBOX_API_URL'],
   hubspot: ['hubspot', 'HUBSPOT_API_BASE'], notion: ['notion', 'NOTION_API_BASE'], airtable: ['airtable', 'AIRTABLE_API_URL'],
   x: ['x', 'X_API_URL'], salesforce: ['salesforce', 'SALESFORCE_INSTANCE_URL'], quickbooks: ['quickbooks', 'QUICKBOOKS_BASE_URL'],
+  linear: ['linear', 'LINEAR_API_BASE'], discord: ['discord', 'DISCORD_API_BASE'], asana: ['asana', 'ASANA_API_URL'],
+  calendly: ['calendly', 'CALENDLY_API_URL'], clickup: ['clickup', 'CLICKUP_API_URL'], figma: ['figma', 'FIGMA_BASE_URL'],
+  intercom: ['intercom', 'INTERCOM_BASE_URL'], linkedin: ['linkedin', 'LINKEDIN_API_URL'], meta: ['meta', 'META_API_URL'],
+  reddit: ['reddit', 'REDDIT_API_URL'], spotify: ['spotify', 'SPOTIFY_BASE_URL'], square: ['square', 'SQUARE_API_URL'],
+  tiktok: ['tiktok', 'TIKTOK_API_URL'], zendesk: ['zendesk', 'ZENDESK_BASE_URL'], jira: ['jira', 'JIRA_URL'],
+  docusign: ['docusign', 'DOCUSIGN_API_URL'], xero: ['xero', 'XERO_BASE_URL'], coinbase: ['coinbase', 'COINBASE_BASE_URL'],
 }
 const show = call => `if (const text = ${call}) { console.log(text); } else (const reason) { console.log("!" + reason); }`
-for (const name of Object.keys(modules)) {
-  writeFileSync(join(folder, `${name}.blasto`), `import { request } from "blasto:${name}";
-export function ${name}(path: string, account: string): string {
-    if (const text = request("GET", path, "", { account: account })) { return text; } else (const reason) { return "!" + reason; }
+// A program can use at most 32 files, so each file holds several modules.
+const names = Object.keys(modules)
+const files = Array.from({ length: Math.ceil(names.length / 5) }, (_, at) => names.slice(at * 5, at * 5 + 5))
+files.forEach((group, at) => writeFileSync(join(folder, `part${at}.blasto`), group.map(name => `import { request as ${name}Request } from "blasto:${name}";
+`).join('') + group.map(name => `export function ${name}(path: string, account: string): string {
+    if (const text = ${name}Request("GET", path, "", { account: account })) { return text; } else (const reason) { return "!" + reason; }
 }
-`)
-}
+`).join('')))
 writeFileSync(join(folder, 'cafe.blasto'), `import { start, signInUrl, finish, fresh, describe, signOut } from "blasto:oauth";
 import { listFiles } from "blasto:gdrive";
 import { listEvents, request } from "blasto:gcalendar";
 import { listFolder } from "blasto:dropbox";
-${Object.keys(modules).map(name => `import { ${name} } from "./${name}.blasto";`).join('\n')}
+import { listEnvelopes } from "blasto:docusign";
+${files.map((group, at) => `import { ${group.join(', ')} } from "./part${at}.blasto";`).join('\n')}
 
 function main(action: string, first: string, second: string, third: string): void {
 ${services.map(name => `    if (action === "start-${name}") { ${show(`start("${name}", first, second${sites[name] ? ', { site: third }' : name === 'google' ? ', { extra: third }' : ''})`)} }`).join('\n')}
@@ -48,6 +59,7 @@ ${services.map(name => `    if (action === "start-${name}") { ${show(`start("${n
     if (action === "signOut") { ${show('signOut(first, { tokenUrlEnv: "SIGN_IN" })')} }
     if (action === "files") { ${show('listFiles("name = \'tea\'", { account: first })')} }
     if (action === "folder") { ${show('listFolder("", { account: first })')} }
+    if (action === "envelopes") { ${show('listEnvelopes("from_date=2026-01-01", { account: first })')} }
     if (action === "both") {
         // Two accounts of one person, then the one in the environment.
         ${show('listEvents("tea", { account: first })')}
@@ -55,12 +67,12 @@ ${services.map(name => `    if (action === "start-${name}") { ${show(`start("${n
         ${show('listEvents("tea")')}
         ${show('request("GET", request("GET", "/path", "", { account: second }) ?? "none", "", { account: first })')}
     }
-${Object.keys(modules).map(name => `    if (action === "${name}") { console.log(${name}(first, second)); }`).join('\n')}
+${names.map(name => `    if (action === "${name}") { console.log(${name}(first, second)); }`).join('\n')}
 }
 `)
 
 const id = 'cafe-app', secret = 'app+secret/~=1'
-let log = [], next = 0, seconds = 3600, mode = '', instance
+let log = [], next = 0, seconds = 3600, mode = '', instance, looking = '', choices
 const live = new Map()
 const server = createServer(async (request, response) => {
   let body = ''
@@ -68,24 +80,36 @@ const server = createServer(async (request, response) => {
   response.setHeader('Connection', 'close')
   const { method, url, headers } = request
   const send = (status, value) => { response.writeHead(status, { 'Content-Type': 'application/json' }); response.end(JSON.stringify(value)) }
-  if (url !== '/sign-in') {
+  if (!url.startsWith('/sign-in')) {
     const token = headers['x-shopify-access-token'] ?? headers.authorization
-    log.push([method, url.split('?')[0], token])
+    log.push([method, url.split('?')[0], token, headers['xero-tenant-id'], url])
     if (url === '/path') return send(200, '/inner')
     if (url.startsWith('/2/files/list_folder')) return send(200, { entries: [], cursor: 'c', has_more: false })
     return send(200, url.includes('/files') ? { files: [] } : { token })
   }
+  // A program asks which site, account or company the person chose.
+  if (method === 'GET') {
+    log.push({ look: url, authorization: headers.authorization })
+    return send(200, choices ?? (url.includes('?authEventId=') ? [{ id: 'x', tenantId: 'company-1', tenantName: 'Café' }] : {
+      sites: [{ id: 'site-2', url: 'https://other.atlassian.net' }, { id: 'site-1', url: 'https://my-cafe.atlassian.net' }, { id: 'site-1', url: 'https://my-cafe.atlassian.net' }],
+      accounts: { sub: 's', accounts: [{ account_id: 'a-2', is_default: false, base_uri: 'http://127.0.0.1:9' }, { account_id: 'a-1', is_default: true, base_uri: instance }] },
+    }[looking]))
+  }
+  if (method === 'DELETE') { log.push({ method, url, authorization: headers.authorization, sent: {} }); response.writeHead(204); return response.end() }
   const type = headers['content-type'] ?? ''
   const sent = type.startsWith('application/json') ? JSON.parse(body) : Object.fromEntries(new URLSearchParams(body))
   log.push({ method, type, sent, authorization: headers.authorization, version: headers['notion-version'] })
   if (mode === 'moved') { response.writeHead(307, { Location: 'http://127.0.0.1:9/' }); return response.end() }
   if (mode === 'busy') return send(503, {})
   if (mode === 'loud') return send(400, { error: `private ${secret}` })
+  if (mode === 'text') return send(200, { error: 'invalid_grant', error_description: 'private-detail' })
   if (mode === 'ended') return send(400, { error: 'invalid_grant', error_description: 'private-detail' })
   if (mode === 'quiet') return send(200, { ok: false, error: 'bad_redirect_uri' })
   if (!sent.grant_type) return send(200, mode === 'slack-no' ? { ok: false, error: 'not_authed' } : { ok: true })
   const n = ++next
-  const tokens = { access_token: `token-${n}`, refresh_token: `refresh-${n}`, expires_in: seconds, team: { id: 'T1', name: 'Café' }, hub_id: 42, account_id: 'dbid:1', workspace_id: 'w-1', instance_url: instance, scopes: ['a'] }
+  const tokens = { access_token: looking === 'company' ? `token-${n}.${Buffer.from(JSON.stringify({ authentication_event_id: 'e+1' })).toString('base64url')}.x` : `token-${n}`, refresh_token: `refresh-${n}`, expires_in: seconds, team: { id: 'T1', name: 'Café' }, hub_id: 42, account_id: 'dbid:1', workspace_id: 'w-1', instance_url: instance, scopes: ['a'],
+    data: { gid: '12' }, owner: 'https://api.calendly.com/users/A1', user_id_string: '77', merchant_id: 'M1', open_id: 'o-1' }
+  if (type === 'application/json' && sent.client_secret && looking === '') delete tokens.expires_in
   if (!seconds) delete tokens.expires_in
   if (mode === 'keep') delete tokens.refresh_token
   if (mode === 'person') {
@@ -112,7 +136,7 @@ try {
   // Any other request that would leave this computer is a mistake.
   const real = globalThis.fetch
   globalThis.fetch = (url, options) => {
-    const local = String(url).replace(/^https:\/\/(www\.googleapis|api\.dropboxapi)\.com/, base)
+    const local = String(url).replace(/^https:\/\/((www\.googleapis|api\.dropboxapi)\.com|api\.atlassian\.com|my-cafe\.zendesk\.com)/, base)
     assert(local.startsWith('http://127.0.0.1:'), local.split('?')[0])
     return real(local, options)
   }
@@ -134,49 +158,63 @@ try {
       return { pending, page: new URL(await run(['signInUrl', pending])) }
     }
     const connect = async (service, extra = '') => {
+      looking = { jira: 'sites', docusign: 'accounts', xero: 'company' }[service] ?? ''
       const { pending, page } = await begin(service)
       const account = await run(['finish', pending, `https://cafe.test/connected?code=c%2B1%2F2&state=${page.searchParams.get('state')}${extra}`])
       assert(!account.startsWith('!'), `${service}: ${account}`)
       return { account, pending, page, asked: log }
     }
     const extra = { shopify: '&shop=my-cafe.myshopify.com', quickbooks: '&realmId=9130' }
-    const ids = { slack: 'T1', dropbox: 'dbid:1', hubspot: '42', notion: 'w-1', quickbooks: '9130' }
+    const ids = { slack: 'T1', dropbox: 'dbid:1', hubspot: '42', notion: 'w-1', quickbooks: '9130', asana: '12', calendly: 'https://api.calendly.com/users/A1', figma: '77', square: 'M1', tiktok: 'o-1', jira: 'site-1', docusign: 'a-1', xero: 'company-1' }
     const accounts = {}
     for (const service of services) {
       const { account, page, asked: [asked, ...others] } = await connect(service, extra[service])
       accounts[service] = account
-      assert.deepEqual(others, [], service)
+      const look = { jira: '/sign-in', docusign: '/sign-in', xero: '/sign-in?authEventId=e%2B1' }[service]
+      if (look) {
+        assert.equal(others.length, 1, service)
+        assert.equal(others[0].look, look)
+        assert.match(others[0].authorization, /^Bearer token-/)
+      } else if (service === 'meta') {
+        assert.deepEqual(others.map(({ sent }) => [sent.grant_type, sent.fb_exchange_token, sent.client_secret]), [['fb_exchange_token', `token-${next - 1}`, secret]])
+      } else assert.deepEqual(others, [], service)
       const sent = asked.sent
       const query = page.searchParams
-      assert.equal(query.get('client_id'), id)
+      const field = service === 'tiktok' ? 'client_key' : 'client_id'
+      assert.equal(query.get(field), id)
       assert.equal(query.get('response_type'), 'code')
       assert.equal(query.get('redirect_uri'), 'https://cafe.test/connected')
-      assert.equal(query.get('scope'), ['slack', 'shopify'].includes(service) ? 'read,write' : 'read write')
+      assert.equal(query.get('scope'), ['slack', 'shopify', 'linear', 'meta', 'tiktok', 'coinbase'].includes(service) ? 'read,write' : 'read write')
       assert.match(query.get('state'), /^[0-9a-f]{64}$/)
       assert.deepEqual([sent.code, sent.redirect_uri, sent.grant_type], ['c+1/2', 'https://cafe.test/connected', 'authorization_code'])
-      const marked = ['microsoft', 'github', 'airtable', 'x', 'salesforce'].includes(service)
+      const marked = ['microsoft', 'github', 'airtable', 'x', 'salesforce', 'linear', 'discord', 'asana', 'calendly', 'figma', 'coinbase'].includes(service)
       assert.equal(query.get('code_challenge'), marked ? createHash('sha256').update(sent.code_verifier).digest('base64url') : null, service)
       const pair = `Basic ${Buffer.from(`${id}:${secret}`).toString('base64')}`
-      if (['notion', 'airtable', 'x', 'quickbooks'].includes(service)) {
-        assert.deepEqual([asked.authorization, sent.client_secret], [pair, undefined], service)
-      } else assert.deepEqual([asked.authorization, sent.client_id, sent.client_secret], [undefined, id, secret], service)
-      assert.equal(asked.type, service === 'notion' ? 'application/json' : 'application/x-www-form-urlencoded')
+      if (['notion', 'airtable', 'x', 'quickbooks', 'calendly', 'figma', 'reddit', 'spotify', 'docusign', 'xero'].includes(service)) {
+        assert.deepEqual([asked.authorization, sent.client_id, sent.client_secret], [pair, service === 'calendly' ? id : undefined, undefined], service)
+      } else assert.deepEqual([asked.authorization, sent[field], sent.client_secret], [undefined, id, secret], service)
+      assert.equal(asked.type, ['notion', 'square', 'jira'].includes(service) ? 'application/json' : 'application/x-www-form-urlencoded')
       assert.equal(asked.version, service === 'notion' ? '2026-03-11' : undefined)
       assert.equal(sent.expiring, service === 'shopify' ? '1' : undefined)
       const told = JSON.parse(await run(['describe', account]))
       assert.deepEqual([told.service, told.scopes, told.id], [service, 'read write', ids[service] ?? ''])
-      assert(Math.abs(Number(told.until) - Date.now() - 3600e3) < 60e3)
+      const lasts = service === 'square' ? 604800e3 : 3600e3
+      assert(Math.abs(Number(told.until) - Date.now() - lasts) < 60e3, service)
       assert(!JSON.stringify(told).includes('token-'))
     }
 
     // Each module signs in as the person, never with a variable.
     const tokens = {}
     for (const [name, [service]] of Object.entries(modules)) {
-      const path = name === 'dropbox' ? '/2/files/get' : '/v1/tea'
+      if (far[name] && target === 'native') continue
+      const path = { dropbox: '/2/files/get', docusign: '/restapi/v2.1/accounts/ACCOUNT/brands' }[name] ?? '/v1/tea'
       const reply = await run([name, path, accounts[service]])
       assert.equal(log.length, 1, `${target} ${name}: ${reply}`)
-      const [, , token] = log[0]
-      assert.match(token, /^Bearer token-\d+$/, name)
+      const [, , token, company] = log[0]
+      assert.match(token, /^Bearer token-\d+(\.\w+\.x)?$/, name)
+      assert.equal(company, name === 'xero' ? 'company-1' : undefined)
+      if (name === 'docusign') assert.equal(log[0][1], '/restapi/v2.1/accounts/a-1/brands')
+      if (name === 'jira') assert.equal(log[0][1], '/ex/jira/site-1/v1/tea')
       assert.equal(tokens[service] ??= token, token)
       const other = await run([name, path, accounts[service === 'google' ? 'slack' : 'google']])
       assert.equal(other, `!use an account for ${service} here`)
@@ -191,6 +229,27 @@ try {
     // A company with an address of its own never sends its token elsewhere.
     await run(['salesforce', '/v1/tea', accounts.salesforce], { SALESFORCE_INSTANCE_URL: 'http://127.0.0.1:9' })
     assert.equal(log.length, 1)
+
+    await run(['docusign', '/v1/tea', accounts.docusign], { DOCUSIGN_API_URL: 'http://127.0.0.1:9' })
+    assert.equal(log.length, 1)
+    await run(['envelopes', accounts.docusign], { DOCUSIGN_ACCOUNT_ID: 'other' })
+    assert.match(log[0][4], /accounts\/a-1\/envelopes\?from_date=2026-01-01$/)
+
+    // One of several choices must be clear before a token is kept.
+    for (const [service, third, given, reason] of [
+      ['jira', '', undefined, 'the person can use several Jira sites. Name one with site in start'],
+      ['jira', 'tea', undefined, 'the person chose no Jira site that this app can use'],
+      ['jira', '', [{ id: 'a/../b', url: 'x' }], 'Jira sent an ID that is not usable'],
+      ['xero', '', [{ tenantId: 'a' }, { tenantId: 'b' }], 'the person chose more than one Xero organisation. Start again and choose one'],
+      ['docusign', 'account-d', { accounts: [{ account_id: 'a', base_uri: 'http://evil.test' }] }, 'use https:// when a request carries a secret'],
+    ]) {
+      choices = given
+      looking = { jira: 'sites', docusign: 'accounts', xero: 'company' }[service]
+      const { pending, page } = await begin(service, 'read', third)
+      assert.equal(await run(['finish', pending, `code=1&state=${page.searchParams.get('state')}`]), `!${reason}`, service)
+    }
+    choices = undefined
+    looking = ''
 
     // Two accounts of one person side by side.
     const { account: home } = await connect('google')
@@ -233,6 +292,8 @@ try {
     const out = {
       google: [[undefined, undefined]], slack: [[tokens.slack, undefined]], dropbox: [[tokens.dropbox, undefined]],
       x: [['Basic', undefined], ['Basic', undefined]], notion: [['Basic', undefined]],
+      linear: [[undefined, secret], [undefined, secret]], calendly: [[undefined, secret], [undefined, secret]], reddit: [['Basic', undefined], ['Basic', undefined]],
+      tiktok: [[undefined, secret]], meta: [[tokens.meta, undefined]], square: [[`Client ${secret}`, undefined]], xero: [['Basic', undefined], ['Basic', undefined]],
     }
     for (const [service, calls] of Object.entries(out)) {
       assert.equal(await run(['signOut', accounts[service]]), 'OK', service)
@@ -241,6 +302,34 @@ try {
     await run(['signOut', accounts.google])
     assert.match(log[0].sent.token, /^refresh-/)
     assert.match(await run(['signOut', accounts.github]), /^!GitHub has no address for this/)
+    // Coinbase wants the current token twice, and says OK to anything.
+    assert.equal(await run(['signOut', accounts.coinbase]), 'OK')
+    assert.equal(log.length, 1)
+    assert.match(log[0].sent.token, /^token-/)
+    assert.deepEqual(log[0].sent, { token: log[0].sent.token, access_token: log[0].sent.token, client_id: id, client_secret: secret })
+    seconds = 1
+    const { account: old } = await connect('coinbase')
+    seconds = 3600
+    await new Promise(done => setTimeout(done, 1100))
+    assert.equal(await run(['signOut', old]), '!the token for Coinbase has ended. Use the account from fresh')
+    assert.equal(log.length, 0)
+    // Discord refuses this scope together with a second secret code.
+    {
+      const { pending, page } = await begin('discord', 'identify role_connections.write')
+      assert.equal(page.searchParams.get('scope'), 'identify role_connections.write')
+      assert(!page.searchParams.has('code_challenge') && !page.searchParams.has('code_challenge_method'))
+      assert(!(await run(['finish', pending, `code=1&state=${page.searchParams.get('state')}`])).startsWith('!'))
+      assert.deepEqual([log[0].sent.code_verifier, log[0].sent.client_secret], [undefined, secret])
+    }
+    await run(['signOut', accounts.meta])
+    assert.equal(log[0].method, 'DELETE')
+    await run(['signOut', accounts.square])
+    assert.deepEqual(log[0].sent, { access_token: tokens.square.slice(7), client_id: id })
+    mode = 'text'
+    assert.equal(await run(['signOut', accounts.tiktok]), '!TikTok refused the sign-in: invalid_grant')
+    mode = ''
+    await run(['renew', accounts.square])
+    assert.deepEqual([log[0].type, log[0].sent.grant_type], ['application/json', 'refresh_token'])
     mode = 'slack-no'
     assert.equal(await run(['signOut', accounts.slack]), '!Slack refused the sign-in: not_authed')
 

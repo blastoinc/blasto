@@ -70,7 +70,7 @@ The compiler rejects anything that does not look like a variable name and does n
 
 A Basic sign-in value is `name:password`. If the value has no colon, Blasto adds one, which is what EasyPost and Freshdesk expect for a key with an empty password.
 
-For QuickBooks, each person can also [connect their own account](oauth.md). Then pass `{ account: account }` in place of `tokenEnv`.
+For QuickBooks, Figma, Intercom, Spotify, Zendesk, Xero and Coinbase, each person can also [connect their own account](oauth.md). Then pass `{ account: account }` in place of `tokenEnv`.
 
 ## Sign in to Apple with a key file
 
