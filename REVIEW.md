@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Make WebSocket messages smaller
+
+Source preview. `connect` now takes `compress`, which offers the usual compression of WebSockets, `permessage-deflate`.
+
+- It is off by default. The size of a compressed message can give a secret away when strangers can add text to the same connection.
+- Cloudflare does the work in a Worker once the program asks for it. A native program does it with `flate2`, because `tokio-tungstenite` cannot.
+- A message that opens to more than 16 MiB is refused before it fills the memory.
+- Messages under 64 bytes go out as they are, because they would only grow.
+
+`tests/websocket.mjs` checks the text and the bytes on the line with a server of its own, and with the `ws` server when Wrangler is there.
+
+[language.blastospec](spec/language.blastospec) revision 74 changes the rule for owner review. No website or package was published.
 ## Open a WebSocket again after a break
 
 Source preview. A WebSocket that broke off stayed closed, so a program that runs all day had to notice that and connect again itself. `connect` now takes `reconnect` and `startWith`.

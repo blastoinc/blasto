@@ -12,6 +12,7 @@ struct BlastoWebsocketOptions {
     timeout_ms: Option<u32>,
     reconnect: Option<bool>,
     start_with: Option<String>,
+    compress: Option<bool>,
 }
 
 #[derive(Clone, Debug)]
@@ -123,6 +124,7 @@ fn blasto_websocket_lost(event: &Result<Option<BlastoWebsocketEvent>, String>) -
 
 // A program can keep this many connections open at a time.
 const BLASTO_WEBSOCKET_OPEN: usize = 8;
+const BLASTO_WEBSOCKET_DEFLATE: &str = "permessage-deflate";
 const BLASTO_WEBSOCKET_CLOSED: &str = "this connection is closed";
 const BLASTO_WEBSOCKET_BROKEN: &str = "the connection broke off";
 
@@ -194,6 +196,9 @@ fn blasto_websocket_prepare(
             return Err("write protocol as one name, or as names with commas between them".into());
         }
         headers.push(("Sec-WebSocket-Protocol", protocols.join(", ")));
+    }
+    if options.compress == Some(true) {
+        headers.push(("Sec-WebSocket-Extensions", BLASTO_WEBSOCKET_DEFLATE.into()));
     }
     let options = BlastoHttpOptions {
         headers,
