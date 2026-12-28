@@ -254,7 +254,8 @@ impl BlastoKafkaSeat {
         }
         let most = self.options.limit.map_or(usize::MAX, |limit| limit as usize);
         let mut wait = self.options.wait_ms.unwrap_or(0);
-        let mut found = Vec::new();
+        let mut found = false;
+        let mut reply = "[]".to_owned();
         for _ in 0..40 {
             if self.generation < 0 && !self.sit(&cluster, &keeper)? {
                 break;
@@ -284,16 +285,18 @@ impl BlastoKafkaSeat {
             } else {
                 // Keep the old places if a message cannot be shown.
                 let mut spots = self.spots.clone();
-                found = blasto_kafka_gather(&cluster, &mut spots, most, slice, values, true)?;
+                let messages = blasto_kafka_gather(&cluster, &mut spots, most, slice, values, true)?;
+                found = !messages.is_empty();
+                reply = BlastoWireJson::List(messages).show()?;
                 self.spots = spots;
                 // Another partition comes first next time.
                 self.spots.rotate_left(1);
             }
-            if !found.is_empty() || wait == 0 {
+            if found || wait == 0 {
                 break;
             }
         }
-        BlastoWireJson::List(found).show()
+        Ok(reply)
     }
 
     fn done(&mut self) -> Result<String, String> {
@@ -322,8 +325,12 @@ impl BlastoKafkaSeat {
         }
         let Ok(cluster) = BlastoKafkaCluster::open(BlastoKafkaCall::new(&self.options), None, false) else { return };
         let Ok(keeper) = cluster.coordinator(&self.group, false) else { return };
-        let member = blasto_wire_quote(&self.member);
-        let body = format!("{{\"groupId\":{},\"members\":[{{\"memberId\":{member}}}]}}", blasto_wire_quote(&self.group));
+        let mut member = format!("\"memberId\":{}", blasto_wire_quote(&self.member));
+        // Older servers know one member for each request, and no list.
+        if cluster.versions.iter().any(|known| known.0 == 13 && known.2 >= 3) {
+            member = format!("\"members\":[{{{member}}}]");
+        }
+        let body = format!("{{\"groupId\":{},{member}}}", blasto_wire_quote(&self.group));
         let _ = cluster.ask(&keeper, "LeaveGroup", &body);
     }
 }

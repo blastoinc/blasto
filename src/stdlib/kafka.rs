@@ -600,6 +600,75 @@ mod runtime {
     }
 
     #[test]
+    fn a_partition_keeps_its_own_offsets_and_its_turn() {
+        // Kafka lists partitions in any order.
+        let cluster = BlastoKafkaCluster {
+            call: BlastoKafkaCall::new(&BlastoKafkaOptions::default()),
+            versions: Vec::new(),
+            known: json(
+                r#"{"topics":[{"name":"orders","partitions":[{"partitionIndex":2,"leaderId":1},{"partitionIndex":0,"leaderId":2},{"partitionIndex":1,"leaderId":1}]},{"name":"bills","partitions":[{"partitionIndex":0,"leaderId":3}]}]}"#,
+            ),
+        };
+        assert_eq!(cluster.partitions_of("orders"), [(0, 2), (1, 1), (2, 1)]);
+        assert_eq!(cluster.partitions_of("bills"), [(0, 3)]);
+        // The first one stays first, so taking turns works.
+        assert_eq!(blasto_kafka_once([2, 1, 2, 3, 1].into_iter()), [2, 1, 3]);
+    }
+
+    #[test]
+    fn a_message_that_cannot_be_shown_is_not_passed_over() {
+        let write = |name: &str, version: i16, body: &str| {
+            let api = blasto_kafka_api(name).unwrap();
+            let mut out = BlastoKafkaWriter {
+                version,
+                compact: false,
+                out: 1i32.to_be_bytes().to_vec(),
+            };
+            out.fields(&api.reply, &json(body)).unwrap();
+            out.out
+        };
+        // JSON needs two characters for each tab.
+        let tabs = "\\t".repeat(600_000);
+        let packed = blasto_kafka_pack(&json(&format!(r#"["{tabs}"]"#))).unwrap();
+        let fetched = format!(
+            r#"{{"responses":[{{"topic":"orders","partitions":[{{"partitionIndex":0,"highWatermark":1,"records":"{}"}}]}}]}}"#,
+            blasto_wire_base64(&packed)
+        );
+        let cluster = BlastoKafkaCluster {
+            call: BlastoKafkaCall::new(&BlastoKafkaOptions::default()),
+            versions: vec![(1, 4, 4)],
+            known: json(r#"{"brokers":[{"nodeId":1,"host":"late.test","port":9092}]}"#),
+        };
+        let spot = BlastoKafkaSpot {
+            topic: "orders".into(),
+            part: 0,
+            leader: 1,
+            at: 0,
+            end: i64::MAX,
+        };
+        REPLIES.with(|all| *all.borrow_mut() = vec![write("Fetch", 4, &fetched)]);
+        let mut spots = [spot];
+        let found = blasto_kafka_gather(&cluster, &mut spots, 10, 1000, true, true).unwrap();
+        // The reader keeps its old spots when this fails.
+        assert!(BlastoWireJson::List(found).show().is_err());
+    }
+
+    #[test]
+    fn older_servers_let_one_member_leave() {
+        let api = blasto_kafka_api("LeaveGroup").unwrap();
+        let one = json(r#"{"groupId":"kitchen","memberId":"a"}"#);
+        let list = json(r#"{"groupId":"kitchen","members":[{"memberId":"a"}]}"#);
+        for version in api.span.0..=api.span.1 {
+            let body = if version >= 3 { &list } else { &one };
+            assert!(
+                blasto_kafka_frame(&api, version, 1, body).is_ok(),
+                "{version}"
+            );
+        }
+        assert!(blasto_kafka_frame(&api, 2, 1, &list).is_err());
+    }
+
+    #[test]
     fn a_reader_is_checked_before_a_connection() {
         let join = |group: &str, topics: &str, options| {
             blasto_kafka_join_group(group.into(), topics.into(), options).unwrap_err()

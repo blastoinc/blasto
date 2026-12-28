@@ -552,6 +552,12 @@ try {
     assert.equal(JSON.parse(late[0])[0].value, 'slow')
     assert.equal(late[3], late[0])
     assert.equal(late[4], 'OK')
+    // A message that is too long to show stays where it is.
+    const long = `${side}-long`
+    assert.equal(await sides.native(plain, 'createTopic', long), 'OK')
+    await tool('org.apache.kafka.tools.ConsoleProducer', ['--bootstrap-server', plain.KAFKA_BROKERS, '--topic', long], '\t'.repeat(600000) + '\nafter\n')
+    const stuck = await read('all', group, JSON.stringify([long]), '2')
+    assert.deepEqual(stuck.slice(1), ['!the reply exceeds 1 MiB', 'OK', '!the reply exceeds 1 MiB', 'OK', ...left])
     assert.equal((await read('all', group, '["no-such-topic"]', '1'))[0], '!Kafka has no topic with that name, or no partition with that number')
   }))
   // A native program, a Worker and Kafka's own reader share one group.

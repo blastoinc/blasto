@@ -914,7 +914,11 @@ impl BlastoKafkaCluster {
     fn partitions_of(&self, name: &str) -> Vec<(i64, i64)> {
         let topics = self.known.get("topics").list().iter().filter(|topic| topic.get("name").text() == name);
         let parts = topics.flat_map(|topic| topic.get("partitions").list());
-        parts.map(|part| (part.get("partitionIndex").number(), part.get("leaderId").number())).collect()
+        let mut parts: Vec<_> =
+            parts.map(|part| (part.get("partitionIndex").number(), part.get("leaderId").number())).collect();
+        // The same order as the answer of `ends`.
+        parts.sort_unstable();
+        parts
     }
 
     /// Send one request in the newest version that both sides know and that has
@@ -1182,6 +1186,18 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
     Ok(reply)
 }
 
+/// Keep the first of each. The order decides which partition is read first, so
+/// a busy one must not always win.
+fn blasto_kafka_once<T: PartialEq>(items: impl Iterator<Item = T>) -> Vec<T> {
+    let mut once = Vec::new();
+    for item in items {
+        if !once.contains(&item) {
+            once.push(item);
+        }
+    }
+    once
+}
+
 /// A partition, the next offset to read there and the offset after the last.
 #[derive(Clone)]
 struct BlastoKafkaSpot {
@@ -1210,17 +1226,13 @@ fn blasto_kafka_gather(
         if open.is_empty() || !found.is_empty() || most == 0 {
             break;
         }
-        let mut leaders: Vec<_> = open.iter().map(|spot| spot.leader).collect();
-        leaders.sort_unstable();
-        leaders.dedup();
+        let leaders = blasto_kafka_once(open.iter().map(|spot| spot.leader));
         let each = wait / leaders.len() as u32;
         wait = 0;
         let mut moved = false;
         for leader in leaders {
             let mine: Vec<_> = open.iter().filter(|spot| spot.leader == leader).collect();
-            let mut topics: Vec<_> = mine.iter().map(|spot| &spot.topic).collect();
-            topics.sort_unstable();
-            topics.dedup();
+            let topics = blasto_kafka_once(mine.iter().map(|spot| &spot.topic));
             let topics = topics.into_iter().map(|topic| {
                 let list = mine.iter().filter(|spot| spot.topic == *topic).map(|spot| {
                     format!("{{\"partition\":{},\"fetchOffset\":{},\"partitionMaxBytes\":{BLASTO_WIRE_LIMIT}}}", spot.part, spot.at)
