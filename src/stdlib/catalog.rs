@@ -934,6 +934,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "tokenEnv",
         "The variable with the Supabase API key.",
     ),
+    ("supabase", "userToken", "The access token of a signed-in person, as text. Supabase then applies the row rules of that person."),
     ("supabase", "headers", "Extra headers as names and text values. Never put a token here."),
     ("supabase", "maxRetries", "How many more times to try a busy service, from 0 to 10. A repeated request can act twice."),
     ("supabase", "timeoutMs", "The time limit in milliseconds, up to 300000."),

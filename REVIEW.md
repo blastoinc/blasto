@@ -86,6 +86,20 @@ Source preview. Blasto could open packed Kafka messages but sent its own unpacke
 
 [language.blastospec](spec/language.blastospec) revision 53 changes the rule for owner review. No website or package was published.
 
+## Use Supabase as a signed-in person
+
+Source preview. Every function of [`blasto:supabase`](docs/language/supabase.md#act-for-a-signed-in-person) takes the option `userToken`. Supabase then applies the row rules of that person, even when the program holds a secret key.
+
+- The key goes in the `apikey` header and the token in `Authorization`, as Supabase's guide says. An older key, which is also a token, no longer fills `Authorization` in such a call.
+- An empty or broken token stops the call. Without that, the call would use the key, which can reach every row.
+- `tests/supabase.mjs` covers both kinds of key and both targets with a local server. A real Supabase project was not tested.
+
+[language.blastospec](spec/language.blastospec) revision 58 changes the rule for owner review. Revisions 56 and 57 belong to other open changes. No website or package was published.
+
+## Ignore an encrypted greeting in the mail test
+
+`tests/imap.mjs` points a program that wants encryption at a pretend server that has none. The greeting holds random bytes. When they looked like a broken command, the pretend server stopped the whole test. It now ignores a greeting that it cannot read. With such bytes forced in, the old test fails each time and the new one passes. Blasto itself did not change.
+
 ## Wait for new mail over IMAP
 
 Source preview. A program could read a mailbox but had to keep asking for news. [`waitForMail`](docs/language/imap.md#wait-for-new-mail) of `blasto:imap` waits with the `IDLE` command and returns the lasting ID of the next message.
@@ -195,6 +209,13 @@ Source preview. [RabbitMQ](docs/language/rabbitmq.md) could send one text and re
 - Not tested: a hosted RabbitMQ service and a deployed Worker. Not included: client certificates.
 
 [language.blastospec](spec/language.blastospec) revision 45 changes the rules for owner review. No website or package was published.
+
+## Wait for a new Kafka partition
+
+Source preview. Right after a topic grew, one of its servers could answer that it did not know the new partition. `describeTopic`, `consume` and `readMessages` then stopped with "Kafka has no topic with that name, or no partition with that number". They now ask again for about two seconds, as `produce` already did. Saving the place of a group does the same.
+
+- A unit test plays a server that needs a moment. It failed before the change. It also checks that the call gives up in the end and that other problems do not wait.
+- The full Linux check met this once with two real Kafka 4.4 servers.
 
 ## Reach all of Kafka, also from a Worker
 
