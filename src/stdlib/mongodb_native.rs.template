@@ -189,7 +189,10 @@ async fn blasto_mongodb_run(request: &BlastoMongodbRequest) -> Result<String, St
     }
     if request.action == "transaction" {
         let mut session = client.start_session().await.map_err(reason)?;
-        session.start_transaction().await.map_err(reason)?;
+        // Only the main server runs one, even if the address sends reads elsewhere.
+        let main = mongodb::options::ReadPreference::Primary;
+        let main = mongodb::options::SelectionCriteria::ReadPreference(main);
+        session.start_transaction().selection_criteria(main).await.map_err(reason)?;
         let mut replies = Vec::new();
         for command in documents {
             let reply = database.run_command(command).session(&mut session).await;

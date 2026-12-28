@@ -77,6 +77,7 @@ const server = spawn(process.argv[3] ?? 'mongod', ['--port', port, '--bind_ip', 
   '--replSet', 'cafe', '--keyFile', join(folder, 'key'), '--wiredTigerCacheSizeGB', '0.25', '--quiet', '--setParameter', 'enableTestCommands=1'], { stdio: 'ignore' })
 const failed = new Promise((_, reject) => server.on('error', reject))
 const stopped = new Promise(done => server.on('exit', done))
+let copy
 try {
   const build = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'cafe.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
   await Promise.race([failed, Promise.all([build('-o', 'cafe'), build('--emit=worker-module', '-o', 'worker')])])
@@ -237,6 +238,55 @@ try {
   await native(env, pad(['insertOne', 'fs.files', { _id: 'wide', length: nine, chunkSize: nine, filename: 'wide' }]))
   for (const read of [native, worker]) assert.equal(await read(env, pad(['size', 'wide'])), String(nine / 3 * 4))
   await worker(env, pad(['deleteFile', 'wide']))
+
+  // A second server copies every change. It cannot take over, so the first one stays the main server.
+  const copyPort = await free()
+  const copyPlace = `127.0.0.1:${copyPort}`
+  mkdirSync(join(folder, 'copy'))
+  copy = spawn(process.argv[3] ?? 'mongod', ['--port', copyPort, '--bind_ip', '127.0.0.1', '--dbpath', join(folder, 'copy'),
+    '--replSet', 'cafe', '--keyFile', join(folder, 'key'), '--wiredTigerCacheSizeGB', '0.25', '--quiet'], { stdio: 'ignore' })
+  const { config } = JSON.parse(await native(env, pad(['admin', { replSetGetConfig: 1 }])))
+  const shape = { ...config, version: config.version + 1, members: [...config.members, { _id: 1, host: copyPlace, priority: 0, votes: 0, tags: { use: 'reports' } }] }
+  delete shape.settings
+  assert.match(await native(env, pad(['admin', { replSetReconfig: shape }])), /"ok":1/)
+  const direct = { ...env, MONGODB_URI: env.MONGODB_URI.replace(`@${place}`, `@${copyPlace}`) + '&directConnection=true' }
+  await reset()
+  for (let tries = 0; (await native(direct, pad(['countDocuments', 'orders', {}]))) !== '4'; tries++) { assert(tries < 120, 'the second server did not start'); await wait(500) }
+  // This step names the server that answers.
+  const who = [{ $collStats: { count: {} } }, { $project: { _id: 0, host: 1 } }]
+  const asks = async (side, more, ...args) => side({ ...env, MONGODB_URI: env.MONGODB_URI + more }, pad(args))
+  for (const [name, side] of Object.entries({ native, worker })) {
+    for (const [more, expected] of [['', place], ['&readPreference=primary', place], ['&readPreference=primaryPreferred', place],
+      ['&readPreference=secondary', copyPlace], ['&readPreference=secondaryPreferred', copyPlace],
+      ['&readPreference=secondary&readPreferenceTags=use:other&readPreferenceTags=use:reports', copyPlace],
+      ['&readPreference=secondaryPreferred&readPreferenceTags=use:other', place]]) {
+      const [{ host }] = JSON.parse(await asks(side, more, 'aggregate', 'orders', who))
+      // The driver takes the main server here if it finds that one first.
+      if (side === native && more.endsWith('=secondaryPreferred')) continue
+      assert.equal(host.split(':').at(-1), expected.split(':').at(-1), `${name} ${more}`)
+    }
+    const away = '&readPreference=secondary'
+    assert.match(await asks(side, '&readPreference=nearest', 'aggregate', 'orders', who), /host/)
+    assert.equal(await asks(side, away, 'countDocuments', 'orders', {}), '4', name)
+    assert.equal(await asks(side, away, 'findOne', 'orders', { _id: 'a' }), JSON.stringify(a), name)
+    assert.equal(await asks(side, away, 'distinct', 'orders', 'item', {}), '["Cake","Pie","Tea"]', name)
+    // A change still goes to the main server, and so does a pipeline that saves.
+    assert.equal(await asks(side, away, 'insertOne', 'orders', { _id: name, item: 'Tea' }), name)
+    assert.equal(await asks(side, away, 'aggregate', 'orders', [{ $out: 'saved' }]), '[]', name)
+    assert.match(await asks(side, away, 'transaction', move('a', 'b')), /^\[/, name)
+    assert.equal(await side(direct, pad(['countDocuments', 'orders', { _id: 'none' }])), '0', name)
+    const file = await asks(side, away + '&w=2', 'upload', 'tea.txt', 'VGVh', '{}')
+    assert.equal(await asks(side, away, 'download', file), 'VGVh', name)
+    await reset()
+  }
+  assert.match(await asks(worker, '&readPreference=secondary&readPreferenceTags=use:other', 'countDocuments', 'orders', {}), /^!the database has no server that fits readPreference/)
+  assert.match(await asks(worker, '&readPreference=tea', 'countDocuments', 'orders', {}), /^!environment variable MONGODB_URI is not a valid MongoDB address/)
+  const back = JSON.parse(await native(env, pad(['admin', { replSetGetConfig: 1 }]))).config
+  back.members.pop()
+  back.version++
+  delete back.settings
+  assert.match(await native(env, pad(['admin', { replSetReconfig: back }])), /"ok":1/)
+  copy.kill('SIGKILL')
 
   // Follow the changes of a collection, through a change of the main server.
   for (const side of [native, worker]) {
@@ -442,6 +492,7 @@ try {
   }
   console.log('MongoDB calls passed as a native program and as a Worker')
 } finally {
+  copy?.kill('SIGKILL')
   server.kill()
   await stopped
   rmSync(folder, { recursive: true, force: true })

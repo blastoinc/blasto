@@ -202,11 +202,35 @@ With no match, the reason is `no document matched`. `find` returns `[]` instead,
 
 Use this module in a native program, a native server or a Cloudflare Worker. A native program uses `mongodb`, the official Rust package.
 
-A Worker speaks to the same database with a small client that is part of Blasto. Save the address as a secret named `MONGODB_URI`. The database must accept connections from the internet. A Worker always uses the server that accepts changes. It signs in with a user name and password, not with a certificate or an AWS account.
+A Worker speaks to the same database with a small client that is part of Blasto. Save the address as a secret named `MONGODB_URI`. The database must accept connections from the internet.
 
 If you set `MONGODB_REST_URL`, both kinds of program call that REST gateway instead. It also needs `MONGODB_API_KEY`. A gateway has only `find`, `findOne`, `insertOne`, `updateOne` and `deleteOne`, without options such as `sort`. For a local test, the gateway may use `http://127.0.0.1`.
 
 Browser, CGI, assembly and non-desktop `--target` builds do not support these calls either. See [where modules work](stdlib.md#where-modules-work).
+
+## Choose how to sign in
+
+**Source preview.** The address says how to sign in. Most databases want a user name and a password, which need nothing more. For another way, add it to the address after the `?`.
+
+| Way | Add to the address | Works in |
+| --- | --- | --- |
+| An AWS account | `authMechanism=MONGODB-AWS` | Native programs and Workers |
+| A company password through LDAP | `authMechanism=PLAIN&tls=true` | Native programs and Workers |
+| A certificate | `authMechanism=MONGODB-X509&tls=true&tlsCertificateKeyFile=/keys/cafe.pem` | Native programs |
+
+For an AWS account, leave the user name and password out of the address. Blasto reads the key from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, and from `AWS_SESSION_TOKEN` for a short-lived key. A native program also finds the role of the AWS server it runs on. The secret key never leaves the program. Blasto sends a signature that the database checks with AWS.
+
+A Worker cannot show a certificate, because Cloudflare's connections have no place for one.
+
+## Read from a copy
+
+A group of MongoDB servers has one main server and copies of it. Reports can read from a copy, so the main server stays free for orders. Add `readPreference=secondaryPreferred` to the address.
+
+```bash
+export MONGODB_URI='mongodb://db1.example.com,db2.example.com/?replicaSet=cafe&readPreference=secondaryPreferred'
+```
+
+A copy can be a moment behind. Use a separate variable and `uriEnv` for reports, and keep the main address for everything that must be exact. `readPreferenceTags` picks a copy by its tags. Changes, `command` and `transaction` always go to the main server. In a Worker, reads with `maxStalenessSeconds` go there too.
 
 ## Function reference
 

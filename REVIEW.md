@@ -14,6 +14,19 @@ Source preview. A WebSocket that broke off stayed closed, so a program that runs
 `tests/websocket.mjs` breaks connections off, restarts a server on the same port and compares a native program, a Worker and Cloudflare's local runtime.
 
 [language.blastospec](spec/language.blastospec) revision 73 changes the rule for owner review. No website or package was published.
+## Sign in to MongoDB in more ways and read from a copy
+
+Source preview. A Worker could sign in to MongoDB only with a user name and password and always asked the main server. It now also signs in with an AWS account or through LDAP, and it follows `readPreference` and `readPreferenceTags` in the address.
+
+- Native programs get the AWS sign-in of MongoDB's own driver. It adds the AWS packages to the first build of a program that uses `blasto:mongodb`.
+- A certificate works only in native programs, since a Cloudflare socket cannot show one. A Worker says so.
+- A native transaction failed when the address sent reads to a copy. It now runs on the main server.
+- `maxStalenessSeconds` keeps the reads of a Worker on the main server, which is never behind.
+
+`tests/mongodb.mjs` adds a second real server and asks which one answered. `tests/mongodb_sign_in.mjs` signs in to a real server with a certificate. The free MongoDB server has no AWS or LDAP sign-in, so a local stand-in checks those, including the signature. No Atlas account was used.
+
+[language.blastospec](spec/language.blastospec) revision 70 changes the rule for owner review. No website or package was published.
+
 ## Save and read any file with the storage functions
 
 Source preview. `s3Put`, `blobPut`, `storagePut`, `putFile`, `spacesPut`, `r2Put`, `kvPut` and the `upload` functions could save only text. Now they take the `Content-Type` with `;base64` that `put` in `blasto:s3` already knew, and most of them keep other headers too. Twelve new functions whose names end in `Bytes` read any file of up to 16 MiB as base64.
