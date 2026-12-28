@@ -71,16 +71,18 @@ try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))
   let imports = ''
   let routes = ''
-  calls.forEach(([module, call], index) => {
-    const name = call.split('(')[0]
-    writeFileSync(join(cwd, `part${index}.blasto`), `import { ${name} } from "blasto:${module}";
-export function part${index}(): string {
+  // One file for each service, since a program has at most 32 files.
+  for (const module of new Set(calls.map(([module]) => module))) {
+    const own = [...calls.entries()].filter(([, [name]]) => name === module)
+    const names = [...new Set(own.map(([, [, call]]) => call.split('(')[0]))]
+    const parts = own.map(([index, [, call]]) => `export function part${index}(): string {
     if (const reply = ${call}) { return reply; } else (const reason) { return "!" + reason; }
 }
 `)
-    imports += `import { part${index} } from "./part${index}.blasto";\n`
-    routes += `@GET("/${index}", "reply") function route${index}(): string { return part${index}(); }\n`
-  })
+    writeFileSync(join(cwd, `${module}.blasto`), `import { ${names.join(', ')} } from "blasto:${module}";\n${parts.join('')}`)
+    imports += `import { ${own.map(([index]) => `part${index}`).join(', ')} } from "./${module}.blasto";\n`
+    for (const [index] of own) routes += `@GET("/${index}", "reply") function route${index}(): string { return part${index}(); }\n`
+  }
   writeFileSync(join(cwd, 'main.blasto'), `${imports}${routes}function main(): void {}\n`)
   execFileSync(cli, ['build', 'main.blasto', '--emit=worker', '--release', '-o', 'worker'], { cwd })
   const wasm = join(cwd, 'worker', 'program.wasm')

@@ -236,7 +236,7 @@ mod runtime {
                 "{}".into(),
                 options,
             ));
-            let found = [&data["auth"], &data["token"], &data["userEnv"]];
+            let found = [&data["auth"], &data["tokenEnv"], &data["userEnv"]];
             assert_eq!(found, sent, "{path}");
         }
     }
