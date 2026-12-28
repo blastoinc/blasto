@@ -50,6 +50,10 @@ ${table.map(([action, text], at) => `function call${at}(first: string, second: s
 
 function main(action: string, first: string, second: string, box: string): void {
 ${table.map(([action], at) => `    if (action === "${action}") { console.log(call${at}(first, second, box)); }`).join('\n')}
+    if (action === "twice waitForMail") {
+        const once = call${table.findIndex(([action]) => action === 'brief waitForMail')}(first, second, box);
+        console.log(once + call${table.findIndex(([action]) => action === 'brief waitForMail')}(first, second, box));
+    }
 }
 `
 
@@ -128,6 +132,8 @@ function serve(options = {}) {
             idling = tag
             if (options.sudden) { mail.push(44); say('* 3 EXISTS') }
             say('+ idling')
+            // News about something else must not keep the connection open.
+            if (options.chatty) { const chat = setInterval(() => say('* OK Still here'), 50); socket.on('close', () => clearInterval(chat)); continue }
             if (!options.sudden && !options.quiet) setTimeout(() => { say('* OK Still here'); say('* 2 FETCH (FLAGS (\\Seen))'); mail.push(43, 44); say('* 4 EXISTS') }, 100)
             continue
           }
@@ -163,7 +169,12 @@ function serve(options = {}) {
     })
   }
   const hello = options.preauth ? '* PREAUTH welcome\r\n' : '* OK ready\r\n'
-  const start = safe => socket => { socket.write(hello); talk(socket, safe) }
+  let guests = 0
+  const start = safe => socket => {
+    if (options.chatty && ++guests === 2) setTimeout(() => server.getConnections((_, count) => log.push({ name: 'OPEN', rest: [count] })), 500)
+    socket.write(hello)
+    talk(socket, safe)
+  }
   const server = options.imaps ? tls.createServer({ key, cert }, start(true)) : net.createServer(start(false))
   server.on('tlsClientError', () => {})
   return new Promise(done => server.listen(0, '0.0.0.0', () => done({ port: server.address().port, log, close: () => server.close() })))
@@ -338,6 +349,11 @@ try {
     assert.equal(said, wanted, JSON.stringify(options))
     assert.deepEqual(sent, steps, JSON.stringify(options))
   }))
+  for (const side of [native, worker]) {
+    const { said, log } = await one(side, { ...idles, chatty: true }, 'twice waitForMail', '', '')
+    assert.equal(said, '!no new mail came in time'.repeat(2))
+    assert.deepEqual(log.filter(({ name }) => name === 'OPEN'), [{ name: 'OPEN', rest: [1] }], 'the first connection must be closed')
+  }
   assert.equal((await ask(imaps, 'waitForMail', '1:*')).log.length, 0)
 
   // An access token works with and without a second round, and never as a password.

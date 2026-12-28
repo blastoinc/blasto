@@ -10,6 +10,7 @@ Source preview. A program could read a mailbox but had to keep asking for news. 
 - It opens the folder with `EXAMINE`, which changes nothing.
 - The server can announce mail while it answers another command. Both targets look at those lines too.
 - A server without `IDLE` is asked every second.
+- When the time is over, the connection closes even if the server keeps sending other news.
 - `tests/imap.mjs` compares the commands of both targets with a stand-in server, and waits for real mail on Dovecot.
 - Not tested: a deployed Worker, and Gmail or Microsoft.
 

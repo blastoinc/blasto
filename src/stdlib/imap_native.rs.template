@@ -3,24 +3,39 @@ const BLASTO_IMAP_FAILED: &str = "could not connect to the mail server";
 const BLASTO_IMAP_UNSAFE: &str = "could not make a safe connection to the mail server";
 const BLASTO_IMAP_REFUSED: &str = "the mail server refused the request";
 
+/// What the caller and the thread that waits for mail share.
+#[derive(Default)]
+struct BlastoImapWatch {
+    /// The connection, once only new mail is missing.
+    socket: Option<std::net::TcpStream>,
+    /// The caller has stopped waiting.
+    over: bool,
+}
+
 fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
     use std::sync::mpsc::RecvTimeoutError;
     let (sender, receiver) = std::sync::mpsc::channel();
-    let waits = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let asks = waits.clone();
+    let waits = std::sync::Arc::new(std::sync::Mutex::new(BlastoImapWatch::default()));
+    let kept = waits.clone();
     let limit = match request.wait {
         Some(wait) if __BLASTO_SERVER__ => BLASTO_IMAP_WAIT.min(std::time::Duration::from_millis(wait.ms.into())),
         Some(wait) => std::time::Duration::from_millis(wait.ms.into()),
         None => BLASTO_IMAP_WAIT,
     };
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_imap_exchange(request, std::time::Instant::now() + limit, &waits));
+        let _ = sender.send(blasto_imap_exchange(request, &waits));
     });
     receiver.recv_timeout(limit).unwrap_or_else(|error| match error {
-        RecvTimeoutError::Timeout if asks.load(std::sync::atomic::Ordering::Relaxed) => {
+        RecvTimeoutError::Timeout => {
+            let socket = kept.lock().ok().and_then(|mut watch| {
+                watch.over = true;
+                watch.socket.take()
+            });
+            let Some(socket) = socket else { return Err("the mail server took too long to answer".into()) };
+            // This also ends the other thread, whatever the server still says.
+            let _ = socket.shutdown(std::net::Shutdown::Both);
             Err("no new mail came in time".into())
         }
-        RecvTimeoutError::Timeout => Err("the mail server took too long to answer".into()),
         RecvTimeoutError::Disconnected => Err("the mail call failed".into()),
     })
 }
@@ -250,7 +265,7 @@ impl BlastoImapLine {
     }
 
     /// Wait for a message after this one and return its lasting number.
-    fn watch(&mut self, opened: &[u8], after: Option<u32>, end: std::time::Instant) -> Result<u32, String> {
+    fn watch(&mut self, opened: &[u8], after: Option<u32>) -> Result<u32, String> {
         let idle = self.offered("IDLE")?;
         let after = match after.or_else(|| Some(blasto_imap_next(opened)?.saturating_sub(1))) {
             Some(after) => after,
@@ -269,18 +284,11 @@ impl BlastoImapLine {
             if let Some(id) = blasto_imap_first(&reply, after) {
                 return Ok(id);
             }
-            // The program has its answer by the end. Then stop here soon too.
-            let left = end.saturating_duration_since(std::time::Instant::now());
-            if left.is_zero() {
-                return Err("no new mail came in time".into());
-            }
-            let second = std::time::Duration::from_secs(1);
-            self.socket.set_read_timeout(Some(left + second)).ok();
             if reply.split(|byte| *byte == b'\n').any(blasto_imap_more) {
                 continue;
             }
             if !idle {
-                std::thread::sleep(second.min(left));
+                std::thread::sleep(std::time::Duration::from_secs(1));
                 continue;
             }
             self.sent += 1;
@@ -449,8 +457,7 @@ fn blasto_imap_open(request: &BlastoImapRequest, user: &str) -> Result<BlastoIma
 
 fn blasto_imap_exchange(
     request: BlastoImapRequest,
-    end: std::time::Instant,
-    waits: &std::sync::atomic::AtomicBool,
+    waits: &std::sync::Mutex<BlastoImapWatch>,
 ) -> Result<String, String> {
     let user = blasto_imap_env(request.user_env)?;
     let mut line = blasto_imap_open(&request, &user)?;
@@ -461,8 +468,16 @@ fn blasto_imap_exchange(
         }
     }
     if let Some(wait) = request.wait {
-        waits.store(true, std::sync::atomic::Ordering::Relaxed);
-        last = line.watch(&last, wait.after, end)?.to_string().into_bytes();
+        // The caller closes the connection when its time is over.
+        line.socket.set_read_timeout(None).map_err(|_| BLASTO_IMAP_FAILED)?;
+        let socket = line.socket.try_clone().map_err(|_| BLASTO_IMAP_FAILED)?;
+        let mut watch = waits.lock().map_err(|_| BLASTO_IMAP_FAILED)?;
+        if watch.over {
+            return Err(BLASTO_IMAP_FAILED.into());
+        }
+        watch.socket = Some(socket);
+        drop(watch);
+        last = line.watch(&last, wait.after)?.to_string().into_bytes();
     }
     // A server may wait a little before it saves changes, so say goodbye.
     let _ = line.write(b"z LOGOUT\r\n");
