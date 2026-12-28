@@ -72,7 +72,7 @@ function blastoWebsocket(socket, timeoutMs) {
   })
   socket.addEventListener('close', ({ code, reason }) => {
     // 1006 means that no goodbye came.
-    add(code === 1006 ? '!the connection broke off' : `=c${code || 1005} ${reason ?? ''}`, 0, true)
+    add(code === 1006 ? '!the connection broke off' : `=c${code || 1005} ${encode(new TextEncoder().encode(reason ?? ''))}`, 0, true)
     stop(1000, '')
   })
   socket.addEventListener('error', () => add('!the connection broke off', 0, true))

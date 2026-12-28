@@ -414,6 +414,7 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         let full = request.answer == BlastoAnswer::Full;
         let mut code = None;
         let mut slow = false;
+        let mut cut = false;
         let mut bytes = Vec::new();
         let named = |reply: &reqwest::blocking::Response| {
             let names = ["x-amzn-errortype", "x-ms-error-code"];
@@ -424,7 +425,8 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             // A caller who wants the whole reply still needs its text after this.
             Some(mut reply) if full && request.auth == "signed" && !reply.status().is_success() => {
                 let header = named(&reply);
-                let _ = reply.by_ref().take(65_536).read_to_end(&mut bytes);
+                // The next read would take a broken connection for the end.
+                cut = reply.by_ref().take(65_536).read_to_end(&mut bytes).is_err();
                 slow = blasto_rest_slow(&blasto_rest_code(&header, &String::from_utf8_lossy(&bytes)));
                 Some(reply)
             }
@@ -449,6 +451,9 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
                 attempt += 1;
                 continue;
             }
+        }
+        if cut {
+            return Err("could not read the reply".into());
         }
         if let (Some(status), Some(code)) = (status, code) {
             return Err(format!("HTTP {status} {code}"));

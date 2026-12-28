@@ -114,6 +114,103 @@
         "wasi": false,
         "workers": true
       }
+    },
+    {
+      "description": "Read a saved file, such as a photo, as base64 text.",
+      "example": "getBytes(\"photo\")",
+      "inputs": [
+        "key: string"
+      ],
+      "name": "getBytes",
+      "result": "string",
+      "signature": "getBytes(key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Save a file that comes as base64 text.",
+      "example": "setBytes(\"photo\", \"/wA=\")",
+      "inputs": [
+        "key: string",
+        "valueBase64: string"
+      ],
+      "name": "setBytes",
+      "result": "string",
+      "signature": "setBytes(key: string, valueBase64: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Listen to channels and return a value for reading messages.",
+      "example": "subscribe([\"orders\"])",
+      "inputs": [
+        "channels?: list | string"
+      ],
+      "name": "subscribe",
+      "result": "string",
+      "signature": "subscribe(channels?: list | string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Wait for the next message and return its text.",
+      "example": "next(subscription)",
+      "inputs": [
+        "subscription: string"
+      ],
+      "name": "next",
+      "result": "string",
+      "signature": "next(subscription: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Wait for the next message and return it as JSON with its channel.",
+      "example": "nextFull(subscription)",
+      "inputs": [
+        "subscription: string"
+      ],
+      "name": "nextFull",
+      "result": "string",
+      "signature": "nextFull(subscription: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
+      "description": "Stop listening. Returns OK.",
+      "example": "close(subscription)",
+      "inputs": [
+        "subscription: string"
+      ],
+      "name": "close",
+      "result": "string",
+      "signature": "close(subscription: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
     }
   ],
   "guide": "docs/language/redis.md",
@@ -124,15 +221,27 @@
       "name": "urlEnv"
     },
     {
-      "description": "The KV binding name for get, set, del and exists. Workers only.",
+      "description": "The KV binding name for get, set, del, exists, getBytes and setBytes. Workers only.",
       "name": "binding"
     },
     {
-      "description": "How many seconds to keep a value. For set only.",
+      "description": "How many seconds to keep a value. For set and setBytes.",
       "name": "ttlSeconds"
+    },
+    {
+      "description": "Every text in the list and every saved value in the reply is a file as base64 text.",
+      "name": "base64"
+    },
+    {
+      "description": "Read each channel name as a pattern, such as orders.*.",
+      "name": "pattern"
+    },
+    {
+      "description": "How long next waits for a message, in milliseconds.",
+      "name": "timeoutMs"
     }
   ],
-  "summary": "Save small pieces of text under a name, or send any Redis command.",
+  "summary": "Save text or files under a name, wait for messages, or send any Redis command.",
   "targets": {
     "browser": false,
     "native": true,

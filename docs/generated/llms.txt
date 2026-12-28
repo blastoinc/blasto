@@ -17,7 +17,7 @@
 - [blasto:postgres](docs/modules/postgres.json): Read and change rows in PostgreSQL, or through a REST gateway.
 - [blasto:mysql](docs/modules/mysql.json): Read and change rows in MySQL, from your computer or a Worker.
 - [blasto:mongodb](docs/modules/mongodb.json): Read and change documents in MongoDB.
-- [blasto:redis](docs/modules/redis.json): Save small pieces of text under a name, or send any Redis command.
+- [blasto:redis](docs/modules/redis.json): Save text or files under a name, wait for messages, or send any Redis command.
 - [blasto:memcached](docs/modules/memcached.json): Keep text for a short time so a program can reuse it.
 - [blasto:kafka](docs/modules/kafka.json): Send and read messages with Kafka, and manage topics and groups.
 - [blasto:rabbitmq](docs/modules/rabbitmq.json): Send and read messages with RabbitMQ, and manage queues.

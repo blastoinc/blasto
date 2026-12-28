@@ -1,9 +1,11 @@
 // Use a real Redis server when the Worker has its address, or one key of a
 // Workers KV namespace. A reply starts with "=" for text or "!" for a reason.
 // Reasons never repeat a key, a value or a message of the store.
-async function host_redis(request, env) {
+async function host_redis(request, env, run) {
+  if (request.shape) return redisListen(request, env, run)
   const maxBytes = 1024 * 1024
-  const { action, key, value, ttl } = request
+  const { action, key, ttl } = request
+  const value = action === 'setBytes' ? redisBytes(request.value) : request.value
   // A call that names a binding always means KV.
   const url = request.binding ? '' : env?.[request.url]
   if (typeof url === 'string' && url) return redisServer(request, url)
@@ -21,7 +23,7 @@ async function host_redis(request, env) {
     return found === null ? '0' : '1'
   }
   try {
-    if (action === 'set') {
+    if (action === 'set' || action === 'setBytes') {
       await store.put(key, value, ttl ? { expirationTtl: ttl } : {})
       return '=OK'
     }
@@ -35,6 +37,7 @@ async function host_redis(request, env) {
     const bytes = await store.get(key, 'arrayBuffer')
     if (bytes === null) return '!no value is saved for this key'
     if (bytes.byteLength > maxBytes) return '!the saved value exceeds 1 MiB'
+    if (action === 'getBytes') return '=' + redisBase64(new Uint8Array(bytes))
     let text
     try {
       text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
@@ -64,7 +67,100 @@ async function redisServer(request, url) {
   }
 }
 
-async function redisRun({ action, key, value, ttl, url: name, commands }, url, opened) {
+// Keep a connection open that only listens for messages.
+async function redisListen({ shape, stream, timeoutMs, call }, env, run) {
+  const name = `redis ${stream}`
+  if (shape === 'open') {
+    const url = env?.[call.url]
+    if (typeof url !== 'string' || !url) return `!missing environment variable ${call.url}`
+    let socket
+    let timer
+    const late = new Promise((_, reject) => {
+      timer = setTimeout(() => reject('the cache took too long to answer'), 30000)
+    })
+    const join = async () => {
+      const line = await redisJoin(call.action, url, call.url, open => { socket = open })
+      const [words] = call.commands
+      // Redis confirms each channel. A message can come in between.
+      const early = []
+      const first = await line.ask(words)
+      if (first?.code !== undefined) throw redisRejected(call.action, first)
+      for (let missing = words.length - 2; missing > 0;) {
+        const message = redisMessage(await line.read())
+        if (message) early.push(message)
+        else missing--
+      }
+      return { line, early }
+    }
+    try {
+      const { line, early } = await Promise.race([join(), late])
+      run.open.set(name, redisSubscription(line, early, socket, timeoutMs))
+      return '='
+    } catch (error) {
+      try { socket?.close()?.catch(() => {}) } catch {}
+      return '!' + (typeof error === 'string' ? error : 'could not connect to the cache')
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+  const subscription = run.open.get(name)
+  if (shape === 'close') {
+    run.open.delete(name)
+    subscription?.close()
+    return '='
+  }
+  return subscription ? subscription.next() : '!this subscription is closed'
+}
+
+function redisSubscription(line, early, socket, timeoutMs) {
+  // A message that is still on its way when the time runs out stays here for
+  // the next call.
+  let coming
+  return {
+    async next() {
+      if (early.length) return '=' + early.shift()
+      const end = Date.now() + timeoutMs
+      for (;;) {
+        coming ??= line.read().then(reply => ({ reply }), () => ({ broken: true }))
+        let timer
+        const late = new Promise(done => { timer = setTimeout(done, Math.max(0, end - Date.now())) })
+        const found = await Promise.race([coming, late])
+        clearTimeout(timer)
+        if (!found) return '='
+        if (found.broken) return '!the connection to the cache broke off'
+        coming = undefined
+        const message = redisMessage(found.reply)
+        if (message) return '=' + message
+      }
+    },
+    close() {
+      try { socket.close()?.catch(() => {}) } catch {}
+    },
+  }
+}
+
+// The channel, the pattern and the message, or nothing for another reply.
+function redisMessage(reply) {
+  if (!Array.isArray(reply)) return ''
+  const [kind, ...parts] = reply.map(item => item instanceof Uint8Array ? item : new Uint8Array(0))
+  const word = new TextDecoder().decode(kind)
+  if (word === 'message') return [parts[0], new Uint8Array(0), parts[1]].map(redisBase64).join(' ')
+  if (word === 'pmessage') return [parts[1], parts[0], parts[2]].map(redisBase64).join(' ')
+  return ''
+}
+
+function redisBase64(bytes) {
+  let binary = ''
+  for (let at = 0; at < bytes.length; at += 8192) binary += String.fromCharCode(...bytes.subarray(at, at + 8192))
+  return btoa(binary)
+}
+
+function redisBytes(text) {
+  return Uint8Array.from(atob(text), letter => letter.charCodeAt(0))
+}
+
+// Connect, sign in and choose the database.
+async function redisJoin(action, url, name, opened) {
   if (!/^rediss?:\/\//.test(url)) throw `environment variable ${name} must start with redis:// or rediss://`
   let place, user, password, database
   try {
@@ -90,6 +186,18 @@ async function redisRun({ action, key, value, ttl, url: name, commands }, url, o
   }
   if (user || password) await ask(user ? ['AUTH', user, password] : ['AUTH', password])
   if (Number(database)) await ask(['SELECT', database])
+  return { ask: line.ask, read: line.read }
+}
+
+async function redisRun(request, url, opened) {
+  const { action, key, value, ttl, bytes } = request
+  const line = await redisJoin(action, url, request.url, opened)
+  const ask = async words => {
+    const reply = await line.ask(words)
+    if (reply?.code !== undefined) throw redisRejected(action, reply)
+    return reply
+  }
+  const commands = bytes ? request.commands.map(words => words.map(redisBytes)) : request.commands
 
   if (action === 'transaction') {
     await ask(['MULTI'])
@@ -99,11 +207,13 @@ async function redisRun({ action, key, value, ttl, url: name, commands }, url, o
     const replies = await ask(['EXEC'])
     const failed = redisError(replies)
     if (failed) throw redisRejected(action, failed) + '. The other commands took effect'
-    return redisJson(replies)
+    return redisJson(replies, bytes)
   }
   const reply = await ask({
     get: ['GET', key],
+    getBytes: ['GET', key],
     set: ['SET', key, value, ...ttl ? ['EX', String(ttl)] : []],
+    setBytes: action === 'setBytes' && ['SET', key, redisBytes(value), ...ttl ? ['EX', String(ttl)] : []],
     del: ['DEL', key],
     exists: ['EXISTS', key],
     incr: ['INCR', key],
@@ -112,8 +222,9 @@ async function redisRun({ action, key, value, ttl, url: name, commands }, url, o
   if (Array.isArray(reply)) {
     const failed = redisError(reply)
     if (failed) throw redisRejected(action, failed)
-    return redisJson(reply)
+    return redisJson(reply, bytes)
   }
+  if ((bytes || action === 'getBytes') && reply instanceof Uint8Array) return redisFile(reply)
   const text = redisText(reply)
   if (text.includes('\0')) throw 'the saved value is not UTF-8 text'
   return text
@@ -142,14 +253,20 @@ function redisText(reply) {
   }
 }
 
-function redisJson(reply) {
+function redisFile(reply) {
+  if (reply.length > 1024 * 1024) throw 'the saved value exceeds 1 MiB'
+  return redisBase64(reply)
+}
+
+function redisJson(reply, bytes) {
   const write = item => {
     if (item === null) return 'null'
     if (Array.isArray(item)) return `[${item.map(write).join(',')}]`
+    if (bytes && item instanceof Uint8Array) return JSON.stringify(redisFile(item))
     return item.number ?? JSON.stringify(redisText(item))
   }
   const text = write(reply)
-  if (new TextEncoder().encode(text).length > 1024 * 1024) throw 'the reply exceeds 1 MiB'
+  if (new TextEncoder().encode(text).length > (bytes ? 1398104 : 1024 * 1024)) throw 'the reply exceeds 1 MiB'
   return text
 }
 
@@ -238,11 +355,27 @@ function redisLine(socket) {
     }
   }
   return {
+    read() {
+      total = 0
+      return read()
+    },
     ask(words) {
-      const text = words.map(word => `$${new TextEncoder().encode(word).length}\r\n${word}\r\n`).join('')
+      const encode = text => new TextEncoder().encode(text)
+      const end = encode('\r\n')
+      const parts = [encode(`*${words.length}\r\n`)]
+      for (const word of words) {
+        const bytes = typeof word === 'string' ? encode(word) : word
+        parts.push(encode(`$${bytes.length}\r\n`), bytes, end)
+      }
+      const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
+      let at = 0
+      for (const part of parts) {
+        all.set(part, at)
+        at += part.length
+      }
       total = 0
       // The read below reports a write that fails.
-      writer.write(new TextEncoder().encode(`*${words.length}\r\n${text}`)).catch(() => {})
+      writer.write(all).catch(() => {})
       return read()
     },
   }

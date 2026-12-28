@@ -50,7 +50,8 @@ impl BlastoWebsocketSource {
             Some(b'c') => {
                 let (code, reason) = rest.split_once(' ').ok_or_else(broken)?;
                 let code = code.parse().map_err(|_| broken())?;
-                Some(BlastoWebsocketEvent::Closed(code, reason.into()))
+                let reason = blasto_http_decode(reason).and_then(|text| String::from_utf8(text).ok());
+                Some(BlastoWebsocketEvent::Closed(code, reason.ok_or_else(broken)?))
             }
             _ => None,
         })
