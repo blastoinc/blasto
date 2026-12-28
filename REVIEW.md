@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send any everyday command to an older Memcached sign-in
+
+Source preview. An address with a user name uses the older binary form of Memcached, and there `command` always failed. It now sends the 18 everyday commands in that form. The reply is the same JSON as in the text form, so a program does not need to know which one its server uses. The newer commands that start with `m` do not exist in the binary form, except `mn`. They still return a reason that names `?protocol=ascii`.
+
+`tests/memcached.mjs` runs the same list of commands against both forms, from a native program and a Worker. The binary form now also runs against a real Memcached with a saved password when `saslpasswd2` is installed. Before this, only a stand-in spoke it.
+
+[language.blastospec](spec/language.blastospec) revision 66 changes the rule for owner review. No website or package was published.
+
 ## Call Dropbox as the app
 
 Source preview. Dropbox has calls that take the key and the secret of an app, not the token of a person. [`blasto:dropbox`](docs/language/dropbox.md#reach-the-rest-of-dropbox) could not send them. `appKeyEnv` and `appSecretEnv` now choose this sign-in for `request`, `requestBytes` and `requestFull`.

@@ -166,7 +166,9 @@ The reply is a JSON object.
 
 An answer such as `NOT_FOUND` or `EN` is a normal reply here, not a failure. To save a file, add `{ base64: true }` and give the value as base64 text.
 
-`watch` and `quit` do not work here, and neither does the word `noreply`. If your server uses the older way to sign in, `command` does not work either. Its reason tells you what to try.
+`watch` and `quit` do not work here, and neither does the word `noreply`.
+
+If your server uses the older way to sign in, `command` knows only the everyday names: `get`, `gets`, `gat`, `gats`, `set`, `add`, `replace`, `append`, `prepend`, `cas`, `delete`, `incr`, `decr`, `touch`, `flush_all`, `stats`, `version` and `mn`. The replies look the same. For any other name, the reason tells you what to try.
 
 **Some commands change the whole server.** `flush_all` removes every value and `shutdown` stops it.
 
