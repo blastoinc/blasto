@@ -836,7 +836,13 @@ fn blasto_memcached_translate(
             if packet.status != 0 {
                 return Err(blasto_memcached_status(packet.status));
             }
-            let mut end = reply("END", vec![]);
+            // The binary form ends every answer the same way.
+            let done = match words {
+                ["reset"] => "RESET",
+                ["detail", "on" | "off"] => "OK",
+                _ => "END",
+            };
+            let mut end = reply(done, vec![]);
             if !lines.is_empty() {
                 end.push(("lines".into(), List(lines)));
             }
@@ -863,7 +869,10 @@ fn blasto_memcached_translate(
                 _ => {}
             }
         }
-        ("append" | "prepend", [word, _, _, _]) => {
+        ("append" | "prepend", [word, flags, ttl, _]) => {
+            // The binary form does not carry these, but a wrong one is a mistake.
+            whole(flags)?;
+            time(ttl)?;
             code = if name == "append" { 0x0e } else { 0x0f };
             (key, value) = (word, &request.value);
             (says[0], says[1]) = ("STORED", "NOT_STORED");

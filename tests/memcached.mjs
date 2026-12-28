@@ -145,6 +145,7 @@ const binary = net.createServer(socket => {
       } else if (code === 0x08) { store.clear(); send(0) }
       else if (code === 0x0b) send(0, '1.6.0')
       else if (code === 0x0e || code === 0x0f) old ? save(Buffer.concat(code === 0x0e ? [old.value, value] : [value, old.value])) : send(5)
+      else if (code === 0x10 && key) send(0)
       else if (code === 0x10) { send(0, '1.6.0', { key: 'version' }); send(0, String(store.size), { key: 'curr_items' }); send(0) }
       else if (code === 0x1c) send(old ? 0 : 1)
       else if (code === 0x0a) send(0)
@@ -288,6 +289,11 @@ try {
       await is(said('STORED'), 'send', 'set', list(['late', '0', '-1']), 'x')
       await is(said('END'), 'command', 'get', list(['late']))
       await is(word, 'command', 'incr', list(['pie', 'x']))
+      await is(word, 'send', 'append', list(['pie', 'bad', '0']), 'x')
+      await is(word, 'send', 'prepend', list(['pie', '0', 'bad']), 'x')
+      await is(said('OK'), 'command', 'stats', list(['detail', 'on']))
+      await is(said('OK'), 'command', 'stats', list(['detail', 'off']))
+      await is(said('RESET'), 'command', 'stats', list(['reset']))
       await is(said('MN'), 'word', 'mn')
       assert.match(await call(url, 'word', 'version'), /^{"reply":"VERSION","words":\["1\.[^"]+"\]}$/)
       assert.match(await call(url, 'word', 'stats'), /"STAT curr_items \d+"/)
