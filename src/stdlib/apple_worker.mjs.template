@@ -1,0 +1,71 @@
+// Sign for Apple with the key file in the environment. An empty reply means that
+// there is no key, so the program sends its token.
+const appleTokens = new Map()
+async function host_apple({ keyEnv, named, idEnv, issuerEnv, audience, bundleEnv, path, body }, env) {
+  const read = name => typeof env?.[name] === 'string' ? env[name] : ''
+  const file = read(keyEnv)
+  if (!file) return named ? `!missing environment variable ${keyEnv}` : '='
+  const ids = {}
+  for (const name of [idEnv, issuerEnv, audience && bundleEnv].filter(Boolean)) {
+    ids[name] = read(name)
+    if (!ids[name]) return `!missing environment variable ${name}`
+    if (/[^\w.-]/.test(ids[name])) {
+      return `!environment variable ${name} must hold only letters, digits, dots and dashes`
+    }
+  }
+  const encoder = new TextEncoder()
+  const base64 = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes)))
+  const safe = bytes => base64(bytes).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '')
+  const block = (tag, ...parts) => {
+    const inside = parts.flatMap(part => [...part])
+    const size = inside.length
+    const head = size < 128 ? [size] : size < 256 ? [0x81, size] : [0x82, size >> 8, size & 255]
+    return Uint8Array.from([tag, ...head, ...inside])
+  }
+  const sign = async text => {
+    // A variable often holds the file on one line, with \n for each line break.
+    const pem = /-----BEGIN (EC )?PRIVATE KEY-----([^-]+)-----END \1?PRIVATE KEY-----/
+    const [, bare, letters] = pem.exec(file.replaceAll('\\n', '\n'))
+    let key = Uint8Array.from(atob(letters.replace(/\s+/g, '')), char => char.charCodeAt(0))
+    if (bare) {
+      // openssl leaves out the outer part, which names the kind of key.
+      const kind = [0x30, 0x13, 6, 7, 0x2a, 0x86, 0x48, 0xce, 0x3d, 2, 1, 6, 8, 0x2a, 0x86, 0x48, 0xce, 0x3d, 3, 1, 7]
+      key = block(0x30, [2, 1, 0], kind, block(4, key))
+    }
+    const curve = { name: 'ECDSA', namedCurve: 'P-256', hash: 'SHA-256' }
+    const ready = await crypto.subtle.importKey('pkcs8', key, curve, false, ['sign'])
+    return new Uint8Array(await crypto.subtle.sign(curve, ready, encoder.encode(text)))
+  }
+  try {
+    if (!issuerEnv) {
+      const time = new Date().toISOString().replace(/\.\d+/, '')
+      const hash = base64(await crypto.subtle.digest('SHA-256', encoder.encode(body)))
+      const code = await sign(`${time}:${hash}:${path}`)
+      // CloudKit takes the two numbers of the signature in DER.
+      const whole = part => {
+        const start = part.findIndex(byte => byte > 0)
+        const kept = part.slice(start < 0 ? 31 : start)
+        return block(2, kept[0] > 127 ? [0] : [], kept)
+      }
+      const numbers = block(0x30, whole(code.slice(0, 32)), whole(code.slice(32)))
+      return `=${ids[idEnv]}\n${time}\n${base64(numbers)}`
+    }
+    // Apple refuses push tokens that change too often, so keep one for up to 40 minutes.
+    const now = Math.floor(Date.now() / 1000)
+    const iat = now - now % 2400
+    const claims = { iss: ids[issuerEnv], iat }
+    if (audience) Object.assign(claims, { exp: iat + 3600, aud: audience, bid: ids[bundleEnv] })
+    const parts = [{ alg: 'ES256', kid: ids[idEnv], typ: 'JWT' }, claims]
+    const text = parts.map(part => safe(encoder.encode(JSON.stringify(part)))).join('.')
+    const name = `${text}\n${file}`
+    if (!appleTokens.has(name)) {
+      const token = `${text}.${safe(await sign(text))}`
+      if (appleTokens.size >= 100) appleTokens.clear()
+      appleTokens.set(name, token)
+    }
+    return `=${appleTokens.get(name)}`
+  } catch {
+    // An error could describe the key.
+    return `!environment variable ${keyEnv} must hold the whole private key file`
+  }
+}

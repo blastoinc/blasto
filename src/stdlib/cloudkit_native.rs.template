@@ -1,3 +1,6 @@
-fn blasto_cloudkit_transport(request: BlastoSdkRestRequest) -> Result<String, String> {
-    blasto_sdkrest_send(request)
+fn blasto_cloudkit_transport(
+    request: BlastoSdkRestRequest,
+    apple: Option<BlastoApple>,
+) -> Result<String, String> {
+    blasto_apple_send(request, apple)
 }

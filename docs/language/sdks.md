@@ -72,6 +72,28 @@ A Basic sign-in value is `name:password`. If the value has no colon, Blasto adds
 
 For QuickBooks, each person can also [connect their own account](oauth.md). Then pass `{ account: account }` in place of `tokenEnv`.
 
+## Sign in to Apple with a key file
+
+Source preview. Apple gives you a private key file, not a token. Put the text of the whole file in an environment variable, add the IDs from the same page, and Blasto signs each request.
+
+| Module | Key file | IDs |
+| --- | --- | --- |
+| `blasto:appstore` | `APPSTORE_PRIVATE_KEY` | `APPSTORE_ISSUER_ID`, `APPSTORE_KEY_ID`, `APPSTORE_BUNDLE_ID` |
+| `blasto:apns` | `APNS_PRIVATE_KEY` | `APNS_TEAM_ID`, `APNS_KEY_ID` |
+| `blasto:cloudkit` | `CLOUDKIT_PRIVATE_KEY` | `CLOUDKIT_KEY_ID` |
+
+The code stays the same.
+
+```text
+console.log(lookupOrder("MNPQ1234"));
+```
+
+- To use other variables, name them with `privateKeyEnv`, `keyIdEnv`, `issuerIdEnv`, `bundleIdEnv` or `teamIdEnv`.
+- A program without a key file sends the token from `tokenEnv`, as before. A call takes a token or a key file, not both.
+- Apple refuses push tokens that change too often. A running program, or a Worker while it stays loaded, keeps one for up to 40 minutes.
+- A CloudKit key works with the public database. For private records, use an API token and `webAuthTokenEnv`.
+- In a Worker, signing counts as one of the 20 outside calls of a request.
+
 ## Plan for a failure
 
 A call by itself stops the program when it fails. Add a backup after `??` or read the reason in an `else` block.
@@ -94,10 +116,10 @@ Each module needs its own import. Two modules can share a name such as `track` o
 
 | Module | What you can do | Default variables |
 | --- | --- | --- |
-| `blasto:appstore` | Read an App Store transaction, history, subscription or order. | `APPSTORE_TOKEN`, `APPSTORE_BASE_URL` |
-| `blasto:apns` | Send a push notification to one device. | `APNS_TOKEN`, `APNS_TOPIC`, `APNS_BASE_URL` |
+| `blasto:appstore` | Read an App Store transaction, history, subscription or order. | `APPSTORE_PRIVATE_KEY` and [three IDs](#sign-in-to-apple-with-a-key-file), or `APPSTORE_TOKEN`; `APPSTORE_BASE_URL` |
+| `blasto:apns` | Send a push notification to one device. | `APNS_PRIVATE_KEY` and [two IDs](#sign-in-to-apple-with-a-key-file), or `APNS_TOKEN`; `APNS_TOPIC`, `APNS_BASE_URL` |
 | `blasto:applepay` | Start an Apple Pay merchant session. Apple needs [a certificate](#before-you-use-these-services) for this. | `APPLEPAY_TOKEN`, `APPLEPAY_BASE_URL` |
-| `blasto:cloudkit` | Query, look up or change CloudKit records. | `CLOUDKIT_TOKEN` (an API token), `CLOUDKIT_BASE_URL` |
+| `blasto:cloudkit` | Query, look up or change CloudKit records. | `CLOUDKIT_PRIVATE_KEY` and [its ID](#sign-in-to-apple-with-a-key-file), or `CLOUDKIT_TOKEN` (an API token); `CLOUDKIT_BASE_URL` |
 | `blasto:quickbooks` | Read a company or invoice, create an invoice, or run a query. | `QUICKBOOKS_TOKEN`, `QUICKBOOKS_BASE_URL` |
 | `blasto:xero` | Read the organisation, invoices or contacts, or create an invoice. | `XERO_TOKEN`, `XERO_TENANT_ID`, `XERO_BASE_URL` |
 | `blasto:plaid` | Create a Link token, exchange a public token, or read accounts and transactions. | `PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_BASE_URL` |

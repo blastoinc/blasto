@@ -11,6 +11,8 @@ enum BlastoSdkRestAuth {
     Basic(&'static str),
     Query(Vec<(&'static str, &'static str)>),
     Json(Vec<(&'static str, &'static str)>),
+    // The headers already prove who is asking.
+    Signed,
 }
 
 struct BlastoSdkRestRequest {
@@ -47,7 +49,7 @@ fn blasto_sdkrest_ready(
                 }
             }
         }
-        BlastoSdkRestAuth::None | BlastoSdkRestAuth::Json(_) => {}
+        BlastoSdkRestAuth::None | BlastoSdkRestAuth::Json(_) | BlastoSdkRestAuth::Signed => {}
     }
     own.extend(request.headers_env.iter().map(|(name, _)| *name));
     let given = |name: &str| {
@@ -86,8 +88,8 @@ fn blasto_sdkrest_ready(
 fn blasto_sdkrest_call(base: String, request: BlastoSdkRestRequest) -> Result<String, String> {
     let mut options = blasto_sdkrest_options(&request);
     let url = base + &request.path;
-    // The token of an account is a secret too.
-    if blasto_account()?.is_some() {
+    // The token of an account and a signature are secrets too.
+    if matches!(request.auth, BlastoSdkRestAuth::Signed) || blasto_account()?.is_some() {
         blasto_http_check_url(&url, true)?;
     }
     let file = match blasto_http_uploads(&request.headers) {
@@ -229,7 +231,7 @@ fn blasto_sdkrest_options(request: &BlastoSdkRestRequest) -> BlastoHttpOptions {
         ..Default::default()
     };
     match &request.auth {
-        BlastoSdkRestAuth::None => {}
+        BlastoSdkRestAuth::None | BlastoSdkRestAuth::Signed => {}
         BlastoSdkRestAuth::Bearer(key) => options.bearer_env = Some(*key),
         BlastoSdkRestAuth::Header(name, key) => options.headers_env.push((*name, *key)),
         BlastoSdkRestAuth::Prefix(name, prefix, key) => {

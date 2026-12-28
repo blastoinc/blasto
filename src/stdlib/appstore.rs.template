@@ -1,6 +1,10 @@
 #[derive(Default)]
 struct BlastoAppstoreOptions {
     token_env: Option<&'static str>,
+    private_key_env: Option<&'static str>,
+    key_id_env: Option<&'static str>,
+    issuer_id_env: Option<&'static str>,
+    bundle_id_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
@@ -15,6 +19,15 @@ fn blasto_appstore_call(
     answer: BlastoAnswer,
     options: BlastoAppstoreOptions,
 ) -> Result<String, String> {
+    let apple = BlastoApple {
+        key_env: options.private_key_env.unwrap_or("APPSTORE_PRIVATE_KEY"),
+        named: options.private_key_env.is_some() || options.key_id_env.is_some() || options.issuer_id_env.is_some() || options.bundle_id_env.is_some(),
+        id_env: options.key_id_env.unwrap_or("APPSTORE_KEY_ID"),
+        issuer_env: options.issuer_id_env.unwrap_or("APPSTORE_ISSUER_ID"),
+        audience: "appstoreconnect-v1",
+        bundle_env: options.bundle_id_env.unwrap_or("APPSTORE_BUNDLE_ID"),
+    };
+    let apple = blasto_apple_choice(apple, options.token_env)?;
     let request = BlastoSdkRestRequest {
         method,
         path,
@@ -28,7 +41,7 @@ fn blasto_appstore_call(
         max_retries: options.max_retries,
         timeout_ms: options.timeout_ms,
     };
-    blasto_appstore_transport(blasto_sdkrest_ready(request)?)
+    blasto_appstore_transport(blasto_sdkrest_ready(request)?, apple)
 }
 
 fn blasto_appstore_request(

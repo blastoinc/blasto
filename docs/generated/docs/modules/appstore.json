@@ -124,11 +124,27 @@
   "name": "blasto:appstore",
   "options": [
     {
-      "description": "The variable with the the App Store token or key.",
+      "description": "The variable with a ready-made App Store token.",
       "name": "tokenEnv"
     },
     {
-      "description": "The variable with another the App Store address, such as a local test server.",
+      "description": "The variable with the private key file from Apple. The program signs with it.",
+      "name": "privateKeyEnv"
+    },
+    {
+      "description": "The variable with the ID of the private key.",
+      "name": "keyIdEnv"
+    },
+    {
+      "description": "The variable with the issuer ID from App Store Connect.",
+      "name": "issuerIdEnv"
+    },
+    {
+      "description": "The variable with the bundle ID of the app.",
+      "name": "bundleIdEnv"
+    },
+    {
+      "description": "The variable with another App Store address, such as a local test server.",
       "name": "baseUrlEnv"
     },
     {
