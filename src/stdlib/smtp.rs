@@ -47,6 +47,11 @@ pub(super) static MODULE: Module = Module {
             rust: "user",
             kind: OptionKind::TextFor(&[]),
         },
+        OptionField {
+            name: "relay",
+            rust: "relay",
+            kind: OptionKind::Flag,
+        },
     ],
     options_type: "BlastoSmtpOptions",
     renamed: &[],
@@ -112,6 +117,35 @@ mod runtime {
                 !reason.contains("Bcc") && !reason.contains("x@y.z"),
                 "{reason}"
             );
+        }
+    }
+
+    #[test]
+    fn a_relay_needs_a_sender_and_takes_no_sign_in() {
+        let go = |json: &str, options| blasto_smtp_send(json.into(), options);
+        let relay = || BlastoSmtpOptions {
+            relay: Some(true),
+            ..Default::default()
+        };
+        let mail = r#"{"from":"cafe@b.c","to":"a@b.c","subject":"Hi","body":"Tea"}"#;
+        assert!(go(mail, relay()).is_ok());
+        assert!(send(r#"{"to":"a@b.c","subject":"Hi","body":"Tea"}"#).is_ok());
+        assert!(go(r#"{"to":"a@b.c","subject":"Hi","body":"Tea"}"#, relay()).is_err());
+        for options in [
+            BlastoSmtpOptions {
+                user: Some("cafe@b.c".into()),
+                ..relay()
+            },
+            BlastoSmtpOptions {
+                access_token_env: Some("MAIL_TOKEN"),
+                ..relay()
+            },
+            BlastoSmtpOptions {
+                token_env: Some("MAIL_PASSWORD"),
+                ..relay()
+            },
+        ] {
+            assert!(go(mail, options).is_err());
         }
     }
 

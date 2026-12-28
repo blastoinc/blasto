@@ -33,6 +33,8 @@ function answer(action: string, mail: string): string {
 function main(action: string, mail: string, who: string, account: string): void {
     if (action === "token") {
         if (const text = send(mail, { accessTokenEnv: "MAIL_TOKEN" })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    } else if (action === "relay") {
+        if (const text = send(mail, { relay: true })) { console.log(text); } else (const reason) { console.log("!" + reason); }
     } else if (action === "person") {
         if (const text = send(mail, { account: account, user: who, urlEnv: "SMTP_URL" })) { console.log(text); } else (const reason) { console.log("!" + reason); }
     } else if (action === "home") {
@@ -267,6 +269,23 @@ try {
   }
   const refused = await both(plain, `smtp://127.0.0.2:${plain.port}`, tea)
   assert.deepEqual(refused, { said: '!the mail server does not offer a safe connection, so nothing was sent', sent: [] })
+
+  // A relay takes mail without a user name or password, and nothing sends one.
+  const letter = { ...tea, from: 'orders@cafe.test' }
+  const nobody = { action: 'relay', env: { SMTP_USER: '', SMTP_PASSWORD: '' } }
+  for (const [server, url, safe] of [
+    [guest, `smtp://127.0.0.2:${guest.port}`, false],
+    [starttls, `smtp://127.0.0.2:${starttls.port}`, false],
+    [smtps, `smtps://127.0.0.1:${smtps.port}`, true],
+  ]) {
+    for (const options of [nobody, { action: 'relay' }]) {
+      const { said, sent } = await both(server, url, letter, options)
+      assert.equal(said, 'OK')
+      assert.deepEqual(sent.map(({ login, from, safe }) => [login, from, safe]), Array(3).fill([undefined, '<orders@cafe.test>', safe]))
+    }
+  }
+  assert.deepEqual(await both(guest, `smtp://127.0.0.2:${guest.port}`, tea, nobody),
+    { said: '!add from to the message, since a relay has no user name', sent: [] })
 
   // Nothing private goes to a server without a trusted certificate.
   const cases = [

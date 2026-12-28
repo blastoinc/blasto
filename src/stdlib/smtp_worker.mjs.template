@@ -23,13 +23,15 @@ async function host_smtp(request, env) {
 }
 
 async function smtpRun(request, env, opened, sending) {
-  const { sign } = request
+  const { sign, relay } = request
   // A connected account brings its own token and address.
   const byToken = Boolean(sign.token || request.token)
   const [url, user, password] = [
     [sign.url, request.url], [sign.user, request.user], [sign.token, request.token || request.password],
   ].map(([given, name]) => {
     if (given) return given
+    // Nobody signs in to a relay.
+    if (relay && name !== request.url) return ''
     const value = env?.[name]
     if (typeof value !== 'string' || !value) throw `missing environment variable ${name}`
     return value
@@ -48,7 +50,9 @@ async function smtpRun(request, env, opened, sending) {
   let line = smtpLine(socket)
   if ((await line.read()).code !== 220) throw 'the mail server is not ready'
   let offers = await line.hello()
-  if (!secure) {
+  // Send to a relay as the address says. A private server often has a
+  // certificate that nobody can check.
+  if (!secure && !relay) {
     if (offers.includes('STARTTLS')) {
       // Anything sent before the safe connection could be forged.
       if ((await line.ask('STARTTLS\r\n')).code !== 220 || line.held()) {
@@ -66,7 +70,9 @@ async function smtpRun(request, env, opened, sending) {
 
   const ways = offers.find(offer => offer.startsWith('AUTH '))?.split(' ') ?? []
   let code = 235
-  if (byToken) {
+  if (relay) {
+    // The server trusts this computer.
+  } else if (byToken) {
     if (!ways.includes('XOAUTH2')) throw 'the mail server does not accept an access token'
     const proof = smtpBase64(`user=${user}\x01auth=Bearer ${password}\x01\x01`);
     ({ code } = await line.ask(`AUTH XOAUTH2 ${proof}\r\n`))

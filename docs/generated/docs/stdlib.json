@@ -7317,6 +7317,10 @@
           "name": "user"
         },
         {
+          "description": "Send without signing in, through a server on your own network.",
+          "name": "relay"
+        },
+        {
           "description": "A connected account from blasto:oauth, in place of a token in a variable.",
           "name": "account"
         }

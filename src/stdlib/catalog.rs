@@ -770,6 +770,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "The variable with the password.",
     ),
     ("smtp", "urlEnv", "The variable with the mail server address."),
+    ("smtp", "relay", "Send without signing in, through a server on your own network."),
     ("smtp", "accessTokenEnv", "The variable with an access token, to use instead of a password."),
     ("smtp", "user", "The user name for this call, such as the address of the person. Use it in place of userEnv."),
     (

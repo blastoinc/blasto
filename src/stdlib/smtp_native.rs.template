@@ -130,12 +130,15 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
         Some(url) => url.to_owned(),
         None => blasto_smtp_env(request.url_env)?,
     };
+    // Nobody signs in to a relay.
     let user = match &request.sign.user {
+        _ if request.relay => String::new(),
         Some(user) => user.clone(),
         None => blasto_smtp_env(request.user_env)?,
     };
     let by_token = request.sign.token.is_some() || request.access_token_env.is_some();
     let password = match &request.sign.token {
+        _ if request.relay => String::new(),
         Some(token) => token.clone(),
         None => blasto_smtp_env(request.access_token_env.unwrap_or(request.token_env))?,
     };
@@ -156,7 +159,9 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
         return Err("the mail server is not ready".into());
     }
     let mut offers = line.hello()?;
-    if !secure {
+    // Send to a relay as the address says. A private server often has a
+    // certificate that nobody can check.
+    if !secure && !request.relay {
         if offers.lines().any(|offer| offer.get(4..) == Some("STARTTLS")) {
             // Anything sent before the safe connection could be forged.
             if line.ask("STARTTLS\r\n")?.0 != 220 || !line.held.is_empty() {
@@ -171,7 +176,9 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
 
     let ways = offers.lines().find_map(|offer| offer.get(4..)?.strip_prefix("AUTH ")).unwrap_or("");
     let offered = |way: &str| ways.split(' ').any(|offer| offer == way);
-    let signed_in = if by_token {
+    let signed_in = if request.relay {
+        235
+    } else if by_token {
         if !offered("XOAUTH2") {
             return Err("the mail server does not accept an access token".into());
         }
