@@ -31,9 +31,15 @@ ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
     }
 }
 `)
-writeFileSync(join(folder, 'web.blasto'), `import { get } from "blasto:redis";
+writeFileSync(join(folder, 'web.blasto'), `import { get, incr } from "blasto:redis";
 @GET("/drink")
 function drink(): string { return get("drink") ?? "none"; }
+@GET("/soon")
+function soon(): string { return incr("late", { urlEnv: "SOON_URL" }) ?? "none"; }
+@GET("/late")
+function late(): string {
+    if (const text = incr("late", { urlEnv: "LATE_URL" })) { return text; } else (const reason) { return reason; }
+}
 function main(): void { console.log(drink()); }
 `)
 
@@ -218,9 +224,20 @@ try {
   // A program that still remembers the old place finds the new one.
   await sides.native(['set', 'drink', 'Tea'])
   const webPort = await free()
-  web = spawn(join(folder, 'web'), ['--port', String(webPort)], { env: { ...env, PORT: String(webPort) }, stdio: 'ignore' })
+  const silent = net.createServer(socket => socket.on('error', () => {}))
+  await new Promise(done => silent.listen(0, '127.0.0.1', done))
+  const [SOON_URL, LATE_URL] = [1, 3].map(many => [...Array(many).fill(address(silent.address().port)), address(ports[home])].join(','))
+  web = spawn(join(folder, 'web'), ['--port', String(webPort)], { env: { ...env, SOON_URL, LATE_URL, PORT: String(webPort) }, stdio: 'ignore' })
   const visit = async () => { try { return await (await fetch(`http://127.0.0.1:${webPort}/drink`)).text() } catch { return '' } }
   await until(async () => (await visit()).includes('Tea'), 'the web server did not start')
+  // A page has 4 seconds. One silent server leaves enough time for the next one.
+  // After three of them the page has given up, so nothing counts any more.
+  const page = async name => (await fetch(`http://127.0.0.1:${webPort}/${name}`)).text()
+  assert.match(await page('soon'), /1/)
+  assert.match(await page('late'), /the cache took too long to answer|could not connect to the cache/)
+  await wait(4000)
+  silent.close()
+  assert.equal(await sides.native(['get', 'late', '']), '1')
   const two = { REDIS_URL: `${address(ports[home])},${address(ports[other])}` }
   for (const settings of [env, two]) assert.equal(await sides.worker(['get', 'drink', ''], settings), 'Tea')
   servers[owner].kill('SIGKILL')
