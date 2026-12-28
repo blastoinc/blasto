@@ -48,7 +48,7 @@ ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
 `)
 
 // Read as one of several programs. It says what it read, and saves after each time.
-writeFileSync(join(folder, 'shared.blasto'), `import { joinGroup, next, nextFull, done, close, consume } from "blasto:kafka";
+writeFileSync(join(folder, 'shared.blasto'), `import { joinGroup, next, nextFull, done, close, consume, command } from "blasto:kafka";
 function round(reader: string, full: boolean, save: boolean): void {
     if (full) {
         if (const list = nextFull(reader)) { console.log(list); } else (const reason) { console.log("!" + reason); }
@@ -67,8 +67,13 @@ function main(way: string, group: string, topics: string, rounds: string): void 
             if (const none = consume("quiet", { waitMs: 9000 })) { console.log(none); } else (const reason) { console.log("!" + reason); }
             if (const said = done(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
             round(reader, true, true);
+        } else if (way === "expire") {
+            round(reader, false, true);
+            // Kafka deletes messages that this reader has not seen yet.
+            if (const said = command("DeleteRecords", \`{"timeoutMs":9000,"topics":[{"name":"\${rounds}","partitions":[{"partitionIndex":0,"offset":8}]}]}\`)) { console.log("deleted"); } else (const reason) { console.log("!" + reason); }
+            round(reader, false, true);
         } else {
-            if (const second = joinGroup(group, topics)) { console.log(second); } else (const reason) { console.log("!" + reason); }
+            if (const second = joinGroup(group, topics, { urlEnv: "KAFKA_BROKERS" })) { console.log(second); } else (const reason) { console.log("!" + reason); }
             for (let time = 0; time < rounds.length; time++) {
                 round(reader, way !== "text", way !== "forget");
             }
@@ -510,7 +515,7 @@ try {
   const { run: runShared } = await import(pathToFileURL(join(folder, 'shared-worker/host.mjs')))
   const sharedProgram = await WebAssembly.compile(readFileSync(join(folder, 'shared-worker/program.wasm')))
   // One letter for each time to read.
-  const turns = ([way, group, topics, count]) => [way, group, topics, 'x'.repeat(count)]
+  const turns = ([way, group, topics, count]) => [way, group, topics, way === 'expire' ? count : 'x'.repeat(count)]
   const readers = {
     native: (...args) => new Promise((done, fail) => execFile(join(folder, 'shared'), turns(args), { env: plain, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.trimEnd().split('\n')))),
     worker: async (...args) => (await runShared(sharedProgram, turns(args), plain)).trimEnd().split('\n'),
@@ -552,6 +557,11 @@ try {
     assert.equal(JSON.parse(late[0])[0].value, 'slow')
     assert.equal(late[3], late[0])
     assert.equal(late[4], 'OK')
+    // Old messages can be gone before a reader gets to them.
+    const old = `${side}-old`
+    assert.equal(await sides.native(plain, 'createTopic', old), 'OK')
+    await send(old, Array.from({ length: 10 }, (_, at) => [0, `old ${at}`]))
+    assert.deepEqual(await read('expire', group, JSON.stringify([old]), old), ['["old 0","old 1","old 2","old 3","old 4"]', 'OK', 'deleted', '["old 8","old 9"]', 'OK', ...left])
     // A message that is too long to show stays where it is.
     const long = `${side}-long`
     assert.equal(await sides.native(plain, 'createTopic', long), 'OK')
@@ -596,6 +606,28 @@ try {
   } finally {
     known.kill()
   }
+
+  // The first program of a group also watches the topics of the others.
+  assert.equal(await sides.native(plain, 'createTopic', 'first-only'), 'OK')
+  assert.equal(await sides.native(plain, 'createTopic', 'grows'), 'OK')
+  let ended = false
+  const first = readers.native('all', 'growing staff', '["first-only"]', '45').then(lines => { ended = true; return lines })
+  for (let tries = 0; !/"growing staff"/.test(await sides.native(plain, 'listGroups')); tries++) { assert(tries < 100); await wait(200) }
+  await wait(1500)
+  const follower = spawn('java', java('256m', 'org.apache.kafka.tools.consumer.ConsoleConsumer', '--bootstrap-server', plain.KAFKA_BROKERS, '--topic', 'grows', '--group', 'growing staff', '--from-beginning'), { stdio: ['ignore', 'pipe', 'ignore'] })
+  let grown = ''
+  follower.stdout.on('data', data => { grown += data })
+  const hears = async word => { for (let tries = 0; !grown.includes(word); tries++) { assert(tries < 120 && !ended, `the Java reader missed ${word}`); await wait(200) } }
+  try {
+    await send('grows', [[0, 'before']])
+    await hears('before')
+    assert.equal(await sides.native(plain, 'setPartitions', 'grows'), 'OK')
+    await send('grows', [[1, 'after']])
+    await hears('after')
+  } finally {
+    follower.kill()
+  }
+  await first
 
   // Sign in with an AWS key at the door in front of Kafka.
   for (const [side, use] of Object.entries(sides)) {
