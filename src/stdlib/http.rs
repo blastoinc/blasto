@@ -174,6 +174,11 @@ pub(super) static MODULE: Module = Module {
             rust: "timeout_ms",
             kind: OptionKind::Count,
         },
+        OptionField {
+            name: "maxBytes",
+            rust: "max_bytes",
+            kind: OptionKind::Count,
+        },
     ],
     options_type: "BlastoHttpOptions",
     // JavaScript reserves `delete`, so it cannot be an imported name.
@@ -421,6 +426,18 @@ mod runtime {
             assert_eq!(data["redirects"], 0);
             assert_eq!(data["retries"], 0);
             assert_eq!(data["timeoutMs"], 30_000);
+        }
+        let at_most = |bytes| BlastoHttpOptions {
+            max_bytes: Some(bytes),
+            ..none()
+        };
+        for (bytes, limit) in [(5, 5), (2 << 20, BLASTO_HTTP_LIMIT)] {
+            let sent = data(blasto_http_get(url(), at_most(bytes)));
+            assert_eq!(sent["maxBytes"], limit);
+        }
+        for bytes in [0, (16 << 20) + 1] {
+            let error = blasto_http_get(url(), at_most(bytes)).unwrap_err();
+            assert_eq!(error, "use 1 to 16777216 for maxBytes");
         }
         let sent = data(blasto_http_post_bytes(url(), "/w==".into(), none()));
         assert_eq!(sent["bodyBase64"], "/w==");

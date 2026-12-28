@@ -21,6 +21,7 @@ struct BlastoHttpOptions {
     max_retries: Option<u32>,
     retry_delay_ms: Option<u32>,
     timeout_ms: Option<u32>,
+    max_bytes: Option<u32>,
 }
 
 // What a call returns. Only the full shapes accept a status such as 404.
@@ -57,6 +58,8 @@ struct BlastoHttpRequest {
     service_binding: Option<&'static str>,
     body: Vec<u8>,
     shape: BlastoHttpShape,
+    // The most bytes a reply may have.
+    limit: usize,
     redirects: u32,
     retries: u32,
     retry_delay_ms: u64,
@@ -540,6 +543,16 @@ fn blasto_http_prepare(
     {
         return Err("use 1 to 300000 milliseconds for timeoutMs".into());
     }
+    let limit = match options.max_bytes {
+        None => shape.limit(),
+        Some(_) if matches!(shape, BlastoHttpShape::Stream | BlastoHttpShape::Socket) => {
+            return Err("use maxBytes with a call that returns the whole reply".into());
+        }
+        Some(bytes) if (1..=BLASTO_HTTP_LARGE).contains(&(bytes as usize)) => {
+            shape.limit().min(bytes as usize)
+        }
+        Some(_) => return Err(format!("use 1 to {BLASTO_HTTP_LARGE} for maxBytes")),
+    };
     let named = |name: &str| {
         let sent = headers.iter().map(|(other, _)| *other);
         sent.chain(secrets.iter().map(|(other, _, _)| *other))
@@ -564,6 +577,7 @@ fn blasto_http_prepare(
         service_binding: options.service_binding,
         body: body.bytes,
         shape,
+        limit,
         redirects,
         retries,
         retry_delay_ms: retry_delay_ms.into(),
@@ -598,7 +612,11 @@ fn blasto_http_check_url(url: &str, secret: bool) -> Result<(), String> {
 }
 
 fn blasto_http_mib(bytes: usize) -> String {
-    format!("{} MiB", bytes / (1024 * 1024))
+    let mib = 1024 * 1024;
+    if bytes % mib == 0 {
+        return format!("{} MiB", bytes / mib);
+    }
+    format!("{bytes} bytes")
 }
 
 fn blasto_http_text(bytes: Vec<u8>) -> Result<String, String> {

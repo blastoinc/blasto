@@ -692,6 +692,7 @@ mod tests {
                 maxRetries: tries,
                 retryDelayMs: 250,
                 timeoutMs: 9000,
+                maxBytes: 262144,
             }));"#,
         )
         .unwrap()
@@ -704,6 +705,7 @@ mod tests {
             "max_retries: Some(",
             "retry_delay_ms: Some(250",
             "timeout_ms: Some(9000",
+            "max_bytes: Some(262144",
         ] {
             assert!(code.contains(option), "{option}");
         }

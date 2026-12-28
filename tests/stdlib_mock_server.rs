@@ -184,6 +184,8 @@ const HTTP: &[(&str, &str)] = &[
     ("postForm", "postForm(url, text)"),
     ("postMultipart", "postMultipart(url, text)"),
     ("follow", "getFull(url, { followRedirects: true })"),
+    ("short", "get(url, { maxBytes: 1000 })"),
+    ("shortFull", "getFull(url, { maxBytes: 1000 })"),
     ("followOnce", "get(url, { maxRedirects: 1 })"),
     ("followPost", "postFull(url, text, { followRedirects: true })"),
     (
@@ -434,6 +436,22 @@ fn files_can_be_larger_than_text(program: &Program) {
             file,
             bytes.map_err(|limit| format!("the reply exceeds {limit}"))
         );
+    }
+}
+
+fn a_program_can_lower_the_limit_for_a_reply(program: &Program) {
+    for (status, size, fits) in [(200, 1000, true), (200, 1001, false), (404, 1001, false)] {
+        let mock = Mock::new(move |_, _| Some(reply(status, vec![b'x'; size])));
+        for action in ["short", "shortFull"] {
+            let answer = program.call(action, &mock.at("/"), "");
+            if fits {
+                assert!(answer.unwrap().len() >= size);
+            } else if action == "short" && status == 404 {
+                assert_eq!(answer.unwrap_err(), "HTTP 404");
+            } else {
+                assert_eq!(answer.unwrap_err(), "the reply exceeds 1000 bytes");
+            }
+        }
     }
 }
 
@@ -727,6 +745,7 @@ http_tests!(
     methods_and_bodies_arrive,
     a_full_reply_has_the_status_and_headers,
     bytes_travel_as_base64,
+    a_program_can_lower_the_limit_for_a_reply,
     files_can_be_larger_than_text,
     json_is_checked_in_both_directions,
     forms_arrive_encoded,

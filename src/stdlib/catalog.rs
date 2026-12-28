@@ -370,6 +370,11 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "timeoutMs",
         "The time limit in milliseconds. It covers every try and wait.",
     ),
+    (
+        "http",
+        "maxBytes",
+        "The most bytes a reply may have. A larger reply is a failure.",
+    ),
     ("websocket", "headers", "Plain headers for the start of the connection. Put a name with a dash in quotes."),
     ("websocket", "bearerEnv", "The environment variable that holds a bearer token."),
     ("websocket", "basicEnv", "The environment variable that holds a user name and password with a colon between them."),

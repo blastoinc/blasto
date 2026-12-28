@@ -198,6 +198,7 @@ trait BlastoHttpClient {
     fn read(
         reply: Self::Reply,
         shape: BlastoHttpShape,
+        limit: usize,
         end: std::time::Instant,
     ) -> Result<Self::Body, BlastoHttpProblem>;
 }
@@ -231,6 +232,7 @@ impl BlastoHttpClient for reqwest::blocking::Client {
     fn read(
         reply: Self::Reply,
         shape: BlastoHttpShape,
+        limit: usize,
         end: std::time::Instant,
     ) -> Result<Self::Body, BlastoHttpProblem> {
         use std::io::Read;
@@ -238,7 +240,7 @@ impl BlastoHttpClient for reqwest::blocking::Client {
         let mut body = Vec::new();
         // Skip the page behind an error unless the caller asked for it.
         if reply.status().is_success() || shape.full() {
-            let read = reply.take(shape.limit() as u64 + 1).read_to_end(&mut body);
+            let read = reply.take(limit as u64 + 1).read_to_end(&mut body);
             if read.is_err() {
                 let late = std::time::Instant::now() >= end;
                 let reason = if late {
@@ -247,6 +249,10 @@ impl BlastoHttpClient for reqwest::blocking::Client {
                     "could not read the reply"
                 };
                 return Err(BlastoHttpProblem(reason.into(), !late));
+            }
+            if body.len() > limit {
+                let reason = format!("the reply exceeds {}", blasto_http_mib(limit));
+                return Err(BlastoHttpProblem(reason, false));
             }
         }
         Ok(body)
@@ -286,6 +292,7 @@ impl BlastoHttpClient for BlastoHttpRuntime {
     fn read(
         reply: Self::Reply,
         _shape: BlastoHttpShape,
+        _limit: usize,
         _end: std::time::Instant,
     ) -> Result<Self::Body, BlastoHttpProblem> {
         Ok(Some(reply).filter(|reply| {
@@ -456,7 +463,7 @@ fn blasto_http_attempt<C: BlastoHttpClient>(
                 body: Vec::new(),
                 url: url.into(),
             };
-            return Ok((head, C::read(reply, request.shape, end)?));
+            return Ok((head, C::read(reply, request.shape, request.limit, end)?));
         };
         if followed == request.redirects {
             return Err("too many redirects".into());

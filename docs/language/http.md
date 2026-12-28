@@ -311,12 +311,13 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | `followRedirects` | `true` | Go to the new address when a page has moved, up to 10 times. |
 | `maxRedirects` | `3` | Another limit for redirects, from 0 to 20. It also turns them on. |
 | `timeoutMs` | `5000` | The time limit in milliseconds, up to 300000. It covers every try and wait. |
+| `maxBytes` | `50000` | The most bytes a reply may have. A longer reply is a failure, and the rest is not downloaded. Source preview. |
 
 ## Limits
 
 - Start the address with `https://` or `http://`. Encode spaces and accents first. Leave out user names and passwords.
 - Do not let a visitor choose the address. They could reach private services on your network. Blasto does not block those addresses.
-- Requests and replies can hold up to 1 MiB of UTF-8 text. The functions with `Full`, `Bytes` or `Multipart` in their name can send up to 16 MiB. Those with `Full` in their name, `getBytes` and `requestBytes` can also receive that much. In a Worker the larger limit is 4 MiB.
+- Requests and replies can hold up to 1 MiB of UTF-8 text. The functions with `Full`, `Bytes` or `Multipart` in their name can send up to 16 MiB. Those with `Full` in their name, `getBytes` and `requestBytes` can also receive that much. In a Worker the larger limit is 4 MiB. `maxBytes` can only make a limit smaller. You cannot use it with an open reply.
 - Joining text with `+` or a template stops at 1 MiB, and so does `blasto:json`. Pass a larger file straight from one call to the next.
 - A call stops after 30 seconds in a program or Worker unless you set `timeoutMs`. In a server it always stops after 4 seconds.
 - An open reply has its own limits. `timeoutMs` covers the wait for the start and then each wait for more text, so a long answer can take longer in total. In a server the whole reply still has 4 seconds. `maxRetries` only repeats the start.
@@ -338,6 +339,7 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | `missing environment variable NAME` | The variable is set where the program runs. |
 | `missing service binding NAME` | `wrangler.jsonc` lists the binding. A Worker that runs your own program must also pass it in `env`. |
 | `the reply exceeds 1 MiB` | Ask the service for less at a time, or use `getBytes`. |
+| `the reply exceeds 50000 bytes` | The reply is longer than your `maxBytes`. |
 | `the reply is not UTF-8 text` | The address returns text. For a file, use `getBytes`. |
 | `8 replies are open. Read one to its end or close it first` | Close the replies you no longer need. |
 | `use the value that getStream, postStream or requestStream returned` | The value you pass to `next`, `nextEvent` or `close`. Inside `parallelMap`, read a reply in the same step that opened it. |

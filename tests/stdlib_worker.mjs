@@ -71,6 +71,9 @@ const calls = port => {
     missing: `getFull(${at('/missing')})`,
     photo: `getBytes(${at('/photo')})`,
     large: `getBytes(${at('/large')})`,
+    short: `getFull(${at('/large')}, { maxBytes: 1000 })`,
+    exact: `getFull(${at('/missing')}, { maxBytes: 8 })`,
+    over: `getFull(${at('/missing')}, { maxBytes: 7 })`,
     upload: `requestBytes("PUT", ${at('/upload')}, "/wAQ")`,
     form: `postForm(${at('/form')}, '{"item":"Mint tea","count":2}')`,
     parts: `postMultipart(${at('/parts')}, '${parts}')`,
@@ -194,6 +197,9 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   )
   assert.equal(await call('photo'), '/wAQ')
   assert.equal(await call('large'), 'failed the reply exceeds 4 MiB')
+  assert.equal(await call('short'), 'failed the reply exceeds 1000 bytes')
+  assert.equal(JSON.parse(await call('exact')).body, 'no "tea"')
+  assert.equal(await call('over'), 'failed the reply exceeds 7 bytes')
   assert.equal(JSON.parse(await call('upload')).bodyBase64, 'aGVyZQ==')
   assert.deepEqual([...last('/upload').body], [0xff, 0, 0x10])
   await call('form')
