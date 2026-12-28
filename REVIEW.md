@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop a long reply early
+
+Source preview. `maxBytes` in `blasto:http` sets the most bytes a reply may have. Blasto Pulse reads public pages from other sites and stops each one at 256 KiB, which the fixed limit of 1 MiB could not do. The option can only lower a limit. A longer reply fails with a reason and is not downloaded further. Open replies refuse the option, because they are read in parts.
+
+`tests/stdlib_mock_server.rs` checks native programs and `tests/stdlib_worker.mjs` checks Workers. [language.blastospec](spec/language.blastospec) revision 80 adds one rule for owner review. No website or package was published.
+
 ## Room for larger programs
 
 Source preview. One program can now write 4,096 list items instead of 1,024. The count covers every imported file, and Blasto Pulse reached it with 26 files of rules. The limit still bounds what one source can make the compiler build. A single list still holds 64 items.

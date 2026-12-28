@@ -2527,6 +2527,10 @@
         {
           "description": "The time limit in milliseconds. It covers every try and wait.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "The most bytes a reply may have. A larger reply is a failure.",
+          "name": "maxBytes"
         }
       ],
       "summary": "Send requests to web services and return the reply as text.",

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 79,
+  "revision": 80,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -453,6 +453,11 @@
     {
       "id": "stdlib.http-service-binding",
       "rule": "With serviceBinding, a blasto:http request in a Worker goes to the fetch of that binding instead of the public address. A missing binding fails the call and nothing is sent. A redirect to another origin leaves the binding for the rest of the call. Native programs refuse the option.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.http-max-bytes",
+      "rule": "maxBytes in blasto:http takes 1 to 16777216 and can only lower the usual limit for a reply. A larger reply fails with `the reply exceeds N bytes`, or N MiB for a whole number, and the rest is not read. The status decides first, so a call that needs 200 to 299 still fails with the status. An open reply refuses the option.",
       "severity": "must"
     },
     {

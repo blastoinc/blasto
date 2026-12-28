@@ -93,7 +93,7 @@ fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
         body,
         bytes,
         shape,
-        request.shape.limit().min(BLASTO_HTTP_WORKER_LARGE),
+        request.limit.min(BLASTO_HTTP_WORKER_LARGE),
         request.redirects,
         request.retries,
         request.retry_delay_ms,
