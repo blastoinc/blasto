@@ -240,12 +240,12 @@ fn blasto_redis_reason(action: &str, error: &redis::RedisError) -> String {
     reason.into()
 }
 
-// A connection that only listens. It never goes back to the idle ones.
+// Another thread reads the messages, so a slow one cannot hold up the program.
+// It stops soon after this goes out of use.
 struct BlastoRedisSource {
-    connection: redis::Connection,
+    messages: std::sync::mpsc::Receiver<BlastoRedisMessage>,
     wait: std::time::Duration,
-    // Messages that came in while Redis still confirmed the other channels.
-    early: std::collections::VecDeque<BlastoRedisMessage>,
+    _open: std::sync::Arc<()>,
 }
 
 fn blasto_redis_listen(
@@ -256,19 +256,31 @@ fn blasto_redis_listen(
     let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
     let wait = timeout_ms.map_or(limit, |ms| std::time::Duration::from_millis(ms.into()));
     let wait = if __BLASTO_SERVER__ { wait.min(limit) } else { wait };
-    let (sender, receiver) = std::sync::mpsc::channel();
+    let (ready, opened) = std::sync::mpsc::channel();
+    // Unread messages wait in the connection and not in memory here.
+    let (sender, messages) = std::sync::mpsc::sync_channel(1);
+    let open = std::sync::Arc::new(());
+    let still = std::sync::Arc::downgrade(&open);
     std::thread::spawn(move || {
-        let open = || {
+        let start = || {
             let mut connection = blasto_redis_open(request.url_env)?;
             let early = blasto_redis_join(&request.commands[0], &mut connection)
                 .map_err(|error| blasto_redis_reason(request.action, &error))?;
-            Ok(BlastoRedisSource { connection, wait, early })
+            Ok((connection, early))
         };
-        let _ = sender.send(open());
+        let (mut connection, early) = match start() {
+            Ok(found) => found,
+            Err(reason) => return drop(ready.send(Err(reason))),
+        };
+        if ready.send(Ok(())).is_err() || early.into_iter().any(|one| sender.send(one).is_err()) {
+            return;
+        }
+        blasto_redis_read(&mut connection, &sender, &still);
     });
-    receiver
-        .recv_timeout(limit)
-        .unwrap_or_else(|_| Err("the cache took too long to answer".into()))
+    match opened.recv_timeout(limit) {
+        Ok(found) => found.map(|()| BlastoRedisSource { messages, wait, _open: open }),
+        Err(_) => Err("the cache took too long to answer".into()),
+    }
 }
 
 fn blasto_redis_join(
@@ -301,26 +313,45 @@ fn blasto_redis_told(message: &redis::Msg) -> Option<BlastoRedisMessage> {
     })
 }
 
+fn blasto_redis_read(
+    connection: &mut redis::Connection,
+    sender: &std::sync::mpsc::SyncSender<BlastoRedisMessage>,
+    still: &std::sync::Weak<()>,
+) {
+    // Look up from time to time to see if anyone still listens.
+    let pause = std::time::Duration::from_millis(250);
+    if connection.set_read_timeout(Some(pause)).is_err() {
+        return;
+    }
+    // This keeps the part of a message that came in before a pause.
+    let mut waiting = connection.as_pubsub();
+    while still.strong_count() > 0 {
+        match waiting.get_message() {
+            Ok(message) => {
+                let told = blasto_redis_told(&message);
+                if told.is_none_or(|message| sender.send(message).is_err()) {
+                    break;
+                }
+            }
+            Err(error) if error.is_timeout() => {}
+            Err(_) => break,
+        }
+    }
+    // Dropping it would ask Redis to stop first. The connection closes anyway.
+    std::mem::forget(waiting);
+}
+
 impl BlastoRedisSource {
     fn pull(&mut self) -> Result<Option<BlastoRedisMessage>, String> {
-        if let Some(message) = self.early.pop_front() {
-            return Ok(Some(message));
-        }
-        if self.connection.set_read_timeout(Some(self.wait)).is_err() {
-            return Err(BLASTO_REDIS_BROKEN.into());
-        }
-        // This keeps the part of a message that came in before a pause.
-        let mut waiting = self.connection.as_pubsub();
-        let found = waiting.get_message();
-        // Dropping it would leave the channels again.
-        std::mem::forget(waiting);
-        match found {
-            Ok(message) => blasto_redis_told(&message).ok_or(BLASTO_REDIS_BROKEN.into()).map(Some),
-            Err(error) if error.is_timeout() => Ok(None),
-            Err(_) => Err(BLASTO_REDIS_BROKEN.into()),
+        use std::sync::mpsc::RecvTimeoutError::{Disconnected, Timeout};
+
+        match self.messages.recv_timeout(self.wait) {
+            Ok(message) => Ok(Some(message)),
+            Err(Timeout) => Ok(None),
+            Err(Disconnected) => Err(BLASTO_REDIS_BROKEN.into()),
         }
     }
 
-    // The connection closes when it goes out of use.
+    // The other thread closes the connection.
     fn close(self) {}
 }

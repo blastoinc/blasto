@@ -106,6 +106,7 @@ server.on('upgrade', (request, socket, head) => {
     say(TEXT, 'last')
     return say(CLOSE, goodbye(4001, 'too "slow"'))
   }
+  if (path === '/odd') return say(CLOSE, goodbye(4002, 'a\0é'))
   if (path === '/parts') {
     say(TEXT, 'Mint ', false)
     say(PING, 'now')
@@ -343,6 +344,7 @@ try {
   for (const [visit] of await same(['{"type":"text","text":""}', '{"type":"text","text":"Tea \\"für\\" 5 😀\\n"}', `{"type":"bytes","base64":"${base64}"}`, `{"type":"bytes","base64":"${zero}"}`, '{"type":"text","text":"last"}', '{"type":"close","code":4001,"reason":"too \\"slow\\""}', '!this connection is closed'], '/mixed', 'full')) {
     assert.equal(String(visit.got.find(([type]) => type === PONG)?.[1]), 'still there?')
   }
+  await same(['{"type":"close","code":4002,"reason":"a\\u0000é"}', '!this connection is closed'], '/odd', 'full')
   await same(['{"type":"text","text":"Tea"}', '!the connection broke off'], '/broken', 'full')
   await same([String(2 << 20), ''], '/large', 'size')
   await same(['!no message came in time', '!no message came in time', 'Tea at last'], '/late', 'patient', 'short')

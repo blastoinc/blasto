@@ -9,7 +9,7 @@ Source preview. [Redis](docs/language/redis.md) could keep only text, and a prog
 - Files travel as base64 in Blasto and as plain bytes in Redis and Workers KV. `command` and `transaction` accept `base64: true`, so files also work with every other command.
 - With `base64: true`, the key is base64 too. A key can hold any bytes, and one rule for every text is easier to remember than a list of exceptions.
 - `next` fails when no message comes in time and the subscription stays open. An empty message is therefore different from silence.
-- A pause in the middle of a message loses nothing. The Redis package skips one message after a paused `recv_response`, so the native program reads through its publish and subscribe interface.
+- A pause in the middle of a message loses nothing. The Redis package skips one message after a paused `recv_response`, so the native program reads through its publish and subscribe interface. Another thread does this, so a message that trickles in cannot make `next` wait longer than its limit.
 - A web route closes the subscriptions it left open.
 - `tests/redis.mjs` compares both targets with a real Redis server. A stand-in server covers a message between two confirmations, a message in two pieces and a lost connection.
 - Not tested: a deployed Worker and `rediss://` from a Worker. Not included: Redis Cluster, sharded channels and connecting again by itself.

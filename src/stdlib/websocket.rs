@@ -208,7 +208,7 @@ mod runtime {
 
     #[test]
     fn messages_keep_their_kind_and_the_end_is_empty_text() {
-        let socket = open(&["tTea", "t", "bAP8=", "w", "c1000 done"]);
+        let socket = open(&["tTea", "t", "bAP8=", "w", "c1000 ZG9uZQ=="]);
         let next = || blasto_websocket_next(socket.clone());
         assert_eq!(next().unwrap(), "Tea");
         // Empty text would look like the end, so it is skipped. A file waits.
@@ -225,7 +225,7 @@ mod runtime {
         assert_eq!(sent.unwrap_err(), BLASTO_WEBSOCKET_CLOSED);
         assert_eq!(blasto_websocket_close(socket).unwrap(), "OK");
 
-        let socket = open(&["t", "c4001 too \"slow\""]);
+        let socket = open(&["t", "c4001 dG9vICJzbG93Ig=="]);
         let full = || blasto_websocket_next_full(socket.clone()).unwrap();
         assert_eq!(full(), r#"{"type":"text","text":""}"#);
         assert_eq!(

@@ -200,15 +200,17 @@ try {
       if (!data.includes('SUBSCRIBE')) return
       socket.write('*3\r\n$9\r\nsubscribe\r\n$1\r\na\r\n:1\r\n*3\r\n$7\r\nmessage\r\n$1\r\na\r\n$5\r\nearly\r\n*3\r\n$9\r\nsubscribe\r\n$1\r\nb\r\n:2\r\n')
       await wait(100)
-      socket.write('*3\r\n$7\r\nmessage\r\n$1\r\nb\r\n$8\r\nMint')
-      await wait(450)
-      socket.end(' tea\r\n')
+      socket.write('*3\r\n$7\r\nmessage\r\n$1\r\nb\r\n$7\r\nMint')
+      // Small pieces must not make the wait longer.
+      for (let i = 0; i < 3; i++) { await wait(120); socket.write(' ') }
+      await wait(20)
+      socket.end('\r\n')
     })
   })
   await new Promise(done => slow.listen(0, '127.0.0.1', done))
   for (const start of Object.values(targets)) {
     const said = await start(['brief-listen', '["a","b"]', 't,t,t,t,t'], { REDIS_URL: `redis://127.0.0.1:${slow.address().port}` })
-    assert.deepEqual(said.split('\n'), ['ready', 'early', '!no message came in time', 'Mint tea', '!the connection to the cache broke off', '!this subscription is closed'])
+    assert.deepEqual(said.split('\n'), ['ready', 'early', '!no message came in time', 'Mint   ', '!the connection to the cache broke off', '!this subscription is closed'])
   }
   slow.close()
 
