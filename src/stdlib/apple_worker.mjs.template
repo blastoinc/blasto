@@ -50,23 +50,26 @@ async function host_apple({ keyEnv, named, idEnv, issuerEnv, audience, bundleEnv
       const numbers = block(0x30, whole(code.slice(0, 32)), whole(code.slice(32)))
       return `=${ids[idEnv]}\n${time}\n${base64(numbers)}`
     }
-    // Apple refuses push tokens that change too often, so keep one for up to 40 minutes.
-    const now = Math.floor(Date.now() / 1000)
-    const iat = now - now % 2400
-    const claims = { iss: ids[issuerEnv], iat }
-    if (audience) Object.assign(claims, { exp: iat + 3600, aud: audience, bid: ids[bundleEnv] })
-    const parts = [{ alg: 'ES256', kid: ids[idEnv], typ: 'JWT' }, claims]
-    const text = parts.map(part => safe(encoder.encode(JSON.stringify(part)))).join('.')
-    const name = `${text}\n${file}`
-    if (!appleTokens.has(name)) {
-      const token = `${text}.${safe(await sign(text))}`
-      // Another request can finish first. Everyone then uses its token.
-      if (!appleTokens.has(name)) {
-        if (appleTokens.size >= 100) appleTokens.clear()
-        appleTokens.set(name, token)
-      }
+    // Apple refuses push tokens that change too often, so keep each one for 40 minutes.
+    const name = JSON.stringify([ids[idEnv], ids[issuerEnv], audience, ids[bundleEnv], file])
+    const kept = now => {
+      const token = appleTokens.get(name)
+      return token && Math.abs(now - token.made) < 2400 ? `=${token.text}` : ''
     }
-    return `=${appleTokens.get(name)}`
+    const made = Math.floor(Date.now() / 1000)
+    const ready = kept(made)
+    if (ready) return ready
+    const claims = { iss: ids[issuerEnv], iat: made }
+    if (audience) Object.assign(claims, { exp: made + 3600, aud: audience, bid: ids[bundleEnv] })
+    const parts = [{ alg: 'ES256', kid: ids[idEnv], typ: 'JWT' }, claims]
+    const start = parts.map(part => safe(encoder.encode(JSON.stringify(part)))).join('.')
+    const text = `${start}.${safe(await sign(start))}`
+    // Another request can finish first. Everyone then uses its token.
+    if (!kept(made)) {
+      if (appleTokens.size >= 100) appleTokens.clear()
+      appleTokens.set(name, { made, text })
+    }
+    return kept(made)
   } catch {
     // An error could describe the key.
     return `!environment variable ${keyEnv} must hold the whole private key file`

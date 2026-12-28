@@ -90,7 +90,7 @@ console.log(lookupOrder("MNPQ1234"));
 
 - To use other variables, name them with `privateKeyEnv`, `keyIdEnv`, `issuerIdEnv`, `bundleIdEnv` or `teamIdEnv`.
 - A program without a key file sends the token from `tokenEnv`, as before. A call takes a token or a key file, not both.
-- Apple refuses push tokens that change too often. A running program, or a Worker while it stays loaded, keeps one for up to 40 minutes.
+- Apple refuses push tokens that change too often. A running program, or a Worker while it stays loaded, keeps each one for 40 minutes.
 - A CloudKit key works with the public database. For private records, use an API token and `webAuthTokenEnv`.
 - In a Worker, signing counts as one of the 20 outside calls of a request.
 
