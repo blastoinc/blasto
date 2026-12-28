@@ -27,13 +27,19 @@ async function host_imap(request, env) {
 }
 
 async function imapRun(request, env, opened, waits) {
-  const [user, url, password] = [request.user, request.url, request.token || request.password].map(name => {
+  const { sign } = request
+  // A connected account brings its own token and address.
+  const byToken = Boolean(sign.token || request.token)
+  const [user, url, password] = [
+    [sign.user, request.user], [sign.url, request.url], [sign.token, request.token || request.password],
+  ].map(([given, name]) => {
+    if (given) return given
     const value = env?.[name]
     if (typeof value !== 'string' || !value) throw `missing environment variable ${name}`
     return value
   })
   if (/[\0\r\n]/.test(user + password)) {
-    throw `write the user name and ${request.token ? 'access token' : 'password'} on one line`
+    throw `write the user name and ${byToken ? 'access token' : 'password'} on one line`
   }
   const { hostname, port, secure } = imapPlace(url, request.url)
   const local = ['127.0.0.1', '::1', 'localhost'].includes(hostname)
@@ -60,7 +66,7 @@ async function imapRun(request, env, opened, waits) {
       throw 'the mail server does not offer a safe connection, so nothing was sent'
     }
   }
-  if (request.token) {
+  if (byToken) {
     if (!offers.includes('AUTH=XOAUTH2')) throw 'the mail server does not accept an access token'
     if (!await line.token(user, password, offers.includes('SASL-IR'))) {
       throw 'the mail server refused the user name or access token'

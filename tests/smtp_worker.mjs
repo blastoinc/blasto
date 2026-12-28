@@ -11,6 +11,7 @@ import { join, resolve } from 'node:path'
 import { Duplex } from 'node:stream'
 import tls from 'node:tls'
 import { pathToFileURL } from 'node:url'
+import { OAUTH_KEY, account } from './support/account.mjs'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-smtp-'))
@@ -29,8 +30,16 @@ function answer(action: string, mail: string): string {
     if (const text = send(mail)) { return text; } else (const reason) { return "!" + reason; }
 }
 
-function main(action: string, mail: string): void {
-    console.log(answer(action, mail));
+function main(action: string, mail: string, who: string, account: string): void {
+    if (action === "token") {
+        if (const text = send(mail, { accessTokenEnv: "MAIL_TOKEN" })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    } else if (action === "person") {
+        if (const text = send(mail, { account: account, user: who, urlEnv: "SMTP_URL" })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    } else if (action === "home") {
+        if (const text = send(mail, { account: account, user: who })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    } else {
+        console.log(answer(action, mail));
+    }
 }
 `
 
@@ -88,6 +97,12 @@ function serve(options = {}) {
         } else if (text.startsWith('AUTH PLAIN ')) {
           seen.login = Buffer.from(text.slice(11), 'base64').toString().split('\0').slice(1)
           say(seen.login[1] === password ? '235 ok' : '535 no')
+        } else if (text.startsWith('AUTH XOAUTH2 ')) {
+          const proof = Buffer.from(text.slice(13), 'base64').toString()
+          seen.token = proof === `user=${user}\x01auth=Bearer sample-token\x01\x01`
+          say(seen.token ? '235 ok' : '334 eyJwcml2YXRlLWRldGFpbCI6MX0=')
+        } else if (text === '') {
+          say('535 private-detail')
         } else if (text === 'AUTH LOGIN') {
           login = []
           say('334 VXNlcm5hbWU6')
@@ -132,7 +147,10 @@ function secure(hostname, options) {
   return socket
 }
 let trusted
+const far = []
 globalThis.blastoTestConnect = ({ hostname, port }, options) => {
+  // A real mail company. Note the address and go no further.
+  if (hostname.includes('.') && !net.isIP(hostname)) { far.push(`${hostname}:${port} ${options.secureTransport}`); throw new Error('far') }
   if (options.secureTransport === 'on') return wrap(secure(hostname, { port }), hostname, options)
   const socket = net.connect(port, hostname)
   socket.on('error', () => {})
@@ -169,9 +187,9 @@ try {
     return server
   }
   // Run both builds, check that they agree and return what each one sent.
-  const both = async (server, url, mail, { action = 'send', env = {}, trust = true } = {}) => {
+  const both = async (server, url, mail, { action = 'send', env = {}, trust = true, more = [] } = {}) => {
     const values = { SMTP_URL: url, SMTP_USER: user, SMTP_PASSWORD: password, ...env }
-    const args = [action, typeof mail === 'string' ? mail : JSON.stringify(mail)]
+    const args = [action, typeof mail === 'string' ? mail : JSON.stringify(mail), ...more.length ? more : ['', '']]
     const before = server?.inbox.length ?? 0
     const native = await new Promise(done => execFile(join(folder, 'mail'), args, {
       env: { ...values, ...(trust && { SSL_CERT_FILE: join(folder, 'signer.pem') }) },
@@ -179,7 +197,7 @@ try {
     trusted = trust ? signer : undefined
     const worker = await run(program, args, values)
     assert.equal(worker.trim(), native.trim())
-    for (const secret of [password, 'private-detail', 'sam@', 'Tea']) assert(!native.includes(secret), native)
+    for (const secret of [password, 'sample-token', 'private-detail', 'sam@', 'Tea']) assert(!native.includes(secret), native)
     return { said: native.trim(), sent: server?.inbox.slice(before) ?? [] }
   }
   const read = ({ mail }) => JSON.parse(execFileSync('python3', ['-I', '-c', reader], { input: Buffer.from(mail, 'latin1') }))
@@ -264,8 +282,8 @@ try {
       trusted = undefined
       const env = { SMTP_URL: url, SMTP_USER: user, SMTP_PASSWORD: password }
       const before = server.inbox.length
-      assert.match(await run(program, ['send', JSON.stringify(mail)], env), /^!could not/)
-      const native = await new Promise(done => execFile(join(folder, 'mail'), ['send', JSON.stringify(mail)], { env }, (error, out) => done(out)))
+      assert.match(await run(program, ['send', JSON.stringify(mail), '', ''], env), /^!could not/)
+      const native = await new Promise(done => execFile(join(folder, 'mail'), ['send', JSON.stringify(mail), '', ''], { env }, (error, out) => done(out)))
       assert.equal(native.trim(), '!could not make a safe connection to the mail server')
       assert.equal(server.inbox.length, before)
       continue
@@ -273,11 +291,37 @@ try {
     assert.deepEqual(await both(server, url, mail, options), { said: `!${reason}`, sent: [] }, reason)
   }
 
+  // A token replaces the password, from a variable or from a connected account.
+  const safe = `smtps://127.0.0.1:${smtps.port}`
+  const env = { SMTP_USER: '', SMTP_PASSWORD: '', OAUTH_KEY }
+  const mine = account('google', 'sample-token')
+  for (const [server, url, options, reason] of [
+    [smtps, safe, { action: 'token', env: { SMTP_PASSWORD: '', MAIL_TOKEN: 'sample-token' } }],
+    [smtps, safe, { action: 'person', env, more: [user, mine] }],
+    [starttls, `smtp://127.0.0.1:${starttls.port}`, { action: 'person', env, more: [user, account('microsoft', 'sample-token')] }],
+    [smtps, safe, { action: 'token', env: { MAIL_TOKEN: 'wrong' } }, 'the mail server refused the user name or access token'],
+    [smtps, safe, { action: 'person', env, more: ['kim@cafe.test', mine] }, 'the mail server refused the user name or access token'],
+    [login, `127.0.0.1:${login.port}`, { action: 'person', env, more: [user, mine] }, 'the mail server does not accept an access token'],
+    [guest, `smtp://127.0.0.1:${guest.port}`, { action: 'person', env, more: [user, mine] }, 'the mail server does not accept an access token'],
+    [smtps, safe, { action: 'person', env, more: [user, account('slack', 'sample-token')] }, 'use an account for google or microsoft here'],
+    [smtps, safe, { action: 'person', env, more: [`${user}\n`, mine] }, 'write the user name on one line'],
+  ]) {
+    const { said, sent } = await both(server, url, tea, options)
+    assert.equal(said, reason ? `!${reason}` : 'OK')
+    assert.deepEqual(sent.map(({ token, login, from, safe }) => [token, login, from, safe]), reason ? [] : Array(2).fill([true, undefined, `<${user}>`, true]))
+  }
+  // Without another address, a token goes only to its own company.
+  for (const [service, place] of [['google', 'smtp.gmail.com:465 on'], ['microsoft', 'smtp.office365.com:587 starttls']]) {
+    far.length = 0
+    const said = await run(program, ['home', JSON.stringify(tea), user, account(service, 'sample-token')], { ...env, SMTP_URL: safe })
+    assert.deepEqual([said.trim(), far], ['!could not connect to the mail server', [place]])
+  }
+
   // A lost answer never claims that the mail failed.
   const lost = await both(vanish, `smtps://127.0.0.1:${vanish.port}`, tea)
   assert.equal(lost.said, '!the mail server did not confirm the message. It may still have been sent')
   assert.equal(lost.sent.length, 2)
-  const old = await run(program, ['send', JSON.stringify(tea)], { SMTP_URL: 'smtp://mail.test:25', SMTP_USER: user, SMTP_PASSWORD: password })
+  const old = await run(program, ['send', JSON.stringify(tea), '', ''], { SMTP_URL: 'smtp://mail.test:25', SMTP_USER: user, SMTP_PASSWORD: password })
   assert.equal(old.trim(), '!a Worker cannot use port 25. Use port 465 or 587')
   console.log('Mail arrived the same from a native program and a Worker')
 } finally {

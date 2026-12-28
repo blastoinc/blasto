@@ -43,6 +43,8 @@ pub(super) fn service(module: &str) -> Option<&'static str> {
     match module {
         "gmail" | "gcalendar" | "gcontacts" | "gdocs" | "gsheets" | "gslides" | "gdrive"
         | "youtube" => Some("google"),
+        // The account says which mail server to use.
+        "imap" | "smtp" => Some("google or microsoft"),
         "outlook" | "mscalendar" | "onedrive" | "teams" => Some("microsoft"),
         name => SERVICES.iter().copied().find(|service| *service == name),
     }

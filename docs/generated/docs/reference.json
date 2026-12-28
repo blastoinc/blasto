@@ -8887,6 +8887,10 @@
           "name": "accessTokenEnv"
         },
         {
+          "description": "The user name for this call, such as the address of the person. Use it in place of userEnv.",
+          "name": "user"
+        },
+        {
           "description": "The folder to work in, instead of the inbox.",
           "name": "folder"
         },
@@ -8897,6 +8901,10 @@
         {
           "description": "Use lasting IDs that never come to mean another message.",
           "name": "uid"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Read a mailbox on an IMAP server, save drafts, move messages and send any other command.",
@@ -8963,7 +8971,7 @@
       "name": "blasto:smtp",
       "options": [
         {
-          "description": "The variable with the access token or password.",
+          "description": "The variable with the password.",
           "name": "tokenEnv"
         },
         {
@@ -8973,6 +8981,18 @@
         {
           "description": "The variable with the mailbox user name.",
           "name": "userEnv"
+        },
+        {
+          "description": "The variable with an access token, to use instead of a password.",
+          "name": "accessTokenEnv"
+        },
+        {
+          "description": "The user name for this call, such as the address of the person. Use it in place of userEnv.",
+          "name": "user"
+        },
+        {
+          "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+          "name": "account"
         }
       ],
       "summary": "Send a message, a reply or a forward through an SMTP server.",

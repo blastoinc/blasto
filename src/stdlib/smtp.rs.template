@@ -4,6 +4,8 @@ struct BlastoSmtpOptions {
     token_env: Option<&'static str>,
     url_env: Option<&'static str>,
     user_env: Option<&'static str>,
+    access_token_env: Option<&'static str>,
+    user: Option<String>,
 }
 
 /// A checked message. `mail` has every header except Date and Message-ID, which
@@ -15,6 +17,8 @@ struct BlastoSmtpRequest {
     token_env: &'static str,
     url_env: &'static str,
     user_env: &'static str,
+    access_token_env: Option<&'static str>,
+    sign: BlastoMailSign,
 }
 
 fn blasto_smtp_send(json: String, options: BlastoSmtpOptions) -> Result<String, String> {
@@ -41,6 +45,9 @@ fn blasto_smtp_go(json: &str, reply: bool, options: BlastoSmtpOptions) -> Result
     if to.len() > 100 {
         return Err("send to at most 100 addresses at a time".into());
     }
+    let named = options.url_env.is_some();
+    let google = "smtps://smtp.gmail.com";
+    let sign = blasto_mail_sign(options.user, named, google, "smtp://smtp.office365.com:587")?;
     blasto_smtp_transport(BlastoSmtpRequest {
         from: mail.from.first().map(|person| person.address.clone()).unwrap_or_default(),
         to,
@@ -49,5 +56,7 @@ fn blasto_smtp_go(json: &str, reply: bool, options: BlastoSmtpOptions) -> Result
         token_env: options.token_env.unwrap_or("SMTP_PASSWORD"),
         url_env: options.url_env.unwrap_or("SMTP_URL"),
         user_env: options.user_env.unwrap_or("SMTP_USER"),
+        access_token_env: options.access_token_env,
+        sign,
     })
 }

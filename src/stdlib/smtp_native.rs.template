@@ -126,9 +126,19 @@ fn blasto_smtp_tls(stream: std::net::TcpStream, host: &str) -> Result<Box<dyn Bl
 }
 
 fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
-    let url = blasto_smtp_env(request.url_env)?;
-    let user = blasto_smtp_env(request.user_env)?;
-    let password = blasto_smtp_env(request.token_env)?;
+    let url = match request.sign.url {
+        Some(url) => url.to_owned(),
+        None => blasto_smtp_env(request.url_env)?,
+    };
+    let user = match &request.sign.user {
+        Some(user) => user.clone(),
+        None => blasto_smtp_env(request.user_env)?,
+    };
+    let by_token = request.sign.token.is_some() || request.access_token_env.is_some();
+    let password = match &request.sign.token {
+        Some(token) => token.clone(),
+        None => blasto_smtp_env(request.access_token_env.unwrap_or(request.token_env))?,
+    };
     let from = if request.from.is_empty() { user.clone() } else { request.from.clone() };
     if !blasto_mail_address(&from) {
         return Err("add from to the message, since the user name is not an address".into());
@@ -161,7 +171,18 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
 
     let ways = offers.lines().find_map(|offer| offer.get(4..)?.strip_prefix("AUTH ")).unwrap_or("");
     let offered = |way: &str| ways.split(' ').any(|offer| offer == way);
-    let signed_in = if offered("PLAIN") {
+    let signed_in = if by_token {
+        if !offered("XOAUTH2") {
+            return Err("the mail server does not accept an access token".into());
+        }
+        let proof = blasto_mail_proof(&user, &password);
+        let mut code = line.ask(&format!("AUTH XOAUTH2 {proof}\r\n"))?.0;
+        // The server explains a refusal and wants an empty answer.
+        if code == 334 {
+            code = line.ask("\r\n")?.0;
+        }
+        code
+    } else if offered("PLAIN") {
         let secret = blasto_mail_base64(format!("\0{user}\0{password}").as_bytes());
         line.ask(&format!("AUTH PLAIN {secret}\r\n"))?.0
     } else if offered("LOGIN") {
@@ -178,7 +199,8 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
         return Err("the mail server does not accept a user name and password".into());
     };
     if signed_in != 235 {
-        return Err("the mail server refused the user name or password".into());
+        let what = if by_token { "access token" } else { "password" };
+        return Err(format!("the mail server refused the user name or {what}"));
     }
 
     let refused = |what: &str, code: u16| Err(format!("the mail server refused {what} with code {code}"));

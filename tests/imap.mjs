@@ -14,6 +14,7 @@ import { Duplex } from 'node:stream'
 import { setTimeout as wait } from 'node:timers/promises'
 import tls from 'node:tls'
 import { pathToFileURL } from 'node:url'
+import { OAUTH_KEY, account } from './support/account.mjs'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-imap-'))
@@ -38,6 +39,8 @@ const table = [
   ...Object.entries(calls).map(([name, count]) => [`in ${name}`, call(name, count, 'folder: box', ...name === 'command' ? [] : ['uid: true'])]),
   ...['updateDraft', 'deleteDraft', 'sendDraft', 'listDrafts'].map(name => [`in ${name}`, call(name, others[name], 'uid: true')]),
   ['token listLabels', call('listLabels', 0, 'accessTokenEnv: "MAIL_TOKEN"')],
+  ['person listLabels', 'listLabels({ account: box, user: first, urlEnv: "IMAP_URL" })'],
+  ['home listLabels', 'listLabels({ account: box, user: first })'],
   ['waitForMail', 'waitForMail(first)'],
   ['in waitForMail', 'waitForMail(first, { folder: box })'],
   ['soon waitForMail', 'waitForMail(first, { timeoutMs: 4000 })'],
@@ -203,9 +206,12 @@ function secure(hostname, options, ca) {
   socket.on('error', () => {})
   return socket
 }
+const far = []
 globalThis.blastoTestConnect = ({ hostname, port }, options) => {
   // Each Worker call leaves its trust here, under the port of its own server.
   const trust = trusted.get(port)
+  // A real mail company. Note the address and go no further.
+  if (hostname.includes('.') && !net.isIP(hostname)) { far.push(`${hostname}:${port} ${options.secureTransport}`); throw new Error('far') }
   if (options.secureTransport === 'on') return wrap(secure(hostname, { port }, trust), hostname, options)
   const socket = net.connect(port, hostname)
   socket.on('error', () => {})
@@ -373,6 +379,29 @@ try {
   }
   assert.equal((await ask(imaps, 'token listLabels', '', '', token)).said, '!the mail server does not accept an access token')
   assert.equal((await ask(imaps, 'token listLabels')).said, '!missing environment variable MAIL_TOKEN')
+
+  // One program reads the mail of several people, each with their own account.
+  {
+    const env = { OAUTH_KEY, IMAP_USER: '', IMAP_PASSWORD: '' }
+    const offers = { imaps: true, offers: 'AUTH=XOAUTH2 SASL-IR' }
+    const as = (who, box, action = 'person listLabels') => ask(offers, action, who, '', { env, box })
+    for (const service of ['google', 'microsoft']) {
+      const { said, login } = await as(user, account(service, 'sample-token'))
+      assert(said.includes('INBOX') && login.name === 'AUTHENTICATE', said)
+    }
+    const mine = account('google', 'sample-token')
+    assert.equal((await as('kim@cafe.test', mine)).said, '!the mail server refused the user name or access token')
+    assert.equal((await as(user, account('google', 'wrong'))).said, '!the mail server refused the user name or access token')
+    assert.equal((await as(user, account('slack', 'sample-token'))).said, '!use an account for google or microsoft here')
+    assert.equal((await as(`${user}\x01`, mine)).said, '!write the user name on one line')
+    // Without another address, a token goes only to its own company.
+    const values = { ...env, IMAP_URL: 'imaps://127.0.0.1:1' }
+    for (const [service, place] of [['google', 'imap.gmail.com:993 on'], ['microsoft', 'outlook.office365.com:993 on']]) {
+      far.length = 0
+      assert.equal((await worker(values, ['home listLabels', user, '', account(service, 'sample-token')])).trim(), '!could not connect to the mail server')
+      assert.deepEqual(far, [place])
+    }
+  }
 
   // Text inside a message is never read as the server's answer.
   {

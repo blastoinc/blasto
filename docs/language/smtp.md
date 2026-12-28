@@ -67,6 +67,16 @@ Put text from a visitor through `JSON.stringify`, as the program above does. A l
 
 Blasto checks the server's certificate before it sends the password. If a server away from your computer offers no encryption, the call fails and nothing is sent.
 
+## Sign in with an access token
+
+Gmail and Microsoft can give a program an access token instead of a password. Put it in a variable and name that variable.
+
+```text
+send(mail, { accessTokenEnv: "MAIL_TOKEN" })
+```
+
+A token stops working after a while, often an hour. Blasto does not renew a token in a variable. To send mail for people who sign in themselves, use a [connected account](oauth.md#read-and-send-mail).
+
 ## Use it in a Cloudflare Worker
 
 Save the three variables in your Worker, with `wrangler secret put SMTP_PASSWORD` for the password. A Worker that [runs your own program](worker.md#let-your-own-program-make-calls) must also pass them in `env`.
@@ -88,6 +98,9 @@ Save the three variables in your Worker, with `wrangler secret put SMTP_PASSWORD
 | `urlEnv` | `"SMTP_URL"` | The variable with the mail server address. |
 | `userEnv` | `"SMTP_USER"` | The variable with the user name. |
 | `tokenEnv` | `"SMTP_PASSWORD"` | The variable with the password. |
+| `accessTokenEnv` | none | The variable with an access token, to use instead of a password. |
+| `user` | none | The user name for this call, in place of `userEnv`. |
+| `account` | none | Someone's [connected account](oauth.md#read-and-send-mail), in place of a password. |
 
 ## Limits
 
@@ -102,6 +115,8 @@ Save the three variables in your Worker, with `wrangler secret put SMTP_PASSWORD
 | `could not connect to the mail server` | The address and port. In a Worker, this can also mean that the certificate is not trusted. |
 | `could not make a safe connection to the mail server` | The server's certificate. |
 | `the mail server refused the user name or password` | Both values. Some companies need a separate app password. |
+| `the mail server refused the user name or access token` | Both values, and whether the token is still valid. |
+| `the mail server does not accept an access token` | Use a password instead. |
 | `the mail server refused a recipient with code 550` | Every address in `to`, `cc` and `bcc`. |
 | `the mail server did not confirm the message. It may still have been sent` | Look for the message before you send it again. |
 

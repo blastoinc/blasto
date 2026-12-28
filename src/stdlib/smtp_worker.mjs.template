@@ -23,7 +23,13 @@ async function host_smtp(request, env) {
 }
 
 async function smtpRun(request, env, opened, sending) {
-  const [url, user, password] = [request.url, request.user, request.password].map(name => {
+  const { sign } = request
+  // A connected account brings its own token and address.
+  const byToken = Boolean(sign.token || request.token)
+  const [url, user, password] = [
+    [sign.url, request.url], [sign.user, request.user], [sign.token, request.token || request.password],
+  ].map(([given, name]) => {
+    if (given) return given
     const value = env?.[name]
     if (typeof value !== 'string' || !value) throw `missing environment variable ${name}`
     return value
@@ -61,7 +67,13 @@ async function smtpRun(request, env, opened, sending) {
 
   const ways = offers.find(offer => offer.startsWith('AUTH '))?.split(' ') ?? []
   let code = 235
-  if (ways.includes('PLAIN')) {
+  if (byToken) {
+    if (!ways.includes('XOAUTH2')) throw 'the mail server does not accept an access token'
+    const proof = smtpBase64(`user=${user}\x01auth=Bearer ${password}\x01\x01`);
+    ({ code } = await line.ask(`AUTH XOAUTH2 ${proof}\r\n`))
+    // The server explains a refusal and wants an empty answer.
+    if (code === 334) ({ code } = await line.ask('\r\n'))
+  } else if (ways.includes('PLAIN')) {
     ({ code } = await line.ask(`AUTH PLAIN ${smtpBase64(`\0${user}\0${password}`)}\r\n`))
   } else if (ways.includes('LOGIN')) {
     ({ code } = await line.ask('AUTH LOGIN\r\n'))
@@ -71,7 +83,7 @@ async function smtpRun(request, env, opened, sending) {
   } else if (!local) {
     throw 'the mail server does not accept a user name and password'
   }
-  if (code !== 235) throw 'the mail server refused the user name or password'
+  if (code !== 235) throw `the mail server refused the user name or ${byToken ? 'access token' : 'password'}`
 
   const step = async (text, what, ...right) => {
     const { code } = await line.ask(text)

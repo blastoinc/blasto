@@ -37,6 +37,16 @@ pub(super) static MODULE: Module = Module {
             rust: "user_env",
             kind: OptionKind::Env,
         },
+        OptionField {
+            name: "accessTokenEnv",
+            rust: "access_token_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "user",
+            rust: "user",
+            kind: OptionKind::TextFor(&[]),
+        },
     ],
     options_type: "BlastoSmtpOptions",
     renamed: &[],
@@ -53,6 +63,7 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code, non_snake_case)]
 mod runtime {
+    include!("upload.rs.template");
     include!("mail.rs.template");
     include!("smtp.rs.template");
 

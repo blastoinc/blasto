@@ -30,7 +30,7 @@ fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
         format!(r#"{{"after":{after},"ms":{}}}"#, wait.ms)
     });
     blasto_std_host(&format!(
-        r#"{{"module":"imap","steps":[{}],"uid":{},"show":{},"bytes":{},"url":{},"user":{},"password":{},"token":{},"wait":{wait}}}"#,
+        r#"{{"module":"imap","steps":[{}],"uid":{},"show":{},"bytes":{},"url":{},"user":{},"password":{},"token":{},"sign":{},"wait":{wait}}}"#,
         steps.join(","),
         request.uid,
         request.show,
@@ -38,6 +38,7 @@ fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
         quoted(request.url_env),
         quoted(request.user_env),
         quoted(request.token_env),
-        quoted(request.access_token_env.unwrap_or_default())
+        quoted(request.access_token_env.unwrap_or_default()),
+        blasto_mail_sign_json(&request.sign)
     ))
 }
