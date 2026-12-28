@@ -17,7 +17,7 @@ import { pathToFileURL } from 'node:url'
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-memcached-'))
 const calls = {
-  get: 'get(a)', set: 'set(a, b)', brief: 'set(a, b, { ttlSeconds: 1 })', add: 'add(a, b)', replace: 'replace(a, b)',
+  get: 'get(a)', set: 'set(a, b)', brief: 'set(a, b, { ttlSeconds: 3 })', add: 'add(a, b)', replace: 'replace(a, b)',
   append: 'append(a, b)', prepend: 'prepend(a, b)', del: 'del(a)', incr: 'incr(a)', five: 'incr(a, { amount: 5 })',
   decr: 'decr(a)', four: 'decr(a, { amount: 4 })', touch: 'touch(a, { ttlSeconds: 1 })', keep: 'getAndTouch(a, { ttlSeconds: 60 })',
   many: 'getMany([a, b, "none"])', gets: 'gets(a)', cas: 'cas(a, b, c)', flush: 'flush()', stats: 'stats()', group: 'stats(a)', version: 'version()',
@@ -349,12 +349,14 @@ try {
       await is('Mint tea 3', 'get', 'tea')
     }
     const url = places.plain
+    // Memcached counts whole seconds, so a key saved for one second can be gone
+    // at once. Three seconds leave time for the calls before the wait.
     await call(url, 'brief', 'soon', 'Tea')
     await call(url, 'brief', 'kept', 'Tea')
     await call(url, 'set', 'short', 'Tea')
     assert.equal(await call(url, 'keep', 'kept'), 'Tea')
     assert.equal(await call(url, 'touch', 'short'), 'OK')
-    await wait(2500)
+    await wait(4500)
     assert.equal(await call(url, 'many', 'soon', 'kept'), '{"kept":"Tea"}')
     assert.equal(await call(url, 'get', 'short'), '!no value is saved for this key')
     assert.match(await call(url, 'group', 'settings'), /"maxbytes":"\d+"/)
