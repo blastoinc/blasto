@@ -81,6 +81,10 @@ fn blasto_sdkrest_ready(
         let token = format!("Bearer {}", account.token);
         request.headers.push(("Authorization", token));
         request.auth = BlastoSdkRestAuth::None;
+        // Xero wants the company in a header. The account knows which one.
+        for (name, _) in std::mem::take(&mut request.headers_env) {
+            request.headers.push((name, account.id.clone()));
+        }
     }
     Ok(request)
 }

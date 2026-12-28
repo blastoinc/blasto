@@ -126,6 +126,10 @@
     {
       "description": "The time limit in milliseconds, up to 300000.",
       "name": "timeoutMs"
+    },
+    {
+      "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+      "name": "account"
     }
   ],
   "summary": "Query Linear and create or read an issue.",

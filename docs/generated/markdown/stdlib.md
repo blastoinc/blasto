@@ -2125,7 +2125,7 @@ Guide: `docs/language/oauth.md`
 
 | Function | Result | What it does |
 | --- | --- | --- |
-| `start(service: google \| microsoft \| slack \| github \| dropbox \| hubspot \| notion \| airtable \| x \| shopify \| salesforce \| quickbooks, returnUrl: string, scopes: string): string` | `string` | Begin a sign-in and return encrypted text to keep with this person's visit. |
+| `start(service: google \| microsoft \| slack \| github \| dropbox \| hubspot \| notion \| airtable \| x \| shopify \| salesforce \| quickbooks \| linear \| discord \| asana \| calendly \| clickup \| figma \| intercom \| linkedin \| meta \| reddit \| spotify \| square \| tiktok \| zendesk \| jira \| docusign \| xero \| coinbase, returnUrl: string, scopes: string): string` | `string` | Begin a sign-in and return encrypted text to keep with this person's visit. |
 | `signInUrl(pending: string): string` | `string` | Return the page where the person signs in. |
 | `finish(pending: string, query: string): string` | `string` | Check the values in the return address and return the connected account as encrypted text. |
 | `fresh(account: string): string` | `string` | Return the account, renewed if its token ends soon. Save the result. |

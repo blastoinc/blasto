@@ -97,6 +97,10 @@ fn blasto_rest_account(request: &mut BlastoRestRequest, account: BlastoAccount) 
     }
     request.auth = "none";
     request.token_env = "";
+    if request.label == "DocuSign" {
+        request.path = request.path.replacen("/accounts/ACCOUNT", &format!("/accounts/{}", account.id), 1);
+        request.user_env = "";
+    }
     // The token of one shop or company must not go to another one.
     if !account.base.is_empty() {
         request.default_base = account.base;

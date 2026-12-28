@@ -389,8 +389,12 @@ impl<'a> Parser<'a> {
         {
             return self.error(usage(module, function));
         }
-        if account.is_some() && seen.contains(&"tokenEnv") {
-            return self.error("use `account` or `tokenEnv`, not both");
+        let given = ["tokenEnv", "oauthTokenEnv", "accountEnv", "tenantEnv"];
+        if let Some(name) = given
+            .iter()
+            .find(|name| account.is_some() && seen.contains(*name))
+        {
+            return self.error(format!("use `account` or `{name}`, not both"));
         }
         self.expect("}")?;
         let name = module.options_type;

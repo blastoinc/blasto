@@ -419,6 +419,8 @@ struct BlastoAccount {
     token: String,
     // The address for calls, when each account has its own.
     base: String,
+    // The company or account that every call must name, if there is one.
+    id: String,
 }
 
 thread_local! {

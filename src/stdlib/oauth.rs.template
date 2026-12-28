@@ -27,8 +27,12 @@ enum BlastoOauthSecret {
     Form,
     /// In a Basic header, next to a form.
     Basic,
+    /// In a Basic header, with the ID in the form too.
+    BasicId,
     /// In a Basic header, next to JSON.
     BasicJson,
+    /// As fields of JSON.
+    Json,
 }
 
 /// How a service ends the access of an app.
@@ -43,6 +47,24 @@ enum BlastoOauthEnd {
     Access(&'static str),
     /// Send the token in a header, as in any other call.
     Bearer(&'static str),
+    /// The same with DELETE.
+    Delete(&'static str),
+    /// Send the token as JSON, with the secret of the app in a header.
+    Client(&'static str),
+}
+
+/// What to ask right after a sign-in, before the account is ready.
+#[derive(Clone, Copy, PartialEq)]
+enum BlastoOauthNext {
+    Nothing,
+    /// Meta trades the first token, which ends soon, for one of about 60 days.
+    Longer,
+    /// Which Jira site did the person choose?
+    Site(&'static str),
+    /// Which DocuSign account does the person use, and where is it?
+    Account(&'static str),
+    /// Which Xero organisation did the person choose?
+    Company(&'static str),
 }
 
 struct BlastoOauthService {
@@ -51,6 +73,11 @@ struct BlastoOauthService {
     // `{site}` stands for the shop, company or region.
     sign_in: &'static str,
     tokens: &'static str,
+    // The address for a new token, when it is another one.
+    renew: &'static str,
+    next: BlastoOauthNext,
+    // The name of the field with the ID of the app.
+    client: &'static str,
     end: BlastoOauthEnd,
     secret: BlastoOauthSecret,
     // The service takes a second secret code, marked with S256.
@@ -76,6 +103,9 @@ const BLASTO_OAUTH_PLAIN: BlastoOauthService = BlastoOauthService {
     label: "",
     sign_in: "",
     tokens: "",
+    renew: "",
+    next: BlastoOauthNext::Nothing,
+    client: "client_id",
     end: BlastoOauthEnd::None,
     secret: BlastoOauthSecret::Form,
     pkce: false,
@@ -206,6 +236,184 @@ const BLASTO_OAUTH_SERVICES: &[BlastoOauthService] = &[
         secret: BlastoOauthSecret::Basic,
         ..BLASTO_OAUTH_PLAIN
     },
+    BlastoOauthService {
+        name: "linear",
+        label: "Linear",
+        sign_in: "https://linear.app/oauth/authorize",
+        tokens: "https://api.linear.app/oauth/token",
+        end: BlastoOauthEnd::Both("https://api.linear.app/oauth/revoke"),
+        pkce: true,
+        comma: true,
+        values: &[("prompt", "consent")],
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "discord",
+        label: "Discord",
+        sign_in: "https://discord.com/oauth2/authorize",
+        tokens: "https://discord.com/api/oauth2/token",
+        end: BlastoOauthEnd::Both("https://discord.com/api/oauth2/token/revoke"),
+        pkce: true,
+        ..BLASTO_OAUTH_PLAIN
+    },
+    // This revokes only a lasting token, and the token of the hour goes with it.
+    BlastoOauthService {
+        name: "asana",
+        label: "Asana",
+        sign_in: "https://app.asana.com/-/oauth_authorize",
+        tokens: "https://app.asana.com/-/oauth_token",
+        end: BlastoOauthEnd::Both("https://app.asana.com/-/oauth_revoke"),
+        pkce: true,
+        id: "data.gid",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "calendly",
+        label: "Calendly",
+        sign_in: "https://auth.calendly.com/oauth/authorize",
+        tokens: "https://auth.calendly.com/oauth/token",
+        end: BlastoOauthEnd::Both("https://auth.calendly.com/oauth/revoke"),
+        secret: BlastoOauthSecret::BasicId,
+        pkce: true,
+        id: "owner",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "clickup",
+        label: "ClickUp",
+        sign_in: "https://app.clickup.com/api",
+        tokens: "https://api.clickup.com/api/v2/oauth/token",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "figma",
+        label: "Figma",
+        sign_in: "https://www.figma.com/oauth",
+        tokens: "https://api.figma.com/v1/oauth/token",
+        renew: "https://api.figma.com/v1/oauth/refresh",
+        secret: BlastoOauthSecret::Basic,
+        pkce: true,
+        id: "user_id_string",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "intercom",
+        label: "Intercom",
+        sign_in: "https://app.intercom.com/oauth",
+        tokens: "https://api.intercom.io/auth/eagle/token",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "linkedin",
+        label: "LinkedIn",
+        sign_in: "https://www.linkedin.com/oauth/v2/authorization",
+        tokens: "https://www.linkedin.com/oauth/v2/accessToken",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "meta",
+        label: "Meta",
+        sign_in: "https://www.facebook.com/v27.0/dialog/oauth",
+        tokens: "https://graph.facebook.com/v27.0/oauth/access_token",
+        next: BlastoOauthNext::Longer,
+        end: BlastoOauthEnd::Delete("https://graph.facebook.com/v27.0/me/permissions"),
+        comma: true,
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "reddit",
+        label: "Reddit",
+        sign_in: "https://www.reddit.com/api/v1/authorize",
+        tokens: "https://www.reddit.com/api/v1/access_token",
+        end: BlastoOauthEnd::Both("https://www.reddit.com/api/v1/revoke_token"),
+        secret: BlastoOauthSecret::Basic,
+        values: &[("duration", "permanent")],
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "spotify",
+        label: "Spotify",
+        sign_in: "https://accounts.spotify.com/authorize",
+        tokens: "https://accounts.spotify.com/api/token",
+        secret: BlastoOauthSecret::Basic,
+        values: &[("show_dialog", "true")],
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "square",
+        label: "Square",
+        sign_in: "https://connect.squareup.com/oauth2/authorize",
+        tokens: "https://connect.squareup.com/oauth2/token",
+        end: BlastoOauthEnd::Client("https://connect.squareup.com/oauth2/revoke"),
+        secret: BlastoOauthSecret::Json,
+        values: &[("session", "false")],
+        id: "merchant_id",
+        // Square names an end of 30 days as a date. Renew each week instead.
+        seconds: 604_800,
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "tiktok",
+        label: "TikTok",
+        sign_in: "https://www.tiktok.com/v2/auth/authorize/",
+        tokens: "https://open.tiktokapis.com/v2/oauth/token/",
+        client: "client_key",
+        end: BlastoOauthEnd::Access("https://open.tiktokapis.com/v2/oauth/revoke/"),
+        comma: true,
+        values: &[("disable_auto_auth", "1")],
+        id: "open_id",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "zendesk",
+        label: "Zendesk",
+        sign_in: "https://{site}.zendesk.com/oauth/authorizations/new",
+        tokens: "https://{site}.zendesk.com/oauth/tokens",
+        end: BlastoOauthEnd::Delete("https://{site}.zendesk.com/api/v2/oauth/tokens/current"),
+        base: "https://{site}.zendesk.com",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "jira",
+        label: "Jira",
+        sign_in: "https://auth.atlassian.com/authorize",
+        tokens: "https://auth.atlassian.com/oauth/token",
+        next: BlastoOauthNext::Site("https://api.atlassian.com/oauth/token/accessible-resources"),
+        secret: BlastoOauthSecret::Json,
+        values: &[("audience", "api.atlassian.com"), ("prompt", "consent")],
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "docusign",
+        label: "DocuSign",
+        sign_in: "https://{site}.docusign.com/oauth/auth",
+        tokens: "https://{site}.docusign.com/oauth/token",
+        next: BlastoOauthNext::Account("https://{site}.docusign.com/oauth/userinfo"),
+        secret: BlastoOauthSecret::Basic,
+        values: &[("prompt", "login")],
+        site: "account",
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "xero",
+        label: "Xero",
+        sign_in: "https://login.xero.com/identity/connect/authorize",
+        tokens: "https://identity.xero.com/connect/token",
+        next: BlastoOauthNext::Company("https://api.xero.com/connections"),
+        end: BlastoOauthEnd::Both("https://identity.xero.com/connect/revocation"),
+        secret: BlastoOauthSecret::Basic,
+        ..BLASTO_OAUTH_PLAIN
+    },
+    BlastoOauthService {
+        name: "coinbase",
+        label: "Coinbase",
+        sign_in: "https://login.coinbase.com/oauth2/auth",
+        tokens: "https://login.coinbase.com/oauth2/token",
+        end: BlastoOauthEnd::Both("https://login.coinbase.com/oauth2/revoke"),
+        pkce: true,
+        comma: true,
+        ..BLASTO_OAUTH_PLAIN
+    },
 ];
 
 impl BlastoOauthService {
@@ -225,7 +433,11 @@ struct BlastoOauthSaved(Vec<(String, String)>);
 
 impl BlastoOauthSaved {
     fn read(text: &str) -> Option<Self> {
-        let Some(BlastoHttpJson::Object(fields)) = blasto_http_json(text) else {
+        blasto_http_json(text).and_then(Self::take)
+    }
+
+    fn take(value: BlastoHttpJson) -> Option<Self> {
+        let BlastoHttpJson::Object(fields) = value else {
             return None;
         };
         let mut found = Vec::new();
@@ -302,7 +514,7 @@ fn blasto_oauth_start(
     let extra = options.extra.unwrap_or_default();
     for (name, _) in blasto_oauth_fields(&extra)? {
         let own = [
-            "client_id", "client_secret", "code_challenge", "code_challenge_method",
+            service.client, "client_id", "client_secret", "code_challenge", "code_challenge_method",
             "redirect_uri", "response_type", "scope", "state",
         ];
         if own.contains(&name.as_str()) {
@@ -337,7 +549,7 @@ fn blasto_oauth_sign_in_url(pending: String, options: BlastoOauthOptions) -> Res
     let page = blasto_oauth_page(service.sign_in, service, saved.get("site"), options.sign_in_url_env)?;
     let mut fields = vec![
         ("response_type".to_owned(), "code".to_owned()),
-        ("client_id".to_owned(), saved.get("client").to_owned()),
+        (service.client.to_owned(), saved.get("client").to_owned()),
         ("redirect_uri".to_owned(), saved.get("returnTo").to_owned()),
         ("state".to_owned(), saved.get("state").to_owned()),
     ];
@@ -385,7 +597,7 @@ fn blasto_oauth_finish(
     }
     if !reply.get("error").is_empty() {
         return Err(match reply.get("error") {
-            "access_denied" | "user_denied" => "the person did not allow the sign-in".into(),
+            "access_denied" | "user_denied" | "user_cancelled_login" | "user_cancelled_authorize" => "the person did not allow the sign-in".into(),
             code => blasto_oauth_refused(service, code),
         });
     }
@@ -407,7 +619,14 @@ fn blasto_oauth_finish(
     if service.name == "shopify" && shop != format!("{site}.myshopify.com") {
         return Err("this return address belongs to another shop. Start again".into());
     }
-    let tokens = blasto_oauth_ask(service, service.tokens, site, &fields, &options)?;
+    let mut tokens = blasto_oauth_ask(service, service.tokens, site, &fields, &options)?;
+    if service.next == BlastoOauthNext::Longer {
+        let fields = [
+            ("grant_type", "fb_exchange_token"),
+            ("fb_exchange_token", tokens.get("access_token")),
+        ];
+        tokens = blasto_oauth_ask(service, service.tokens, site, &fields, &options)?;
+    }
     let mut account = BlastoOauthSaved(Vec::new());
     for (name, value) in [
         ("kind", "account"),
@@ -424,6 +643,7 @@ fn blasto_oauth_finish(
         account.set(name, value);
     }
     blasto_oauth_keep(service, &mut account, &tokens, now)?;
+    blasto_oauth_look(service, &mut account, &options)?;
     account.seal()
 }
 
@@ -441,7 +661,8 @@ fn blasto_oauth_fresh(account: String, options: BlastoOauthOptions) -> Result<St
     }
     let service = BlastoOauthService::find(saved.get("service"))?;
     let fields = [("grant_type", "refresh_token"), ("refresh_token", saved.get("refresh"))];
-    let tokens = blasto_oauth_ask(service, service.tokens, saved.get("site"), &fields, &options)?;
+    let page = if service.renew.is_empty() { service.tokens } else { service.renew };
+    let tokens = blasto_oauth_ask(service, page, saved.get("site"), &fields, &options)?;
     blasto_oauth_keep(service, &mut saved, &tokens, now)?;
     saved.seal()
 }
@@ -464,7 +685,7 @@ fn blasto_oauth_sign_out(account: String, options: BlastoOauthOptions) -> Result
     let site = saved.get("site");
     let send = |page, token: &str| {
         let fields = [("token", token)];
-        blasto_oauth_send(service, page, site, &fields, None, &options)
+        blasto_oauth_send(service, "POST", page, site, &fields, BlastoOauthProof::App, &options)
     };
     let body = match service.end {
         BlastoOauthEnd::None => {
@@ -486,15 +707,23 @@ fn blasto_oauth_sign_out(account: String, options: BlastoOauthOptions) -> Result
         }
         BlastoOauthEnd::Lasting(page) => {
             let token = if refresh.is_empty() { token } else { refresh };
-            blasto_oauth_send(service, page, site, &[("token", token)], Some(""), &options)?
+            let fields = [("token", token)];
+            blasto_oauth_send(service, "POST", page, site, &fields, BlastoOauthProof::None, &options)?
         }
         BlastoOauthEnd::Bearer(page) => {
-            blasto_oauth_send(service, page, site, &[], Some(token), &options)?
+            blasto_oauth_send(service, "POST", page, site, &[], BlastoOauthProof::Token(token), &options)?
+        }
+        BlastoOauthEnd::Delete(page) => {
+            blasto_oauth_send(service, "DELETE", page, site, &[], BlastoOauthProof::Token(token), &options)?
+        }
+        BlastoOauthEnd::Client(page) => {
+            let fields = [("access_token", token)];
+            blasto_oauth_send(service, "POST", page, site, &fields, BlastoOauthProof::Secret, &options)?
         }
     };
-    // Slack reports a mistake with a normal status.
+    // Slack and TikTok report a mistake with a normal status.
     let reply = BlastoOauthSaved::read(&body).unwrap_or(BlastoOauthSaved(Vec::new()));
-    if reply.get("ok") == "false" {
+    if reply.get("ok") == "false" || !reply.get("error").is_empty() {
         return Err(blasto_oauth_refused(service, reply.get("error")));
     }
     Ok("OK".into())
@@ -510,6 +739,7 @@ fn blasto_oauth_use(service: &str, account: String) {
         Ok(BlastoAccount {
             token: saved.get("token").into(),
             base: saved.get("base").into(),
+            id: saved.get("id").into(),
         })
     };
     let account = read();
@@ -525,16 +755,19 @@ fn blasto_oauth_site(
     service: &BlastoOauthService,
     site: Option<&str>,
 ) -> Result<String, String> {
-    let named = service.sign_in.contains("{site}");
+    let named = service.sign_in.contains("{site}")
+        || matches!(service.next, BlastoOauthNext::Site(_));
     let label = |part: &str| {
         let plain = part.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
         plain && !part.is_empty() && !part.starts_with('-') && !part.ends_with('-')
     };
     match site {
         Some(_) if !named => Err(format!("{} has one address for everyone. Leave site out", service.label)),
+        // Jira needs a name only when the person can use several sites.
+        Some("") if matches!(service.next, BlastoOauthNext::Site(_)) => Ok(String::new()),
         Some(site) if site.len() <= 100 && site.split('.').all(label) => Ok(site.into()),
         Some(_) => Err("use small letters, digits and dashes for site, as in my-cafe".into()),
-        None if named && service.site.is_empty() => {
+        None if service.sign_in.contains("{site}") && service.site.is_empty() => {
             Err(format!("name the address of the person in site. {} needs it", service.label))
         }
         None => Ok(service.site.into()),
@@ -633,17 +866,28 @@ fn blasto_oauth_no(service: &BlastoOauthService, code: &str) -> String {
     }
 }
 
-/// Send some values with the ID and the secret of the app. With `token`, send
-/// that in a header instead. An empty one sends neither.
+/// What proves who is asking.
+#[derive(Clone, Copy, PartialEq)]
+enum BlastoOauthProof<'a> {
+    None,
+    /// The ID and the secret of the app, the way the service wants them.
+    App,
+    /// Only the secret of the app, in the header of Square.
+    Secret,
+    Token(&'a str),
+}
+
+/// Send some values with a proof of who is asking.
 fn blasto_oauth_send(
     service: &BlastoOauthService,
+    method: &'static str,
     page: &str,
     site: &str,
     fields: &[(&str, &str)],
-    token: Option<&str>,
+    proof: BlastoOauthProof,
     options: &BlastoOauthOptions,
 ) -> Result<String, String> {
-    let page = blasto_oauth_page(page, service, site, options.token_url_env)?;
+    let mut page = blasto_oauth_page(page, service, site, options.token_url_env)?;
     let mut headers = vec![("Accept", "application/json".to_owned())];
     if let Some((name, value)) = service.header {
         headers.push((name, value.to_owned()));
@@ -652,24 +896,43 @@ fn blasto_oauth_send(
         .iter()
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect();
-    match token {
-        Some("") => {}
-        Some(token) => headers.push(("Authorization", format!("Bearer {token}"))),
-        None => {
+    match proof {
+        BlastoOauthProof::None => {}
+        BlastoOauthProof::Token(token) => {
+            headers.push(("Authorization", format!("Bearer {token}")));
+        }
+        BlastoOauthProof::App | BlastoOauthProof::Secret => {
             let id = blasto_oauth_env(service, options.client_id_env, "ID")?;
             let secret = blasto_oauth_env(service, options.client_secret_env, "SECRET")?;
-            if service.secret == BlastoOauthSecret::Form {
-                fields.push(("client_id".into(), id));
+            // Calendly wants both in the form when it ends the access.
+            let ends = !fields.iter().any(|(name, _)| name == "grant_type");
+            let form = match service.secret {
+                BlastoOauthSecret::Form | BlastoOauthSecret::Json => true,
+                BlastoOauthSecret::BasicId => ends,
+                BlastoOauthSecret::Basic | BlastoOauthSecret::BasicJson => false,
+            };
+            if proof == BlastoOauthProof::Secret {
+                fields.push((service.client.into(), id));
+                headers.push(("Authorization", format!("Client {secret}")));
+            } else if form {
+                fields.push((service.client.into(), id));
                 fields.push(("client_secret".into(), secret));
             } else {
+                if service.secret == BlastoOauthSecret::BasicId {
+                    fields.push((service.client.into(), id.clone()));
+                }
                 let pair = blasto_http_encode(format!("{id}:{secret}").as_bytes());
                 headers.push(("Authorization", format!("Basic {pair}")));
             }
         }
     }
+    if method == "GET" && !fields.is_empty() {
+        page = format!("{page}?{}", blasto_oauth_form(&fields));
+        fields.clear();
+    }
     let (body, kind) = if fields.is_empty() {
         (String::new(), "")
-    } else if service.secret == BlastoOauthSecret::BasicJson {
+    } else if matches!(service.secret, BlastoOauthSecret::BasicJson | BlastoOauthSecret::Json) {
         (BlastoOauthSaved(fields).write(), "application/json")
     } else {
         (blasto_oauth_form(&fields), "application/x-www-form-urlencoded")
@@ -683,7 +946,7 @@ fn blasto_oauth_send(
         timeout_ms: options.timeout_ms,
         ..BlastoHttpOptions::default()
     };
-    let reply = blasto_http_request_full("POST", page, body, http)?;
+    let reply = blasto_http_request_full(method, page, body, http)?;
     let reply = BlastoOauthSaved::read(&reply).ok_or("the reply is not JSON")?;
     let status: u16 = reply.get("status").parse().unwrap_or(0);
     let body = reply.get("body").to_owned();
@@ -694,7 +957,7 @@ fn blasto_oauth_send(
     if status == 429 || status >= 500 {
         return Err(format!("{name} is not ready. Try again later"));
     }
-    if status == 401 && token.is_some() {
+    if status == 401 && matches!(proof, BlastoOauthProof::Token(_)) {
         return Err(format!("the token for {name} has ended. Use the account from fresh"));
     }
     let body = BlastoOauthSaved::read(&body).unwrap_or(BlastoOauthSaved(Vec::new()));
@@ -709,7 +972,8 @@ fn blasto_oauth_ask(
     fields: &[(&str, &str)],
     options: &BlastoOauthOptions,
 ) -> Result<BlastoOauthSaved, String> {
-    let body = blasto_oauth_send(service, page, site, fields, None, options)?;
+    let proof = BlastoOauthProof::App;
+    let body = blasto_oauth_send(service, "POST", page, site, fields, proof, options)?;
     let mut reply = BlastoOauthSaved::read(&body).ok_or("the reply is not JSON")?;
     // Slack keeps the token of a person apart from the token of a bot.
     if reply.get("access_token").is_empty() {
@@ -749,5 +1013,95 @@ fn blasto_oauth_keep(
         blasto_http_check_url(base, true)?;
         account.set("base", base);
     }
+    Ok(())
+}
+
+/// Learn which site, account or company the person chose, and where it is.
+fn blasto_oauth_look(
+    service: &BlastoOauthService,
+    account: &mut BlastoOauthSaved,
+    options: &BlastoOauthOptions,
+) -> Result<(), String> {
+    let mut event = String::new();
+    let (page, what) = match service.next {
+        BlastoOauthNext::Nothing | BlastoOauthNext::Longer => return Ok(()),
+        BlastoOauthNext::Site(page) => (page, "Jira site"),
+        BlastoOauthNext::Account(page) => (page, "DocuSign account"),
+        BlastoOauthNext::Company(page) => {
+            // The token names this sign-in, so older choices stay out.
+            let claims = account.get("token").split('.').nth(1).unwrap_or_default();
+            let mut claims = claims.replace('-', "+").replace('_', "/");
+            while claims.len() % 4 != 0 {
+                claims.push('=');
+            }
+            let claims = blasto_http_decode(&claims).and_then(|bytes| String::from_utf8(bytes).ok());
+            let claims = claims.and_then(|text| BlastoOauthSaved::read(&text));
+            if let Some(claims) = claims {
+                event = claims.get("authentication_event_id").to_owned();
+            }
+            (page, "Xero organisation")
+        }
+    };
+    let site = account.get("site").to_owned();
+    let proof = BlastoOauthProof::Token(account.get("token"));
+    let fields = [("authEventId", event.as_str())];
+    let fields = if event.is_empty() { &[] } else { &fields[..] };
+    let body = blasto_oauth_send(service, "GET", page, &site, fields, proof, options)?;
+    let list = match blasto_http_json(&body) {
+        Some(BlastoHttpJson::List(list)) => list,
+        Some(BlastoHttpJson::Object(fields)) => {
+            let found = fields.into_iter().find(|(name, _)| name == "accounts");
+            match found {
+                Some((_, BlastoHttpJson::List(list))) => list,
+                _ => Vec::new(),
+            }
+        }
+        _ => Vec::new(),
+    };
+    let mut list: Vec<_> = list.into_iter().filter_map(BlastoOauthSaved::take).collect();
+    match service.next {
+        BlastoOauthNext::Site(_) => {
+            // Jira and Confluence at one address share an ID.
+            let mut seen: Vec<String> = Vec::new();
+            list.retain(|one| {
+                let wanted = site.is_empty() || one.get("url") == format!("https://{site}.atlassian.net");
+                let new = !seen.iter().any(|id| id == one.get("id"));
+                seen.push(one.get("id").into());
+                wanted && new
+            });
+        }
+        BlastoOauthNext::Account(_) => {
+            if list.iter().any(|one| one.get("is_default") == "true") {
+                list.retain(|one| one.get("is_default") == "true");
+            }
+        }
+        _ => {}
+    }
+    if list.len() > 1 {
+        return Err(match service.next {
+            BlastoOauthNext::Site(_) => {
+                "the person can use several Jira sites. Name one with site in start".into()
+            }
+            _ => format!("the person chose more than one {what}. Start again and choose one"),
+        });
+    }
+    let one = list.pop().ok_or_else(|| format!("the person chose no {what} that this app can use"))?;
+    let id = one.get(match service.next {
+        BlastoOauthNext::Site(_) => "id",
+        BlastoOauthNext::Account(_) => "account_id",
+        _ => "tenantId",
+    });
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b == b'-';
+    if id.is_empty() || !id.bytes().all(plain) {
+        return Err(format!("{} sent an ID that is not usable", service.label));
+    }
+    account.set("id", id);
+    let base = match service.next {
+        BlastoOauthNext::Site(_) => format!("https://api.atlassian.com/ex/jira/{id}"),
+        BlastoOauthNext::Account(_) => one.get("base_uri").to_owned(),
+        _ => return Ok(()),
+    };
+    blasto_http_check_url(&base, true)?;
+    account.set("base", &base);
     Ok(())
 }

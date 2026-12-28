@@ -32,6 +32,18 @@ Source preview. A program could download a photo but not save it, because [`blas
 
 [language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
 
+## Connect accounts of eighteen more services
+
+Source preview. [`blasto:oauth`](docs/language/oauth.md) also connects Linear, Discord, Asana, Calendly, ClickUp, Figma, Intercom, LinkedIn, Meta, Reddit, Spotify, Square, TikTok, Zendesk, Jira, DocuSign, Xero and Coinbase. Their modules take the option `account`.
+
+- Jira, DocuSign and Xero need to know which site, account or company to use. `finish` asks the service, and stops when more than one fits.
+- An account of Zendesk, Jira or DocuSign carries its own address, so its token cannot go to another company.
+- `tests/oauth.mjs` runs every service with a local sign-in server from both targets. A native program cannot reach a local copy of Jira or Zendesk, so their calls are tested only from a Worker.
+- Their sign-in pages were compared with the guide of each service, except Xero, Coinbase and the sign-in page of Zendesk, which could not be read. The addresses for tokens answered a made-up request.
+- Not tested: a real account of any service.
+
+[language.blastospec](spec/language.blastospec) revision 56 changes the rule for owner review. No website or package was published.
+
 ## Sign in to Apple with a key file
 
 Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/language/sdks.md#sign-in-to-apple-with-a-key-file) needed a token made somewhere else, while Apple gives people a private key file. These modules now sign with that file.
