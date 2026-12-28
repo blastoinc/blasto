@@ -115,6 +115,14 @@ try {
       }
     }
 
+    // Visitors who come to a new Worker at the same moment share one token too.
+    if (target === 'worker') {
+      log = []
+      const env = { ...settings, ...keys(apple), APNS_TEAM_ID: 'NEW123TEAM' }
+      await Promise.all(Array.from({ length: 10 }, () => start(['push', '{"aps":{"alert":"Tea"}}'], env)))
+      assert.deepEqual([log.length, new Set(log.map(({ headers }) => headers.authorization)).size], [20, 1])
+    }
+
     // A token still works, and a named token wins over a key in the environment.
     assert.equal(await run(['order'], { APPSTORE_TOKEN: 'from-env' }), 'OK')
     assert.equal(log[0].headers.authorization, 'Bearer from-env')
