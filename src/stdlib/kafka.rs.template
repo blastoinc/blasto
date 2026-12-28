@@ -15,6 +15,8 @@ struct BlastoKafkaOptions {
     user_env: Option<&'static str>,
     password_env: Option<&'static str>,
     access_token_env: Option<&'static str>,
+    certificate_env: Option<&'static str>,
+    certificate_key_env: Option<&'static str>,
     key: Option<String>,
     headers: Option<String>,
     compress: Option<bool>,
@@ -39,6 +41,10 @@ struct BlastoKafkaCall {
     token_env: Option<&'static str>,
     /// A program that names a variable expects to sign in with it.
     sign_in: bool,
+    certificate_env: &'static str,
+    certificate_key_env: &'static str,
+    /// The same, for a certificate.
+    own: bool,
     started: std::time::Instant,
     /// A Worker counts all steps of one function as one call.
     begun: std::cell::Cell<bool>,
@@ -53,6 +59,9 @@ impl BlastoKafkaCall {
             password_env: options.password_env.unwrap_or("KAFKA_PASSWORD"),
             token_env: options.access_token_env,
             sign_in: options.user_env.or(options.password_env).is_some(),
+            certificate_env: options.certificate_env.unwrap_or("KAFKA_CERTIFICATE"),
+            certificate_key_env: options.certificate_key_env.unwrap_or("KAFKA_CERTIFICATE_KEY"),
+            own: options.certificate_env.or(options.certificate_key_env).is_some(),
             started: std::time::Instant::now(),
             begun: std::cell::Cell::new(false),
         }

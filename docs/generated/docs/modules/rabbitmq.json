@@ -433,6 +433,14 @@
       "name": "apiEnv"
     },
     {
+      "description": "The variable with your own certificate, as a path or as text. The default is RABBITMQ_CERTIFICATE.",
+      "name": "certificateEnv"
+    },
+    {
+      "description": "The variable with the key of your certificate. The default is RABBITMQ_CERTIFICATE_KEY.",
+      "name": "certificateKeyEnv"
+    },
+    {
       "description": "Details for the message as a JSON object, such as headers or expiration.",
       "name": "properties"
     },

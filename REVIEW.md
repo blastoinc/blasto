@@ -11,6 +11,16 @@ Source preview. `blasto:kafka` read all four forms of Kafka but sent only gzip. 
 - Not included: a choice of levels.
 
 [language.blastospec](spec/language.blastospec) revision 64 changes the rule for owner review. No website or package was published.
+## Show Kafka and RabbitMQ a client certificate
+
+Source preview. Some servers know a program by its own certificate. `blasto:kafka` and `blasto:rabbitmq` could not show one. `KAFKA_CERTIFICATE` and `RABBITMQ_CERTIFICATE` now name it, as a path or as text, with the key in a second variable.
+
+- Without a name in the address, RabbitMQ signs in with the certificate itself, through `EXTERNAL`.
+- A Worker returns a reason. In a test with Cloudflare's own runtime, `node:tls` took a certificate and left it out without an error, so the server saw none.
+- `tests/kafka.mjs` and `tests/rabbitmq.mjs` use real servers. They try a known, an unknown and a missing certificate, a wrong key and files of the wrong kind.
+- Not tested: a hosted service. Not included: keys with a password, and certificates for the management API of RabbitMQ.
+
+[language.blastospec](spec/language.blastospec) revision 63 changes both rules for owner review. No website or package was published.
 
 ## Call Dropbox as the app
 

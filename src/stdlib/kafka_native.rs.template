@@ -1,5 +1,6 @@
 const BLASTO_KAFKA_LOST: &str = "could not connect to Kafka";
 const BLASTO_KAFKA_UNSAFE: &str = "could not make a safe connection to Kafka";
+const BLASTO_KAFKA_CERTIFICATE: &str = "Kafka did not accept a certificate from this program";
 const BLASTO_KAFKA_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
 
 fn blasto_kafka_env(key: &str) -> Result<String, String> {
@@ -18,6 +19,7 @@ struct BlastoKafkaDoor {
     password: String,
     token: String,
     name: &'static str,
+    own: Option<BlastoKafkaOwn>,
     until: std::time::Instant,
 }
 
@@ -92,8 +94,11 @@ fn blasto_kafka_door(call: &BlastoKafkaCall, place: &str) -> Result<BlastoKafkaD
     if [&token, &user, &password].iter().any(|text| text.contains(['\0', '\r', '\n'])) {
         return Err("write the user name, password and access token on one line".into());
     }
+    let own = blasto_kafka_own(call)?;
+    // A certificate only counts inside an encrypted connection.
+    secure |= own.is_some();
     let until = call.started + BLASTO_KAFKA_WAIT;
-    Ok(BlastoKafkaDoor { places, secure, user, password, token, name: call.url_env, until })
+    Ok(BlastoKafkaDoor { places, secure, user, password, token, name: call.url_env, own, until })
 }
 
 trait BlastoKafkaStream: std::io::Read + std::io::Write {}
@@ -121,9 +126,11 @@ fn blasto_kafka_exchange(door: &BlastoKafkaDoor, frames: &[Vec<u8>]) -> Result<V
 fn blasto_kafka_ask(line: &mut BlastoKafkaLine, frame: &[u8]) -> Result<Vec<u8>, String> {
     let mut all = (frame.len() as i32).to_be_bytes().to_vec();
     all.extend(frame);
-    line.write_all(&all).and_then(|()| line.flush()).map_err(|_| BLASTO_KAFKA_FAILED)?;
+    let sent = line.write_all(&all).and_then(|()| line.flush());
     let mut size = [0; 4];
-    line.read_exact(&mut size).map_err(|_| BLASTO_KAFKA_FAILED)?;
+    // The server can say why it hung up, also when the request did not arrive.
+    line.read_exact(&mut size).map_err(|error| blasto_kafka_lost(&error))?;
+    sent.map_err(|_| BLASTO_KAFKA_FAILED)?;
     let size = u32::from_be_bytes(size) as usize;
     if !(4..=0x2000_0000).contains(&size) {
         return Err(BLASTO_KAFKA_STRANGE.into());
@@ -136,7 +143,7 @@ fn blasto_kafka_ask(line: &mut BlastoKafkaLine, frame: &[u8]) -> Result<Vec<u8>,
     Ok(reply)
 }
 
-fn blasto_kafka_connect(place: &(String, u16), secure: bool) -> Result<BlastoKafkaLine, String> {
+fn blasto_kafka_connect(door: &BlastoKafkaDoor, place: &(String, u16), secure: bool) -> Result<BlastoKafkaLine, String> {
     use std::net::ToSocketAddrs;
     // Leave time for the next server in the list.
     let wait = BLASTO_KAFKA_WAIT / 3;
@@ -146,13 +153,61 @@ fn blasto_kafka_connect(place: &(String, u16), secure: bool) -> Result<BlastoKaf
     stream.set_nodelay(true).ok();
     stream.set_read_timeout(Some(BLASTO_KAFKA_WAIT)).ok();
     stream.set_write_timeout(Some(BLASTO_KAFKA_WAIT)).ok();
-    if secure { blasto_kafka_tls(stream, &place.0) } else { Ok(Box::new(stream)) }
+    if secure { blasto_kafka_tls(stream, &place.0, door.own.as_ref()) } else { Ok(Box::new(stream)) }
+}
+
+type BlastoKafkaOwn = (Vec<rustls::pki_types::CertificateDer<'static>>, rustls::pki_types::PrivateKeyDer<'static>);
+
+/// The program's own certificate and its key. Each variable holds a path, or
+/// the text of the file. One file can hold both.
+fn blasto_kafka_own(call: &BlastoKafkaCall) -> Result<Option<BlastoKafkaOwn>, String> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    let read = |key: &str| -> Result<Option<Vec<u8>>, String> {
+        match std::env::var(key).ok().filter(|value| !value.is_empty()) {
+            Some(text) if text.contains("-----BEGIN") => Ok(Some(text.into_bytes())),
+            Some(path) => std::fs::read(path).map(Some).map_err(|_| format!("could not read the file in {key}")),
+            None => Ok(None),
+        }
+    };
+    let (name, key_name) = (call.certificate_env, call.certificate_key_env);
+    let Some(text) = read(name)? else {
+        return if call.own { Err(format!("missing environment variable {name}")) } else { Ok(None) };
+    };
+    let list: Vec<_> = CertificateDer::pem_slice_iter(&text).flatten().collect();
+    if list.is_empty() {
+        return Err(format!("{name} holds no certificate in the PEM form"));
+    }
+    let key = match read(key_name)? {
+        Some(text) => PrivateKeyDer::from_pem_slice(&text)
+            .map_err(|_| format!("{key_name} holds no key in the PEM form, or the key has a password"))?,
+        None => PrivateKeyDer::from_pem_slice(&text).map_err(|_| format!("missing environment variable {key_name}"))?,
+    };
+    Ok(Some((list, key)))
+}
+
+/// Say so when the server wants another certificate from this program.
+fn blasto_kafka_lost(error: &std::io::Error) -> &'static str {
+    use rustls::AlertDescription as Alert;
+    let inside = error.get_ref().and_then(|inside| inside.downcast_ref::<rustls::Error>());
+    match inside {
+        Some(rustls::Error::AlertReceived(
+            Alert::BadCertificate
+            | Alert::UnsupportedCertificate
+            | Alert::CertificateRevoked
+            | Alert::CertificateExpired
+            | Alert::CertificateUnknown
+            | Alert::CertificateRequired
+            | Alert::UnknownCA
+            | Alert::AccessDenied,
+        )) => BLASTO_KAFKA_CERTIFICATE,
+        _ => BLASTO_KAFKA_FAILED,
+    }
 }
 
 // Rustls would rather have its larger provider, which needs a C compiler and
 // other tools. This one checks certificates just as well.
 #[allow(deprecated)]
-fn blasto_kafka_tls(stream: std::net::TcpStream, host: &str) -> Result<BlastoKafkaLine, String> {
+fn blasto_kafka_tls(stream: std::net::TcpStream, host: &str, own: Option<&BlastoKafkaOwn>) -> Result<BlastoKafkaLine, String> {
     use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
     let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     // A company can name its own certificates with the usual variable.
@@ -165,15 +220,21 @@ fn blasto_kafka_tls(stream: std::net::TcpStream, host: &str) -> Result<BlastoKaf
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| BLASTO_KAFKA_UNSAFE)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        .with_root_certificates(roots);
+    let config = match own {
+        Some((list, key)) => config
+            .with_client_auth_cert(list.clone(), key.clone_key())
+            .map_err(|_| "the certificate and the key of this program do not fit together")?,
+        None => config.with_no_client_auth(),
+    };
     let name = ServerName::try_from(host.to_owned()).map_err(|_| BLASTO_KAFKA_UNSAFE)?;
     let client = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|_| BLASTO_KAFKA_UNSAFE)?;
     let mut stream = rustls::StreamOwned::new(client, stream);
     // Check the certificate now, before anything private is written.
     while stream.conn.is_handshaking() {
-        if stream.conn.complete_io(&mut stream.sock).is_err() {
-            return Err(BLASTO_KAFKA_UNSAFE.into());
+        if let Err(error) = stream.conn.complete_io(&mut stream.sock) {
+            let reason = blasto_kafka_lost(&error);
+            return Err(if reason == BLASTO_KAFKA_CERTIFICATE { reason } else { BLASTO_KAFKA_UNSAFE }.into());
         }
     }
     Ok(Box::new(stream))
@@ -188,7 +249,7 @@ fn blasto_kafka_enter(door: &BlastoKafkaDoor, place: &(String, u16)) -> Result<B
     let local = matches!(place.0.as_str(), "127.0.0.1" | "::1" | "localhost");
     let private = !door.user.is_empty() || !door.token.is_empty();
     let secure = door.secure || (private && !local);
-    let mut line = blasto_kafka_connect(place, secure)?;
+    let mut line = blasto_kafka_connect(door, place, secure)?;
     if !private {
         return Ok(line);
     }
@@ -210,7 +271,7 @@ fn blasto_kafka_enter(door: &BlastoKafkaDoor, place: &(String, u16)) -> Result<B
         let found = WAYS.iter().find(|way| list.contains(way));
         way = found.ok_or("Kafka does not accept a user name and password")?;
         // The server hangs up after a way that it does not know.
-        line = blasto_kafka_connect(place, secure)?;
+        line = blasto_kafka_connect(door, place, secure)?;
         if shake(&mut line, way)?.0 != 0 {
             return Err(BLASTO_KAFKA_FAILED.into());
         }
