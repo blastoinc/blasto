@@ -2,19 +2,6 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
-## Sign in to Apple with a key file
-
-Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/language/sdks.md#sign-in-to-apple-with-a-key-file) needed a token made somewhere else, while Apple gives people a private key file. These modules now sign with that file.
-
-- A native program signs with `ring`. A Worker signs with Web Crypto and never passes the key to the program.
-- App Store and push tokens start at a multiple of 40 minutes and are kept in memory, because Apple refuses push tokens that change more than once in 20 minutes. App Store tokens end after an hour.
-- The file can be in the form Apple gives or the form `openssl` makes, and on one line with `\n`.
-- `tests/apple.mjs` checks every signature with a local server, from a native program and a Worker.
-- Apple's guide does not say how to encode the CloudKit signature. This uses DER in base64, the usual form.
-- Not tested: a real Apple account, and push delivery from a Worker.
-
-[language.blastospec](spec/language.blastospec) changes the rule for owner review. No website or package was published.
-
 ## Connect someone's own account
 
 Source preview. Every service module used one token from an environment variable, so all people shared one account. [`blasto:oauth`](docs/language/oauth.md) lets a person sign in to a service, and one person can connect several accounts.
@@ -44,6 +31,19 @@ Source preview. A program could download a photo but not save it, because [`blas
 - Rust's own library does all of it. No package was added.
 
 [language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
+
+## Sign in to Apple with a key file
+
+Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/language/sdks.md#sign-in-to-apple-with-a-key-file) needed a token made somewhere else, while Apple gives people a private key file. These modules now sign with that file.
+
+- A native program signs with `ring`. A Worker signs with Web Crypto and never passes the key to the program.
+- App Store and push tokens start at a multiple of 40 minutes and are kept in memory, because Apple refuses push tokens that change more than once in 20 minutes. App Store tokens end after an hour.
+- The file can be in the form Apple gives or the form `openssl` makes, and on one line with `\n`.
+- `tests/apple.mjs` checks every signature with a local server, from a native program and a Worker.
+- Apple's guide does not say how to encode the CloudKit signature. This uses DER in base64, the usual form.
+- Not tested: a real Apple account, and push delivery from a Worker.
+
+[language.blastospec](spec/language.blastospec) revision 55 changes the rule for owner review. No website or package was published.
 
 ## Send smaller Kafka messages
 
