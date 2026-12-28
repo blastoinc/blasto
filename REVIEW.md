@@ -75,7 +75,6 @@ Source preview. Blasto could open packed Kafka messages but sent its own unpacke
 
 [language.blastospec](spec/language.blastospec) revision 53 changes the rule for owner review. No website or package was published.
 
-<<<<<<< HEAD
 ## Use Supabase as a signed-in person
 
 Source preview. Every function of [`blasto:supabase`](docs/language/supabase.md#act-for-a-signed-in-person) takes the option `userToken`. Supabase then applies the row rules of that person, even when the program holds a secret key.
@@ -85,11 +84,10 @@ Source preview. Every function of [`blasto:supabase`](docs/language/supabase.md#
 - `tests/supabase.mjs` covers both kinds of key and both targets with a local server. A real Supabase project was not tested.
 
 [language.blastospec](spec/language.blastospec) revision 58 changes the rule for owner review. Revisions 56 and 57 belong to other open changes. No website or package was published.
-=======
+
 ## Ignore an encrypted greeting in the mail test
 
 `tests/imap.mjs` points a program that wants encryption at a pretend server that has none. The greeting holds random bytes. When they looked like a broken command, the pretend server stopped the whole test. It now ignores a greeting that it cannot read. With such bytes forced in, the old test fails each time and the new one passes. Blasto itself did not change.
->>>>>>> claude/mail-test-greeting
 
 ## Wait for new mail over IMAP
 
