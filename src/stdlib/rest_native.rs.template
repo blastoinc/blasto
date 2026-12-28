@@ -95,9 +95,10 @@ fn blasto_rest_beside(
     let more = blasto_rest_env(request.user_env).ok();
     match request.auth {
         "supabase" => {
-            // Only the older keys are tokens too.
+            // Only the older keys are tokens too. The token of a person comes first.
             let key = blasto_rest_env(request.token_env)?;
-            if key.starts_with("eyJ") {
+            let user = request.extra.iter().any(|(name, _)| name.eq_ignore_ascii_case("Authorization"));
+            if key.starts_with("eyJ") && !user {
                 add("Authorization", &format!("Bearer {key}"), request.token_env)?;
             }
             if let Some(schema) = more {

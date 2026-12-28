@@ -225,6 +225,9 @@ jobs:
       - name: Sign Apple calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node --no-warnings tests/apple.mjs "$CLI"
+      - name: Use Supabase as a signed-in person from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: node --no-warnings tests/supabase.mjs "$CLI"
       - name: Compare Google Cloud calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/gcp_worker.mjs "$CLI"

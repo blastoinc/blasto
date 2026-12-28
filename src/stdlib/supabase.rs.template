@@ -4,6 +4,7 @@ struct BlastoSupabaseOptions {
     endpoint_env: Option<&'static str>,
     token_env: Option<&'static str>,
     extra_env: Option<&'static str>,
+    user_token: Option<String>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -18,6 +19,14 @@ fn blasto_supabase_call(
     body: String,
     options: BlastoSupabaseOptions,
 ) -> Result<String, String> {
+    // Without this, Supabase saves the row and returns nothing.
+    let mut extra = Vec::new();
+    if matches!(action, "insert" | "update") {
+        extra.push(("Prefer", "return=representation".into()));
+    }
+    if let Some(token) = &options.user_token {
+        extra.push(("Authorization", blasto_supabase_user(token)?));
+    }
     let request = BlastoRestRequest {
         module: "rest",
         label: "Supabase",
@@ -31,12 +40,7 @@ fn blasto_supabase_call(
         token_env: options.token_env.unwrap_or("SUPABASE_KEY"),
         auth: "supabase",
         auth_header: "apikey",
-        // Without this, Supabase saves the row and returns nothing.
-        extra: if matches!(action, "insert" | "update") {
-            vec![("Prefer", "return=representation".into())]
-        } else {
-            vec![]
-        },
+        extra,
         user_env: options.extra_env.unwrap_or("SUPABASE_SCHEMA"),
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
@@ -44,6 +48,18 @@ fn blasto_supabase_call(
     };
     let reply = blasto_rest_transport(blasto_rest_ready(request, options.headers)?)?;
     Ok(if reply.is_empty() && options.answer == BlastoAnswer::Text { "OK".into() } else { reply })
+}
+
+/// The token of a signed-in person. An empty one must stop the call, because
+/// Supabase would then act with the key, which can reach every row.
+fn blasto_supabase_user(token: &str) -> Result<String, String> {
+    let part = |part: &str| {
+        !part.is_empty() && part.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+    };
+    if token.split('.').count() != 3 || !token.split('.').all(part) {
+        return Err("userToken is not the access token of a signed-in person".into());
+    }
+    Ok(format!("Bearer {token}"))
 }
 
 fn blasto_supabase_table(table: &str, query: &str) -> Result<String, String> {
