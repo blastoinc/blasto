@@ -35,6 +35,17 @@ fn blasto_crypto_transport(request: BlastoCryptoRequest) -> Result<String, Strin
             let code = blasto_crypto_code_bytes(&request.expected, 40)?;
             Ok(ring::hmac::verify(&key, text, &code).is_ok().to_string())
         }
+        "verifyEd25519" => {
+            use ring::signature::{UnparsedPublicKey, ED25519};
+            let signature = blasto_crypto_unwrap(&request.expected)?;
+            let key = blasto_crypto_unwrap(&request.issuer)?;
+            // The fixed start of the wrapper names the kind of key.
+            let start = [0x30, 0x2a, 0x30, 5, 6, 3, 0x2b, 0x65, 0x70, 3, 0x21, 0];
+            let key = if key.len() == 32 { &key[..] } else {
+                key.strip_prefix(&start).ok_or("use an Ed25519 public key, as hex or base64")?
+            };
+            Ok(UnparsedPublicKey::new(&ED25519, key).verify(text, &signature).is_ok().to_string())
+        }
         "signJwt" => blasto_crypto_new_token(&request),
         "verifyJwt" => blasto_crypto_open_token(&request),
         "encrypt" => blasto_crypto_seal(&request),
@@ -106,6 +117,15 @@ fn blasto_crypto_code_bytes(code: &str, hex_digits: usize) -> Result<Vec<u8>, St
         return hex::decode(code).map_err(|_| BLASTO_CRYPTO_FAILED.into());
     }
     STANDARD.decode(code).map_err(|_| "the code is not valid base64".into())
+}
+
+// The size was checked, and only hex uses one of these lengths.
+fn blasto_crypto_unwrap(value: &str) -> Result<Vec<u8>, String> {
+    if matches!(value.len(), 64 | 128) || (value.len() == 88 && !value.ends_with('=')) {
+        return hex::decode(value).map_err(|_| BLASTO_CRYPTO_FAILED.into());
+    }
+    let value = value.trim_end_matches('=').replace('+', "-").replace('/', "_");
+    blasto_crypto_token_part(&value).ok_or_else(|| "the text is not valid base64".into())
 }
 
 const BLASTO_CRYPTO_BAD_TOKEN: &str = "the token is damaged";

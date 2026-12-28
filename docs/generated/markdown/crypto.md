@@ -62,6 +62,14 @@ Return true if the HMAC-SHA1 code matches and false if not.
 
 Example: `verifyHmacSha1("Tea", hmacSha1("Tea", { keyEnv: "NOTE_KEY" }), { keyEnv: "NOTE_KEY" })`
 
+## verifyEd25519
+
+`verifyEd25519(text: string, signature: string, publicKey: string): boolean`
+
+Return true if an Ed25519 signature matches the text and the public key, and false if not.
+
+Example: `verifyEd25519("Tea", hexEncode("a signature has exactly sixty-four bytes, so this one has as many"), hexEncode("a public key has thirty-two bytes"))`
+
 ## signJwt
 
 `signJwt(claimsJson: string, keyId: string): string`

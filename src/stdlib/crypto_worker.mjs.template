@@ -64,6 +64,20 @@ async function host_crypto(request, env) {
     return '=' + await crypto.subtle.verify('HMAC', await macKey('verify', hash), code, data)
   }
 
+  // The size was checked, and only hex uses one of these lengths.
+  const unwrap = value => [64, 128].includes(value.length) || (value.length === 88 && !value.endsWith('='))
+    ? fromHex(value) : fromBase64Url(value.replace(/=+$/, '').replaceAll('+', '-').replaceAll('/', '_'))
+  const checkSignature = async () => {
+    const [signature, wrapped] = [expected, issuer].map(unwrap)
+    if (!signature || !wrapped) return '!the text is not valid base64'
+    // The fixed start of the wrapper names the kind of key.
+    if (wrapped.length !== 32 && toHex(wrapped.subarray(0, 12)) !== '302a300506032b6570032100') {
+      return '!use an Ed25519 public key, as hex or base64'
+    }
+    const key = await crypto.subtle.importKey('raw', wrapped.slice(-32), { name: 'Ed25519' }, false, ['verify'])
+    return '=' + await crypto.subtle.verify('Ed25519', key, signature, data)
+  }
+
   // Each signing method for a token, with the kind of key it needs.
   const methods = {
     RS256: { kty: 'RSA', name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
@@ -188,6 +202,8 @@ async function host_crypto(request, env) {
         return '=' + toHex(await crypto.subtle.sign('HMAC', await macKey('sign', 'SHA-1'), data))
       case 'verifyHmacSha1':
         return await checkMac('SHA-1', 40)
+      case 'verifyEd25519':
+        return await checkSignature()
       case 'signJwt':
         return await newToken()
       case 'verifyJwt':

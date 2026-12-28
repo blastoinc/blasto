@@ -54,6 +54,15 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("text"), Input::Text("code")],
         },
         Function {
+            name: "verifyEd25519",
+            rust: "blasto_crypto_verify_ed25519",
+            inputs: &[
+                Input::Text("text"),
+                Input::Text("signature"),
+                Input::Text("publicKey"),
+            ],
+        },
+        Function {
             name: "signJwt",
             rust: "blasto_crypto_sign_jwt",
             inputs: &[Input::Text("claimsJson"), Input::Text("keyId")],

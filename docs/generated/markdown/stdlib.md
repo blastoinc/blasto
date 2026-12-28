@@ -2123,6 +2123,7 @@ Guide: `docs/language/crypto.md`
 | `verifyHmacSha256(text: string, code: string): boolean` | `boolean` | Return true if the HMAC matches and false if not. |
 | `hmacSha1(text: string): string` | `string` | Return an HMAC-SHA1 code as 40 lowercase hex digits, for services that still use it. |
 | `verifyHmacSha1(text: string, code: string): boolean` | `boolean` | Return true if the HMAC-SHA1 code matches and false if not. |
+| `verifyEd25519(text: string, signature: string, publicKey: string): boolean` | `boolean` | Return true if an Ed25519 signature matches the text and the public key, and false if not. |
 | `signJwt(claimsJson: string, keyId: string): string` | `string` | Sign a token with a private key and return it. Add a key ID, or empty text for none. |
 | `verifyJwt(token: string, keysJson: string, issuer: string, audience: string): string` | `string` | Check a sign-in token against public keys, an issuer and an audience, and return its claims as JSON. |
 | `encrypt(plaintext: string): string` | `string` | Lock text with AES-GCM and return base64. |

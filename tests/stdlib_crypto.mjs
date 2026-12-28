@@ -67,6 +67,29 @@ const badKey = name => `failed environment variable ${name} must hold a PKCS#8 p
 const hmac = (name, value, key = 'CAFE_SECRET') => `${name}(${value}{ keyEnv: "${key}" })`
 const tea = '"Tea & más", '
 
+// A signature and its key can be hex or either kind of base64.
+const signature = (text = 'Tea & más', name = 'ed') => sign(null, text, pairs[name].privateKey)
+const wrapped = pairs.ed.publicKey.export({ type: 'spki', format: 'der' })
+const plainKey = wrapped.subarray(-32)
+const checks = (code, key) => `verifyEd25519(${tea}${JSON.stringify(code)}, ${JSON.stringify(key)})`
+const badCode = 'failed use a signature of 64 bytes, as hex or base64'
+const badPublic = 'failed use an Ed25519 public key, as hex or base64'
+const signatures = [
+  ...['hex', 'base64', 'base64url'].flatMap(form => [wrapped, plainKey].map(key =>
+    [checks(signature().toString(form), key.toString(form)), 'true'])),
+  [checks(signature().toString('hex').toUpperCase(), plainKey.toString('hex').toUpperCase()), 'true'],
+  [checks(signature('Coffee').toString('hex'), plainKey.toString('hex')), 'false'],
+  [checks(signature().toString('hex'), generateKeyPairSync('ed25519').publicKey.export({ type: 'spki', format: 'der' }).toString('hex')), 'false'],
+  [checks('00'.repeat(64), plainKey.toString('hex')), 'false'],
+  [checks('', plainKey.toString('hex')), badCode],
+  [checks(signature().toString('hex').slice(2), plainKey.toString('hex')), badCode],
+  [checks(signature().toString('hex') + ' ', plainKey.toString('hex')), badCode],
+  [checks(signature().toString('hex'), ''), badPublic],
+  [checks(signature().toString('hex'), plainKey.subarray(1).toString('hex')), badPublic],
+  // A wrapper for another kind of key.
+  [checks(signature().toString('hex'), wrapped.toString('hex').replace('032b6570', '032b656e')), badPublic],
+]
+
 const cases = [
   [hmac('hmacSha1', tea), mac('sha1', 'hex')],
   [hmac('verifyHmacSha1', `${tea}"${mac('sha1', 'hex')}", `), 'true'],
@@ -77,6 +100,7 @@ const cases = [
   [hmac('verifyHmacSha256', `${tea}"${mac('sha256', 'hex')}", `), 'true'],
   [hmac('verifyHmacSha256', `${tea}"${mac('sha256', 'base64')}", `), 'true'],
   [hmac('verifyHmacSha256', `${tea}"${mac('sha256', 'base64', 'Coffee')}", `), 'false'],
+  ...signatures,
   // The last letter before "=" holds spare bits that must be zero.
   [hmac('verifyHmacSha256', `${tea}"${'A'.repeat(42)}B=", `), 'failed the code is not valid base64'],
   [hmac('hmacSha1', tea, 'NOT_SET'), 'failed missing environment variable NOT_SET'],
@@ -124,7 +148,7 @@ const signing = [['RSA_KEY', 'RS256', 'rsa'], ['EC_KEY', 'ES256', 'ec'], ['ED_KE
 const signed = signing.map(([name]) => hmac('signJwt', `${JSON.stringify(claims(good))}, "tea-1", `, name))
 
 const calls = [...cases.map(([call]) => call), ...signed]
-const source = `import { hmacSha1, verifyHmacSha1, verifyHmacSha256, signJwt, verifyJwt } from "blasto:crypto";
+const source = `import { hmacSha1, verifyEd25519, verifyHmacSha1, verifyHmacSha256, signJwt, verifyJwt } from "blasto:crypto";
 
 @GET("/case", "reply", n <= ${calls.length - 1}) function run(n: u32): string {
 ${calls.map((call, n) => `  if (n === ${n}) { if (const reply = ${call}) { return reply; } else (const reason) { return "failed " + reason; } }`).join('\n')}
