@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Open a WebSocket again after a break
+
+Source preview. A WebSocket that broke off stayed closed, so a program that runs all day had to notice that and connect again itself. `connect` now takes `reconnect` and `startWith`.
+
+- `startWith` goes out first on every connection, because most services forget what a visitor asked for.
+- One call opens the connection at most once. A service that turns everyone away cannot keep a program busy, and the program hears the reason.
+- `nextFull` reports the break. `next` returns only text, so it goes on without a word.
+- A normal goodbye is still the end.
+
+`tests/websocket.mjs` breaks connections off, restarts a server on the same port and compares a native program, a Worker and Cloudflare's local runtime.
+
+[language.blastospec](spec/language.blastospec) revision 73 changes the rule for owner review. No website or package was published.
 ## Save and read any file with the storage functions
 
 Source preview. `s3Put`, `blobPut`, `storagePut`, `putFile`, `spacesPut`, `r2Put`, `kvPut` and the `upload` functions could save only text. Now they take the `Content-Type` with `;base64` that `put` in `blasto:s3` already knew, and most of them keep other headers too. Twelve new functions whose names end in `Bytes` read any file of up to 16 MiB as base64.

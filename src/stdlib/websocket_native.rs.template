@@ -188,7 +188,7 @@ async fn blasto_websocket_pump(
                 state.size += match &event {
                     BlastoWebsocketEvent::Text(text) => text.len(),
                     BlastoWebsocketEvent::Bytes(bytes) => bytes.len(),
-                    BlastoWebsocketEvent::Closed(..) => 0,
+                    _ => 0,
                 };
                 // Many tiny messages take room too.
                 state.size += 64;
@@ -215,13 +215,34 @@ impl BlastoWebsocketSource {
         self.end.map_or(limit, |end| end.min(limit))
     }
 
+    fn again(
+        &mut self,
+        id: u32,
+        mut request: BlastoHttpRequest,
+        protocols: &[String],
+        pause: u64,
+    ) -> Result<(), String> {
+        let left = |end: std::time::Instant| end.saturating_duration_since(std::time::Instant::now());
+        let pause = std::time::Duration::from_millis(pause);
+        std::thread::sleep(self.end.map_or(pause, |end| pause.min(left(end))));
+        // A server's limit still covers everything.
+        if let Some(end) = self.end {
+            request.timeout_ms = Some(left(end).as_millis() as u64);
+            if left(end).is_zero() {
+                return Err("request timed out".into());
+            }
+        }
+        *self = blasto_websocket_start(id, request, protocols)?;
+        Ok(())
+    }
+
     fn send(&mut self, message: BlastoWebsocketEvent) -> Result<(), String> {
         use tokio_tungstenite::tungstenite::Message;
 
         let message = match message {
             BlastoWebsocketEvent::Text(text) => Message::Text(text.into()),
             BlastoWebsocketEvent::Bytes(bytes) => Message::Binary(bytes.into()),
-            BlastoWebsocketEvent::Closed(..) => return Ok(()),
+            _ => return Ok(()),
         };
         self.say(message, self.limit())
     }

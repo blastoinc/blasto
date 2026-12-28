@@ -69,6 +69,7 @@ const seen = []
 const goodbye = (code, reason = '') => Buffer.concat([Buffer.from([code >> 8, code & 255]), Buffer.from(reason)])
 const photo = Buffer.from([0x89, 0x50, 0, 0xff, 0xfe, 10])
 let tries = 0
+let restarts = 0
 let active = 0
 const server = createServer((request, response) => response.end('plain page'))
 server.on('upgrade', (request, socket, head) => {
@@ -80,6 +81,8 @@ server.on('upgrade', (request, socket, head) => {
   if (path === '/denied') return refuse(401)
   if (path === '/moved') return refuse(302, 'Location: /echo\r\n')
   if (path === '/plain') return refuse(200)
+  const start = path === '/restart' ? ++restarts % 4 : 0
+  if (start === 3) return refuse(503)
   if (path === '/busy' && ++tries % 3) return refuse(503)
   const key = path === '/liar' ? 'wrong' : headers['sec-websocket-key']
   const chosen = path === '/other' ? 'coffee' : headers['sec-websocket-protocol']?.split(', ')[0]
@@ -91,6 +94,14 @@ server.on('upgrade', (request, socket, head) => {
     if (type === CLOSE) return socket.end(Buffer.from([0x88, body.length, ...body]))
     if (type === PONG || type === PING) return
     if (path === '/echo') return say(type, body)
+    // Break off, say that the server restarts, refuse once and then stay.
+    if (path === '/restart') {
+      if (String(body) !== 'hello') return
+      if (start === 1) { say(TEXT, 'Tea'); return wait(50).then(() => socket.destroy()) }
+      say(TEXT, start === 2 ? 'Pie' : 'Jam')
+      return say(CLOSE, start === 2 ? goodbye(1012, 'back soon') : goodbye(1000))
+    }
+    if (path === '/deaf') return visit.got.length === 1 && seen.filter(other => other.url === url).length % 2 ? socket.destroy() : say(type, body)
     if (path === '/orders') {
       say(TEXT, JSON.stringify({ order: String(body), minutes: 3 }))
       if (visit.got.length === 2) say(CLOSE, goodbye(1000, 'closed for today'))
@@ -177,6 +188,7 @@ function open(url: string, kind: string): string {
     if (kind === "secret") { return connect(url, { bearerEnv: "CAFE_TOKEN", queryEnv: { key: "CAFE_KEY" }, headers: { "X-Table": "3" }, headersEnv: { "X-Pin": "CAFE_PIN" } }); }
     if (kind === "protocol") { return connect(url, { protocol: "tea.v2, tea.v1" }); }
     if (kind === "retry") { return connect(url, { maxRetries: 2 }); }
+    if (kind === "again") { return connect(url, { reconnect: true, startWith: "hello", timeoutMs: 5000 }); }
     if (kind === "short") { return connect(url, { timeoutMs: 400 }); }
     return connect(url);
 }
@@ -230,6 +242,17 @@ function main(url: string, kind: string, step: string): void {
     if (step === "busy") {
         // Wait for something else while the messages pile up.
         say(read(connect(url.replace("flood", "late")) ?? ""));
+    }
+    if (step === "texts") {
+        let text = read(socket);
+        while (text !== "") { say(text); text = read(socket); }
+        say("closed");
+    }
+    if (step === "resend") {
+        // The first connection is gone by now.
+        say(read(socket));
+        say(send(socket, "Tea"));
+        say(read(socket));
     }
     if (step === "leave") { say(send(socket, "Tea")); }
 }
@@ -348,6 +371,42 @@ try {
   await same(['{"type":"text","text":"Tea"}', '!the connection broke off'], '/broken', 'full')
   await same([String(2 << 20), ''], '/large', 'size')
   await same(['!no message came in time', '!no message came in time', 'Tea at last'], '/late', 'patient', 'short')
+  // A connection that breaks off comes back, and says hello each time.
+  for (const visits of await same(['Tea', 'Pie', 'Jam', 'closed'], '/restart', 'texts', 'again')) {
+    assert.equal(visits.length, 4)
+    for (const at of [0, 1, 3]) assert.equal(String(visits[at].got[0][1]), 'hello')
+  }
+  await same(['{"type":"text","text":"Tea"}', '{"type":"reconnected"}', '{"type":"text","text":"Pie"}', '{"type":"reconnected"}', '{"type":"text","text":"Jam"}', '{"type":"close","code":1000,"reason":""}', '!this connection is closed'], '/restart', 'full', 'again')
+  await same(['hello', 'OK', 'Tea'], '/deaf', 'resend', 'again')
+  // The whole server is away for a while.
+  let kitchens = []
+  const cook = (port, words) => new Promise(ready => {
+    const away = createServer()
+    away.on('upgrade', (request, socket, head) => {
+      socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(request.headers['sec-websocket-key'])}\r\n\r\n`)
+      const say = line(socket, false, type => { if (type === CLOSE) socket.end() }, head)
+      say(TEXT, words)
+      if (words === 'back') return say(CLOSE, goodbye(1000))
+      setTimeout(() => {
+        // Stop listening first, so nobody comes in during the break.
+        const same = away.address().port
+        away.close(() => setTimeout(() => cook(same, 'back'), 1200))
+        socket.destroy()
+      }, 50)
+    })
+    kitchens.push(away)
+    away.listen(port, '127.0.0.1', () => ready(away.address().port))
+  })
+  try {
+    for (const [name, start] of Object.entries(targets)) {
+      const port = await cook(0, 'here')
+      assert.equal(await start([`ws://127.0.0.1:${port}/`, 'again', 'texts']), 'here\nback\nclosed', name)
+      kitchens.forEach(one => { one.closeAllConnections(); one.close() })
+      kitchens = []
+    }
+  } finally {
+    kitchens.forEach(one => one.close())
+  }
   // The end of the program closes what it left open.
   await same('OK', '/echo', 'leave')
 

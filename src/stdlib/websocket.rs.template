@@ -10,20 +10,110 @@ struct BlastoWebsocketOptions {
     protocol: Option<String>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
+    reconnect: Option<bool>,
+    start_with: Option<String>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 enum BlastoWebsocketEvent {
     Text(String),
     Bytes(Vec<u8>),
     // The other side ended the connection with this code and reason.
     Closed(u16, String),
+    // This side opened the connection again.
+    Opened,
 }
 
 struct BlastoWebsocketLine {
     source: BlastoWebsocketSource,
-    // A message that `next` could not return as text. `nextFull` gets it.
-    kept: Option<Vec<u8>>,
+    // Messages to return before new ones. The first can be one that `next` could
+    // not return as text. `nextFull` gets it.
+    kept: std::collections::VecDeque<BlastoWebsocketEvent>,
+    start_with: Option<String>,
+    // How to open the connection again, if the program wants that.
+    again: Option<(BlastoHttpRequest, Vec<String>)>,
+    down: bool,
+    // Openings in a row that brought no message.
+    tries: u32,
+}
+
+impl BlastoWebsocketLine {
+    // The next message, from a new connection if the old one is gone. One call
+    // opens it once, so the program hears of a service that stays away.
+    fn pull(&mut self, id: u32) -> Result<Option<BlastoWebsocketEvent>, String> {
+        if let Some(event) = self.kept.pop_front() {
+            return Ok(Some(event));
+        }
+        if !self.down {
+            let event = self.source.pull();
+            self.down = self.again.is_some() && blasto_websocket_lost(&event);
+            if !self.down {
+                if matches!(event, Ok(Some(_))) {
+                    self.tries = 0;
+                }
+                return event;
+            }
+        }
+        self.reopen(id)?;
+        Ok(Some(BlastoWebsocketEvent::Opened))
+    }
+
+    fn reopen(&mut self, id: u32) -> Result<(), String> {
+        let Some((request, protocols)) = &self.again else { return Err(BLASTO_WEBSOCKET_CLOSED.into()) };
+        // Give a service that turns everyone away some time.
+        let pause = if self.tries == 0 { 0 } else { blasto_http_backoff(250, self.tries).min(10_000) };
+        self.tries += 1;
+        self.source.again(id, request.clone(), protocols, pause)?;
+        if let Some(text) = &self.start_with {
+            self.source.send(BlastoWebsocketEvent::Text(text.clone()))?;
+        }
+        self.down = false;
+        Ok(())
+    }
+
+    // Send a message, on a new connection if the old one is gone.
+    fn send(&mut self, id: u32, message: BlastoWebsocketEvent) -> Result<(), String> {
+        if self.again.is_none() {
+            return self.source.send(message);
+        }
+        if !self.down {
+            let sent = self.source.send(message.clone());
+            if !matches!(&sent, Err(reason) if reason == BLASTO_WEBSOCKET_CLOSED) {
+                return sent;
+            }
+            // What came in before the end can still be read.
+            loop {
+                let event = self.source.pull();
+                if blasto_websocket_lost(&event) {
+                    self.down = true;
+                    break;
+                }
+                match event {
+                    Ok(Some(event)) => {
+                        let last = matches!(event, BlastoWebsocketEvent::Closed(..));
+                        self.kept.push_back(event);
+                        if last {
+                            return sent;
+                        }
+                    }
+                    _ => return sent,
+                }
+            }
+        }
+        self.reopen(id)?;
+        self.kept.push_back(BlastoWebsocketEvent::Opened);
+        self.source.send(message)
+    }
+}
+
+// Whether the connection ended before the other side was done. These goodbyes
+// say that a server restarts or has no room right now.
+fn blasto_websocket_lost(event: &Result<Option<BlastoWebsocketEvent>, String>) -> bool {
+    match event {
+        Err(reason) => reason == BLASTO_WEBSOCKET_BROKEN,
+        Ok(Some(BlastoWebsocketEvent::Closed(code, _))) => matches!(code, 1001 | 1012 | 1013),
+        Ok(_) => false,
+    }
 }
 
 // A program can keep this many connections open at a time.
@@ -120,6 +210,10 @@ fn blasto_websocket_connect(
     url: String,
     options: BlastoWebsocketOptions,
 ) -> Result<String, String> {
+    let (reconnect, start_with) = (options.reconnect == Some(true), options.start_with.clone());
+    if start_with.as_ref().is_some_and(|text| text.len() > BLASTO_WEBSOCKET_LARGE) {
+        return Err(format!("the message exceeds {}", blasto_http_mib(BLASTO_WEBSOCKET_LARGE)));
+    }
     let (request, protocols) = blasto_websocket_prepare(&url, options)?;
     let id = BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| {
         if lines.open.len() == BLASTO_WEBSOCKET_OPEN {
@@ -133,8 +227,16 @@ fn blasto_websocket_connect(
         }
         Ok(id)
     })?;
-    let source = blasto_websocket_start(id, request, &protocols)?;
-    let line = BlastoWebsocketLine { source, kept: None };
+    let again = reconnect.then(|| {
+        // A service that restarts needs a moment, so try for the whole limit.
+        let retries = 10;
+        (BlastoHttpRequest { retries, ..request.clone() }, protocols.clone())
+    });
+    let mut source = blasto_websocket_start(id, request, &protocols)?;
+    if let Some(text) = &start_with {
+        source.send(BlastoWebsocketEvent::Text(text.clone()))?;
+    }
+    let line = BlastoWebsocketLine { source, kept: Default::default(), start_with, again, down: false, tries: 0 };
     BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
     Ok(id.to_string())
 }
@@ -167,7 +269,7 @@ fn blasto_websocket_say(socket: &str, message: BlastoWebsocketEvent) -> Result<S
     let size = match &message {
         BlastoWebsocketEvent::Text(text) => text.len(),
         BlastoWebsocketEvent::Bytes(bytes) => bytes.len(),
-        BlastoWebsocketEvent::Closed(..) => 0,
+        _ => 0,
     };
     if size > BLASTO_WEBSOCKET_LARGE {
         blasto_websocket_keep(id, line);
@@ -176,7 +278,7 @@ fn blasto_websocket_say(socket: &str, message: BlastoWebsocketEvent) -> Result<S
     }
     // A message that did not go out ends the connection. What came in before
     // that can still be read.
-    let sent = line.source.send(message);
+    let sent = line.send(id, message);
     blasto_websocket_keep(id, line);
     sent.map(|()| "OK".into())
 }
@@ -188,16 +290,20 @@ fn blasto_websocket_next(socket: String) -> Result<String, String> {
         return Ok(String::new());
     };
     loop {
-        let event = match line.kept.take() {
-            Some(bytes) => Some(BlastoWebsocketEvent::Bytes(bytes)),
-            None => line.source.pull()?,
+        let event = match line.pull(id) {
+            Err(reason) if line.down => {
+                blasto_websocket_keep(id, line);
+                return Err(reason);
+            }
+            event => event?,
         };
         let reply = match event {
+            Some(BlastoWebsocketEvent::Opened) => continue,
             Some(BlastoWebsocketEvent::Text(text)) if text.is_empty() => continue,
             Some(BlastoWebsocketEvent::Closed(..)) => return Ok(String::new()),
             Some(BlastoWebsocketEvent::Text(text)) => Ok(text),
             Some(BlastoWebsocketEvent::Bytes(bytes)) => {
-                line.kept = Some(bytes);
+                line.kept.push_front(BlastoWebsocketEvent::Bytes(bytes));
                 Err("this message is a file, not text. Read it with nextFull".into())
             }
             None => Err(BLASTO_WEBSOCKET_QUIET.into()),
@@ -212,11 +318,15 @@ const BLASTO_WEBSOCKET_QUIET: &str = "no message came in time";
 // The next message as JSON, whatever it holds.
 fn blasto_websocket_next_full(socket: String) -> Result<String, String> {
     let (id, mut line) = blasto_websocket_take(&socket)?.ok_or(BLASTO_WEBSOCKET_CLOSED)?;
-    let event = match line.kept.take() {
-        Some(bytes) => Some(BlastoWebsocketEvent::Bytes(bytes)),
-        None => line.source.pull()?,
+    let event = match line.pull(id) {
+        Err(reason) if line.down => {
+            blasto_websocket_keep(id, line);
+            return Err(reason);
+        }
+        event => event?,
     };
     let reply = match event {
+        Some(BlastoWebsocketEvent::Opened) => Ok(r#"{"type":"reconnected"}"#.into()),
         Some(BlastoWebsocketEvent::Text(text)) => {
             Ok(format!(r#"{{"type":"text","text":{}}}"#, blasto_http_quote(&text)))
         }

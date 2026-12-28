@@ -152,6 +152,14 @@
     {
       "description": "How long to wait for the connection and then for each message, in milliseconds.",
       "name": "timeoutMs"
+    },
+    {
+      "description": "Open the connection again when it breaks off. Messages in between are lost.",
+      "name": "reconnect"
+    },
+    {
+      "description": "A text to send each time the connection opens, such as what you want to hear about.",
+      "name": "startWith"
     }
   ],
   "summary": "Keep a connection open and exchange messages, such as in a chat.",

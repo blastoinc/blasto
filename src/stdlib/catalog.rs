@@ -372,6 +372,8 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("websocket", "queryEnv", "Parts after the ? of the address whose values come from environment variables."),
     ("websocket", "protocol", "The name of the message format that both sides agree on, such as graphql-transport-ws."),
     ("websocket", "maxRetries", "How many more times to try to connect."),
+    ("websocket", "reconnect", "Open the connection again when it breaks off. Messages in between are lost."),
+    ("websocket", "startWith", "A text to send each time the connection opens, such as what you want to hear about."),
     ("websocket", "timeoutMs", "How long to wait for the connection and then for each message, in milliseconds."),
     (
         "sql",

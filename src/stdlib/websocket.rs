@@ -84,6 +84,16 @@ pub(super) static MODULE: Module = Module {
             rust: "timeout_ms",
             kind: OptionKind::Count,
         },
+        OptionField {
+            name: "reconnect",
+            rust: "reconnect",
+            kind: OptionKind::Flag,
+        },
+        OptionField {
+            name: "startWith",
+            rust: "start_with",
+            kind: OptionKind::TextFor(&["connect"]),
+        },
     ],
     options_type: "BlastoWebsocketOptions",
     renamed: &[
@@ -243,6 +253,59 @@ mod runtime {
         for other in ["", "tea", "0", "4000000000"] {
             assert!(blasto_websocket_next(other.into()).is_err(), "{other}");
         }
+    }
+
+    #[test]
+    fn a_lost_connection_opens_again_if_the_program_wants_that() {
+        let start = |replies: &[&'static str]| {
+            REPLIES.with_borrow_mut(|all| *all = [&["", ""], replies].concat());
+            ASKED.with_borrow_mut(Vec::clear);
+            let options = BlastoWebsocketOptions {
+                reconnect: Some(true),
+                start_with: Some("hello".into()),
+                ..Default::default()
+            };
+            blasto_websocket_connect("wss://cafe.example".into(), options).unwrap()
+        };
+        let asked = |part: &str| {
+            ASKED.with_borrow(|all| all.iter().filter(|text| text.contains(part)).count())
+        };
+        let broken = "!the connection broke off";
+        // The program gets the next text and does not notice the break.
+        let socket = start(&["tTea", broken, "", "", "tPie", "c1012 ", "", "", "tJam"]);
+        for text in ["Tea", "Pie", "Jam"] {
+            assert_eq!(blasto_websocket_next(socket.clone()).unwrap(), text);
+        }
+        assert_eq!(asked(r#""shape":"open""#), 3);
+        assert_eq!(asked(r#""text":"hello""#), 3);
+
+        // While the service stays away, each call says so and tries again later.
+        let socket = start(&[broken, "!HTTP 503", "!HTTP 503", "", "", "c1000 "]);
+        let full = || blasto_websocket_next_full(socket.clone());
+        assert_eq!(full().unwrap_err(), "HTTP 503");
+        assert_eq!(full().unwrap_err(), "HTTP 503");
+        assert_eq!(full().unwrap(), r#"{"type":"reconnected"}"#);
+        assert!(full().unwrap().contains(r#""type":"close","code":1000"#));
+        assert_eq!(full().unwrap_err(), BLASTO_WEBSOCKET_CLOSED);
+        assert_eq!(asked(r#""pause":0"#), 2);
+        assert_eq!(asked(r#""pause":500"#), 1);
+        assert_eq!(asked(r#""pause":1000"#), 1);
+
+        // Sending opens it too. What came in before the break is still there.
+        let socket = start(&["!this connection is closed", "tLast", broken]);
+        let sent = blasto_websocket_send(socket.clone(), "Tea".into());
+        assert_eq!(sent.unwrap(), "OK");
+        assert_eq!(asked(r#""text":"Tea""#), 2);
+        REPLIES.with_borrow_mut(|all| *all = vec!["tNew"]);
+        assert_eq!(blasto_websocket_next(socket.clone()).unwrap(), "Last");
+        assert_eq!(blasto_websocket_next(socket).unwrap(), "New");
+
+        // A service that said goodbye is done.
+        let socket = start(&["!this connection is closed", "c1000 "]);
+        let sent = blasto_websocket_send(socket.clone(), "Tea".into());
+        assert_eq!(sent.unwrap_err(), BLASTO_WEBSOCKET_CLOSED);
+        assert_eq!(blasto_websocket_next(socket).unwrap(), "");
+        assert_eq!(asked(r#""shape":"open""#), 1);
     }
 
     #[test]

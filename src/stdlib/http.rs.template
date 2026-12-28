@@ -42,6 +42,7 @@ struct BlastoHttpBody {
     limit: usize,
 }
 
+#[derive(Clone)]
 struct BlastoHttpRequest {
     method: &'static str,
     url: String,
