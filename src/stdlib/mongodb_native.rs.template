@@ -60,6 +60,7 @@ async fn blasto_mongodb_client(key: &'static str) -> Result<mongodb::Client, Str
             mongodb::error::ErrorKind::InvalidArgument { .. } => invalid(),
             _ => blasto_mongodb_reason(&error),
         })?;
+    blasto_mongodb_name(&mut options)?;
     // Stop before the whole call does, so the reason names the connection.
     let wait = std::time::Duration::from_secs(__BLASTO_SECONDS__) / 2;
     options.server_selection_timeout = Some(wait);
@@ -68,6 +69,26 @@ async fn blasto_mongodb_client(key: &'static str) -> Result<mongodb::Client, Str
         clients.push((key, client.clone()));
     }
     Ok(client)
+}
+
+// The driver sends a user name as it is, but a comma ends the name in the sign-in
+// message. Write the comma in its safe form. SHA-1 also mixes the name into the
+// password, so there the safe form cannot work.
+fn blasto_mongodb_name(options: &mut mongodb::options::ClientOptions) -> Result<(), String> {
+    use mongodb::options::AuthMechanism::{ScramSha1, ScramSha256};
+
+    let Some(user) = options.credential.as_mut() else { return Ok(()) };
+    let Some(name) = user.username.as_mut().filter(|name| name.contains(',')) else { return Ok(()) };
+    match user.mechanism {
+        None | Some(ScramSha256) => {
+            *name = name.replace('=', "=3D").replace(',', "=2C");
+            // Asking the server for the kinds of this user would send the safe form as the name.
+            user.mechanism = Some(ScramSha256);
+            Ok(())
+        }
+        Some(ScramSha1) => Err("a MongoDB user name with a comma needs SCRAM-SHA-256".to_string()),
+        _ => Ok(()),
+    }
 }
 
 // Extended JSON gives ids and dates a form, such as {"$oid":"..."}.

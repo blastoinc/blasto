@@ -32,6 +32,15 @@ Source preview. A program could download a photo but not save it, because [`blas
 
 [language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
 
+## MongoDB user names with a comma
+
+Source preview. A native program can now sign in to [MongoDB](docs/language/mongodb.md) as a user whose name has a comma, such as `lee, a=b`. A Worker already could.
+
+- The Rust package sends the name as it is, but a comma ends the name in the sign-in message. Blasto now writes the comma in its safe form.
+- This works with SCRAM-SHA-256. The older SCRAM-SHA-1 also mixes the name into the password, so a native program stops there with a reason.
+
+`tests/mongodb.mjs` signs in to a real MongoDB 8 server with such a name from both targets. It fails without the change. No website or package was published.
+
 ## Longer lists of else if
 
 Source preview. A list of choices stopped at 31 `else if` branches, because each one counted as a [nesting level](docs/language/syntax.md#loop-limits). An `if` with all its branches is now one level and can have 256 of them. Blocks inside each other still stop at 32 levels. Lists inside each other share the 256.
