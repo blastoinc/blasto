@@ -352,12 +352,12 @@ try {
     const books = `${side}-books`
     await is('OK', 'createTopic', books)
     // Code 51 means that the last transaction is still ending. With 14 to 16
-    // the server is still getting ready for its first one. Code 6 means that
-    // the server has not yet heard that it leads the new topic.
+    // the server is still getting ready for its first one. Codes 3 and 6 mean
+    // that the server has not yet heard of the new topic, or that it leads it.
     const ready = async (code, ...args) => {
       for (let tries = 0; ; tries++) {
         const reply = await json('command', ...args)
-        if (tries === 200 || ![6, 14, 15, 16, 51].includes(code(reply))) return reply
+        if (tries === 200 || ![3, 6, 14, 15, 16, 51].includes(code(reply))) return reply
         await wait(100)
       }
     }
