@@ -132,6 +132,11 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("id")],
         },
         Function {
+            name: "waitForMail",
+            rust: "blasto_imap_wait_for_mail",
+            inputs: &[Input::Text("after")],
+        },
+        Function {
             name: "command",
             rust: "blasto_imap_command",
             inputs: &[Input::Text("command"), Input::Values("values")],
@@ -178,7 +183,13 @@ pub(super) static MODULE: Module = Module {
                 "trash",
                 "deleteMessage",
                 "command",
+                "waitForMail",
             ]),
+        },
+        OptionField {
+            name: "timeoutMs",
+            rust: "timeout_ms",
+            kind: OptionKind::CountFor(&["waitForMail"]),
         },
         OptionField {
             name: "uid",
@@ -214,6 +225,7 @@ pub(super) static MODULE: Module = Module {
         ("move", "addLabel"),
         ("moveMessage", "addLabel"),
         ("run", "command"),
+        ("idle", "waitForMail"),
     ],
     runtime: include_str!("imap.rs.template"),
     offline: include_str!("imap_offline.rs.template"),
@@ -303,6 +315,39 @@ mod runtime {
             let text = format!("=?{set}?Q?cost_=80_=93caf=E9=94.csv?=");
             assert_eq!(blasto_imap_words(&text), "cost € “café”.csv");
         }
+    }
+
+    #[test]
+    fn waiting_starts_after_one_message() {
+        let wait = |after: &str, timeout_ms| {
+            let options = BlastoImapOptions {
+                timeout_ms,
+                ..Default::default()
+            };
+            blasto_imap_wait_for_mail(after.into(), options)
+        };
+        for after in ["", "0", "12", "4294967295"] {
+            assert_eq!(wait(after, None).unwrap(), "EXAMINE <INBOX>");
+        }
+        for after in ["-1", "+1", "1:*", "4294967296", " 1", "tea"] {
+            assert!(
+                wait(after, None).unwrap_err().contains("uid: true"),
+                "{after}"
+            );
+        }
+        for time in [0, 600_001] {
+            assert!(wait("", Some(time)).unwrap_err().contains("timeoutMs"));
+        }
+        assert_eq!(
+            blasto_imap_first(b"* SEARCH 9 12 11\r\na4 OK\r\n", 9),
+            Some(11)
+        );
+        // The range 13:* also gives the last message when nothing is newer.
+        assert_eq!(blasto_imap_first(b"* search 12\r\na4 OK 99\r\n", 12), None);
+        assert_eq!(blasto_imap_next(b"* OK [uidnext 43] Next\r\n"), Some(43));
+        assert_eq!(blasto_imap_next(b"* OK ready\r\n"), None);
+        assert!(blasto_imap_more(b"* 4 exists"));
+        assert!(!blasto_imap_more(b"* 4 FETCH (FLAGS (EXISTS))"));
     }
 
     #[test]

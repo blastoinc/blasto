@@ -635,6 +635,7 @@ Example: `listMessages("tea")`
 - `archive(id: string): string`: Archive a message. Example: `archive("12")`
 - `trash(id: string): string`: Move a message to trash. Example: `trash("12")`
 - `deleteMessage(id: string): string`: Delete a message. Example: `deleteMessage("12")`
+- `waitForMail(after: string): string`: Wait for the first message after this one and return its lasting ID. Example: `waitForMail("1042")`
 - `command(command: string, values?: list | string): string`: Send any IMAP command and read the whole reply. Example: `command("SEARCH SUBJECT ?", ["tea"])`
 
 ### blasto:smtp

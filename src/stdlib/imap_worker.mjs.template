@@ -10,12 +10,14 @@ const imapLimit = 1024 * 1024
 async function host_imap(request, env) {
   let open
   let timer
+  // Signing in is over and only new mail is missing.
+  let waits = false
   const late = new Promise((_, reject) => {
-    timer = setTimeout(() => reject('the mail server took too long to answer'), 30000)
+    timer = setTimeout(() => reject(waits ? 'no new mail came in time' : 'the mail server took too long to answer'), request.wait?.ms ?? 30000)
   })
   // A string is a fixed reason. Anything else could hold private details.
   try {
-    return '=' + await Promise.race([imapRun(request, env, socket => { open = socket }), late])
+    return '=' + await Promise.race([imapRun(request, env, socket => { open = socket }, () => { waits = true }), late])
   } catch (error) {
     return '!' + (typeof error === 'string' ? error : imapFailed)
   } finally {
@@ -24,7 +26,7 @@ async function host_imap(request, env) {
   }
 }
 
-async function imapRun(request, env, opened) {
+async function imapRun(request, env, opened, waits) {
   const [user, url, password] = [request.user, request.url, request.token || request.password].map(name => {
     const value = env?.[name]
     if (typeof value !== 'string' || !value) throw `missing environment variable ${name}`
@@ -88,9 +90,30 @@ async function imapRun(request, env, opened) {
     line.keep()
     if (find) line.found(imapFind(last, find, request.uid))
   }
+  if (request.wait) {
+    waits()
+    last = String(await imapWatch(line, last, request.wait.after, await offered('IDLE')))
+  }
   await line.write('z LOGOUT\r\n').catch(() => {})
   if (!request.show) return 'OK'
   return request.bytes ? last : new TextDecoder('utf-8', { ignoreBOM: true }).decode(imapBytes(last))
+}
+
+// Wait for a message after this one and return its lasting number.
+async function imapWatch(line, opened, after, idle) {
+  const numbers = reply => [...reply.matchAll(/^\* SEARCH((?: \d+)*)/gim)].flatMap(([, list]) => list.split(' ').filter(Boolean).map(Number))
+  const more = text => /^\* \d+ EXISTS\b/im.test(text)
+  const next = /\[UIDNEXT (\d+)\]/i.exec(opened)
+  // An old server does not say which number comes next.
+  after ??= next ? next[1] - 1 : numbers(await line.run('UID SEARCH ALL')).reduce((most, id) => Math.max(most, id), 0)
+  for (;;) {
+    const reply = await line.run(`UID SEARCH UID ${Math.min(after + 1, 4294967295)}:*`)
+    const found = numbers(reply).filter(id => id > after)
+    if (found.length) return found.reduce((first, id) => Math.min(first, id))
+    if (more(reply)) continue
+    if (idle) await line.idle(more)
+    else await new Promise(done => setTimeout(done, 1000))
+  }
 }
 
 // Read imaps://host, imap://host:143, host or host:143. Port 993 is encrypted
@@ -237,6 +260,24 @@ function imapLine(socket, sent = 0) {
       }
     },
     run: command => line.ask([['plain', command]]),
+    // Ask the server to speak up, and stop when it has another message.
+    async idle(more) {
+      const tag = `a${++sent} `
+      await line.write(`${tag}IDLE\r\n`)
+      for (let ready = false, found = false; !(ready && found);) {
+        const text = await line.line()
+        if (text.startsWith(tag)) throw imapRefused
+        ready ||= text.startsWith('+')
+        found ||= more(text)
+      }
+      await line.write('DONE\r\n')
+      for (;;) {
+        const text = await line.line()
+        if (!text.startsWith(tag)) continue
+        if (!/^ok\s/i.test(text.slice(tag.length))) throw imapRefused
+        return
+      }
+    },
     // Return what the server offers, in capitals.
     async offers() {
       const lines = (await line.run('CAPABILITY')).toUpperCase().split(/\r?\n/)

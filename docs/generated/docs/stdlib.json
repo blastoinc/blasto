@@ -6674,6 +6674,22 @@
           }
         },
         {
+          "description": "Wait for the first message after this one and return its lasting ID.",
+          "example": "waitForMail(\"1042\")",
+          "inputs": [
+            "after: string"
+          ],
+          "name": "waitForMail",
+          "result": "string",
+          "signature": "waitForMail(after: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
           "description": "Send any IMAP command and read the whole reply.",
           "example": "command(\"SEARCH SUBJECT ?\", [\"tea\"])",
           "inputs": [
@@ -6713,6 +6729,10 @@
         {
           "description": "The folder to work in, instead of the inbox.",
           "name": "folder"
+        },
+        {
+          "description": "How long waitForMail waits, in milliseconds.",
+          "name": "timeoutMs"
         },
         {
           "description": "Use lasting IDs that never come to mean another message.",

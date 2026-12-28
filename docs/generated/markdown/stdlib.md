@@ -662,6 +662,7 @@ Guide: `docs/language/imap.md`
 | `archive(id: string): string` | `string` | Archive a message. |
 | `trash(id: string): string` | `string` | Move a message to trash. |
 | `deleteMessage(id: string): string` | `string` | Delete a message. |
+| `waitForMail(after: string): string` | `string` | Wait for the first message after this one and return its lasting ID. |
 | `command(command: string, values?: list \| string): string` | `string` | Send any IMAP command and read the whole reply. |
 
 ## blasto:smtp
