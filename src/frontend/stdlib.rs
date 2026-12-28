@@ -509,6 +509,9 @@ impl<'a> Parser<'a> {
         if self.std_modules.iter().any(|module| module.uses_http) {
             output.runtime(stdlib::SDKREST);
         }
+        if stdlib::uses_apple(&self.std_modules) {
+            output.runtime(stdlib::APPLE_RUNTIME);
+        }
         if self.std_modules.iter().any(|module| module.portable()) {
             output.runtime(stdlib::VALUES);
         }

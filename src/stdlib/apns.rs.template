@@ -1,6 +1,9 @@
 #[derive(Default)]
 struct BlastoApnsOptions {
     token_env: Option<&'static str>,
+    private_key_env: Option<&'static str>,
+    key_id_env: Option<&'static str>,
+    team_id_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
@@ -16,6 +19,15 @@ fn blasto_apns_call(
     answer: BlastoAnswer,
     options: BlastoApnsOptions,
 ) -> Result<String, String> {
+    let apple = BlastoApple {
+        key_env: options.private_key_env.unwrap_or("APNS_PRIVATE_KEY"),
+        named: options.private_key_env.is_some() || options.key_id_env.is_some() || options.team_id_env.is_some(),
+        id_env: options.key_id_env.unwrap_or("APNS_KEY_ID"),
+        issuer_env: options.team_id_env.unwrap_or("APNS_TEAM_ID"),
+        audience: "",
+        bundle_env: "",
+    };
+    let apple = blasto_apple_choice(apple, options.token_env)?;
     let request = BlastoSdkRestRequest {
         method,
         path,
@@ -29,7 +41,7 @@ fn blasto_apns_call(
         max_retries: options.max_retries,
         timeout_ms: options.timeout_ms,
     };
-    blasto_apns_transport(blasto_sdkrest_ready(request)?)
+    blasto_apns_transport(blasto_sdkrest_ready(request)?, apple)
 }
 
 fn blasto_apns_request(

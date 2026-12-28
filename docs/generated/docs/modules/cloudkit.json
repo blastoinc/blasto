@@ -111,8 +111,16 @@
   "name": "blasto:cloudkit",
   "options": [
     {
-      "description": "The variable with the CloudKit token or key.",
+      "description": "The variable with a CloudKit API token.",
       "name": "tokenEnv"
+    },
+    {
+      "description": "The variable with the private key file from Apple. The program signs with it.",
+      "name": "privateKeyEnv"
+    },
+    {
+      "description": "The variable with the ID of the private key.",
+      "name": "keyIdEnv"
     },
     {
       "description": "The variable with another CloudKit address, such as a local test server.",

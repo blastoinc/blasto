@@ -77,8 +77,20 @@
   "name": "blasto:apns",
   "options": [
     {
-      "description": "The variable with the Apple Push Notification service token or key.",
+      "description": "The variable with a ready-made Apple push token.",
       "name": "tokenEnv"
+    },
+    {
+      "description": "The variable with the private key file from Apple. The program signs with it.",
+      "name": "privateKeyEnv"
+    },
+    {
+      "description": "The variable with the ID of the private key.",
+      "name": "keyIdEnv"
+    },
+    {
+      "description": "The variable with the ID of the Apple developer team.",
+      "name": "teamIdEnv"
     },
     {
       "description": "The variable with another Apple Push Notification service address, such as a local test server.",

@@ -1,3 +1,6 @@
-fn blasto_apns_transport(_request: BlastoSdkRestRequest) -> Result<String, String> {
+fn blasto_apns_transport(
+    _request: BlastoSdkRestRequest,
+    _apple: Option<BlastoApple>,
+) -> Result<String, String> {
     Err("the network is off in tests".into())
 }

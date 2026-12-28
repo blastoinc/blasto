@@ -1,6 +1,8 @@
 #[derive(Default)]
 struct BlastoCloudkitOptions {
     token_env: Option<&'static str>,
+    private_key_env: Option<&'static str>,
+    key_id_env: Option<&'static str>,
     base_url_env: Option<&'static str>,
     web_auth_token_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
@@ -16,6 +18,16 @@ fn blasto_cloudkit_call(
     answer: BlastoAnswer,
     options: BlastoCloudkitOptions,
 ) -> Result<String, String> {
+    let apple = BlastoApple {
+        key_env: options.private_key_env.unwrap_or("CLOUDKIT_PRIVATE_KEY"),
+        named: options.private_key_env.is_some() || options.key_id_env.is_some(),
+        id_env: options.key_id_env.unwrap_or("CLOUDKIT_KEY_ID"),
+        issuer_env: "",
+        audience: "",
+        bundle_env: "",
+    };
+    // Only an API token can go with the web token of a person.
+    let apple = blasto_apple_choice(apple, options.token_env.or(options.web_auth_token_env))?;
     let mut sign_in = vec![("ckAPIToken", options.token_env.unwrap_or("CLOUDKIT_TOKEN"))];
     // Private records also need the token of a signed-in person.
     sign_in.extend(options.web_auth_token_env.map(|key| ("ckWebAuthToken", key)));
@@ -32,7 +44,7 @@ fn blasto_cloudkit_call(
         max_retries: options.max_retries,
         timeout_ms: options.timeout_ms,
     };
-    blasto_cloudkit_transport(blasto_sdkrest_ready(request)?)
+    blasto_cloudkit_transport(blasto_sdkrest_ready(request)?, apple)
 }
 
 fn blasto_cloudkit_request(

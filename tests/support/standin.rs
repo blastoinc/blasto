@@ -15,7 +15,7 @@ fn rustc(dir: &Path, args: &[&str]) {
 /// Turn `main.rs` in this folder into a program.
 pub fn compile(dir: &Path) -> PathBuf {
     let support = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/support");
-    for name in ["reqwest", "tokio"] {
+    for name in ["reqwest", "tokio", "ring"] {
         let source = support.join(format!("{name}.rs"));
         let name = format!("--crate-name={name}");
         let source = source.to_str().unwrap();
@@ -30,6 +30,8 @@ pub fn compile(dir: &Path) -> PathBuf {
         "reqwest=libreqwest.rlib",
         "--extern",
         "tokio=libtokio.rlib",
+        "--extern",
+        "ring=libring.rlib",
     ];
     rustc(dir, &[&["main.rs", "-o", &program], &packages[..]].concat());
     dir.join(program)
