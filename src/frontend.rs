@@ -522,7 +522,7 @@ fn generate_with_text(
             continue;
         }
         if parser.in_library() && (parser.at_word("test") || parser.rest.starts_with('@')) {
-            return parser.error("keep tests and GET routes in the entry file");
+            return parser.error("keep tests and web routes in the entry file");
         }
         if parser.at_word("import") {
             return parser.error("put local imports first and use a command that supports modules");
@@ -696,6 +696,18 @@ fn generate_with_text(
             replacement,
             layout,
         );
+    }
+    let websocket = output.routes.iter().position(|route| route.websocket);
+    if let Some(index) = websocket {
+        if !parser.std_modules.iter().any(|m| m.name == "websocket") {
+            let (line, column) = output.route_locations[index];
+            return Err(Diagnostic {
+                line,
+                column,
+                hint: Hint::None,
+                message: "answer the visitor with next and send from \"blasto:websocket\"".into(),
+            });
+        }
     }
     if layout.files.len() > 1 {
         parser.check_imports(layout.files, &output)?;
@@ -1340,8 +1352,11 @@ impl<'a> Parser<'a> {
         comments
     }
 
-    fn get_route(&mut self) -> Parsed<Route> {
-        self.expect("@GET")?;
+    fn route(&mut self) -> Parsed<Route> {
+        let websocket = self.take("@WEBSOCKET");
+        if !websocket {
+            self.expect("@GET")?;
+        }
         self.expect("(")?;
         let Some((path, rest)) = self.rest.strip_prefix('"').and_then(|s| s.split_once('"')) else {
             return self.error("expected a quoted route path");
@@ -1352,12 +1367,24 @@ impl<'a> Parser<'a> {
         self.rest = rest;
         self.skip();
         let mut route = Route::new(path);
-        if self.take(",") {
+        route.websocket = websocket;
+        let mut more = self.take(",");
+        if websocket && more && self.rest.starts_with('"') {
+            let name = self.rest[1..].split('"').next().unwrap_or_default();
+            if !crate::web::valid_protocol(name) {
+                return self.error("write the protocol as one name, such as \"tea.v1\"");
+            }
+            route.protocol = Some(name.into());
+            self.rest = &self.rest[name.len() + 2..];
+            self.skip();
+            more = self.take(",");
+        } else if !websocket && more {
             self.expect("\"")?;
             route.field = self.ident()?.to_owned();
             self.expect("\"")?;
+            more = self.take(",");
         }
-        if self.take(",") {
+        if more {
             let name = self.name()?;
             let (mut min, mut max) = (None, None);
             loop {
@@ -1425,9 +1452,9 @@ impl<'a> Parser<'a> {
         });
         let annotation = self.rest;
         let mut route = if self.rest.starts_with('@') {
-            let route = self.get_route()?;
+            let route = self.route()?;
             if output.routes.iter().any(|other| other.path == route.path) {
-                return self.error("duplicate GET path");
+                return self.error(format!("duplicate {} path", route.label()));
             }
             Some(route)
         } else {
@@ -1458,7 +1485,7 @@ impl<'a> Parser<'a> {
             let first = self.name()?;
             if self.rest.starts_with('.') {
                 if route.is_some() {
-                    return self.error("use a plain name for an @GET handler and call the namespaced helper inside it");
+                    return self.error("use a plain name for a route's function and call the namespaced helper inside it");
                 }
                 if crate::builtins::is_namespace(first) {
                     return self.error(format!(
@@ -1705,10 +1732,14 @@ impl<'a> Parser<'a> {
         self.in_signature = false;
         let result = result.as_deref();
         if let Some(route) = &mut route {
-            if !pure {
-                return self.error("@GET needs a function that returns a value");
+            if pure == route.websocket {
+                return self.error(if pure {
+                    "@WEBSOCKET needs a void function. Answer the visitor with send"
+                } else {
+                    "@GET needs a function that returns a value"
+                });
             }
-            if let Err(message) = route.finish(name, result.expect("pure helper"), line) {
+            if let Err(message) = route.finish(name, result.unwrap_or("void"), line) {
                 self.rest = annotation;
                 return self.error(message);
             }

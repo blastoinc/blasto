@@ -1,5 +1,6 @@
 const hosts = { __BLASTO_HOSTS__ }
 const maxCalls = 20
+const maxVisitCalls = 1000 // For one visitor who stays for a while.
 const maxParts = 10000 // Parts of open replies, which are not new calls.
 const maxRequest = 33554432 // Room for one upload on top of the printed text.
 
@@ -42,12 +43,19 @@ function closeAll({ open }) {
   for (const reply of open.values()) reply.close()
 }
 
+function canPause() {
+  return typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
+}
+
 async function start(program, args, env, { maxBytes = 4194304 }, print, check = () => {}, run = { open: new Map() }) {
   if (args.some(arg => arg.includes('\0'))) throw new Error('Invalid program input')
   const encoder = new TextEncoder()
   let size = 0
   let calls = 0
   let parts = 0
+  const pause = canPause()
+  // A visitor can stay all day if nothing has to be kept for a new start.
+  const patient = run.visit && pause
   const send = text => {
     size += encoder.encode(text).length
     if (size > maxBytes + 1) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
@@ -58,13 +66,12 @@ async function start(program, args, env, { maxBytes = 4194304 }, print, check = 
     const request = JSON.parse(text)
     // Reading on is not a new call to a service.
     if (request.shape === 'next' || request.shape === 'close') {
-      if (parts++ === maxParts) throw new Error('Too many parts of a reply')
-    } else if (calls++ === maxCalls) throw new Error('Too many outside calls')
+      if (parts++ === maxParts && !patient) throw new Error('Too many parts of a reply')
+    } else if (calls++ === (patient ? maxVisitCalls : maxCalls)) throw new Error('Too many outside calls')
     const reply = await hosts[request.module](request, env, run)
     check()
     return reply.includes('\0') ? '!the reply is not text' : reply
   }
-  const pause = typeof WebAssembly.Suspending === 'function' && typeof WebAssembly.promising === 'function'
   try {
     await (pause ? paused : restarted)(program, args, maxBytes, send, answer)
   } finally {
@@ -133,7 +140,14 @@ async function restarted(program, args, maxBytes, send, answer) {
   const variables = [`BLASTO_HOST=${mark}`]
   let sent = 0
   for (let calls = 0; ; calls++) {
-    const output = capture(program, args, maxBytes + maxRequest, variables, clock, { fd_read: () => 8 })
+    let output
+    try {
+      output = capture(program, args, maxBytes + maxRequest, variables, clock, { fd_read: () => 8 })
+    } catch (error) {
+      // What a program prints before it fails still counts.
+      if (error.printed) send(error.printed.slice(sent))
+      throw error
+    }
     const at = output.indexOf(mark)
     if (at === -1) return send(output.slice(sent))
     send(output.slice(sent, at))

@@ -225,18 +225,10 @@ fn blasto_websocket_connect(
         return Err(format!("the message exceeds {}", blasto_http_mib(BLASTO_WEBSOCKET_LARGE)));
     }
     let (request, protocols) = blasto_websocket_prepare(&url, options)?;
-    let id = BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| {
-        if lines.open.len() == BLASTO_WEBSOCKET_OPEN {
-            return Err(format!("{BLASTO_WEBSOCKET_OPEN} connections are open. Close one first"));
-        }
-        let last = BLASTO_WEBSOCKET_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let id = last.wrapping_add(1);
-        match lines.given.last_mut() {
-            Some((_, end)) if *end == last => *end = id,
-            _ => lines.given.push((id, id)),
-        }
-        Ok(id)
-    })?;
+    if BLASTO_WEBSOCKET_LINES.with_borrow(|lines| lines.open.len()) == BLASTO_WEBSOCKET_OPEN {
+        return Err(format!("{BLASTO_WEBSOCKET_OPEN} connections are open. Close one first"));
+    }
+    let id = blasto_websocket_number();
     let again = reconnect.then(|| {
         // A service that restarts needs a moment, so try for the whole limit.
         let retries = 10;
@@ -252,6 +244,41 @@ fn blasto_websocket_connect(
     let line = BlastoWebsocketLine { source, kept: Default::default(), start_with, again, down: false, tries: 0 };
     BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| lines.open.insert(id, line));
     Ok(id.to_string())
+}
+
+fn blasto_websocket_number() -> u32 {
+    BLASTO_WEBSOCKET_LINES.with_borrow_mut(|lines| {
+        let last = BLASTO_WEBSOCKET_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let id = last.wrapping_add(1);
+        match lines.given.last_mut() {
+            Some((_, end)) if *end == last => *end = id,
+            _ => lines.given.push((id, id)),
+        }
+        id
+    })
+}
+
+// A visitor who connected to this program gets a number like any other
+// connection, so the same functions work.
+fn blasto_websocket_welcome(source: impl FnOnce(u32) -> BlastoWebsocketSource) -> String {
+    let id = blasto_websocket_number();
+    let line = BlastoWebsocketLine {
+        source: source(id),
+        kept: Default::default(),
+        start_with: None,
+        again: None,
+        down: false,
+        tries: 0,
+    };
+    blasto_websocket_keep(id, line);
+    id.to_string()
+}
+
+// The function has returned. The code 1011 tells the visitor that it failed.
+fn blasto_websocket_goodbye(visitor: &str, done: bool) {
+    if let Ok(Some((_, line))) = blasto_websocket_take(visitor) {
+        line.source.close(if done { 1000 } else { 1011 }, "");
+    }
 }
 
 // Take a connection out of the list, so nothing stays borrowed during a wait.

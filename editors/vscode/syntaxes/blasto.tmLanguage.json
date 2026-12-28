@@ -20,7 +20,7 @@
       "end": "`",
       "patterns": [{ "include": "#tags" }]
     },
-    { "name": "storage.type.annotation.blasto", "match": "@GET\\b" },
+    { "name": "storage.type.annotation.blasto", "match": "@(GET|WEBSOCKET)\\b" },
     { "name": "keyword.control.import.blasto", "match": "\\b(import|from|as|export)\\b" },
     { "name": "storage.type.blasto", "match": "\\b(function|interface|type|enum|const|let|rust)\\b" },
     { "name": "keyword.control.blasto", "match": "\\b(if|else|match|for|of|while|break|continue|return|new|fail|test)\\b" },

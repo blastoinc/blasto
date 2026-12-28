@@ -1,4 +1,4 @@
-//! Typed GET handlers. Only the standalone HTTP server needs Hyper and Tokio.
+//! Typed GET handlers and WebSocket handlers. Only the standalone HTTP server needs Hyper and Tokio.
 use crate::backend::{quoted, Failure, Scratch};
 use crate::frontend::Translation;
 use std::fs;
@@ -36,6 +36,10 @@ pub struct Route {
     pub field: String,
     pub params: Vec<QueryParam>,
     pub bound: Option<Bound>,
+    /// A visitor's connection stays open while the function runs.
+    pub websocket: bool,
+    pub protocol: Option<String>,
+    visitor: bool,
     pub(crate) helper: String,
     result: String,
     pub(crate) line: usize,
@@ -47,6 +51,12 @@ mod query {
     include!("query.rs.template");
 }
 pub use query::valid_path;
+
+/// The name of a WebSocket protocol, as in `Sec-WebSocket-Protocol`.
+pub fn valid_protocol(name: &str) -> bool {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b);
+    !name.is_empty() && name.bytes().all(plain)
+}
 
 // Compare the parsed routes before creating output or starting a listener.
 // Paths are literal and unique in both the source and the command line.
@@ -64,7 +74,8 @@ pub fn check_paths(
             return Err(Failure::new(
                 "route",
                 format!(
-                    "unexpected public GET {}. Review this route before adding it to --expect-get",
+                    "unexpected public {} {}. Review this route before adding it to --expect-get",
+                    route.label(),
                     route.path
                 ),
             )
@@ -88,9 +99,20 @@ impl Route {
             field: "result".into(),
             params: Vec::new(),
             bound: None,
+            websocket: false,
+            protocol: None,
+            visitor: false,
             helper: String::new(),
             result: String::new(),
             line: 0,
+        }
+    }
+
+    pub fn label(&self) -> &'static str {
+        if self.websocket {
+            "WebSocket"
+        } else {
+            "GET"
         }
     }
 
@@ -108,6 +130,14 @@ impl Route {
     }
 
     pub fn add_param(&mut self, name: &str, ty: &str) -> Result<(), &'static str> {
+        if self.websocket && !self.visitor {
+            // The first input stands for the open connection.
+            if ty != "str" {
+                return Err("start with an input for the visitor, such as visitor: string");
+            }
+            self.visitor = true;
+            return Ok(());
+        }
         let max = Self::integer_max(ty).ok_or("GET query parameters must be u8, u16 or u32")?;
         if self.params.iter().any(|param| param.name == name) {
             return Err("duplicate GET query parameter");
@@ -121,7 +151,10 @@ impl Route {
     }
 
     pub fn finish(&mut self, name: &str, result: &str, line: usize) -> Result<(), &'static str> {
-        if result != "str" && Self::integer_max(result).is_none() {
+        if self.websocket && !self.visitor {
+            return Err("start with an input for the visitor, such as visitor: string");
+        }
+        if !self.websocket && result != "str" && Self::integer_max(result).is_none() {
             return Err("GET handlers must return u8, u16, u32 or string");
         }
         if let Some(bound) = &self.bound {
@@ -151,6 +184,14 @@ impl Route {
             .map(|p| format!(r#"{{"name":{},{}}}"#, quoted(&p.name), p.limits_json()))
             .collect::<Vec<_>>()
             .join(",");
+        if self.websocket {
+            let protocol = self.protocol.as_deref().map(quoted);
+            let protocol = protocol.map_or(String::new(), |p| format!(r#""protocol":{p},"#));
+            return format!(
+                r#"{{"method":"GET","path":{},"websocket":true,{protocol}"params":[{params}]}}"#,
+                quoted(&self.path)
+            );
+        }
         format!(
             r#"{{"method":"GET","path":{},"field":{},"result":{},"params":[{params}]}}"#,
             quoted(&self.path),
@@ -159,14 +200,28 @@ impl Route {
         )
     }
 
+    fn query_fields(&self) -> String {
+        let field = |p: &QueryParam| format!("({:?},{},{})", p.name, p.min, p.max);
+        self.params.iter().map(field).collect::<Vec<_>>().join(",")
+    }
+
+    // Check the query before the connection opens. The rest runs afterwards.
+    fn visit(&self) -> String {
+        let mut inputs = String::new();
+        let mut args = String::from("visitor.as_str().into()");
+        for i in 0..self.params.len() {
+            inputs += &format!("let p{i} = values[{i}].try_into().map_err(|_| 400u16)?; ");
+            args += &format!(", p{i}");
+        }
+        format!(
+            "{:?} => {{ let values = crate::parse_query(query,[{}])?; {inputs}Ok(Box::new(move |visitor: String| f_{}({args}))) }},",
+            self.path, self.query_fields(), self.helper
+        )
+    }
+
     // Generate statically typed calls, independent of the order of query fields.
     fn handler(&self) -> String {
-        let fields = self
-            .params
-            .iter()
-            .map(|p| format!("({:?},{},{})", p.name, p.min, p.max))
-            .collect::<Vec<_>>()
-            .join(",");
+        let fields = self.query_fields();
         let args = (0..self.params.len())
             .map(|i| format!("values[{i}].try_into().map_err(|_| 400u16)?"))
             .collect::<Vec<_>>()
@@ -182,9 +237,9 @@ impl Route {
     }
 }
 
-fn dispatch(program: &mut Translation, signature: &str) {
-    // Each handler runs synchronously on one thread. A new request starts
-    // with a full budget even after the previous handler panicked.
+// Each handler runs synchronously on one thread. A new request starts
+// with a full budget even after the previous handler panicked.
+fn fresh_start(program: &Translation) -> String {
     let mut reset = String::new();
     if program.uses_loop_budget {
         reset += "BLASTO_REMAINING.set(BLASTO_LIMIT); ";
@@ -203,6 +258,11 @@ fn dispatch(program: &mut Translation, signature: &str) {
             reset += &format!("let _{name} = Blasto{visit}Visit; ");
         }
     }
+    reset
+}
+
+fn dispatch(program: &mut Translation, signature: &str) {
+    let reset = fresh_start(program);
     program.emit(
         1,
         &format!(
@@ -210,9 +270,53 @@ fn dispatch(program: &mut Translation, signature: &str) {
         ),
     );
     for route in std::mem::take(&mut program.routes) {
-        program.emit(route.line, &route.handler());
+        if !route.websocket {
+            program.emit(route.line, &route.handler());
+        }
     }
     program.emit(1, "_ => Err(404), } }");
+}
+
+/// Add the functions that keep a visitor's connection open. The result is the
+/// server code that lets visitors in.
+fn visits(program: &mut Translation) -> &'static str {
+    let routes: Vec<_> = program
+        .routes
+        .iter()
+        .filter(|r| r.websocket)
+        .cloned()
+        .collect();
+    if routes.is_empty() {
+        return "fn blasto_visit(_: &mut Request<Incoming>) -> Option<Result<Response<Full<Bytes>>, u16>> { None }\n";
+    }
+    program.emit(
+        1,
+        "fn visit_route(path: &str) -> Option<(&'static str, Option<&'static str>)> { match path {",
+    );
+    for route in &routes {
+        let line = format!(
+            "{:?} => Some(({:?}, {:?})),",
+            route.path, route.helper, route.protocol
+        );
+        program.emit(route.line, &line);
+    }
+    program.emit(1, "_ => None, } }");
+    program.emit(1, "fn visit_handler(path: &str, query: &str) -> Result<Box<dyn FnOnce(String) + Send>, u16> { match path {");
+    for route in &routes {
+        program.emit(route.line, &route.visit());
+    }
+    program.emit(1, "_ => Err(404), } }");
+    let reset = fresh_start(program);
+    program.emit(
+        1,
+        &format!(
+            "fn visit_run(handler: Box<dyn FnOnce(String) + Send>, visitor: String) {{ {reset}\
+        let run = std::panic::AssertUnwindSafe(|| handler(visitor.clone())); \
+        let done = std::panic::catch_unwind(run).is_ok(); \
+        blasto_websocket_goodbye(&visitor, done); }}"
+        ),
+    );
+    include_str!("visit.rs.template")
 }
 
 pub fn add_cgi(program: &mut Translation) {
@@ -245,6 +349,7 @@ pub fn compile(
         1,
         &format!("const LIVE_HOTFIX: bool = {};", trial.is_some()),
     );
+    let visits = visits(&mut program);
     if let Some(mut trial) = trial {
         dispatch(&mut program, "fn original");
         dispatch(&mut trial.candidate, "pub(super) fn dispatch");
@@ -262,7 +367,7 @@ pub fn compile(
     program.rust.push_str(include_str!("watch.rs"));
     program.rust.push_str("}\n");
     program.rust.push_str(include_str!("query.rs.template"));
-    let host = include_str!("http.rs.template");
+    let host = include_str!("http.rs.template").to_owned() + "\n" + visits;
     if program.interop.shares_top_level() {
         // Names from the program must not clash with the server's own imports.
         program
@@ -273,7 +378,7 @@ pub fn compile(
         let entry = "}\nfn main() -> std::process::ExitCode { blasto_server::main() }\n";
         program.rust.push_str(entry);
     } else {
-        program.rust.push_str(host);
+        program.rust.push_str(&host);
     }
     if cfg!(feature = "bundled-sdk") {
         return crate::backend::compile(scratch, &program, opt, false);
@@ -349,6 +454,38 @@ mod tests {
             assert_eq!(error.line, 2, "{limits}");
             assert!(error.message.contains(diagnostic), "{error:?}");
         }
+    }
+
+    #[test]
+    fn a_websocket_route_keeps_its_visitor_out_of_the_query() {
+        let source = r#"import { send } from "blasto:websocket";
+            @WEBSOCKET("/table", "tea.v1", seat >= 1 && seat <= 4)
+            function table(visitor: string, seat: u8): void { send(visitor, "Tea"); }
+            @WEBSOCKET("/day", day <= 7)
+            function day(visitor: string, day: u8): void { send(visitor, "Tea"); }
+            function main(): void {}"#;
+        let path = std::path::Path::new("main.blasto");
+        let project =
+            crate::modules::Project::load_with(path, source.into(), |_| unreachable!()).unwrap();
+        let mode = crate::frontend::Mode::Server;
+        let mut code = crate::frontend::translate_project(&project, mode, false).unwrap();
+        assert_eq!(
+            code.routes
+                .iter()
+                .map(super::Route::json)
+                .collect::<Vec<_>>(),
+            [
+                r#"{"method":"GET","path":"/table","websocket":true,"protocol":"tea.v1","params":[{"name":"seat","min":1,"max":4}]}"#,
+                r#"{"method":"GET","path":"/day","websocket":true,"params":[{"name":"day","max":7}]}"#,
+            ]
+        );
+        let expected = ["/day".to_owned()].into();
+        let error = super::check_paths(&code, &expected).unwrap_err();
+        assert!(format!("{error:?}").contains("unexpected public WebSocket /table"));
+        assert!(super::visits(&mut code).contains("ORIGIN"));
+        assert!(code.rust.contains(r#"("seat",1,4)"#));
+        assert!(code.rust.contains("f_table(visitor.as_str().into(), p0)"));
+        assert_eq!(code.rust.lines().count(), code.lines.len());
     }
 
     #[test]

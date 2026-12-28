@@ -1,0 +1,74 @@
+// Let a visitor in and run the function while the connection is open.
+static BLASTO_VISITS: Semaphore = Semaphore::const_new(watch::CONNECTION_LIMIT);
+
+fn blasto_visit(req: &mut Request<Incoming>) -> Option<Result<Response<Full<Bytes>>, u16>> {
+    let route = visit_route(req.uri().path())?;
+    Some(blasto_visit_open(req, route))
+}
+
+fn blasto_visit_open(
+    req: &mut Request<Incoming>,
+    (name, protocol): (&'static str, Option<&'static str>),
+) -> Result<Response<Full<Bytes>>, u16> {
+    use hyper::header::{HeaderName, CONNECTION, HOST, ORIGIN, SEC_WEBSOCKET_ACCEPT};
+    use hyper::header::{SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION};
+
+    if req.method() != Method::GET {
+        return Err(405);
+    }
+    let uri = req.uri();
+    if !req.body().is_end_stream() || uri.scheme().is_some() || uri.authority().is_some() {
+        return Err(400);
+    }
+    let headers = req.headers();
+    let one = |name: HeaderName| {
+        let mut all = headers.get_all(name).iter();
+        all.next().filter(|_| all.next().is_none())?.to_str().ok()
+    };
+    let lists = |name: HeaderName, word: &str| {
+        let texts = headers.get_all(name).iter().filter_map(|value| value.to_str().ok());
+        texts.flat_map(|text| text.split(',')).any(|item| item.trim().eq_ignore_ascii_case(word))
+    };
+    if !lists(UPGRADE, "websocket") || !lists(CONNECTION, "upgrade") {
+        return Err(426);
+    }
+    let key = one(SEC_WEBSOCKET_KEY).filter(|key| key.len() == 24).ok_or(400u16)?;
+    if one(SEC_WEBSOCKET_VERSION) != Some("13") {
+        return Err(400);
+    }
+    // A page of another website must not use a visitor's browser to get in.
+    if headers.contains_key(ORIGIN) {
+        let site = one(ORIGIN).and_then(|origin| origin.split_once("://"));
+        let own = one(HOST).ok_or(400u16)?;
+        if !site.is_some_and(|(_, site)| site.eq_ignore_ascii_case(own)) {
+            return Err(403);
+        }
+    }
+    let handler = visit_handler(uri.path(), uri.query().unwrap_or(""))?;
+    let permit = BLASTO_VISITS.try_acquire().map_err(|_| 503u16)?;
+    let mut response = Response::builder()
+        .status(101)
+        .header(CONNECTION, "Upgrade")
+        .header(UPGRADE, "websocket")
+        .header(SEC_WEBSOCKET_ACCEPT, blasto_websocket_accept(key));
+    // Protocol names are case-sensitive.
+    if let Some(name) = protocol {
+        let offers = headers.get_all(SEC_WEBSOCKET_PROTOCOL).iter().filter_map(|value| value.to_str().ok());
+        if offers.flat_map(|text| text.split(',')).any(|item| item.trim() == name) {
+            response = response.header(SEC_WEBSOCKET_PROTOCOL, name);
+        }
+    }
+    let response = response.body(Full::default()).map_err(|_| 500u16)?;
+    let opening = hyper::upgrade::on(req);
+    tokio::spawn(async move {
+        let Ok(Ok(line)) = tokio::time::timeout(Duration::from_secs(5), opening).await else { return };
+        let source = blasto_websocket_visitor(TokioIo::new(line));
+        // The function waits for the visitor, so it gets a thread of its own.
+        let _ = std::thread::Builder::new().spawn(move || {
+            let _permit = permit;
+            BLASTO_WEBSOCKET_VISITED.set(true);
+            watch::visit(name, || visit_run(handler, blasto_websocket_welcome(|_| source)));
+        });
+    });
+    Ok(response)
+}

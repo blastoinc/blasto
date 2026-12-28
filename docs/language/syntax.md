@@ -2084,6 +2084,7 @@ object  = "{" field { "," field } [ "," ] "}"
 main    = "function" "main" "(" [ input { "," input } ] ")" ":" "void" block
 input   = name ":" scalar | "@stdin" name ":" "string"
 route   = "@GET" "(" string [ "," string [ "," limits ] ] ")"
+        | "@WEBSOCKET" "(" string [ "," string ] [ "," limits ] ")"
 limits  = lower [ "&&" upper ] | upper [ "&&" lower ]
 lower   = name ">=" decimal
 upper   = name "<=" decimal

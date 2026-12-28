@@ -49,6 +49,17 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
             line,
             &format!("if args.next().{rest} {{ std::process::exit(2); }}"),
         );
+        if route.websocket {
+            code.emit(
+                line,
+                "let visitor = blasto_websocket_welcome(BlastoWebsocketSource);",
+            );
+            args.insert(0, "visitor.as_str().into()".into());
+            let call = format!("f_{}({});", route.helper, args.join(", "));
+            code.emit(line, &call);
+            code.emit(line, "},");
+            continue;
+        }
         code.emit(
             line,
             &format!(
@@ -71,9 +82,19 @@ fn routes_json(routes: &[Route]) -> String {
     )
 }
 
+// A visitor can stay for a long time, so the program pauses while it waits. A
+// request for one reply starts the program again instead.
+fn host(routes: &[Route]) -> Host {
+    if routes.iter().any(|route| route.websocket) {
+        Host::WorkerModule
+    } else {
+        Host::Worker
+    }
+}
+
 // Only a program that calls a standard module needs an async handler and the
 // Worker's environment. Other Workers keep their synchronous handler.
-fn adapter(modules: &[&Module]) -> String {
+fn adapter(modules: &[&Module], routes: &[Route]) -> String {
     let mut wasi = include_str!("wasi.mjs.template").to_owned();
     let (handler, call) = if modules.is_empty() {
         (
@@ -82,14 +103,26 @@ fn adapter(modules: &[&Module]) -> String {
         )
     } else {
         wasi.push('\n');
-        wasi.push_str(&stdlib::worker_hosts(modules, Host::Worker));
+        wasi.push_str(&stdlib::worker_hosts(modules, host(routes)));
         (
             "async function handle(request, env)",
             "await invokeWithHosts(program, [String(index), ...args], env)",
         )
     };
+    let (visits, visit, handler, call) = if routes.iter().any(|route| route.websocket) {
+        (
+            include_str!("visit.mjs.template").to_owned() + "\n",
+            "\n  if (routes[index].websocket) return visit(request, env, ctx, index, args)",
+            "async function handle(request, env, ctx)",
+            "(await run(program, [String(index), ...args], env, { maxBytes: Infinity })).slice(1)",
+        )
+    } else {
+        (String::new(), "", handler, call)
+    };
     ADAPTER
         .replace("__BLASTO_WASI__", &wasi)
+        .replace("__BLASTO_VISITS__", &visits)
+        .replace("__BLASTO_VISIT__", visit)
         .replace("__BLASTO_HANDLER__", handler)
         .replace("__BLASTO_CALL__", call)
 }
@@ -107,7 +140,7 @@ pub fn doctor(opt: &Options) -> Result<std::process::ExitCode, Failure> {
             r#"no @GET routes found. Add @GET("/") above a pure helper."#,
         ));
     }
-    stdlib::link(&mut code, Host::Worker);
+    stdlib::link(&mut code, host(&routes));
     dispatch(&mut code, &routes);
     let scratch = Scratch::new(&std::env::temp_dir())?;
     backend::worker_tools(&scratch, opt)?;
@@ -122,7 +155,7 @@ pub fn doctor(opt: &Options) -> Result<std::process::ExitCode, Failure> {
     } else {
         println!("Cloudflare Workers check passed. Rust and wasm32-wasip1 are ready.");
         for route in routes {
-            println!("GET {} calls {}", route.path, route.helper);
+            println!("{} {} calls {}", route.label(), route.path, route.helper);
         }
         println!("Use blasto build with --emit=worker --release to build the Worker.");
     }
@@ -135,7 +168,7 @@ pub fn compile(
     opt: &Options,
 ) -> Result<PathBuf, Failure> {
     let routes = std::mem::take(&mut code.routes);
-    let modules = stdlib::link(&mut code, Host::Worker);
+    let modules = stdlib::link(&mut code, host(&routes));
     dispatch(&mut code, &routes);
     let program = backend::compile(scratch, &code, opt, false)?;
     let metadata = routes_json(&routes);
@@ -144,7 +177,7 @@ pub fn compile(
     fs::rename(program, directory.join("program.wasm"))?;
     fs::write(
         directory.join("worker.mjs"),
-        adapter(&modules).replace("__BLASTO_ROUTES__", &metadata),
+        adapter(&modules, &routes).replace("__BLASTO_ROUTES__", &metadata),
     )?;
     fs::write(directory.join("routes.json"), metadata + "\n")?;
     fs::write(directory.join("wrangler.jsonc"), CONFIG)?;
@@ -202,7 +235,7 @@ mod tests {
         assert!(entry.contains("(1..=5).contains(v)"));
         assert_eq!(code.rust.lines().count(), code.lines.len());
 
-        let plain = adapter(&[]);
+        let plain = adapter(&[], &[]);
         assert!(plain.contains("export function handle(request) {"));
         assert!(plain.contains("const value = invoke(program, [String(index), ...args])"));
         assert!(!plain.contains("fetch(") && !plain.contains("async "));
@@ -232,7 +265,7 @@ mod tests {
         assert!(entry.contains(r#"is_some_and(|arg| arg != "--std")"#));
         assert!(entry.contains(r#"println!("={}", f_menu("#));
 
-        let script = adapter(&modules);
+        let script = adapter(&modules, &[]);
         assert!(script.contains("export async function handle(request, env) {"));
         assert!(script.contains("await invokeWithHosts(program, "));
         assert!(script.contains("const hosts = { http: host_http }"));
@@ -265,7 +298,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules);
+        let script = adapter(&modules, &[]);
         assert!(script.contains("const hosts = { sql: host_sql }"));
         assert!(script.contains("env?.[request.binding]"));
         assert!(script.contains("database.prepare(request.sql).bind(...inputs)"));
@@ -299,7 +332,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules);
+        let script = adapter(&modules, &[]);
         assert!(script.contains("const hosts = { redis: host_redis }"));
         assert!(script.contains("request.binding || 'CACHE'"));
         assert!(script.contains("env?.[binding]"));
@@ -368,7 +401,7 @@ mod tests {
                 assert!(!code.rust.contains(native), "{native}");
             }
 
-            let script = adapter(&modules);
+            let script = adapter(&modules, &[]);
             let hosts = format!("const hosts = {{ rest: host_rest, {module}: host_{module} }}");
             assert!(script.contains(&hosts));
             for part in parts {
@@ -406,7 +439,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules);
+        let script = adapter(&modules, &[]);
         assert!(script.contains("const hosts = { rest: host_rest, cloudflare: host_cloudflare }"));
         for call in [
             "bucket.get(target)",
@@ -455,7 +488,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules);
+        let script = adapter(&modules, &[]);
         for module in &modules {
             let name = module.name;
             let host = format!("async function host_{name}(");
@@ -501,7 +534,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules);
+        let script = adapter(&modules, &[]);
         assert!(script.contains("const hosts = { crypto: host_crypto }"));
         assert!(script.contains("env?.[keyEnv]"));
         for call in [

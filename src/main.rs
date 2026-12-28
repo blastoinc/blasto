@@ -78,7 +78,7 @@ Usage:
     List PHP functions or translate typed calculations without running PHP.
   blasto lsp                               Start the editor language server on standard input and output
   blasto check [file] [--json]             Parse and type-check
-  Source preview: @GET routes are public. Repeat --expect-get /path for each
+  Source preview: @GET and @WEBSOCKET routes are public. Repeat --expect-get /path for each
     expected path with check, serve, Worker doctor or a server, CGI or Worker build.
   blasto spec check <spec.json> [--json]   Validate rules offline. See blasto spec --help
   blasto spec describe [folder | file...] [--language name] [--out file] [--ai [claude|codex|saved]]
@@ -113,7 +113,7 @@ Usage:
   blasto generate [file] --function name [--configured | --reply file.json | --model name] [--hidden-tests file] [--isolate] [--json]
   blasto propose <file.blasto> --function name --request report.json --model name [--provider ollama|openai] [--port N] [--json]
   blasto replay [file] --function name [--reply file.json] [--json] [--offline] [--isolate]
-  blasto serve [file] [--port 3000] [--threads N] [--watch-ms 500] [--release]  Serve @GET routes on 127.0.0.1
+  blasto serve [file] [--port 3000] [--threads N] [--watch-ms 500] [--release]  Serve @GET and @WEBSOCKET routes on 127.0.0.1
   blasto serve [file] --live-hotfix --function name --reply file.json --hidden-tests file [--port 3000] [--watch-ms 500] [--release]
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
@@ -1140,6 +1140,15 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
         && code.routes.is_empty()
     {
         return Err(backend::Failure::new("route", "no @GET routes found"));
+    }
+    if opt.openapi && code.routes.iter().all(|route| route.websocket) {
+        return Err(backend::Failure::new("route", "no @GET routes found"));
+    }
+    if matches!(opt.emit, Emit::Cgi) && !form && code.routes.iter().any(|route| route.websocket) {
+        return Err(backend::Failure::new(
+            "route",
+            "a CGI program answers one request, so it cannot use @WEBSOCKET. Build a server or a Worker",
+        ));
     }
     if matches!(opt.emit, Emit::Worker | Emit::WorkerModule | Emit::Browser) {
         match dest.symlink_metadata() {

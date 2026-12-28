@@ -3,14 +3,14 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 74,
+  "revision": 75,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
     "Assembly listing with --emit=asm",
     "Generated Rust source with --emit=rust",
     "WebAssembly command for a WASI Preview 1 host with --target wasm32-wasip1",
-    "Standalone HTTP server for @GET routes with --emit=server, or blasto serve during development",
+    "Standalone HTTP server for @GET and @WEBSOCKET routes with --emit=server, or blasto serve during development",
     "CGI program that answers one @GET request or runs a classic form program per start with --emit=cgi",
     "Cloudflare Worker folder with a WASI module and local Wrangler config with --emit=worker",
     "After 0.8.0, a WASI program with its own main plus a JavaScript host that makes its calls inside an existing Worker, with --emit=worker-module",
@@ -637,7 +637,7 @@
     },
     {
       "id": "route.declare",
-      "rule": "@GET(\"/path\", \"field\", limits) right before a value-returning helper declares a public HTTP route. The path and field are double quoted. The field defaults to result. GET is the only method.",
+      "rule": "@GET(\"/path\", \"field\", limits) right before a value-returning helper declares a public HTTP route. The path and field are double quoted. The field defaults to result. GET is the only method. @WEBSOCKET(\"/path\", \"protocol\", limits) right before a void helper in a server or Worker declares a public path that keeps a connection open. Its first input is a string that stands for the visitor and works with next and send of blasto:websocket. The other inputs follow the rules of @GET. The function runs once for each visitor. When it ends the connection closes with 1000, or with 1011 after a failure. A browser page from another site is refused with 403.",
       "severity": "must"
     },
     {
@@ -662,7 +662,7 @@
     },
     {
       "id": "route.public",
-      "rule": "Every @GET route is public to anyone who can reach it. export is separate and lets people inspect the calculation on their own device.",
+      "rule": "Every @GET and @WEBSOCKET route is public to anyone who can reach it. export is separate and lets people inspect the calculation on their own device.",
       "severity": "must"
     },
     {
@@ -762,7 +762,7 @@
     },
     {
       "id": "cli.serve",
-      "rule": "blasto serve answers @GET routes on 127.0.0.1, port 3000 by default. --threads takes 1 to 64. --watch-ms reports slow or failing handlers. --live-hotfix is a local trial that needs a person to approve it in the terminal.",
+      "rule": "blasto serve answers @GET and @WEBSOCKET routes on 127.0.0.1, port 3000 by default. --threads takes 1 to 64. --watch-ms reports slow or failing handlers. --live-hotfix is a local trial that needs a person to approve it in the terminal.",
       "severity": "must"
     },
     {

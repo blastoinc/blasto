@@ -47,12 +47,19 @@ fn web_response(result: Result<String, u16>) -> (u16, &'static str, String) {
     let (status, reason, mut body) = match result {
         Ok(json) => (200, "OK", json),
         Err(400) => (400, "Bad Request", r#"{"error":"invalid_request"}"#.into()),
+        Err(403) => (403, "Forbidden", r#"{"error":"forbidden"}"#.into()),
         Err(404) => (404, "Not Found", r#"{"error":"not_found"}"#.into()),
         Err(405) => (
             405,
             "Method Not Allowed",
             r#"{"error":"method_not_allowed"}"#.into(),
         ),
+        Err(426) => (
+            426,
+            "Upgrade Required",
+            r#"{"error":"websocket_required"}"#.into(),
+        ),
+        Err(503) => (503, "Service Unavailable", r#"{"error":"busy"}"#.into()),
         Err(_) => (
             500,
             "Internal Server Error",

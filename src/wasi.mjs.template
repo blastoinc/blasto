@@ -80,7 +80,10 @@ function capture(program, values, maxBytes = Infinity, variables = [], clock = n
   try {
     instance.exports._start()
   } catch (error) {
-    if (error !== exit) throw error
+    if (error !== exit) {
+      error.printed = output
+      throw error
+    }
   }
   finish()
   return output

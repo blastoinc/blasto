@@ -34,7 +34,7 @@ function json(status, value) {
   return Response.json(value, { status, headers })
 }
 
-export __BLASTO_HANDLER__ {
+__BLASTO_VISITS__export __BLASTO_HANDLER__ {
   if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' })
   const { pathname, search } = new URL(request.url)
   if (request.body || !/^\/(?:[\w-]+(?:\/[\w-]+)*)?$/.test(pathname)) {
@@ -44,7 +44,7 @@ export __BLASTO_HANDLER__ {
   if (index === -1) return json(404, { error: 'not_found' })
   const { params, field, result } = routes[index]
   const args = argumentsFor(search.slice(1), params)
-  if (!args) return json(400, { error: 'invalid_request' })
+  if (!args) return json(400, { error: 'invalid_request' })__BLASTO_VISIT__
   try {
     const value = __BLASTO_CALL__
     if (result !== 'string' && !/^[0-9]+$/.test(value)) throw new Error('Invalid result')

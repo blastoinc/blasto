@@ -107,6 +107,52 @@ const kitchen = connect("wss://cafe.example/orders", { compress: true });
 
 This works if the service can do it too. Otherwise messages travel as they are. Leave it off when one connection carries both a secret and text from strangers, because the size of a message can give a secret away.
 
+## Let visitors in
+
+Now you run the cafe, and guests connect to you. Put `@WEBSOCKET` and a path above a function. Blasto calls it once for each visitor. The first input stands for that visitor's open connection, so `next` and `send` work as before.
+
+```text
+import { next, send } from "blasto:websocket";
+
+/// Tell each visitor how their drink is coming along.
+@WEBSOCKET("/orders")
+function orders(visitor: string): void {
+    const drink = next(visitor);
+    if (drink !== "") {
+        send(visitor, `${drink} is on the stove`);
+        send(visitor, `${drink} is ready`);
+    }
+}
+```
+
+Start it with `target/release/blasto serve examples/websocket/cafe.blasto --port 3000`. A page or program can then connect to `ws://127.0.0.1:3000/orders`. The [small example](https://github.com/blastoinc/blasto/tree/main/examples/websocket) orders a tea this way.
+
+- **The path is public.** Anyone who can reach it can connect. Blasto does not check who they are. Add the path to [`--expect-get`](web.md#check-what-is-public) like any other.
+- `next` waits as long as the visitor stays. Empty text means that they left. A `while` loop can serve them all day.
+- When the function ends, the connection closes. If it fails, the visitor gets the code 1011 and other visitors notice nothing.
+- A page on another website cannot connect, because it could use a guest's browser to get in. Programs that are not browsers do not say where they come from, so they can.
+- Each visitor has a separate run of the function. To pass something from one visitor to another, use a service such as [Redis](redis.md).
+
+The address can carry numbers, checked as in [`@GET`](web.md#limit-a-get-input). A visitor to `/table?seat=2` gets seat 2, and seat 9 is refused. The second text is optional. It names the protocol for visitors who ask for one.
+
+```text
+@WEBSOCKET("/table", "tea.v1", seat >= 1 && seat <= 4)
+function table(visitor: string, seat: u8): void {
+    send(visitor, `Welcome to seat ${seat}`);
+}
+```
+
+Before the connection opens, a visitor can be turned away with one of these replies.
+
+| Reply | What it means |
+| --- | --- |
+| `400` | A number is missing or out of range. |
+| `403` | The page belongs to another website. |
+| `426` | This was an ordinary request, not a WebSocket. |
+| `503` | 64 visitors are connected already. Only a native server says this. |
+
+Behind a proxy such as Nginx, pass on the `Host`, `Upgrade` and `Connection` headers. Without the right `Host`, pages of your own site get `403`.
+
 ## Close a connection
 
 `close(kitchen)` says goodbye. `closeWith(kitchen, 4000, "All done")` adds your own code and reason. Use the code 1000 or one from 3000 to 4999. The end of the program or of a web request closes everything that is still open.
@@ -119,7 +165,9 @@ This works if the service can do it too. Otherwise messages travel as they are. 
 | [Cloudflare Worker](worker.md) | The Worker opens the connection with Cloudflare's own `fetch`. |
 | Browser or plain WASI program | Not supported. |
 
-A web route has to answer within 4 seconds, so there the limit covers the whole connection. In a Worker, opening a connection counts as one of the 20 outside calls. Messages do not.
+An `@GET` route has to answer within 4 seconds, so there the limit covers the whole connection. An `@WEBSOCKET` function has no such limit, but each call to another kind of service still has 4 seconds in a native server. In a Worker, opening a connection counts as one of the 20 outside calls. Messages do not.
+
+`@WEBSOCKET` works with `blasto serve`, `--emit=server` and `--emit=worker`. A CGI program cannot use it.
 
 ## Limits
 
@@ -127,7 +175,10 @@ A web route has to answer within 4 seconds, so there the limit covers the whole 
 - A program can keep 8 connections open at a time.
 - A native program reads a little ahead and then lets the service wait. A Worker cannot make a service wait. If more than 8 MiB is waiting to be read, the connection ends.
 - `connect` does not follow a redirect.
-- Blasto opens connections to a service. It cannot accept them in a Blasto server yet.
+- A native server gives each of its 64 visitors a thread. It asks a silent visitor for a sign of life every 20 seconds and lets go after a minute without an answer. A visitor has 30 seconds to take a message.
+- In a Worker, one visit can make up to 1,000 outside calls, and Cloudflare's own limits still apply. An older runtime that cannot pause a program allows 20 outside calls, 10,000 messages and 16 MiB for each visit.
+- One visit can use 1,000,000 loop steps in total, like any other Blasto program.
+- Messages to and from visitors are not compressed.
 
 ## Function reference
 

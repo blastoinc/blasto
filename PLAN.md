@@ -35,7 +35,7 @@
 
 **Calls from a program inside a Worker (source preview).** `--emit=worker-module` keeps the program's own `main` and writes `host.mjs`, which makes its calls. It supports the same modules as `--emit=worker`. `stream` sends each line as the program prints it. The [examples](examples/worker-calls/) are the starting point. Moving real applications waits until the language matures. Remaining work, each in its own change:
 
-- Accept WebSockets in a Blasto server. A program can already open one with [`blasto:websocket`](docs/language/websocket.md).
+- Let visitors of one `@WEBSOCKET` route talk to each other, as in a chat room. Each visitor already has [an open connection](docs/language/websocket.md#let-visitors-in) of their own.
 - Let each service module reach its whole service. Start with one general `request` in every module, then add named calls for common jobs.
 
 **Language decision.** One Rust parser accepts one language in `.blasto` files. The earlier grammar is gone. There is no fallback parser, compatibility flag or optional TypeScript frontend. When adding a feature, start with how a TypeScript developer would write it. Keep Blasto’s precise integers, checked operations and explicit handling of missing values. The parser generates safe Rust and Rust builds native code or WebAssembly. Compiling a Blasto program requires no Node.js installation. We never execute model-generated JavaScript.

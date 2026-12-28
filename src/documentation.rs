@@ -166,8 +166,13 @@ pub fn affected(code: &Translation, name: &str, json: bool) -> Result<(), Failur
         let routes = routes
             .map(|r| {
                 format!(
-                    r#"{{"method":"GET","path":{},"handler":{},{}}}"#,
+                    r#"{{"method":"GET","path":{},{}"handler":{},{}}}"#,
                     quoted(&r.path),
+                    if r.websocket {
+                        r#""websocket":true,"#
+                    } else {
+                        ""
+                    },
                     quoted(&r.helper),
                     json_location(code, r.line)
                 )
@@ -209,7 +214,8 @@ pub fn affected(code: &Translation, name: &str, json: bool) -> Result<(), Failur
         }
         for r in routes {
             println!(
-                "- GET {} uses {} (line {})",
+                "- {} {} uses {} (line {})",
+                r.label(),
                 r.path,
                 r.helper,
                 line_label(code, r.line)
@@ -331,8 +337,13 @@ pub fn openapi(functions: &[Declaration]) -> String {
         r#"{"openapi":"3.1.0","info":{"title":"Blasto API","version":"unversioned","#,
         r#""description":"These GET routes are public. Blasto does not check who calls them. "#,
         r#"Send each listed query field once as decimal digits with no extra fields, escapes or request body. "#,
-        r#"Unknown paths return 404. Other methods return 405."},"paths":{"#
+        r#"Unknown paths return 404. Other methods return 405."#
     ));
+    let websocket = |f: &Declaration| f.route.as_ref().is_some_and(|route| route.websocket);
+    if functions.iter().any(websocket) {
+        out.push_str(" This description leaves out the public @WEBSOCKET routes, because OpenAPI cannot express them.");
+    }
+    out.push_str(r#""},"paths":{"#);
     let invalid = response(
         "Invalid request",
         "error",
@@ -345,7 +356,7 @@ pub fn openapi(functions: &[Declaration]) -> String {
     );
     for (i, (route, description)) in functions
         .iter()
-        .filter_map(|f| Some((f.route.as_ref()?, &f.description)))
+        .filter_map(|f| Some((f.route.as_ref().filter(|r| !r.websocket)?, &f.description)))
         .enumerate()
     {
         if i != 0 {
