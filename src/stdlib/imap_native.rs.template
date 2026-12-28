@@ -6,10 +6,20 @@ const BLASTO_IMAP_REFUSED: &str = "the mail server refused the request";
 fn blasto_imap_transport(request: BlastoImapRequest) -> Result<String, String> {
     use std::sync::mpsc::RecvTimeoutError;
     let (sender, receiver) = std::sync::mpsc::channel();
+    let waits = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let asks = waits.clone();
+    let limit = match request.wait {
+        Some(wait) if __BLASTO_SERVER__ => BLASTO_IMAP_WAIT.min(std::time::Duration::from_millis(wait.ms.into())),
+        Some(wait) => std::time::Duration::from_millis(wait.ms.into()),
+        None => BLASTO_IMAP_WAIT,
+    };
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_imap_exchange(request));
+        let _ = sender.send(blasto_imap_exchange(request, std::time::Instant::now() + limit, &waits));
     });
-    receiver.recv_timeout(BLASTO_IMAP_WAIT).unwrap_or_else(|error| match error {
+    receiver.recv_timeout(limit).unwrap_or_else(|error| match error {
+        RecvTimeoutError::Timeout if asks.load(std::sync::atomic::Ordering::Relaxed) => {
+            Err("no new mail came in time".into())
+        }
         RecvTimeoutError::Timeout => Err("the mail server took too long to answer".into()),
         RecvTimeoutError::Disconnected => Err("the mail call failed".into()),
     })
@@ -33,6 +43,8 @@ struct BlastoImapReply {
 
 struct BlastoImapLine {
     stream: Box<dyn BlastoImapStream>,
+    /// The connection under the encryption, to change its time limit.
+    socket: std::net::TcpStream,
     /// Bytes that arrived but were not read yet.
     held: Vec<u8>,
     sent: u32,
@@ -237,6 +249,57 @@ impl BlastoImapLine {
         Ok(name.to_owned())
     }
 
+    /// Wait for a message after this one and return its lasting number.
+    fn watch(&mut self, opened: &[u8], after: Option<u32>, end: std::time::Instant) -> Result<u32, String> {
+        let idle = self.offered("IDLE")?;
+        let after = match after.or_else(|| Some(blasto_imap_next(opened)?.saturating_sub(1))) {
+            Some(after) => after,
+            // An old server does not say which number comes next.
+            None => {
+                let mut last = 0;
+                let all = self.run("UID SEARCH ALL")?.all;
+                while let Some(id) = blasto_imap_first(&all, last) {
+                    last = id;
+                }
+                last
+            }
+        };
+        loop {
+            let reply = self.run(&format!("UID SEARCH UID {}:*", after.saturating_add(1)))?.all;
+            if let Some(id) = blasto_imap_first(&reply, after) {
+                return Ok(id);
+            }
+            // The program has its answer by the end. Then stop here soon too.
+            let left = end.saturating_duration_since(std::time::Instant::now());
+            if left.is_zero() {
+                return Err("no new mail came in time".into());
+            }
+            let second = std::time::Duration::from_secs(1);
+            self.socket.set_read_timeout(Some(left + second)).ok();
+            if reply.split(|byte| *byte == b'\n').any(blasto_imap_more) {
+                continue;
+            }
+            if !idle {
+                std::thread::sleep(second.min(left));
+                continue;
+            }
+            self.sent += 1;
+            let tag = format!("a{} ", self.sent);
+            self.write(format!("{tag}IDLE\r\n").as_bytes())?;
+            let (mut ready, mut more) = (false, false);
+            while !(ready && more) {
+                let line = self.line()?;
+                if line.starts_with(tag.as_bytes()) {
+                    return Err(BLASTO_IMAP_REFUSED.into());
+                }
+                ready |= line.starts_with(b"+");
+                more |= blasto_imap_more(&line);
+            }
+            self.write(b"DONE\r\n")?;
+            self.reply(&tag)?;
+        }
+    }
+
     /// Run one step. `None` means that this server does not need it.
     fn step(&mut self, step: BlastoImapStep, uid: bool) -> Result<Option<BlastoImapReply>, String> {
         for when in step.when.split_whitespace() {
@@ -327,9 +390,11 @@ fn blasto_imap_open(request: &BlastoImapRequest, user: &str) -> Result<BlastoIma
     stream.set_read_timeout(Some(BLASTO_IMAP_WAIT)).ok();
     stream.set_write_timeout(Some(BLASTO_IMAP_WAIT)).ok();
     let plain = stream.try_clone().map_err(|_| BLASTO_IMAP_FAILED)?;
+    let socket = stream.try_clone().map_err(|_| BLASTO_IMAP_FAILED)?;
     let stream = if secure { blasto_imap_tls(stream, &host)? } else { Box::new(stream) };
     let mut line = BlastoImapLine {
         stream,
+        socket,
         held: Vec::new(),
         sent: 0,
         offers: None,
@@ -382,7 +447,11 @@ fn blasto_imap_open(request: &BlastoImapRequest, user: &str) -> Result<BlastoIma
     Ok(line)
 }
 
-fn blasto_imap_exchange(request: BlastoImapRequest) -> Result<String, String> {
+fn blasto_imap_exchange(
+    request: BlastoImapRequest,
+    end: std::time::Instant,
+    waits: &std::sync::atomic::AtomicBool,
+) -> Result<String, String> {
     let user = blasto_imap_env(request.user_env)?;
     let mut line = blasto_imap_open(&request, &user)?;
     let mut last = Vec::new();
@@ -390,6 +459,10 @@ fn blasto_imap_exchange(request: BlastoImapRequest) -> Result<String, String> {
         if let Some(reply) = line.step(step, request.uid)? {
             last = reply.all;
         }
+    }
+    if let Some(wait) = request.wait {
+        waits.store(true, std::sync::atomic::Ordering::Relaxed);
+        last = line.watch(&last, wait.after, end)?.to_string().into_bytes();
     }
     // A server may wait a little before it saves changes, so say goodbye.
     let _ = line.write(b"z LOGOUT\r\n");

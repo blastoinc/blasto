@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Wait for new mail over IMAP
+
+Source preview. A program could read a mailbox but had to keep asking for news. [`waitForMail`](docs/language/imap.md#wait-for-new-mail) of `blasto:imap` waits with the `IDLE` command and returns the lasting ID of the next message.
+
+- The input is the last known ID. The call first looks for anything newer, so mail between two calls is not missed.
+- It opens the folder with `EXAMINE`, which changes nothing.
+- The server can announce mail while it answers another command. Both targets look at those lines too.
+- A server without `IDLE` is asked every second.
+- `tests/imap.mjs` compares the commands of both targets with a stand-in server, and waits for real mail on Dovecot.
+- Not tested: a deployed Worker, and Gmail or Microsoft.
+
+[language.blastospec](spec/language.blastospec) revision 52 changes the rule for owner review. No website or package was published.
+
 ## Save files in Redis and wait for messages
 
 Source preview. [Redis](docs/language/redis.md) could keep only text, and a program could not listen to a channel. It now has `getBytes`, `setBytes`, `subscribe`, `next`, `nextFull` and `close`.

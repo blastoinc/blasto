@@ -49,7 +49,7 @@ Need something that is not in the list below? You can also [use a Rust crate or 
 | [`blasto:onedrive`](onedrive.md) | Saves a file in OneDrive and reads it back. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:teams`](teams.md) | Lists teams and sends a channel message. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:mscalendar`](mscalendar.md) | Lists Outlook calendar events and adds a booking. | `reqwest` | Cloudflare's `fetch` |
-| [`blasto:imap`](imap.md) | Reads a mailbox and its files, saves drafts, moves messages and sends any other command. | `rustls` for an encrypted connection | A direct encrypted connection |
+| [`blasto:imap`](imap.md) | Reads a mailbox and its files, waits for new mail, saves drafts, moves messages and sends any other command. | `rustls` for an encrypted connection | A direct encrypted connection |
 | [`blasto:smtp`](smtp.md) | Sends an email, a reply or a forward. | `rustls` for an encrypted connection | Cloudflare's TCP sockets |
 | [`blasto:fastmail`](fastmail.md) | Reads the inbox, saves drafts and sends mail with Fastmail. | `reqwest` | Cloudflare's `fetch` |
 | [`blasto:shopify`](shopify.md) | Lists products and reads an order. | `reqwest` | Cloudflare's `fetch` |

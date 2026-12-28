@@ -725,6 +725,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ),
     ("imap", "accessTokenEnv", "The variable with an access token, to use instead of a password."),
     ("imap", "folder", "The folder to work in, instead of the inbox."),
+    ("imap", "timeoutMs", "How long waitForMail waits, in milliseconds."),
     ("imap", "uid", "Use lasting IDs that never come to mean another message."),
     (
         "smtp",
@@ -1758,6 +1759,7 @@ const NOTES: &[Note] = &[
     n("imap", "archive", "string", "Archive a message.", "archive(\"12\")", Some(true)),
     n("imap", "trash", "string", "Move a message to trash.", "trash(\"12\")", Some(true)),
     n("imap", "deleteMessage", "string", "Delete a message.", "deleteMessage(\"12\")", Some(true)),
+    n("imap", "waitForMail", "string", "Wait for the first message after this one and return its lasting ID.", "waitForMail(\"1042\")", None),
     n("imap", "command", "string", "Send any IMAP command and read the whole reply.", "command(\"SEARCH SUBJECT ?\", [\"tea\"])", Some(true)),
     n("smtp", "send", "string", "Send a message. JSON needs to, subject and body.", "send(\"{\\\"to\\\":\\\"a@b.c\\\",\\\"subject\\\":\\\"Hi\\\",\\\"body\\\":\\\"Tea\\\"}\")", None),
     n("smtp", "reply", "string", "Send a reply. JSON also needs inReplyTo.", "reply(\"{\\\"to\\\":\\\"a@b.c\\\",\\\"subject\\\":\\\"Hi\\\",\\\"body\\\":\\\"Tea\\\",\\\"inReplyTo\\\":\\\"msg-1\\\"}\")", None),

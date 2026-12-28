@@ -66,6 +66,29 @@ trash("1042", { folder: "Orders", uid: true })
 
 Without `uid`, an ID is a position, such as the fourth message. It changes when another program deletes mail. With `uid: true`, an ID belongs to one message for good, as long as the folder stays the same. Use the option in both calls, because the two kinds of number differ.
 
+## Wait for new mail
+
+A customer writes, and your program should know right away. `waitForMail` waits until a message comes in and returns its ID.
+
+```text
+const id = waitForMail("");
+console.log(getMessage(id, { uid: true }));
+```
+
+This prints the next message that arrives. The mail server speaks up by itself, so the program does not have to keep asking.
+
+To read more than one, pass the last ID to the next call. A message that came in between is not lost, because the call returns it at once.
+
+```text
+let last = waitForMail("", { timeoutMs: 600000 });
+for (let i = 0; i < 10; i += 1) {
+    console.log(getMessage(last, { uid: true }));
+    last = waitForMail(last, { timeoutMs: 600000 });
+}
+```
+
+A call waits up to 30 seconds, or as long as `timeoutMs` says. Then it fails with `no new mail came in time`. Waiting does not mark a message as read.
+
 ## Send any other command
 
 A mail server knows more commands than this page lists. `command` sends one and returns the whole reply. Write `?` where a value goes, and pass the values as a JSON list.
@@ -77,7 +100,7 @@ command("STATUS ? (MESSAGES UNSEEN)", ["Orders"])
 
 The first line finds unread messages from Sam. The second counts the messages in a folder. Blasto sends each value as one piece of text, so a visitor cannot add a command. Never join a visitor's text into the command itself.
 
-A command that works on messages opens the inbox first, or the `folder` you name. For lasting IDs, write them into the command, such as `UID SEARCH ALL`. Blasto signs in and closes the connection itself, so it refuses commands such as `LOGIN`, `LOGOUT` and `IDLE`. The [IMAP standard](https://www.rfc-editor.org/rfc/rfc9051#section-6) lists the rest.
+A command that works on messages opens the inbox first, or the `folder` you name. For lasting IDs, write them into the command, such as `UID SEARCH ALL`. Blasto signs in and closes the connection itself, so it refuses commands such as `LOGIN`, `LOGOUT` and `IDLE`. For `IDLE`, use `waitForMail`. The [IMAP standard](https://www.rfc-editor.org/rfc/rfc9051#section-6) lists the rest.
 
 ## Sign in with an access token
 
@@ -145,6 +168,7 @@ A Worker trusts only certificates from a public authority. `SSL_CERT_FILE` has n
 | `addFlag(id, flag)` and `removeFlag(id, flag)` | `OK` when the mark is changed. Use a word of your own, such as `$Paid`, or a standard mark, such as `\\Flagged` for a star. |
 | `archive(id)` and `trash(id)` | `OK` when the message has moved to Archive or Trash. |
 | `deleteMessage(id)` | `OK` when the message is deleted for good. |
+| `waitForMail(after)` | The lasting ID of the first message after this one. Use `""` for the next message that comes in, or `"0"` for the first one in the folder. |
 | `command(command, values)` | The server's whole reply. Leave out `values` if the command has no `?`. |
 
 Every function accepts options in braces at the end.
@@ -157,6 +181,7 @@ Every function accepts options in braces at the end.
 | `accessTokenEnv` | none | The variable with an access token, to use instead of a password. |
 | `folder` | the inbox | The folder with the message. Draft calls always use Drafts. |
 | `uid` | `false` | Use IDs that stay with one message. |
+| `timeoutMs` | `30000` | How long `waitForMail` waits in all, from 1 to 600000 milliseconds. |
 
 ## Limits
 
@@ -165,7 +190,9 @@ Every function accepts options in braces at the end.
 - A folder name can hold quotes and spaces. For a name in another alphabet, use the form that `listLabels` shows.
 - Many servers say which folder holds drafts, sent mail, old mail and trash, whatever its name. If yours does not, the folders must be named `Drafts`, `Sent`, `Archive` and `Trash`.
 - An email or a reply can hold up to 1 MiB. Text and files take about a third more room in an email, so keep them under 750 KB together.
-- A call stops after 30 seconds, or after 4 seconds in a native server. The server may still finish a change that it already received.
+- A server that cannot speak up by itself is asked again every second.
+- `waitForMail` signs in for each call. In a native server it waits at most 4 seconds.
+- Any other call stops after 30 seconds, or after 4 seconds in a native server. The server may still finish a change that it already received.
 - `blasto test` never opens a connection. Every call fails with `the network is off in tests`.
 
 | Reason | What to check |
@@ -176,6 +203,7 @@ Every function accepts options in braces at the end.
 | `the mail server refused the user name or password` | Both values. Some companies need a separate app password. |
 | `the mail server refused the user name or access token` | Both values, and whether the token is still valid. |
 | `the mail server does not accept an access token` | Use a password instead. |
+| `no new mail came in time` | Call `waitForMail` again with the same ID, or set a longer `timeoutMs`. |
 | `the mail server has no message with that ID` | List the messages again. Nothing was changed. |
 | `the message has no attachment with that ID. Use listAttachments to see them` | The second input of `getAttachment`. |
 | `the mail server refused the request` | The message ID and folder name. |

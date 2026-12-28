@@ -38,8 +38,11 @@ const table = [
   ...Object.entries(calls).map(([name, count]) => [`in ${name}`, call(name, count, 'folder: box', ...name === 'command' ? [] : ['uid: true'])]),
   ...['updateDraft', 'deleteDraft', 'sendDraft', 'listDrafts'].map(name => [`in ${name}`, call(name, others[name], 'uid: true')]),
   ['token listLabels', call('listLabels', 0, 'accessTokenEnv: "MAIL_TOKEN"')],
+  ['waitForMail', 'waitForMail(first)'],
+  ['in waitForMail', 'waitForMail(first, { folder: box })'],
+  ['brief waitForMail', 'waitForMail(first, { timeoutMs: 700 })'],
 ]
-const source = `import { ${Object.keys({ ...calls, ...others }).join(', ')} } from "blasto:imap";
+const source = `import { ${Object.keys({ ...calls, ...others }).join(', ')}, waitForMail } from "blasto:imap";
 
 ${table.map(([action, text], at) => `function call${at}(first: string, second: string, box: string): string {
     if (const text = ${text}) { return text; } else (const reason) { return "!" + reason; }
@@ -62,6 +65,9 @@ const tricky = Buffer.from('Subject: Tea\r\n\r\n' + Array.from({ length: 12 }, (
 // quoted text and text with a length the way a real one does.
 function serve(options = {}) {
   const log = []
+  // The lasting numbers in the folder. One more comes in later.
+  const mail = [...options.mail ?? []]
+  let idling
   const talk = (socket, safe) => {
     let held = ''
     let words = []
@@ -114,12 +120,33 @@ function serve(options = {}) {
           socket.once('data', () => {})
           words = []
           say(`${tag} NO private-detail`)
+        } else if (tag === 'DONE') {
+          log.at(-1).name = 'DONE'
+          say(`${idling} OK done`)
+        } else if (options.mail && options.refuse !== name && (name === 'IDLE' || name === 'EXAMINE' || (name === 'UID' && rest[1] === 'UID'))) {
+          if (name === 'IDLE') {
+            idling = tag
+            if (options.sudden) { mail.push(44); say('* 3 EXISTS') }
+            say('+ idling')
+            if (!options.sudden && !options.quiet) setTimeout(() => { say('* OK Still here'); say('* 2 FETCH (FLAGS (\\Seen))'); mail.push(43, 44); say('* 4 EXISTS') }, 100)
+            continue
+          }
+          if (name === 'EXAMINE' && !options.old) say(`* OK [UIDNEXT ${mail.at(-1) + 1}] Next`)
+          if (name === 'UID') {
+            const from = Number(rest[2].split(':')[0])
+            const found = mail.filter(id => id >= from)
+            say(`* SEARCH ${(found.length ? found : mail.slice(-1)).reverse().join(' ')}`)
+            // This one comes in while the server answers.
+            if (options.slow && mail.length < 3) { mail.push(43); say('* 3 EXISTS') }
+          }
+          say(`${tag} OK done`)
         } else if (name === undefined) {
           // The empty answer to a refused token.
           log.pop()
         } else if (options.refuse === name || (name === 'LOGIN' && rest[1] !== Buffer.from(options.password ?? password).toString('latin1'))) {
           say(`${tag} NO private-detail ${rest.join(' ')}`)
         } else {
+          if (name === 'UID' && rest[1] === 'ALL' && options.mail) say(`* SEARCH ${mail.join(' ')}`)
           if (name === 'SEARCH') say('* SEARCH 1 2')
           if (name === 'THREAD') say('* THREAD (1 2)')
           if (name === 'LIST') for (const line of options.folders ?? ['() "/" INBOX']) say(`* LIST ${line}`)
@@ -289,6 +316,29 @@ try {
   }))
   const extended = await ask({ ...more, offers: 'MOVE SPECIAL-USE LIST-EXTENDED' }, 'trash', '2')
   assert.deepEqual(extended.sent[2], ['LIST', '', '*', 'RETURN', '(SPECIAL-USE)'])
+
+  // Waiting starts after the last known message, so none is missed.
+  const box = [12, 42]
+  const look = from => ['UID', 'SEARCH', 'UID', `${from}:*`]
+  const idles = { imaps: true, offers: 'IDLE', mail: box }
+  await Promise.all([
+    [idles, 'waitForMail', '', '43', [['EXAMINE', 'INBOX'], look(43), ['IDLE'], ['DONE'], look(43)]],
+    [idles, 'in waitForMail', '42', '43', [['EXAMINE', 'Orders'], look(43), ['IDLE'], ['DONE'], look(43)]],
+    [idles, 'waitForMail', '11', '12', [['EXAMINE', 'INBOX'], look(12)]],
+    [idles, 'waitForMail', '0', '12', [['EXAMINE', 'INBOX'], look(1)]],
+    [{ ...idles, sudden: true }, 'waitForMail', '', '44', [['EXAMINE', 'INBOX'], look(43), ['IDLE'], ['DONE'], look(43)]],
+    [{ ...idles, slow: true }, 'waitForMail', '', '43', [['EXAMINE', 'INBOX'], look(43), look(43)]],
+    [{ ...idles, old: true }, 'waitForMail', '', '43', [['EXAMINE', 'INBOX'], ['UID', 'SEARCH', 'ALL'], look(43), ['IDLE'], ['DONE'], look(43)]],
+    [{ ...idles, offers: '', slow: true }, 'waitForMail', '42', '43', [['EXAMINE', 'INBOX'], look(43), look(43)]],
+    [{ ...idles, quiet: true }, 'brief waitForMail', '', '!no new mail came in time', [['EXAMINE', 'INBOX'], look(43), ['IDLE']]],
+    [{ ...idles, offers: '' }, 'brief waitForMail', '', '!no new mail came in time', [['EXAMINE', 'INBOX'], look(43)]],
+    [{ ...idles, refuse: 'IDLE' }, 'waitForMail', '', '!the mail server refused the request', [['EXAMINE', 'INBOX'], look(43), ['IDLE']]],
+  ].map(async ([options, action, first, wanted, steps]) => {
+    const { said, sent } = await ask(options, action, first)
+    assert.equal(said, wanted, JSON.stringify(options))
+    assert.deepEqual(sent, steps, JSON.stringify(options))
+  }))
+  assert.equal((await ask(imaps, 'waitForMail', '1:*')).log.length, 0)
 
   // An access token works with and without a second round, and never as a password.
   const token = { env: { MAIL_TOKEN: 'sample-token', IMAP_PASSWORD: '' } }
@@ -523,9 +573,20 @@ ${inside.join('\n')}
       assert.equal(await side(env, ['command', 'TEAPOT', '[]', '']), '!the mail server refused the request')
       assert.equal(await side({ ...env, IMAP_PASSWORD: 'wrong' }, ['listLabels', '', '', '']), '!the mail server refused the user name or password')
 
+      // Wait for mail that comes in now, and find one that came in before.
+      const coming = side(env, ['waitForMail', '', '', ''])
+      await wait(700)
+      await use(native, 'command', 'APPEND ? ?', JSON.stringify(['INBOX', 'Subject: One\r\n\r\nTea\r\n']))
+      const came = await coming
+      assert.deepEqual([came], await search('INBOX'))
+      assert.match(await use(side, 'in getMessage', came, '', 'INBOX'), /Subject: One/)
+      await use(native, 'command', 'APPEND ? ?', JSON.stringify(['INBOX', 'Subject: Two\r\n\r\nTea\r\n']))
+      assert.equal(await use(side, 'waitForMail', came), (await search('INBOX'))[1])
+      assert.equal(await side(env, ['brief waitForMail', '', '', '']), '!no new mail came in time')
+
       // Leave nothing behind for the other side.
       await use(side, 'deleteLabel', 'Tea/old \\ "hot"')
-      for (const box of ['Old mail', 'Sent']) for (const each of await search(box)) await use(side, 'in deleteMessage', each, '', box)
+      for (const box of ['Old mail', 'Sent', 'INBOX']) for (const each of await search(box)) await use(side, 'in deleteMessage', each, '', box)
       assert.deepEqual([await search('Old mail'), await search('Sent')], [[], []])
     }
     console.log('Dovecot agreed with every call')
