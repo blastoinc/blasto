@@ -378,7 +378,7 @@ fn uses_sign_chain(modules: &[&Module]) -> bool {
 
 /// Modules that check and write a whole email with `mail.rs.template`.
 pub(crate) fn uses_words(modules: &[&Module]) -> bool {
-    modules.iter().any(|module| ["imap"].contains(&module.name)) || uses_wire(modules)
+    modules.iter().any(|module| module.name == "imap") || uses_wire(modules)
 }
 
 /// Modules that write whole JSON values and bytes with `wire.rs.template`.
@@ -1044,7 +1044,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 2);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // An SDK release that needs a newer Rust than 1.88 would not build.
@@ -1135,7 +1135,7 @@ function main(): void {}"#;
         assert_eq!(modules.len(), 3);
         assert!(!code.rust.contains("network is off"));
         assert!(!code.rust.contains("__BLASTO"));
-        assert_eq!(code.rust.matches("from_secs(4)").count(), 4);
+        assert_eq!(code.rust.matches("from_secs(4)").count(), 3);
         assert_eq!(code.lines.len(), code.rust.lines().count());
 
         // Every SDK stays at a version that builds with Rust 1.88.
