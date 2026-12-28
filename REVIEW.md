@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Remove the old module generator
+
+`scripts/generate_phase34_sdks.py` wrote the first version of some service modules. Those modules now live in `src/stdlib/` and are edited there, so the script only printed a reason and stopped. The owner asked for it to go. The language, the modules and the packages stay the same. Older notes below still name it.
+
 ## Save photos and other files on disk
 
 Source preview. A program could download a photo but not save it, because [`blasto:fs`](docs/language/core-modules.md#files-and-folders) wrote only text. New functions are `writeBytes`, `appendBytes`, `readPart`, `fileInfo`, `copyFile`, `moveFile` and `removeDir`.
