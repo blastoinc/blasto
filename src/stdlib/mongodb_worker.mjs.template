@@ -640,7 +640,8 @@ function mongodbLine(socket) {
       const start = await take(4)
       const size = new DataView(start.buffer, start.byteOffset).getInt32(0, true)
       if (size < 26) throw 'the address did not answer like a MongoDB server'
-      if (size > 8 * mongodbLimit) throw mongodbLarge
+      // A reply is one document of up to 16 MiB with a little around it.
+      if (size > 17 * mongodbLimit) throw mongodbLarge
       const rest = await take(size - 4)
       const view = new DataView(rest.buffer, rest.byteOffset, rest.length)
       if (view.getInt32(8, true) !== 2013 || rest[16] !== 0) throw 'the address did not answer like a MongoDB server'

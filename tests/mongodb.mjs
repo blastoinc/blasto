@@ -229,6 +229,14 @@ try {
   for (const read of [native, worker]) assert.equal(await read(env, pad(['size', most])), '22369624')
   assert.equal(await worker(env, pad(['upload', 'large', letters(16777218), '{}'])), '!the file exceeds 16 MiB')
   await worker(env, pad(['deleteFile', most]))
+  // Another program can save larger parts than Blasto does, up to almost 16 MiB.
+  const nine = 9 * 1024 * 1024
+  const double = { $reduce: { input: { $range: [0, 20] }, initialValue: 'VGVhVGVhVGVh', in: { $concat: ['$$value', '$$value'] } } }
+  const wide = [{ $documents: [{ _id: 'wide', files_id: 'wide', n: 0 }] }, { $set: { data: { $convert: { input: double, to: 'binData', format: 'base64' } } } }, { $merge: { into: 'fs.chunks' } }]
+  assert.match(await native(env, pad(['command', { aggregate: 1, pipeline: wide, cursor: {} }])), /"ok":1/)
+  await native(env, pad(['insertOne', 'fs.files', { _id: 'wide', length: nine, chunkSize: nine, filename: 'wide' }]))
+  for (const read of [native, worker]) assert.equal(await read(env, pad(['size', 'wide'])), String(nine / 3 * 4))
+  await worker(env, pad(['deleteFile', 'wide']))
 
   // Follow the changes of a collection, through a change of the main server.
   for (const side of [native, worker]) {

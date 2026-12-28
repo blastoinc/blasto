@@ -93,12 +93,12 @@ fn blasto_redis_follow<T>(
             }
             found => found?,
         };
+        let reply = if asking { redis::cmd("ASKING").exec(&mut link.connection) } else { Ok(()) };
         // The caller already has a reason. Sending the command now could make it
         // count twice.
         if std::time::Instant::now() >= until {
             return Err("the cache took too long to answer".into());
         }
-        let reply = if asking { redis::cmd("ASKING").exec(&mut link.connection) } else { Ok(()) };
         let error = match reply.and_then(|()| run(&mut link.connection)) {
             Ok(found) => return Ok((found, link, place)),
             Err(error) => error,
