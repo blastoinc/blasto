@@ -2,6 +2,31 @@
 //! reach every other part of RabbitMQ.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
+/// The calls that speak to the server itself, not to its management API.
+const QUEUES: &[&str] = &[
+    "publish",
+    "publishTo",
+    "publishMany",
+    "get",
+    "getMessages",
+    "readMessages",
+    "take",
+    "ack",
+    "reject",
+    "requeue",
+    "ask",
+    "createQueue",
+    "describeQueue",
+    "emptyQueue",
+    "deleteQueue",
+    "createExchange",
+    "deleteExchange",
+    "bindQueue",
+    "unbindQueue",
+    "command",
+    "commands",
+];
+
 pub(super) static MODULE: Module = Module {
     name: "rabbitmq",
     uses_http: false,
@@ -159,6 +184,16 @@ pub(super) static MODULE: Module = Module {
             name: "apiEnv",
             rust: "api_env",
             kind: OptionKind::EnvFor(&["request", "requestBytes", "requestFull", "listQueues"]),
+        },
+        OptionField {
+            name: "certificateEnv",
+            rust: "certificate_env",
+            kind: OptionKind::EnvFor(QUEUES),
+        },
+        OptionField {
+            name: "certificateKeyEnv",
+            rust: "certificate_key_env",
+            kind: OptionKind::EnvFor(QUEUES),
         },
         OptionField {
             name: "properties",
