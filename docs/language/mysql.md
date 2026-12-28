@@ -97,6 +97,24 @@ A few things differ in a Worker.
 - Send text that contains a backslash as a value. A backslash inside quotes in the SQL fails when the call also has values.
 - Use `CONCAT` to join text in SQL. `||` means "or" to MySQL, but joins text in a native program.
 
+## Use it on your own Node.js server
+
+**Source preview.** A program built with `--emit=worker-module` can also run [on your own server](worker.md#run-it-on-your-own-server). It uses the address in `MYSQL_URL`, since there is no Hyperdrive.
+
+```js
+await run(program, [], { MYSQL_URL: process.env.MYSQL_URL })
+```
+
+The connection is encrypted and Blasto checks the server's certificate before it signs in. A database on the same computer connects without encryption. End the address with one of these to choose for yourself.
+
+| Ending | Connection |
+| --- | --- |
+| `?ssl-mode=VERIFY_IDENTITY` | Encrypted, and the certificate must match the address. |
+| `?ssl-mode=REQUIRED` | Encrypted, but nobody checks who answers. Use it only on a network you trust. |
+| `?ssl-mode=DISABLED` | Not encrypted. |
+
+Each call opens a connection and closes it afterwards. Dates and columns follow the rules for a Worker above. Hyperdrive wins if both are set.
+
 ## Function reference
 
 | Function | Result |
@@ -110,7 +128,7 @@ Each item in `statements` has `sql` and can have `params` and `changes`.
 
 | Option | Default | Use |
 | --- | --- | --- |
-| `urlEnv` | `"MYSQL_URL"` | The variable with the database address. Native programs only. |
+| `urlEnv` | `"MYSQL_URL"` | The variable with the database address. A Worker uses it only without Hyperdrive. |
 | `binding` | `"HYPERDRIVE"` | The name of the Hyperdrive binding. Workers only. |
 | `restEnv` | `"MYSQL_REST_URL"` | The variable with the address of your own web gateway. If it is set, every call goes there instead. |
 
@@ -126,7 +144,8 @@ Columns become JSON as they do in [`blasto:sql`](sql.md#what-each-column-becomes
 | Reason | What to check |
 | --- | --- |
 | `missing environment variable NAME` | The variable is set where the native program runs. |
-| `missing Hyperdrive binding NAME` | `wrangler.jsonc` lists the binding. A Worker that runs your own program must also pass it in `env`. |
+| `missing Hyperdrive binding NAME` | `wrangler.jsonc` lists the binding. A Worker that runs your own program must also pass it in `env`. On your own server, set `MYSQL_URL`. |
+| `environment variable NAME needs ssl-mode ...` | The end of the address uses one of the three choices. |
 | `NAME must point to a MySQL database` | The Hyperdrive configuration uses MySQL, not PostgreSQL. |
 | `could not connect to the database` | The database is running and the address is right. |
 | `the database refused the user name or password` | The user name and password. |

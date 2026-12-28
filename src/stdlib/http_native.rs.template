@@ -347,6 +347,9 @@ fn blasto_http_tries<C: BlastoHttpClient>(
 ) -> Result<(BlastoHttpReply, C::Body), String> {
     use std::time::{Duration, Instant};
 
+    if request.service_binding.is_some() {
+        return Err("serviceBinding works only in a Cloudflare Worker".into());
+    }
     let mut secrets = Vec::new();
     for (name, prefix, key) in &request.secrets {
         let secret = std::env::var(key)

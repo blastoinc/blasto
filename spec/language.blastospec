@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 75,
+  "revision": 77,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -451,6 +451,11 @@
       "severity": "must"
     },
     {
+      "id": "stdlib.http-service-binding",
+      "rule": "With serviceBinding, a blasto:http request in a Worker goes to the fetch of that binding instead of the public address. A missing binding fails the call and nothing is sent. A redirect to another origin leaves the binding for the rest of the call. Native programs refuse the option.",
+      "severity": "must"
+    },
+    {
       "id": "stdlib.http-redirects",
       "rule": "blasto:http follows a redirect only with followRedirects or maxRedirects, up to 10 by default and 20 at most. Values from bearerEnv and headersEnv are never sent to another origin, even if it redirects back. A redirect from https to http fails.",
       "severity": "must"
@@ -533,6 +538,11 @@
     {
       "id": "stdlib.http-stream",
       "rule": "After 0.8.0, getStream, postStream and requestStream in blasto:http start a request and return a value for its open reply once a status from 200 to 299 arrives. next returns the text that has arrived since the last call and waits when there is none. nextEvent returns the data of the next server-sent event and skips events without data. Empty text means the reply has ended, failed earlier or was closed. close stops it early. These three functions take no options. timeoutMs covers the start and then each wait, and in a server the whole reply. A program keeps at most 8 replies open, each up to 16 MiB, or 4 MiB in a Worker, and one message holds at most 1 MiB. Parts never split a character. On Workers reading is not a new call and one run reads at most 10000 parts. Open replies close when the program ends or its reader leaves.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.worker-module-node",
+      "rule": "A worker-module folder whose modules open connections also gets node.mjs and node.d.mts, and its host.mjs exports useConnect. useConnect(connect) replaces cloudflare:sockets for every later run, and connect from node.mjs opens connections from Node.js with the certificate and its name checked. Without a Hyperdrive binding, blasto:mysql connects to the address in urlEnv. It encrypts and checks the certificate unless the host is this computer or ssl-mode says REQUIRED or DISABLED. If encryption is on and the server does not offer it, nothing private is sent.",
       "severity": "must"
     },
     {

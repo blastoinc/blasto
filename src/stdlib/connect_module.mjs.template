@@ -1,0 +1,6 @@
+
+// A server outside Cloudflare brings its own way to open a connection. Pass
+// connect from node.mjs once, before the first run.
+export function useConnect(connect) {
+  blastoOwn = connect
+}

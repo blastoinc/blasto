@@ -85,6 +85,8 @@ Save the three variables in your Worker, with `wrangler secret put SMTP_PASSWORD
 - Cloudflare blocks these connections to its own addresses, so pick another company's mail server.
 - You can also send with a web service such as [`blasto:resend` or `blasto:sendgrid`](services.md).
 
+On your own Node.js server, call [`useConnect`](worker.md#run-it-on-your-own-server) once. Port 25 works there too.
+
 ## Function reference
 
 | Function | Result |

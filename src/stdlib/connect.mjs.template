@@ -1,0 +1,6 @@
+// Only Workers have this module, so load it when a program opens a connection.
+let blastoOwn = null
+const blastoOwnConnect = () => blastoOwn !== null
+async function blastoConnect() {
+  return blastoOwn ?? (await import('cloudflare:sockets')).connect
+}

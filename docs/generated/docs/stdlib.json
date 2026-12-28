@@ -393,6 +393,10 @@
           "name": "headersEnv"
         },
         {
+          "description": "The name of a service binding. The request goes straight to that Worker. Workers only.",
+          "name": "serviceBinding"
+        },
+        {
           "description": "Text for the Idempotency-Key header. Every try sends the same text.",
           "name": "idempotencyKey"
         },
@@ -842,7 +846,7 @@
       "name": "blasto:mysql",
       "options": [
         {
-          "description": "The variable with the MySQL address. Native programs only.",
+          "description": "The variable with the MySQL address. A Worker uses it only without Hyperdrive.",
           "name": "urlEnv"
         },
         {

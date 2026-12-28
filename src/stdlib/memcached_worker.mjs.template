@@ -64,8 +64,7 @@ function memcachedPlace(url, key) {
 }
 
 async function memcachedOpen(place) {
-  // Only Workers have this module, so load it when a program needs it.
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   const socket = connect({ hostname: place.hostname, port: place.port }, { secureTransport: place.secure ? 'on' : 'off', allowHalfOpen: false })
   const line = memcachedLine(socket, !!place.binary)
   try {

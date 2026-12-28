@@ -392,6 +392,10 @@
       "name": "headersEnv"
     },
     {
+      "description": "The name of a service binding. The request goes straight to that Worker. Workers only.",
+      "name": "serviceBinding"
+    },
+    {
       "description": "Text for the Idempotency-Key header. Every try sends the same text.",
       "name": "idempotencyKey"
     },

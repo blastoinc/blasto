@@ -10,6 +10,7 @@ use std::path::PathBuf;
 
 const ADAPTER: &str = include_str!("worker.mjs.template");
 const MODULE_TYPES: &str = include_str!("module.d.mts.template");
+const CONNECT_TYPES: &str = include_str!("connect.d.mts.template");
 const CONFIG: &str = r#"{
   "name": "blasto-local-example",
   "main": "worker.mjs",
@@ -214,8 +215,14 @@ pub fn compile_module(
     let host = include_str!("wasi.mjs.template").to_owned()
         + "\n"
         + &stdlib::worker_hosts(&modules, Host::WorkerModule);
+    let mut types = MODULE_TYPES.to_owned();
+    if host.contains("export function useConnect") {
+        types.push_str(CONNECT_TYPES);
+        fs::write(directory.join("node.mjs"), stdlib::NODE_JS)?;
+        fs::write(directory.join("node.d.mts"), stdlib::NODE_TYPES)?;
+    }
     fs::write(directory.join("host.mjs"), host)?;
-    fs::write(directory.join("host.d.mts"), MODULE_TYPES)?;
+    fs::write(directory.join("host.d.mts"), types)?;
     Ok(directory)
 }
 

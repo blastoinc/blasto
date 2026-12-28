@@ -337,6 +337,11 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "http",
+        "serviceBinding",
+        "The name of a service binding. The request goes straight to that Worker. Workers only.",
+    ),
+    (
+        "http",
         "idempotencyKey",
         "Text for the Idempotency-Key header. Every try sends the same text.",
     ),
@@ -395,7 +400,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     (
         "mysql",
         "urlEnv",
-        "The variable with the MySQL address. Native programs only.",
+        "The variable with the MySQL address. A Worker uses it only without Hyperdrive.",
     ),
     (
         "mysql",

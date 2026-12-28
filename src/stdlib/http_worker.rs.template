@@ -64,6 +64,10 @@ fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
         .basic_env
         .map(quoted)
         .unwrap_or_else(|| "null".into());
+    let service = request
+        .service_binding
+        .map(quoted)
+        .unwrap_or_else(|| "null".into());
     let (body, bytes) = match std::str::from_utf8(&request.body) {
         Ok(text) => (quoted(text), String::new()),
         Err(_) => (quoted(""), blasto_http_encode(&request.body)),
@@ -77,13 +81,14 @@ fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
         BlastoHttpShape::Socket => "socket",
     };
     format!(
-        r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"jsonEnv":[{}],"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{},"stream":{stream}}}"#,
+        r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"serviceBinding":{},"jsonEnv":[{}],"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{},"stream":{stream}}}"#,
         quoted(request.method),
         quoted(&request.url),
         headers.join(","),
         secrets.join(","),
         query.join(","),
         basic,
+        service,
         json_env.join(","),
         body,
         bytes,

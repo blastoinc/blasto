@@ -81,8 +81,7 @@ function kafkaBase64(bytes) {
 
 // Connect and sign in. The name of the strongest way comes first.
 async function kafkaOpen(at, sign, lines) {
-  // Only Workers have this module, so load it when a program uses Kafka.
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   const start = async () => {
     const socket = connect({ hostname: at.hostname, port: at.port }, { secureTransport: at.secure ? 'on' : 'off', allowHalfOpen: false })
     const line = kafkaLine(socket)

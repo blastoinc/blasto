@@ -110,6 +110,43 @@ try {
   assert.equal(await many([site + '/drink', '20']), '20')
   await assert.rejects(many([site + '/drink', '21']), /Too many outside calls/)
 
+  // A service binding answers in place of the public address.
+  const kitchen = await load(source(`import { post } from "blasto:http";
+    function main(url: string): void {
+        if (const reply = post(url, "Tea", { serviceBinding: "KITCHEN", bearerEnv: "CAFE_TOKEN", maxRedirects: 2 })) {
+            console.log(reply);
+        } else (const reason) { console.log(reason); }
+    }`))
+  const asked = []
+  let answer = () => new Response('Tea is ready')
+  const KITCHEN = {
+    async fetch(url, { method, headers, body, redirect }) {
+      asked.push([url, method, headers.get('Authorization'), body, redirect])
+      return answer(url)
+    },
+  }
+  const place = 'https://kitchen.example/orders'
+  seen.length = 0
+  assert.equal(await kitchen([place], { KITCHEN, CAFE_TOKEN: 'sample' }), 'Tea is ready')
+  assert.deepEqual(asked, [[place, 'POST', 'Bearer sample', 'Tea', 'manual']])
+  // Without the binding nothing goes to the public address.
+  for (const other of [undefined, 'https://kitchen.example', {}]) {
+    const reply = await kitchen([site + '/drink'], { KITCHEN: other, CAFE_TOKEN: 'sample' })
+    assert.equal(reply, 'missing service binding KITCHEN')
+  }
+  assert.equal(seen.length, 0)
+  answer = url => url === place
+    ? new Response(null, { status: 307, headers: { Location: '/late' } })
+    : new Response('Tea is late')
+  assert.equal(await kitchen([place], { KITCHEN, CAFE_TOKEN: 'sample' }), 'Tea is late')
+  assert.equal(asked.length, 3)
+  // Another site gets neither the binding nor the token.
+  answer = () => new Response(null, { status: 302, headers: { Location: site + '/drink' } })
+  const local = 'http://127.0.0.1:1/orders'
+  assert.equal(await kitchen([local], { KITCHEN, CAFE_TOKEN: 'sample' }), 'Mint tea')
+  assert.equal(asked.length, 4)
+  assert.deepEqual(seen, [{ route: 'GET /drink', token: undefined, body: '' }])
+
   const quiet = await load(source('function main(): void {}'))
   assert.equal(await quiet([]), '')
 

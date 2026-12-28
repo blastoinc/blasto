@@ -140,6 +140,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::HeadersEnv,
         },
         OptionField {
+            name: "serviceBinding",
+            rust: "service_binding",
+            kind: OptionKind::Name { dash: false },
+        },
+        OptionField {
             name: "idempotencyKey",
             rust: "idempotency_key",
             kind: OptionKind::Header("Idempotency-Key"),
@@ -223,6 +228,13 @@ mod runtime {
 
         let plain = send("https://example.com", BlastoHttpOptions::default()).unwrap();
         assert!(plain.contains(r#"["Content-Type","application/json"]"#));
+        assert!(plain.contains(r#""serviceBinding":null"#));
+        let bound = BlastoHttpOptions {
+            service_binding: Some("KITCHEN"),
+            ..Default::default()
+        };
+        let bound = send("https://kitchen.example", bound).unwrap();
+        assert!(bound.contains(r#""serviceBinding":"KITCHEN""#));
         let get = blasto_http_get("https://example.com".into(), BlastoHttpOptions::default());
         assert!(!get.unwrap().contains("Content-Type"));
     }

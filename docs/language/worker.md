@@ -108,6 +108,29 @@ If the website replies with `Mint tea`, the page shows `Today's drink: Mint tea`
 
 The build works with every module that [works in a Worker](stdlib.md#where-modules-work). It does not support `@stdin`. Pass text as an ordinary input instead of `@stdin`. The folder also has `host.d.mts` with types for TypeScript.
 
+### Run it on your own server
+
+**Source preview.** The café runs its site on its own computer with Node.js instead of Cloudflare. The same `menu` folder works there. Read the program from the disk, then run it as before.
+
+```js
+import { readFile } from 'node:fs/promises'
+import { run } from './menu/host.mjs'
+
+const program = await WebAssembly.compile(await readFile('./menu/program.wasm'))
+console.log(await run(program, ['https://cafe.example/drink'], {}))
+```
+
+A program that sends mail or opens a database needs a connection that stays open. Its folder also has `node.mjs`, which opens such connections from Node.js. Hand it over once, when your server starts.
+
+```js
+import { useConnect } from './menu/host.mjs'
+import { connect } from './menu/node.mjs'
+
+useConnect(connect)
+```
+
+This covers [MySQL](mysql.md#use-it-on-your-own-nodejs-server), [mail with SMTP](smtp.md) and IMAP, Redis, MongoDB, RabbitMQ, Kafka and Memcached. A Worker does not need these lines. Node.js checks certificates against its own list. To trust a certificate you made yourself, start Node.js with [`NODE_EXTRA_CA_CERTS`](https://nodejs.org/api/cli.html#node_extra_ca_certsfile).
+
 ### Show text while the program works
 
 **Source preview.** A customer orders a drink that takes a while. The page can show the first line right away and the second when the drink is ready.
