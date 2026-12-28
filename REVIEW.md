@@ -43,6 +43,7 @@ Source preview. [`blasto:oauth`](docs/language/oauth.md) also connects Linear, D
 - Not tested: a real account of any service.
 
 [language.blastospec](spec/language.blastospec) revision 56 changes the rule for owner review. No website or package was published.
+- Coinbase ends the access only when the current token is sent twice, and answers 200 either way. `signOut` follows its guide and refuses an old token. Discord refuses PKCE with `role_connections.write`, so that sign-in goes without it. `tests/oauth.mjs` fails on both without the change.
 
 ## Read and send mail with a connected account
 

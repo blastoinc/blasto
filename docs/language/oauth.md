@@ -174,11 +174,11 @@ A scope names one thing your app may do. Ask only for what you need, and write s
 - **Calendly.** Name every scope that your calls need, such as `users:read scheduled_events:read`. With `""`, a new Calendly app connects but may do nothing. See [the list of scopes](https://developer.calendly.com/docs/authentication/scopes).
 - **ClickUp and Intercom.** You choose what the app may do in their settings. Use `""` for the scopes. A customer of Intercom in Europe or Australia needs another sign-in page. Name a variable with its address in `signInUrlEnv`.
 
-These rules were checked with local stand-in servers, not with a real account of each service. The Salesforce, QuickBooks, Xero and Coinbase rules could not be compared with their guides.
+These rules were checked with local stand-in servers, not with a real account of each service. The Salesforce, QuickBooks and Xero rules could not be compared with their guides.
 
 ## End the access
 
-`signOut` asks the service to end the access of your app. Then delete the account from your own data.
+`signOut` asks the service to end the access of your app. Then delete the account from your own data. Use `fresh` first, as here. Coinbase needs a token that still works.
 
 ```text
 signOut(fresh(account))
