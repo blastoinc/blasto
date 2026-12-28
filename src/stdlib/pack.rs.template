@@ -72,30 +72,204 @@ impl BlastoPackBits<'_> {
 fn blasto_pack_deflate(data: &[u8], out: &mut Vec<u8>) {
     let mut bits = BlastoPackBits { out, held: 0, count: 0 };
     bits.number(0b011, 3);
-    // Where four such bytes came last, one place later. Zero means never.
-    let mut seen = vec![0usize; 1 << 15];
-    let mut at = 0;
-    while at < data.len() {
-        let mut size = 0;
-        let mut back = 0;
-        if let Some(four) = data.get(at..at + 4) {
-            let four = u32::from_le_bytes([four[0], four[1], four[2], four[3]]);
-            let last = std::mem::replace(&mut seen[(four.wrapping_mul(0x9e37_79b1) >> 17) as usize], at + 1);
-            if last > 0 && at + 1 - last <= 32768 {
-                back = at + 1 - last;
-                size = data[at..].iter().zip(&data[last - 1..]).take(258).take_while(|(one, other)| one == other).count();
-            }
-        }
-        if size < 4 {
-            bits.letter(data[at].into());
-            at += 1;
-        } else {
-            bits.copy(size, back);
-            at += size;
-        }
-    }
+    let rest = blasto_pack_find(data, (32768, 258), (4, 0), |text, size, back| {
+        text.iter().for_each(|byte| bits.letter((*byte).into()));
+        bits.copy(size, back);
+    });
+    rest.iter().for_each(|byte| bits.letter((*byte).into()));
     bits.letter(256);
     // Fill the last byte.
     bits.number(0, 7);
 }
 
+
+/// Find bytes that came before. Each step gets the new text, then the size of
+/// a copy and how far back it starts. The text after the last copy is returned.
+/// `most` limits the distance and the size. `edge` says how close to the end a
+/// copy may start and stop.
+fn blasto_pack_find<'a>(
+    data: &'a [u8],
+    most: (usize, usize),
+    edge: (usize, usize),
+    mut step: impl FnMut(&'a [u8], usize, usize),
+) -> &'a [u8] {
+    // Where four such bytes came last, one place later. Zero means never.
+    let mut seen = vec![0usize; 1 << 15];
+    let (mut at, mut done) = (0, 0);
+    while at + edge.0 <= data.len() {
+        let four = u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]]);
+        let last = std::mem::replace(&mut seen[(four.wrapping_mul(0x9e37_79b1) >> 17) as usize], at + 1);
+        let mut size = 0;
+        if last > 0 && at + 1 - last <= most.0 {
+            let pairs = data[at..data.len() - edge.1].iter().zip(&data[last - 1..]);
+            size = pairs.take(most.1).take_while(|(one, other)| one == other).count();
+        }
+        if size < 4 {
+            at += 1;
+        } else {
+            step(&data[done..at], size, at + 1 - last);
+            at += size;
+            done = at;
+        }
+    }
+    &data[done..]
+}
+
+/// Java programs cut the data into blocks, and expect the same from others.
+fn blasto_pack_snappy(data: &[u8]) -> Vec<u8> {
+    let mut out = b"\x82SNAPPY\0\0\0\0\x01\0\0\0\x01".to_vec();
+    for part in data.chunks(32768) {
+        let mut block = Vec::new();
+        let mut size = part.len();
+        while size > 127 {
+            block.push(size as u8 | 128);
+            size >>= 7;
+        }
+        block.push(size as u8);
+        let new = |text: &[u8], block: &mut Vec<u8>| {
+            match text.len() {
+                0 => return,
+                size @ 1..=60 => block.push((size as u8 - 1) << 2),
+                size => {
+                    block.push(61 << 2);
+                    block.extend((size as u16 - 1).to_le_bytes());
+                }
+            }
+            block.extend(text);
+        };
+        let rest = blasto_pack_find(part, (32768, 32768), (4, 0), |text, mut size, back| {
+            new(text, &mut block);
+            while size > 0 {
+                let some = size.min(64);
+                block.push((some as u8 - 1) << 2 | 2);
+                block.extend((back as u16).to_le_bytes());
+                size -= some;
+            }
+        });
+        new(rest, &mut block);
+        out.extend((block.len() as u32).to_be_bytes());
+        out.extend(block);
+    }
+    out
+}
+
+fn blasto_pack_lz4(data: &[u8]) -> Vec<u8> {
+    // Blocks of 64 KiB that stand alone. The last byte is the checksum of the
+    // two before it, so it never changes.
+    let mut out = vec![4, 0x22, 0x4d, 0x18, 0x60, 0x40, 0x82];
+    for part in data.chunks(65536) {
+        let mut block = Vec::new();
+        let long = |size: usize, block: &mut Vec<u8>| {
+            if let Some(more) = size.checked_sub(15) {
+                block.extend(std::iter::repeat_n(255, more / 255));
+                block.push((more % 255) as u8);
+            }
+        };
+        let rest = blasto_pack_find(part, (65535, 65536), (12, 5), |text, size, back| {
+            block.push((text.len().min(15) << 4 | (size - 4).min(15)) as u8);
+            long(text.len(), &mut block);
+            block.extend(text);
+            block.extend((back as u16).to_le_bytes());
+            long(size - 4, &mut block);
+        });
+        block.push((rest.len().min(15) << 4) as u8);
+        long(rest.len(), &mut block);
+        block.extend(rest);
+        // The highest bit marks a block that stays as it is.
+        if block.len() < part.len() {
+            out.extend((block.len() as u32).to_le_bytes());
+            out.extend(block);
+        } else {
+            out.extend((part.len() as u32 | 1 << 31).to_le_bytes());
+            out.extend(part);
+        }
+    }
+    out.extend([0; 4]);
+    out
+}
+
+/// Write zstd with plain text and the usual tables, which every reader knows.
+fn blasto_pack_zstd(data: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x28, 0xb5, 0x2f, 0xfd, 0xa0];
+    out.extend((data.len() as u32).to_le_bytes());
+    let mut left = data.len();
+    loop {
+        let part = &data[data.len() - left..][..left.min(1 << 17)];
+        left -= part.len();
+        let block = blasto_pack_zstd_block(part).filter(|block| block.len() < part.len());
+        let (kind, block) = block.as_deref().map_or((0, part), |block| (2, block));
+        let head = usize::from(left == 0) | kind << 1 | block.len() << 3;
+        out.extend(&(head as u32).to_le_bytes()[..3]);
+        out.extend(block);
+        if left == 0 {
+            return out;
+        }
+    }
+}
+
+fn blasto_pack_zstd_block(data: &[u8]) -> Option<Vec<u8>> {
+    let mut texts = Vec::new();
+    let mut steps = Vec::new();
+    let rest = blasto_pack_find(data, (1 << 17, 1 << 17), (4, 0), |text, size, back| {
+        texts.extend(text);
+        // The first three places have another meaning.
+        steps.push([text.len(), back + 3, size]);
+    });
+    texts.extend(rest);
+    let mut out = ((texts.len() as u32) << 4 | 12).to_le_bytes()[..3].to_vec();
+    out.extend(&texts);
+    match steps.len() {
+        0 => return None,
+        count @ 1..128 => out.push(count as u8),
+        count @ 128..0x7f00 => out.extend([(count >> 8) as u8 + 128, count as u8]),
+        count => {
+            out.push(255);
+            out.extend((count as u16 - 0x7f00).to_le_bytes());
+        }
+    }
+    out.push(0);
+    let mut usual = BlastoUnpackZstd { bytes: None, tables: [None, None, None], places: [1, 4, 8] };
+    for at in 0..3 {
+        usual.table(at, 0, &mut &[][..])?;
+    }
+    // The highest code that is not above the value, and the bits to add.
+    let code = |at: usize, value: usize| {
+        let size = |code: u8| match at {
+            0 => blasto_unpack_text_size(code),
+            // No block is long enough for more.
+            1 => (code < 20).then(|| (1 << code, usize::from(code))),
+            _ => blasto_unpack_copy_size(code),
+        };
+        let (code, (base, bits)) = (0..53).rev().filter_map(|code| Some((code, size(code)?))).find(|(_, size)| size.0 <= value)?;
+        Some((code, value - base, bits))
+    };
+    // A reader starts at the end, so write everything the other way around.
+    let mut bits = BlastoPackBits { out: &mut out, held: 0, count: 0 };
+    let mut states = [None; 3];
+    for step in steps.iter().rev() {
+        let mut more = [(0, 0); 3];
+        for at in [1, 2, 0] {
+            let (code, rest, size) = code(at, step[at])?;
+            more[at] = (rest, size);
+            let mut rows = usual.tables[at].as_ref()?.rows.iter();
+            // Go to the row from which the reader finds the next one.
+            let row = rows.position(|(value, size, base)| {
+                *value == code && states[at].is_none_or(|next: usize| next >= *base && next - base < 1 << size)
+            })?;
+            if let Some(next) = states[at].replace(row) {
+                let (_, size, base) = usual.tables[at].as_ref()?.rows[row];
+                bits.number(next - base, size);
+            }
+        }
+        for at in [0, 2, 1] {
+            bits.number(more[at].0, more[at].1);
+        }
+    }
+    for (at, log) in [(2, 6), (1, 5), (0, 6)] {
+        bits.number(states[at]?, log);
+    }
+    // The highest bit that is set marks the start for the reader.
+    bits.number(1, 1);
+    bits.number(0, 7);
+    Some(out)
+}

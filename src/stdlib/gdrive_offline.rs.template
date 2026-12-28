@@ -2,3 +2,8 @@
 fn blasto_gdrive_transport(_request: BlastoGdriveRequest) -> Result<String, String> {
     Err("the network is off in tests".into())
 }
+
+// Only a native program can use the Google sign-in of a computer.
+fn blasto_gdrive_person(_timeout_ms: &mut Option<u32>) -> Result<Option<String>, String> {
+    Ok(None)
+}

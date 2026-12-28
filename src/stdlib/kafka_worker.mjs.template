@@ -37,6 +37,8 @@ async function kafkaRun(request, env, lines) {
     return { host, port, secure: scheme?.toLowerCase() === 'kafka+ssl' }
   })
   if (!list.length) throw `write ${request.url} as host:9092, with commas between several servers`
+  // Cloudflare leaves out a certificate without a word, so say it here.
+  if (request.own || read(request.certificate)) throw 'a Worker cannot use its own certificate for Kafka'
   const token = request.token && need(request.token)
   const user = token ? '' : request.signIn ? need(request.user) : read(request.user)
   const password = user && need(request.password)

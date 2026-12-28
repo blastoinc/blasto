@@ -1,5 +1,6 @@
 const BLASTO_RABBITMQ_LOST: &str = "could not connect to RabbitMQ";
 const BLASTO_RABBITMQ_UNSAFE: &str = "could not make a safe connection to RabbitMQ";
+const BLASTO_RABBITMQ_CERTIFICATE: &str = "RabbitMQ did not accept a certificate from this program";
 const BLASTO_RABBITMQ_REFUSED: &str = "RabbitMQ refused the user name or password";
 const BLASTO_RABBITMQ_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
 
@@ -21,6 +22,9 @@ struct BlastoRabbitmqDoor {
     user: String,
     password: String,
     area: String,
+    /// Without a name in the address, the certificate also signs in.
+    own: Option<BlastoRabbitmqOwn>,
+    named: bool,
     until: std::time::Instant,
 }
 
@@ -33,6 +37,7 @@ fn blasto_rabbitmq_door(call: &BlastoRabbitmqCall) -> Result<BlastoRabbitmqDoor,
     }
     let key = call.url_env;
     let url = env(key).ok_or_else(|| format!("missing environment variable {key}"))?;
+    let own = blasto_rabbitmq_own(call)?;
     let read = || {
         let (scheme, rest) = url.split_once("://")?;
         let secure = scheme.eq_ignore_ascii_case("amqps");
@@ -41,6 +46,7 @@ fn blasto_rabbitmq_door(call: &BlastoRabbitmqCall) -> Result<BlastoRabbitmqDoor,
         }
         let rest = rest.split('?').next()?;
         let (place, area) = rest.split_once('/').unwrap_or((rest, ""));
+        let named = place.contains('@');
         let (sign, place) = place.split_once('@').unwrap_or(("guest:guest", place));
         let (user, password) = sign.split_once(':').unwrap_or((sign, ""));
         let (host, port) = match place.strip_prefix('[') {
@@ -60,9 +66,13 @@ fn blasto_rabbitmq_door(call: &BlastoRabbitmqCall) -> Result<BlastoRabbitmqDoor,
         let (user, password) = (blasto_rabbitmq_decode(user)?, blasto_rabbitmq_decode(password)?);
         let good = area.len() < 256 && !user.contains('\0') && !password.contains('\0');
         let until = call.started + BLASTO_RABBITMQ_WAIT;
-        good.then(|| BlastoRabbitmqDoor { host: host.into(), port, secure, user, password, area, until })
+        good.then(|| BlastoRabbitmqDoor { host: host.into(), port, secure, user, password, area, own: None, named, until })
     };
-    let door = read().ok_or_else(|| format!("write {key} as amqps://user:password@host/area"))?;
+    let mut door = read().ok_or_else(|| format!("write {key} as amqps://user:password@host/area"))?;
+    if own.is_some() && !door.secure {
+        return Err("use amqps:// with a certificate".into());
+    }
+    door.own = own;
     if !door.secure && !matches!(door.host.as_str(), "127.0.0.1" | "::1" | "localhost") {
         return Err("use amqps:// for a server away from this computer, so the password stays private".into());
     }
@@ -150,7 +160,7 @@ impl BlastoRabbitmqWire {
                     return Ok(true);
                 }
                 Err(error) if matches!(error.kind(), ErrorKind::WouldBlock | ErrorKind::TimedOut | ErrorKind::Interrupted) => {}
-                Err(_) => return Err(BLASTO_RABBITMQ_FAILED.into()),
+                Err(error) => return Err(blasto_rabbitmq_lost(&error).into()),
             }
         }
     }
@@ -208,7 +218,7 @@ fn blasto_rabbitmq_enter(door: &BlastoRabbitmqDoor) -> Result<BlastoRabbitmqWire
     socket.set_read_timeout(Some(BLASTO_RABBITMQ_WAIT)).ok();
     socket.set_write_timeout(Some(BLASTO_RABBITMQ_WAIT)).ok();
     let same = socket.try_clone().map_err(|_| BLASTO_RABBITMQ_LOST)?;
-    let stream = if door.secure { blasto_rabbitmq_tls(socket, &door.host)? } else { Box::new(socket) };
+    let stream = if door.secure { blasto_rabbitmq_tls(socket, &door.host, door.own.as_ref())? } else { Box::new(socket) };
     let mut wire = BlastoRabbitmqWire { stream, socket: same, held: Vec::new() };
     let send = |wire: &mut BlastoRabbitmqWire, part: &[u8]| {
         let mut out = Vec::new();
@@ -217,30 +227,42 @@ fn blasto_rabbitmq_enter(door: &BlastoRabbitmqDoor) -> Result<BlastoRabbitmqWire
         out[2] = 0;
         wire.write(&out, door.until)
     };
-    wire.write(b"AMQP\0\0\x09\x01", door.until)?;
+    // The server can say why it hung up, also when this did not arrive.
+    let sent = wire.write(b"AMQP\0\0\x09\x01", door.until);
     let (kind, start) = wire.hear(door.until)?;
+    sent?;
     // The server names its ways to sign in after a table about itself.
     let mut rest = BlastoRabbitmqReader(start.get(6..).unwrap_or_default());
     rest.table(0).ok_or(BLASTO_RABBITMQ_STRANGE)?;
     let ways = rest.text(4).filter(|_| kind == 10).ok_or(BLASTO_RABBITMQ_STRANGE)?;
-    if !ways.text().split(' ').any(|way| way == "PLAIN") {
-        return Err("RabbitMQ does not accept a user name and password".into());
+    let (way, refused) = if door.own.is_some() && !door.named {
+        ("EXTERNAL", "RabbitMQ has no user for this certificate")
+    } else {
+        ("PLAIN", BLASTO_RABBITMQ_REFUSED)
+    };
+    if !ways.text().split(' ').any(|known| known == way) {
+        return Err(match way {
+            "PLAIN" => "RabbitMQ does not accept a user name and password",
+            _ => "RabbitMQ does not sign in with a certificate. Put a user name and password in the address",
+        }
+        .into());
     }
     let mut part = vec![0, 10, 0, 11];
     part.extend(blasto_rabbitmq_about());
-    blasto_rabbitmq_short("PLAIN", &mut part);
-    let sign = format!("\0{}\0{}", door.user, door.password);
+    blasto_rabbitmq_short(way, &mut part);
+    // The server reads the name in the certificate by itself.
+    let sign = if way == "PLAIN" { format!("\0{}\0{}", door.user, door.password) } else { String::new() };
     part.extend((sign.len() as u32).to_be_bytes());
     part.extend(sign.as_bytes());
     blasto_rabbitmq_short("en_US", &mut part);
     send(&mut wire, &part)?;
     // Some servers only hang up after a wrong password.
     let (kind, tune) = wire.hear(door.until).map_err(|reason| match reason.as_str() {
-        BLASTO_RABBITMQ_FAILED => BLASTO_RABBITMQ_REFUSED.to_owned(),
+        BLASTO_RABBITMQ_FAILED => refused.to_owned(),
         _ => reason,
     })?;
     if kind == 50 {
-        return Err(BLASTO_RABBITMQ_REFUSED.into());
+        return Err(refused.into());
     }
     if kind != 30 || tune.len() < 12 {
         return Err(BLASTO_RABBITMQ_STRANGE.into());
@@ -257,10 +279,58 @@ fn blasto_rabbitmq_enter(door: &BlastoRabbitmqDoor) -> Result<BlastoRabbitmqWire
     }
 }
 
+type BlastoRabbitmqOwn = (Vec<rustls::pki_types::CertificateDer<'static>>, rustls::pki_types::PrivateKeyDer<'static>);
+
+/// The program's own certificate and its key. Each variable holds a path, or
+/// the text of the file. One file can hold both.
+fn blasto_rabbitmq_own(call: &BlastoRabbitmqCall) -> Result<Option<BlastoRabbitmqOwn>, String> {
+    use rustls::pki_types::{pem::PemObject, CertificateDer, PrivateKeyDer};
+    let read = |key: &str| -> Result<Option<Vec<u8>>, String> {
+        match std::env::var(key).ok().filter(|value| !value.is_empty()) {
+            Some(text) if text.contains("-----BEGIN") => Ok(Some(text.into_bytes())),
+            Some(path) => std::fs::read(path).map(Some).map_err(|_| format!("could not read the file in {key}")),
+            None => Ok(None),
+        }
+    };
+    let (name, key_name) = (call.certificate_env, call.certificate_key_env);
+    let Some(text) = read(name)? else {
+        return if call.own { Err(format!("missing environment variable {name}")) } else { Ok(None) };
+    };
+    let list: Vec<_> = CertificateDer::pem_slice_iter(&text).flatten().collect();
+    if list.is_empty() {
+        return Err(format!("{name} holds no certificate in the PEM form"));
+    }
+    let key = match read(key_name)? {
+        Some(text) => PrivateKeyDer::from_pem_slice(&text)
+            .map_err(|_| format!("{key_name} holds no key in the PEM form, or the key has a password"))?,
+        None => PrivateKeyDer::from_pem_slice(&text).map_err(|_| format!("missing environment variable {key_name}"))?,
+    };
+    Ok(Some((list, key)))
+}
+
+/// Say so when the server wants another certificate from this program.
+fn blasto_rabbitmq_lost(error: &std::io::Error) -> &'static str {
+    use rustls::AlertDescription as Alert;
+    let inside = error.get_ref().and_then(|inside| inside.downcast_ref::<rustls::Error>());
+    match inside {
+        Some(rustls::Error::AlertReceived(
+            Alert::BadCertificate
+            | Alert::UnsupportedCertificate
+            | Alert::CertificateRevoked
+            | Alert::CertificateExpired
+            | Alert::CertificateUnknown
+            | Alert::CertificateRequired
+            | Alert::UnknownCA
+            | Alert::AccessDenied,
+        )) => BLASTO_RABBITMQ_CERTIFICATE,
+        _ => BLASTO_RABBITMQ_FAILED,
+    }
+}
+
 // Rustls would rather have its larger provider, which needs a C compiler and
 // other tools. This one checks certificates just as well.
 #[allow(deprecated)]
-fn blasto_rabbitmq_tls(stream: std::net::TcpStream, host: &str) -> Result<Box<dyn BlastoRabbitmqStream>, String> {
+fn blasto_rabbitmq_tls(stream: std::net::TcpStream, host: &str, own: Option<&BlastoRabbitmqOwn>) -> Result<Box<dyn BlastoRabbitmqStream>, String> {
     use rustls::pki_types::{pem::PemObject, CertificateDer, ServerName};
     let mut roots = rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     // A company can name its own certificates with the usual variable.
@@ -273,15 +343,21 @@ fn blasto_rabbitmq_tls(stream: std::net::TcpStream, host: &str) -> Result<Box<dy
     let config = rustls::ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
         .map_err(|_| BLASTO_RABBITMQ_UNSAFE)?
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        .with_root_certificates(roots);
+    let config = match own {
+        Some((list, key)) => config
+            .with_client_auth_cert(list.clone(), key.clone_key())
+            .map_err(|_| "the certificate and the key of this program do not fit together")?,
+        None => config.with_no_client_auth(),
+    };
     let name = ServerName::try_from(host.to_owned()).map_err(|_| BLASTO_RABBITMQ_UNSAFE)?;
     let client = rustls::ClientConnection::new(std::sync::Arc::new(config), name).map_err(|_| BLASTO_RABBITMQ_UNSAFE)?;
     let mut stream = rustls::StreamOwned::new(client, stream);
     // Check the certificate now, before anything private is written.
     while stream.conn.is_handshaking() {
-        if stream.conn.complete_io(&mut stream.sock).is_err() {
-            return Err(BLASTO_RABBITMQ_UNSAFE.into());
+        if let Err(error) = stream.conn.complete_io(&mut stream.sock) {
+            let reason = blasto_rabbitmq_lost(&error);
+            return Err(if reason == BLASTO_RABBITMQ_CERTIFICATE { reason } else { BLASTO_RABBITMQ_UNSAFE }.into());
         }
     }
     Ok(Box::new(stream))

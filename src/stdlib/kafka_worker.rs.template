@@ -1,7 +1,7 @@
 fn blasto_kafka_wire(call: &BlastoKafkaCall, place: &str, wait: u32, frames: &[Vec<u8>]) -> Result<Vec<Vec<u8>>, String> {
     let frames: Vec<_> = frames.iter().map(|frame| quoted(&blasto_wire_base64(frame))).collect();
     let reply = blasto_std_host(&format!(
-        r#"{{"module":"kafka","action":"wire","shape":{},"place":{},"wait":{wait},"frames":[{}],"url":{},"rest":{},"user":{},"password":{},"token":{},"signIn":{}}}"#,
+        r#"{{"module":"kafka","action":"wire","shape":{},"place":{},"wait":{wait},"frames":[{}],"url":{},"rest":{},"user":{},"password":{},"token":{},"signIn":{},"certificate":{},"own":{}}}"#,
         quoted(if call.begun.replace(true) { "next" } else { "open" }),
         quoted(place),
         frames.join(","),
@@ -10,7 +10,9 @@ fn blasto_kafka_wire(call: &BlastoKafkaCall, place: &str, wait: u32, frames: &[V
         quoted(call.user_env),
         quoted(call.password_env),
         quoted(call.token_env.unwrap_or_default()),
-        call.sign_in
+        call.sign_in,
+        quoted(call.certificate_env),
+        call.own
     ))?;
     let parts = reply.split(',').filter(|part| !part.is_empty());
     parts.map(blasto_wire_unbase64).collect::<Option<_>>().ok_or_else(|| BLASTO_KAFKA_FAILED.into())

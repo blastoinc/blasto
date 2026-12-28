@@ -138,7 +138,19 @@ export RABBITMQ_URL='amqps://sam:password@rabbit.example.com/cafe'
 
 Away from your computer, the address must start with `amqps`, so the password stays private. Write special letters in a name or password as in a web address, such as `%40` for `@`. If your server takes access tokens, put the token in place of the password. If your company signs its own certificates, put the path to its certificate file in `SSL_CERT_FILE`.
 
-Client certificates are not supported.
+Some servers know a program by a **client certificate** instead of a password. That is a file that says who your program is. Leave the name and password out of the address, and put the paths to the certificate and its private key in two variables.
+
+```sh
+export RABBITMQ_URL='amqps://rabbit.example.com/cafe'
+export RABBITMQ_CERTIFICATE='/keys/kitchen.pem'
+export RABBITMQ_CERTIFICATE_KEY='/keys/kitchen.key'
+```
+
+RabbitMQ needs its plugin `rabbitmq_auth_mechanism_ssl` for this, and a user with the name in the certificate. If the address has a name and password, Blasto shows the certificate and signs in with the password.
+
+Each variable can hold the text of the file instead. If one PEM file holds both, `RABBITMQ_CERTIFICATE` is enough. The key must not have a password. The management API still needs a name and password.
+
+This works in native programs. Cloudflare does not let a Worker show a certificate here, so a Worker returns a reason.
 
 ## Send any other command
 
@@ -199,6 +211,6 @@ You can also set `RABBITMQ_REST_URL` to a small web service of your own that pas
 | `requestBytes(method, path, body)` | The same reply as base64. |
 | `requestFull(method, path, body)` | The status, the headers and the body as JSON, even if the service refused. |
 
-Every function also takes `urlEnv`, the name of another variable for the address. `restEnv` does the same for the web service of `publish` and `get`, and `apiEnv` for the management plugin.
+Every function also takes `urlEnv`, the name of another variable for the address. `certificateEnv` and `certificateKeyEnv` do the same for your certificate and its key, except in the management functions. `restEnv` does the same for the web service of `publish` and `get`, and `apiEnv` for the management plugin.
 
 `blasto test` stays offline.

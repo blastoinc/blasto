@@ -147,7 +147,7 @@ request("PATCH", "/upload/drive/v3/files/FILE_ID?uploadType=media", "Tea 4", {
 })
 ```
 
-These two calls need `GOOGLE_DRIVE_ACCESS_TOKEN` or your own `tokenEnv`. They do not use the Google sign-in on your computer.
+These calls sign in the same way as `download` and `upload`. In a native program, that includes the Google sign-in on your computer.
 
 The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
