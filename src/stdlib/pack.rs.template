@@ -1,0 +1,101 @@
+/// Make data smaller in the gzip form. Text that repeats itself shrinks most.
+fn blasto_pack_gzip(data: &[u8]) -> Vec<u8> {
+    let mut out = vec![0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255];
+    blasto_pack_deflate(data, &mut out);
+    let sum = !data.iter().fold(!0u32, |all, byte| {
+        (0..8).fold(all ^ u32::from(*byte), |all, _| if all & 1 == 1 { all >> 1 ^ 0xedb8_8320 } else { all >> 1 })
+    });
+    out.extend(sum.to_le_bytes());
+    out.extend((data.len() as u32).to_le_bytes());
+    out
+}
+
+/// Bits from the lowest to the highest. The rest waits until a byte is full.
+struct BlastoPackBits<'a> {
+    out: &'a mut Vec<u8>,
+    held: usize,
+    count: usize,
+}
+
+impl BlastoPackBits<'_> {
+    fn number(&mut self, value: usize, count: usize) {
+        self.held |= value << self.count;
+        self.count += count;
+        while self.count >= 8 {
+            self.out.push(self.held as u8);
+            self.held >>= 8;
+            self.count -= 8;
+        }
+    }
+
+    /// The bits of a code go the other way around.
+    fn code(&mut self, code: usize, count: usize) {
+        for bit in (0..count).rev() {
+            self.number(code >> bit & 1, 1);
+        }
+    }
+
+    /// One byte, the end (256) or the size of a copy (257 and up).
+    fn letter(&mut self, value: usize) {
+        match value {
+            0..144 => self.code(0x30 + value, 8),
+            144..256 => self.code(0x190 + value - 144, 9),
+            256..280 => self.code(value - 256, 7),
+            _ => self.code(0xc0 + value - 280, 8),
+        }
+    }
+
+    /// Repeat this many bytes from this far back. Larger numbers share a code
+    /// and add bits that say which one it is.
+    fn copy(&mut self, size: usize, back: usize) {
+        match size - 3 {
+            255 => self.letter(285),
+            size @ 0..8 => self.letter(257 + size),
+            size => {
+                let more = size.ilog2() as usize - 2;
+                self.letter(257 + 4 * more + (size >> more));
+                self.number(size & ((1 << more) - 1), more);
+            }
+        }
+        match back - 1 {
+            back @ 0..4 => self.code(back, 5),
+            back => {
+                let more = back.ilog2() as usize - 1;
+                self.code(2 * more + (back >> more), 5);
+                self.number(back & ((1 << more) - 1), more);
+            }
+        }
+    }
+}
+
+/// Write one block with the codes that every reader knows.
+fn blasto_pack_deflate(data: &[u8], out: &mut Vec<u8>) {
+    let mut bits = BlastoPackBits { out, held: 0, count: 0 };
+    bits.number(0b011, 3);
+    // Where four such bytes came last, one place later. Zero means never.
+    let mut seen = vec![0usize; 1 << 15];
+    let mut at = 0;
+    while at < data.len() {
+        let mut size = 0;
+        let mut back = 0;
+        if let Some(four) = data.get(at..at + 4) {
+            let four = u32::from_le_bytes([four[0], four[1], four[2], four[3]]);
+            let last = std::mem::replace(&mut seen[(four.wrapping_mul(0x9e37_79b1) >> 17) as usize], at + 1);
+            if last > 0 && at + 1 - last <= 32768 {
+                back = at + 1 - last;
+                size = data[at..].iter().zip(&data[last - 1..]).take(258).take_while(|(one, other)| one == other).count();
+            }
+        }
+        if size < 4 {
+            bits.letter(data[at].into());
+            at += 1;
+        } else {
+            bits.copy(size, back);
+            at += size;
+        }
+    }
+    bits.letter(256);
+    // Fill the last byte.
+    bits.number(0, 7);
+}
+

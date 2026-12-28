@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send smaller Kafka messages
+
+Source preview. Blasto could open packed Kafka messages but sent its own unpacked. [`compress: true`](docs/language/kafka.md#keep-orders-from-one-person-in-line) of `produce` and `produceMany` now packs them as gzip.
+
+- `src/stdlib/pack.rs.template` is a small gzip writer that both targets share, so no package was added. It uses the fixed codes of the format, which are simpler and a little less tight than what other programs make.
+- A group that would grow is sent as it is.
+- Unit tests pack and open runs, copies of every length and distance, and random bytes.
+- `tests/kafka.mjs` lets Kafka's own Java program read 1000 packed messages from each target. It also uses a topic that Kafka must repack as zstd, and compares the room on disk.
+- Sending as snappy, lz4 or zstd is not included. Set `compression.type` on a topic to let Kafka store another form.
+
+[language.blastospec](spec/language.blastospec) revision 53 changes the rule for owner review. No website or package was published.
+
 ## Wait for new mail over IMAP
 
 Source preview. A program could read a mailbox but had to keep asking for news. [`waitForMail`](docs/language/imap.md#wait-for-new-mail) of `blasto:imap` waits with the `IDLE` command and returns the lasting ID of the next message.
@@ -120,7 +132,7 @@ Source preview. [RabbitMQ](docs/language/rabbitmq.md) could send one text and re
 - Blasto opens messages packed with gzip, snappy, lz4 and zstd with its own small readers, because a Worker program is built without Cargo. The files of four real tools were read back whole, and damaged copies never crashed the readers.
 - [The Kafka check](tests/kafka.mjs) runs two real Kafka 4.4 servers, and each leads some partitions. Both targets run the same calls. Kafka's own Java tools write packed messages, read ours and confirm that 40 keys go to the same partitions.
 - The check found a real mistake. In a new topic one partition can save its messages while another is not ready. Only the refused part is now sent again.
-- Not tested: a hosted Kafka service and a deployed Worker. Not included: packing messages when sending, client certificates and Amazon's own sign-in.
+- Not tested: a hosted Kafka service and a deployed Worker. Not included: client certificates and Amazon's own sign-in.
 
 ## Reach all of a mailbox over IMAP, also from a Worker
 

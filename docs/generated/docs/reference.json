@@ -4190,6 +4190,10 @@
           "name": "headers"
         },
         {
+          "description": "Make messages smaller on their way to Kafka and on its disk.",
+          "name": "compress"
+        },
+        {
           "description": "Use only this numbered part of the topic.",
           "name": "partition"
         },
