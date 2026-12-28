@@ -423,3 +423,50 @@ fn blasto_mail_stamp(from: &str, mark: &str) -> String {
         now.as_nanos(),
     )
 }
+
+/// Who signs in to a mail server, and where, when a call says so itself.
+#[derive(Default)]
+#[allow(dead_code)]
+struct BlastoMailSign {
+    user: Option<String>,
+    /// The token of a connected account.
+    token: Option<String>,
+    url: Option<&'static str>,
+}
+
+/// The token of a connected account goes to the mail server of its company,
+/// unless the call names another variable for the address.
+#[allow(dead_code)]
+fn blasto_mail_sign(
+    user: Option<String>,
+    named: bool,
+    google: &'static str,
+    microsoft: &'static str,
+) -> Result<BlastoMailSign, String> {
+    if user.as_ref().is_some_and(|user| user.is_empty() || user.contains(char::is_control)) {
+        return Err("write the user name on one line".into());
+    }
+    let Some(account) = blasto_account()? else {
+        return Ok(BlastoMailSign { user, ..Default::default() });
+    };
+    let url = if account.service == "google" { google } else { microsoft };
+    let url = if named { None } else { Some(url) };
+    Ok(BlastoMailSign { user, token: Some(account.token), url })
+}
+
+/// The proof that a mail server wants with an access token.
+#[allow(dead_code)]
+fn blasto_mail_proof(user: &str, token: &str) -> String {
+    blasto_mail_base64(format!("user={user}\u{1}auth=Bearer {token}\u{1}\u{1}").as_bytes())
+}
+
+/// The same for the host of a Worker.
+#[allow(dead_code)]
+fn blasto_mail_sign_json(sign: &BlastoMailSign) -> String {
+    format!(
+        r#"{{"user":{},"token":{},"url":{}}}"#,
+        blasto_http_quote(sign.user.as_deref().unwrap_or_default()),
+        blasto_http_quote(sign.token.as_deref().unwrap_or_default()),
+        blasto_http_quote(sign.url.unwrap_or_default()),
+    )
+}

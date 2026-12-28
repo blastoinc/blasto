@@ -164,6 +164,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "user",
+            rust: "user",
+            kind: OptionKind::TextFor(&[]),
+        },
+        OptionField {
             name: "folder",
             rust: "folder",
             kind: OptionKind::TextFor(&[
@@ -240,6 +245,7 @@ pub(super) static MODULE: Module = Module {
 #[cfg(test)]
 #[allow(dead_code, non_snake_case)]
 mod runtime {
+    include!("upload.rs.template");
     include!("mail.rs.template");
     include!("words.rs.template");
     include!("imap.rs.template");

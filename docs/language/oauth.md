@@ -94,12 +94,35 @@ Two programs that renew the same account at the same moment can cause this too. 
 
 A person can also take back access at any time in the settings of the service. The reason is then the same.
 
+## Read and send mail
+
+[`blasto:imap`](imap.md) and [`blasto:smtp`](smtp.md) take a Google or Microsoft account too. A mail server also wants to know whose mail it is, so name the person's address in `user`.
+
+```text
+listMessages("tea", { account: account, user: "sam@cafe.test" })
+send(mail, { account: account, user: "sam@cafe.test" })
+```
+
+Ask for these scopes in `start`.
+
+| Service | Scopes |
+| --- | --- |
+| `google` | `https://mail.google.com/` |
+| `microsoft` | `offline_access https://outlook.office.com/IMAP.AccessAsUser.All https://outlook.office.com/SMTP.Send` |
+
+- The account goes to the mail server of Google or Microsoft by itself. `IMAP_URL` and `SMTP_URL` are not used.
+- For another server, name a variable in `urlEnv`. Sending from a personal Outlook.com address needs `smtp://smtp-mail.outlook.com:587`.
+- With Microsoft, use a separate account for mail. Do not mix these scopes with those of `outlook` or `mscalendar`.
+- A company can turn off this kind of sending. A personal Outlook.com user must first allow IMAP in the mail settings.
+
+If you only need Gmail or Outlook, [`blasto:gmail`](gmail.md) and [`blasto:outlook`](outlook.md) can do more.
+
 ## Choose a service
 
 | Name | Modules that use the account | Variables for your app |
 | --- | --- | --- |
-| `google` | [`gmail`](gmail.md), [`gcalendar`](gcalendar.md), [`gcontacts`](gcontacts.md), [`gdocs`](gdocs.md), [`gsheets`](gsheets.md), [`gslides`](gslides.md), [`gdrive`](gdrive.md), [`youtube`](youtube.md) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
-| `microsoft` | [`outlook`](outlook.md), [`mscalendar`](mscalendar.md), [`onedrive`](onedrive.md), [`teams`](teams.md) | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` |
+| `google` | [`gmail`](gmail.md), [`gcalendar`](gcalendar.md), [`gcontacts`](gcontacts.md), [`gdocs`](gdocs.md), [`gsheets`](gsheets.md), [`gslides`](gslides.md), [`gdrive`](gdrive.md), [`youtube`](youtube.md), [`imap`](imap.md), [`smtp`](smtp.md) | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` |
+| `microsoft` | [`outlook`](outlook.md), [`mscalendar`](mscalendar.md), [`onedrive`](onedrive.md), [`teams`](teams.md), [`imap`](imap.md), [`smtp`](smtp.md) | `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET` |
 | `slack` | [`slack`](services.md) | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` |
 | `github` | [`github`](services.md) | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` |
 | `dropbox` | [`dropbox`](dropbox.md) | `DROPBOX_CLIENT_ID`, `DROPBOX_CLIENT_SECRET` |
@@ -185,7 +208,7 @@ Google, Slack, Dropbox, Notion, X, Linear, Discord, Asana, Calendly, Meta, Reddi
 
 - The return address must start with `https://`, except on this computer. Register the same address with the service.
 - `OAUTH_KEY` is 32 bytes, in base64 or as 64 hex digits.
-- With `account`, a module ignores its token variable. You cannot set `tokenEnv`, `accountEnv` or `tenantEnv` in the same call.
+- With `account`, a module ignores its token variable. You cannot set `tokenEnv`, `accessTokenEnv`, `accountEnv` or `tenantEnv` in the same call.
 - In a Worker, opening an account counts as one of the 20 outside calls.
 - `blasto test` never opens a connection and never opens an account.
 

@@ -733,10 +733,11 @@ fn blasto_oauth_sign_out(account: String, options: BlastoOauthOptions) -> Result
 fn blasto_oauth_use(service: &str, account: String) {
     let read = || {
         let saved = BlastoOauthSaved::open(&account, "account")?;
-        if saved.get("service") != service {
+        if !service.split(" or ").any(|one| one == saved.get("service")) {
             return Err(format!("use an account for {service} here"));
         }
         Ok(BlastoAccount {
+            service: saved.get("service").into(),
             token: saved.get("token").into(),
             base: saved.get("base").into(),
             id: saved.get("id").into(),

@@ -123,6 +123,7 @@ mod runtime {
     #[test]
     fn an_account_of_a_shop_stays_with_that_shop() {
         let account = BlastoAccount {
+            service: "shopify".into(),
             token: "shop-token".into(),
             base: "https://my-cafe.myshopify.com".into(),
             id: String::new(),

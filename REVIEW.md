@@ -44,6 +44,17 @@ Source preview. [`blasto:oauth`](docs/language/oauth.md) also connects Linear, D
 
 [language.blastospec](spec/language.blastospec) revision 56 changes the rule for owner review. No website or package was published.
 
+## Read and send mail with a connected account
+
+Source preview. [`blasto:imap`](docs/language/imap.md) and [`blasto:smtp`](docs/language/smtp.md) take a Google or Microsoft [account](docs/language/oauth.md#read-and-send-mail), so one program can serve several people. `user` names the mailbox in the call. `blasto:smtp` also takes `accessTokenEnv`.
+
+- A token goes to the mail server of its own company. Another server needs `urlEnv` in the call, so a variable such as `SMTP_URL` alone cannot redirect it.
+- A user name with a line break or another control character is refused, because it could change the sign-in.
+- `tests/imap.mjs` and `tests/smtp_worker.mjs` cover both services, a wrong token, a wrong person, an account of another service and the default addresses.
+- Addresses and scopes come from the guides of Google and Microsoft. A real mailbox was not tested.
+
+[language.blastospec](spec/language.blastospec) revision 57 changes the rules for owner review. No website or package was published.
+
 ## Sign in to Apple with a key file
 
 Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/language/sdks.md#sign-in-to-apple-with-a-key-file) needed a token made somewhere else, while Apple gives people a private key file. These modules now sign with that file.

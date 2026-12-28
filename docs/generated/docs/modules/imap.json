@@ -459,6 +459,10 @@
       "name": "accessTokenEnv"
     },
     {
+      "description": "The user name for this call, such as the address of the person. Use it in place of userEnv.",
+      "name": "user"
+    },
+    {
       "description": "The folder to work in, instead of the inbox.",
       "name": "folder"
     },
@@ -469,6 +473,10 @@
     {
       "description": "Use lasting IDs that never come to mean another message.",
       "name": "uid"
+    },
+    {
+      "description": "A connected account from blasto:oauth, in place of a token in a variable.",
+      "name": "account"
     }
   ],
   "summary": "Read a mailbox on an IMAP server, save drafts, move messages and send any other command.",

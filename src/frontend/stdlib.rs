@@ -389,7 +389,16 @@ impl<'a> Parser<'a> {
         {
             return self.error(usage(module, function));
         }
-        let given = ["tokenEnv", "oauthTokenEnv", "accountEnv", "tenantEnv"];
+        if seen.contains(&"user") && seen.contains(&"userEnv") {
+            return self.error("use `user` or `userEnv`, not both");
+        }
+        let given = [
+            "tokenEnv",
+            "accessTokenEnv",
+            "oauthTokenEnv",
+            "accountEnv",
+            "tenantEnv",
+        ];
         if let Some(name) = given
             .iter()
             .find(|name| account.is_some() && seen.contains(*name))
@@ -605,6 +614,7 @@ mod tests {
         let code = |text: &str| {
             let source = format!(
                 "import {{ listEvents }} from \"blasto:gcalendar\";\n\
+                 import {{ listLabels }} from \"blasto:imap\";\n\
                  import {{ get }} from \"blasto:http\";\n\
                  function main(tea: string): void {{ console.log({text}); }}"
             );
@@ -621,6 +631,14 @@ mod tests {
             (
                 "listEvents(tea, { account: tea, tokenEnv: \"CAFE\" })",
                 "use `account` or `tokenEnv`, not both",
+            ),
+            (
+                "listLabels({ account: tea, accessTokenEnv: \"CAFE\" })",
+                "use `account` or `accessTokenEnv`, not both",
+            ),
+            (
+                "listLabels({ user: tea, userEnv: \"CAFE\" })",
+                "use `user` or `userEnv`, not both",
             ),
             (
                 "listEvents(tea, { account: tea, account: tea })",

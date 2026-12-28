@@ -110,7 +110,7 @@ Gmail and Microsoft can give a program an access token instead of a password. Pu
 listMessages("tea", { accessTokenEnv: "MAIL_TOKEN" })
 ```
 
-A token stops working after a while, often an hour. Blasto does not renew it.
+A token stops working after a while, often an hour. Blasto does not renew a token in a variable. To read the mail of people who sign in themselves, use a [connected account](oauth.md#read-and-send-mail), which Blasto can renew.
 
 ## Save a draft
 
@@ -179,6 +179,8 @@ Every function accepts options in braces at the end.
 | `userEnv` | `"IMAP_USER"` | The variable with the user name. |
 | `tokenEnv` | `"IMAP_PASSWORD"` | The variable with the password. |
 | `accessTokenEnv` | none | The variable with an access token, to use instead of a password. |
+| `user` | none | The user name for this call, in place of `userEnv`. |
+| `account` | none | Someone's [connected account](oauth.md#read-and-send-mail), in place of a password. |
 | `folder` | the inbox | The folder with the message. Draft calls always use Drafts. |
 | `uid` | `false` | Use IDs that stay with one message. |
 | `timeoutMs` | `30000` | How long `waitForMail` waits in all, from 1 to 600000 milliseconds. |

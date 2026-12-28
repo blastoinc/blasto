@@ -6,6 +6,7 @@ struct BlastoImapOptions {
     url_env: Option<&'static str>,
     user_env: Option<&'static str>,
     access_token_env: Option<&'static str>,
+    user: Option<String>,
     folder: Option<String>,
     uid: Option<bool>,
     timeout_ms: Option<u32>,
@@ -50,6 +51,7 @@ struct BlastoImapRequest {
     url_env: &'static str,
     user_env: &'static str,
     access_token_env: Option<&'static str>,
+    sign: BlastoMailSign,
     wait: Option<BlastoImapWait>,
 }
 
@@ -171,6 +173,7 @@ fn blasto_imap_send_steps(steps: Vec<BlastoImapStep>, show: bool, options: Blast
         url_env: options.url_env.unwrap_or("IMAP_URL"),
         user_env: options.user_env.unwrap_or("IMAP_USER"),
         access_token_env: options.access_token_env,
+        sign: blasto_imap_sign(options.user, options.url_env.is_some())?,
         wait: None,
     })
 }
@@ -211,6 +214,7 @@ fn blasto_imap_read(id: String, what: &str, bytes: bool, options: BlastoImapOpti
         url_env: options.url_env.unwrap_or("IMAP_URL"),
         user_env: options.user_env.unwrap_or("IMAP_USER"),
         access_token_env: options.access_token_env,
+        sign: blasto_imap_sign(options.user, options.url_env.is_some())?,
         wait: None,
     })?;
     if !reply.lines().any(|line| line.starts_with("* ") && line.to_ascii_uppercase().contains(" FETCH (")) {
@@ -433,6 +437,7 @@ fn blasto_imap_wait_for_mail(after: String, options: BlastoImapOptions) -> Resul
         url_env: options.url_env.unwrap_or("IMAP_URL"),
         user_env: options.user_env.unwrap_or("IMAP_USER"),
         access_token_env: options.access_token_env,
+        sign: blasto_imap_sign(options.user, options.url_env.is_some())?,
         wait: Some(BlastoImapWait { after: known, ms }),
     })
 }
@@ -804,4 +809,8 @@ fn blasto_imap_words(text: &str) -> String {
         (rest, joined) = (after, true);
     }
     out + &raw(rest)
+}
+
+fn blasto_imap_sign(user: Option<String>, named: bool) -> Result<BlastoMailSign, String> {
+    blasto_mail_sign(user, named, "imaps://imap.gmail.com", "imaps://outlook.office365.com")
 }

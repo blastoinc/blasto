@@ -336,6 +336,7 @@ const REST_MODULES: &[&str] = &[
 
 pub(crate) fn uses_upload(modules: &[&Module]) -> bool {
     uses_rest(modules)
+        || uses_mail(modules)
         || modules
             .iter()
             .any(|module| module.uses_http || module.name == "http")

@@ -416,6 +416,7 @@ fn blasto_http_quote(text: &str) -> String {
 #[derive(Clone)]
 #[allow(dead_code)]
 struct BlastoAccount {
+    service: String,
     token: String,
     // The address for calls, when each account has its own.
     base: String,
