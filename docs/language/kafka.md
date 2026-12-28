@@ -67,7 +67,7 @@ When a program joins, leaves or stops, Kafka shares the orders out again. `next`
 
 Programs in other languages can join the same group if they share by `range`. Kafka's own Java program does that by itself.
 
-This works in native programs and Workers. It suits a program that keeps running. A Worker joins and leaves again with each visit, so `consume` is simpler there.
+This works in native programs and Workers. It suits a program that keeps running. A Worker joins and leaves again with each visit, so `consume` is simpler there. If a visit fails, its place in the group is free again after `workMs`.
 
 ## See where a message is
 
