@@ -337,6 +337,11 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ),
     (
         "http",
+        "bodyEnv",
+        "Fields to add to a JSON or form body, with values from environment variables.",
+    ),
+    (
+        "http",
         "serviceBinding",
         "The name of a service binding. The request goes straight to that Worker. Workers only.",
     ),

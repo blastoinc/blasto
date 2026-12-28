@@ -53,7 +53,9 @@ struct BlastoHttpRequest {
     secrets: Vec<(&'static str, &'static str, &'static str)>,
     query_env: Vec<(&'static str, &'static str)>,
     basic_env: Option<&'static str>,
+    // Fields of the body, and whether the body is a form instead of JSON.
     json_env: Vec<(&'static str, &'static str)>,
+    form: bool,
     // Another Worker that answers in place of the public address.
     service_binding: Option<&'static str>,
     body: Vec<u8>,
@@ -504,6 +506,18 @@ fn blasto_http_prepare(
         || options.basic_env.is_some()
         || !options.json_env.is_empty();
     blasto_http_check_url(&url, secret)?;
+    let mut body = body;
+    if !options.json_env.is_empty() && matches!(method, "GET" | "HEAD") {
+        return Err("a GET or HEAD request cannot have a body".into());
+    }
+    let kind = headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("Content-Type"))
+        .map_or(&body.kind, |(_, value)| value);
+    let form = kind.starts_with("application/x-www-form-urlencoded");
+    if !options.json_env.is_empty() && !form {
+        blasto_http_fields_fit(&mut body, &options.json_env)?;
+    }
     if !body.bytes.is_empty() && matches!(method, "GET" | "HEAD") {
         return Err("a GET or HEAD request cannot have a body".into());
     }
@@ -537,6 +551,10 @@ fn blasto_http_prepare(
         Some(true) => options.max_redirects.unwrap_or(10),
         None => options.max_redirects.unwrap_or(0),
     };
+    // A redirect can repeat the body on another site.
+    if redirects > 0 && !options.json_env.is_empty() {
+        return Err("a request with a secret in its body cannot follow redirects".into());
+    }
     if options
         .timeout_ms
         .is_some_and(|time| !(1..=300_000).contains(&time))
@@ -574,6 +592,7 @@ fn blasto_http_prepare(
         query_env: options.query_env,
         basic_env: options.basic_env,
         json_env: options.json_env,
+        form,
         service_binding: options.service_binding,
         body: body.bytes,
         shape,
@@ -583,6 +602,30 @@ fn blasto_http_prepare(
         retry_delay_ms: retry_delay_ms.into(),
         timeout_ms: options.timeout_ms.map(Into::into),
     })
+}
+
+// Make room for secret fields in a JSON object. The transport adds them later.
+fn blasto_http_fields_fit(
+    body: &mut BlastoHttpBody,
+    secrets: &[(&'static str, &'static str)],
+) -> Result<(), String> {
+    let text = std::str::from_utf8(&body.bytes).unwrap_or("[]").trim();
+    let text = if text.is_empty() { "{}" } else { text };
+    let Some(BlastoHttpJson::Object(fields)) = blasto_http_json(text) else {
+        return Err("write the body as a JSON object to add a secret".into());
+    };
+    if let Some((name, _)) = secrets
+        .iter()
+        .find(|(name, _)| fields.iter().any(|(field, _)| field == name))
+    {
+        return Err(format!("the body already has a field named {name}"));
+    }
+    body.bytes = if fields.is_empty() {
+        b"{}".to_vec()
+    } else {
+        text.as_bytes().to_vec()
+    };
+    Ok(())
 }
 
 fn blasto_http_check_url(url: &str, secret: bool) -> Result<(), String> {

@@ -385,7 +385,8 @@ fn blasto_http_tries<C: BlastoHttpClient>(
         secrets.push(("Authorization", value));
     }
     if !request.json_env.is_empty() {
-        request.body = blasto_http_merge_json(&request.body, &request.json_env)?;
+        request.body =
+            blasto_http_with_fields(&request.body, &request.json_env, request.form)?;
     }
     if !request.query_env.is_empty() {
         request.url = blasto_http_with_query(&request.url, &request.query_env)?;
@@ -504,39 +505,38 @@ fn blasto_http_reason(error: &reqwest::Error) -> BlastoHttpProblem {
     BlastoHttpProblem(reason.into(), again)
 }
 
-fn blasto_http_merge_json(
+// The body was checked before. It is a form or a JSON object.
+fn blasto_http_with_fields(
     body: &[u8],
     fields: &[(&'static str, &'static str)],
+    form: bool,
 ) -> Result<Vec<u8>, String> {
-    let text = std::str::from_utf8(body).map_err(|_| "write the body as JSON text")?;
-    let text = text.trim();
-    if !text.is_empty() && blasto_http_json(text).is_none() {
-        return Err("write the body as JSON text".into());
-    }
-    if !text.is_empty() && !text.starts_with('{') {
-        return Err("write the body as a JSON object".into());
-    }
-    let mut extra = String::new();
-    for (index, (name, key)) in fields.iter().enumerate() {
+    let mut parts = Vec::new();
+    for (name, key) in fields {
         let secret = std::env::var(key)
             .ok()
             .filter(|secret| !secret.is_empty())
             .ok_or_else(|| format!("missing environment variable {key}"))?;
-        if index > 0 {
-            extra.push(',');
-        }
-        extra.push_str(&format!(
-            "{}:{}",
-            blasto_http_quote(name),
-            blasto_http_quote(&secret)
-        ));
+        parts.push(if form {
+            format!("{}={}", blasto_http_percent(name), blasto_http_percent(&secret))
+        } else {
+            format!("{}:{}", blasto_http_quote(name), blasto_http_quote(&secret))
+        });
     }
-    let merged = if text.is_empty() || text == "{}" {
-        format!("{{{extra}}}")
+    let mut out = parts.join(if form { "&" } else { "," }).into_bytes();
+    if form {
+        if !body.is_empty() {
+            out.push(b'&');
+        }
+        out.extend(body);
     } else {
-        format!("{{{extra},{}", &text[1..])
-    };
-    Ok(merged.into_bytes())
+        out.insert(0, b'{');
+        if body != b"{}" {
+            out.push(b',');
+        }
+        out.extend(&body[1..]);
+    }
+    Ok(out)
 }
 
 fn blasto_http_with_query(

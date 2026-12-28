@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a key out of a request body
+
+Source preview. Some services want a key as a field in the body. `bodyEnv: { license_key: "CAFE_KEY" }` names the field and the variable, and the program never holds the key. Command Center needs this to check its license.
+
+- It works with a JSON object and with a form. The rest of the body stays as the program wrote it.
+- Nothing is sent if the body already has that field, is of another kind, or the call may follow redirects.
+- The service modules that send keys this way already used the same code. They now follow the same three rules.
+
+Tests cover a native program and a Worker. [language.blastospec](spec/language.blastospec) revision 84 updates the redirect and secret rules for owner review. No website or package was published.
+
 ## Encrypt mail to a server without a password
 
 Source preview. `send(mail, { relay: true, startTls: true })` switches an `smtp://` connection to encryption before it sends anything. Command Center supports a mail server that needs no password but does need encryption, and `relay` alone sent such mail unencrypted.

@@ -29,15 +29,17 @@ async function host_http(request, env, run) {
   }
   let bodyText = request.body || ''
   if (request.jsonEnv?.length) {
-    let data
-    try { data = bodyText ? JSON.parse(bodyText) : {} } catch { return '!write the body as JSON text' }
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return '!write the body as a JSON object'
+    // The program checked the body. It is a form or a JSON object.
+    const fields = []
     for (const [name, key] of request.jsonEnv) {
       const secret = env?.[key]
       if (typeof secret !== 'string' || !secret) return `!missing environment variable ${key}`
-      data[name] = secret
+      fields.push(request.form
+        ? String(new URLSearchParams([[name, secret]]))
+        : `${JSON.stringify(name)}:${JSON.stringify(secret)}`)
     }
-    bodyText = JSON.stringify(data)
+    if (request.form) bodyText = [...fields, ...bodyText ? [bodyText] : []].join('&')
+    else bodyText = `{${fields}${bodyText === '{}' ? '' : ','}${bodyText.slice(1)}`
   }
   let address = request.url
   if (request.queryEnv?.length) {

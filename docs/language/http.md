@@ -196,10 +196,20 @@ const orders = get("https://example.com/orders", {
 });
 ```
 
+Some services want the key as a field in the body. Name the field and the variable in `bodyEnv`.
+
+```text
+const reply = postJson("https://example.com/check-in", '{"table":4}', {
+    bodyEnv: { license_key: "CAFE_KEY" },
+});
+```
+
+The service receives `{"license_key":"...","table":4}` with the value of `CAFE_KEY` in it. Your program never holds the key. This works with a JSON object and with `postForm`. A request like this cannot follow redirects, so the key goes only to the address you wrote. This is a source preview.
+
 - The variable name must be in quotes. Use capital letters, digits and `_`.
 - The compiler rejects headers such as `Authorization`, `Cookie` and `X-Api-Key` in plain `headers`.
 - A request with a key needs an `https://` address. Your own computer is the one exception, for local tests.
-- Never put a key in the address or the body. The compiler cannot spot it there.
+- Never write a key in the address or the body yourself. The compiler cannot spot it there.
 - If the variable is missing, the call fails with `missing environment variable CAFE_TOKEN`. It sends nothing.
 - `blasto run` and `blasto serve` remove some well-known keys before they start your program. These include `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `GH_TOKEN` and `GITHUB_TOKEN`. Pick your own name, such as `CAFE_TOKEN`, or build the program and start it yourself.
 
@@ -304,6 +314,7 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | `headers` | `{ Accept: "text/plain" }` | Plain headers. Put a name with a dash in quotes. |
 | `bearerEnv` | `"CAFE_TOKEN"` | The variable that holds a bearer token. |
 | `headersEnv` | `{ "X-Api-Key": "CAFE_KEY" }` | Headers with values from variables. |
+| `bodyEnv` | `{ license_key: "CAFE_KEY" }` | Fields to add to a JSON object or a form, with values from variables. Source preview. |
 | `serviceBinding` | `"KITCHEN"` | Another Worker of yours that answers the call. Workers only. |
 | `maxRetries` | `3` | How many more times to try, from 0 to 10. The default is 0. |
 | `retryDelayMs` | `500` | The first wait in milliseconds. It doubles each time, up to 30 seconds. |
@@ -333,6 +344,9 @@ Every input is a `string`. Each function accepts options in braces at the end, e
 | --- | --- |
 | `HTTP 401` or `HTTP 403` | The key and what it may do. |
 | `HTTP 404` | The address. |
+| `the body already has a field named NAME` | `bodyEnv` adds that field. Leave it out of the body. |
+| `write the body as a JSON object to add a secret` | `bodyEnv` needs a body such as `{"table":4}` or a form. |
+| `a request with a secret in its body cannot follow redirects` | Remove `followRedirects` and `maxRedirects`, or send the key in a header. |
 | `could not connect` | The service is running and the site name is right. |
 | `request timed out` | The service is slow. Try later. |
 | `request failed` | The connection broke. A Worker also uses this when it cannot connect. |

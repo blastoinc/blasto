@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 83,
+  "revision": 84,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -462,7 +462,7 @@
     },
     {
       "id": "stdlib.http-redirects",
-      "rule": "blasto:http follows a redirect only with followRedirects or maxRedirects, up to 10 by default and 20 at most. Values from bearerEnv and headersEnv are never sent to another origin, even if it redirects back. A redirect from https to http fails.",
+      "rule": "blasto:http follows a redirect only with followRedirects or maxRedirects, up to 10 by default and 20 at most. Values from bearerEnv and headersEnv are never sent to another origin, even if it redirects back. A redirect from https to http fails. bodyEnv adds fields with values from environment variables to a JSON object or a form. The program never sees the values. The call fails and sends nothing if the body already has the field, is neither a JSON object nor a form, or the call may follow redirects.",
       "severity": "must"
     },
     {
@@ -537,7 +537,7 @@
     },
     {
       "id": "stdlib.secrets",
-      "rule": "Passwords, keys and connection addresses come from environment variables, never from text in the source. Options such as bearerEnv, urlEnv, uriEnv, restEnv, endpointEnv, tokenEnv and keyEnv name the variable. The default variables are DATABASE_URL for sql, POSTGRES_URL for postgres, MYSQL_URL for mysql, MONGODB_URI for mongodb, REDIS_URL for redis, MEMCACHED_URL for memcached, KAFKA_BROKERS for kafka, RABBITMQ_URL for rabbitmq, SUPABASE_URL and SUPABASE_KEY for supabase, FIREBASE_URL and FIREBASE_TOKEN for firebase, AUTH0_DOMAIN and AUTH0_TOKEN for auth0, CLERK_SECRET_KEY for clerk, DATADOG_API_KEY and DATADOG_APP_KEY for datadog, SENTRY_DSN for events and SENTRY_TOKEN for the rest of sentry, and PAGERDUTY_ROUTING_KEY for alerts and PAGERDUTY_TOKEN for the rest of pagerduty.",
+      "rule": "Passwords, keys and connection addresses come from environment variables, never from text in the source. Options such as bearerEnv, bodyEnv, urlEnv, uriEnv, restEnv, endpointEnv, tokenEnv and keyEnv name the variable. The default variables are DATABASE_URL for sql, POSTGRES_URL for postgres, MYSQL_URL for mysql, MONGODB_URI for mongodb, REDIS_URL for redis, MEMCACHED_URL for memcached, KAFKA_BROKERS for kafka, RABBITMQ_URL for rabbitmq, SUPABASE_URL and SUPABASE_KEY for supabase, FIREBASE_URL and FIREBASE_TOKEN for firebase, AUTH0_DOMAIN and AUTH0_TOKEN for auth0, CLERK_SECRET_KEY for clerk, DATADOG_API_KEY and DATADOG_APP_KEY for datadog, SENTRY_DSN for events and SENTRY_TOKEN for the rest of sentry, and PAGERDUTY_ROUTING_KEY for alerts and PAGERDUTY_TOKEN for the rest of pagerduty.",
       "severity": "must"
     },
     {

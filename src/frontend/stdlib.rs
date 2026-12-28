@@ -360,6 +360,7 @@ impl<'a> Parser<'a> {
                     self.std_headers(false, &mut headers, depth)?
                 }
                 OptionKind::HeadersEnv => self.std_headers(true, &mut headers, depth)?,
+                OptionKind::FieldsEnv => self.std_fields_env()?,
                 OptionKind::Name { dash } => format!("Some({:?})", self.std_name(dash)?),
                 OptionKind::ScopeFor(_) => {
                     format!("Some({:?})", self.std_fixed(fixed_scope, SCOPE_HELP)?)
@@ -456,6 +457,43 @@ impl<'a> Parser<'a> {
                 self.expression(depth + 1)?
             };
             values.push(format!("({name:?}, {value})"));
+            if !self.take(",") {
+                break;
+            }
+        }
+        self.expect("}")?;
+        Ok(format!("vec![{}]", values.join(", ")))
+    }
+
+    /// Fields of a request body. Each one appears once.
+    fn std_fields_env(&mut self) -> Parsed<String> {
+        if !self.take("{") {
+            return self
+                .error("write fields in braces, as in `{ client_secret: \"CAFE_SECRET\" }`");
+        }
+        let mut names: Vec<String> = Vec::new();
+        let mut values = Vec::new();
+        while !self.rest.starts_with('}') {
+            let start = self.rest;
+            let name = if self.rest.starts_with(['"', '\'']) {
+                self.string_value()?
+            } else {
+                self.ident()?.to_owned()
+            };
+            let problem = if !header_name(&name) {
+                "use letters, digits, - and _ in a field name"
+            } else if names.contains(&name) {
+                "set each field once"
+            } else {
+                ""
+            };
+            if !problem.is_empty() {
+                self.rest = start;
+                return self.error(problem);
+            }
+            self.expect(":")?;
+            values.push(format!("({name:?}, {:?})", self.std_env()?));
+            names.push(name);
             if !self.take(",") {
                 break;
             }
@@ -670,6 +708,7 @@ mod tests {
                 headers: { Accept: "text/plain", "X-Author": url },
                 bearerEnv: "MENU_TOKEN",
                 headersEnv: { "X-Api-Key": 'MENU_KEY', },
+                bodyEnv: { license: "CAFE_LICENSE", "client-id": "CAFE_ID" },
             }));"#,
         )
         .unwrap()
@@ -678,6 +717,9 @@ mod tests {
         assert!(code.contains("(\"X-Author\", "));
         assert!(code.contains("bearer_env: Some(\"MENU_TOKEN\")"));
         assert!(code.contains("headers_env: vec![(\"X-Api-Key\", \"MENU_KEY\")]"));
+        let fields =
+            "json_env: vec![(\"license\", \"CAFE_LICENSE\"), (\"client-id\", \"CAFE_ID\")]";
+        assert!(code.contains(fields));
         assert!(!code.contains("std::env::var("));
     }
 
@@ -774,6 +816,15 @@ mod tests {
                 "duplicate option",
             ),
             ("get(url, { headers: url })", "write headers in braces"),
+            ("get(url, { bodyEnv: url })", "write fields in braces"),
+            (
+                "get(url, { bodyEnv: { pin: \"A\", \"pin\": \"B\" } })",
+                "set each field once",
+            ),
+            (
+                "get(url, { bodyEnv: { \"a b\": \"A\" } })",
+                "in a field name",
+            ),
             ("get(url, { headers: { Host: url } })", "sets this header"),
             (
                 "get(url, { headers: { Accept: url, \"accept\": url } })",
@@ -802,6 +853,7 @@ mod tests {
             "bearerEnv: \"sample-Key-123\"",
             "bearerEnv: \"API_TOKEN\" + \"sample-Key-123\"",
             "headersEnv: { \"X-Api-Key\": \"sample-Key-123\" }",
+            "bodyEnv: { license: \"sample-Key-123\" }",
             "headers: { Authorization: \"Bearer sample-Key-123\" }",
             "headers: { \"X-Api-Key\": \"sample-Key-123\" }",
             "headers: { \"x_auth\": \"sample-Key-123\" }",

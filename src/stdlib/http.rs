@@ -140,6 +140,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::HeadersEnv,
         },
         OptionField {
+            name: "bodyEnv",
+            rust: "json_env",
+            kind: OptionKind::FieldsEnv,
+        },
+        OptionField {
             name: "serviceBinding",
             rust: "service_binding",
             kind: OptionKind::Name { dash: false },
@@ -242,6 +247,62 @@ mod runtime {
         assert!(bound.contains(r#""serviceBinding":"KITCHEN""#));
         let get = blasto_http_get("https://example.com".into(), BlastoHttpOptions::default());
         assert!(!get.unwrap().contains("Content-Type"));
+    }
+
+    #[test]
+    fn a_secret_field_travels_by_name_and_needs_a_body_that_can_hold_it() {
+        let options = || BlastoHttpOptions {
+            json_env: vec![("license", "CAFE_KEY")],
+            ..Default::default()
+        };
+        let url = || "https://example.com".to_owned();
+        let read = |sent: Result<String, String>| -> serde_json::Value {
+            serde_json::from_str(&sent.unwrap()).unwrap()
+        };
+        let sent = read(blasto_http_post(url(), " {\"cups\": 2} ".into(), options()));
+        assert_eq!(sent["jsonEnv"].to_string(), r#"[["license","CAFE_KEY"]]"#);
+        assert_eq!(sent["body"], "{\"cups\": 2}");
+        assert_eq!(sent["form"], false);
+        for empty in ["", "{ }"] {
+            let sent = blasto_http_post_full(url(), empty.into(), options());
+            assert!(sent.as_ref().unwrap().contains("application/json"));
+            assert_eq!(read(sent)["body"], "{}");
+        }
+        let sent = read(blasto_http_post_form(url(), "{}".into(), options()));
+        assert_eq!((&sent["form"], &sent["body"]), (&true.into(), &"".into()));
+        let form = BlastoHttpOptions {
+            headers: vec![("content-type", "application/x-www-form-urlencoded".into())],
+            ..options()
+        };
+        let sent = read(blasto_http_post_full(url(), "a=1".into(), form));
+        assert_eq!(
+            (&sent["form"], &sent["body"]),
+            (&true.into(), &"a=1".into())
+        );
+
+        for body in ["[1]", "tea", "{\"cups\":2", "\"tea\""] {
+            let error = blasto_http_post(url(), body.into(), options()).unwrap_err();
+            assert!(error.contains("as a JSON object"), "{body}");
+        }
+        let error = blasto_http_post(url(), "{\"license\":\"mine\"}".into(), options());
+        assert_eq!(
+            error.unwrap_err(),
+            "the body already has a field named license"
+        );
+        assert!(blasto_http_post_bytes(url(), "/wAQ".into(), options()).is_err());
+        assert!(blasto_http_get(url(), options())
+            .unwrap_err()
+            .contains("cannot have a body"));
+        assert!(send("http://example.com", options())
+            .unwrap_err()
+            .contains("https://"));
+        let moved = BlastoHttpOptions {
+            follow_redirects: Some(true),
+            ..options()
+        };
+        assert!(send(&url(), moved)
+            .unwrap_err()
+            .contains("cannot follow redirects"));
     }
 
     #[test]

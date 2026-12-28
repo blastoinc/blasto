@@ -501,6 +501,8 @@ pub(crate) enum OptionKind {
     HeadersFor(&'static [&'static str]),
     /// Header names with environment variable names as values.
     HeadersEnv,
+    /// Names of fields in the body with environment variable names as values.
+    FieldsEnv,
     /// A fixed, public name such as a binding. It can never hold an address.
     Name { dash: bool },
     /// The name of a binding that only the named functions accept.
@@ -600,7 +602,8 @@ impl OptionKind {
             Self::EnvFor(names) | Self::BindingFor(names) | Self::KeyEnv { only: names } => names,
             Self::HeadersFor(names) | Self::CountFor(names) | Self::NameFor(names) => names,
             Self::ScopeFor(names) | Self::FlagFor(names) | Self::TextFor(names) => names,
-            Self::Env | Self::Headers | Self::HeadersEnv | Self::Name { .. } => &[],
+            Self::Env | Self::Headers | Self::HeadersEnv | Self::FieldsEnv => &[],
+            Self::Name { .. } => &[],
             Self::Count | Self::Flag | Self::Header(_) => &[],
         }
     }
