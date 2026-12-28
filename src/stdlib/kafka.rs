@@ -2,6 +2,8 @@
 //! any other request that a Kafka client can make.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
+const READER: &[Input] = &[Input::Open("reader")];
+
 pub(super) static MODULE: Module = Module {
     name: "kafka",
     uses_http: false,
@@ -88,6 +90,31 @@ pub(super) static MODULE: Module = Module {
             name: "deleteGroup",
             rust: "blasto_kafka_delete_group",
             inputs: &[Input::Text("group")],
+        },
+        Function {
+            name: "joinGroup",
+            rust: "blasto_kafka_join_group",
+            inputs: &[Input::Text("group"), Input::Values("topics")],
+        },
+        Function {
+            name: "next",
+            rust: "blasto_kafka_next",
+            inputs: READER,
+        },
+        Function {
+            name: "nextFull",
+            rust: "blasto_kafka_next_full",
+            inputs: READER,
+        },
+        Function {
+            name: "done",
+            rust: "blasto_kafka_done",
+            inputs: READER,
+        },
+        Function {
+            name: "close",
+            rust: "blasto_kafka_close",
+            inputs: READER,
         },
         Function {
             name: "command",
@@ -180,12 +207,17 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "limit",
             rust: "limit",
-            kind: OptionKind::CountFor(&["consume", "readMessages"]),
+            kind: OptionKind::CountFor(&["consume", "readMessages", "joinGroup"]),
         },
         OptionField {
             name: "waitMs",
             rust: "wait_ms",
-            kind: OptionKind::CountFor(&["consume", "readMessages"]),
+            kind: OptionKind::CountFor(&["consume", "readMessages", "joinGroup"]),
+        },
+        OptionField {
+            name: "workMs",
+            rust: "work_ms",
+            kind: OptionKind::CountFor(&["joinGroup"]),
         },
         OptionField {
             name: "partitions",
@@ -211,11 +243,14 @@ pub(super) static MODULE: Module = Module {
         ("request", "command"),
         ("commit", "saveOffset"),
         ("addPartitions", "setPartitions"),
+        ("subscribe", "joinGroup"),
+        ("leaveGroup", "close"),
     ],
     runtime: concat!(
         include_str!("unpack.rs.template"),
         include_str!("pack.rs.template"),
         include_str!("kafka.rs.template"),
+        include_str!("kafka_group.rs.template"),
         "/// Every request that a client can send, for all versions of Kafka. Blasto's\n",
         "/// scripts/kafka-schema.py explains the form.\n",
         "const BLASTO_KAFKA_SCHEMA: &str = r#\"",
@@ -241,6 +276,7 @@ mod runtime {
     include!("unpack.rs.template");
     include!("pack.rs.template");
     include!("kafka.rs.template");
+    include!("kafka_group.rs.template");
     include!("kafka_worker.rs.template");
     const BLASTO_KAFKA_SCHEMA: &str = include_str!("kafka_schema.txt");
 
@@ -526,6 +562,69 @@ mod runtime {
         assert!(blasto_pack_lz4(&[7; 100_000]).len() < 1000);
         assert!(blasto_pack_zstd(&[7; 100_000]).len() < 100);
         assert!(blasto_pack_gzip(&[7; 100_000]).len() < 1000);
+    }
+
+    #[test]
+    fn programs_of_a_group_share_every_partition_once() {
+        let topics = |list: &[&str]| list.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+        let members = [
+            ("b".to_owned(), topics(&["orders", "bills"])),
+            ("a".to_owned(), topics(&["orders"])),
+            ("c".to_owned(), topics(&["orders", "gone"])),
+        ];
+        let counts = [("bills".to_owned(), 1), ("orders".to_owned(), 5)];
+        let shares = blasto_kafka_share(&members, &counts);
+        let shown: Vec<_> = shares
+            .iter()
+            .map(|(name, share)| format!("{name} {share:?}"))
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                r#"a [("orders", [0, 1])]"#,
+                r#"b [("bills", [0]), ("orders", [2, 3])]"#,
+                r#"c [("orders", [4])]"#
+            ]
+        );
+        // What this program writes for another one, it can read itself.
+        let read = blasto_kafka_read_share(&blasto_kafka_write_share(&shares[1].1)).unwrap();
+        let bills = ("bills".to_owned(), 0);
+        let orders = |part| ("orders".to_owned(), part);
+        assert_eq!(read, [bills, orders(2), orders(3)]);
+        assert_eq!(blasto_kafka_read_share(&[]), Some(Vec::new()));
+        assert_eq!(blasto_kafka_read_share(&[0, 0, 0, 0, 0, 9]), None);
+        // Newer Java programs add more after the topics.
+        let wants = b"\0\x03\0\0\0\x02\0\x05bills\0\x06orders\xff\xff\xff\xff\0\0";
+        assert_eq!(blasto_kafka_wants(wants).unwrap(), ["bills", "orders"]);
+        assert_eq!(blasto_kafka_wants(&wants[..14]), None);
+    }
+
+    #[test]
+    fn a_reader_is_checked_before_a_connection() {
+        let join = |group: &str, topics: &str, options| {
+            blasto_kafka_join_group(group.into(), topics.into(), options).unwrap_err()
+        };
+        let none = BlastoKafkaOptions::default;
+        assert!(join("", "[\"orders\"]", none()).starts_with("use a group name"));
+        assert!(join("kitchen", "[]", none()).starts_with("use a list of 1 to 100"));
+        assert!(join("kitchen", "[1", none()).starts_with("use a list of 1 to 100"));
+        let work = BlastoKafkaOptions {
+            work_ms: Some(10),
+            ..none()
+        };
+        assert!(join("kitchen", "[\"orders\"]", work).starts_with("use a workMs"));
+        let wait = BlastoKafkaOptions {
+            wait_ms: Some(20_001),
+            ..none()
+        };
+        assert!(join("kitchen", "[\"orders\"]", wait).starts_with("use a waitMs"));
+        for reply in [
+            blasto_kafka_next("7".into()),
+            blasto_kafka_done("".into()),
+            blasto_kafka_close("tea".into()),
+        ] {
+            assert_eq!(reply.unwrap_err(), "use the value that joinGroup returned");
+        }
     }
 
     #[test]

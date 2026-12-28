@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Share a Kafka group between programs
+
+Source preview. `consume` with a group works for one program at a time. `joinGroup` now makes a program one of several that share the topics of a group. `next` and `nextFull` read its part, `done` saves the place and `close` hands the part to the others.
+
+- It uses Kafka's usual way to share, with the `range` rule, so Java programs can be in the same group.
+- Kafka knows a member by a name and not by its connection. Nothing stays connected between two calls, and a Worker can take part too.
+- `done` is a step of its own. A program that stops halfway never loses a message, but it can see one twice.
+- Two readers of one group in the same program would wait for each other, so the second one gets a reason.
+- A web handler leaves its groups at the end of the visit. A program with its own `main` should call `close`.
+
+In `tests/kafka.mjs` a native program, a Worker and Kafka's own Java reader share one group while messages arrive, and every message is read. The test also covers a program that never says `done` and one that works for too long.
+
+[language.blastospec](spec/language.blastospec) revision 72 changes the rule for owner review. No website or package was published.
 ## Sign in to Amazon's Kafka with an AWS key
 
 Source preview. `blasto:kafka` could not sign in to Amazon MSK with an AWS key. With `awsRegionEnv` it now can, from native programs and Workers. It signs an address with the key and sends that as the access token, in the form that Amazon's own signing package makes. The secret key is never sent.

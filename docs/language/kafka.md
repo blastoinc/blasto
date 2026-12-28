@@ -43,7 +43,31 @@ consume("orders", { group: "kitchen", limit: 10, waitMs: 2000 })
 
 This returns up to 10 new orders and saves the place of `kitchen` for next time. If there are none, it waits up to two seconds. The place is saved before your program does anything with the orders. If it stops halfway, move the group back with `saveOffset`.
 
-Let one program at a time read for a group. Two that read at once can get the same messages.
+Let one program at a time use `consume` for a group. Two that read at once can get the same messages. To share the work, use `joinGroup`.
+
+## Share the work between programs
+
+**Source preview.** On a busy day, one kitchen screen is not enough. Start the same program twice, and Kafka gives each one its own part of the orders.
+
+```text
+const reader = joinGroup("kitchen", ["orders"], { limit: 10, waitMs: 2000 });
+console.log(next(reader));
+console.log(done(reader));
+close(reader);
+```
+
+`next` returns up to 10 new orders as a JSON list, such as `["Tea","Pie"]`. An empty list, `[]`, means that nothing new came in time. Call `done` once your program has dealt with them. If it stops before that, the orders come again, here or in another program. So an order is never lost, but it can come twice.
+
+When a program joins, leaves or stops, Kafka shares the orders out again. `next` takes care of that. If another program got your orders in the meantime, `done` says so and saves nothing.
+
+- Kafka gives out whole partitions. A topic with three partitions can keep three programs busy. A fourth one waits.
+- Ask for more within 45 seconds. A program that takes longer loses its share. Allow more time with `workMs`.
+- Call `close` at the end. Without it, the others wait until that time has passed.
+- `nextFull` returns each message with its topic, partition, offset, time, key and headers. Use it for messages that are not text.
+
+Programs in other languages can join the same group if they share by `range`. Kafka's own Java program does that by itself.
+
+This works in native programs and Workers. It suits a program that keeps running. A Worker joins and leaves again with each visit, so `consume` is simpler there.
 
 ## See where a message is
 
@@ -192,6 +216,11 @@ You can also set `KAFKA_REST_URL` to a small web service of your own that passes
 | `getOffsets(group)` | The next offset of a group in each partition as a JSON list. |
 | `saveOffset(group, topic, offset)` | `OK` when the group starts there next time. It uses partition 0 unless you add `partition`. |
 | `deleteGroup(group)` | `OK` when Kafka has forgotten the group. |
+| `joinGroup(group, topics)` | A reader for `next`, `nextFull`, `done` and `close`. |
+| `next(reader)` | The text of the next messages as a JSON list. |
+| `nextFull(reader)` | The next messages with their topic, partition, offset, time, key and headers. |
+| `done(reader)` | `OK` when Kafka has saved that the messages up to here are done. |
+| `close(reader)` | `OK`. The other programs of the group take over. |
 | `command(name, fields)` | The whole reply to any request as JSON. |
 
 `produce` and `produceMany` also take `compress: true` or `compressAs`. For the `Produce` request of `command`, write `records` as `{"compress":true,"messages":["Tea"]}`, or name the form as in `{"compress":"lz4","messages":["Tea"]}`.

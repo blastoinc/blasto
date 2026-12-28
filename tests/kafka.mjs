@@ -47,6 +47,38 @@ ${Object.entries(calls).map(([name, code]) => `    if (action === "${name}") {
 }
 `)
 
+// Read as one of several programs. It says what it read, and saves after each time.
+writeFileSync(join(folder, 'shared.blasto'), `import { joinGroup, next, nextFull, done, close, consume } from "blasto:kafka";
+function round(reader: string, full: boolean, save: boolean): void {
+    if (full) {
+        if (const list = nextFull(reader)) { console.log(list); } else (const reason) { console.log("!" + reason); }
+    } else {
+        if (const list = next(reader)) { console.log(list); } else (const reason) { console.log("!" + reason); }
+    }
+    if (save) {
+        if (const said = done(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+    }
+}
+function main(way: string, group: string, topics: string, rounds: string): void {
+    if (const reader = joinGroup(group, topics, { limit: 5, waitMs: 1000, workMs: 6000 })) {
+        if (way === "late") {
+            round(reader, true, false);
+            // Work for longer than workMs.
+            if (const none = consume("quiet", { waitMs: 9000 })) { console.log(none); } else (const reason) { console.log("!" + reason); }
+            if (const said = done(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+            round(reader, true, true);
+        } else {
+            if (const second = joinGroup(group, topics)) { console.log(second); } else (const reason) { console.log("!" + reason); }
+            for (let time = 0; time < rounds.length; time++) {
+                round(reader, way !== "text", way !== "forget");
+            }
+        }
+        if (const said = close(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+        if (const said = next(reader)) { console.log(said); } else (const reason) { console.log("!" + reason); }
+    } else (const reason) { console.log("!" + reason); }
+}
+`)
+
 // Stand in for the sockets of a Worker, with the same methods.
 let trust
 let connected = 0
@@ -472,6 +504,93 @@ try {
       assert(!said.includes('secret'))
     }
   }
+  // Several programs share a group.
+  const buildShared = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'shared.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
+  await Promise.all([buildShared('-o', 'shared'), buildShared('--emit=worker-module', '-o', 'shared-worker')])
+  const { run: runShared } = await import(pathToFileURL(join(folder, 'shared-worker/host.mjs')))
+  const sharedProgram = await WebAssembly.compile(readFileSync(join(folder, 'shared-worker/program.wasm')))
+  // One letter for each time to read.
+  const turns = ([way, group, topics, count]) => [way, group, topics, 'x'.repeat(count)]
+  const readers = {
+    native: (...args) => new Promise((done, fail) => execFile(join(folder, 'shared'), turns(args), { env: plain, maxBuffer: 1 << 24 }, (error, out, problem) => error ? fail(new Error(problem)) : done(out.trimEnd().split('\n')))),
+    worker: async (...args) => (await runShared(sharedProgram, turns(args), plain)).trimEnd().split('\n'),
+  }
+  const twice = '!this program already reads for that group. Close that reader first'
+  const left = ['OK', '!this reader is closed']
+  assert.equal(await sides.native(plain, 'createTopic', 'quiet'), 'OK')
+  const send = (topic, list) => sides.native(plain, 'produceMany', topic, list.map(([partition, value]) => ({ partition, value })))
+  const values = lines => lines.filter(line => line.startsWith('[')).flatMap(line => JSON.parse(line)).map(item => item.value)
+  await Promise.all(Object.entries(readers).map(async ([side, read]) => {
+    const [topic, more, group] = [`${side}-shared`, `${side}-more`, `${side} staff`]
+    assert.equal(await sides.native(plain, 'wide', topic), 'OK')
+    assert.equal(await sides.native(plain, 'createTopic', more), 'OK')
+    await send(topic, [0, 1, 2].flatMap(part => [1, 2, 3].map(number => [part, `${part}.${number}`])))
+    await send(more, [[0, 'more']])
+    const both = JSON.stringify([topic, more])
+    // Without done, the same messages come again. One reader gets everything.
+    const first = await read('forget', group, both, '4')
+    assert.equal(first[0], twice)
+    assert.deepEqual(first.slice(-2), left)
+    const all = ['0.1', '0.2', '0.3', '1.1', '1.2', '1.3', '2.1', '2.2', '2.3', 'more']
+    assert.deepEqual(values(first).sort(), all, side + first.join('|'))
+    const item = JSON.parse(first[1])[0]
+    assert.deepEqual(Object.keys(item).slice(0, 3), ['topic', 'partition', 'offset'])
+    const second = await read('all', group, both, '4')
+    assert.deepEqual(values(second).sort(), all, side + second.join('|'))
+    assert(!second.some(line => line.startsWith('!') && !left.includes(line) && line !== twice), second.join())
+    assert.deepEqual(values(await read('all', group, both, '1')), [])
+    // Text needs next, and anything else needs nextFull.
+    await send(more, [[0, 'plain']])
+    assert.deepEqual((await read('text', group, both, '1')).slice(1), ['["plain"]', 'OK', ...left])
+    assert.match(await sides.native(plain, 'produceMany', more, [{ valueBase64: 'AP8=' }]), /offset/)
+    assert.deepEqual((await read('text', group, both, '1')).slice(1), ['!a message is a file, not text. Read it with nextFull', 'OK', ...left])
+    assert.equal(JSON.parse((await read('all', group, both, '1'))[1])[0].valueBase64, 'AP8=')
+    // A program that works for too long loses its share, and reads again.
+    await send(more, [[0, 'slow']])
+    const late = await read('late', group, JSON.stringify([more]), '')
+    assert.equal(late[2], '!another reader may have these messages now. Read again with next', late.join())
+    assert.equal(JSON.parse(late[0])[0].value, 'slow')
+    assert.equal(late[3], late[0])
+    assert.equal(late[4], 'OK')
+    assert.equal((await read('all', group, '["no-such-topic"]', '1'))[0], '!Kafka has no topic with that name, or no partition with that number')
+  }))
+  // A native program, a Worker and Kafka's own reader share one group.
+  assert.equal(await sides.native(plain, 'wide', 'mixed'), 'OK')
+  const known = spawn('java', java('256m', 'org.apache.kafka.tools.consumer.ConsoleConsumer', '--bootstrap-server', plain.KAFKA_BROKERS, '--topic', 'mixed', '--group', 'mixed staff', '--from-beginning'), { stdio: ['ignore', 'pipe', 'ignore'] })
+  let shown = ''
+  known.stdout.on('data', data => { shown += data })
+  try {
+    await send('mixed', [0, 1, 2].map(part => [part, `warm ${part}`]))
+    for (let tries = 0; shown.trim().split('\n').length < 3; tries++) { assert(tries < 100, 'the Java reader did not start'); await wait(300) }
+    const share = side => readers[side]('all', 'mixed staff', '["mixed"]', '8')
+    // A Worker can make 20 calls in one visit, so it comes back for more.
+    const again = async () => [...await share('worker'), ...await share('worker')]
+    const pair = Promise.all([readers.native('all', 'mixed staff', '["mixed"]', '16'), again()])
+    // Send until every program had its share.
+    let sent = 0
+    const busy = (async () => {
+      for (; sent < 40; sent++) {
+        await send('mixed', [0, 1, 2].map(part => [part, `${part}.${sent}`]))
+        await wait(250)
+      }
+    })()
+    const [[one, two]] = await Promise.all([pair, busy])
+    for (let tries = 0; ; tries++) {
+      const seen = new Set([...values(one), ...values(two), ...shown.trim().split('\n')])
+      const missing = [0, 1, 2].flatMap(part => Array.from({ length: 40 }, (_, at) => `${part}.${at}`)).filter(value => !seen.has(value))
+      if (!missing.length) break
+      assert(tries < 100, `nobody read ${missing}`)
+      await wait(300)
+    }
+    // Each of the three programs had a partition of its own for a while.
+    for (const lines of [one, two]) {
+      assert(values(lines).length > 0, lines.join('\n'))
+      assert(lines.some(line => line.startsWith('[{') && new Set(JSON.parse(line).map(item => item.partition)).size === 1), lines.join('\n'))
+    }
+  } finally {
+    known.kill()
+  }
+
   // Sign in with an AWS key at the door in front of Kafka.
   for (const [side, use] of Object.entries(sides)) {
     const words = `${side}-java`

@@ -5,10 +5,11 @@ const BLASTO_KAFKA_FAILED: &str = "the Kafka call failed";
 const BLASTO_KAFKA_LATE: &str = "Kafka took too long to answer";
 const BLASTO_KAFKA_REFUSED: &str = "Kafka refused the user name or password";
 const BLASTO_KAFKA_STRANGE: &str = "the address did not answer like a Kafka server";
+const BLASTO_KAFKA_OTHER: &str = "another reader of this group is active. Stop it first";
 /// The transport answers this when a REST gateway is set.
 const BLASTO_KAFKA_GATEWAY: &str = "#gateway";
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct BlastoKafkaOptions {
     url_env: Option<&'static str>,
     rest_env: Option<&'static str>,
@@ -30,6 +31,7 @@ struct BlastoKafkaOptions {
     partitions: Option<u32>,
     copies: Option<u32>,
     server: Option<u32>,
+    work_ms: Option<u32>,
 }
 
 /// The names of the variables. Only the transport reads their values.
@@ -97,7 +99,10 @@ fn blasto_kafka_code(code: i64) -> String {
         10 | 18 => "the message is larger than Kafka allows".into(),
         17 => "use a topic name of letters, digits, dots, dashes and underscores".into(),
         19 | 20 => "too few copies of this topic are online".into(),
-        22 | 25 | 27 | 68 | 82 => "another reader of this group is active. Stop it first".into(),
+        22 | 25 | 27 | 68 | 82 => BLASTO_KAFKA_OTHER.into(),
+        23 => "the readers of this group share their messages in another way".into(),
+        26 => "Kafka does not allow that workMs".into(),
+        81 => "this group has no room for another reader".into(),
         29 | 30 | 31 | 53 | 65 => "this Kafka user may not do that".into(),
         36 => "a topic with that name already exists".into(),
         37 => "use a larger number of partitions, up to what Kafka allows".into(),
@@ -843,10 +848,18 @@ impl BlastoKafkaCluster {
     /// Ask any server which versions it knows and where the topics are. A topic
     /// that does not exist yet may need a moment.
     fn open(call: BlastoKafkaCall, topic: Option<&str>, create: bool) -> Result<Self, String> {
+        let topic = topic.map(str::to_owned);
+        Self::open_all(call, topic.as_ref().map(std::slice::from_ref), create)
+    }
+
+    fn open_all(call: BlastoKafkaCall, topic: Option<&[String]>, create: bool) -> Result<Self, String> {
         let (Some(versions), Some(metadata)) = (blasto_kafka_api("ApiVersions"), blasto_kafka_api("Metadata")) else {
             return Err(BLASTO_KAFKA_FAILED.into());
         };
-        let topics = topic.map_or("null".into(), |topic| format!("[{{\"name\":{}}}]", blasto_wire_quote(topic)));
+        let topics = topic.map_or("null".into(), |topics| {
+            let topics = topics.iter().map(|topic| format!("{{\"name\":{}}}", blasto_wire_quote(topic)));
+            format!("[{}]", topics.collect::<Vec<_>>().join(","))
+        });
         let body = format!("{{\"topics\":{topics},\"allowAutoTopicCreation\":{create}}}");
         let body = BlastoWireJson::parse(&body).ok_or(BLASTO_KAFKA_VALUE)?;
         let frames = [
@@ -896,6 +909,12 @@ impl BlastoKafkaCluster {
             parts.map(|part| (part.get("partitionIndex").number(), part.get("leaderId").number())).collect();
         parts.sort_unstable();
         parts
+    }
+
+    fn partitions_of(&self, name: &str) -> Vec<(i64, i64)> {
+        let topics = self.known.get("topics").list().iter().filter(|topic| topic.get("name").text() == name);
+        let parts = topics.flat_map(|topic| topic.get("partitions").list());
+        parts.map(|part| (part.get("partitionIndex").number(), part.get("leaderId").number())).collect()
     }
 
     /// Send one request in the newest version that both sides know and that has
@@ -1115,7 +1134,6 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoWireJson], options: &Bla
 
 /// Read messages from where the options say, and save the place of a group.
 fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoKafkaOptions) -> Result<String, String> {
-    use BlastoWireJson::{List, Map, Number, Text};
     let start = match options.offset.as_deref().map(str::parse::<i64>) {
         Some(Ok(offset)) if offset >= 0 => Some(offset),
         Some(_) => return Err("write the offset as a whole number in quotes, such as \"42\"".into()),
@@ -1144,55 +1162,86 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
         (Some(group), Some(place)) => blasto_kafka_saved(&cluster, place, group)?,
         _ => Vec::new(),
     };
-    // The place of each partition: its number, the next offset and the end.
-    let mut places: Vec<(i64, i64, i64)> = Vec::new();
-    for ((part, first), (_, end)) in firsts.into_iter().zip(ends) {
+    let mut spots = Vec::new();
+    for (((part, leader), (_, first)), (_, end)) in parts.into_iter().zip(firsts).zip(ends) {
         let old = saved.iter().find(|(name, number, _)| name == topic && *number == part).map(|(_, _, offset)| *offset);
         if start.is_some_and(|start| start < first || start > end) {
             return Err(blasto_kafka_code(1));
         }
         // Kafka deletes old messages, and a topic can start again from zero.
-        let place = start.or(old.filter(|offset| *offset >= first && *offset <= end)).unwrap_or(first);
-        places.push((part, place, end));
+        let at = start.or(old.filter(|offset| *offset >= first && *offset <= end)).unwrap_or(first);
+        spots.push(BlastoKafkaSpot { topic: topic.to_owned(), part, leader, at, end });
     }
     let most = options.limit.map_or(usize::MAX, |limit| limit as usize);
-    let mut wait = options.wait_ms.unwrap_or(0).min(30_000);
+    let wait = options.wait_ms.unwrap_or(0).min(30_000);
+    let found = blasto_kafka_gather(&cluster, &mut spots, most, wait, values, false)?;
+    let reply = BlastoWireJson::List(found).show()?;
+    if let (true, Some(group), Some(keeper)) = (save, &options.group, &keeper) {
+        blasto_kafka_keep(&cluster, keeper, group, ("", -1), topic, &spots)?;
+    }
+    Ok(reply)
+}
+
+/// A partition, the next offset to read there and the offset after the last.
+#[derive(Clone)]
+struct BlastoKafkaSpot {
+    topic: String,
+    part: i64,
+    leader: i64,
+    at: i64,
+    end: i64,
+}
+
+/// Read messages from several partitions and move each spot after them.
+fn blasto_kafka_gather(
+    cluster: &BlastoKafkaCluster,
+    spots: &mut [BlastoKafkaSpot],
+    most: usize,
+    mut wait: u32,
+    values: bool,
+    named: bool,
+) -> Result<Vec<BlastoWireJson>, String> {
+    use BlastoWireJson::{Map, Number, Text};
     let mut found: Vec<BlastoWireJson> = Vec::new();
     let mut size = 2;
     // Some offsets hold no message, so one read may bring none.
     for _ in 0..20 {
-        let open: Vec<_> = parts
-            .iter()
-            .filter(|part| wait > 0 || places.iter().any(|place| place.0 == part.0 && place.1 < place.2))
-            .copied()
-            .collect();
+        let open: Vec<_> = spots.iter().filter(|spot| wait > 0 || spot.at < spot.end).cloned().collect();
         if open.is_empty() || !found.is_empty() || most == 0 {
             break;
         }
-        let leaders = blasto_kafka_leaders(&open);
+        let mut leaders: Vec<_> = open.iter().map(|spot| spot.leader).collect();
+        leaders.sort_unstable();
+        leaders.dedup();
         let each = wait / leaders.len() as u32;
         wait = 0;
-        for (leader, group) in leaders {
-            let mine = places.iter().filter(|place| group.contains(&place.0));
-            let list = mine.map(|place| {
-                format!("{{\"partition\":{},\"fetchOffset\":{},\"partitionMaxBytes\":{BLASTO_WIRE_LIMIT}}}", place.0, place.1)
+        let mut moved = false;
+        for leader in leaders {
+            let mine: Vec<_> = open.iter().filter(|spot| spot.leader == leader).collect();
+            let mut topics: Vec<_> = mine.iter().map(|spot| &spot.topic).collect();
+            topics.sort_unstable();
+            topics.dedup();
+            let topics = topics.into_iter().map(|topic| {
+                let list = mine.iter().filter(|spot| spot.topic == *topic).map(|spot| {
+                    format!("{{\"partition\":{},\"fetchOffset\":{},\"partitionMaxBytes\":{BLASTO_WIRE_LIMIT}}}", spot.part, spot.at)
+                });
+                let list = list.collect::<Vec<_>>().join(",");
+                format!("{{\"topic\":{},\"partitions\":[{list}]}}", blasto_wire_quote(topic))
             });
             let body = format!(
-                "{{\"maxWaitMs\":{each},\"minBytes\":1,\"maxBytes\":{BLASTO_WIRE_LIMIT},\"isolationLevel\":1,\
-                 \"topics\":[{{\"topic\":{},\"partitions\":[{}]}}]}}",
-                blasto_wire_quote(topic),
-                list.collect::<Vec<_>>().join(",")
+                "{{\"maxWaitMs\":{each},\"minBytes\":1,\"maxBytes\":{BLASTO_WIRE_LIMIT},\"isolationLevel\":1,\"topics\":[{}]}}",
+                topics.collect::<Vec<_>>().join(",")
             );
             let reply = cluster.patient(&cluster.server(leader)?, "Fetch", &body, "responses", "partitions")?;
-            reply.checked()?;
-            for part in reply.get("responses").list().iter().flat_map(|topic| topic.get("partitions").list()) {
+            let answers = reply.checked()?.get("responses").list().iter();
+            for (topic, part) in answers.flat_map(|topic| topic.get("partitions").list().iter().map(|part| (topic.get("topic").text(), part))) {
                 let number = part.checked()?.get("partitionIndex").number();
-                let Some(place) = places.iter_mut().find(|place| place.0 == number) else { continue };
+                let Some(spot) = spots.iter_mut().find(|spot| spot.topic == topic && spot.part == number) else { continue };
                 let undone = blasto_kafka_undone(part);
                 let bytes = part.get("records").text().trim_start_matches('\0');
                 let opened = blasto_kafka_open_messages(&blasto_wire_unbase64(bytes).unwrap_or_default(), &undone)?;
                 let mut full = false;
-                let start = place.1;
+                let start = spot.at;
                 for message in opened.messages.iter().filter(|message| message.offset >= start) {
                     let shown = if values {
                         match message.value.as_deref().map(std::str::from_utf8) {
@@ -1203,6 +1252,9 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
                     } else {
                         let Map(mut map) = message.show() else { continue };
                         map.insert(0, ("partition".into(), Number(number.to_string())));
+                        if named {
+                            map.insert(0, ("topic".into(), Text(topic.to_owned())));
+                        }
                         Some(Map(map))
                     };
                     if let Some(shown) = shown {
@@ -1215,20 +1267,20 @@ fn blasto_kafka_receive(topic: &str, save: bool, values: bool, options: &BlastoK
                         size += out.len() + 1;
                         found.push(shown);
                     }
-                    place.1 = message.offset + 1;
+                    spot.at = message.offset + 1;
                 }
                 if !full {
-                    place.1 = place.1.max(opened.next);
+                    spot.at = spot.at.max(opened.next);
                 }
+                moved |= spot.at > start;
             }
         }
+        // Without a known end, an empty answer means that nothing is there.
+        if !moved && open.iter().all(|spot| spot.end == i64::MAX) {
+            break;
+        }
     }
-    let reply = List(found).show()?;
-    if let (true, Some(group), Some(keeper)) = (save, &options.group, &keeper) {
-        let list: Vec<_> = places.iter().map(|place| (place.0, place.1)).collect();
-        blasto_kafka_keep(&cluster, keeper, group, topic, &list)?;
-    }
-    Ok(reply)
+    Ok(found)
 }
 
 /// The saved places of a group, as a topic, a partition and an offset.
@@ -1252,13 +1304,16 @@ fn blasto_kafka_keep(
     cluster: &BlastoKafkaCluster,
     place: &str,
     group: &str,
+    (member, generation): (&str, i64),
     topic: &str,
-    places: &[(i64, i64)],
+    spots: &[BlastoKafkaSpot],
 ) -> Result<(), String> {
-    let list = places.iter().map(|(part, offset)| format!("{{\"partitionIndex\":{part},\"committedOffset\":{offset}}}"));
+    let mine = spots.iter().filter(|spot| spot.topic == topic);
+    let list = mine.map(|spot| format!("{{\"partitionIndex\":{},\"committedOffset\":{}}}", spot.part, spot.at));
     let body = format!(
-        "{{\"groupId\":{},\"topics\":[{{\"name\":{},\"partitions\":[{}]}}]}}",
+        "{{\"groupId\":{},\"memberId\":{},\"generationIdOrMemberEpoch\":{generation},\"topics\":[{{\"name\":{},\"partitions\":[{}]}}]}}",
         blasto_wire_quote(group),
+        blasto_wire_quote(member),
         blasto_wire_quote(topic),
         list.collect::<Vec<_>>().join(",")
     );
@@ -1468,7 +1523,8 @@ fn blasto_kafka_save_offset(group: String, topic: String, offset: String, option
     let save = || {
         let cluster = BlastoKafkaCluster::open(BlastoKafkaCall::new(&options), Some(&topic), false)?;
         let part = i64::from(options.partition.unwrap_or(0));
-        blasto_kafka_keep(&cluster, &cluster.coordinator(&group, false)?, &group, &topic, &[(part, offset)])?;
+        let spot = BlastoKafkaSpot { topic: topic.clone(), part, leader: 0, at: offset, end: 0 };
+        blasto_kafka_keep(&cluster, &cluster.coordinator(&group, false)?, &group, ("", -1), &topic, &[spot])?;
         Ok("OK".into())
     };
     blasto_kafka_or_gateway(save(), None, &options)
