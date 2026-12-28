@@ -33,7 +33,8 @@ std::thread_local! {
     static BLASTO_KAFKA_OPEN: std::cell::RefCell<BlastoKafkaSeats> = std::cell::RefCell::new(BlastoKafkaSeats::default());
 }
 
-// Leave the groups that a server's handler is still in, even after a panic.
+// Leave the groups that a server or Worker is still in after a visit. A server
+// does so even after a panic.
 #[allow(dead_code)]
 struct BlastoKafkaVisit;
 
@@ -256,14 +257,14 @@ impl BlastoKafkaSeat {
     fn read(&mut self, values: bool) -> Result<String, String> {
         let cluster = BlastoKafkaCluster::open_all(BlastoKafkaCall::new(&self.options), Some(&self.topics), false)?;
         let keeper = cluster.coordinator(&self.group, false)?;
-        // Leaders can change, and a topic can get more partitions.
+        // Leaders can change. A topic can get more partitions, or start again with fewer.
         for spot in &mut self.spots {
             let parts = cluster.partitions_of(&spot.topic);
             spot.leader = parts.iter().find(|part| part.0 == spot.part).map_or(spot.leader, |part| part.1);
         }
         if !self.counts.is_empty() {
             let now = self.count(&cluster, self.counts.iter().map(|(topic, _)| topic).collect())?;
-            if now.iter().zip(&self.counts).any(|(now, old)| now.1 > old.1) {
+            if now.iter().zip(&self.counts).any(|(now, old)| now.1 != old.1) {
                 self.generation = -1;
             }
         }
@@ -348,7 +349,10 @@ impl BlastoKafkaSeat {
         if self.member.is_empty() {
             return;
         }
-        let Ok(cluster) = BlastoKafkaCluster::open(BlastoKafkaCall::new(&self.options), None, false) else { return };
+        let call = BlastoKafkaCall::new(&self.options);
+        // A Worker can always say goodbye, even after its last outside call.
+        call.begun.set(true);
+        let Ok(cluster) = BlastoKafkaCluster::open(call, None, false) else { return };
         let Ok(keeper) = cluster.coordinator(&self.group, false) else { return };
         let mut member = format!("\"memberId\":{}", blasto_wire_quote(&self.member));
         // Older servers know one member for each request, and no list.

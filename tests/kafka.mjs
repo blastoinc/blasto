@@ -84,6 +84,13 @@ function main(way: string, group: string, topics: string, rounds: string): void 
 }
 `)
 
+// A web page that never says goodbye to the group.
+writeFileSync(join(folder, 'leaver.blasto'), `import { joinGroup, next } from "blasto:kafka";
+@GET("/read", "list")
+function read(): string { return next(joinGroup("leaving staff", "[\\"leaving\\"]", { limit: 1, waitMs: 1000 }) ?? "") ?? "failed"; }
+function main(): void {}
+`)
+
 // Stand in for the sockets of a Worker, with the same methods.
 let trust
 let connected = 0
@@ -510,8 +517,8 @@ try {
     }
   }
   // Several programs share a group.
-  const buildShared = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'shared.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
-  await Promise.all([buildShared('-o', 'shared'), buildShared('--emit=worker-module', '-o', 'shared-worker')])
+  const buildShared = (file, ...args) => new Promise((done, fail) => execFile(cli, ['build', file, ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
+  await Promise.all([buildShared('shared.blasto', '-o', 'shared'), buildShared('shared.blasto', '--emit=worker-module', '-o', 'shared-worker')])
   const { run: runShared } = await import(pathToFileURL(join(folder, 'shared-worker/host.mjs')))
   const sharedProgram = await WebAssembly.compile(readFileSync(join(folder, 'shared-worker/program.wasm')))
   // One letter for each time to read.
@@ -570,6 +577,33 @@ try {
     assert.deepEqual(stuck.slice(1), ['!the reply exceeds 1 MiB', 'OK', '!the reply exceeds 1 MiB', 'OK', ...left])
     assert.equal((await read('all', group, '["no-such-topic"]', '1'))[0], '!Kafka has no topic with that name, or no partition with that number')
   }))
+  // A Worker leaves the group with each visit. Kafka only deletes an empty group.
+  await buildShared('leaver.blasto', '--emit=worker', '-o', 'leaver')
+  const leaver = join(folder, 'leaver/worker.mjs')
+  globalThis.blastoTestProgram = await WebAssembly.compile(readFileSync(join(folder, 'leaver/program.wasm')))
+  writeFileSync(leaver, readFileSync(leaver, 'utf8').replace(/import program from .*/, 'const program = globalThis.blastoTestProgram'))
+  const { handle } = await import(pathToFileURL(leaver))
+  assert.equal(await sides.native(plain, 'createTopic', 'leaving'), 'OK')
+  await send('leaving', [[0, 'tea']])
+  for (let visit = 0; visit < 2; visit++) {
+    assert.deepEqual(await (await handle(new Request('https://cafe.test/read'), plain)).json(), { list: '["tea"]' })
+    assert.equal(await sides.native(plain, 'deleteGroup', 'leaving staff'), 'OK')
+  }
+  // A topic can start again with fewer partitions while a program reads it.
+  for (const [side, read] of Object.entries(readers)) {
+    const topic = `${side}-smaller`
+    assert.equal(await sides.native(plain, 'wide', topic), 'OK')
+    await send(topic, [0, 1, 2].map(part => [part, `before ${part}`]))
+    const lines = read('all', `${topic} staff`, JSON.stringify([topic]), '9')
+    for (let tries = 0; !(await sides.native(plain, 'listGroups')).includes(`${topic} staff`); tries++) { assert(tries < 100); await wait(200) }
+    await wait(1500)
+    assert.equal(await sides.native(plain, 'deleteTopic', topic), 'OK')
+    for (let tries = 0; await sides.native(plain, 'createTopic', topic) !== 'OK'; tries++) { assert(tries < 50); await wait(100) }
+    await wait(500)
+    await send(topic, [1, 2, 3].map(number => [0, `after ${number}`]))
+    const seen = values(await lines)
+    assert(seen.includes('before 2') && seen.includes('after 3'), `${side} ${(await lines).join('\n')}`)
+  }
   // A native program, a Worker and Kafka's own reader share one group.
   assert.equal(await sides.native(plain, 'wide', 'mixed'), 'OK')
   const known = spawn('java', java('256m', 'org.apache.kafka.tools.consumer.ConsoleConsumer', '--bootstrap-server', plain.KAFKA_BROKERS, '--topic', 'mixed', '--group', 'mixed staff', '--from-beginning'), { stdio: ['ignore', 'pipe', 'ignore'] })

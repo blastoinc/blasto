@@ -23,6 +23,14 @@ const CONFIG: &str = r#"{
 // The first argument identifies the route in declaration order. Parse and
 // check the bounds again in WASI, even when running the module without JS.
 fn dispatch(code: &mut Translation, routes: &[Route]) {
+    // The host closes what a visit leaves open, but only the program can tell
+    // Kafka that it is gone. That comes before the result, which ends the visit.
+    let kafka = |usage: &stdlib::Usage| usage.modules.iter().any(|m| m.name == "kafka");
+    let leave = if code.stdlib.as_ref().is_some_and(kafka) {
+        "let _kafka = BlastoKafkaVisit; "
+    } else {
+        ""
+    };
     // With a standard module, saved replies follow the route's own arguments
     // and "=" separates a result from a request for the next reply.
     let (rest, prefix) = if code.stdlib.is_some() {
@@ -55,7 +63,7 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
                 "let visitor = blasto_websocket_welcome(BlastoWebsocketSource);",
             );
             args.insert(0, "visitor.as_str().into()".into());
-            let call = format!("f_{}({});", route.helper, args.join(", "));
+            let call = format!("{{ {leave}f_{}({}); }}", route.helper, args.join(", "));
             code.emit(line, &call);
             code.emit(line, "},");
             continue;
@@ -63,7 +71,7 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
         code.emit(
             line,
             &format!(
-                r#"println!("{prefix}{{}}", f_{}({}));"#,
+                r#"println!("{prefix}{{}}", {{ {leave}f_{}({}) }});"#,
                 route.helper,
                 args.join(", ")
             ),
@@ -243,6 +251,30 @@ mod tests {
     }
 
     #[test]
+    fn every_kind_of_visit_leaves_its_kafka_groups() {
+        let source = r#"import { next } from "blasto:kafka";
+            import { send } from "blasto:websocket";
+            @GET("/read")
+            function read(): string { return next("1") ?? ""; }
+            @WEBSOCKET("/orders")
+            function orders(visitor: string): void { send(visitor, next("1") ?? ""); }
+            function main(): void {}"#;
+        let path = std::path::Path::new("main.blasto");
+        let project =
+            crate::modules::Project::load_with(path, source.into(), |_| unreachable!()).unwrap();
+        let mode = crate::frontend::Mode::Server;
+        let mut code = crate::frontend::translate_project(&project, mode, false).unwrap();
+        let routes = std::mem::take(&mut code.routes);
+        stdlib::link(&mut code, host(&routes));
+        dispatch(&mut code, &routes);
+        let entry = code.rust.split_once("fn main()").unwrap().1;
+        for call in ["f_read()", "f_orders(visitor.as_str().into())"] {
+            let visit = format!("{{ let _kafka = BlastoKafkaVisit; {call}");
+            assert!(entry.contains(&visit), "{entry}");
+        }
+    }
+
+    #[test]
     fn a_worker_answers_http_calls_outside_the_wasi_program() {
         let source = r#"import { get } from "blasto:http";
             @GET("/menu", "menu", day <= 7)
@@ -263,7 +295,7 @@ mod tests {
         assert!(!code.rust.contains("std::env::var"));
         let entry = code.rust.split_once("fn main()").unwrap().1;
         assert!(entry.contains(r#"is_some_and(|arg| arg != "--std")"#));
-        assert!(entry.contains(r#"println!("={}", f_menu("#));
+        assert!(entry.contains(r#"println!("={}", { f_menu("#));
 
         let script = adapter(&modules, &[]);
         assert!(script.contains("export async function handle(request, env) {"));
