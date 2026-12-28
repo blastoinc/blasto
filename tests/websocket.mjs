@@ -153,6 +153,7 @@ server.on('upgrade', (request, socket, head) => {
   }, head)
   socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept(key)}\r\n${chosen ? `Sec-WebSocket-Protocol: ${chosen}\r\n` : ''}${extension ? `Sec-WebSocket-Extensions: ${extension}\r\n` : ''}\r\n`)
   if (path === '/squeeze-huge') return squeeze.pack('x'.repeat(17 << 20)).then(packed => { say(TEXT | SMALL, packed) })
+  if (path === '/squeeze-most') return squeeze.pack(randomBytes(16 << 20)).then(packed => { assert(packed.length > 16 << 20); say(BYTES | SMALL, packed) })
   if (path === '/squeeze-wrong') return say(TEXT | SMALL, Buffer.from([255, 255, 1, 2, 3]))
   if (path === '/mixed') {
     say(TEXT, '')
@@ -281,6 +282,7 @@ function main(url: string, kind: string, step: string): void {
         say(text);
     }
     if (step === "size") { say(\`\${next(socket).length}\`); say(read(socket)); }
+    if (step === "full size") { say(\`\${readFull(socket).length}\`); }
     if (step === "patient") {
         let text = read(socket);
         while (text.startsWith("!no message")) { say(text); text = read(socket); }
@@ -514,6 +516,7 @@ try {
     }
   }
   assert.match(await targets.native([`${local}/squeeze-huge`, 'small', 'full']), /^!a message exceeds 16 MiB$/)
+  assert.equal(await targets.native([`${local}/squeeze-most`, 'small', 'full size']), String(Math.ceil((16 << 20) / 3) * 4 + '{"type":"bytes","base64":""}'.length))
   assert.equal(await targets.native([`${local}/squeeze-wrong`, 'small', 'full']), '!the connection broke off')
   for (const kind of ['usual', 'small']) assert.equal(await targets.native([`${local}/strange`, kind, 'open']), '!the server chose a kind of compression that the program did not offer')
   // A service that cannot do it still works.

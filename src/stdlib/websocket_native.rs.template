@@ -226,7 +226,9 @@ impl BlastoWebsocketUnpacker {
         if marked != (kind != 0) || marked != self.packed.is_none() || second > 127 {
             return None;
         }
-        if size.saturating_add(self.packed.as_ref().map_or(0, |packed| packed.1.len())) > BLASTO_WEBSOCKET_LARGE {
+        // Bytes that do not get smaller grow a little on the way.
+        let most = BLASTO_WEBSOCKET_LARGE + BLASTO_WEBSOCKET_LARGE / 64;
+        if size.saturating_add(self.packed.as_ref().map_or(0, |packed| packed.1.len())) > most {
             self.head(2, BLASTO_WEBSOCKET_LARGE + 1);
             return Some(true);
         }

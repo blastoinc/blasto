@@ -1,0 +1,443 @@
+
+// Several programs can share the topics of a group. Kafka gives each partition
+// to one of them and moves it when a program comes or goes. Kafka knows a
+// program by a name that it hands out, not by a connection, so a seat here
+// holds only that name, the partitions and the next offsets.
+const BLASTO_KAFKA_SEATS: usize = 8;
+const BLASTO_KAFKA_MOVED: &str = "another reader may have these messages now. Read again with next";
+
+struct BlastoKafkaSeat {
+    options: BlastoKafkaOptions,
+    group: String,
+    topics: Vec<String>,
+    member: String,
+    /// The round of sharing that this seat belongs to, or -1 without a share.
+    generation: i64,
+    /// How many partitions each topic of the group had, if this program shared
+    /// them out. Kafka starts a new round only when that program asks.
+    counts: Vec<(String, usize)>,
+    spots: Vec<BlastoKafkaSpot>,
+}
+
+#[derive(Default)]
+struct BlastoKafkaSeats {
+    given: std::collections::BTreeSet<u32>,
+    open: std::collections::BTreeMap<u32, BlastoKafkaSeat>,
+}
+
+// Numbers are never used twice, so a reader from another thread cannot pass
+// for one of this thread's own.
+static BLASTO_KAFKA_LAST: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+std::thread_local! {
+    static BLASTO_KAFKA_OPEN: std::cell::RefCell<BlastoKafkaSeats> = std::cell::RefCell::new(BlastoKafkaSeats::default());
+}
+
+// Leave the groups that a server's handler is still in, even after a panic.
+#[allow(dead_code)]
+struct BlastoKafkaVisit;
+
+impl Drop for BlastoKafkaVisit {
+    fn drop(&mut self) {
+        for (_, seat) in BLASTO_KAFKA_OPEN.with_borrow_mut(std::mem::take).open {
+            seat.leave();
+        }
+    }
+}
+
+/// Share the partitions of each topic. Every program of the group that offers
+/// "range" expects this order: whole runs, and the first ones get one more.
+#[allow(clippy::type_complexity)]
+fn blasto_kafka_share(members: &[(String, Vec<String>)], counts: &[(String, usize)]) -> Vec<(String, Vec<(String, Vec<usize>)>)> {
+    let mut shares: Vec<_> = members.iter().map(|(name, _)| (name.clone(), Vec::new())).collect();
+    shares.sort_unstable();
+    for (topic, count) in counts {
+        let wants = |name: &str| members.iter().any(|(member, topics)| member == name && topics.contains(topic));
+        let mut takers: Vec<_> = shares.iter_mut().filter(|(name, _)| wants(name)).collect();
+        let many = takers.len().max(1);
+        let mut next = 0;
+        for (at, (_, share)) in takers.iter_mut().enumerate() {
+            let size = count / many + usize::from(at < count % many);
+            if size > 0 {
+                share.push((topic.clone(), (next..next + size).collect()));
+            }
+            next += size;
+        }
+    }
+    shares
+}
+
+fn blasto_kafka_short(out: &mut Vec<u8>, text: &str) {
+    out.extend((text.len() as u16).to_be_bytes());
+    out.extend(text.as_bytes());
+}
+
+/// The topics that a member of the group wants.
+fn blasto_kafka_wants(bytes: &[u8]) -> Option<Vec<String>> {
+    let mut rest = BlastoKafkaReader { version: 0, compact: false, rest: bytes };
+    rest.take(2)?;
+    let count = rest.size(false)??;
+    let mut topics = Vec::new();
+    for _ in 0..count {
+        let size = rest.size(true)??;
+        topics.push(String::from_utf8_lossy(rest.take(size)?).into_owned());
+    }
+    Some(topics)
+}
+
+fn blasto_kafka_write_share(share: &[(String, Vec<usize>)]) -> Vec<u8> {
+    let mut out = vec![0, 0];
+    out.extend((share.len() as u32).to_be_bytes());
+    for (topic, parts) in share {
+        blasto_kafka_short(&mut out, topic);
+        out.extend((parts.len() as u32).to_be_bytes());
+        parts.iter().for_each(|part| out.extend((*part as u32).to_be_bytes()));
+    }
+    // Nothing else to say.
+    out.extend([255; 4]);
+    out
+}
+
+/// The topic and number of each partition in a share.
+fn blasto_kafka_read_share(bytes: &[u8]) -> Option<Vec<(String, i64)>> {
+    // Kafka sends nothing at all to a program without a share.
+    if bytes.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut rest = BlastoKafkaReader { version: 0, compact: false, rest: bytes };
+    rest.take(2)?;
+    let mut parts = Vec::new();
+    for _ in 0..rest.size(false)?? {
+        let size = rest.size(true)??;
+        let topic = String::from_utf8_lossy(rest.take(size)?).into_owned();
+        for _ in 0..rest.size(false)?? {
+            parts.push((topic.clone(), rest.whole(4)?));
+        }
+    }
+    Some(parts)
+}
+
+impl BlastoKafkaSeat {
+    fn work(&self) -> u32 {
+        self.options.work_ms.unwrap_or(45_000)
+    }
+
+    /// Get a share of the partitions. The answer is false while Kafka still
+    /// waits for the other programs of the group.
+    fn sit(&mut self, cluster: &BlastoKafkaCluster, keeper: &str) -> Result<bool, String> {
+        let group = blasto_wire_quote(&self.group);
+        let mut wants = vec![0, 0];
+        wants.extend((self.topics.len() as u32).to_be_bytes());
+        self.topics.iter().for_each(|topic| blasto_kafka_short(&mut wants, topic));
+        wants.extend([255; 4]);
+        let wants = blasto_wire_base64(&wants);
+        self.generation = -1;
+        // An answer that does not come in time means that others still work.
+        let ask = |name: &str, body: &str| match cluster.ask(keeper, name, body) {
+            Err(reason) if reason == BLASTO_KAFKA_LATE => Ok(None),
+            reply => reply.map(Some),
+        };
+        for _ in 0..BLASTO_KAFKA_TRIES {
+            let work = self.work();
+            let body = format!(
+                "{{\"groupId\":{group},\"sessionTimeoutMs\":{work},\"rebalanceTimeoutMs\":{work},\"memberId\":{},\
+                 \"protocolType\":\"consumer\",\"protocols\":[{{\"name\":\"range\",\"metadata\":\"{wants}\"}}]}}",
+                blasto_wire_quote(&self.member)
+            );
+            let Some(joined) = ask("JoinGroup", &body)? else { return Ok(false) };
+            match joined.get("errorCode").number() {
+                0 => {}
+                // Kafka first hands out the name.
+                79 => {
+                    self.member = joined.get("memberId").text().to_owned();
+                    continue;
+                }
+                22 | 25 => {
+                    self.member.clear();
+                    continue;
+                }
+                code if code == 27 || blasto_kafka_busy(code) => {
+                    blasto_kafka_wire(&cluster.call, "", 300, &[])?;
+                    continue;
+                }
+                code => return Err(blasto_kafka_code(code)),
+            }
+            self.member = joined.get("memberId").text().to_owned();
+            let generation = joined.get("generationId").number();
+            self.counts.clear();
+            let mut shares = Vec::new();
+            if joined.get("leader").text() == self.member {
+                let members: Option<Vec<_>> = joined.get("members").list().iter().map(|member| {
+                    let wants = blasto_wire_unbase64(member.get("metadata").text())?;
+                    Some((member.get("memberId").text().to_owned(), blasto_kafka_wants(&wants)?))
+                }).collect();
+                let members = members.ok_or(BLASTO_KAFKA_STRANGE)?;
+                let topics = blasto_kafka_once(members.iter().flat_map(|(_, topics)| topics));
+                let counts = self.count(cluster, topics)?;
+                for (member, share) in blasto_kafka_share(&members, &counts) {
+                    let share = blasto_wire_base64(&blasto_kafka_write_share(&share));
+                    shares.push(format!("{{\"memberId\":{},\"assignment\":\"{share}\"}}", blasto_wire_quote(&member)));
+                }
+                self.counts = counts;
+            }
+            // Newer servers want to hear the way of sharing again, and older
+            // ones do not know these fields.
+            let newer = cluster.versions.iter().any(|known| known.0 == 14 && known.2 >= 5);
+            let way = if newer { "\"protocolType\":\"consumer\",\"protocolName\":\"range\"," } else { "" };
+            let body = format!(
+                "{{{way}\"groupId\":{group},\"generationId\":{generation},\"memberId\":{},\"assignments\":[{}]}}",
+                blasto_wire_quote(&self.member),
+                shares.join(",")
+            );
+            let Some(share) = ask("SyncGroup", &body)? else { return Ok(false) };
+            match share.get("errorCode").number() {
+                0 => {}
+                code @ (22 | 25 | 27) => {
+                    if code == 25 {
+                        self.member.clear();
+                    }
+                    continue;
+                }
+                code => return Err(blasto_kafka_code(code)),
+            }
+            let share = blasto_wire_unbase64(share.get("assignment").text()).and_then(|share| blasto_kafka_read_share(&share));
+            self.place(cluster, keeper, share.ok_or(BLASTO_KAFKA_STRANGE)?)?;
+            self.generation = generation;
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// Count the partitions of topics. One that does not exist has none.
+    fn count(&self, cluster: &BlastoKafkaCluster, topics: Vec<&String>) -> Result<Vec<(String, usize)>, String> {
+        let list: Vec<_> = topics.iter().map(|topic| format!("{{\"name\":{}}}", blasto_wire_quote(topic))).collect();
+        let body = format!("{{\"topics\":[{}],\"allowAutoTopicCreation\":false}}", list.join(","));
+        let known = cluster.ask("", "Metadata", &body)?;
+        let count = |topic: &String| {
+            let found = known.get("topics").list().iter().find(|known| known.get("name").text() == topic);
+            found.map_or(0, |known| known.get("partitions").list().len())
+        };
+        Ok(topics.into_iter().map(|topic| (topic.clone(), count(topic))).collect())
+    }
+
+    /// Start each partition after the saved place, or at its first message.
+    fn place(&mut self, cluster: &BlastoKafkaCluster, keeper: &str, share: Vec<(String, i64)>) -> Result<(), String> {
+        let saved = if share.is_empty() { Vec::new() } else { blasto_kafka_saved(cluster, keeper, &self.group)? };
+        let mut spots = Vec::new();
+        for (topic, part) in share {
+            let old = saved.iter().find(|(name, number, _)| *name == topic && *number == part);
+            let leader = cluster.partitions_of(&topic).into_iter().find(|known| known.0 == part);
+            // A partition that this server has not heard of yet comes later.
+            let leader = leader.ok_or_else(|| blasto_kafka_code(5))?.1;
+            spots.push(BlastoKafkaSpot { topic, part, leader, at: old.map_or(-1, |old| old.2), end: i64::MAX });
+        }
+        self.settle(cluster, &mut spots)?;
+        self.spots = spots;
+        Ok(())
+    }
+
+    /// Kafka deletes old messages, and a topic can start again from zero. Move
+    /// a place that no longer exists to the first message.
+    fn settle(&self, cluster: &BlastoKafkaCluster, spots: &mut [BlastoKafkaSpot]) -> Result<(), String> {
+        for topic in &self.topics {
+            let mine = |spot: &&BlastoKafkaSpot| spot.topic == *topic;
+            let parts: Vec<_> = spots.iter().filter(mine).map(|spot| (spot.part, spot.leader)).collect();
+            let (firsts, ends) = (cluster.ends(topic, &parts, -2)?, cluster.ends(topic, &parts, -1)?);
+            for ((part, first), (_, end)) in firsts.into_iter().zip(ends) {
+                let spot = spots.iter_mut().find(|spot| spot.topic == *topic && spot.part == part);
+                if let Some(spot) = spot.filter(|spot| !(first..=end).contains(&spot.at)) {
+                    spot.at = first;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn read(&mut self, values: bool) -> Result<String, String> {
+        let cluster = BlastoKafkaCluster::open_all(BlastoKafkaCall::new(&self.options), Some(&self.topics), false)?;
+        let keeper = cluster.coordinator(&self.group, false)?;
+        // Leaders can change, and a topic can get more partitions.
+        for spot in &mut self.spots {
+            let parts = cluster.partitions_of(&spot.topic);
+            spot.leader = parts.iter().find(|part| part.0 == spot.part).map_or(spot.leader, |part| part.1);
+        }
+        if !self.counts.is_empty() {
+            let now = self.count(&cluster, self.counts.iter().map(|(topic, _)| topic).collect())?;
+            if now.iter().zip(&self.counts).any(|(now, old)| now.1 > old.1) {
+                self.generation = -1;
+            }
+        }
+        let most = self.options.limit.map_or(usize::MAX, |limit| limit as usize);
+        let mut wait = self.options.wait_ms.unwrap_or(0);
+        let mut found = false;
+        let mut reply = "[]".to_owned();
+        for _ in 0..40 {
+            if self.generation < 0 && !self.sit(&cluster, &keeper)? {
+                break;
+            }
+            let body = format!(
+                "{{\"groupId\":{},\"generationId\":{},\"memberId\":{}}}",
+                blasto_wire_quote(&self.group),
+                self.generation,
+                blasto_wire_quote(&self.member)
+            );
+            match cluster.ask(&keeper, "Heartbeat", &body)?.get("errorCode").number() {
+                0 => {}
+                code @ (22 | 25 | 27) => {
+                    if code == 25 {
+                        self.member.clear();
+                    }
+                    self.generation = -1;
+                    continue;
+                }
+                code => return Err(blasto_kafka_code(code)),
+            }
+            // Look up often, in case another program wants a share.
+            let slice = wait.min(2000);
+            wait -= slice;
+            if self.spots.is_empty() {
+                blasto_kafka_wire(&cluster.call, "", slice, &[])?;
+            } else {
+                // Keep the old places if a message cannot be shown.
+                let mut spots = self.spots.clone();
+                let messages = match blasto_kafka_gather(&cluster, &mut spots, most, slice, values, true) {
+                    Err(reason) if reason == blasto_kafka_code(1) => {
+                        // Go back to where this call started, so nothing is skipped.
+                        let mut spots = self.spots.clone();
+                        self.settle(&cluster, &mut spots)?;
+                        self.spots = spots;
+                        wait += slice;
+                        continue;
+                    }
+                    messages => messages?,
+                };
+                found = !messages.is_empty();
+                reply = BlastoWireJson::List(messages).show()?;
+                self.spots = spots;
+                // Another partition comes first next time.
+                self.spots.rotate_left(1);
+            }
+            if found || wait == 0 {
+                break;
+            }
+        }
+        Ok(reply)
+    }
+
+    fn done(&mut self) -> Result<String, String> {
+        if self.generation < 0 {
+            return Err(BLASTO_KAFKA_MOVED.into());
+        }
+        let cluster = BlastoKafkaCluster::open_all(BlastoKafkaCall::new(&self.options), Some(&self.topics), false)?;
+        let keeper = cluster.coordinator(&self.group, false)?;
+        for topic in self.topics.iter().filter(|topic| self.spots.iter().any(|spot| spot.topic == **topic)) {
+            let saved = blasto_kafka_keep(&cluster, &keeper, &self.group, (&self.member, self.generation), topic, &self.spots);
+            if let Err(reason) = saved {
+                if reason != BLASTO_KAFKA_OTHER {
+                    return Err(reason);
+                }
+                self.generation = -1;
+                return Err(BLASTO_KAFKA_MOVED.into());
+            }
+        }
+        Ok("OK".into())
+    }
+
+    /// Let the others take over now, not only once Kafka misses this program.
+    fn leave(&self) {
+        if self.member.is_empty() {
+            return;
+        }
+        let Ok(cluster) = BlastoKafkaCluster::open(BlastoKafkaCall::new(&self.options), None, false) else { return };
+        let Ok(keeper) = cluster.coordinator(&self.group, false) else { return };
+        let mut member = format!("\"memberId\":{}", blasto_wire_quote(&self.member));
+        // Older servers know one member for each request, and no list.
+        if cluster.versions.iter().any(|known| known.0 == 13 && known.2 >= 3) {
+            member = format!("\"members\":[{{{member}}}]");
+        }
+        let body = format!("{{\"groupId\":{},{member}}}", blasto_wire_quote(&self.group));
+        let _ = cluster.ask(&keeper, "LeaveGroup", &body);
+    }
+}
+
+/// Read as one of several programs, and return a number that stands for it.
+fn blasto_kafka_join_group(group: String, topics: String, options: BlastoKafkaOptions) -> Result<String, String> {
+    blasto_kafka_plain(&group, "group name")?;
+    let mut rest = topics.trim();
+    let mut topics = blasto_words_list(&mut rest).filter(|_| rest.is_empty()).unwrap_or_default();
+    topics.sort_unstable();
+    topics.dedup();
+    if !(1..=100).contains(&topics.len()) {
+        return Err("use a list of 1 to 100 topics, such as [\"orders\"]".into());
+    }
+    topics.iter().try_for_each(|topic| blasto_kafka_plain(topic, "topic"))?;
+    if options.work_ms.is_some_and(|ms| !(6000..=1_800_000).contains(&ms)) {
+        return Err("use a workMs from 6000 to 1800000".into());
+    }
+    if options.wait_ms.is_some_and(|ms| ms > 20_000) {
+        return Err("use a waitMs up to 20000 with joinGroup".into());
+    }
+    if options.limit == Some(0) {
+        return Err("use a limit of 1 or more".into());
+    }
+    BLASTO_KAFKA_OPEN.with_borrow(|seats| {
+        // Two readers in one program would wait for each other.
+        let place = |options: &BlastoKafkaOptions| BlastoKafkaCall::new(options).url_env;
+        if seats.open.values().any(|seat| seat.group == group && place(&seat.options) == place(&options)) {
+            return Err("this program already reads for that group. Close that reader first".to_owned());
+        }
+        if seats.open.len() == BLASTO_KAFKA_SEATS {
+            return Err(format!("{BLASTO_KAFKA_SEATS} readers are open. Close one first"));
+        }
+        Ok(())
+    })?;
+    let check = || {
+        let cluster = BlastoKafkaCluster::open_all(BlastoKafkaCall::new(&options), Some(&topics), false)?;
+        cluster.coordinator(&group, false).map(|_| "OK".to_owned())
+    };
+    blasto_kafka_or_gateway(check(), None, &options)?;
+    let seat = BlastoKafkaSeat { options, group, topics, member: String::new(), generation: -1, counts: Vec::new(), spots: Vec::new() };
+    let id = BLASTO_KAFKA_LAST.fetch_add(1, std::sync::atomic::Ordering::Relaxed).wrapping_add(1);
+    BLASTO_KAFKA_OPEN.with_borrow_mut(|seats| {
+        seats.given.insert(id);
+        seats.open.insert(id, seat);
+    });
+    Ok(id.to_string())
+}
+
+/// Use a seat outside the list, so that nothing stays borrowed during a call.
+fn blasto_kafka_use(reader: &str, work: impl FnOnce(&mut BlastoKafkaSeat) -> Result<String, String>) -> Result<String, String> {
+    let (id, mut seat) = BLASTO_KAFKA_OPEN.with_borrow_mut(|seats| {
+        let id = reader.parse().ok().filter(|id| seats.given.contains(id)).ok_or("use the value that joinGroup returned")?;
+        seats.open.remove(&id).map(|seat| (id, seat)).ok_or("this reader is closed")
+    })?;
+    let reply = work(&mut seat);
+    BLASTO_KAFKA_OPEN.with_borrow_mut(|seats| seats.open.insert(id, seat));
+    reply
+}
+
+fn blasto_kafka_next(reader: String) -> Result<String, String> {
+    blasto_kafka_use(&reader, |seat| seat.read(true)).map_err(|reason| match reason.as_str() {
+        "the reply is not UTF-8 text" => "a message is a file, not text. Read it with nextFull".into(),
+        _ => reason,
+    })
+}
+
+fn blasto_kafka_next_full(reader: String) -> Result<String, String> {
+    blasto_kafka_use(&reader, |seat| seat.read(false))
+}
+
+fn blasto_kafka_done(reader: String) -> Result<String, String> {
+    blasto_kafka_use(&reader, BlastoKafkaSeat::done)
+}
+
+fn blasto_kafka_close(reader: String) -> Result<String, String> {
+    let seat = BLASTO_KAFKA_OPEN.with_borrow_mut(|seats| {
+        let id = reader.parse().ok().filter(|id| seats.given.contains(id)).ok_or("use the value that joinGroup returned")?;
+        Ok::<_, String>(seats.open.remove(&id))
+    })?;
+    if let Some(seat) = seat {
+        seat.leave();
+    }
+    Ok("OK".into())
+}

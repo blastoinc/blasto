@@ -1,6 +1,7 @@
 const kafkaFailed = 'the Kafka call failed'
 const kafkaLost = 'could not connect to Kafka'
 const kafkaRefused = 'Kafka refused the user name or password'
+const kafkaAwsRefused = 'Kafka refused the AWS key'
 const kafkaMost = 8 * 1024 * 1024
 // The kind of sign-in that a server accepted before, by the name of its variable.
 const kafkaWays = new Map()
@@ -39,7 +40,8 @@ async function kafkaRun(request, env, lines) {
   if (!list.length) throw `write ${request.url} as host:9092, with commas between several servers`
   // Cloudflare leaves out a certificate without a word, so say it here.
   if (request.own || read(request.certificate)) throw 'a Worker cannot use its own certificate for Kafka'
-  const token = request.token && need(request.token)
+  if (request.awsRegion && (request.token || request.signIn)) throw 'sign in with AWS or with a password or token, not both'
+  const token = request.awsRegion ? await kafkaAws(request.awsRegion, need, read) : request.token && need(request.token)
   const user = token ? '' : request.signIn ? need(request.user) : read(request.user)
   const password = user && need(request.password)
   if (/[\0\r\n]/.test(token + user + password)) throw 'write the user name, password and access token on one line'
@@ -54,7 +56,7 @@ async function kafkaRun(request, env, lines) {
     const at = { hostname, port: Number(port), secure: secure || (Boolean(user || token) && !local) }
     let ready = false
     try {
-      const line = await kafkaOpen(at, { user, password, token, name: request.url }, lines)
+      const line = await kafkaOpen(at, { user, password, token, aws: Boolean(request.awsRegion), name: request.url }, lines)
       ready = true
       const replies = []
       for (const frame of request.frames) {
@@ -65,7 +67,7 @@ async function kafkaRun(request, env, lines) {
       // Try the next server only if this one never got the request.
       if (ready) throw error
       last = typeof error === 'string' ? error : kafkaLost
-      if (last === kafkaRefused) throw last
+      if (last === kafkaRefused || last === kafkaAwsRefused) throw last
     }
   }
   throw last
@@ -110,7 +112,7 @@ async function kafkaOpen(at, sign, lines) {
   const { code, known } = await shake(way)
   if (code === 33) {
     way = sign.token ? '' : ['SCRAM-SHA-512', 'SCRAM-SHA-256', 'PLAIN'].find(way => known.includes(way))
-    if (!way) throw sign.token ? 'Kafka does not accept an access token' : 'Kafka does not accept a user name and password'
+    if (!way) throw sign.aws ? 'Kafka does not accept an AWS key here' : sign.token ? 'Kafka does not accept an access token' : 'Kafka does not accept a user name and password'
     // The server hangs up after a way that it does not know.
     line.close()
     line = await start()
@@ -133,7 +135,34 @@ function kafkaSmall(key, version, body) {
   return new Uint8Array([0, key, 0, version, 0, 0, 0, 0, ...kafkaText('blasto'), ...body])
 }
 
-async function kafkaSign(line, way, { user, password, token }) {
+// Make a token for Amazon MSK. It is a signed address that Amazon can check, so
+// the secret key itself is never sent. It works for 15 minutes.
+async function kafkaAws(name, need, read) {
+  const region = need(name)
+  if (!/^[a-z0-9-]{1,40}$/.test(region)) throw `environment variable ${name} must hold a region such as us-east-1`
+  const [id, secret] = [need('AWS_ACCESS_KEY_ID'), need('AWS_SECRET_ACCESS_KEY')]
+  const session = read('AWS_SESSION_TOKEN')
+  const bytes = text => new TextEncoder().encode(text)
+  const hex = data => Array.from(new Uint8Array(data), byte => byte.toString(16).padStart(2, '0')).join('')
+  const hash = async text => hex(await crypto.subtle.digest('SHA-256', bytes(text)))
+  const mac = async (key, text) => new Uint8Array(await crypto.subtle.sign('HMAC',
+    await crypto.subtle.importKey('raw', key, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']), bytes(text)))
+  const time = new Date().toISOString().replace(/[-:]|\.\d+/g, '')
+  const scope = `${time.slice(0, 8)}/${region}/kafka-cluster/aws4_request`
+  const host = `kafka.${region}.amazonaws.com`
+  const safe = text => encodeURIComponent(text).replace(/[!'()*]/g, letter => '%' + letter.charCodeAt(0).toString(16).toUpperCase())
+  const query = [['Action', 'kafka-cluster:Connect'], ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'], ['X-Amz-Credential', `${id}/${scope}`],
+    ['X-Amz-Date', time], ['X-Amz-Expires', '900'], ...session ? [['X-Amz-Security-Token', session]] : [], ['X-Amz-SignedHeaders', 'host']]
+    .map(([name, value]) => `${name}=${safe(value)}`).join('&')
+  const request = ['GET', '/', query, `host:${host}`, '', 'host', await hash('')].join('\n')
+  let key = bytes(`AWS4${secret}`)
+  for (const part of scope.split('/')) key = await mac(key, part)
+  const signature = hex(await mac(key, `AWS4-HMAC-SHA256\n${time}\n${scope}\n${await hash(request)}`))
+  return kafkaBase64(bytes(`https://${host}/?${query}&X-Amz-Signature=${signature}&User-Agent=blasto`))
+    .replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+}
+
+async function kafkaSign(line, way, { user, password, token, aws }) {
   const bytes = text => new TextEncoder().encode(text)
   const ask = async text => {
     const body = new Uint8Array([0, 0, 0, 0, ...bytes(text)])
@@ -147,7 +176,9 @@ async function kafkaSign(line, way, { user, password, token }) {
   if (way === 'PLAIN') return void await ask(`\0${user}\0${password}`)
   if (way === 'OAUTHBEARER') {
     // An answer holds the reason for a refusal.
-    if (await ask(`n,,\x01auth=Bearer ${token}\x01\x01`)) throw 'Kafka refused the access token'
+    const refused = aws ? kafkaAwsRefused : 'Kafka refused the access token'
+    const reply = await ask(`n,,\x01auth=Bearer ${token}\x01\x01`).catch(error => { throw error === kafkaRefused ? refused : error })
+    if (reply) throw refused
     return
   }
   const hash = way.replace('SCRAM-SHA-', 'SHA-')

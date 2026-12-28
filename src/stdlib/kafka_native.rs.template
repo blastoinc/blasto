@@ -1,5 +1,6 @@
 const BLASTO_KAFKA_LOST: &str = "could not connect to Kafka";
 const BLASTO_KAFKA_UNSAFE: &str = "could not make a safe connection to Kafka";
+const BLASTO_KAFKA_AWS_REFUSED: &str = "Kafka refused the AWS key";
 const BLASTO_KAFKA_CERTIFICATE: &str = "Kafka did not accept a certificate from this program";
 const BLASTO_KAFKA_WAIT: std::time::Duration = std::time::Duration::from_secs(__BLASTO_SECONDS__);
 
@@ -18,6 +19,7 @@ struct BlastoKafkaDoor {
     user: String,
     password: String,
     token: String,
+    aws: bool,
     name: &'static str,
     own: Option<BlastoKafkaOwn>,
     until: std::time::Instant,
@@ -82,7 +84,13 @@ fn blasto_kafka_door(call: &BlastoKafkaCall, place: &str) -> Result<BlastoKafkaD
     if !place.is_empty() {
         places = vec![read(place).ok_or(BLASTO_KAFKA_STRANGE)?];
     }
-    let token = call.token_env.map_or(Ok(String::new()), blasto_kafka_env)?;
+    if call.aws_region_env.is_some() && (call.token_env.is_some() || call.sign_in) {
+        return Err("sign in with AWS or with a password or token, not both".into());
+    }
+    let token = match call.aws_region_env {
+        Some(name) => blasto_kafka_aws(name)?,
+        None => call.token_env.map_or(Ok(String::new()), blasto_kafka_env)?,
+    };
     let user = if !token.is_empty() {
         String::new()
     } else if call.sign_in {
@@ -98,7 +106,7 @@ fn blasto_kafka_door(call: &BlastoKafkaCall, place: &str) -> Result<BlastoKafkaD
     // A certificate only counts inside an encrypted connection.
     secure |= own.is_some();
     let until = call.started + BLASTO_KAFKA_WAIT;
-    Ok(BlastoKafkaDoor { places, secure, user, password, token, name: call.url_env, own, until })
+    Ok(BlastoKafkaDoor { places, secure, user, password, token, aws: call.aws_region_env.is_some(), name: call.url_env, own, until })
 }
 
 trait BlastoKafkaStream: std::io::Read + std::io::Write {}
@@ -116,7 +124,7 @@ fn blasto_kafka_exchange(door: &BlastoKafkaDoor, frames: &[Vec<u8>]) -> Result<V
         match blasto_kafka_enter(door, place) {
             Ok(_) if std::time::Instant::now() >= door.until => break,
             Ok(mut line) => return frames.iter().map(|frame| blasto_kafka_ask(&mut line, frame)).collect(),
-            Err(reason) if reason == BLASTO_KAFKA_REFUSED => return Err(reason),
+            Err(reason) if reason == BLASTO_KAFKA_REFUSED || reason == BLASTO_KAFKA_AWS_REFUSED => return Err(reason),
             Err(reason) => last = reason,
         }
     }
@@ -265,7 +273,8 @@ fn blasto_kafka_enter(door: &BlastoKafkaDoor, place: &(String, u16)) -> Result<B
     let (code, list) = shake(&mut line, way)?;
     if code == 33 {
         if !door.token.is_empty() {
-            return Err("Kafka does not accept an access token".into());
+            let what = if door.aws { "an AWS key here" } else { "an access token" };
+            return Err(format!("Kafka does not accept {what}"));
         }
         let list: Vec<_> = list.split(|c: char| !c.is_ascii_alphanumeric() && c != '-').collect();
         let found = WAYS.iter().find(|way| list.contains(way));
@@ -292,6 +301,68 @@ fn blasto_kafka_small(key: u8, version: u8, body: &[u8]) -> Vec<u8> {
     frame.extend(b"blasto");
     frame.extend(body);
     frame
+}
+
+/// Make a token for Amazon MSK. It is a signed address that Amazon can check, so
+/// the secret key itself is never sent. It works for 15 minutes.
+fn blasto_kafka_aws(name: &str) -> Result<String, String> {
+    use ring::{digest, hmac};
+    use std::time::SystemTime;
+    let region = blasto_kafka_env(name)?;
+    let letters = |letter: u8| letter.is_ascii_lowercase() || letter.is_ascii_digit() || letter == b'-';
+    if region.len() > 40 || !region.bytes().all(letters) {
+        return Err(format!("environment variable {name} must hold a region such as us-east-1"));
+    }
+    let (id, secret) = (blasto_kafka_env("AWS_ACCESS_KEY_ID")?, blasto_kafka_env("AWS_SECRET_ACCESS_KEY")?);
+    let hex = |bytes: &[u8]| bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    let hash = |text: &str| hex(digest::digest(&digest::SHA256, text.as_bytes()).as_ref());
+    let mac = |key: &[u8], text: &str| hmac::sign(&hmac::Key::new(hmac::HMAC_SHA256, key), text.as_bytes());
+    let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |time| time.as_secs());
+    let time = blasto_kafka_moment(now);
+    let scope = format!("{}/{region}/kafka-cluster/aws4_request", &time[..8]);
+    let host = format!("kafka.{region}.amazonaws.com");
+    let credential = format!("{id}/{scope}");
+    let session = blasto_kafka_optional("AWS_SESSION_TOKEN");
+    let mut query = vec![
+        ("Action", "kafka-cluster:Connect"),
+        ("X-Amz-Algorithm", "AWS4-HMAC-SHA256"),
+        ("X-Amz-Credential", &credential),
+        ("X-Amz-Date", &time),
+        ("X-Amz-Expires", "900"),
+    ];
+    query.extend(session.as_deref().map(|session| ("X-Amz-Security-Token", session)));
+    query.push(("X-Amz-SignedHeaders", "host"));
+    let safe = |text: &str| -> String {
+        let one = |byte: u8| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => char::from(byte).to_string(),
+            _ => format!("%{byte:02X}"),
+        };
+        text.bytes().map(one).collect()
+    };
+    let query: Vec<_> = query.iter().map(|(name, value)| format!("{name}={}", safe(value))).collect();
+    let query = query.join("&");
+    let request = format!("GET\n/\n{query}\nhost:{host}\n\nhost\n{}", hash(""));
+    let mut key = format!("AWS4{secret}").into_bytes();
+    for part in scope.split('/') {
+        key = mac(&key, part).as_ref().to_vec();
+    }
+    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", hash(&request));
+    let signature = hex(mac(&key, &text).as_ref());
+    let url = format!("https://{host}/?{query}&X-Amz-Signature={signature}&User-Agent=blasto");
+    Ok(blasto_wire_base64(url.as_bytes()).replace('+', "-").replace('/', "_").replace('=', ""))
+}
+
+/// Seconds since 1970 as a date and time, such as 20260131T090000Z.
+fn blasto_kafka_moment(seconds: u64) -> String {
+    let (days, rest) = (seconds / 86400 + 719_468, seconds % 86400);
+    // Count years from March, so that a leap day comes last.
+    let (era, day) = (days / 146_097, days % 146_097);
+    let year = (day - day / 1460 + day / 36524 - day / 146_096) / 365;
+    let day = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * day + 2) / 153;
+    let date = day - (153 * month + 2) / 5 + 1;
+    let (year, month) = if month < 10 { (era * 400 + year, month + 3) } else { (era * 400 + year + 1, month - 9) };
+    format!("{year:04}{month:02}{date:02}T{:02}{:02}{:02}Z", rest / 3600, rest / 60 % 60, rest % 60)
 }
 
 /// Prove the password without sending it, and check that the server knows it
@@ -322,7 +393,7 @@ fn blasto_kafka_sign(line: &mut BlastoKafkaLine, way: &str, door: &BlastoKafkaDo
     }
     if way == "OAUTHBEARER" {
         // An answer holds the reason for a refusal.
-        let refused = "Kafka refused the access token";
+        let refused = if door.aws { BLASTO_KAFKA_AWS_REFUSED } else { "Kafka refused the access token" };
         let reply = ask(format!("n,,\u{1}auth=Bearer {}\u{1}\u{1}", door.token));
         return match reply {
             Ok(text) if text.is_empty() => Ok(()),

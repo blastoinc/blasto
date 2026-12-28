@@ -26,6 +26,30 @@ Source preview. A WebSocket that broke off stayed closed, so a program that runs
 `tests/websocket.mjs` breaks connections off, restarts a server on the same port and compares a native program, a Worker and Cloudflare's local runtime.
 
 [language.blastospec](spec/language.blastospec) revision 73 changes the rule for owner review. No website or package was published.
+## Share a Kafka group between programs
+
+Source preview. `consume` with a group works for one program at a time. `joinGroup` now makes a program one of several that share the topics of a group. `next` and `nextFull` read its part, `done` saves the place and `close` hands the part to the others.
+
+- It uses Kafka's usual way to share, with the `range` rule, so Java programs can be in the same group.
+- Kafka knows a member by a name and not by its connection. Nothing stays connected between two calls, and a Worker can take part too.
+- `done` is a step of its own. A program that stops halfway never loses a message, but it can see one twice.
+- Two readers of one group in the same program would wait for each other, so the second one gets a reason.
+- A web handler leaves its groups at the end of the visit. A program with its own `main` should call `close`.
+
+In `tests/kafka.mjs` a native program, a Worker and Kafka's own Java reader share one group while messages arrive, and every message is read. The test also covers a program that never says `done` and one that works for too long.
+
+[language.blastospec](spec/language.blastospec) revision 72 changes the rule for owner review. No website or package was published.
+## Sign in to Amazon's Kafka with an AWS key
+
+Source preview. `blasto:kafka` could not sign in to Amazon MSK with an AWS key. With `awsRegionEnv` it now can, from native programs and Workers. It signs an address with the key and sends that as the access token, in the form that Amazon's own signing package makes. The secret key is never sent.
+
+- Every connection gets a fresh signature, so nothing has to be renewed.
+- The key comes only from the usual AWS variables. Finding the role of an AWS server would need Amazon's larger package.
+- `awsRegionEnv` together with a named password or token stops with a reason.
+
+In `tests/kafka.mjs` a small door in front of two real Kafka servers checks the signature and then lets everything through. No AWS account was used.
+
+[language.blastospec](spec/language.blastospec) revision 71 changes the rule for owner review. No website or package was published.
 ## Sign in to MongoDB in more ways and read from a copy
 
 Source preview. A Worker could sign in to MongoDB only with a user name and password and always asked the main server. It now also signs in with an AWS account or through LDAP, and it follows `readPreference` and `readPreferenceTags` in the address.
