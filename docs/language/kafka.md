@@ -96,7 +96,7 @@ setSetting("orders", "retention.ms", "86400000")
 saveOffset("kitchen", "orders", "0", { partition: 0 })
 ```
 
-The first line makes a topic in three partitions, each kept on two servers. The second keeps orders for one day. The third lets the kitchen read partition 0 from the start again.
+The first line makes a topic in three partitions, each kept on two servers. The second keeps orders for one day. The third lets the kitchen read partition 0 from the start again. Kafka can need a moment before a new partition answers. Blasto asks again for about two seconds.
 
 ## Sign in
 
