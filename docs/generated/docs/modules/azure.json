@@ -19,6 +19,23 @@
       }
     },
     {
+      "description": "Read any file from Blob Storage as base64. Fail if there is none.",
+      "example": "blobGetBytes(\"cafe\", \"menu.pdf\")",
+      "inputs": [
+        "container: string",
+        "blob: string"
+      ],
+      "name": "blobGetBytes",
+      "result": "string",
+      "signature": "blobGetBytes(container: string, blob: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save a text blob. Replace an older file with the same name.",
       "example": "blobPut(\"cafe\", \"menu.txt\", \"Tea\")",
       "inputs": [
@@ -157,7 +174,7 @@
       "name": "scope"
     },
     {
-      "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
+      "description": "Extra headers for blobPut, request, requestBytes and requestFull, such as Accept. Never put a key here.",
       "name": "headers"
     },
     {

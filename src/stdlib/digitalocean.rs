@@ -5,6 +5,7 @@ use super::{Function, Input, Module, OptionField, OptionKind};
 const OBJECT: &[Input] = &[Input::Text("bucket"), Input::Text("key")];
 const SPACES: &[&str] = &[
     "spacesGet",
+    "spacesGetBytes",
     "spacesPut",
     "spacesDelete",
     "spacesRequest",
@@ -28,6 +29,17 @@ const API: &[&str] = &[
     "requestFull",
 ];
 
+// The calls that take headers.
+const SAVES: &[&str] = &[
+    "spacesPut",
+    "request",
+    "requestBytes",
+    "requestFull",
+    "spacesRequest",
+    "spacesRequestBytes",
+    "spacesRequestFull",
+];
+
 pub(super) static MODULE: Module = Module {
     name: "digitalocean",
     uses_http: false,
@@ -35,6 +47,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "spacesGet",
             rust: "blasto_digitalocean_spaces_get",
+            inputs: OBJECT,
+        },
+        Function {
+            name: "spacesGetBytes",
+            rust: "blasto_digitalocean_spaces_get_bytes",
             inputs: OBJECT,
         },
         Function {
@@ -112,7 +129,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",

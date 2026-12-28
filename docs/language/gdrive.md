@@ -158,6 +158,7 @@ These calls can change or delete anything your token may touch. Never let a visi
 | Function | Result |
 | --- | --- |
 | `download(fileId)` | The text of the file. |
+| `downloadBytes(fileId)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `upload(name, body)` | The ID of a new text file in the top folder of the account. |
 | `deleteFile(fileId)` | `OK`. |
 | `listFiles(query)` | JSON text with the `id`, `name` and `mimeType` of each file. |
@@ -173,13 +174,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `tokenEnv` | `"GOOGLE_DRIVE_ACCESS_TOKEN"` | The variable with the access token. |
 | `account` | None | Someone's [connected account](oauth.md), in place of `tokenEnv`. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `upload`, `request`, `requestBytes` and `requestFull`. `upload` takes only a `Content-Type`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files hold UTF-8 text up to 1 MiB. Images fail.
+- `download` returns UTF-8 text up to 1 MiB, so an image fails there. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
 - Google Docs, Sheets and Slides have no text file inside, so `download` cannot read them.
 - A list can hold up to 1 MiB of names. A search can hold up to 4096 bytes.
 - `blasto:bunny` and `blasto:dropbox` share some of these names. Import each module in its own file.

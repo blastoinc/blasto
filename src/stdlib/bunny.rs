@@ -1,6 +1,9 @@
 //! `blasto:bunny`: files in a Bunny Storage zone and the bunny.net CDN cache.
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
+// The calls that take headers.
+const SAVES: &[&str] = &["putFile", "request", "requestBytes", "requestFull"];
+
 pub(super) static MODULE: Module = Module {
     name: "bunny",
     uses_http: false,
@@ -8,6 +11,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "getFile",
             rust: "blasto_bunny_get_file",
+            inputs: &[Input::Text("path")],
+        },
+        Function {
+            name: "getFileBytes",
+            rust: "blasto_bunny_get_file_bytes",
             inputs: &[Input::Text("path")],
         },
         Function {
@@ -76,7 +84,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",

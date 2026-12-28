@@ -3,11 +3,21 @@
 use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const KEY: &[Input] = &[Input::Text("key")];
-const R2: &[&str] = &["r2Get", "r2Put", "r2Delete"];
-const KV: &[&str] = &["kvGet", "kvPut", "kvDelete"];
-const STORES: &[&str] = &["r2Get", "r2Put", "r2Delete", "kvGet", "kvPut", "kvDelete"];
+const R2: &[&str] = &["r2Get", "r2GetBytes", "r2Put", "r2Delete"];
+const KV: &[&str] = &["kvGet", "kvGetBytes", "kvPut", "kvDelete"];
+const STORES: &[&str] = &[
+    "r2Get",
+    "r2GetBytes",
+    "r2Put",
+    "r2Delete",
+    "kvGet",
+    "kvGetBytes",
+    "kvPut",
+    "kvDelete",
+];
 const TOKEN: &[&str] = &[
     "kvGet",
+    "kvGetBytes",
     "kvPut",
     "kvDelete",
     "apiGet",
@@ -18,15 +28,20 @@ const TOKEN: &[&str] = &[
 ];
 const ACCOUNT: &[&str] = &[
     "r2Get",
+    "r2GetBytes",
     "r2Put",
     "r2Delete",
     "kvGet",
+    "kvGetBytes",
     "kvPut",
     "kvDelete",
     "request",
     "requestBytes",
     "requestFull",
 ];
+
+// The calls that take headers.
+const SAVES: &[&str] = &["r2Put", "kvPut", "request", "requestBytes", "requestFull"];
 
 pub(super) static MODULE: Module = Module {
     name: "cloudflare",
@@ -35,6 +50,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "r2Get",
             rust: "blasto_cloudflare_r2_get",
+            inputs: KEY,
+        },
+        Function {
+            name: "r2GetBytes",
+            rust: "blasto_cloudflare_r2_get_bytes",
             inputs: KEY,
         },
         Function {
@@ -50,6 +70,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "kvGet",
             rust: "blasto_cloudflare_kv_get",
+            inputs: KEY,
+        },
+        Function {
+            name: "kvGetBytes",
+            rust: "blasto_cloudflare_kv_get_bytes",
             inputs: KEY,
         },
         Function {
@@ -118,7 +143,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",

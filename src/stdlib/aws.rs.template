@@ -32,12 +32,33 @@ fn blasto_aws_s3_get(
     blasto_aws_object("s3Get", bucket, key, String::new(), options)
 }
 
+// The general call can carry bytes and headers. It signs in the same way.
+fn blasto_aws_s3_url(bucket: &str, key: &str) -> Result<String, String> {
+    blasto_sign_bucket(bucket)?;
+    Ok(format!("https://s3.REGION.amazonaws.com/{bucket}/{}", blasto_sign_key(key)?))
+}
+
+fn blasto_aws_s3_get_bytes(
+    bucket: String,
+    key: String,
+    mut options: BlastoAwsOptions,
+) -> Result<String, String> {
+    options.max_retries = Some(2);
+    blasto_aws_request_bytes("GET", blasto_aws_s3_url(&bucket, &key)?, String::new(), options)
+}
+
 fn blasto_aws_s3_put(
     bucket: String,
     key: String,
     body: String,
-    options: BlastoAwsOptions,
+    mut options: BlastoAwsOptions,
 ) -> Result<String, String> {
+    if !options.headers.is_empty() {
+        blasto_rest_kind(&mut options.headers);
+        options.max_retries = Some(2);
+        blasto_aws_request("PUT", blasto_aws_s3_url(&bucket, &key)?, body, options)?;
+        return Ok("OK".into());
+    }
     blasto_aws_object("s3Put", bucket, key, body, options)
 }
 

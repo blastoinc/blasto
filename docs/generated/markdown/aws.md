@@ -14,6 +14,14 @@ Read a text file from S3. Fail if there is none.
 
 Example: `s3Get("cafe", "menu.txt")`
 
+## s3GetBytes
+
+`s3GetBytes(bucket: string, key: string): string`
+
+Read any file from S3 as base64. Fail if there is none.
+
+Example: `s3GetBytes("cafe", "menu.pdf")`
+
 ## s3Put
 
 `s3Put(bucket: string, key: string, body: string): string`

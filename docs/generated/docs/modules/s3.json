@@ -19,6 +19,23 @@
       }
     },
     {
+      "description": "Read any file from S3 as base64. Fail if there is none.",
+      "example": "getBytes(\"cafe\", \"menu.pdf\")",
+      "inputs": [
+        "bucket: string",
+        "key: string"
+      ],
+      "name": "getBytes",
+      "result": "string",
+      "signature": "getBytes(bucket: string, key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save text in S3. Replace an older file with the same key.",
       "example": "put(\"cafe\", \"menu.txt\", \"Tea\")",
       "inputs": [

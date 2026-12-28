@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Save and read any file with the storage functions
+
+Source preview. `s3Put`, `blobPut`, `storagePut`, `putFile`, `spacesPut`, `r2Put`, `kvPut` and the `upload` functions could save only text. Now they take the `Content-Type` with `;base64` that `put` in `blasto:s3` already knew, and most of them keep other headers too. Twelve new functions whose names end in `Bytes` read any file of up to 16 MiB as base64.
+
+- One way of writing a file for every service was chosen over a second function for each save. Without headers nothing changes.
+- `put` in `blasto:r2` through a binding dropped headers such as `x-amz-meta-page`. It now keeps them as custom metadata, honours `If-None-Match`, `Content-MD5` and the storage class, and names a header that a binding cannot use.
+- Text replies stay at 1 MiB. That limit protects a program that reads text into memory. Files have the larger limit.
+- A native `blasto:cloudflare` program accepts `R2_ENDPOINT_URL` and `CLOUDFLARE_API_URL`, as `blasto:r2` and `request` do. The test needs them.
+
+`tests/storage_files.mjs` saves and reads through every one of these functions, native and in a Worker, with a local stand-in for each service that checks the signatures of S3. The options of the R2 binding were also tried once by hand on the R2 of Cloudflare's local runtime. No real cloud account was used.
+
+[language.blastospec](spec/language.blastospec) revision 69 changes the rule for owner review. No website or package was published.
+
 ## Save files in MongoDB and follow its changes
 
 Source preview. `blasto:mongodb` gains `uploadFile`, `downloadFile` and `deleteFile` for files, and `watch`, `next` and `close` for change streams. They work in native programs and Workers.

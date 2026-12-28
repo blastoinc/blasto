@@ -223,6 +223,9 @@ jobs:
       - name: Send files and upload forms from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/uploads.mjs "$CLI"
+      - name: Save and read files in every storage service from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: node tests/storage_files.mjs "$CLI"
       - name: Read whole replies from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/replies.mjs "$CLI"

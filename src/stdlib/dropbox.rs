@@ -4,6 +4,9 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const PATH: &[Input] = &[Input::Text("path")];
 
+// The calls that take headers.
+const SAVES: &[&str] = &["upload", "request", "requestBytes", "requestFull"];
+
 pub(super) static MODULE: Module = Module {
     name: "dropbox",
     uses_http: false,
@@ -11,6 +14,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "download",
             rust: "blasto_dropbox_download",
+            inputs: PATH,
+        },
+        Function {
+            name: "downloadBytes",
+            rust: "blasto_dropbox_download_bytes",
             inputs: PATH,
         },
         Function {
@@ -64,7 +72,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",

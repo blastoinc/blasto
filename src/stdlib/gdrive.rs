@@ -4,6 +4,9 @@ use super::{Function, Input, Module, OptionField, OptionKind, WorkerHost};
 
 const FILE: &[Input] = &[Input::Text("fileId")];
 
+// The calls that take headers.
+const SAVES: &[&str] = &["upload", "request", "requestBytes", "requestFull"];
+
 pub(super) static MODULE: Module = Module {
     name: "gdrive",
     uses_http: false,
@@ -11,6 +14,11 @@ pub(super) static MODULE: Module = Module {
         Function {
             name: "download",
             rust: "blasto_gdrive_download",
+            inputs: FILE,
+        },
+        Function {
+            name: "downloadBytes",
+            rust: "blasto_gdrive_download_bytes",
             inputs: FILE,
         },
         Function {
@@ -54,7 +62,7 @@ pub(super) static MODULE: Module = Module {
         OptionField {
             name: "headers",
             rust: "headers",
-            kind: OptionKind::HeadersFor(super::GENERAL),
+            kind: OptionKind::HeadersFor(SAVES),
         },
         OptionField {
             name: "maxRetries",
@@ -181,7 +189,7 @@ mod runtime {
 
         // Text that looks like the line between the parts gets another line.
         let text = "a\r\n--blasto-file--\r\nb";
-        let (kind, body) = blasto_gdrive_multipart("{}", text);
+        let (kind, body) = blasto_gdrive_multipart("{}", text, "text/plain");
         let line = kind.split_once("boundary=").unwrap().1;
         assert!(!text.contains(line));
         assert_eq!(body.matches(&format!("--{line}")).count(), 3);

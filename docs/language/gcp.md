@@ -159,6 +159,7 @@ Browser, CGI, assembly and non-desktop `--target` builds do not support these ca
 | Function | Result |
 | --- | --- |
 | `storageGet(bucket, object)` | The text of the file. It fails if there is none. |
+| `storageGetBytes(bucket, object)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `storagePut(bucket, object, body)` | `OK`. It replaces an older file with the same name. |
 | `storageDelete(bucket, object)` | `OK`. It fails if there is no such file. |
 | `pubsubPublish(topic, message)` | The ID of the message. |
@@ -173,13 +174,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `projectEnv` | `"GOOGLE_CLOUD_PROJECT"` | The variable with the project ID. Only short topic and secret names, and `PROJECT` in an address, need it. |
 | `scope` | All of Google Cloud | What the token of `request` is good for. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `storagePut`, `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files and messages hold UTF-8 text up to 1 MiB. `storagePut` marks the file as plain text.
+- `storageGet` and messages hold UTF-8 text up to 1 MiB. `storagePut` marks the file as plain text unless you name another kind. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file).
 - `blasto:aws` and `blasto:azure` also have a `getSecret`. Import each one in its own file.
 - A call stops after 30 seconds in a native program or a Worker and after 4 seconds in a native server. Finding your sign-in counts too.
 - Google's libraries can try again after a short network problem. A call that ran out of time may still have changed something.

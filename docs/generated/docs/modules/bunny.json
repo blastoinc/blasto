@@ -18,6 +18,22 @@
       }
     },
     {
+      "description": "Read any file from Bunny Storage as base64. Fail if there is none.",
+      "example": "getFileBytes(\"menu.pdf\")",
+      "inputs": [
+        "path: string"
+      ],
+      "name": "getFileBytes",
+      "result": "string",
+      "signature": "getFileBytes(path: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Save a text file. Replace an older file and create missing folders.",
       "example": "putFile(\"menu.txt\", \"Tea\")",
       "inputs": [
@@ -161,7 +177,7 @@
       "name": "streamKeyEnv"
     },
     {
-      "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+      "description": "Extra headers for putFile, request, requestBytes and requestFull. Never put a token here.",
       "name": "headers"
     },
     {

@@ -154,6 +154,7 @@ These calls can change or delete anything your token may touch. Never let a visi
 | Function | Result |
 | --- | --- |
 | `download(path)` | The text of the file. It fails if there is none. |
+| `downloadBytes(path)` | Any file as base64, up to 16 MiB. It fails if there is none. |
 | `upload(path, body)` | `OK`. It replaces an older file with the same path and creates missing folders. |
 | `deleteFile(path)` | `OK`. If the path is a folder, Dropbox deletes everything in it. |
 | `listFolder(path)` | JSON text with the `name`, `path` and `type` of each entry. |
@@ -167,13 +168,13 @@ Every input is a string. Every function returns a `string` and accepts options i
 | --- | --- | --- |
 | `tokenEnv` | `"DROPBOX_ACCESS_TOKEN"` | The variable with the access token. |
 | `account` | None | Someone's [connected account](oauth.md), in place of `tokenEnv`. |
-| `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
+| `headers` | None | Extra headers for `upload`, `request`, `requestBytes` and `requestFull`. `upload` takes only a `Content-Type`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |
 
 ## Limits
 
-- Files hold UTF-8 text up to 1 MiB. Images and Dropbox Paper documents fail.
+- `download` returns UTF-8 text up to 1 MiB, so an image fails there. For a photo or PDF, use base64 text and see [Send a file](stdlib.md#send-a-file). Dropbox finds the kind of a file by its name. Dropbox Paper documents fail.
 - A list can hold up to 1 MiB of names and paths.
 - `blasto:bunny` and `blasto:gdrive` share some of these names. Import each module in its own file.
 - A call stops after 30 seconds in a program or Worker and after 4 seconds in a native server. A long list counts as one call.

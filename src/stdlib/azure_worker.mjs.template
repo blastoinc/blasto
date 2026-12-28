@@ -9,13 +9,14 @@ async function host_azure(request, env) {
 
   const service = { getSecret: 'vault', queueSend: 'queue' }[action] ?? 'blob'
   let base, scope
-  if (action === 'request') {
+  const general = action === 'request' && !placeEnv
+  if (general) {
     base = read('AZURE_API_URL')
     if (base && !isLocal(base)) return '!environment variable AZURE_API_URL must be a local http address'
     scope = request.scope
   }
   const localName = `AZURE_STORAGE_${service.toUpperCase()}_URL`
-  if (action === 'request') {
+  if (general) {
     // The address is already checked.
   } else if (service !== 'vault' && read(localName)) {
     base = read(localName)
@@ -91,7 +92,7 @@ async function host_azure(request, env) {
   if (action === 'request') {
     try {
       const sent = request.request
-      const key = base ? 'local-token' : await token()
+      const key = isLocal(base) ? 'local-token' : await token()
       const sign = request.cosmos ? encodeURIComponent(`type=aad&ver=1.0&sig=${key}`) : `Bearer ${key}`
       const extra = [...sent.extra, ['Authorization', sign]]
       if (request.dated) extra.push(['x-ms-date', new Date().toUTCString()])

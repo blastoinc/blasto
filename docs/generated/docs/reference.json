@@ -4982,6 +4982,23 @@
           }
         },
         {
+          "description": "Read any file from S3 as base64. Fail if there is none.",
+          "example": "s3GetBytes(\"cafe\", \"menu.pdf\")",
+          "inputs": [
+            "bucket: string",
+            "key: string"
+          ],
+          "name": "s3GetBytes",
+          "result": "string",
+          "signature": "s3GetBytes(bucket: string, key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
           "description": "Save text in S3. Replace an older file with the same key.",
           "example": "s3Put(\"cafe\", \"menu.txt\", \"Tea\")",
           "inputs": [
@@ -5116,7 +5133,7 @@
           "name": "signAs"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull, such as Cache-Control. Never put a key here.",
+          "description": "Extra headers for s3Put, request, requestBytes and requestFull, such as Cache-Control. Never put a key here.",
           "name": "headers"
         },
         {
@@ -5149,6 +5166,23 @@
           "name": "storageGet",
           "result": "string",
           "signature": "storageGet(bucket: string, object: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Cloud Storage as base64. Fail if there is none.",
+          "example": "storageGetBytes(\"cafe\", \"menu.pdf\")",
+          "inputs": [
+            "bucket: string",
+            "object: string"
+          ],
+          "name": "storageGetBytes",
+          "result": "string",
+          "signature": "storageGetBytes(bucket: string, object: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5291,7 +5325,7 @@
           "name": "scope"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
+          "description": "Extra headers for storagePut, request, requestBytes and requestFull, such as Accept. Never put a key here.",
           "name": "headers"
         },
         {
@@ -5324,6 +5358,23 @@
           "name": "blobGet",
           "result": "string",
           "signature": "blobGet(container: string, blob: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Blob Storage as base64. Fail if there is none.",
+          "example": "blobGetBytes(\"cafe\", \"menu.pdf\")",
+          "inputs": [
+            "container: string",
+            "blob: string"
+          ],
+          "name": "blobGetBytes",
+          "result": "string",
+          "signature": "blobGetBytes(container: string, blob: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5470,7 +5521,7 @@
           "name": "scope"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull, such as Accept. Never put a key here.",
+          "description": "Extra headers for blobPut, request, requestBytes and requestFull, such as Accept. Never put a key here.",
           "name": "headers"
         },
         {
@@ -5503,6 +5554,23 @@
           "name": "spacesGet",
           "result": "string",
           "signature": "spacesGet(bucket: string, key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Spaces as base64. Fail if there is none.",
+          "example": "spacesGetBytes(\"cafe\", \"menu.pdf\")",
+          "inputs": [
+            "bucket: string",
+            "key: string"
+          ],
+          "name": "spacesGetBytes",
+          "result": "string",
+          "signature": "spacesGetBytes(bucket: string, key: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5715,7 +5783,7 @@
           "name": "regionEnv"
         },
         {
-          "description": "Extra headers for the four general calls, such as request. Never put a token here.",
+          "description": "Extra headers for spacesPut and the general calls, such as request. Never put a token here.",
           "name": "headers"
         },
         {
@@ -5747,6 +5815,22 @@
           "name": "r2Get",
           "result": "string",
           "signature": "r2Get(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from R2 as base64. Fail if there is none.",
+          "example": "r2GetBytes(\"menu.pdf\")",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "r2GetBytes",
+          "result": "string",
+          "signature": "r2GetBytes(key: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5796,6 +5880,22 @@
           "name": "kvGet",
           "result": "string",
           "signature": "kvGet(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Workers KV as base64. Fail if there is none.",
+          "example": "kvGetBytes(\"photo\")",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "kvGetBytes",
+          "result": "string",
+          "signature": "kvGetBytes(key: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -5948,7 +6048,7 @@
           "name": "binding"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+          "description": "Extra headers for r2Put, kvPut, request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -5980,6 +6080,22 @@
           "name": "getFile",
           "result": "string",
           "signature": "getFile(path: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Bunny Storage as base64. Fail if there is none.",
+          "example": "getFileBytes(\"menu.pdf\")",
+          "inputs": [
+            "path: string"
+          ],
+          "name": "getFileBytes",
+          "result": "string",
+          "signature": "getFileBytes(path: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -6131,7 +6247,7 @@
           "name": "streamKeyEnv"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+          "description": "Extra headers for putFile, request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -6163,6 +6279,22 @@
           "name": "download",
           "result": "string",
           "signature": "download(path: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Dropbox as base64. Fail if there is none.",
+          "example": "downloadBytes(\"/menu.pdf\")",
+          "inputs": [
+            "path: string"
+          ],
+          "name": "downloadBytes",
+          "result": "string",
+          "signature": "downloadBytes(path: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -6290,7 +6422,7 @@
           "name": "appSecretEnv"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+          "description": "Extra headers for upload, request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -6326,6 +6458,22 @@
           "name": "download",
           "result": "string",
           "signature": "download(fileId: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from Google Drive as base64. Fail if there is none.",
+          "example": "downloadBytes(\"file-id\")",
+          "inputs": [
+            "fileId: string"
+          ],
+          "name": "downloadBytes",
+          "result": "string",
+          "signature": "downloadBytes(fileId: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -6445,7 +6593,7 @@
           "name": "tokenEnv"
         },
         {
-          "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
+          "description": "Extra headers for upload, request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },
         {
@@ -8122,6 +8270,22 @@
           "name": "download",
           "result": "string",
           "signature": "download(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from OneDrive as base64. Fail if there is none.",
+          "example": "downloadBytes(\"01MENU\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "downloadBytes",
+          "result": "string",
+          "signature": "downloadBytes(id: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -13341,6 +13505,23 @@
           }
         },
         {
+          "description": "Read any file from S3 as base64. Fail if there is none.",
+          "example": "getBytes(\"cafe\", \"menu.pdf\")",
+          "inputs": [
+            "bucket: string",
+            "key: string"
+          ],
+          "name": "getBytes",
+          "result": "string",
+          "signature": "getBytes(bucket: string, key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
           "description": "Save text in S3. Replace an older file with the same key.",
           "example": "put(\"cafe\", \"menu.txt\", \"Tea\")",
           "inputs": [
@@ -13474,6 +13655,22 @@
           "name": "get",
           "result": "string",
           "signature": "get(key: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Read any file from R2 as base64. Fail if there is none.",
+          "example": "getBytes(\"menu.pdf\")",
+          "inputs": [
+            "key: string"
+          ],
+          "name": "getBytes",
+          "result": "string",
+          "signature": "getBytes(key: string): string",
           "targets": {
             "browser": false,
             "native": true,

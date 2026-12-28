@@ -1,6 +1,10 @@
 // Send the name of a binding or a token. Only the Worker can open it.
 fn blasto_cloudflare_transport(request: BlastoCloudflareRequest) -> Result<String, String> {
+    blasto_rest_fits_body(&request.body)?;
     blasto_std_host(&blasto_cloudflare_message(&request)).map_err(|reason| {
+        if let Some(code) = reason.strip_prefix("HTTP 412 ") {
+            return blasto_cloudflare_code(Some(code));
+        }
         // The Worker reports a plain status, so both targets share the reasons.
         let status = reason.strip_prefix("HTTP ").and_then(|text| text.parse::<u16>().ok());
         match status {
@@ -18,10 +22,12 @@ fn blasto_cloudflare_message(request: &BlastoCloudflareRequest) -> String {
         ""
     };
     format!(
-        r#"{{"module":"cloudflare","action":{},"target":{},"body":{},"binding":{},"token":{}}}"#,
+        r#"{{"module":"cloudflare","action":{},"target":{},"body":{},"headers":{},"bytes":{},"binding":{},"token":{}}}"#,
         quoted(request.action),
         quoted(&request.target),
         quoted(&request.body),
+        blasto_rest_pairs(&request.headers),
+        request.bytes,
         quoted(request.binding),
         quoted(token)
     )
