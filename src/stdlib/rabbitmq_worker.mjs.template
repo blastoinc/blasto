@@ -15,6 +15,8 @@ async function host_rabbitmq(request, env, run) {
   try {
     if (request.shape === 'next') return '=' + rabbitText(await line.step(rabbitBytes(request.bytes), request.wait))
     if (typeof env?.[request.rest] === 'string' && env[request.rest]) return '!#gateway'
+    // Cloudflare leaves out a certificate without a word, so say it here.
+    if (request.own || (typeof env?.[request.certificate] === 'string' && env[request.certificate])) throw 'a Worker cannot use its own certificate for RabbitMQ'
     run.open.set(name, await rabbitOpen(rabbitDoor(env?.[request.url], request.url), rabbitBytes(request.about)))
     return '='
   } catch (error) {

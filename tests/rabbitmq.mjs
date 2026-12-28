@@ -79,18 +79,30 @@ const certificate = (name, ...extra) => execFileSync('openssl', ['req', '-x509',
 certificate('signer')
 certificate('rabbit', '-CA', 'signer.pem', '-CAkey', 'signer.key', '-addext', 'subjectAltName=IP:127.0.0.1,DNS:localhost', '-addext', 'basicConstraints=critical,CA:FALSE')
 trust = readFileSync(join(folder, 'signer.pem'))
+// Programs with their own certificate. RabbitMQ has a user for the first one.
+const client = ['-addext', 'basicConstraints=critical,CA:FALSE', '-addext', 'extendedKeyUsage=clientAuth']
+certificate('kitchen', '-CA', 'signer.pem', '-CAkey', 'signer.key', ...client)
+certificate('nobody', '-CA', 'signer.pem', '-CAkey', 'signer.key', ...client)
+certificate('stranger', ...client)
 const [open, safe, api, link] = [await free(), await free(), await free(), await free()]
 writeFileSync(join(folder, 'rabbitmq.conf'), `
 listeners.tcp.1 = 127.0.0.1:${open}
 listeners.ssl.1 = 127.0.0.1:${safe}
 ssl_options.certfile = ${join(folder, 'rabbit.pem')}
 ssl_options.keyfile = ${join(folder, 'rabbit.key')}
+ssl_options.cacertfile = ${join(folder, 'signer.pem')}
+ssl_options.verify = verify_peer
+ssl_options.fail_if_no_peer_cert = false
+ssl_cert_login_from = common_name
+auth_mechanisms.1 = PLAIN
+auth_mechanisms.2 = AMQPLAIN
+auth_mechanisms.3 = EXTERNAL
 management.tcp.ip = 127.0.0.1
 management.tcp.port = ${api}
 stream.listeners.tcp.1 = 127.0.0.1:${await free()}
 collect_statistics_interval = 1000
 `)
-writeFileSync(join(folder, 'plugins'), '[rabbitmq_management,rabbitmq_stream].')
+writeFileSync(join(folder, 'plugins'), '[rabbitmq_management,rabbitmq_stream,rabbitmq_auth_mechanism_ssl].')
 mkdirSync(join(folder, 'home'))
 const log = openSync(join(folder, 'log'), 'w')
 const server = spawn(join(rabbit, 'rabbitmq-server'), {
@@ -126,6 +138,9 @@ try {
   assert.equal(await sides.native(plain, 'put', `/api/users/${user}`, { password: decodeURIComponent(secret), tags: '' }), 'OK')
   assert.equal(await sides.native(plain, 'put', '/api/vhosts/tea%2Froom', {}), 'OK')
   assert.equal(await sides.native(plain, 'put', `/api/permissions/tea%2Froom/${user}`, { configure: '^mine', write: '.*', read: '.*' }), 'OK')
+
+  assert.equal(await sides.native(plain, 'put', '/api/users/kitchen', { password_hash: '', tags: '' }), 'OK')
+  assert.equal(await sides.native(plain, 'put', '/api/permissions/tea%2Froom/kitchen', { configure: '^mine', write: '.*', read: '.*' }), 'OK')
 
   for (const [side, use] of Object.entries(sides)) {
     const ask = (...args) => use(plain, ...args)
@@ -285,6 +300,26 @@ try {
     trust = undefined
     assert.match(await use({ ...sam, SSL_CERT_FILE: undefined }, 'get', 'mine'), /^!could not (make a safe connection|connect) to RabbitMQ$/)
     trust = readFileSync(join(folder, 'signer.pem'))
+    // Show the server a certificate, to sign in with it or next to a password.
+    const file = name => join(folder, name)
+    const own = (name, sign = '') => ({ ...at(sign, safe, '/tea%2Froom'), RABBITMQ_CERTIFICATE: file(`${name}.pem`), RABBITMQ_CERTIFICATE_KEY: file(`${name}.key`) })
+    if (side === 'native') {
+      const both = { ...own('kitchen'), RABBITMQ_CERTIFICATE: readFileSync(file('kitchen.key'), 'utf8') + readFileSync(file('kitchen.pem'), 'utf8'), RABBITMQ_CERTIFICATE_KEY: '' }
+      for (const env of [own('kitchen'), both, own('nobody', `${user}:${secret}@`)]) {
+        assert.equal(await use(env, 'publish', 'mine', 'Tea'), 'OK')
+        assert.equal(await use(env, 'get', 'mine'), 'Tea')
+        assert.equal(await use(env, 'deleteQueue', 'mine'), 'OK')
+      }
+      for (const [env, wanted] of [
+        [own('nobody'), '!RabbitMQ has no user for this certificate'],
+        [own('kitchen', `${user}:wrong@`), '!RabbitMQ refused the user name or password'],
+        [own('stranger'), '!RabbitMQ did not accept a certificate from this program'],
+        [{ ...own('kitchen'), RABBITMQ_CERTIFICATE_KEY: '' }, '!missing environment variable RABBITMQ_CERTIFICATE_KEY'],
+        [{ ...own('kitchen'), RABBITMQ_URL: `amqp://127.0.0.1:${open}` }, '!use amqps:// with a certificate'],
+      ]) assert.equal(await use(env, 'get', 'mine'), wanted)
+    } else {
+      assert.equal(await use(own('kitchen'), 'get', 'mine'), '!a Worker cannot use its own certificate for RabbitMQ')
+    }
     assert.equal(await use({}, 'get', orders), '!missing environment variable RABBITMQ_URL')
     assert.equal(await use({}, 'other', orders, 'Tea'), '!missing environment variable CAFE_RABBIT')
     for (const url of ['tea', 'http://127.0.0.1', 'amqp://', 'amqp://a b', 'amqp://127.0.0.1:0', 'amqp://127.0.0.1:99999', 'amqp://127.0.0.1/a/b', 'amqp://%zz@127.0.0.1', 'amqp://127.0.0.1/%ff']) {
