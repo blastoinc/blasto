@@ -10,6 +10,8 @@ pub(super) struct Block<'a> {
     pub result: &'a str,
     pub depth: usize,
     pub loops: usize,
+    /// The `else if` branches around this block. Each one nests in the Rust.
+    pub branches: usize,
 }
 
 impl Block<'_> {
@@ -38,6 +40,7 @@ impl<'a> Parser<'a> {
                 result,
                 depth: 0,
                 loops: 0,
+                branches: 0,
             },
             parameters.clone(),
         )
@@ -487,12 +490,15 @@ impl<'a> Parser<'a> {
         let mut pending = Vec::new();
         let mut all_return = true;
         let mut guarded = false;
+        if block.depth >= MAX_BLOCK_DEPTH {
+            return self.error("control flow may nest at most 32 levels");
+        }
         let closing_line = loop {
             let line = self.line();
             let outer = self.bindings.len();
             self.expect("if")?;
-            if block.depth >= MAX_BLOCK_DEPTH {
-                return self.error("control flow may nest at most 32 levels");
+            if block.branches > MAX_ELSE_IFS {
+                return self.error("use at most 256 `else if` branches, or move some to a helper");
             }
             self.expect("(")?;
             let condition = if self.starts_guarded_update() {
@@ -525,7 +531,7 @@ impl<'a> Parser<'a> {
             output.emit(line, &format!("{indent}{fallback} {{"));
             pending.push(format!("{indent}{}", condition.closing()));
             if self.at_word("if") {
-                block.depth += 1;
+                block.branches += 1;
                 continue;
             }
             all_return &= self.statement_body(output, block.nested())?;
@@ -574,6 +580,32 @@ mod tests {
                 "function f(ready: boolean): u32 {{ {invalid} }} function main(): void {{}}"
             );
             assert!(translate(&source).is_err(), "{invalid}");
+        }
+    }
+
+    #[test]
+    fn a_long_list_of_choices_is_one_level() {
+        // The 256 branches are shared by the choices around a block.
+        let choices = |count: usize, last: &str| {
+            "if (n === 1) { return 1; } else ".repeat(count + 1) + &format!("{{ {last} }}")
+        };
+        for (outer, inner, works) in [
+            (256, 0, true),
+            (257, 0, false),
+            (200, 56, true),
+            (200, 57, false),
+        ] {
+            let body = choices(outer, &choices(inner, "return 0;"));
+            let source = format!("function f(n: u32): u32 {{ {body} }} function main(): void {{}}");
+            assert_eq!(translate(&source).is_ok(), works, "{outer} {inner}");
+        }
+        // Blocks inside each other still stop at 32, and the choices in between are free.
+        for (levels, works) in [(32, true), (33, false)] {
+            let body = "if (n === 1) { return 1; } else if (n > 1) { ".repeat(levels)
+                + "return 2;"
+                + &" } else { return 0; }".repeat(levels);
+            let source = format!("function f(n: u32): u32 {{ {body} }} function main(): void {{}}");
+            assert_eq!(translate(&source).is_ok(), works, "{levels}");
         }
     }
 

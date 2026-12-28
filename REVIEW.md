@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Longer lists of else if
+
+Source preview. A list of choices stopped at 31 `else if` branches, because each one counted as a [nesting level](docs/language/syntax.md#loop-limits). An `if` with all its branches is now one level and can have 256 of them. Blocks inside each other still stop at 32 levels. Lists inside each other share the 256.
+
+Tests cover both limits, a chain inside a chain and a program that picks from 257 conditions. A list of 257 `JSON.parse` conditions also builds for WebAssembly.
+
 ## Save photos and other files on disk
 
 Source preview. A program could download a photo but not save it, because [`blasto:fs`](docs/language/core-modules.md#files-and-folders) wrote only text. New functions are `writeBytes`, `appendBytes`, `readPart`, `fileInfo`, `copyFile`, `moveFile` and `removeDir`.
