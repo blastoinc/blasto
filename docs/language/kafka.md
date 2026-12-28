@@ -78,6 +78,14 @@ produceMany("orders", "[{\"key\":\"table-4\",\"value\":\"Cake\"}]")
 
 The answer tells where each one was saved, such as `[{"partition":0,"offset":1},{"partition":0,"offset":2}]`.
 
+Long orders with words that repeat can be made smaller. They then travel faster and take less room on Kafka's disk.
+
+```text
+produceMany("orders", ["Tea", "Pie"], { compress: true })
+```
+
+You read them as usual. Any Kafka program can open them, because this is the common gzip form. Messages that would not get smaller are sent as they are.
+
 If a call runs out of time, Kafka may still have saved the message. The reason says so. Send it again only if a second copy does no harm.
 
 ## Set up topics and groups
@@ -153,6 +161,8 @@ You can also set `KAFKA_REST_URL` to a small web service of your own that passes
 | `saveOffset(group, topic, offset)` | `OK` when the group starts there next time. It uses partition 0 unless you add `partition`. |
 | `deleteGroup(group)` | `OK` when Kafka has forgotten the group. |
 | `command(name, fields)` | The whole reply to any request as JSON. |
+
+`produce` and `produceMany` also take `compress: true`. For the `Produce` request of `command`, write `records` as `{"compress":true,"messages":["Tea"]}`.
 
 Every function also takes these options.
 

@@ -132,6 +132,11 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::TextFor(&["produce"]),
         },
         OptionField {
+            name: "compress",
+            rust: "compress",
+            kind: OptionKind::FlagFor(&["produce", "produceMany"]),
+        },
+        OptionField {
             name: "partition",
             rust: "partition",
             kind: OptionKind::CountFor(&[
@@ -189,6 +194,7 @@ pub(super) static MODULE: Module = Module {
     ],
     runtime: concat!(
         include_str!("unpack.rs.template"),
+        include_str!("pack.rs.template"),
         include_str!("kafka.rs.template"),
         "/// Every request that a client can send, for all versions of Kafka. Blasto's\n",
         "/// scripts/kafka-schema.py explains the form.\n",
@@ -213,6 +219,7 @@ mod runtime {
     include!("words.rs.template");
     include!("wire.rs.template");
     include!("unpack.rs.template");
+    include!("pack.rs.template");
     include!("kafka.rs.template");
     include!("kafka_worker.rs.template");
     const BLASTO_KAFKA_SCHEMA: &str = include_str!("kafka_schema.txt");
@@ -266,6 +273,14 @@ mod runtime {
         for reply in [
             blasto_kafka_produce("orders".into(), "Tea".into(), keyed),
             blasto_kafka_list_topics(options()),
+            blasto_kafka_produce(
+                "orders".into(),
+                "Tea".into(),
+                BlastoKafkaOptions {
+                    compress: Some(true),
+                    ..options()
+                },
+            ),
         ] {
             assert!(reply
                 .unwrap_err()
@@ -381,6 +396,59 @@ mod runtime {
         // One changed bit is noticed.
         packed[70] ^= 1;
         assert!(blasto_kafka_open_messages(&packed, &[]).is_err());
+    }
+
+    #[test]
+    fn packed_bytes_come_back_whole() {
+        let mut dice = 1u32;
+        let mut noise = |size: usize, sides: u32| -> Vec<u8> {
+            std::iter::repeat_with(|| {
+                dice = dice.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (dice >> 16).checked_rem(sides).unwrap_or_default() as u8
+            })
+            .take(size)
+            .collect()
+        };
+        let mut all = vec![Vec::new(), b"Tea".to_vec(), vec![7; 100_000]];
+        // Copies of every size, and from every distance that is allowed.
+        for size in 3..270 {
+            all.push([&b"-"[..], &vec![b'a'; size], b"-"].concat());
+        }
+        for back in [
+            4, 5, 8, 9, 257, 4097, 24_577, 32_767, 32_768, 32_769, 40_000,
+        ] {
+            let far = noise(back, 256);
+            all.push([&far[..], &far[..far.len().min(300)], b"end"].concat());
+        }
+        for sides in [2, 5, 256] {
+            all.push(noise(70_000, sides));
+        }
+        for data in all {
+            let packed = blasto_pack_gzip(&data);
+            assert!(packed.len() <= data.len() + data.len() / 8 + 32);
+            let opened = blasto_unpack_gzip(&packed, 1 << 20);
+            assert!(opened.as_ref() == Some(&data), "{} bytes", data.len());
+        }
+        assert!(blasto_pack_gzip(&[7; 100_000]).len() < 1000);
+    }
+
+    #[test]
+    fn a_smaller_group_opens_to_the_same_messages() {
+        let long = format!(r#"["{}","Pie"]"#, "Tea ".repeat(200));
+        let ask = |compress: bool, list: &str| {
+            let value = json(&format!(r#"{{"compress":{compress},"messages":{list}}}"#));
+            let packed = blasto_kafka_pack(&value).unwrap();
+            let opened = blasto_kafka_open_messages(&packed, &[]).unwrap();
+            let values: Vec<_> = opened.messages.into_iter().map(|item| item.value).collect();
+            (packed[22] & 7, packed.len(), values)
+        };
+        let (plain, small) = (ask(false, &long), ask(true, &long));
+        assert_eq!((plain.0, small.0), (0, 1));
+        assert!(small.1 * 5 < plain.1);
+        assert_eq!(plain.2, small.2);
+        // A short message would only grow.
+        assert_eq!(ask(true, r#"["Tea"]"#).0, 0);
+        assert!(blasto_kafka_pack(&json(r#"{"compress":1,"messages":["Tea"]}"#)).is_err());
     }
 
     #[test]

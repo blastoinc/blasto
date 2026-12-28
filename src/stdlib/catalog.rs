@@ -478,6 +478,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("kafka", "accessTokenEnv", "The variable with an access token, used in place of a password."),
     ("kafka", "key", "Keep messages with the same key in order, in one partition."),
     ("kafka", "headers", "Extra details for the message as a JSON object."),
+    ("kafka", "compress", "Make messages smaller on their way to Kafka and on its disk."),
     ("kafka", "partition", "Use only this numbered part of the topic."),
     ("kafka", "group", "Start after the messages that this group already read. consume also saves the new place."),
     ("kafka", "offset", "Start at this number, written in quotes."),

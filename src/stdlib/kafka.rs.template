@@ -17,6 +17,7 @@ struct BlastoKafkaOptions {
     access_token_env: Option<&'static str>,
     key: Option<String>,
     headers: Option<String>,
+    compress: Option<bool>,
     group: Option<String>,
     offset: Option<String>,
     partition: Option<u32>,
@@ -587,11 +588,15 @@ impl BlastoKafkaMessage {
     }
 }
 
+/// The size of the numbers between the checksum and the first message.
+const BLASTO_KAFKA_HEAD: usize = 40;
+
 /// Pack messages the way Kafka stores them. A transaction also gives the
 /// numbers of its sender.
 fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
     let mut sender = [("producerId", -1i64), ("producerEpoch", -1), ("baseSequence", -1)];
     let mut transaction = false;
+    let mut compress = false;
     let list = match value {
         BlastoWireJson::Map(map) => {
             for (name, value) in map {
@@ -600,6 +605,7 @@ fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
                         found.1 = number.parse().map_err(|_| BLASTO_KAFKA_VALUE)?;
                     }
                     (None, BlastoWireJson::Flag(flag)) if name == "transactional" => transaction = *flag,
+                    (None, BlastoWireJson::Flag(flag)) if name == "compress" => compress = *flag,
                     (None, BlastoWireJson::List(_)) if name == "messages" => {}
                     _ => return Err(BLASTO_KAFKA_VALUE),
                 }
@@ -640,6 +646,14 @@ fn blasto_kafka_pack(value: &BlastoWireJson) -> Result<Vec<u8>, &'static str> {
         }
         blasto_kafka_zigzag(record.len() as i64, &mut body);
         body.extend(record);
+    }
+    // The numbers in front stay as they are.
+    let small = compress.then(|| blasto_pack_gzip(&body[BLASTO_KAFKA_HEAD..]));
+    if let Some(small) = small.filter(|small| small.len() < body.len() - BLASTO_KAFKA_HEAD) {
+        body.truncate(BLASTO_KAFKA_HEAD);
+        body.extend(small);
+        // The last bits of the second byte say how the messages are packed.
+        body[1] |= 1;
     }
     let mut out = vec![0; 8];
     out.extend((body.len() as i32 + 9).to_be_bytes());
@@ -1017,7 +1031,8 @@ fn blasto_kafka_send_all(topic: &str, messages: &[BlastoWireJson], options: &Bla
                 let mine = messages.iter().zip(&places).filter(|(_, place)| *place == part);
                 let mut out = String::new();
                 BlastoWireJson::List(mine.map(|(message, _)| message.clone()).collect()).write(&mut out);
-                data.push(format!("{{\"index\":{part},\"records\":{out}}}"));
+                let compress = options.compress.unwrap_or(false);
+                data.push(format!("{{\"index\":{part},\"records\":{{\"compress\":{compress},\"messages\":{out}}}}}"));
             }
             let body = format!(
                 "{{\"acks\":-1,\"timeoutMs\":5000,\"topicData\":[{{\"name\":{},\"partitionData\":[{}]}}]}}",
@@ -1227,7 +1242,7 @@ fn blasto_kafka_change(options: &BlastoKafkaOptions, name: &str, body: &str, lis
 fn blasto_kafka_simple(options: &BlastoKafkaOptions) -> bool {
     let texts = [&options.key, &options.headers, &options.group, &options.offset];
     let counts = [options.partition, options.limit, options.wait_ms];
-    texts.iter().all(|text| text.is_none()) && counts.iter().all(Option::is_none)
+    texts.iter().all(|text| text.is_none()) && counts.iter().all(Option::is_none) && options.compress != Some(true)
 }
 
 /// A gateway has only two paths, so it cannot do more than the basic calls.
