@@ -846,7 +846,7 @@
       "name": "blasto:mysql",
       "options": [
         {
-          "description": "The variable with the MySQL address. Native programs only.",
+          "description": "The variable with the MySQL address. A Worker uses it only without Hyperdrive.",
           "name": "urlEnv"
         },
         {

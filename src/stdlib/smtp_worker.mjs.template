@@ -40,10 +40,9 @@ async function smtpRun(request, env, opened, sending) {
   }
   const { hostname, port, secure } = smtpPlace(url, request.url)
   const local = ['127.0.0.1', '::1', 'localhost'].includes(hostname)
-  if (port === 25 && !local) throw 'a Worker cannot use port 25. Use port 465 or 587'
+  if (port === 25 && !local && !blastoOwnConnect()) throw 'a Worker cannot use port 25. Use port 465 or 587'
 
-  // Only Workers have this module, so load it when a program sends mail.
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   let socket = connect({ hostname, port }, { secureTransport: secure ? 'on' : 'starttls', allowHalfOpen: false })
   opened(socket)
   let line = smtpLine(socket)

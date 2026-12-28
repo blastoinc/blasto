@@ -325,8 +325,7 @@ async function redisEnter(action, url, name, opened, to, check) {
     throw `environment variable ${name} is not a valid Redis address`
   }
 
-  // Only Workers have this module, so load it when a program needs it.
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   const at = { hostname: place.hostname.replace(/^\[|\]$/g, ''), port: Number(place.port || 6379) }
   if (to) [at.hostname, at.port] = [to.slice(0, to.lastIndexOf(':')), Number(to.slice(to.lastIndexOf(':') + 1))]
   const socket = connect(at, { secureTransport: place.protocol === 'rediss:' ? 'on' : 'off', allowHalfOpen: false })

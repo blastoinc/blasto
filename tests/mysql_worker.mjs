@@ -63,6 +63,9 @@ try {
   execFileSync(cli, ['build', 'call.blasto', '--emit=worker-module', '--release', '-o', 'worker'], { cwd: folder })
   const program = await WebAssembly.compile(readFileSync(join(folder, 'worker', 'program.wasm')))
   const { run } = await import(pathToFileURL(join(folder, 'worker', 'host.mjs')))
+  // A second copy opens its own connections, as a Node.js server does.
+  const server = await import(pathToFileURL(join(folder, 'worker', 'host.mjs')) + '?server')
+  server.useConnect((await import(pathToFileURL(join(folder, 'worker', 'node.mjs')))).connect)
 
   const native = (url, ...call) => execFileSync(join(folder, 'call'), call, {
     env: { ...process.env, MYSQL_URL: String(url), MYSQL_REST_URL: '' }, encoding: 'utf8',
@@ -84,10 +87,20 @@ try {
     const url = new URL(root)
     url.pathname = `/${database}`
     const env = { HYPERDRIVE: hyperdrive(names.sha, password) }
-    // Both ways of running a program must give the same reply.
+    const direct = (mode, name = names.sha, word = password, to = url) => {
+      const place = new URL(to)
+      place.username = name
+      place.password = encodeURIComponent(word)
+      if (mode) place.searchParams.set('ssl-mode', mode)
+      return async (...call) => (await server.run(program, call, { MYSQL_URL: String(place) })).trimEnd()
+    }
+    const node = direct('REQUIRED')
+    // Every way of running a program must give the same reply.
     const same = async (action, sql, values, wanted) => {
       const list = typeof values === 'string' ? values : JSON.stringify(values)
       assert.equal(await web(env, action, sql, list), wanted, `Worker: ${sql || list}`)
+      // This one adds a row, so it can run only once for each table.
+      if (!/^INSERT/.test(sql)) assert.equal(await node(action, sql, list), wanted, `Node.js: ${sql || list}`)
       assert.equal(native(url, action, sql, list), wanted, `native: ${sql || list}`)
     }
 
@@ -102,6 +115,28 @@ try {
         '!the database refused the user name or password')
     }
     assert.equal(await web({}, 'query', 'SELECT 1', '[]'), '!missing Hyperdrive binding HYPERDRIVE')
+
+    // A Node.js server uses the address itself and can encrypt the connection.
+    const cipher = "SHOW SESSION STATUS LIKE 'Ssl_cipher'"
+    for (const [name, word] of [[names.sha, password], ...others]) {
+      for (const mode of ['REQUIRED', 'DISABLED', '']) {
+        const reply = JSON.parse(await direct(mode, name, word)('queryOne', cipher, '[]'))
+        assert.equal(reply.Value !== '', mode === 'REQUIRED', `${name} ${mode}`)
+      }
+      assert.equal(await direct('REQUIRED', name, 'wrong')('query', 'SELECT 1', '[]'),
+        '!the database refused the user name or password')
+    }
+    // The practice server signed its own certificate, so nobody can vouch for it.
+    assert.equal(await direct('VERIFY_IDENTITY')('query', 'SELECT 1', '[]'), '!could not connect to the database')
+    assert.equal(await direct('PREFERRED')('query', 'SELECT 1', '[]'),
+      '!environment variable MYSQL_URL needs ssl-mode VERIFY_IDENTITY, REQUIRED or DISABLED')
+    const whole = new URL(url)
+    whole.pathname = ''
+    assert.equal(await direct('REQUIRED', names.sha, password, whole)('queryOne', 'SELECT DATABASE() AS name', '[]'), '{"name":null}')
+    for (const [place, wanted] of [['postgres://x', '!environment variable MYSQL_URL must start with mysql://'],
+      ['mysql://a:%zz@x/y', '!environment variable MYSQL_URL is not a valid database address']]) {
+      assert.equal((await server.run(program, ['query', 'SELECT 1', '[]'], { MYSQL_URL: place })).trimEnd(), wanted)
+    }
 
     const make = 'CREATE TABLE menu (name VARCHAR(80) PRIMARY KEY, price INT NOT NULL)'
     assert.equal(await web(env, 'execute', make, '[]'), '0')
@@ -258,7 +293,7 @@ try {
     for (const name of Object.values(names)) admin(`DROP USER IF EXISTS ${name}`)
     admin(`DROP DATABASE IF EXISTS ${database}`)
   }
-  console.log('MySQL calls passed as a native program and as a Worker')
+  console.log('MySQL calls passed as a native program, a Worker and a Node.js server')
 } finally {
   rmSync(folder, { recursive: true, force: true })
 }

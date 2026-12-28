@@ -179,6 +179,10 @@ try {
   const build = (...args) => new Promise((done, fail) => execFile(cli, ['build', 'mail.blasto', ...args], { cwd: folder }, (error, out, problem) => error ? fail(new Error(problem)) : done()))
   await Promise.all([build('-o', 'mail'), build('--emit=worker-module', '-o', 'worker')])
   const { run } = await import(pathToFileURL(join(folder, 'worker/host.mjs')))
+  // A second copy opens its own connections, as a Node.js server does.
+  const node = await import(pathToFileURL(join(folder, 'worker/host.mjs')) + '?server')
+  node.useConnect((await import(pathToFileURL(join(folder, 'worker/node.mjs')))).connect)
+  const usual = tls.getCACertificates('default')
   const program = await WebAssembly.compile(readFileSync(join(folder, 'worker/program.wasm')))
 
   const start = async options => {
@@ -186,7 +190,7 @@ try {
     servers.push(server)
     return server
   }
-  // Run both builds, check that they agree and return what each one sent.
+  // Run every build, check that they agree and return what each one sent.
   const both = async (server, url, mail, { action = 'send', env = {}, trust = true, more = [] } = {}) => {
     const values = { SMTP_URL: url, SMTP_USER: user, SMTP_PASSWORD: password, ...env }
     const args = [action, typeof mail === 'string' ? mail : JSON.stringify(mail), ...more.length ? more : ['', '']]
@@ -197,6 +201,9 @@ try {
     trusted = trust ? signer : undefined
     const worker = await run(program, args, values)
     assert.equal(worker.trim(), native.trim())
+    tls.setDefaultCACertificates(trust ? [signer] : usual)
+    const direct = await node.run(program, args, values)
+    assert.equal(direct.trim(), native.trim())
     for (const secret of [password, 'sample-token', 'private-detail', 'sam@', 'Tea']) assert(!native.includes(secret), native)
     return { said: native.trim(), sent: server?.inbox.slice(before) ?? [] }
   }
@@ -222,7 +229,7 @@ try {
   }
   const { said, sent } = await both(smtps, `smtps://127.0.0.1:${smtps.port}`, full, { action: 'reply' })
   assert.equal(said, 'OK')
-  assert.equal(sent.length, 2)
+  assert.equal(sent.length, 3)
   const mails = sent.map(read)
   for (const [at, mail] of mails.entries()) {
     assert.deepEqual(sent[at].to, ['<sam@cafe.test>', '<ana@cafe.test>', '<lee@cafe.test>', '<hidden@cafe.test>'])
@@ -240,8 +247,8 @@ try {
       ['text/plain', 'menü "1".txt', 'Mint tea'],
     ])
   }
-  assert.deepEqual(mails[0].headers, mails[1].headers)
-  assert.notEqual(mails[0].id, mails[1].id)
+  for (const mail of mails.slice(1)) assert.deepEqual(mail.headers, mails[0].headers)
+  assert.equal(new Set(mails.map(mail => mail.id)).size, 3)
 
   // STARTTLS comes before the password. A bare host and port work too.
   for (const [server, url] of [[starttls, `smtp://localhost:${starttls.port}`], [login, `127.0.0.1:${login.port}`]]) {
@@ -256,7 +263,7 @@ try {
   // Practice servers on this computer can skip both. Others cannot.
   for (const server of [plain, guest]) {
     const { said, sent } = await both(server, `smtp://127.0.0.1:${server.port}`, tea)
-    assert.deepEqual([said, sent.length], ['OK', 2])
+    assert.deepEqual([said, sent.length], ['OK', 3])
   }
   const refused = await both(plain, `smtp://127.0.0.2:${plain.port}`, tea)
   assert.deepEqual(refused, { said: '!the mail server does not offer a safe connection, so nothing was sent', sent: [] })
@@ -282,7 +289,8 @@ try {
       trusted = undefined
       const env = { SMTP_URL: url, SMTP_USER: user, SMTP_PASSWORD: password }
       const before = server.inbox.length
-      assert.match(await run(program, ['send', JSON.stringify(mail), '', ''], env), /^!could not/)
+      tls.setDefaultCACertificates(usual)
+      for (const go of [run, node.run]) assert.match(await go(program, ['send', JSON.stringify(mail), '', ''], env), /^!could not/)
       const native = await new Promise(done => execFile(join(folder, 'mail'), ['send', JSON.stringify(mail), '', ''], { env }, (error, out) => done(out)))
       assert.equal(native.trim(), '!could not make a safe connection to the mail server')
       assert.equal(server.inbox.length, before)
@@ -308,7 +316,7 @@ try {
   ]) {
     const { said, sent } = await both(server, url, tea, options)
     assert.equal(said, reason ? `!${reason}` : 'OK')
-    assert.deepEqual(sent.map(({ token, login, from, safe }) => [token, login, from, safe]), reason ? [] : Array(2).fill([true, undefined, `<${user}>`, true]))
+    assert.deepEqual(sent.map(({ token, login, from, safe }) => [token, login, from, safe]), reason ? [] : Array(3).fill([true, undefined, `<${user}>`, true]))
   }
   // Without another address, a token goes only to its own company.
   for (const [service, place] of [['google', 'smtp.gmail.com:465 on'], ['microsoft', 'smtp.office365.com:587 starttls']]) {
@@ -320,10 +328,10 @@ try {
   // A lost answer never claims that the mail failed.
   const lost = await both(vanish, `smtps://127.0.0.1:${vanish.port}`, tea)
   assert.equal(lost.said, '!the mail server did not confirm the message. It may still have been sent')
-  assert.equal(lost.sent.length, 2)
+  assert.equal(lost.sent.length, 3)
   const old = await run(program, ['send', JSON.stringify(tea), '', ''], { SMTP_URL: 'smtp://mail.test:25', SMTP_USER: user, SMTP_PASSWORD: password })
   assert.equal(old.trim(), '!a Worker cannot use port 25. Use port 465 or 587')
-  console.log('Mail arrived the same from a native program and a Worker')
+  console.log('Mail arrived the same from a native program, a Worker and Node.js')
 } finally {
   for (const server of servers) server.close()
   rmSync(folder, { recursive: true, force: true })

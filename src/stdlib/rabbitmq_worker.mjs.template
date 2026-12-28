@@ -61,8 +61,7 @@ function rabbitDoor(url, key) {
 
 // Connect, sign in and open the area.
 async function rabbitOpen(door, about) {
-  // Only Workers have this module, so load it when a program uses RabbitMQ.
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   const socket = connect({ hostname: door.hostname, port: door.port }, { secureTransport: door.secure ? 'on' : 'off', allowHalfOpen: false })
   const line = rabbitLine(socket)
   const text = words => new TextEncoder().encode(words)

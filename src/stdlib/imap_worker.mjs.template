@@ -44,8 +44,7 @@ async function imapRun(request, env, opened, waits) {
   const { hostname, port, secure } = imapPlace(url, request.url)
   const local = ['127.0.0.1', '::1', 'localhost'].includes(hostname)
 
-  // Only Workers have this module, so load it when a program reads mail.
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   let socket = connect({ hostname, port }, { secureTransport: secure ? 'on' : 'starttls', allowHalfOpen: false })
   opened(socket)
   let line = imapLine(socket)

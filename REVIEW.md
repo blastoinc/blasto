@@ -2,6 +2,19 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Connect from your own Node.js server
+
+Source preview. A program built with `--emit=worker-module` could make web requests from Node.js but could not open MySQL, SMTP and other lasting connections, because those came only from Cloudflare.
+
+- `node.mjs` offers the same `connect` as `cloudflare:sockets`. An app passes it to `useConnect` once, so a Worker never loads Node.js code.
+- `blasto:mysql` can now use an address without Hyperdrive. It asks for encryption before it sends the user name.
+- The default checks the certificate. This is stricter than a native program, which follows the driver and can fall back to an unencrypted connection. That difference is worth settling later.
+- Each call opens its own connection. A busy server may need a pool later.
+
+`tests/mysql_worker.mjs` runs its cases through Node.js over an encrypted connection to a real MySQL server, and `tests/smtp_worker.mjs` compares the mail from all three. A trusted MySQL certificate, a wrong name and an unknown signer were checked by hand. Redis, MongoDB, RabbitMQ, Kafka, Memcached and IMAP use the same `connect` but were not run from Node.js.
+
+[language.blastospec](spec/language.blastospec) revision 77 adds one rule for owner review. No website or package was published.
+
 ## Ask another Worker directly
 
 Source preview. Calls in `blasto:http` take `serviceBinding`, the name of a Cloudflare service binding. Workers in one account cannot always reach each other at their public addresses, so apps such as Blasto Pulse need the binding to check a license.

@@ -1,12 +1,18 @@
-// Talk to MySQL through a Hyperdrive binding, or to a REST gateway when its
-// address is set. A reply starts with "=" for text or "!" for a reason.
+// Talk to MySQL through a Hyperdrive binding, at its own address, or to a REST
+// gateway when that is set. A reply starts with "=" for text or "!" for a reason.
 // Reasons never repeat SQL, a value or a message from the database.
 async function host_mysql(request, env) {
   const rest = env?.[request.endpoint]
   if (typeof rest === 'string' && rest) return mysqlGateway(request, env)
-  const hyperdrive = env?.[request.binding]
-  if (typeof hyperdrive?.connect !== 'function') return `!missing Hyperdrive binding ${request.binding}`
-  if (!/^mysql:/.test(hyperdrive.connectionString)) return `!${request.binding} must point to a MySQL database`
+  let hyperdrive = env?.[request.binding]
+  if (typeof hyperdrive?.connect !== 'function') {
+    const url = env?.[request.extra]
+    if (typeof url !== 'string' || !url) return `!missing Hyperdrive binding ${request.binding}`
+    if (!url.startsWith('mysql://')) return `!environment variable ${request.extra} must start with mysql://`
+    hyperdrive = mysqlPlace(url)
+    if (!hyperdrive) return `!environment variable ${request.extra} is not a valid database address`
+    if (!hyperdrive.known) return `!environment variable ${request.extra} needs ssl-mode VERIFY_IDENTITY, REQUIRED or DISABLED`
+  } else if (!/^mysql:/.test(hyperdrive.connectionString)) return `!${request.binding} must point to a MySQL database`
   let socket
   let timer
   const late = new Promise((_, reject) => {
@@ -15,15 +21,41 @@ async function host_mysql(request, env) {
   // A string is a fixed reason. Anything else could hold private details.
   try {
     const statements = mysqlStatements(request)
-    socket = hyperdrive.connect()
-    socket.closed?.catch(() => {})
-    return '=' + await Promise.race([mysqlRun(socket, hyperdrive, request.action, statements), late])
+    const opened = next => {
+      socket = next
+      socket.closed?.catch(() => {})
+      return socket
+    }
+    opened(await hyperdrive.connect())
+    return '=' + await Promise.race([mysqlRun(socket, hyperdrive, request.action, statements, opened), late])
   } catch (error) {
     return '!' + (typeof error === 'string' ? error : 'could not connect to the database')
   } finally {
     clearTimeout(timer)
     // Closing also undoes a transaction that did not finish.
     try { socket?.close()?.catch(() => {}) } catch {}
+  }
+}
+
+// Read mysql://user:password@host:3306/database. Hyperdrive has its own safe
+// path to the database. Without it, encrypt and check who answers.
+function mysqlPlace(text) {
+  try {
+    const url = new URL(text)
+    const [user, password, database] = [url.username, url.password, url.pathname.slice(1)].map(decodeURIComponent)
+    const hostname = url.hostname.replace(/^\[|\]$/g, '')
+    const local = ['127.0.0.1', '::1', 'localhost'].includes(hostname)
+    const mode = (url.searchParams.get('ssl-mode') ?? url.searchParams.get('sslmode') ?? (local ? 'DISABLED' : 'VERIFY_IDENTITY')).toUpperCase()
+    if (!hostname) return null
+    const secure = mode === 'DISABLED' ? null : { verify: mode === 'VERIFY_IDENTITY' }
+    const at = { hostname, port: Number(url.port || 3306) }
+    return {
+      user, password, database, secure,
+      known: ['DISABLED', 'REQUIRED', 'VERIFY_IDENTITY'].includes(mode),
+      connect: async () => (await blastoConnect())(at, { secureTransport: secure ? 'starttls' : 'off', allowHalfOpen: false }),
+    }
+  } catch {
+    return null
   }
 }
 
@@ -102,9 +134,9 @@ function mysqlFill(sql, values, badValues, place = '') {
   return filled
 }
 
-async function mysqlRun(socket, login, action, statements) {
-  const reader = socket.readable.getReader()
-  const writer = socket.writable.getWriter()
+async function mysqlRun(socket, login, action, statements, opened) {
+  let reader = socket.readable.getReader()
+  let writer = socket.writable.getWriter()
   // Keep every character, even an invisible mark at the start.
   const text = bytes => new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)
   let data = new Uint8Array()
@@ -168,7 +200,20 @@ async function mysqlRun(socket, login, action, statements) {
     return { length, bytes, view, skip: count => { at += count }, at: () => at }
   }
 
-  await mysqlLogin(receive, send, login)
+  // Ask for encryption, then go on over the safe connection.
+  async function protect(head) {
+    // Anything sent before the safe connection could be forged.
+    if (data.length) throw new Error('protocol')
+    await send(head)
+    sequence += 1
+    reader.releaseLock()
+    writer.releaseLock()
+    const safe = opened(socket.startTls(login.secure))
+    reader = safe.readable.getReader()
+    writer = safe.writable.getWriter()
+  }
+
+  await mysqlLogin(receive, send, login, protect)
   // Return the change count and, for a query, the rows as JSON text.
   async function run(sql, wanted) {
     sequence = 0
@@ -249,7 +294,7 @@ async function mysqlRun(socket, login, action, statements) {
   }
 }
 
-async function mysqlLogin(receive, send, { user, password, database }) {
+async function mysqlLogin(receive, send, { user, password, database, secure }, protect) {
   const encode = text => new TextEncoder().encode(text)
   const hash = async (name, ...parts) =>
     new Uint8Array(await crypto.subtle.digest(name, Uint8Array.from(parts.flatMap(part => [...part]))))
@@ -273,6 +318,7 @@ async function mysqlLogin(receive, send, { user, password, database }) {
   if (hello[0] !== 10) throw new Error('protocol')
   let at = until(hello, 1) + 5
   const size = Math.max(13, hello[at + 16] - 8)
+  const offers = hello[at + 9] | hello[at + 10] << 8
   let seed = Uint8Array.from([...hello.subarray(at, at + 8), ...hello.subarray(at + 27, at + 27 + size - 1)])
   at += 27 + size
   let plugin = new TextDecoder().decode(hello.subarray(at, until(hello, at)))
@@ -281,10 +327,14 @@ async function mysqlLogin(receive, send, { user, password, database }) {
   const answer = await proof(plugin, seed)
   // Report matching rows as changed, as native programs do. Never allow two
   // statements in one message.
-  const flags = 1 | 2 | 4 | 8 | 0x200 | 0x2000 | 0x8000 | 0x80000
+  const flags = 1 | 2 | 4 | 0x200 | 0x2000 | 0x8000 | 0x80000 | (database && 8) | (secure && 0x800)
+  const head = [flags, flags >> 8, flags >> 16, flags >> 24, 0, 0, 0, 1, 45, ...new Uint8Array(23)]
+  if (secure) {
+    if (!(offers & 0x800)) throw 'the database does not offer a safe connection, so nothing was sent'
+    await protect(head)
+  }
   await send(
-    [flags, flags >> 8, flags >> 16, flags >> 24, 0, 0, 0, 1, 45], new Uint8Array(23),
-    encode(user), [0, answer.length], answer, encode(database), [0], encode(plugin), [0],
+    head, encode(user), [0, answer.length], answer, ...database ? [encode(database), [0]] : [], encode(plugin), [0],
   )
   for (;;) {
     const packet = await receive()
@@ -295,7 +345,12 @@ async function mysqlLogin(receive, send, { user, password, database }) {
       seed = packet.slice(end + 1, end + 21)
       await send(await proof(plugin, seed))
     } else if (packet[0] === 1 && packet[1] === 4 && packet.length === 2) {
-      // The database wants the password itself. Lock it with its public key.
+      // The database wants the password itself. An encrypted connection hides
+      // it. Otherwise lock it with the public key of the database.
+      if (secure) {
+        await send(encode(password + '\0'))
+        continue
+      }
       await send([2])
       const pem = new TextDecoder().decode((await receive()).subarray(1))
       const der = Uint8Array.from(atob(pem.replace(/-----[^-]+-----|\s/g, '')), c => c.charCodeAt(0))

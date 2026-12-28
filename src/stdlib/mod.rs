@@ -263,6 +263,12 @@ const WORKER_BRIDGE: &str = include_str!("worker.rs.template");
 const WORKER_HOST: &str = include_str!("worker.mjs.template");
 const MODULE_BRIDGE: &str = include_str!("module.rs.template");
 const MODULE_HOST: &str = include_str!("module.mjs.template");
+/// How a Worker opens a connection. A module's own host can bring another way.
+const CONNECT_JS: &str = include_str!("connect.mjs.template");
+const CONNECT_MODULE_JS: &str = include_str!("connect_module.mjs.template");
+/// The same connections from a Node.js server.
+pub(crate) const NODE_JS: &str = include_str!("node.mjs.template");
+pub(crate) const NODE_TYPES: &str = include_str!("node.d.mts.template");
 /// A module that needs only the shared REST transport on every target.
 const REST_SHARED: &str = "// The shared REST transport opens the connection.\n";
 const REST_SHARED_WORKER: WorkerHost = WorkerHost {
@@ -828,6 +834,12 @@ pub(crate) fn worker_hosts(modules: &[&Module], host: Host) -> String {
             functions.push_str(worker.javascript);
             functions.push('\n');
             names.push(format!("{0}: host_{0}", module.name));
+        }
+    }
+    if functions.contains("blastoConnect()") {
+        functions.push_str(CONNECT_JS);
+        if host == Host::WorkerModule {
+            functions.push_str(CONNECT_MODULE_JS);
         }
     }
     let runner = match host {

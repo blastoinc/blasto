@@ -546,7 +546,7 @@ function mongodbFit({ mode, tags }, main, reply) {
 // Only one server of a group accepts changes. Any server can say which one.
 // A read can go to another server if the address allows it.
 async function mongodbOpen(place, lines, reads) {
-  const { connect } = await import('cloudflare:sockets')
+  const connect = await blastoConnect()
   const { hosts, user, source, mode, tags } = place
   const picks = reads && mode !== 'primary' && !place.direct
   const wish = mongodbMap([['mode', mode], ...tags.length ? [['tags', tags]] : []])
