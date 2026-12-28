@@ -123,6 +123,12 @@ Guide: `docs/language/mongodb.md`
 | `aggregate(collection: string, pipeline: string): string` | `string` | Run a list of steps, such as grouping and adding up. Return a JSON list. |
 | `command(command: string): string` | `string` | Run any database command and return its whole reply as JSON. |
 | `transaction(commands: string): string` | `string` | Run commands that all succeed or all fail. Return their replies as a JSON list. |
+| `uploadFile(name: string, bytes: string): string` | `string` | Save a file from base64 bytes and return its ID. |
+| `downloadFile(id: string): string` | `string` | Return the bytes of a saved file as base64. |
+| `deleteFile(id: string): string` | `string` | Delete a saved file and return how many were removed. |
+| `watch(collection?: string): string` | `string` | Follow the changes of a collection. Return a value for next and close. |
+| `next(watch: string): string` | `string` | Wait for the next change and return it as JSON. |
+| `close(watch: string): string` | `string` | Stop following the changes. |
 
 ## blasto:redis
 

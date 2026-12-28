@@ -159,7 +159,7 @@ async fn blasto_mongodb_run(request: &BlastoMongodbRequest) -> Result<String, St
     let (mut document, mut documents) = (mongodb::bson::Document::new(), Vec::new());
     if matches!(request.action, "insertMany" | "aggregate" | "transaction") {
         documents = blasto_mongodb_documents(&request.document)?;
-    } else if !request.document.is_empty() {
+    } else if !request.document.is_empty() && request.action != "uploadFile" {
         document = blasto_mongodb_document(&request.document)?;
     }
     let operators = document.keys().filter(|key| key.starts_with('$')).count();
@@ -179,6 +179,9 @@ async fn blasto_mongodb_run(request: &BlastoMongodbRequest) -> Result<String, St
     };
     let client = blasto_mongodb_client(request.uri_env).await?;
     let database = client.database(&database);
+    if request.action.ends_with("File") {
+        return blasto_mongodb_files(request, &database, filter).await;
+    }
     let reason = |error: mongodb::error::Error| blasto_mongodb_reason(&error);
     if request.action == "command" {
         let reply = database.run_command(document).await.map_err(reason)?;
@@ -284,6 +287,207 @@ async fn blasto_mongodb_run(request: &BlastoMongodbRequest) -> Result<String, St
             blasto_mongodb_list!(search.await)
         }
     }
+}
+
+// A file is one document in BUCKET.files and one for each part in BUCKET.chunks.
+// Every MongoDB driver uses this form, which is called GridFS.
+async fn blasto_mongodb_files(
+    request: &BlastoMongodbRequest,
+    database: &mongodb::Database,
+    metadata: mongodb::bson::Document,
+) -> Result<String, String> {
+    use mongodb::bson::{doc, oid::ObjectId, spec::BinarySubtype, Binary, Bson, DateTime, Document};
+
+    const PART: usize = 255 * 1024;
+    let reason = |error: mongodb::error::Error| blasto_mongodb_reason(&error);
+    let files = database.collection::<Document>(&format!("{}.files", request.collection));
+    let chunks = database.collection::<Document>(&format!("{}.chunks", request.collection));
+    if request.action == "uploadFile" {
+        let bytes = blasto_wire_unbase64(&request.document).unwrap_or_default();
+        // The first file of a bucket also makes its indexes.
+        if files.find_one(doc! {}).projection(doc! { "_id": 1 }).await.map_err(reason)?.is_none() {
+            for (name, keys, unique) in [
+                ("files", doc! { "filename": 1, "uploadDate": 1 }, false),
+                ("chunks", doc! { "files_id": 1, "n": 1 }, true),
+            ] {
+                let label = if unique { "files_id_1_n_1" } else { "filename_1_uploadDate_1" };
+                let mut index = doc! { "key": keys, "name": label };
+                if unique {
+                    index.insert("unique", true);
+                }
+                let place = format!("{}.{name}", request.collection);
+                let command = doc! { "createIndexes": place, "indexes": [index] };
+                database.run_command(command).await.map_err(reason)?;
+            }
+        }
+        let id = ObjectId::new();
+        let part = |(n, bytes): (usize, &[u8])| {
+            let data = Binary { subtype: BinarySubtype::Generic, bytes: bytes.to_vec() };
+            doc! { "_id": ObjectId::new(), "files_id": id, "n": n as i32, "data": data }
+        };
+        let parts: Vec<_> = bytes.chunks(PART).enumerate().map(part).collect();
+        let mut file = doc! {
+            "_id": id, "length": bytes.len() as i64, "chunkSize": PART as i32,
+            "uploadDate": DateTime::now(), "filename": &request.field,
+        };
+        if !metadata.is_empty() {
+            file.insert("metadata", metadata);
+        }
+        let mut saved = Ok(());
+        if !parts.is_empty() {
+            saved = chunks.insert_many(parts).await.map(|_| ());
+        }
+        if saved.is_ok() {
+            saved = files.insert_one(file).await.map(|_| ());
+        }
+        if let Err(error) = saved {
+            // Leave no parts behind that belong to no file.
+            let _ = chunks.delete_many(doc! { "files_id": id }).await;
+            return Err(reason(error));
+        }
+        return Ok(id.to_hex());
+    }
+    let id = match ObjectId::parse_str(&request.field) {
+        Ok(id) => Bson::ObjectId(id),
+        Err(_) => Bson::String(request.field.clone()),
+    };
+    if request.action == "deleteFile" {
+        let done = files.delete_one(doc! { "_id": &id }).await.map_err(reason)?;
+        chunks.delete_many(doc! { "files_id": id }).await.map_err(reason)?;
+        return Ok(done.deleted_count.to_string());
+    }
+    let file = files.find_one(doc! { "_id": &id }).await.map_err(reason)?;
+    let file = file.ok_or("no file has this ID")?;
+    let whole = |value: Option<&Bson>| match value {
+        Some(Bson::Int32(size)) => Some(i64::from(*size)),
+        Some(Bson::Int64(size)) => Some(*size),
+        Some(Bson::Double(size)) => Some(*size as i64),
+        _ => None,
+    };
+    let length = whole(file.get("length")).and_then(|size| usize::try_from(size).ok());
+    let length = length.ok_or(BLASTO_MONGODB_TORN)?;
+    if length > BLASTO_MONGODB_FILE {
+        return Err("the file exceeds 16 MiB".into());
+    }
+    let search = chunks.find(doc! { "files_id": id }).sort(doc! { "n": 1 }).batch_size(8);
+    let mut search = search.await.map_err(reason)?;
+    let mut bytes = Vec::with_capacity(length);
+    let mut n = 0;
+    while search.advance().await.map_err(reason)? {
+        let part = search.deserialize_current().map_err(reason)?;
+        let data = part.get_binary_generic("data").map_err(|_| BLASTO_MONGODB_TORN)?;
+        if whole(part.get("n")) != Some(n) || bytes.len() + data.len() > length {
+            return Err(BLASTO_MONGODB_TORN.into());
+        }
+        bytes.extend_from_slice(data);
+        n += 1;
+    }
+    if bytes.len() < length {
+        return Err(BLASTO_MONGODB_TORN.into());
+    }
+    Ok(blasto_wire_base64(&bytes))
+}
+
+const BLASTO_MONGODB_TORN: &str = "a part of the saved file is missing";
+
+struct BlastoMongodbSource {
+    changes: tokio::sync::mpsc::Receiver<Result<String, String>>,
+    wait: std::time::Duration,
+}
+
+// A task on the driver's own runtime reads the changes. It ends when nobody
+// holds the other side any more. The driver goes on after a lost connection.
+fn blasto_mongodb_listen(
+    _id: u32,
+    request: BlastoMongodbRequest,
+    timeout_ms: Option<u32>,
+) -> Result<BlastoMongodbSource, String> {
+    if std::env::var(request.rest_env).is_ok_and(|rest| !rest.is_empty()) {
+        return Err(BLASTO_MONGODB_SIMPLE.to_string());
+    }
+    let runtime = blasto_mongodb_runtime().ok_or("could not start the database client")?;
+    let limit = std::time::Duration::from_secs(__BLASTO_SECONDS__);
+    let wait = timeout_ms.map_or(limit, |ms| std::time::Duration::from_millis(ms.into()));
+    let wait = if __BLASTO_SERVER__ { wait.min(limit) } else { wait };
+    let (sender, changes) = tokio::sync::mpsc::channel(1);
+    let (ready, opened) = std::sync::mpsc::channel();
+    runtime.spawn(async move {
+        let mut stream = match blasto_mongodb_follow(&request).await {
+            Ok(stream) => stream,
+            Err(reason) => return drop(ready.send(Err(reason))),
+        };
+        if ready.send(Ok(())).is_err() {
+            return;
+        }
+        while !sender.is_closed() {
+            let change = match stream.next_if_any().await {
+                Ok(Some(change)) => Ok(blasto_mongodb_json(change)),
+                Ok(None) if stream.is_alive() => continue,
+                Ok(None) => Err(BLASTO_MONGODB_ENDED.to_string()),
+                Err(error) => Err(blasto_mongodb_reason(&error)),
+            };
+            let last = change.is_err();
+            if sender.send(change).await.is_err() || last {
+                return;
+            }
+        }
+    });
+    match opened.recv_timeout(limit) {
+        Ok(found) => found.map(|()| BlastoMongodbSource { changes, wait }),
+        Err(_) => Err("the database took too long to answer".into()),
+    }
+}
+
+async fn blasto_mongodb_follow(
+    request: &BlastoMongodbRequest,
+) -> Result<mongodb::change_stream::ChangeStream<mongodb::bson::Document>, String> {
+    use mongodb::options::{FullDocumentBeforeChangeType, FullDocumentType};
+
+    let after = blasto_mongodb_document(&request.filter)?;
+    let pipeline = blasto_mongodb_documents(&request.document)?;
+    let database = match request.database {
+        Some(name) => name.to_owned(),
+        None => blasto_mongodb_env(request.database_env)?,
+    };
+    let client = blasto_mongodb_client(request.uri_env).await?;
+    let database = client.database(&database);
+    let mut options = mongodb::options::ChangeStreamOptions::default();
+    options.full_document = request.full_document.then_some(FullDocumentType::UpdateLookup);
+    let before = request.before_change;
+    options.full_document_before_change = before.then_some(FullDocumentBeforeChangeType::WhenAvailable);
+    // Look up twice a second to see if anyone still listens.
+    options.max_await_time = Some(std::time::Duration::from_millis(500));
+    if !after.is_empty() {
+        let token = mongodb::bson::from_document(after);
+        options.resume_after = Some(token.map_err(|_| "give resumeAfter the _id of a change")?);
+    }
+    let stream = if request.collection.is_empty() {
+        let watch = database.watch().pipeline(pipeline).with_options(options);
+        watch.await.map(|stream| stream.with_type())
+    } else {
+        let items = database.collection::<mongodb::bson::Document>(&request.collection);
+        let watch = items.watch().pipeline(pipeline).with_options(options);
+        watch.await.map(|stream| stream.with_type())
+    };
+    stream.map_err(|error| blasto_mongodb_reason(&error))
+}
+
+impl BlastoMongodbSource {
+    fn pull(&mut self) -> Result<Option<String>, String> {
+        let runtime = blasto_mongodb_runtime().ok_or("could not start the database client")?;
+        // Wait on another thread, away from the server's Tokio threads.
+        let (changes, wait) = (&mut self.changes, self.wait);
+        let ask = || runtime.block_on(async { tokio::time::timeout(wait, changes.recv()).await });
+        let found = std::thread::scope(|scope| scope.spawn(ask).join());
+        match found.map_err(|_| "the database call failed")? {
+            Ok(Some(change)) => change.map(Some),
+            Ok(None) => Err(BLASTO_MONGODB_ENDED.into()),
+            Err(_) => Ok(None),
+        }
+    }
+
+    // The task sees that this side is gone, and ends.
+    fn close(self) {}
 }
 
 // MongoDB can answer "ok" and still list a document that it did not save.

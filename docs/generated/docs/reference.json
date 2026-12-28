@@ -3235,6 +3235,103 @@
             "wasi": false,
             "workers": true
           }
+        },
+        {
+          "description": "Save a file from base64 bytes and return its ID.",
+          "example": "uploadFile(\"menu.txt\", \"VGVh\")",
+          "inputs": [
+            "name: string",
+            "bytes: string"
+          ],
+          "name": "uploadFile",
+          "result": "string",
+          "signature": "uploadFile(name: string, bytes: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Return the bytes of a saved file as base64.",
+          "example": "downloadFile(\"65f0c0ffee65f0c0ffee65f0\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "downloadFile",
+          "result": "string",
+          "signature": "downloadFile(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Delete a saved file and return how many were removed.",
+          "example": "deleteFile(\"65f0c0ffee65f0c0ffee65f0\")",
+          "inputs": [
+            "id: string"
+          ],
+          "name": "deleteFile",
+          "result": "string",
+          "signature": "deleteFile(id: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Follow the changes of a collection. Return a value for next and close.",
+          "example": "watch(\"orders\")",
+          "inputs": [
+            "collection?: string"
+          ],
+          "name": "watch",
+          "result": "string",
+          "signature": "watch(collection?: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Wait for the next change and return it as JSON.",
+          "example": "next(changes)",
+          "inputs": [
+            "watch: string"
+          ],
+          "name": "next",
+          "result": "string",
+          "signature": "next(watch: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
+        },
+        {
+          "description": "Stop following the changes.",
+          "example": "close(changes)",
+          "inputs": [
+            "watch: string"
+          ],
+          "name": "close",
+          "result": "string",
+          "signature": "close(watch: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": true
+          }
         }
       ],
       "guide": "docs/language/mongodb.md",
@@ -3275,6 +3372,34 @@
         {
           "description": "Add a document when none matches.",
           "name": "upsert"
+        },
+        {
+          "description": "The group of files. The usual one is `fs`.",
+          "name": "bucket"
+        },
+        {
+          "description": "More about a file, as a JSON object.",
+          "name": "metadata"
+        },
+        {
+          "description": "Steps that choose or shorten the changes, as a JSON list.",
+          "name": "pipeline"
+        },
+        {
+          "description": "The `_id` of the last change that you handled. The watch goes on after it.",
+          "name": "resumeAfter"
+        },
+        {
+          "description": "Add the whole document to an update, as it is now.",
+          "name": "fullDocument"
+        },
+        {
+          "description": "Add the document from before the change, if the collection keeps it.",
+          "name": "beforeChange"
+        },
+        {
+          "description": "How long next waits for a change, in milliseconds.",
+          "name": "timeoutMs"
         }
       ],
       "summary": "Read and change documents in MongoDB.",

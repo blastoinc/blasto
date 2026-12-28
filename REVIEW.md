@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Save files in MongoDB and follow its changes
+
+Source preview. `blasto:mongodb` gains `uploadFile`, `downloadFile` and `deleteFile` for files, and `watch`, `next` and `close` for change streams. They work in native programs and Workers.
+
+- Files use GridFS, the form of every MongoDB driver, with parts of 255 KiB and the usual indexes. A failed upload removes its parts. A download checks that no part is missing. A file can hold 16 MiB, since it travels in parts.
+- A watch continues after a lost connection or a change of the main server without losing a change. `resumeAfter` continues an earlier run.
+- A native program that ends right after `close` leaves its place on the server open. The server removes it after some minutes.
+
+`tests/mongodb.mjs` uses a real MongoDB server. Each side reads the files of the other, and the server steps down during a watch. MongoDB's Python driver read a file from Blasto and Blasto read one from it. That comparison was run once by hand.
+
+[language.blastospec](spec/language.blastospec) revision 68 changes the rule for owner review. No website or package was published.
+
 ## Call Dropbox as the app
 
 Source preview. Dropbox has calls that take the key and the secret of an app, not the token of a person. [`blasto:dropbox`](docs/language/dropbox.md#reach-the-rest-of-dropbox) could not send them. `appKeyEnv` and `appSecretEnv` now choose this sign-in for `request`, `requestBytes` and `requestFull`.
