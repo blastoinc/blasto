@@ -612,6 +612,8 @@ const OPTIONS: &[(&str, &str, &str)] = &[
         "tokenEnv",
         "The variable with the Dropbox access token.",
     ),
+    ("dropbox", "appKeyEnv", "Sign in as your app, not as a person. The variable with the app key. The default is DROPBOX_APP_KEY."),
+    ("dropbox", "appSecretEnv", "The variable with the app secret. The default is DROPBOX_APP_SECRET."),
     ("dropbox", "headers", "Extra headers for request, requestBytes and requestFull. Never put a token here."),
     ("dropbox", "maxRetries", "How many more times request tries a busy service, from 0 to 10. A repeated request can act twice."),
     ("dropbox", "timeoutMs", "The time limit of request in milliseconds, up to 300000."),

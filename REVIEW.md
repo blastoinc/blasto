@@ -2,6 +2,15 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Call Dropbox as the app
+
+Source preview. Dropbox has calls that take the key and the secret of an app, not the token of a person. [`blasto:dropbox`](docs/language/dropbox.md#reach-the-rest-of-dropbox) could not send them. `appKeyEnv` and `appSecretEnv` now choose this sign-in for `request`, `requestBytes` and `requestFull`.
+
+- `/2/check/app` and the old token exchange take nothing else, so they use it by themselves. The list comes from the official Dropbox package that Blasto already uses.
+- `tests/stdlib_sdk_mock.rs` and `tests/stdlib_office_worker.mjs` compare the sign-in header from a native program and a Worker. A real app was not tested.
+
+[language.blastospec](spec/language.blastospec) revision 62 changes the rule for owner review. No website or package was published.
+
 ## Connect someone's own account
 
 Source preview. Every service module used one token from an environment variable, so all people shared one account. [`blasto:oauth`](docs/language/oauth.md) lets a person sign in to a service, and one person can connect several accounts.

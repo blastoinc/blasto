@@ -58,6 +58,8 @@ const calls = [
   ['dropbox', 'request("POST", "/2/users/get_current_account", "")', ok, 'POST /2/users/get_current_account', ...bearer],
   ['dropbox', 'requestBytes("POST", "/2/files/download", "{\\"path\\":\\"/café.pdf\\"}")', 'eyJvayI6dHJ1ZX0=', 'POST /2/files/download', 'dropbox-api-arg', '{"path":"/caf\\u00e9.pdf"}'],
   ['dropbox', 'request("POST", "/2/files/list_folder/longpoll", "{}")', ok, 'POST /2/files/list_folder/longpoll', 'authorization', undefined],
+  ['dropbox', 'request("POST", "/2/check/app", "{\\"query\\":\\"tea\\"}")', ok, 'POST /2/check/app', 'authorization', 'Basic c2FtcGxlLWtleTpzYW1wbGUtc2VjcmV0'],
+  ['dropbox', 'requestFull("POST", "/2/files/list_folder", "{}", { appKeyEnv: "CAFE_KEY", appSecretEnv: "CAFE_SECRET" })', undefined, 'POST /2/files/list_folder', 'authorization', 'Basic Y2FmZTprZXk='],
   ['gdrive', 'request("PATCH", "/upload/drive/v3/files/a1?uploadType=media", "Tea", { headers: { "Content-Type": "text/plain" } })', ok, 'PATCH /upload/drive/v3/files/a1?uploadType=media', 'content-type', 'text/plain'],
   ['bunny', 'request("GET", "/pullzone", "")', ok, 'GET /pullzone', 'accesskey', 'sample-key'],
   ['bunny', 'request("GET", "/library/7/videos", "")', ok, 'GET /library/7/videos', 'accesskey', 'sample-stream'],
@@ -69,16 +71,18 @@ try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))
   let imports = ''
   let routes = ''
-  calls.forEach(([module, call], index) => {
-    const name = call.split('(')[0]
-    writeFileSync(join(cwd, `part${index}.blasto`), `import { ${name} } from "blasto:${module}";
-export function part${index}(): string {
+  // One file for each service, since a program has at most 32 files.
+  for (const module of new Set(calls.map(([module]) => module))) {
+    const own = [...calls.entries()].filter(([, [name]]) => name === module)
+    const names = [...new Set(own.map(([, [, call]]) => call.split('(')[0]))]
+    const parts = own.map(([index, [, call]]) => `export function part${index}(): string {
     if (const reply = ${call}) { return reply; } else (const reason) { return "!" + reason; }
 }
 `)
-    imports += `import { part${index} } from "./part${index}.blasto";\n`
-    routes += `@GET("/${index}", "reply") function route${index}(): string { return part${index}(); }\n`
-  })
+    writeFileSync(join(cwd, `${module}.blasto`), `import { ${names.join(', ')} } from "blasto:${module}";\n${parts.join('')}`)
+    imports += `import { ${own.map(([index]) => `part${index}`).join(', ')} } from "./${module}.blasto";\n`
+    for (const [index] of own) routes += `@GET("/${index}", "reply") function route${index}(): string { return part${index}(); }\n`
+  }
   writeFileSync(join(cwd, 'main.blasto'), `${imports}${routes}function main(): void {}\n`)
   execFileSync(cli, ['build', 'main.blasto', '--emit=worker', '--release', '-o', 'worker'], { cwd })
   const wasm = join(cwd, 'worker', 'program.wasm')
@@ -92,6 +96,10 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   const base = `http://127.0.0.1:${server.address().port}`
   const env = {
     PERSONAL: 'pk_sample',
+    DROPBOX_APP_KEY: 'sample-key',
+    DROPBOX_APP_SECRET: 'sample-secret',
+    CAFE_KEY: 'cafe',
+    CAFE_SECRET: 'key',
     TRELLO_API_KEY: 'sample-key',
     DOCUSIGN_ACCOUNT_ID: 'ACC-1',
     AMAZON_MARKETPLACE_ID: 'SHOP1',
@@ -129,7 +137,9 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   for (const [index, [module, call, reply, line, header, value]] of calls.entries()) {
     const response = await worker.default.fetch(new Request(`http://worker.test/${index}`), env)
     assert.equal(response.status, 200, `${module} ${call}`)
-    assert.equal((await response.json()).reply, reply, `${module} ${call}`)
+    const { reply: found } = await response.json()
+    if (reply === undefined) assert.equal(JSON.parse(found).status, 200, `${module} ${call}`)
+    else assert.equal(found, reply, `${module} ${call}`)
     const last = seen.at(-1)
     assert.equal(last.line, line, `${module} ${call}`)
     assert.equal(last.headers[header], value, `${module} ${call}`)

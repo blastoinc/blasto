@@ -803,6 +803,8 @@ fn a_general_call_reaches_every_part_of_a_file_service() {
     });
     let mut env: Vec<(&str, String)> = vec![
         ("DROPBOX_ACCESS_TOKEN", "sample-token".into()),
+        ("DROPBOX_APP_KEY", "sample-key".into()),
+        ("DROPBOX_APP_SECRET", "sample-secret".into()),
         ("GOOGLE_DRIVE_ACCESS_TOKEN", "sample-token".into()),
         ("CLOUDFLARE_API_TOKEN", "sample-token".into()),
         ("CLOUDFLARE_ACCOUNT_ID", account.into()),
@@ -859,6 +861,14 @@ fn a_general_call_reaches_every_part_of_a_file_service() {
                     "POST /2/files/get_thumbnail_v2",
                     "",
                     ("dropbox-api-arg", r#"{"a":"\u2615"}"#),
+                ),
+                (
+                    "POST",
+                    "/2/check/app",
+                    "{}",
+                    "POST /2/check/app",
+                    "{}",
+                    ("authorization", "Basic c2FtcGxlLWtleTpzYW1wbGUtc2VjcmV0"),
                 ),
                 (
                     "plain",

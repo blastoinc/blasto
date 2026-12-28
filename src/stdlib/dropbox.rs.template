@@ -5,7 +5,9 @@ const BLASTO_DROPBOX_LIMIT: usize = 1024 * 1024;
 #[derive(Default)]
 struct BlastoDropboxOptions {
     token_env: Option<&'static str>,
-    // Only request and requestBytes take these.
+    // Only request, requestBytes and requestFull take these.
+    app_key_env: Option<&'static str>,
+    app_secret_env: Option<&'static str>,
     headers: Vec<(&'static str, String)>,
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
@@ -144,6 +146,9 @@ const BLASTO_DROPBOX_WRITES: &[&str] = &[
     "paper/docs/update",
 ];
 
+/// These paths take only the key and the secret of the app.
+const BLASTO_DROPBOX_APP: &[&str] = &["auth/token/from_oauth1", "check/app"];
+
 /// A header holds only ordinary letters, so write the others as \u codes.
 fn blasto_dropbox_header(json: &str) -> String {
     let mut text = String::new();
@@ -180,6 +185,16 @@ fn blasto_dropbox_request(
         route if BLASTO_DROPBOX_WRITES.contains(&route) => ("content", "bearer"),
         _ => ("api", "bearer"),
     };
+    // Some calls sign in as the app, without the account of a person.
+    let app = options.app_key_env.is_some()
+        || options.app_secret_env.is_some()
+        || BLASTO_DROPBOX_APP.contains(&route.as_str());
+    let (auth, token_env, user_env) = if app && auth != "none" {
+        let secret = options.app_secret_env.unwrap_or("DROPBOX_APP_SECRET");
+        ("basic", secret, options.app_key_env.unwrap_or("DROPBOX_APP_KEY"))
+    } else {
+        (auth, options.token_env.unwrap_or("DROPBOX_ACCESS_TOKEN"), "")
+    };
     if BLASTO_DROPBOX_READS.contains(&route.as_str()) && !body.is_empty() {
         // Dropbox reads the fields of a download from a header.
         let fields = blasto_rest_json(&std::mem::take(&mut body))?;
@@ -208,11 +223,11 @@ fn blasto_dropbox_request(
         body,
         default_base: format!("https://{site}.dropboxapi.com"),
         base_env: "DROPBOX_API_URL",
-        token_env: options.token_env.unwrap_or("DROPBOX_ACCESS_TOKEN"),
+        token_env,
         auth,
         auth_header: "Authorization",
         extra: vec![],
-        user_env: "",
+        user_env,
         retries: blasto_rest_retries(options.max_retries.or(Some(0)))?,
         timeout_ms: options.timeout_ms,
         answer: options.answer,

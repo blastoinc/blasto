@@ -6129,6 +6129,14 @@
           "name": "tokenEnv"
         },
         {
+          "description": "Sign in as your app, not as a person. The variable with the app key. The default is DROPBOX_APP_KEY.",
+          "name": "appKeyEnv"
+        },
+        {
+          "description": "The variable with the app secret. The default is DROPBOX_APP_SECRET.",
+          "name": "appSecretEnv"
+        },
+        {
           "description": "Extra headers for request, requestBytes and requestFull. Never put a token here.",
           "name": "headers"
         },

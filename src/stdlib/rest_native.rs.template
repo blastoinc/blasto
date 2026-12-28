@@ -127,7 +127,7 @@ fn blasto_rest_auth(
         let pass = blasto_rest_env(request.token_env)?;
         let token = blasto_rest_b64(format!("{user}:{pass}").as_bytes());
         let mut value = reqwest::header::HeaderValue::from_str(&format!("Basic {token}"))
-            .map_err(|_| "the Twilio sign-in is not a valid header value".to_string())?;
+            .map_err(|_| format!("the {} sign-in is not a valid header value", request.label))?;
         value.set_sensitive(true);
         return Ok(Some(("Authorization", value)));
     }
