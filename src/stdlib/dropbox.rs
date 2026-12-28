@@ -52,6 +52,16 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "appKeyEnv",
+            rust: "app_key_env",
+            kind: OptionKind::EnvFor(super::GENERAL),
+        },
+        OptionField {
+            name: "appSecretEnv",
+            rust: "app_secret_env",
+            kind: OptionKind::EnvFor(super::GENERAL),
+        },
+        OptionField {
             name: "headers",
             rust: "headers",
             kind: OptionKind::HeadersFor(super::GENERAL),
@@ -183,6 +193,51 @@ mod runtime {
         ] {
             let text = blasto_dropbox_reply(reply.into());
             assert!(text.ends_with(reason), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_general_call_signs_in_as_a_person_or_as_the_app() {
+        let app = || BlastoDropboxOptions {
+            app_key_env: Some("CAFE_KEY"),
+            ..Default::default()
+        };
+        let person = BlastoDropboxOptions::default;
+        for (path, options, sent) in [
+            (
+                "/2/files/list_folder",
+                person(),
+                ["bearer", "DROPBOX_ACCESS_TOKEN", ""],
+            ),
+            (
+                "/2/files/list_folder",
+                app(),
+                ["basic", "DROPBOX_APP_SECRET", "CAFE_KEY"],
+            ),
+            (
+                "/2/check/app",
+                person(),
+                ["basic", "DROPBOX_APP_SECRET", "DROPBOX_APP_KEY"],
+            ),
+            (
+                "/2/check/user",
+                person(),
+                ["bearer", "DROPBOX_ACCESS_TOKEN", ""],
+            ),
+            (
+                "/2/files/list_folder/longpoll",
+                app(),
+                ["none", "DROPBOX_ACCESS_TOKEN", ""],
+            ),
+        ] {
+            let data = message(blasto_dropbox_request(
+                "POST",
+                path.into(),
+                "{}".into(),
+                options,
+            ));
+            let found = [&data["auth"], &data["token"], &data["userEnv"]];
+            assert_eq!(found, sent, "{path}");
         }
     }
 

@@ -392,7 +392,15 @@ impl<'a> Parser<'a> {
         if seen.contains(&"user") && seen.contains(&"userEnv") {
             return self.error("use `user` or `userEnv`, not both");
         }
+        let app = ["appKeyEnv", "appSecretEnv"];
+        if let Some(name) = app.iter().find(|name| seen.contains(*name)) {
+            if seen.contains(&"tokenEnv") {
+                return self.error(format!("use `tokenEnv` or `{name}`, not both"));
+            }
+        }
         let given = [
+            "appKeyEnv",
+            "appSecretEnv",
             "tokenEnv",
             "accessTokenEnv",
             "oauthTokenEnv",

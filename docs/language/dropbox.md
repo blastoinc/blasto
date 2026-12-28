@@ -51,7 +51,7 @@ The compiler rejects anything that does not look like a variable name and does n
 
 To try a native program against a server on this computer, set `DROPBOX_API_URL` to a local address such as `http://127.0.0.1:8080`. Any other value is refused. `request`, `requestBytes` and `requestFull` read `DROPBOX_API_URL` too, and there it can also be an `https` address. In a Worker, the other calls still talk to Dropbox.
 
-**A Dropbox token stops working after a short time.** Blasto does not renew it. For a program that runs for days, let another tool [get a new token](https://docs.dropboxapi.com/dropbox-api/docs/oauth.md) and start the program again with it.
+**A Dropbox token stops working after a short time.** For a program that runs for days, [connect an account](oauth.md) and use its option `account`. `fresh` renews it.
 
 ## Plan for a failure
 
@@ -134,6 +134,16 @@ request("POST", "/2/files/upload", "Tea 3", {
     headers: { "Dropbox-API-Arg": "{\"path\":\"/menus/today.txt\",\"mode\":\"overwrite\"}" },
 })
 ```
+
+Some calls can sign in as your app instead of a person. They read things that anyone with a link can see, so nobody has to connect an account. Name the variable with your app key.
+
+```text
+request("POST", "/2/sharing/get_shared_link_metadata", "{\"url\":\"https://www.dropbox.com/s/abc/menu.txt\"}", {
+    appKeyEnv: "DROPBOX_APP_KEY",
+})
+```
+
+The app secret comes from `DROPBOX_APP_SECRET`. To use another variable, give its name in `appSecretEnv`. Both are on the page of your app in the [Dropbox App Console](https://www.dropbox.com/developers/apps). `/2/check/app` tests them and always uses them. The guide of each call says `App Authentication` when it accepts this. Use either a token or the app in one call.
 
 The method is `GET`, `POST`, `PUT`, `PATCH` or `DELETE`. Use `""` when there is no body. `requestBytes` returns a file as base64, up to 16 MiB. A text reply can be up to 1 MiB. To send a file, see [Send a file](stdlib.md#send-a-file). `requestFull` also returns the status and the headers. See [Read the whole reply](stdlib.md#read-the-whole-reply).
 
