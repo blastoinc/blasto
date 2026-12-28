@@ -2,6 +2,18 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Save photos and other files on disk
+
+Source preview. A program could download a photo but not save it, because [`blasto:fs`](docs/language/core-modules.md#files-and-folders) wrote only text. New functions are `writeBytes`, `appendBytes`, `readPart`, `fileInfo`, `copyFile`, `moveFile` and `removeDir`.
+
+- `readPart` reads a piece of a large file, so larger files can be read too. Its start can be up to 4 GiB.
+- One call still reads or saves up to 1 MiB, the most that encoded bytes can hold in Blasto.
+- A copy of a file onto itself would empty it, so `copyFile` stops first. On Linux and Mac this also covers two names for one file.
+- `removeDir` removes only an empty folder. Nothing deletes a folder with its files.
+- Rust's own library does all of it. No package was added.
+
+[language.blastospec](spec/language.blastospec) revision 54 changes the rule for owner review. No website or package was published.
+
 ## Send smaller Kafka messages
 
 Source preview. Blasto could open packed Kafka messages but sent its own unpacked. [`compress: true`](docs/language/kafka.md#keep-orders-from-one-person-in-line) of `produce` and `produceMany` now packs them as gzip.

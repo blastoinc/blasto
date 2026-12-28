@@ -20027,6 +20027,58 @@
           }
         },
         {
+          "description": "Save bytes, such as a photo, in a new or existing file. Return OK.",
+          "example": "writeBytes(\"photo.png\", photo)",
+          "inputs": [
+            "path: string",
+            "content: bytes"
+          ],
+          "name": "writeBytes",
+          "result": "string",
+          "signature": "writeBytes(path: string, content: bytes): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Add bytes to the end of a file or create a new one. Return OK.",
+          "example": "appendBytes(\"photo.png\", more)",
+          "inputs": [
+            "path: string",
+            "content: bytes"
+          ],
+          "name": "appendBytes",
+          "result": "string",
+          "signature": "appendBytes(path: string, content: bytes): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Read some bytes of a large file, from a start and up to a size.",
+          "example": "readPart(\"film.mp4\", 0, 65536)",
+          "inputs": [
+            "path: string",
+            "start: u32",
+            "size: u32"
+          ],
+          "name": "readPart",
+          "result": "bytes",
+          "signature": "readPart(path: string, start: u32, size: u32): bytes",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
           "description": "Return true if a file or folder has this path.",
           "example": "exists(\"menu.txt\")",
           "inputs": [
@@ -20035,6 +20087,56 @@
           "name": "exists",
           "result": "boolean",
           "signature": "exists(path: string): boolean",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Return the size, the time of the last change and if it is a folder, as JSON.",
+          "example": "fileInfo(\"menu.txt\")",
+          "inputs": [
+            "path: string"
+          ],
+          "name": "fileInfo",
+          "result": "string",
+          "signature": "fileInfo(path: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Copy a file. A file at the new path is replaced. Return OK.",
+          "example": "copyFile(\"menu.txt\", \"backup.txt\")",
+          "inputs": [
+            "path: string",
+            "newPath: string"
+          ],
+          "name": "copyFile",
+          "result": "string",
+          "signature": "copyFile(path: string, newPath: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Move or rename a file. A file at the new path is replaced. Return OK.",
+          "example": "moveFile(\"menu.txt\", \"old.txt\")",
+          "inputs": [
+            "path: string",
+            "newPath: string"
+          ],
+          "name": "moveFile",
+          "result": "string",
+          "signature": "moveFile(path: string, newPath: string): string",
           "targets": {
             "browser": false,
             "native": true,
@@ -20067,6 +20169,22 @@
           "name": "createDir",
           "result": "string",
           "signature": "createDir(path: string): string",
+          "targets": {
+            "browser": false,
+            "native": true,
+            "wasi": false,
+            "workers": false
+          }
+        },
+        {
+          "description": "Delete an empty folder. Return OK.",
+          "example": "removeDir(\"orders\")",
+          "inputs": [
+            "path: string"
+          ],
+          "name": "removeDir",
+          "result": "string",
+          "signature": "removeDir(path: string): string",
           "targets": {
             "browser": false,
             "native": true,
