@@ -121,6 +121,24 @@ try {
       const env = { ...settings, ...keys(apple), APNS_TEAM_ID: 'NEW123TEAM' }
       await Promise.all(Array.from({ length: 10 }, () => start(['push', '{"aps":{"alert":"Tea"}}'], env)))
       assert.deepEqual([log.length, new Set(log.map(({ headers }) => headers.authorization)).size], [20, 1])
+
+      // A token lives for 40 minutes from its own start, also across a round time.
+      const clock = Date.now
+      const at = async seconds => {
+        Date.now = () => seconds * 1000
+        await start(['push', '{"aps":{"alert":"Tea"}}'], { ...env, APNS_TEAM_ID: 'OLD123TEAM' })
+        return log.at(-1).headers.authorization
+      }
+      try {
+        const round = 2400 * 800000
+        const first = await at(round - 1)
+        assert.equal(claims(log.at(-1))[1].iat, round - 1)
+        assert.equal(await at(round + 1), first)
+        assert.equal(await at(round + 2398), first)
+        assert.notEqual(await at(round + 2399), first)
+      } finally {
+        Date.now = clock
+      }
     }
 
     // A token still works, and a named token wins over a key in the environment.

@@ -4,7 +4,7 @@ fn blasto_apple_proof(
 ) -> Result<Option<String>, String> {
     use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, ECDSA_P256_SHA256_FIXED_SIGNING};
 
-    static TOKENS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+    static TOKENS: std::sync::Mutex<Vec<(String, u64, String)>> = std::sync::Mutex::new(Vec::new());
     let read = |name: &str| std::env::var(name).ok().filter(|text| !text.is_empty());
     let missing = |name: &str| format!("missing environment variable {name}");
     let file = match read(apple.key_env) {
@@ -44,11 +44,18 @@ fn blasto_apple_proof(
         let code = sign(&text, &ECDSA_P256_SHA256_ASN1_SIGNING)?;
         return Ok(Some(format!("{key_id}\n{time}\n{code}")));
     }
-    // Apple refuses push tokens that change too often, so keep one for up to 40 minutes.
-    let start = now - now % 2400;
-    let mut claims = format!(r#"{{"iss":"{}","iat":{start}"#, id(apple.issuer_env)?);
+    // Apple refuses push tokens that change too often, so keep each one for 40 minutes.
+    let issuer = id(apple.issuer_env)?;
+    let bundle = if apple.audience.is_empty() { String::new() } else { id(apple.bundle_env)? };
+    let name = [&*key_id, &*issuer, apple.audience, &*bundle, &*file].join("\n");
+    let mut tokens = TOKENS.lock().unwrap_or_else(|broken| broken.into_inner());
+    tokens.retain(|(_, made, _)| now.abs_diff(*made) < 2400);
+    if let Some((_, _, token)) = tokens.iter().find(|(other, ..)| *other == name) {
+        return Ok(Some(token.clone()));
+    }
+    let mut claims = format!(r#"{{"iss":"{issuer}","iat":{now}"#);
     if !apple.audience.is_empty() {
-        let more = format!(r#","exp":{},"aud":"{}","bid":"{}""#, start + 3600, apple.audience, id(apple.bundle_env)?);
+        let more = format!(r#","exp":{},"aud":"{}","bid":"{bundle}""#, now + 3600, apple.audience);
         claims.push_str(&more);
     }
     claims.push('}');
@@ -56,16 +63,11 @@ fn blasto_apple_proof(
     let part = |text: String| safe(blasto_http_encode(text.as_bytes()));
     let header = format!(r#"{{"alg":"ES256","kid":"{key_id}","typ":"JWT"}}"#);
     let text = format!("{}.{}", part(header), part(claims));
-    let name = format!("{text}\n{file}");
-    let mut tokens = TOKENS.lock().unwrap_or_else(|broken| broken.into_inner());
-    if let Some((_, token)) = tokens.iter().find(|(other, _)| *other == name) {
-        return Ok(Some(token.clone()));
-    }
     let token = format!("{text}.{}", safe(sign(&text, &ECDSA_P256_SHA256_FIXED_SIGNING)?));
     if tokens.len() == 100 {
         tokens.clear();
     }
-    tokens.push((name, token.clone()));
+    tokens.push((name, now, token.clone()));
     Ok(Some(token))
 }
 
