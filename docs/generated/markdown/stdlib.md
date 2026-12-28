@@ -2115,6 +2115,23 @@ Guide: `docs/language/crypto.md`
 | `hexEncode(text: string): string` | `string` | Encode text as lowercase hex. |
 | `hexDecode(encoded: string): string` | `string` | Decode hex text. |
 
+## blasto:oauth
+
+Let people connect their own accounts, and keep them encrypted.
+
+Example: `start("google", "https://cafe.test/connected", "https://www.googleapis.com/auth/calendar")`
+
+Guide: `docs/language/oauth.md`
+
+| Function | Result | What it does |
+| --- | --- | --- |
+| `start(service: google \| microsoft \| slack \| github \| dropbox \| hubspot \| notion \| airtable \| x \| shopify \| salesforce \| quickbooks, returnUrl: string, scopes: string): string` | `string` | Begin a sign-in and return encrypted text to keep with this person's visit. |
+| `signInUrl(pending: string): string` | `string` | Return the page where the person signs in. |
+| `finish(pending: string, query: string): string` | `string` | Check the values in the return address and return the connected account as encrypted text. |
+| `fresh(account: string): string` | `string` | Return the account, renewed if its token ends soon. Save the result. |
+| `describe(account: string): string` | `string` | Return the service, scopes, ID and end of an account as JSON, without any token. |
+| `signOut(account: string): string` | `string` | Ask the service to end this account's access. |
+
 ## blasto:csv
 
 Read and write rows for a spreadsheet.

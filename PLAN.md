@@ -42,7 +42,7 @@
 
 [The syntax guide](docs/language/syntax.md) describes what the development compiler accepts. The rest of this plan includes proposals and performance targets. The compiler and examples in this checkout must be used together.
 
-**Source preview.** A program can read a Gmail, Outlook or Fastmail inbox, save a draft and send a reply. The same REST style covers Docs, Sheets, Calendar, shops, social apps and office tools. SMTP and IMAP also run in a Worker. Both sign in only over an encrypted connection. See the [standard library](docs/language/stdlib.md).
+**Source preview.** A program can read a Gmail, Outlook or Fastmail inbox, save a draft and send a reply. The same REST style covers Docs, Sheets, Calendar, shops, social apps and office tools. SMTP and IMAP also run in a Worker. Both sign in only over an encrypted connection. People can also [connect their own accounts](docs/language/oauth.md), several each. See the [standard library](docs/language/stdlib.md).
 
 **Source preview.** A program can import a reusable `.blasto` library with `pkg:owner/repo@v1`. The compiler pins the commit in `blasto.lock`. `blasto:` stays reserved for modules that ship with the compiler. The same package source builds for a native program and a Cloudflare Worker. See [Import a package](docs/language/packages.md).
 

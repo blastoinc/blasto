@@ -6,9 +6,10 @@ const BLASTO_DROPBOX_WAIT: std::time::Duration = std::time::Duration::from_secs(
 fn blasto_dropbox_transport(request: BlastoDropboxRequest) -> Result<String, String> {
     use std::sync::mpsc::RecvTimeoutError;
 
+    let account = blasto_account()?;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_dropbox_exchange(request));
+        let _ = sender.send(blasto_dropbox_exchange(request, account));
     });
     receiver
         .recv_timeout(BLASTO_DROPBOX_WAIT)
@@ -122,16 +123,22 @@ fn blasto_dropbox_url(url: &str) -> String {
         .replace("https://content.dropboxapi.com", base)
 }
 
-fn blasto_dropbox_exchange(request: BlastoDropboxRequest) -> Result<String, String> {
+fn blasto_dropbox_exchange(
+    request: BlastoDropboxRequest,
+    account: Option<BlastoAccount>,
+) -> Result<String, String> {
     use dropbox_sdk::sync_routes::files;
     use dropbox_sdk::types::files as types;
     use std::io::Read;
 
     let key = request.token_env;
-    let token = std::env::var(key)
-        .ok()
-        .filter(|token| !token.is_empty())
-        .ok_or_else(|| format!("missing environment variable {key}"))?;
+    let token = match account {
+        Some(account) => account.token,
+        None => std::env::var(key)
+            .ok()
+            .filter(|token| !token.is_empty())
+            .ok_or_else(|| format!("missing environment variable {key}"))?,
+    };
     if !blasto_dropbox_token(&token) {
         return Err(format!("environment variable {key} is not a valid token"));
     }

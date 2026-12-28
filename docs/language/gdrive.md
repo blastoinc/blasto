@@ -172,6 +172,7 @@ Every input is a string. Every function returns a `string` and accepts options i
 | Option | Default | Use |
 | --- | --- | --- |
 | `tokenEnv` | `"GOOGLE_DRIVE_ACCESS_TOKEN"` | The variable with the access token. |
+| `account` | None | Someone's [connected account](oauth.md), in place of `tokenEnv`. |
 | `headers` | None | Extra headers for `request`, `requestBytes` and `requestFull`. Never put a key here. |
 | `maxRetries` | `0` | How many more times `request` tries a busy service, up to 10. A repeated request can act twice. |
 | `timeoutMs` | `30000` | The time limit of `request` in milliseconds, up to 300,000. A server always stops after 4 seconds. |

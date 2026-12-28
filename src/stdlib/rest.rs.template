@@ -80,7 +80,28 @@ fn blasto_rest_ready(
         request.extra.retain(|(other, _)| !other.eq_ignore_ascii_case(name));
         request.extra.push((name, value));
     }
+    if let Some(account) = blasto_account()? {
+        blasto_rest_account(&mut request, account);
+    }
     Ok(request)
+}
+
+// Sign in as the person who connected this account. No variable takes part.
+fn blasto_rest_account(request: &mut BlastoRestRequest, account: BlastoAccount) {
+    // Shopify reads the token from a header of its own.
+    if request.auth_header == "X-Shopify-Access-Token" {
+        request.extra.push((request.auth_header, account.token));
+    } else {
+        let token = format!("Bearer {}", account.token);
+        request.extra.push(("Authorization", token));
+    }
+    request.auth = "none";
+    request.token_env = "";
+    // The token of one shop or company must not go to another one.
+    if !account.base.is_empty() {
+        request.default_base = account.base;
+        request.base_env = "";
+    }
 }
 
 // The body of a general request, with its kind. The body is JSON unless the

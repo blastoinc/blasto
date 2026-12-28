@@ -219,6 +219,9 @@ jobs:
       - name: Read whole replies from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/replies.mjs "$CLI"
+      - name: Connect accounts from a native program and a Worker
+        if: runner.os == 'Linux'
+        run: node --no-warnings tests/oauth.mjs "$CLI"
       - name: Compare Google Cloud calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/gcp_worker.mjs "$CLI"

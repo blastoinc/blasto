@@ -5,9 +5,10 @@ const BLASTO_GDRIVE_WAIT: std::time::Duration = std::time::Duration::from_secs(_
 fn blasto_gdrive_transport(request: BlastoGdriveRequest) -> Result<String, String> {
     use std::sync::mpsc::RecvTimeoutError;
 
+    let account = blasto_account()?;
     let (sender, receiver) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let _ = sender.send(blasto_gdrive_exchange(request));
+        let _ = sender.send(blasto_gdrive_exchange(request, account));
     });
     receiver
         .recv_timeout(BLASTO_GDRIVE_WAIT)
@@ -86,8 +87,14 @@ fn blasto_gdrive_sign_in() -> Result<String, String> {
     token.ok().flatten().map(|token| token.token).ok_or(help)
 }
 
-fn blasto_gdrive_exchange(request: BlastoGdriveRequest) -> Result<String, String> {
-    let token = blasto_gdrive_token(request.token_env)?;
+fn blasto_gdrive_exchange(
+    request: BlastoGdriveRequest,
+    account: Option<BlastoAccount>,
+) -> Result<String, String> {
+    let token = match account {
+        Some(account) => account.token,
+        None => blasto_gdrive_token(request.token_env)?,
+    };
     match request.action {
         "upload" => {
             let details = serde_json::json!({ "name": request.name, "mimeType": "text/plain" });

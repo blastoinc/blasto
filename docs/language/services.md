@@ -40,6 +40,8 @@ The compiler rejects anything that does not look like a variable name and does n
 
 `blasto run` and `blasto serve` remove some well-known keys, such as `OPENAI_API_KEY` and `GITHUB_TOKEN`, before they start your program. Pick your own name, such as `CAFE_TOKEN`, or build the program and start it yourself.
 
+To act for many people, let each of them [connect their own account](oauth.md) with Slack, GitHub, HubSpot, Notion or Salesforce. Then pass `{ account: account }` in place of `tokenEnv`.
+
 ## Plan for a failure
 
 A call by itself stops the program when it fails. Add a backup after `??` or read the reason in an `else` block.

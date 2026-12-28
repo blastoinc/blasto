@@ -143,6 +143,13 @@ impl<'a> Parser<'a> {
         self.std_at.push(location);
     }
 
+    /// Connected accounts are encrypted, have an end and need renewing.
+    fn need_oauth(&mut self, location: (usize, usize)) {
+        for name in ["http", "env", "crypto", "time", "oauth"] {
+            self.need_std_module(name, location);
+        }
+    }
+
     /// Parse the arguments after `name(`. Keep the unchecked result for a
     /// guard or a fallback, and return a call that stops on failure.
     pub(super) fn std_call(
@@ -160,10 +167,13 @@ impl<'a> Parser<'a> {
                 self.need_std_module("http", location);
                 self.need_std_module("env", location);
             }
-            self.std_modules.push(module);
-            self.std_at.push(location);
+            if module.name == "oauth" {
+                self.need_oauth(location);
+            }
+            self.need_std_module(module.name, location);
         }
         let mut args = Vec::new();
+        let mut account = false;
         let mut written = false;
         for (index, input) in function.inputs.iter().enumerate() {
             if let Some(default) = input.default() {
@@ -206,7 +216,12 @@ impl<'a> Parser<'a> {
             return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
         }
         if options {
-            args.push(self.std_options((module, function), depth)?);
+            let (options, signed) = self.std_options((module, function), depth)?;
+            if signed {
+                self.need_oauth(self.location(offset));
+            }
+            account = signed;
+            args.push(options);
         } else if !known.is_empty() {
             args.push(format!("{}::default()", module.options_type));
         }
@@ -216,7 +231,11 @@ impl<'a> Parser<'a> {
         if !self.take(")") {
             return self.error_with_hint(usage(module, function), Hint::ArgumentCount);
         }
-        let call = format!("{}({})", function.rust, args.join(", "));
+        let mut call = format!("{}({})", function.rust, args.join(", "));
+        if account {
+            // The account must be gone before any other call.
+            call = format!("{{ let _blasto_end = BlastoAccountEnd; {call} }}");
+        }
         let name = format!("{module:?}");
         let required = format!("blasto_std_require({name:?}, {call})");
         self.std_result = Some(call);
@@ -275,8 +294,16 @@ impl<'a> Parser<'a> {
         self.error(format!("put the {name} in quotes. Choose from {choices}"))
     }
 
-    fn std_options(&mut self, (module, function): StdFunction, depth: usize) -> Parsed<String> {
+    /// Return the options, and whether they name a connected account.
+    fn std_options(
+        &mut self,
+        (module, function): StdFunction,
+        depth: usize,
+    ) -> Parsed<(String, bool)> {
+        let service = stdlib::account_service(module);
+        let mut account = None;
         let known = module.options.iter().map(|option| option.name);
+        let known = known.chain(service.map(|_| "account"));
         let known = known.collect::<Vec<_>>().join(", ");
         if !self.take("{") {
             return self.error(format!("write options in braces. Choose from {known}"));
@@ -287,6 +314,19 @@ impl<'a> Parser<'a> {
         while !self.rest.starts_with('}') {
             let start = self.rest;
             let name = self.ident()?;
+            if let ("account", Some(_)) = (name, service) {
+                if seen.contains(&name) {
+                    self.rest = start;
+                    return self.error("duplicate option `account`");
+                }
+                seen.push(name);
+                self.expect(":")?;
+                account = Some(self.expression(depth + 1)?);
+                if !self.take(",") {
+                    break;
+                }
+                continue;
+            }
             let Some(option) = module.options.iter().find(|o| o.name == name) else {
                 self.rest = start;
                 return self.error(format!("unknown option `{name}`. Choose from {known}"));
@@ -349,9 +389,21 @@ impl<'a> Parser<'a> {
         {
             return self.error(usage(module, function));
         }
+        if account.is_some() && seen.contains(&"tokenEnv") {
+            return self.error("use `account` or `tokenEnv`, not both");
+        }
         self.expect("}")?;
         let name = module.options_type;
-        Ok(format!("{name} {{ {fields}..{name}::default() }}"))
+        let options = format!("{name} {{ {fields}..{name}::default() }}");
+        let (Some(account), Some(service)) = (account, service) else {
+            return Ok((options, false));
+        };
+        // Set the account last, so no other value here can use it.
+        let options = format!(
+            "{{ let blasto_text = {account}; let blasto_options = {options}; \
+             blasto_oauth_use({service:?}, blasto_text); blasto_options }}"
+        );
+        Ok((options, true))
     }
 
     fn std_headers(
@@ -539,6 +591,43 @@ mod tests {
         }
         let statement = body("post(url, \"{}\");").unwrap().rust;
         assert!(statement.contains("let _ = ({"));
+    }
+
+    #[test]
+    fn an_account_signs_in_one_call() {
+        let code = |text: &str| {
+            let source = format!(
+                "import {{ listEvents }} from \"blasto:gcalendar\";\n\
+                 import {{ get }} from \"blasto:http\";\n\
+                 function main(tea: string): void {{ console.log({text}); }}"
+            );
+            project(&source, "")
+        };
+        let done = code("listEvents(tea, { account: tea, timeoutMs: 9 })").unwrap();
+        // It is set after the other options and forgotten at the end.
+        let set = done
+            .rust
+            .find("; blasto_oauth_use(\"google\", blasto_text);");
+        assert!(done.rust.find("timeout_ms: Some(9").unwrap() < set.unwrap());
+        assert!(done.rust.contains("{ let _blasto_end = BlastoAccountEnd; "));
+        for (text, reason) in [
+            (
+                "listEvents(tea, { account: tea, tokenEnv: \"CAFE\" })",
+                "use `account` or `tokenEnv`, not both",
+            ),
+            (
+                "listEvents(tea, { account: tea, account: tea })",
+                "duplicate option `account`",
+            ),
+            (
+                "listEvents(tea, { token: tea })",
+                "Choose from tokenEnv, urlEnv, headers, maxRetries, timeoutMs, account",
+            ),
+            ("get(tea, { account: tea })", "unknown option `account`"),
+        ] {
+            let error = code(text).unwrap_err().message().to_owned();
+            assert!(error.contains(reason), "{error}");
+        }
     }
 
     #[test]

@@ -244,11 +244,12 @@ try {
     const books = `${side}-books`
     await is('OK', 'createTopic', books)
     // Code 51 means that the last transaction is still ending. With 14 to 16
-    // the server is still getting ready for its first one.
+    // the server is still getting ready for its first one. Code 6 means that
+    // the server has not yet heard that it leads the new topic.
     const ready = async (code, ...args) => {
-      for (;;) {
+      for (let tries = 0; ; tries++) {
         const reply = await json('command', ...args)
-        if (![14, 15, 16, 51].includes(code(reply))) return reply
+        if (tries === 200 || ![6, 14, 15, 16, 51].includes(code(reply))) return reply
         await wait(100)
       }
     }
@@ -259,7 +260,7 @@ try {
       const added = await ready(reply => reply.resultsByTopicV3AndBelow[0].resultsByPartition[0].partitionErrorCode, 'AddPartitionsToTxn', { ...id, v3AndBelowTopics: [{ name: books, partitions: [0] }] })
       assert.equal(added.resultsByTopicV3AndBelow[0].resultsByPartition[0].partitionErrorCode, 0)
       for (const baseSequence of [0, 1]) {
-        const sent = await json('command', 'Produce', { transactionalId: `${side}-pay`, acks: -1, timeoutMs: 5000, topicData: [{ name: books, partitionData: [{ index: 0,
+        const sent = await ready(reply => reply.responses[0].partitionResponses[0].errorCode, 'Produce', { transactionalId: `${side}-pay`, acks: -1, timeoutMs: 5000, topicData: [{ name: books, partitionData: [{ index: 0,
           records: { producerId, producerEpoch, baseSequence, transactional: true, messages: [value + baseSequence] } }] }] })
         assert.equal(sent.responses[0].partitionResponses[0].errorCode, 0)
       }
@@ -307,6 +308,8 @@ try {
     assert.deepEqual(pieces.flat(), long)
     assert(pieces.length > 1)
     await is('OK', 'setSetting', big, 'max.message.bytes', '1000')
+    // Kafka answers first and uses the new setting a moment later.
+    for (let tries = 0; tries < 50 && await ask('produce', big, long[0]) === 'OK'; tries++) await new Promise(done => setTimeout(done, 100))
     await is('!the message is larger than Kafka allows', 'produce', big, long[0])
     await is('OK', 'deleteTopic', big)
   }

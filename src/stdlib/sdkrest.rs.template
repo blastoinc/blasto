@@ -75,12 +75,21 @@ fn blasto_sdkrest_ready(
         let json = ("Accept", "application/json".into());
         request.headers.push(json);
     }
+    if let Some(account) = blasto_account()? {
+        let token = format!("Bearer {}", account.token);
+        request.headers.push(("Authorization", token));
+        request.auth = BlastoSdkRestAuth::None;
+    }
     Ok(request)
 }
 
 fn blasto_sdkrest_call(base: String, request: BlastoSdkRestRequest) -> Result<String, String> {
     let mut options = blasto_sdkrest_options(&request);
     let url = base + &request.path;
+    // The token of an account is a secret too.
+    if blasto_account()?.is_some() {
+        blasto_http_check_url(&url, true)?;
+    }
     let file = match blasto_http_uploads(&request.headers) {
         Some(kind) => blasto_http_upload(kind, &request.body)?,
         None => None,
