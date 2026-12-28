@@ -4182,6 +4182,14 @@
           "name": "accessTokenEnv"
         },
         {
+          "description": "The variable with your own certificate, as a path or as text. The default is KAFKA_CERTIFICATE.",
+          "name": "certificateEnv"
+        },
+        {
+          "description": "The variable with the key of your certificate. The default is KAFKA_CERTIFICATE_KEY.",
+          "name": "certificateKeyEnv"
+        },
+        {
           "description": "Keep messages with the same key in order, in one partition.",
           "name": "key"
         },
@@ -4192,6 +4200,10 @@
         {
           "description": "Make messages smaller on their way to Kafka and on its disk.",
           "name": "compress"
+        },
+        {
+          "description": "Make messages smaller in this form: gzip, snappy, lz4 or zstd.",
+          "name": "compressAs"
         },
         {
           "description": "Use only this numbered part of the topic.",
@@ -4667,6 +4679,14 @@
         {
           "description": "The variable with the address of the management API. The default is RABBITMQ_API_URL.",
           "name": "apiEnv"
+        },
+        {
+          "description": "The variable with your own certificate, as a path or as text. The default is RABBITMQ_CERTIFICATE.",
+          "name": "certificateEnv"
+        },
+        {
+          "description": "The variable with the key of your certificate. The default is RABBITMQ_CERTIFICATE_KEY.",
+          "name": "certificateKeyEnv"
         },
         {
           "description": "Details for the message as a JSON object, such as headers or expiration.",

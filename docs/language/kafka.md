@@ -86,6 +86,12 @@ produceMany("orders", ["Tea", "Pie"], { compress: true })
 
 You read them as usual. Any Kafka program can open them, because this is the common gzip form. Messages that would not get smaller are sent as they are.
 
+If other programs on your server expect another form, name it with `compressAs`. It can be `gzip`, `snappy`, `lz4` or `zstd`.
+
+```text
+produceMany("orders", ["Tea", "Pie"], { compressAs: "zstd" })
+```
+
 If a call runs out of time, Kafka may still have saved the message. The reason says so. Send it again only if a second copy does no harm.
 
 ## Set up topics and groups
@@ -116,7 +122,18 @@ Some services want an access token. Name its variable with `accessTokenEnv`. Bla
 consume("orders", { accessTokenEnv: "KAFKA_TOKEN" })
 ```
 
-Amazon's own sign-in for Kafka and client certificates are not supported.
+Some servers let in only programs that they know by a **client certificate**. That is a file that says who your program is. Put the paths to the certificate and its private key in two variables. No password is needed.
+
+```sh
+export KAFKA_CERTIFICATE='/keys/kitchen.pem'
+export KAFKA_CERTIFICATE_KEY='/keys/kitchen.key'
+```
+
+Each variable can hold the text of the file instead. If one PEM file holds both, `KAFKA_CERTIFICATE` is enough. The key must not have a password. Blasto always encrypts such a connection.
+
+This works in native programs. Cloudflare does not let a Worker show a certificate here, so a Worker returns a reason.
+
+Amazon's own sign-in for Kafka is not supported.
 
 ## Send any other request
 
@@ -162,7 +179,7 @@ You can also set `KAFKA_REST_URL` to a small web service of your own that passes
 | `deleteGroup(group)` | `OK` when Kafka has forgotten the group. |
 | `command(name, fields)` | The whole reply to any request as JSON. |
 
-`produce` and `produceMany` also take `compress: true`. For the `Produce` request of `command`, write `records` as `{"compress":true,"messages":["Tea"]}`.
+`produce` and `produceMany` also take `compress: true` or `compressAs`. For the `Produce` request of `command`, write `records` as `{"compress":true,"messages":["Tea"]}`, or name the form as in `{"compress":"lz4","messages":["Tea"]}`.
 
 Every function also takes these options.
 
@@ -171,6 +188,7 @@ Every function also takes these options.
 | `urlEnv` | Another variable for the servers, in place of `KAFKA_BROKERS`. |
 | `userEnv` and `passwordEnv` | Other variables for the user name and password. |
 | `accessTokenEnv` | The variable with an access token. |
+| `certificateEnv` and `certificateKeyEnv` | Other variables for your own certificate and its key. |
 | `restEnv` | Another variable for the web service, in place of `KAFKA_REST_URL`. |
 
 `blasto test` stays offline.

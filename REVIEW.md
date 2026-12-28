@@ -9,6 +9,25 @@ Source preview. In `blasto:gdrive`, `request`, `requestBytes` and `requestFull` 
 `tests/stdlib_sdk_mock.rs` signs in with a made-up service account and reads the header on a local server. No Google account was used. A Worker still needs a token or a connected account.
 
 [language.blastospec](spec/language.blastospec) revision 65 changes the rule for owner review. No website or package was published.
+## Send Kafka messages as snappy, lz4 or zstd
+
+Source preview. `blasto:kafka` read all four forms of Kafka but sent only gzip. `compressAs` now picks `gzip`, `snappy`, `lz4` or `zstd` for `produce` and `produceMany`. `compress: true` still means gzip.
+
+- The four forms share one search for repeated text. Snappy uses the blocks of Java programs. Zstd keeps its text plain and uses the usual tables, so it is quick to write and less small than the official program makes it.
+- In `tests/kafka.mjs`, Kafka's own tool opens messages of each form from a native program and a Worker. Topics that store gzip make the server open them too.
+- Not included: a choice of levels.
+
+[language.blastospec](spec/language.blastospec) revision 64 changes the rule for owner review. No website or package was published.
+## Show Kafka and RabbitMQ a client certificate
+
+Source preview. Some servers know a program by its own certificate. `blasto:kafka` and `blasto:rabbitmq` could not show one. `KAFKA_CERTIFICATE` and `RABBITMQ_CERTIFICATE` now name it, as a path or as text, with the key in a second variable.
+
+- Without a name in the address, RabbitMQ signs in with the certificate itself, through `EXTERNAL`.
+- A Worker returns a reason. In a test with Cloudflare's own runtime, `node:tls` took a certificate and left it out without an error, so the server saw none.
+- `tests/kafka.mjs` and `tests/rabbitmq.mjs` use real servers. They try a known, an unknown and a missing certificate, a wrong key and files of the wrong kind.
+- Not tested: a hosted service. Not included: keys with a password, and certificates for the management API of RabbitMQ.
+
+[language.blastospec](spec/language.blastospec) revision 63 changes both rules for owner review. No website or package was published.
 
 ## Call Dropbox as the app
 

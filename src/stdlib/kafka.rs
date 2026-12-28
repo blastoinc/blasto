@@ -122,6 +122,16 @@ pub(super) static MODULE: Module = Module {
             kind: OptionKind::Env,
         },
         OptionField {
+            name: "certificateEnv",
+            rust: "certificate_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
+            name: "certificateKeyEnv",
+            rust: "certificate_key_env",
+            kind: OptionKind::Env,
+        },
+        OptionField {
             name: "key",
             rust: "key",
             kind: OptionKind::TextFor(&["produce"]),
@@ -135,6 +145,11 @@ pub(super) static MODULE: Module = Module {
             name: "compress",
             rust: "compress",
             kind: OptionKind::FlagFor(&["produce", "produceMany"]),
+        },
+        OptionField {
+            name: "compressAs",
+            rust: "compress_as",
+            kind: OptionKind::TextFor(&["produce", "produceMany"]),
         },
         OptionField {
             name: "partition",
@@ -320,6 +335,17 @@ mod runtime {
                 blasto_kafka_produce_many("orders".into(), "[]".into(), none()),
                 "write the messages",
             ),
+            (
+                blasto_kafka_produce(
+                    "orders".into(),
+                    "Tea".into(),
+                    BlastoKafkaOptions {
+                        compress_as: Some("zip".into()),
+                        ..none()
+                    },
+                ),
+                "compressAs can be",
+            ),
             (command("Teapot", "{}"), "Kafka has no request"),
             (command("SaslHandshake", "{}"), "Blasto signs in"),
             (command("Metadata", "[]"), "write the fields"),
@@ -472,32 +498,52 @@ mod runtime {
         }
         for sides in [2, 5, 256] {
             all.push(noise(70_000, sides));
+            all.push(noise(300_000, sides));
         }
         for data in all {
-            let packed = blasto_pack_gzip(&data);
-            assert!(packed.len() <= data.len() + data.len() / 8 + 32);
-            let opened = blasto_unpack_gzip(&packed, 1 << 20);
-            assert!(opened.as_ref() == Some(&data), "{} bytes", data.len());
+            type Pack = fn(&[u8]) -> Vec<u8>;
+            type Open = fn(&[u8], usize) -> Option<Vec<u8>>;
+            let forms: [(Pack, Open); 4] = [
+                (blasto_pack_gzip, blasto_unpack_gzip),
+                (blasto_pack_snappy, blasto_unpack_snappy),
+                (blasto_pack_lz4, blasto_unpack_lz4),
+                (blasto_pack_zstd, blasto_unpack_zstd),
+            ];
+            for (at, (pack, open)) in forms.into_iter().enumerate() {
+                let packed = pack(&data);
+                assert!(packed.len() <= data.len() + data.len() / 8 + 32);
+                let opened = open(&packed, 1 << 20);
+                assert!(opened.as_ref() == Some(&data), "{at}: {} bytes", data.len());
+            }
         }
+        assert!(blasto_pack_snappy(&[7; 100_000]).len() < 6000);
+        assert!(blasto_pack_lz4(&[7; 100_000]).len() < 1000);
+        assert!(blasto_pack_zstd(&[7; 100_000]).len() < 100);
         assert!(blasto_pack_gzip(&[7; 100_000]).len() < 1000);
     }
 
     #[test]
     fn a_smaller_group_opens_to_the_same_messages() {
         let long = format!(r#"["{}","Pie"]"#, "Tea ".repeat(200));
-        let ask = |compress: bool, list: &str| {
+        let ask = |compress: &str, list: &str| {
             let value = json(&format!(r#"{{"compress":{compress},"messages":{list}}}"#));
             let packed = blasto_kafka_pack(&value).unwrap();
             let opened = blasto_kafka_open_messages(&packed, &[]).unwrap();
             let values: Vec<_> = opened.messages.into_iter().map(|item| item.value).collect();
             (packed[22] & 7, packed.len(), values)
         };
-        let (plain, small) = (ask(false, &long), ask(true, &long));
+        let (plain, small) = (ask("false", &long), ask("true", &long));
         assert_eq!((plain.0, small.0), (0, 1));
         assert!(small.1 * 5 < plain.1);
         assert_eq!(plain.2, small.2);
         // A short message would only grow.
-        assert_eq!(ask(true, r#"["Tea"]"#).0, 0);
+        assert_eq!(ask("true", r#"["Tea"]"#).0, 0);
+        for (form, number) in [("gzip", 1), ("snappy", 2), ("lz4", 3), ("zstd", 4)] {
+            let other = ask(&format!("{form:?}"), &long);
+            assert_eq!((other.0, &other.2), (number, &plain.2));
+            assert!(other.1 * 5 < plain.1);
+        }
+        assert!(blasto_kafka_pack(&json(r#"{"compress":"zip","messages":["Tea"]}"#)).is_err());
         assert!(blasto_kafka_pack(&json(r#"{"compress":1,"messages":["Tea"]}"#)).is_err());
     }
 

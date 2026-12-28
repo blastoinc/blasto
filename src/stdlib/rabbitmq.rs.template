@@ -75,6 +75,8 @@ struct BlastoRabbitmqOptions {
     url_env: Option<&'static str>,
     rest_env: Option<&'static str>,
     api_env: Option<&'static str>,
+    certificate_env: Option<&'static str>,
+    certificate_key_env: Option<&'static str>,
     properties: Option<String>,
     settings: Option<String>,
     offset: Option<String>,
@@ -92,6 +94,10 @@ struct BlastoRabbitmqOptions {
 struct BlastoRabbitmqCall {
     url_env: &'static str,
     rest_env: &'static str,
+    certificate_env: &'static str,
+    certificate_key_env: &'static str,
+    /// A program that names a variable expects to use its certificate.
+    own: bool,
     started: std::time::Instant,
 }
 
@@ -100,6 +106,9 @@ impl BlastoRabbitmqCall {
         Self {
             url_env: options.url_env.unwrap_or("RABBITMQ_URL"),
             rest_env: options.rest_env.unwrap_or("RABBITMQ_REST_URL"),
+            certificate_env: options.certificate_env.unwrap_or("RABBITMQ_CERTIFICATE"),
+            certificate_key_env: options.certificate_key_env.unwrap_or("RABBITMQ_CERTIFICATE_KEY"),
+            own: options.certificate_env.or(options.certificate_key_env).is_some(),
             started: std::time::Instant::now(),
         }
     }
