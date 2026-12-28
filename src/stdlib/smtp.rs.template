@@ -7,6 +7,7 @@ struct BlastoSmtpOptions {
     access_token_env: Option<&'static str>,
     user: Option<String>,
     relay: Option<bool>,
+    start_tls: Option<bool>,
 }
 
 /// A checked message. `mail` has every header except Date and Message-ID, which
@@ -21,6 +22,8 @@ struct BlastoSmtpRequest {
     access_token_env: Option<&'static str>,
     /// The server trusts this computer, so nobody signs in.
     relay: bool,
+    /// Encrypt the connection first, whatever the server.
+    start_tls: bool,
     sign: BlastoMailSign,
 }
 
@@ -71,6 +74,7 @@ fn blasto_smtp_go(json: &str, reply: bool, options: BlastoSmtpOptions) -> Result
         user_env: options.user_env.unwrap_or("SMTP_USER"),
         access_token_env: options.access_token_env,
         relay,
+        start_tls: options.start_tls.unwrap_or_default(),
         sign,
     })
 }

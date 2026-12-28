@@ -85,7 +85,7 @@ Some offices have a mail server that takes mail from every computer in the build
 send(mail, { relay: true })
 ```
 
-Only `SMTP_URL` is needed, such as `smtp://mail.office.lan:25`. With `smtp://`, anyone on that network can read the message, so use this only on a network you trust. With `smtps://`, the connection is encrypted and Blasto checks the certificate.
+Only `SMTP_URL` is needed, such as `smtp://mail.office.lan:25`. With `smtp://`, anyone on that network can read the message, so use this only on a network you trust. If the server can switch to encryption, add `startTls: true`. Blasto then checks the certificate, and sends nothing if the switch fails. With `smtps://`, the connection is encrypted and Blasto checks the certificate.
 
 ## Use it in a Cloudflare Worker
 
@@ -113,6 +113,7 @@ On your own Node.js server, call [`useConnect`](worker.md#run-it-on-your-own-ser
 | `accessTokenEnv` | none | The variable with an access token, to use instead of a password. |
 | `user` | none | The user name for this call, in place of `userEnv`. |
 | `relay` | `false` | Send without signing in, through a server on your own network. |
+| `startTls` | `false` | With `relay` and `smtp://`, send nothing until the connection is encrypted. |
 | `account` | none | Someone's [connected account](oauth.md#read-and-send-mail), in place of a password. |
 
 ## Limits

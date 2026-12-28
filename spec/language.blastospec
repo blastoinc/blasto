@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 82,
+  "revision": 83,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -502,7 +502,7 @@
     },
     {
       "id": "stdlib.smtp",
-      "rule": "blasto:smtp sends one JSON message with to, subject and body, and optional from, cc, bcc, replyTo, html, inReplyTo and attachments. Any other field, or a line break in an address, name, subject, ID or file name, is refused before a connection opens. bcc never appears in the message. The password is sent only after an encrypted connection with a trusted certificate, by smtps or STARTTLS. Only 127.0.0.1, ::1 and localhost can skip encryption, or any server with relay. relay: true never signs in and never reads or sends a user name or password. It needs from in the message and refuses user, userEnv, tokenEnv, accessTokenEnv and account. It uses encryption for smtps and none for smtp. If one recipient is refused, nobody gets the message. A message is never sent twice by itself, and a lost confirmation says that it may still have been sent. Native programs and Workers send the same message. Workers cannot use port 25. Reasons never include an address, a password, message text or the server's words. accessTokenEnv names an access token to use in place of the password with XOAUTH2, and user gives the user name in the call itself.",
+      "rule": "blasto:smtp sends one JSON message with to, subject and body, and optional from, cc, bcc, replyTo, html, inReplyTo and attachments. Any other field, or a line break in an address, name, subject, ID or file name, is refused before a connection opens. bcc never appears in the message. The password is sent only after an encrypted connection with a trusted certificate, by smtps or STARTTLS. Only 127.0.0.1, ::1 and localhost can skip encryption, or any server with relay. relay: true never signs in and never reads or sends a user name or password. It needs from in the message and refuses user, userEnv, tokenEnv, accessTokenEnv and account. It uses encryption for smtps and none for smtp, unless startTls: true asks for it. Then nothing is sent to any server, even on the same computer, before STARTTLS and a trusted certificate. If one recipient is refused, nobody gets the message. A message is never sent twice by itself, and a lost confirmation says that it may still have been sent. Native programs and Workers send the same message. Workers cannot use port 25. Reasons never include an address, a password, message text or the server's words. accessTokenEnv names an access token to use in place of the password with XOAUTH2, and user gives the user name in the call itself.",
       "severity": "must"
     },
     {

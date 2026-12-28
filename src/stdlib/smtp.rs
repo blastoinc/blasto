@@ -52,6 +52,11 @@ pub(super) static MODULE: Module = Module {
             rust: "relay",
             kind: OptionKind::Flag,
         },
+        OptionField {
+            name: "startTls",
+            rust: "start_tls",
+            kind: OptionKind::Flag,
+        },
     ],
     options_type: "BlastoSmtpOptions",
     renamed: &[],

@@ -160,8 +160,8 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
     }
     let mut offers = line.hello()?;
     // Send to a relay as the address says. A private server often has a
-    // certificate that nobody can check.
-    if !secure && !request.relay {
+    // certificate that nobody can check. startTls asks for one that Blasto can.
+    if !secure && (!request.relay || request.start_tls) {
         if offers.lines().any(|offer| offer.get(4..) == Some("STARTTLS")) {
             // Anything sent before the safe connection could be forged.
             if line.ask("STARTTLS\r\n")?.0 != 220 || !line.held.is_empty() {
@@ -169,7 +169,7 @@ fn blasto_smtp_exchange(request: &BlastoSmtpRequest) -> Result<String, String> {
             }
             line.stream = blasto_smtp_tls(plain, &host)?;
             offers = line.hello()?;
-        } else if !local {
+        } else if !local || request.start_tls {
             return Err("the mail server does not offer a safe connection, so nothing was sent".into());
         }
     }
