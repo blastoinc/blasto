@@ -45,6 +45,12 @@ Source preview. [`blasto:appstore`, `blasto:apns` and `blasto:cloudkit`](docs/la
 
 [language.blastospec](spec/language.blastospec) revision 55 changes the rule for owner review. No website or package was published.
 
+## Longer lists of else if
+
+Source preview. A list of choices stopped at 31 `else if` branches, because each one counted as a [nesting level](docs/language/syntax.md#loop-limits). An `if` with all its branches is now one level and can have 256 of them. Blocks inside each other still stop at 32 levels. Lists inside each other share the 256.
+
+Tests cover both limits, a chain inside a chain and a program that picks from 257 conditions. A list of 257 `JSON.parse` conditions also builds for WebAssembly.
+
 ## Send smaller Kafka messages
 
 Source preview. Blasto could open packed Kafka messages but sent its own unpacked. [`compress: true`](docs/language/kafka.md#keep-orders-from-one-person-in-line) of `produce` and `produceMany` now packs them as gzip.
