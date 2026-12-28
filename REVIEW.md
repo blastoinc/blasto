@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Remove the old module generator
+
+`scripts/generate_phase34_sdks.py` wrote the first version of some service modules. Those modules now live in `src/stdlib/` and are edited there, so the script only printed a reason and stopped. The owner asked for it to go. The language, the modules and the packages stay the same. Older notes below still name it.
+
 ## Save files in Redis and wait for messages
 
 Source preview. [Redis](docs/language/redis.md) could keep only text, and a program could not listen to a channel. It now has `getBytes`, `setBytes`, `subscribe`, `next`, `nextFull` and `close`.
