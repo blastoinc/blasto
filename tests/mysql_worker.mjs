@@ -307,11 +307,22 @@ try {
     assert.equal(await node('execute', 'SELECT * FROM menu FOR UPDATE', '[]'), '0')
     assert.equal(await web(env, 'execute', 'UPDATE menu SET price = 3 WHERE name = ?', '["%_"]'), '1')
     assert.equal(await which(), kept)
-    // These connections are not kept: one that changed its database and one with rows left to read.
-    await node('execute', 'USE mysql', '[]')
-    assert.equal(await node('queryOne', 'SELECT DATABASE() AS name', '[]'), `{"name":"${database}"}`)
+    // Another database is only for the call that picked it, however it is written.
+    for (const [action, sql, values = '[]'] of [
+      ['execute', 'USE information_schema'], ['execute', '/*!80000USE information_schema*/'],
+      ['transaction', '', JSON.stringify([{ sql: '\nUSE information_schema' }])], ['transaction', '', '[{"sql":"\\u0055SE information_schema"}]'],
+    ]) {
+      assert.ok(!(await node(action, sql, values)).startsWith('!'), sql + values)
+      assert.equal(await node('queryOne', 'SELECT DATABASE() AS name', '[]'), `{"name":"${database}"}`, sql + values)
+      assert.equal(await which(), kept)
+    }
+    // An address without a database has nothing to go back to, so its connections are not kept.
+    const bare = new URL(url)
+    bare.pathname = '/'
+    const free = direct('REQUIRED', names.sha, password, bare)
+    assert.notEqual(await which(free), await which(free))
+    // Neither is a connection with rows left to read.
     const second = await which()
-    assert.notEqual(second, kept)
     assert.equal(JSON.parse(await node('queryOne', 'SELECT name FROM menu ORDER BY name', '[]')).name, '')
     assert.notEqual(await which(), second)
     // Another person or another way to connect never gets the same one.

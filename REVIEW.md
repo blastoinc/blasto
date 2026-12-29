@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 Source preview. The compiled host opened and closed a MySQL connection for every call. On a server that connects by address, each call paid for a new encrypted connection and a sign-in. The host now keeps up to ten connections for each address.
 
-- Between two calls it resets the connection and asks for the same character set again. MySQL then drops open work, locks, temporary tables and settings. A connection is closed instead if the call used `USE`, left rows unread or broke off.
+- Between two calls it resets the connection, goes back to the database in the address and asks for the same character set again. MySQL drops open work, locks, temporary tables and settings. A connection is closed instead if the call left rows unread or broke off, or if the address names no database.
 - A connection that waited more than a second must answer a ping first. After a statement is sent, a failure is an error and nothing is repeated.
 - A connection that opens after the 30-second limit is closed at once. Before, it could still run the statement after the caller had an error.
 - Workers still open one connection for each call. Cloudflare does not allow a connection to be used by another request, and Hyperdrive keeps the real ones.

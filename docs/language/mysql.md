@@ -115,8 +115,8 @@ The connection is encrypted and Blasto checks the server's certificate before it
 
 A server keeps its connections for the next calls, so most calls skip the sign-in.
 
-- It keeps up to ten for each address. One closes after 30 seconds without work, or ten minutes in all.
-- Calls at the same time never share one. Between two calls, Blasto undoes open work and clears locks, temporary tables and settings.
+- It keeps up to ten for each address that names a database. One closes after 30 seconds without work, or ten minutes in all.
+- Calls at the same time never share one. Between two calls, Blasto undoes open work, goes back to your database and clears locks, temporary tables and settings.
 - If the database closed a waiting connection, the next call opens another. If a connection breaks during a call, you get an error and Blasto never sends the statement again.
 - Waiting connections do not keep your server from stopping.
 
