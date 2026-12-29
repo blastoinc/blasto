@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Catch a request field that older apps still send
+
+Source preview. `node spec/contracts.mjs check SPEC --against BASE` compares a changed service with its approved version. It said a change was safe when a route dropped a request field or changed its type. An app that was not updated still sends the old field, so both are now breaking changes. Renaming a field counts as removing one and adding another.
+
+- `removed-request-field` names the route and the field. `retyped-request-field` also gives the old and new type.
+- Requests and responses now follow the same rules for removed and retyped fields.
+- `blasto spec check` reads one service file and does not compare two, so it did not change.
+
+`spec/contracts.test.mjs` covers both kinds, a renamed field and an endpoint that drops all its request fields. Nothing was published.
+
 ## Send a file of any size to S3
 
 Source preview. `link("PUT", bucket, key)` in `blasto:s3` returns a signed address that another program can use for that one file until it expires. A file passes through a Blasto program as text, so it could hold at most 16 MiB, or 4 MiB in a Worker. With a link, the file never enters the program. Blasto Pulse, Command Center and Blasto Core need this for large files.
