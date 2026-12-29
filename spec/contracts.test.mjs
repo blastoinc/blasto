@@ -271,6 +271,9 @@ test("reports each breaking change", () => {
     ["retyped-response-field", s => { post(s).response_fields.booking_id.type = "integer"; }],
     ["required-request-field", s => { post(s).request_fields.email = { type: "string", required: true }; }],
     ["required-request-field", s => { delete post(s).request_fields.guests.default; }],
+    ["removed-request-field", s => { delete post(s).request_fields.class_id; }],
+    ["removed-request-field", s => { delete post(s).request_fields.guests; }],
+    ["retyped-request-field", s => { post(s).request_fields.guests.type = "string"; }],
     ["weakened-additive-only", s => { s.provides[0].compatibility.additive_only = false; }],
     ["weakened-supports-unupdated-clients", s => { s.compatibility.supports_unupdated_clients = false; }],
   ];
@@ -280,6 +283,27 @@ test("reports each breaking change", () => {
     assert.deepEqual(result.breaking_changes.map(c => c.kind), [kind]);
     assert.deepEqual(result.additive_changes, []);
   }
+});
+
+test("names the request fields older apps still send", () => {
+  const post = s => s.provides[0].endpoints[1];
+  const at = { interface: "class.bookings", endpoint: "POST /v1/bookings" };
+  const changes = edit => checkCompatibility(provider(edit), provider()).breaking_changes;
+  assert.deepEqual(changes(s => { delete post(s).request_fields; }), [
+    { kind: "removed-request-field", ...at, field: "class_id" },
+    { kind: "removed-request-field", ...at, field: "guests" },
+  ]);
+  assert.deepEqual(changes(s => { post(s).request_fields.guests = { type: "string", required: true }; }), [
+    { kind: "retyped-request-field", ...at, field: "guests", from: "integer", to: "string" },
+    { kind: "required-request-field", ...at, field: "guests" },
+  ]);
+  // A new name for a field is a removal and an addition.
+  const renamed = checkCompatibility(provider(s => {
+    const { guests, ...rest } = post(s).request_fields;
+    post(s).request_fields = { ...rest, people: guests };
+  }), provider());
+  assert.deepEqual(renamed.breaking_changes, [{ kind: "removed-request-field", ...at, field: "guests" }]);
+  assert.deepEqual(renamed.additive_changes, [{ kind: "added-request-field", ...at, field: "people" }]);
 });
 
 test("allows stronger promises and relaxed requests", () => {

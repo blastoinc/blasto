@@ -991,12 +991,12 @@ Without `--strict-all`, services missing from the list appear under `unresolved`
 
 With `--against`, adding an endpoint, a response field or an optional request field is safe. These changes are breaking:
 
-- Removing an interface, capability, endpoint or response field.
-- Changing an API version or the type of a response field.
+- Removing an interface, capability, endpoint, request field or response field.
+- Changing an API version or the type of a request or response field.
 - Requiring a new request field without a default, or making an optional one required.
 - Changing `additive_only` or `supports_unupdated_clients` from true to false.
 
-Review other edits yourself. The check does not flag changes to sign-in rules, envelopes, or removed or retyped request fields.
+Review other edits yourself. The check does not flag changes to sign-in rules or envelopes.
 
 | Exit | Meaning |
 | --- | --- |

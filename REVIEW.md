@@ -24,6 +24,16 @@ Source preview. `link("PUT", bucket, key)` in `blasto:s3` returns a signed addre
 
 `tests/signed_worker.mjs` checks each signature separately, sends and reads a file larger than 16 MiB with a native program and a Worker, and confirms that a changed or expired link fails. No real S3 account was used. [language.blastospec](spec/language.blastospec) revision 86 adds the rule for owner review. No website or package was published.
 
+## Catch a request field that older apps still send
+
+Source preview. `node spec/contracts.mjs check SPEC --against BASE` compares a changed service with its approved version. It said a change was safe when a route dropped a request field or changed its type. An app that was not updated still sends the old field, so both are now breaking changes. Renaming a field counts as removing one and adding another.
+
+- `removed-request-field` names the route and the field. `retyped-request-field` also gives the old and new type.
+- Requests and responses now follow the same rules for removed and retyped fields.
+- `blasto spec check` reads one service file and does not compare two, so it did not change.
+
+`spec/contracts.test.mjs` covers both kinds, a renamed field and an endpoint that drops all its request fields. Nothing was published.
+
 ## Send a larger file from the disk
 
 Source preview. `readBase64` and `writeBase64` in `blasto:fs` read and save a file of up to 16 MiB as base64 text. Every module that sends a file accepts 16 MiB, but a native program could read only 1 MiB from its disk. Blasto Node needs this to keep large checkpoints in S3.
