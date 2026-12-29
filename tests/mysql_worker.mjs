@@ -285,6 +285,123 @@ try {
     const long = 'x'.repeat(300000)
     assert.equal(await web(env, 'queryOne', "SELECT REPEAT('x', 300000) AS v", '[]'), JSON.stringify({ v: long }))
     await same('query', "SELECT REPEAT('x', 1100000) AS v", [], '!the reply exceeds 1 MiB. Add a LIMIT to the query')
+
+    // A Node.js server keeps its connections. One call never sees what another left.
+    const calm = () => new Promise(done => setTimeout(done, 100))
+    const which = async (call = node) => JSON.parse(await call('queryOne', 'SELECT CONNECTION_ID() AS id', '[]')).id
+    const kept = await which()
+    for (const [action, sql, values = '[]'] of [
+      ['queryOne', "SELECT @left := 'secret' AS v"], ['queryOne', "SELECT GET_LOCK('blasto_test', 0) AS v"],
+      ['execute', 'CREATE TEMPORARY TABLE menu (left_over INT)'], ['execute', 'LOCK TABLES menu WRITE'],
+      ['execute', 'SET NAMES latin1'], ['execute', 'SET autocommit = 0'], ['execute', 'START TRANSACTION'],
+      ['execute', "SET SESSION time_zone = '+09:00'"], ['query', 'SELEC 1'],
+      ['queryOne', 'SELECT name FROM menu WHERE name = ?', '["Tea\'s"]'],
+      ['transaction', '', '[{"sql":"INSERT INTO menu VALUES (\'Lost\', 1)"},{"sql":"SELEC 1"}]'],
+    ]) {
+      await node(action, sql, values)
+      assert.equal(await node('queryOne', "SELECT @left AS v, IS_FREE_LOCK('blasto_test') AS free, @@autocommit AS auto, @@time_zone = @@global.time_zone AS zone, COUNT(*) AS n, '☕' AS cup FROM menu", '[]'),
+        `{"v":null,"free":1,"auto":1,"zone":1,"n":${JSON.parse(before).n},"cup":"☕"}`, sql)
+      assert.equal(await which(), kept, sql)
+    }
+    // Work that a call left open is undone, and other calls do not wait for it.
+    assert.equal(await node('execute', 'SELECT * FROM menu FOR UPDATE', '[]'), '0')
+    assert.equal(await web(env, 'execute', 'UPDATE menu SET price = 3 WHERE name = ?', '["%_"]'), '1')
+    assert.equal(await which(), kept)
+    // Another database is only for the call that picked it, however it is written.
+    for (const [action, sql, values = '[]'] of [
+      ['execute', 'USE information_schema'], ['execute', '/*!80000USE information_schema*/'],
+      ['transaction', '', JSON.stringify([{ sql: '\nUSE information_schema' }])], ['transaction', '', '[{"sql":"\\u0055SE information_schema"}]'],
+    ]) {
+      assert.ok(!(await node(action, sql, values)).startsWith('!'), sql + values)
+      assert.equal(await node('queryOne', 'SELECT DATABASE() AS name', '[]'), `{"name":"${database}"}`, sql + values)
+      assert.equal(await which(), kept)
+    }
+    // An address without a database has nothing to go back to, so its connections are not kept.
+    const bare = new URL(url)
+    bare.pathname = '/'
+    const free = direct('REQUIRED', names.sha, password, bare)
+    assert.notEqual(await which(free), await which(free))
+    // Neither is a connection with rows left to read.
+    const second = await which()
+    assert.equal(JSON.parse(await node('queryOne', 'SELECT name FROM menu ORDER BY name', '[]')).name, '')
+    assert.notEqual(await which(), second)
+    // Another person or another way to connect never gets the same one.
+    const now = await which()
+    assert.notEqual(await which(direct('REQUIRED', names.old, 'plain')), now)
+    assert.notEqual(await which(direct('DISABLED')), now)
+    // Calls at the same time each have their own. At most ten wait afterwards.
+    const crowd = await Promise.all(Array.from({ length: 12 }, () => node('queryOne', 'SELECT CONNECTION_ID() AS id, SLEEP(0.3) AS s', '[]')))
+    assert.equal(new Set(crowd).size, 12)
+    await calm()
+    const open = `SELECT COUNT(*) AS n FROM information_schema.processlist WHERE user = '${names.sha.split('@')[0].replaceAll("'", '')}'`
+    // Three other addresses above can still have one each.
+    const total = JSON.parse(await node('queryOne', open, '[]')).n
+    assert.ok(total >= 10 && total <= 13, String(total))
+    // The database closed every connection. The next call opens another.
+    const ids = JSON.parse(await node('query', open.replace('COUNT(*) AS n', 'id'), '[]')).map(row => row.id)
+    const last = await which()
+    for (const id of ids) if (id !== last) native(root, 'execute', `KILL ${id}`, '[]')
+    admin(`KILL ${last}`)
+    await calm()
+    assert.ok(!ids.includes(await which()))
+    // A change that loses its connection is reported and never sent again.
+    admin(`CREATE TABLE ${database}.tries (at INT AUTO_INCREMENT PRIMARY KEY, id BIGINT) ENGINE=MyISAM`)
+    const victim = await which()
+    const lost = node('execute', 'INSERT INTO tries (id) SELECT CONNECTION_ID() + 0 * SLEEP(1) UNION ALL SELECT SLEEP(5)', '[]')
+    await calm()
+    admin(`KILL ${victim}`)
+    assert.match(await lost, /^!the database /)
+    assert.ok(JSON.parse(await node('queryOne', 'SELECT COUNT(*) AS n FROM tries', '[]')).n <= 1)
+    // A connection that opens after the time limit is closed and does nothing.
+    const { connect } = await import(pathToFileURL(join(folder, 'worker', 'node.mjs')))
+    const setTimer = globalThis.setTimeout
+    const old = `SELECT id FROM information_schema.processlist WHERE user = '${names.old}'`
+    for (const { id } of JSON.parse(native(root, 'query', old, '[]'))) native(root, 'execute', `KILL ${id}`, '[]')
+    await calm()
+    const pause = time => new Promise(done => setTimer(done, time))
+    let late = []
+    const slow = open => async (...to) => {
+      await pause(300)
+      late.push(open(...to))
+      return late.at(-1)
+    }
+    const binding = hyperdrive(names.sha, password)
+    globalThis.setTimeout = (work, time, ...rest) => setTimer(work, time === 30000 ? 100 : time, ...rest)
+    try {
+      server.useConnect(slow(connect))
+      const add = ['execute', 'INSERT INTO tries (id) VALUES (-1)', '[]']
+      for (const call of [direct('REQUIRED', names.old, 'plain'), (...call) => web({ HYPERDRIVE: { ...binding, connect: slow(binding.connect) } }, ...call)]) {
+        assert.equal(await call(...add), '!the database took too long to answer')
+      }
+      await pause(1000)
+    } finally {
+      globalThis.setTimeout = setTimer
+      server.useConnect(connect)
+    }
+    assert.equal(late.length, 2)
+    await Promise.race([Promise.all(late.map(socket => socket.closed)), pause(2000).then(() => assert.fail('a late connection stayed open'))])
+    assert.equal(await node('queryOne', 'SELECT COUNT(*) AS n FROM tries WHERE id = -1', '[]'), '{"n":0}')
+    // A waiting connection does not keep a program from ending.
+    const began = Date.now()
+    const ending = mode => execFileSync(process.execPath, ['--input-type=module', '-e', `
+      import { readFileSync } from 'node:fs'
+      import { run, useConnect } from './worker/host.mjs'
+      import { connect } from './worker/node.mjs'
+      useConnect(connect)
+      const program = new WebAssembly.Module(readFileSync('worker/program.wasm'))
+      for (let round = 0; round < 2; round++) console.log((await run(program, ['queryOne', 'SELECT CONNECTION_ID() AS id', '[]'], process.env)).trim())
+      `], { cwd: folder, encoding: 'utf8', env: { ...process.env, MYSQL_URL: mode } }).trim().split('\n')
+    for (const mode of ['REQUIRED', 'DISABLED']) {
+      const place = new URL(url)
+      place.searchParams.set('ssl-mode', mode)
+      const [one, two] = ending(String(place))
+      assert.match(one, /^{"id":\d+}$/)
+      assert.equal(one, two, mode)
+    }
+    assert.ok(Date.now() - began < 15000)
+    // A Worker opens its own each time. Hyperdrive keeps the real ones.
+    assert.notEqual(await which((...call) => web(env, ...call)), await which((...call) => web(env, ...call)))
+
     const missing = { HYPERDRIVE: { ...env.HYPERDRIVE, connect: () => { throw new Error('secret') } } }
     assert.equal(await web(missing, 'query', 'SELECT 1', '[]'), '!could not connect to the database')
     const postgres = { HYPERDRIVE: { ...env.HYPERDRIVE, connectionString: 'postgres://x' } }
