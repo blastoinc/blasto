@@ -392,6 +392,10 @@
       "name": "headersEnv"
     },
     {
+      "description": "Fields to add to a JSON or form body, with values from environment variables.",
+      "name": "bodyEnv"
+    },
+    {
       "description": "The name of a service binding. The request goes straight to that Worker. Workers only.",
       "name": "serviceBinding"
     },

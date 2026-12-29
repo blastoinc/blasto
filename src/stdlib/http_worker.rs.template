@@ -81,7 +81,7 @@ fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
         BlastoHttpShape::Socket => "socket",
     };
     format!(
-        r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"serviceBinding":{},"jsonEnv":[{}],"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{},"stream":{stream}}}"#,
+        r#"{{"module":"http","method":{},"url":{},"headers":[{}],"secrets":[{}],"queryEnv":[{}],"basicEnv":{},"serviceBinding":{},"jsonEnv":[{}],"form":{},"body":{},"bodyBase64":"{}","shape":"{}","maxBytes":{},"redirects":{},"retries":{},"retryDelayMs":{},"timeoutMs":{},"stream":{stream}}}"#,
         quoted(request.method),
         quoted(&request.url),
         headers.join(","),
@@ -90,6 +90,7 @@ fn blasto_http_message(request: &BlastoHttpRequest, stream: u32) -> String {
         basic,
         service,
         json_env.join(","),
+        request.form,
         body,
         bytes,
         shape,

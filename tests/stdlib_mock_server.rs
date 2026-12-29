@@ -193,6 +193,8 @@ const HTTP: &[(&str, &str)] = &[
         r#"get(url, { followRedirects: true, bearerEnv: "CAFE_TOKEN", headersEnv: { "X-Api-Key": "CAFE_KEY" }, headers: { "X-Note": text } })"#,
     ),
     ("secret", r#"get(url, { bearerEnv: "CAFE_TOKEN", headersEnv: { "X-Api-Key": "CAFE_KEY" } })"#),
+    ("secretJson", r#"postFull(url, text, { bodyEnv: { "pass-code": "CAFE_KEY" } })"#),
+    ("secretForm", r#"postForm(url, text, { bodyEnv: { key: "CAFE_KEY" } })"#),
     ("retry", "get(url, { maxRetries: 2, retryDelayMs: 1 })"),
     ("retrySlow", "get(url, { maxRetries: 2, retryDelayMs: 30000 })"),
     (
@@ -564,6 +566,34 @@ fn secrets_stay_on_their_own_site(program: &Program) {
     let seen = mock.only();
     assert_eq!(seen.header("authorization"), "Bearer sample-token");
     assert_eq!(seen.header("x-api-key"), "sample-key");
+
+    // A secret can also be a field of the body, next to the program's own.
+    for (action, text, body) in [
+        (
+            "secretJson",
+            r#"{"id":12345678901234567890}"#,
+            r#"{"pass-code":"sample-key","id":12345678901234567890}"#,
+        ),
+        ("secretJson", "", r#"{"pass-code":"sample-key"}"#),
+        (
+            "secretForm",
+            r#"{"item":"Mint tea"}"#,
+            "key=sample-key&item=Mint+tea",
+        ),
+        ("secretForm", "{}", "key=sample-key"),
+    ] {
+        let mock = Mock::always(200, "ok");
+        program.call(action, &mock.at("/"), text).unwrap();
+        let seen = mock.only();
+        let form = action == "secretForm";
+        let kind = if form {
+            "application/x-www-form-urlencoded"
+        } else {
+            "application/json"
+        };
+        assert_eq!(seen.header("content-type"), kind);
+        assert_eq!(String::from_utf8(seen.body).unwrap(), body);
+    }
 
     // The other site sends the call back. The secret must not return either.
     let home = Arc::new(OnceLock::<String>::new());
