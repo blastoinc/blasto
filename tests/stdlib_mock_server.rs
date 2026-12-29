@@ -584,7 +584,15 @@ fn secrets_stay_on_their_own_site(program: &Program) {
     ] {
         let mock = Mock::always(200, "ok");
         program.call(action, &mock.at("/"), text).unwrap();
-        assert_eq!(String::from_utf8(mock.only().body).unwrap(), body);
+        let seen = mock.only();
+        let form = action == "secretForm";
+        let kind = if form {
+            "application/x-www-form-urlencoded"
+        } else {
+            "application/json"
+        };
+        assert_eq!(seen.header("content-type"), kind);
+        assert_eq!(String::from_utf8(seen.body).unwrap(), body);
     }
 
     // The other site sends the call back. The secret must not return either.

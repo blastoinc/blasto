@@ -270,15 +270,29 @@ mod runtime {
         }
         let sent = read(blasto_http_post_form(url(), "{}".into(), options()));
         assert_eq!((&sent["form"], &sent["body"]), (&true.into(), &"".into()));
-        let form = BlastoHttpOptions {
+        let kind = r#"["Content-Type","application/x-www-form-urlencoded"]"#;
+        assert!(sent["headers"].to_string().contains(kind));
+        let form = || BlastoHttpOptions {
             headers: vec![("content-type", "application/x-www-form-urlencoded".into())],
             ..options()
         };
-        let sent = read(blasto_http_post_full(url(), "a=1".into(), form));
+        let sent = read(blasto_http_post_full(url(), "a=1&licens=2".into(), form()));
         assert_eq!(
             (&sent["form"], &sent["body"]),
-            (&true.into(), &"a=1".into())
+            (&true.into(), &"a=1&licens=2".into())
         );
+        for taken in ["license=mine", "a=1&%6cicen%73e=mine", "a=1&license"] {
+            let error = blasto_http_post_full(url(), taken.into(), form()).unwrap_err();
+            assert_eq!(error, "the body already has a field named license");
+        }
+        for odd in ["%", "a%6", "%zz=1", "%c3%28=1", "&=&"] {
+            assert!(
+                blasto_http_post_full(url(), odd.into(), form()).is_ok(),
+                "{odd}"
+            );
+        }
+        let mine = "{\"license\":\"mine\"}".to_owned();
+        assert!(blasto_http_post_form(url(), mine, options()).is_err());
 
         for body in ["[1]", "tea", "{\"cups\":2", "\"tea\""] {
             let error = blasto_http_post(url(), body.into(), options()).unwrap_err();
