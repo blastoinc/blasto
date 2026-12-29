@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send mail through a private server
+
+Source preview. `send(mail, { relay: true })` sends through a mail server that trusts its own network and asks for no password. Blasto Pulse supports such servers today, and `blasto:smtp` always wanted a user name and password.
+
+- A relay never reads or sends a user name or password. A call that also names one fails.
+- With `smtp://` nothing is encrypted, even if the server offers it, because private servers often have a certificate that nobody can check. `smtps://` still checks the certificate.
+- Without `relay`, nothing changed. A server away from the computer still needs encryption.
+
+`tests/smtp_worker.mjs` compares the mail from a native program, a Worker and Node.js. [language.blastospec](spec/language.blastospec) revision 81 updates the mail rule for owner review. No website or package was published.
+
 ## Stop a long reply early
 
 Source preview. `maxBytes` in `blasto:http` sets the most bytes a reply may have. Blasto Pulse reads public pages from other sites and stops each one at 256 KiB, which the fixed limit of 1 MiB could not do. The option can only lower a limit. A longer reply fails with a reason and is not downloaded further. Open replies refuse the option, because they are read in parts.

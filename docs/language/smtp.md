@@ -65,7 +65,7 @@ Put text from a visitor through `JSON.stringify`, as the program above does. A l
 | `smtp://mail.example.com` | Starts on port 587, then switches to an encrypted connection. |
 | `smtp://127.0.0.1:2525` | A practice server on your own computer. It can skip encryption. |
 
-Blasto checks the server's certificate before it sends the password. If a server away from your computer offers no encryption, the call fails and nothing is sent.
+Blasto checks the server's certificate before it sends the password. If a server away from your computer offers no encryption, the call fails and nothing is sent. Only [`relay`](#use-a-mail-server-on-your-own-network) allows that.
 
 ## Sign in with an access token
 
@@ -76,6 +76,16 @@ send(mail, { accessTokenEnv: "MAIL_TOKEN" })
 ```
 
 A token stops working after a while, often an hour. Blasto does not renew a token in a variable. To send mail for people who sign in themselves, use a [connected account](oauth.md#read-and-send-mail).
+
+## Use a mail server on your own network
+
+Some offices have a mail server that takes mail from every computer in the building. It has no user name or password. Add `relay: true` for a server like that. The message must name its sender in `from`.
+
+```text
+send(mail, { relay: true })
+```
+
+Only `SMTP_URL` is needed, such as `smtp://mail.office.lan:25`. With `smtp://`, anyone on that network can read the message, so use this only on a network you trust. With `smtps://`, the connection is encrypted and Blasto checks the certificate.
 
 ## Use it in a Cloudflare Worker
 
@@ -102,6 +112,7 @@ On your own Node.js server, call [`useConnect`](worker.md#run-it-on-your-own-ser
 | `tokenEnv` | `"SMTP_PASSWORD"` | The variable with the password. |
 | `accessTokenEnv` | none | The variable with an access token, to use instead of a password. |
 | `user` | none | The user name for this call, in place of `userEnv`. |
+| `relay` | `false` | Send without signing in, through a server on your own network. |
 | `account` | none | Someone's [connected account](oauth.md#read-and-send-mail), in place of a password. |
 
 ## Limits
