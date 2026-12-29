@@ -176,7 +176,7 @@ jobs:
           node --no-warnings tests/redis.mjs "$CLI"
           # The cluster test needs Redis 7. Ubuntu 22.04 has an older one.
           name=redis-7.2.11
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/redis.tgz" "https://download.redis.io/releases/$name.tar.gz"
+          curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/redis.tgz" "https://download.redis.io/releases/$name.tar.gz"
           echo "2f9886eca68d30114ad6a01da65631f8007d802fd3e6c9fac711251e6390323d  $RUNNER_TEMP/redis.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/redis.tgz" -C "$RUNNER_TEMP"
           make -C "$RUNNER_TEMP/$name" -j4 MALLOC=libc redis-server > /dev/null
@@ -190,7 +190,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           name=mongodb-linux-x86_64-ubuntu2204-8.0.4
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mongodb.tgz" "https://fastdl.mongodb.org/linux/$name.tgz"
+          curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/mongodb.tgz" "https://fastdl.mongodb.org/linux/$name.tgz"
           echo "379af0b4faeb8d5263ed4024ff0781021578fbbc0744b368c245fa8045824155  $RUNNER_TEMP/mongodb.tgz" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/mongodb.tgz" -C "$RUNNER_TEMP"
           node --no-warnings tests/mongodb.mjs "$CLI" "$RUNNER_TEMP/$name/bin/mongod"
@@ -199,7 +199,9 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           name=kafka_2.13-4.4.0
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/kafka.tgz" "https://archive.apache.org/dist/kafka/4.4.0/$name.tgz"
+          # The main server has only recent versions. The archive has them all, but can be down.
+          curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/kafka.tgz" "https://downloads.apache.org/kafka/4.4.0/$name.tgz" ||
+            curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/kafka.tgz" "https://archive.apache.org/dist/kafka/4.4.0/$name.tgz"
           echo "f5ceba8a265ab6bb2d68362b1f6859a95e15d60ef92ba83b43fdf065b557dc18e98d6383c15b9977320e25b3a2c8b6f11decb17b0fa6c0f163423793a0eb95cb  $RUNNER_TEMP/kafka.tgz" | sha512sum -c -
           tar -xzf "$RUNNER_TEMP/kafka.tgz" -C "$RUNNER_TEMP"
           # Kafka 4 needs Java 17. The runner has it, but uses an older one.
