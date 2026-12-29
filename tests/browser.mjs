@@ -304,6 +304,28 @@ function main(): void { console.log("shop-example-main"); }`
   assert.throws(() => publicApi.value())
   assert.equal(publicApi.value(0), 7)
 
+  // One module can hold several helpers. Other exports stay out.
+  const kit = join(cwd, 'kit')
+  writeFileSync(file, `export function half(n: float): float { return n / 2.0; }
+export function label(n: u8, short: boolean): string { return short ? \`\${n}\` : \`Box \${n}\`; }
+export function other(): string { return "unused-kit-note"; }
+function main(): void { console.log(half(1.0)); }`)
+  run(['build', file, ...flags('half'), '--function', 'label', '--release', '-o', kit])
+  const kitBytes = readFileSync(join(kit, 'program.wasm'))
+  assert.ok(!kitBytes.includes('unused-kit-note'))
+  const kitProgram = new WebAssembly.Module(kitBytes)
+  const kitModule = await import(pathToFileURL(join(kit, 'blasto.mjs')).href)
+  const both = await kitModule.Blasto.load(kitProgram)
+  assert.deepEqual(Object.keys(both), ['half', 'label'])
+  assert.equal(both.label(3, false), 'Box 3')
+  assert.equal(both.label(3, true), '3')
+  for (const n of [0, 5, 0.1, -2.5, 1e-9, 1e21, 5e-324, Number.MAX_VALUE]) assert.equal(both.half(n), n / 2)
+  assert.ok(Object.is(both.half(-0), 0))
+  for (const args of [[], [1, 2], ['1'], [1n], [NaN], [Infinity], [null]]) assert.throws(() => both.half(...args))
+  assert.throws(() => both.label(256, true))
+  await assert.rejects(kitModule.Blasto.load(program), /signature/) // Another build.
+  await assert.rejects(Blasto.load(kitProgram), /signature/)
+
   const rejected = join(cwd, 'rejected')
   for (const [code, options] of [
     [standalone, flags('value')],
@@ -314,7 +336,10 @@ function main(): void { console.log("shop-example-main"); }`
     [standalone.replace('console.log("shop-example-main");', 'console.log(value(false));'), [...flags('value'), '--public-get']],
     [grouped, flags('guest.extra')],
     [source, ['--emit=browser']], [source, ['--function', 'seating']],
-    [source, [...flags('seating'), '--function', 'extra']],
+    [source, [...flags('seating'), '--function', 'seating']],
+    [source, [...flags('seating'), '--function', 'missing']],
+    [source, [...flags('seating'), '--function', '--release']],
+    [shared, [...flags('remaining'), '--function', 'staffNote']],
     [source, [...flags('seating'), '--emit=rust']],
     [source, [...flags('seating'), '--target', 'x86_64-unknown-linux-gnu']],
     [source, flags('missing')], [source, flags('main')],

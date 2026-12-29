@@ -110,7 +110,7 @@ Write a decimal point for a `float`, as in `3.0`. A plain `3` is a whole number,
 - A float is always a real number. Dividing by zero or going past the largest float stops the program, so `NaN` and infinity never appear.
 - Floats store most fractions approximately, so `0.1 + 0.2` prints `0.30000000000000004`. **Keep money in whole cents** with an integer type.
 
-A float works in `main` inputs, helpers, lists, interfaces, tests and JSON. A route cannot take or return one.
+A float works in `main` inputs, helpers, lists, interfaces, tests and JSON. In the source preview, a [browser function](cli.md#pass-values-between-javascript-and-blasto) can take and return one. A route cannot.
 
 ## Count by name with a Map
 

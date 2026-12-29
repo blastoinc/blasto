@@ -512,6 +512,16 @@ Try the [shopping list](https://github.com/blastoinc/blasto/tree/main/examples/s
 - Call `shop.seating(5)` without `await`. Each call runs synchronously in a fresh WebAssembly instance. Long calculations can block the page. Failed loads reject the promise and failed calls throw an error.
 - `seating` is a method on the JavaScript object. The generated module passes WASI arguments to the compiled program and reads its printed result. The Wasm file has no direct `seating` export.
 
+### Call several functions from one module
+
+**Source preview.** A page may need both the row and the price. Repeat `--function` for each helper, up to 64. Export each one in the entry file.
+
+```sh
+target/release/blasto build shop.blasto --emit=browser --function seating --function price --release -o public/shop-kit
+```
+
+JavaScript loads the module once and gets one method for each name, as in `shop.seating(5)` and `shop.price(5)`. Helpers you do not name stay out of the file. List each name once.
+
 ### Build the same calculation for a page and a Worker
 
 **Source preview.** The [pottery class](https://github.com/blastoinc/blasto/tree/main/examples/check-in) shows three seats left after two arrivals. From this checkout, use a new directory for each build.
@@ -529,7 +539,7 @@ For a [range of item numbers](web.md#limit-a-get-input), the browser checks both
 
 With `--public-get`, the selected function must have an `@GET` route. For a file without exports or interfaces, this flag alone can share a self-contained handler. It can use built-ins but cannot call other helpers or itself. Review its whole body, including strings.
 
-In a file with any `export`, select only an [exported function](syntax.md#share-a-public-calculation). The flag cannot expose a private handler. An exported helper also works without the flag. With local imports, choose an exported function declared in the entry file. Blasto checks every file, then builds the page module from that function, the public helpers and interfaces it uses, and the runtime. Private helpers, other exports, tests and HTTP routes stay out. JavaScript gets one method. In a file with neither routes nor exports you can still select any eligible helper. Treat that whole file as public.
+In a file with any `export`, select only an [exported function](syntax.md#share-a-public-calculation). The flag cannot expose a private handler. An exported helper also works without the flag. With local imports, choose an exported function declared in the entry file. Blasto checks every file, then builds the page module from that function, the public helpers and interfaces it uses, and the runtime. Private helpers, other exports, tests and HTTP routes stay out. JavaScript gets one method for each `--function`. In a file with neither routes nor exports you can still select any eligible helper. Treat that whole file as public.
 
 ### Pass values between JavaScript and Blasto
 
@@ -537,6 +547,7 @@ Supply up to 32 arguments in declaration order. Use the same types for results. 
 
 - For `u8`, `u16`, `u32`, `i8`, `i16` and `i32`, use JavaScript numbers that are whole and within the declared range.
 - For `u64` and `i64`, use JavaScript `BigInt` values such as `5n`.
+- **Source preview.** For `float`, use any finite JavaScript number. `NaN` and infinity are rejected, and `-0` arrives as `0`.
 - For `boolean`, use `true` or `false`. For `string`, use a string. Each string argument can contain up to 4,096 UTF-8 bytes. NUL characters and unpaired UTF-16 surrogates are rejected.
 - Output is limited to 1 MiB per call. These limits do not make untrusted programs safe to run.
 

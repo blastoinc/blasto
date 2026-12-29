@@ -108,10 +108,10 @@
   Example: `blasto build examples/hello.blasto -o hello`
   Example: `blasto build examples/hello.blasto --emit=asm`
   Example: `blasto build examples/web.blasto --emit=server -o target/server`
-- `blasto build [file] --emit=browser --function name` — Call one pure helper from JavaScript.
+- `blasto build [file] --emit=browser --function name [--function name...]` — Call pure helpers from JavaScript.
   Category: build
   - `--emit=browser`: Build a browser module.
-  - `--function`: Name the pure helper JavaScript can call.
+  - `--function`: Name a pure helper JavaScript can call. Repeat it for up to 64 helpers.
   - `--public-get`: Select a self-contained @GET handler.
   - `--release`: Build with release optimizations.
   - `-o`: Write the browser files to this directory.
