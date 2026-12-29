@@ -1,6 +1,9 @@
 // Check every call here. Reasons are fixed text. They never repeat a path or
 // what a file holds.
 const BLASTO_FS_LIMIT: usize = 1024 * 1024;
+// The most that one request can carry to another service.
+const BLASTO_FS_LARGE: usize = 16 * BLASTO_FS_LIMIT;
+const BLASTO_FS_LETTERS: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn blasto_fs_read_bytes(path: String) -> Result<Vec<u8>, String> {
     let bytes = blasto_fs_bytes(blasto_fs_path(&path)?, 0, BLASTO_FS_LIMIT as u64 + 1)?;
@@ -8,6 +11,60 @@ fn blasto_fs_read_bytes(path: String) -> Result<Vec<u8>, String> {
         return Err("the file exceeds 1 MiB".into());
     }
     Ok(bytes)
+}
+
+fn blasto_fs_read_base64(path: String) -> Result<String, String> {
+    let bytes = blasto_fs_bytes(blasto_fs_path(&path)?, 0, BLASTO_FS_LARGE as u64 + 1)?;
+    if bytes.len() > BLASTO_FS_LARGE {
+        return Err("the file exceeds 16 MiB".into());
+    }
+    let mut text = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for part in bytes.chunks(3) {
+        let bits = part.iter().fold(0, |bits, byte| bits << 8 | u32::from(*byte)) << (8 * (3 - part.len()));
+        for at in 0..4 {
+            let letter = BLASTO_FS_LETTERS[(bits >> (18 - 6 * at) & 63) as usize];
+            text.push(if at <= part.len() { char::from(letter) } else { '=' });
+        }
+    }
+    Ok(text)
+}
+
+fn blasto_fs_write_base64(path: String, content: String) -> Result<String, String> {
+    let path = blasto_fs_path(&path)?;
+    let bytes = blasto_fs_unbase64(&content).ok_or("write the file as base64 text")?;
+    if bytes.len() > BLASTO_FS_LARGE {
+        return Err("the content exceeds 16 MiB".into());
+    }
+    blasto_fs_transport("write", path, &bytes)
+}
+
+fn blasto_fs_unbase64(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 4 != 0 {
+        return None;
+    }
+    let text = text.strip_suffix('=').map_or(text, |text| text.strip_suffix('=').unwrap_or(text));
+    let mut bytes = Vec::with_capacity(text.len() / 4 * 3 + 2);
+    for part in text.as_bytes().chunks(4) {
+        let mut bits: u32 = 0;
+        for letter in part {
+            let value = match letter {
+                b'A'..=b'Z' => letter - b'A',
+                b'a'..=b'z' => letter - b'a' + 26,
+                b'0'..=b'9' => letter - b'0' + 52,
+                b'+' => 62,
+                b'/' => 63,
+                _ => return None,
+            };
+            bits = bits << 6 | u32::from(value);
+        }
+        let all = (bits << (6 * (4 - part.len()))).to_be_bytes();
+        // The bits after the last byte must be empty, so one file has one text.
+        if all[part.len()..].iter().any(|byte| *byte != 0) {
+            return None;
+        }
+        bytes.extend_from_slice(&all[1..part.len()]);
+    }
+    Some(bytes)
 }
 
 /// Read some bytes from the middle of a file. Fewer come back at its end.

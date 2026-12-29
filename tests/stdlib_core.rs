@@ -430,7 +430,7 @@ function main(): void {
 #[test]
 fn a_program_can_keep_a_photo_on_disk() {
     let work = Work::new(
-        r#"import { writeBytes, appendBytes, readPart, copyFile, moveFile, fileInfo, removeDir, createDir, exists, readBytes } from "blasto:fs";
+        r#"import { writeBytes, appendBytes, readPart, copyFile, moveFile, fileInfo, removeDir, createDir, exists, readBytes, readBase64, writeBase64 } from "blasto:fs";
 interface Info { size: u32; folder: boolean; changed: string; }
 function main(): void {
     writeBytes("tea.png", Bytes.fromBase64("AP8K"));
@@ -445,12 +445,17 @@ function main(): void {
     console.log(info.folder);
     createDir("empty");
     console.log(removeDir("empty"));
+    writeBase64("new.png", readBase64("old.png"));
+    console.log(readBase64("new.png"));
 }"#,
     );
     let output = work.run(&["run", "cafe.blasto"]);
     let said = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
     let problem = String::from_utf8_lossy(&output.stderr);
-    assert_eq!(said, "AP8KAAE=\n/woA\nfalse\n5\nfalse\nOK\n", "{problem}");
+    assert_eq!(
+        said, "AP8KAAE=\n/woA\nfalse\n5\nfalse\nOK\nAP8KAAE=\n",
+        "{problem}"
+    );
 }
 
 #[test]

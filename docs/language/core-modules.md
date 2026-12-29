@@ -109,6 +109,8 @@ function main(): void {
 | `appendText(path, content)` | `OK`. It adds to the end of the file or makes a new one. |
 | `writeBytes(path, content)` | `OK`. The same as `writeText`, for a photo or any other bytes. |
 | `appendBytes(path, content)` | `OK`. It adds bytes to the end of the file or makes a new one. |
+| `readBase64(path)` | Any file as base64 text, up to 16 MiB. Pass it on to a call that sends a file. |
+| `writeBase64(path, content)` | `OK`. It turns base64 text back into the file, up to 16 MiB. |
 | `readPart(path, start, size)` | Up to `size` bytes, starting after the first `start` bytes. Near the end of the file you get fewer, and after it none. |
 | `exists(path)` | `true` if there is a file or folder with this path. |
 | `fileInfo(path)` | JSON such as `{"size":4,"folder":false,"changed":"1798018200000"}`. The size is in bytes. The time counts milliseconds, like `nowUnixMs`. |
@@ -125,8 +127,14 @@ Save a photo from a website like this. `getBytes` comes from [`blasto:http`](htt
 writeBytes("tea.png", Bytes.fromBase64(getBytes("https://example.com/tea.png")));
 ```
 
+Send a large file from your disk to [Amazon S3](s3.md) like this, and save it again with `writeBase64("film.mp4", getBytes("cafe", "film.mp4"))`.
+
+```text
+put("cafe", "film.mp4", readBase64("film.mp4"), { headers: { "Content-Type": "video/mp4;base64" } });
+```
+
 - A path such as `menu.txt` starts from the folder where you run the program.
-- One call saves or reads up to 1 MiB. Read a larger file with `readPart`, one part after the other, and save one with `appendBytes`.
+- Most calls save or read up to 1 MiB, and the two with `Base64` in their name up to 16 MiB. Read a larger file with `readPart`, one part after the other, and save one with `appendBytes`.
 - `readText` fails for a longer file or for one that is not UTF-8 text, such as a photo.
 - Do not let a visitor choose the path. They could read or replace any file the program can reach.
 - Two programs that write the same file at once can lose text. Use a [database](sql.md) for shared data.

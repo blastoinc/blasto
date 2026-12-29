@@ -105,6 +105,39 @@
       }
     },
     {
+      "description": "Read any file of up to 16 MiB as base64 text.",
+      "example": "readBase64(\"film.mp4\")",
+      "inputs": [
+        "path: string"
+      ],
+      "name": "readBase64",
+      "result": "string",
+      "signature": "readBase64(path: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": false
+      }
+    },
+    {
+      "description": "Save base64 text of up to 16 MiB as the file it stands for. Return OK.",
+      "example": "writeBase64(\"film.mp4\", film)",
+      "inputs": [
+        "path: string",
+        "content: string"
+      ],
+      "name": "writeBase64",
+      "result": "string",
+      "signature": "writeBase64(path: string, content: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": false
+      }
+    },
+    {
       "description": "Read some bytes of a large file, from a start and up to a size.",
       "example": "readPart(\"film.mp4\", 0, 65536)",
       "inputs": [

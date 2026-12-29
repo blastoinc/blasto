@@ -54,6 +54,22 @@ Add bytes to the end of a file or create a new one. Return OK.
 
 Example: `appendBytes("photo.png", more)`
 
+## readBase64
+
+`readBase64(path: string): string`
+
+Read any file of up to 16 MiB as base64 text.
+
+Example: `readBase64("film.mp4")`
+
+## writeBase64
+
+`writeBase64(path: string, content: string): string`
+
+Save base64 text of up to 16 MiB as the file it stands for. Return OK.
+
+Example: `writeBase64("film.mp4", film)`
+
 ## readPart
 
 `readPart(path: string, start: u32, size: u32): bytes`

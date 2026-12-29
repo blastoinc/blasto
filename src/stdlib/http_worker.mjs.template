@@ -40,7 +40,13 @@ async function host_http(request, env, run) {
         ? String(new URLSearchParams([[name, secret]]))
         : `${JSON.stringify(name)}:${JSON.stringify(secret)}`)
     }
-    if (bytes) bytes = new Uint8Array([...new TextEncoder().encode(fields.join('&') + '&'), ...bytes])
+    if (bytes) {
+      const first = new TextEncoder().encode(fields.join('&') + '&')
+      const all = new Uint8Array(first.length + bytes.length)
+      all.set(first)
+      all.set(bytes, first.length)
+      bytes = all
+    }
     else if (request.form) bodyText = [...fields, ...bodyText ? [bodyText] : []].join('&')
     else bodyText = `{${fields}${bodyText === '{}' ? '' : ','}${bodyText.slice(1)}`
   }
