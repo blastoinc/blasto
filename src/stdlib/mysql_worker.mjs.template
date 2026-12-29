@@ -27,7 +27,9 @@ async function host_mysql(request, env) {
       // The caller already has an answer, so do not start now.
       if (over) return session?.close()
       if (!session) {
-        session = mysqlSession(await hyperdrive.connect(), hyperdrive)
+        const socket = await hyperdrive.connect()
+        if (over) return socket.close()
+        session = mysqlSession(socket, hyperdrive)
         await session.login()
       }
       return session.answer(request.action, statements)

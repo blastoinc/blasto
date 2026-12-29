@@ -341,6 +341,35 @@ try {
     admin(`KILL ${victim}`)
     assert.match(await lost, /^!the database /)
     assert.ok(JSON.parse(await node('queryOne', 'SELECT COUNT(*) AS n FROM tries', '[]')).n <= 1)
+    // A connection that opens after the time limit is closed and does nothing.
+    const { connect } = await import(pathToFileURL(join(folder, 'worker', 'node.mjs')))
+    const setTimer = globalThis.setTimeout
+    const old = `SELECT id FROM information_schema.processlist WHERE user = '${names.old}'`
+    for (const { id } of JSON.parse(native(root, 'query', old, '[]'))) native(root, 'execute', `KILL ${id}`, '[]')
+    await calm()
+    const pause = time => new Promise(done => setTimer(done, time))
+    let late = []
+    const slow = open => async (...to) => {
+      await pause(300)
+      late.push(open(...to))
+      return late.at(-1)
+    }
+    const binding = hyperdrive(names.sha, password)
+    globalThis.setTimeout = (work, time, ...rest) => setTimer(work, time === 30000 ? 100 : time, ...rest)
+    try {
+      server.useConnect(slow(connect))
+      const add = ['execute', 'INSERT INTO tries (id) VALUES (-1)', '[]']
+      for (const call of [direct('REQUIRED', names.old, 'plain'), (...call) => web({ HYPERDRIVE: { ...binding, connect: slow(binding.connect) } }, ...call)]) {
+        assert.equal(await call(...add), '!the database took too long to answer')
+      }
+      await pause(1000)
+    } finally {
+      globalThis.setTimeout = setTimer
+      server.useConnect(connect)
+    }
+    assert.equal(late.length, 2)
+    await Promise.race([Promise.all(late.map(socket => socket.closed)), pause(2000).then(() => assert.fail('a late connection stayed open'))])
+    assert.equal(await node('queryOne', 'SELECT COUNT(*) AS n FROM tries WHERE id = -1', '[]'), '{"n":0}')
     // A waiting connection does not keep a program from ending.
     const began = Date.now()
     const ending = mode => execFileSync(process.execPath, ['--input-type=module', '-e', `
