@@ -21,6 +21,14 @@ Source preview. `readBase64` and `writeBase64` in `blasto:fs` read and save a fi
 
 Tests save and read a file of exactly 16 MiB and refuse one more byte. [language.blastospec](spec/language.blastospec) revision 85 adds the two functions for owner review. No website or package was published.
 
+## Keep building when a download server is down
+
+The Linux build downloads Kafka, MongoDB and Redis to test against real servers. On 29 December 2026 `archive.apache.org` reset every connection, so each build stopped at Kafka after about 25 minutes.
+
+- Kafka now comes from the main Apache server first, and from the archive if that fails.
+- All three downloads also try again after a dropped connection.
+- Each file must still match its checksum, and every test still runs.
+
 ## Keep a key out of a request body
 
 Source preview. Some services want a key as a field in the body. `bodyEnv: { license_key: "CAFE_KEY" }` names the field and the variable, and the program never holds the key. Command Center needs this to check its license.
