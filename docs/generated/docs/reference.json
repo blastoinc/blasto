@@ -13746,6 +13746,10 @@
         {
           "description": "The time limit in milliseconds, up to 300000.",
           "name": "timeoutMs"
+        },
+        {
+          "description": "Accept a plain http address, for a server on your own network.",
+          "name": "allowHttp"
         }
       ],
       "summary": "Save, read and delete files in Amazon S3.",

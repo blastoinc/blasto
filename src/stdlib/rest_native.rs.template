@@ -119,7 +119,7 @@ fn blasto_rest_beside(
 fn blasto_rest_auth(
     request: &BlastoRestRequest,
 ) -> Result<Option<(&'static str, reqwest::header::HeaderValue)>, String> {
-    if matches!(request.auth, "routing" | "none" | "signed") {
+    if matches!(request.auth, "routing" | "none" | "signed" | "signed-open") {
         return Ok(None);
     }
     if request.auth == "basic" {
@@ -361,7 +361,7 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         }
     }
     let base = blasto_rest_intake(blasto_rest_base(&request)?, &request);
-    let url = blasto_rest_join(&base, &path)?;
+    let url = blasto_rest_join(&base, &path, request.auth == "signed-open")?;
     let mut auth = blasto_rest_beside(&request)?;
     auth.extend(blasto_rest_auth(&request)?);
     let client = blasto_rest_client().ok_or("could not start the HTTP client")?;
@@ -424,7 +424,7 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
         };
         let reply = match reply {
             // A caller who wants the whole reply still needs its text after this.
-            Some(mut reply) if full && request.auth == "signed" && !reply.status().is_success() => {
+            Some(mut reply) if full && request.auth.starts_with("signed") && !reply.status().is_success() => {
                 let header = named(&reply);
                 // The next read would take a broken connection for the end.
                 cut = reply.by_ref().take(65_536).read_to_end(&mut bytes).is_err();
@@ -433,7 +433,7 @@ fn blasto_rest_exchange(mut request: BlastoRestRequest) -> Result<String, String
             }
             Some(reply)
                 if !full
-                    && request.auth == "signed"
+                    && request.auth.starts_with("signed")
                     && !reply.status().is_success()
                     && !(follows && moved(reply.status().as_u16())) =>
             {

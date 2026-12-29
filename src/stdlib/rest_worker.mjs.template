@@ -1,10 +1,12 @@
 // Send one checked REST request with Workers fetch. A reply starts with "="
 // for text or "!" for a reason. Reasons never repeat a path or a key.
-function blastoRestBaseOk(url) {
+function blastoRestBaseOk(url, open = false) {
   if (typeof url !== 'string' || url.length > 2048 || /[^\x21-\x7e]/.test(url) || url.includes('@')) {
     return false
   }
   if (url.startsWith('https://') && url.length > 8) return true
+  // Plain http may also reach a server on the same private network.
+  if (open && /^http:\/\/[^/?#]/.test(url)) return true
   const local = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/|$)/
   return local.test(url)
 }
@@ -110,7 +112,7 @@ async function host_rest(request, env) {
   const maxBytes = maxMiB * 1024 * 1024
   const read = (name) => (typeof env?.[name] === 'string' ? env[name] : '')
   const token = read(request.tokenEnv)
-  if (!token && !['none', 'signed'].includes(request.auth)) return `!missing environment variable ${request.tokenEnv}`
+  if (!token && !['none', 'signed', 'signed-open'].includes(request.auth)) return `!missing environment variable ${request.tokenEnv}`
   if (!/^[\t -~]*$/.test(token)) {
     return `!environment variable ${request.tokenEnv} is not a valid header value`
   }
@@ -122,10 +124,10 @@ async function host_rest(request, env) {
   if (!base) {
     if (!request.defaultBase) return `!missing environment variable ${request.baseEnv}`
     base = request.defaultBase
-  } else if (!blastoRestBaseOk(base)) {
+  } else if (!blastoRestBaseOk(base, request.auth === 'signed-open')) {
     return `!environment variable ${request.baseEnv} is not a usable web address`
   }
-  if (!blastoRestBaseOk(base) && base !== request.defaultBase) {
+  if (!blastoRestBaseOk(base, request.auth === 'signed-open') && base !== request.defaultBase) {
     return `!environment variable ${request.baseEnv} is not a usable web address`
   }
   let path = request.path
@@ -165,7 +167,7 @@ async function host_rest(request, env) {
     const user = read(request.userEnv)
     if (!user) return `!missing environment variable ${request.userEnv}`
     headers.set('Authorization', `Basic ${blastoRestB64(`${user}:${token}`)}`)
-  } else if (['routing', 'none', 'signed'].includes(request.auth) || inAddress) {
+  } else if (['routing', 'none', 'signed', 'signed-open'].includes(request.auth) || inAddress) {
     // The key is already in its place, or this path takes none.
   } else if (dsn) {
     headers.set(request.authHeader, `Sentry sentry_version=7, sentry_client=blasto/1.0, sentry_key=${dsn.key}`)
@@ -225,10 +227,10 @@ async function host_rest(request, env) {
       const file = request.method === 'GET' && (request.bytes || request.action === 'download')
       const moved = () => file && [301, 302, 303, 307, 308].includes(response.status)
       const follows = ['gcp', 'azure'].includes(request.module) && moved()
-      const refused = !request.full && request.auth === 'signed' && !response.ok && !follows
+      const refused = !request.full && request.auth.startsWith('signed') && !response.ok && !follows
       let code = refused ? await blastoRestCode(response) : ''
       // A caller who wants the whole reply still needs its text after this.
-      if (request.full && request.auth === 'signed' && !response.ok && response.status !== 304) {
+      if (request.full && request.auth.startsWith('signed') && !response.ok && response.status !== 304) {
         const { status, headers } = response
         const chunks = []
         let size = 0
