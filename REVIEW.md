@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep MySQL connections on a Node.js server
+
+Source preview. The compiled host opened and closed a MySQL connection for every call. On a server that connects by address, each call paid for a new encrypted connection and a sign-in. The host now keeps up to ten connections for each address.
+
+- Between two calls it resets the connection and asks for the same character set again. MySQL then drops open work, locks, temporary tables and settings. A connection is closed instead if the call used `USE`, left rows unread or broke off.
+- A connection that waited more than a second must answer a ping first. After a statement is sent, a failure is an error and nothing is repeated.
+- Workers still open one connection for each call. Cloudflare does not allow a connection to be used by another request, and Hyperdrive keeps the real ones.
+- `node.mjs` connections have `ref` and `unref`, so a waiting one does not keep a program from ending.
+
+`tests/mysql_worker.mjs` checks this on a real server: what a call can leave behind, twelve calls at once, closed and killed connections, and a program that ends by itself.
+
 ## Send a file of any size to S3
 
 Source preview. `link("PUT", bucket, key)` in `blasto:s3` returns a signed address that another program can use for that one file until it expires. A file passes through a Blasto program as text, so it could hold at most 16 MiB, or 4 MiB in a Worker. With a link, the file never enters the program. Blasto Pulse, Command Center and Blasto Core need this for large files.
