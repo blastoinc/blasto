@@ -80,6 +80,7 @@ const calls = port => {
     json: `postJson(${at('/json')}, "{}")`,
     secretJson: `postFull(${at('/secret-json')}, '{"id":12345678901234567890}', { bodyEnv: { "pass-code": "CAFE_KEY" } })`,
     secretForm: `postForm(${at('/secret-form')}, '{"item":"Mint tea"}', { bodyEnv: { key: "CAFE_KEY", token: "CAFE_TOKEN" } })`,
+    secretBytes: `postBytes(${at('/secret-bytes')}, "eD3/", { headers: { "Content-Type": "application/x-www-form-urlencoded" }, bodyEnv: { key: "CAFE_KEY" } })`,
     secretOnlyForm: `postForm(${at('/secret-only-form')}, "{}", { bodyEnv: { key: "CAFE_KEY" } })`,
     secretOnly: `post(${at('/secret-only')}, "", { bodyEnv: { key: "CAFE_KEY" } })`,
     busy: `post(${at('/busy')}, "{}", { maxRetries: 2, retryDelayMs: 20000, idempotencyKey: "order-7" })`,
@@ -142,7 +143,7 @@ try {
   await new Promise(ready => server.listen(0, '127.0.0.1', ready))
   const { port } = server.address()
   const names = {
-    http: ['get', 'post', 'getFull', 'postFull', 'getBytes', 'requestBytes', 'postForm', 'postMultipart', 'postJson'],
+    http: ['get', 'post', 'getFull', 'postFull', 'getBytes', 'postBytes', 'requestBytes', 'postForm', 'postMultipart', 'postJson'],
     sql: ['query', 'queryOne', 'transaction'],
   }
   let source = Object.entries(names)
@@ -208,11 +209,12 @@ const program = new WebAssembly.Module(readFileSync(${JSON.stringify(wasm)}))`,
   assert.deepEqual([...last('/upload').body], [0xff, 0, 0x10])
   await call('form')
   assert.equal(last('/form').body.toString(), 'item=Mint+tea&count=2')
-  for (const name of ['secretJson', 'secretForm', 'secretOnlyForm', 'secretOnly']) await call(name)
+  for (const name of ['secretJson', 'secretForm', 'secretBytes', 'secretOnlyForm', 'secretOnly']) await call(name)
   // The Worker adds a secret field without changing the rest of the body.
   const secretJson = '{"pass-code":"sample-key","id":12345678901234567890}'
   assert.equal(last('/secret-json').body.toString(), secretJson)
   assert.equal(last('/secret-form').body.toString(), 'key=sample-key&token=sample-token&item=Mint+tea')
+  assert.deepEqual(last('/secret-bytes').body, Buffer.from('key=sample-key&x=\xff', 'latin1'))
   assert.equal(last('/secret-only-form').body.toString(), 'key=sample-key')
   assert.equal(last('/secret-only-form').headers['content-type'], 'application/x-www-form-urlencoded')
   assert.equal(last('/secret-only').headers['content-type'], 'application/json')
