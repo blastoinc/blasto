@@ -23,7 +23,7 @@ async function host_smtp(request, env) {
 }
 
 async function smtpRun(request, env, opened, sending) {
-  const { sign, relay } = request
+  const { sign, relay, startTls } = request
   // A connected account brings its own token and address.
   const byToken = Boolean(sign.token || request.token)
   const [url, user, password] = [
@@ -51,8 +51,8 @@ async function smtpRun(request, env, opened, sending) {
   if ((await line.read()).code !== 220) throw 'the mail server is not ready'
   let offers = await line.hello()
   // Send to a relay as the address says. A private server often has a
-  // certificate that nobody can check.
-  if (!secure && !relay) {
+  // certificate that nobody can check. startTls asks for one that Blasto can.
+  if (!secure && (!relay || startTls)) {
     if (offers.includes('STARTTLS')) {
       // Anything sent before the safe connection could be forged.
       if ((await line.ask('STARTTLS\r\n')).code !== 220 || line.held()) {
@@ -63,7 +63,7 @@ async function smtpRun(request, env, opened, sending) {
       opened(socket)
       line = smtpLine(socket)
       offers = await line.hello()
-    } else if (!local) {
+    } else if (!local || startTls) {
       throw 'the mail server does not offer a safe connection, so nothing was sent'
     }
   }

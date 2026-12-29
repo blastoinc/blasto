@@ -2,6 +2,15 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Encrypt mail to a server without a password
+
+Source preview. `send(mail, { relay: true, startTls: true })` switches an `smtp://` connection to encryption before it sends anything. Command Center supports a mail server that needs no password but does need encryption, and `relay` alone sent such mail unencrypted.
+
+- If the server offers no encryption or its certificate cannot be trusted, nothing is sent. That also holds for a server on the same computer.
+- Without `startTls`, nothing changed.
+
+`tests/smtp_worker.mjs` checks a native program, a Worker and Node.js. [language.blastospec](spec/language.blastospec) revision 83 updates the mail rule for owner review. No website or package was published.
+
 ## Save files on a private S3 server
 
 Source preview. `allowHttp: true` in `blasto:s3` accepts a plain `http` address, such as `http://storage:9000` for a MinIO server on a private network. Blasto Pulse and Command Center support such servers today, and `blasto:s3` refused every `http` address that was not on the same computer.

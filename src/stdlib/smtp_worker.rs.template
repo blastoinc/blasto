@@ -1,7 +1,7 @@
 fn blasto_smtp_transport(request: BlastoSmtpRequest) -> Result<String, String> {
     let to: Vec<_> = request.to.iter().map(|address| quoted(address)).collect();
     blasto_std_host(&format!(
-        r#"{{"module":"smtp","from":{},"to":[{}],"mail":{},"url":{},"user":{},"password":{},"token":{},"relay":{},"sign":{}}}"#,
+        r#"{{"module":"smtp","from":{},"to":[{}],"mail":{},"url":{},"user":{},"password":{},"token":{},"relay":{},"startTls":{},"sign":{}}}"#,
         quoted(&request.from),
         to.join(","),
         quoted(&request.mail),
@@ -10,6 +10,7 @@ fn blasto_smtp_transport(request: BlastoSmtpRequest) -> Result<String, String> {
         quoted(request.token_env),
         quoted(request.access_token_env.unwrap_or_default()),
         request.relay,
+        request.start_tls,
         blasto_mail_sign_json(&request.sign)
     ))
 }

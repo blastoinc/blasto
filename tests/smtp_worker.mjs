@@ -35,6 +35,8 @@ function main(action: string, mail: string, who: string, account: string): void 
         if (const text = send(mail, { accessTokenEnv: "MAIL_TOKEN" })) { console.log(text); } else (const reason) { console.log("!" + reason); }
     } else if (action === "relay") {
         if (const text = send(mail, { relay: true })) { console.log(text); } else (const reason) { console.log("!" + reason); }
+    } else if (action === "guarded") {
+        if (const text = send(mail, { relay: true, startTls: true })) { console.log(text); } else (const reason) { console.log("!" + reason); }
     } else if (action === "person") {
         if (const text = send(mail, { account: account, user: who, urlEnv: "SMTP_URL" })) { console.log(text); } else (const reason) { console.log("!" + reason); }
     } else if (action === "home") {
@@ -284,6 +286,13 @@ try {
       assert.deepEqual(sent.map(({ login, from, safe }) => [login, from, safe]), Array(3).fill([undefined, '<orders@cafe.test>', safe]))
     }
   }
+  // startTls sends nothing to a relay before the connection is encrypted, even on this computer.
+  const guarded = { ...nobody, action: 'guarded' }
+  const kept = await both(starttls, `smtp://127.0.0.1:${starttls.port}`, letter, guarded)
+  assert.equal(kept.said, 'OK')
+  assert.deepEqual(kept.sent.map(({ login, safe }) => [login, safe]), Array(3).fill([undefined, true]))
+  assert.deepEqual(await both(guest, `smtp://127.0.0.1:${guest.port}`, letter, guarded),
+    { said: '!the mail server does not offer a safe connection, so nothing was sent', sent: [] })
   assert.deepEqual(await both(guest, `smtp://127.0.0.2:${guest.port}`, tea, nobody),
     { said: '!add from to the message, since a relay has no user name', sent: [] })
 

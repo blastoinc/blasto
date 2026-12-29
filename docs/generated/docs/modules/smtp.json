@@ -78,6 +78,10 @@
       "name": "relay"
     },
     {
+      "description": "With relay and smtp, send nothing until the connection is encrypted.",
+      "name": "startTls"
+    },
+    {
       "description": "A connected account from blasto:oauth, in place of a token in a variable.",
       "name": "account"
     }
