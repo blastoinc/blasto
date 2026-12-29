@@ -71,6 +71,24 @@
       }
     },
     {
+      "description": "Sign an address that anyone can use to read or save one file of any size until it expires.",
+      "example": "link(\"GET\", \"cafe\", \"film.mp4\")",
+      "inputs": [
+        "method: GET | PUT",
+        "bucket: string",
+        "key: string"
+      ],
+      "name": "link",
+      "result": "string",
+      "signature": "link(method: GET | PUT, bucket: string, key: string): string",
+      "targets": {
+        "browser": false,
+        "native": true,
+        "wasi": false,
+        "workers": true
+      }
+    },
+    {
       "description": "Call any part of S3 with a signed request and return the reply as text.",
       "example": "request(\"GET\", \"/cafe?list-type=2&prefix=menus/\", \"\")",
       "inputs": [
@@ -151,6 +169,10 @@
     {
       "description": "Accept a plain http address, for a server on your own network.",
       "name": "allowHttp"
+    },
+    {
+      "description": "How long a link works, from 1 to 604800 seconds.",
+      "name": "seconds"
     }
   ],
   "summary": "Save, read and delete files in Amazon S3.",

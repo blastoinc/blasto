@@ -4,13 +4,13 @@
 // Nothing leaves this computer and every key is made up.
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { check, secret } from './aws_signature.mjs'
+import { check, checkLink, secret } from './aws_signature.mjs'
 
 const cli = resolve(process.argv[2])
 const folder = mkdtempSync(join(tmpdir(), 'blasto-signed-'))
@@ -29,10 +29,11 @@ const general = {
   PUT: 'request("PUT", a, b)',
   bytes: 'requestBytes("GET", a, "")',
 }
-file('store', 's3', 'get, getBytes, put, delete, request, requestBytes', {
+file('store', 's3', 'get, getBytes, put, delete, link, request, requestBytes', {
   get: 'get(a, b)', put: 'put(a, b, c, { headers: { "Cache-Control": "no-store", "x-amz-meta-note": "two  words" } })', delete: 'delete(a, b)',
   GET: general.GET, PUT: general.PUT, bytes: general.bytes, POST: 'request("POST", a, b)',
   save: 'put(a, b, c, { allowHttp: true })', open: 'getBytes(a, b, { allowHttp: true })',
+  read: 'link("GET", a, b)', write: 'link("PUT", a, b, { seconds: 60 })', free: 'link("GET", a, b, { allowHttp: true })',
 })
 file('bucket', 'r2', 'get, put, delete, request, requestBytes', {
   get: 'get(a)', put: 'put(a, b)', delete: 'delete(a)', GET: general.GET, PUT: general.PUT, bytes: general.bytes,
@@ -75,7 +76,7 @@ const server = createServer(async (request, response) => {
   }
   let where
   try {
-    where = check(request, body)
+    where = request.url.includes('X-Amz-Signature=') ? checkLink(request) : check(request, body)
   } catch (error) {
     problem = error
     return response.writeHead(403).end('<Error><Code>SignatureDoesNotMatch</Code></Error>')
@@ -83,7 +84,7 @@ const server = createServer(async (request, response) => {
   const { method, url, headers } = request
   const target = headers['x-amz-target']
   seen.push({
-    ...where, method, url, target, body: body.toString(), md5: headers['content-md5'], token: headers['x-amz-security-token'],
+    ...where, method, url, target, body: body.toString(), md5: headers['content-md5'], token: where.token ?? headers['x-amz-security-token'],
     note: headers['x-amz-meta-note'], cache: headers['cache-control'],
     // fetch names a kind by itself for text without one.
     type: body.length ? headers['content-type'] : undefined,
@@ -101,11 +102,11 @@ const server = createServer(async (request, response) => {
   if (target === 'AmazonSQS.Missing') return response.writeHead(400, { 'x-amzn-errortype': 'com.amazonaws.sqs#QueueDoesNotExist:http://sample.test/' }).end('{}')
   if (target?.startsWith('Dynamo')) return json(400, { __type: 'com.amazonaws.dynamodb.v20120810#ResourceNotFoundException', message: 'practice-detail' })
   if (target) return json(400, { __type: 'not a code <practice-detail>' })
-  const [path] = url.split('?')
+  const [path, query] = url.split('?')
   if (path.endsWith('/moved')) return response.writeHead(301).end('<Error><Code>PermanentRedirect</Code></Error>')
   if (path.endsWith('/denied')) return response.writeHead(403).end('<Error><Code>AccessDenied</Code><Message>practice-detail</Message></Error>')
   if (path.endsWith('/bytes')) return response.end(Buffer.from([0xff, 0xfe, 0]))
-  if (url.includes('?')) return response.end(`<Result>${url}</Result>`)
+  if (query && !query.includes('X-Amz-Signature=')) return response.end(`<Result>${url}</Result>`)
   if (method === 'PUT') { objects.set(path, body); return response.end() }
   if (method === 'DELETE') { objects.delete(path); return response.writeHead(204).end() }
   if (!objects.has(path)) return response.writeHead(404).end('<?xml version="1.0"?><Error><Code>NoSuchKey</Code></Error>')
@@ -185,6 +186,37 @@ try {
   // The dashboard of Cloudflare shows an address that ends with the bucket.
   await same('OK', ['bucket', 'put', 'today.txt', 'Tea'], { ...settings, R2_ENDPOINT_URL: `${local}/cafe-menu` })
   await same('Tea', ['bucket', 'get', 'today.txt'])
+
+  // A link holds the signature, so a file of any size skips the program.
+  const film = randomBytes(17 * 1024 * 1024 + 1)
+  for (const [target, start] of Object.entries(targets)) {
+    seen = []
+    const key = "films/été 1+1=2/~a!*'().mp4"
+    const link = async (action, env = settings, name = key) => start(['store', action, 'cafe-menu', name, ''], env)
+    const [read, write] = [await link('read'), await link('write')]
+    assert.equal(seen.length, 0, 'signing sends nothing')
+    assert(!read.includes(secret) && !read.includes(encodeURIComponent(secret)))
+    assert(read.startsWith(`${local}/cafe-menu/${encode(key)}?`), read)
+    assert.equal((await fetch(write, { method: 'PUT', body: film })).status, 200)
+    assert(film.equals(objects.get(`/cafe-menu/${encode(key)}`)))
+    assert(film.equals(Buffer.from(await (await fetch(read)).arrayBuffer())))
+    assert.deepEqual(seen.map(({ region, service, seconds, token }) => [region, service, seconds, token]),
+      [['us-east-1', 's3', '60', 'practice+token/=='], ['us-east-1', 's3', '300', 'practice+token/==']])
+    // A link fits one method, one file and a short time.
+    for (const [address, method] of [[write, 'GET'], [read, 'DELETE'], [read.replace('films', 'menus'), 'GET'], [read.replace('Expires=300', 'Expires=900'), 'GET']]) {
+      assert.equal((await fetch(address, { method })).status, 403, `${target} ${method}`)
+    }
+    const parts = new URL(read)
+    assert.throws(() => checkLink({ method: 'GET', url: parts.pathname + parts.search, headers: { host: parts.host } }, Date.now() + 301000), /expired/)
+    assert(!(await link('read', without('AWS_SESSION_TOKEN'))).includes('Security-Token'))
+    assert.match(await link('read', settings, 'a/../b'), /^!use a key without/)
+    assert.equal(await link('read', without('AWS_REGION')), '!missing environment variable AWS_REGION')
+    const other = { ...settings, S3_ENDPOINT_URL: 'http://storage:9000/' }
+    assert.equal(await link('read', other), '!environment variable S3_ENDPOINT_URL is not a usable web address')
+    assert((await link('free', other)).startsWith('http://storage:9000/cafe-menu/films/'))
+    assert((await link('read', without('S3_ENDPOINT_URL'))).startsWith('https://s3.us-east-1.amazonaws.com/cafe-menu/films/'))
+  }
+  problem = undefined
 
   // DigitalOcean Spaces has keys of its own, and its API takes a token.
   const [filed] = await same('OK', ['ocean', 'put', 'cafe-menu', 'spaces/été 1.txt', text])

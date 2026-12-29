@@ -1042,6 +1042,7 @@ const OPTIONS: &[(&str, &str, &str)] = &[
     ("s3", "headers", "Extra headers, such as Cache-Control. Never put a key here."),
     ("s3", "maxRetries", "How many more times to try a busy service, from 0 to 10. A repeated request can act twice."),
     ("s3", "timeoutMs", "The time limit in milliseconds, up to 300000."),
+    ("s3", "seconds", "How long a link works, from 1 to 604800 seconds."),
     ("s3", "allowHttp", "Accept a plain http address, for a server on your own network."),
     (
         "datadog",
@@ -2047,6 +2048,7 @@ const NOTES: &[Note] = &[
     n("s3", "getBytes", "string", "Read any file from S3 as base64. Fail if there is none.", "getBytes(\"cafe\", \"menu.pdf\")", None),
     n("s3", "put", "string", "Save text in S3. Replace an older file with the same key.", "put(\"cafe\", \"menu.txt\", \"Tea\")", None),
     n("s3", "delete", "string", "Delete an S3 object. Succeed even if it was already gone.", "delete(\"cafe\", \"menu.txt\")", None),
+    n("s3", "link", "string", "Sign an address that anyone can use to read or save one file of any size until it expires.", "link(\"GET\", \"cafe\", \"film.mp4\")", None),
     n("s3", "request", "string", "Call any part of S3 with a signed request and return the reply as text.", "request(\"GET\", \"/cafe?list-type=2&prefix=menus/\", \"\")", None),
     n("s3", "requestBytes", "string", "Call any part of S3 with a signed request and return a file as base64.", "requestBytes(\"GET\", \"/cafe/menu.pdf\", \"\")", None),
     n("s3", "requestFull", "string", "Do the same as request and return the status, the headers and the body as JSON.", "requestFull(\"GET\", \"/cafe?list-type=2&prefix=menus/\", \"\")", None),

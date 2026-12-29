@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 85,
+  "revision": 86,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -498,6 +498,11 @@
     {
       "id": "stdlib.s3.http",
       "rule": "blasto:s3 needs an https address in S3_ENDPOINT_URL, or http on this computer. With allowHttp: true, it also accepts http for another server, such as one on a private network. An address with a user name or password is refused either way. The secret key is never sent.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.s3.link",
+      "rule": "link in blasto:s3 returns an address signed for GET or PUT, one bucket, one key and 1 to 604800 seconds, with 300 as the default. Making it sends nothing. Changing the method, the key or the time breaks the signature. The address never holds the secret key. A link takes no headers. Native programs and Workers sign the same text.",
       "severity": "must"
     },
     {

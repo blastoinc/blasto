@@ -30,6 +30,15 @@ pub(super) static MODULE: Module = Module {
             inputs: &[Input::Text("bucket"), Input::Text("key")],
         },
         Function {
+            name: "link",
+            rust: "blasto_s3_link",
+            inputs: &[
+                Input::Choice("method", &["GET", "PUT"]),
+                Input::Text("bucket"),
+                Input::Text("key"),
+            ],
+        },
+        Function {
             name: "request",
             rust: "blasto_s3_request",
             inputs: super::REST_REQUEST,
@@ -75,6 +84,11 @@ pub(super) static MODULE: Module = Module {
             name: "allowHttp",
             rust: "allow_http",
             kind: OptionKind::Flag,
+        },
+        OptionField {
+            name: "seconds",
+            rust: "seconds",
+            kind: OptionKind::CountFor(&["link"]),
         },
     ],
     options_type: "BlastoS3Options",
@@ -206,6 +220,31 @@ mod runtime {
             get("missing", "today.txt"),
             "no object is saved under this key"
         );
+    }
+
+    #[test]
+    fn a_link_is_signed_for_one_file_and_a_short_time() {
+        let link = |seconds, headers| {
+            let options = BlastoS3Options {
+                seconds,
+                headers,
+                ..Default::default()
+            };
+            blasto_s3_link("PUT", "cafe".into(), "a b".into(), options)
+        };
+        let request = message(link(None, vec![]))["request"].clone();
+        assert_eq!(request["action"], "link");
+        assert_eq!(request["method"], "PUT");
+        assert_eq!(request["path"], "/cafe/a%20b?X-Amz-Expires=300");
+        for seconds in [1, 604_800] {
+            assert!(link(Some(seconds), vec![]).is_ok(), "{seconds}");
+        }
+        for seconds in [0, 604_801] {
+            let reason = link(Some(seconds), vec![]).unwrap_err();
+            assert_eq!(reason, "use 1 to 604800 for seconds");
+        }
+        let reason = link(None, vec![("Cache-Control", "no-store".into())]).unwrap_err();
+        assert_eq!(reason, "a link cannot hold headers");
     }
 
     #[test]

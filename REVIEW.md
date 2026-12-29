@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send a file of any size to S3
+
+Source preview. `link("PUT", bucket, key)` in `blasto:s3` returns a signed address that another program can use for that one file until it expires. A file passes through a Blasto program as text, so it could hold at most 16 MiB, or 4 MiB in a Worker. With a link, the file never enters the program. Blasto Pulse, Command Center and Blasto Core need this for large files.
+
+- A link works for one method, one file and 1 to 604,800 seconds. Anyone who has it can use it until then, so the guide says to keep it out of logs.
+- Making a link sends nothing and never reveals the secret key.
+- Nothing changed for the other functions.
+
+`tests/signed_worker.mjs` checks each signature separately, sends and reads a file larger than 16 MiB with a native program and a Worker, and confirms that a changed or expired link fails. No real S3 account was used. [language.blastospec](spec/language.blastospec) revision 86 adds the rule for owner review. No website or package was published.
+
 ## Send a larger file from the disk
 
 Source preview. `readBase64` and `writeBase64` in `blasto:fs` read and save a file of up to 16 MiB as base64 text. Every module that sends a file accepts 16 MiB, but a native program could read only 1 MiB from its disk. Blasto Node needs this to keep large checkpoints in S3.
