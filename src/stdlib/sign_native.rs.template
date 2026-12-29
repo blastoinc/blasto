@@ -40,6 +40,9 @@ fn blasto_sign_transport(mut sign: BlastoSign) -> Result<String, String> {
         request.path = format!("/{bucket}{after}");
         base = short.unwrap_or(base);
     }
+    if request.action == "link" {
+        return blasto_sign_link(request, &base, &sign.service, &keys);
+    }
     let headers = blasto_sign_headers(request, &base, &sign.service, &keys)?;
     request.extra.extend(headers);
     request.default_base = base;
@@ -118,6 +121,60 @@ fn blasto_sign_time(seconds: u64) -> String {
     format!("{year:04}{month:02}{date:02}T{hour:02}{minute:02}{second:02}Z")
 }
 
+fn blasto_sign_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
+}
+
+fn blasto_sign_url(request: &BlastoRestRequest, base: &str) -> Result<(reqwest::Url, String), String> {
+    let url = blasto_rest_join(base, &request.path, request.auth == "signed-open")?;
+    let url = reqwest::Url::parse(&url).map_err(|_| "invalid request")?;
+    let mut host = url.host_str().unwrap_or("").to_owned();
+    if let Some(port) = url.port() {
+        host.push_str(&format!(":{port}"));
+    }
+    Ok((url, host))
+}
+
+fn blasto_sign_scope(time: &str, service: &str, keys: &BlastoSignKeys) -> String {
+    format!("{}/{}/{service}/aws4_request", &time[..8], keys.region)
+}
+
+fn blasto_sign_text(text: &str, time: &str, scope: &str, keys: &BlastoSignKeys) -> String {
+    let mut key = format!("AWS4{}", keys.secret).into_bytes();
+    for part in scope.split('/') {
+        key = blasto_sign_hmac(&key, part);
+    }
+    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", blasto_sign_hash(text.as_bytes()));
+    blasto_sign_hex(&blasto_sign_hmac(&key, &text))
+}
+
+// Put the signature in the address, so another program can send the file.
+fn blasto_sign_link(
+    request: &BlastoRestRequest,
+    base: &str,
+    service: &str,
+    keys: &BlastoSignKeys,
+) -> Result<String, String> {
+    let time = blasto_sign_time(blasto_sign_now());
+    let scope = blasto_sign_scope(&time, service, keys);
+    let (mut url, host) = blasto_sign_url(request, base)?;
+    let mut query = format!(
+        "X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential={}&X-Amz-Date={time}&{}",
+        blasto_rest_encode(&format!("{}/{scope}", keys.id)),
+        url.query().unwrap_or("")
+    );
+    if !keys.session.is_empty() {
+        query.push_str(&format!("&X-Amz-Security-Token={}", blasto_rest_encode(&keys.session)));
+    }
+    query.push_str("&X-Amz-SignedHeaders=host");
+    let text = format!("{}\n{}\n{query}\nhost:{host}\n\nhost\nUNSIGNED-PAYLOAD", request.method, url.path());
+    let signature = blasto_sign_text(&text, &time, &scope, keys);
+    url.set_query(Some(&format!("{query}&X-Amz-Signature={signature}")));
+    Ok(url.into())
+}
+
 // Follow the steps of AWS Signature Version 4.
 fn blasto_sign_headers(
     request: &BlastoRestRequest,
@@ -125,16 +182,8 @@ fn blasto_sign_headers(
     service: &str,
     keys: &BlastoSignKeys,
 ) -> Result<Vec<(&'static str, String)>, String> {
-    let url = blasto_rest_join(base, &request.path, request.auth == "signed-open")?;
-    let url = reqwest::Url::parse(&url).map_err(|_| "invalid request")?;
-    let mut host = url.host_str().unwrap_or("").to_owned();
-    if let Some(port) = url.port() {
-        host.push_str(&format!(":{port}"));
-    }
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |time| time.as_secs());
-    let time = blasto_sign_time(now);
+    let (url, host) = blasto_sign_url(request, base)?;
+    let time = blasto_sign_time(blasto_sign_now());
     let body = blasto_sign_hash(&blasto_rest_sent(&request.body));
     let mut added = vec![("X-Amz-Date", time.clone()), ("X-Amz-Content-Sha256", body.clone())];
     if !keys.session.is_empty() {
@@ -164,14 +213,8 @@ fn blasto_sign_headers(
     };
     let query = url.query().unwrap_or("");
     let text = format!("{}\n{path}\n{query}\n{lines}\n{names}\n{body}", request.method);
-    let day = &time[..8];
-    let scope = format!("{day}/{}/{service}/aws4_request", keys.region);
-    let mut key = format!("AWS4{}", keys.secret).into_bytes();
-    for part in scope.split('/') {
-        key = blasto_sign_hmac(&key, part);
-    }
-    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", blasto_sign_hash(text.as_bytes()));
-    let signature = blasto_sign_hex(&blasto_sign_hmac(&key, &text));
+    let scope = blasto_sign_scope(&time, service, keys);
+    let signature = blasto_sign_text(&text, &time, &scope, keys);
     added.push((
         "Authorization",
         format!(

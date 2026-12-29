@@ -8,6 +8,7 @@ struct BlastoS3Options {
     max_retries: Option<u32>,
     timeout_ms: Option<u32>,
     allow_http: Option<bool>,
+    seconds: Option<u32>,
     answer: BlastoAnswer,
 }
 
@@ -81,6 +82,25 @@ fn blasto_s3_delete(bucket: String, key: String, options: BlastoS3Options) -> Re
     let path = blasto_s3_object(&bucket, &key)?;
     blasto_s3_send("delete", "DELETE", path, String::new(), "", options)?;
     Ok("OK".into())
+}
+
+// An address that anyone can use for this one file until the time is up. The
+// transport signs it and sends nothing.
+fn blasto_s3_link(
+    method: &'static str,
+    bucket: String,
+    key: String,
+    options: BlastoS3Options,
+) -> Result<String, String> {
+    if !options.headers.is_empty() {
+        return Err("a link cannot hold headers".into());
+    }
+    let seconds = options.seconds.unwrap_or(300);
+    if !(1..=604_800).contains(&seconds) {
+        return Err("use 1 to 604800 for seconds".into());
+    }
+    let path = format!("{}?X-Amz-Expires={seconds}", blasto_s3_object(&bucket, &key)?);
+    blasto_s3_send("link", method, path, String::new(), "", options)
 }
 
 fn blasto_s3_request(

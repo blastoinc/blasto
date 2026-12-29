@@ -1160,6 +1160,7 @@ Guide: `docs/language/s3.md`
 | `getBytes(bucket: string, key: string): string` | `string` | Read any file from S3 as base64. Fail if there is none. |
 | `put(bucket: string, key: string, body: string): string` | `string` | Save text in S3. Replace an older file with the same key. |
 | `delete(bucket: string, key: string): string` | `string` | Delete an S3 object. Succeed even if it was already gone. |
+| `link(method: GET \| PUT, bucket: string, key: string): string` | `string` | Sign an address that anyone can use to read or save one file of any size until it expires. |
 | `request(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return the reply as text. |
 | `requestBytes(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Call any part of S3 with a signed request and return a file as base64. |
 | `requestFull(method: GET \| POST \| PUT \| PATCH \| DELETE, path: string, body: string): string` | `string` | Do the same as request and return the status, the headers and the body as JSON. |

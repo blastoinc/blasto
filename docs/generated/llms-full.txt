@@ -1033,6 +1033,7 @@ Example: `get("cafe", "menu.txt")`
 - `getBytes(bucket: string, key: string): string`: Read any file from S3 as base64. Fail if there is none. Example: `getBytes("cafe", "menu.pdf")`
 - `put(bucket: string, key: string, body: string): string`: Save text in S3. Replace an older file with the same key. Example: `put("cafe", "menu.txt", "Tea")`
 - `delete(bucket: string, key: string): string`: Delete an S3 object. Succeed even if it was already gone. Example: `delete("cafe", "menu.txt")`
+- `link(method: GET | PUT, bucket: string, key: string): string`: Sign an address that anyone can use to read or save one file of any size until it expires. Example: `link("GET", "cafe", "film.mp4")`
 - `request(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return the reply as text. Example: `request("GET", "/cafe?list-type=2&prefix=menus/", "")`
 - `requestBytes(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Call any part of S3 with a signed request and return a file as base64. Example: `requestBytes("GET", "/cafe/menu.pdf", "")`
 - `requestFull(method: GET | POST | PUT | PATCH | DELETE, path: string, body: string): string`: Do the same as request and return the status, the headers and the body as JSON. Example: `requestFull("GET", "/cafe?list-type=2&prefix=menus/", "")`
