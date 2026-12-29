@@ -1962,6 +1962,8 @@ Guide: `docs/language/core-modules.md`
 | `appendText(path: string, content: string): string` | `string` | Add text to the end of a file or create a new one. Return OK. |
 | `writeBytes(path: string, content: bytes): string` | `string` | Save bytes, such as a photo, in a new or existing file. Return OK. |
 | `appendBytes(path: string, content: bytes): string` | `string` | Add bytes to the end of a file or create a new one. Return OK. |
+| `readBase64(path: string): string` | `string` | Read any file of up to 16 MiB as base64 text. |
+| `writeBase64(path: string, content: string): string` | `string` | Save base64 text of up to 16 MiB as the file it stands for. Return OK. |
 | `readPart(path: string, start: u32, size: u32): bytes` | `bytes` | Read some bytes of a large file, from a start and up to a size. |
 | `exists(path: string): boolean` | `boolean` | Return true if a file or folder has this path. |
 | `fileInfo(path: string): string` | `string` | Return the size, the time of the last change and if it is a folder, as JSON. |

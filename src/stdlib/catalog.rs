@@ -2207,6 +2207,8 @@ const NOTES: &[Note] = &[
     n("fs", "appendText", "string", "Add text to the end of a file or create a new one. Return OK.", "appendText(\"orders.txt\", \"Tea\\n\")", None),
     n("fs", "writeBytes", "string", "Save bytes, such as a photo, in a new or existing file. Return OK.", "writeBytes(\"photo.png\", photo)", None),
     n("fs", "appendBytes", "string", "Add bytes to the end of a file or create a new one. Return OK.", "appendBytes(\"photo.png\", more)", None),
+    n("fs", "readBase64", "string", "Read any file of up to 16 MiB as base64 text.", "readBase64(\"film.mp4\")", None),
+    n("fs", "writeBase64", "string", "Save base64 text of up to 16 MiB as the file it stands for. Return OK.", "writeBase64(\"film.mp4\", film)", None),
     n("fs", "readPart", "bytes", "Read some bytes of a large file, from a start and up to a size.", "readPart(\"film.mp4\", 0, 65536)", None),
     n("fs", "exists", "boolean", "Return true if a file or folder has this path.", "exists(\"menu.txt\")", None),
     n("fs", "fileInfo", "string", "Return the size, the time of the last change and if it is a folder, as JSON.", "fileInfo(\"menu.txt\")", None),

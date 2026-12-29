@@ -192,7 +192,7 @@ function main(): void {
 
 - Each part has a `name` and either a `value` with text or a `base64` with a file. `filename` and `contentType` are optional.
 - This works for every module whose `request` takes `headers`, in a native program and in a Worker.
-- One request can send up to 16 MiB, or 4 MiB in a Worker. `readBytes` reads up to 1 MiB from the disk.
+- One request can send up to 16 MiB, or 4 MiB in a Worker. `readBytes` reads up to 1 MiB from the disk, and [`readBase64`](core-modules.md#files-and-folders) up to 16 MiB as base64.
 - `blasto:http` has [its own functions](http.md#send-a-photo) for files.
 
 | Message | What to check |

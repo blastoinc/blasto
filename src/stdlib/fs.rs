@@ -41,6 +41,16 @@ pub(super) static MODULE: Module = Module {
             inputs: BYTES,
         },
         Function {
+            name: "readBase64",
+            rust: "blasto_fs_read_base64",
+            inputs: PATH,
+        },
+        Function {
+            name: "writeBase64",
+            rust: "blasto_fs_write_base64",
+            inputs: CONTENT,
+        },
+        Function {
             name: "readPart",
             rust: "blasto_fs_read_part",
             inputs: &[
@@ -219,6 +229,54 @@ mod runtime {
         blasto_fs_append_bytes(photo(), vec![7; BLASTO_FS_LIMIT]).unwrap();
         assert!(blasto_fs_read_bytes(photo()).is_err());
         assert_eq!(part(BLASTO_FS_LIMIT as u32, 2), Ok(vec![7, 7]));
+    }
+
+    #[test]
+    fn a_large_file_travels_as_base64() {
+        let folder = Folder::new("base64");
+        let photo = || folder.path("photo.png");
+        for (bytes, text) in [
+            (&b""[..], ""),
+            (b"T", "VA=="),
+            (b"Te", "VGU="),
+            (b"Tea", "VGVh"),
+            (&[251, 255, 0], "+/8A"),
+        ] {
+            let saved = blasto_fs_write_base64(photo(), text.into());
+            assert_eq!(saved, Ok("OK".into()));
+            assert_eq!(blasto_fs_read_bytes(photo()), Ok(bytes.to_vec()));
+            assert_eq!(blasto_fs_read_base64(photo()), Ok(text.into()));
+        }
+        // A mistake leaves the old file alone.
+        for text in [
+            "VGV",
+            "VG=h",
+            "V===",
+            "====",
+            "VGVh\n",
+            "VGVh VGVh",
+            "VG-_",
+            "VB==",
+        ] {
+            let reason = blasto_fs_write_base64(photo(), text.into()).unwrap_err();
+            assert_eq!(reason, "write the file as base64 text");
+        }
+        assert_eq!(blasto_fs_read_base64(photo()), Ok("+/8A".into()));
+
+        let film: Vec<u8> = (0..BLASTO_FS_LARGE).map(|at| (at % 251) as u8).collect();
+        std::fs::write(photo(), &film).unwrap();
+        let text = blasto_fs_read_base64(photo()).unwrap();
+        assert_eq!(
+            blasto_fs_write_base64(folder.path("copy"), text),
+            Ok("OK".into())
+        );
+        assert!(std::fs::read(folder.path("copy")).unwrap() == film);
+        std::fs::write(photo(), vec![0; BLASTO_FS_LARGE + 1]).unwrap();
+        let reason = blasto_fs_read_base64(photo()).unwrap_err();
+        assert_eq!(reason, "the file exceeds 16 MiB");
+        let text = "AAAA".repeat(BLASTO_FS_LARGE / 3 + 1);
+        let reason = blasto_fs_write_base64(photo(), text).unwrap_err();
+        assert_eq!(reason, "the content exceeds 16 MiB");
     }
 
     #[test]

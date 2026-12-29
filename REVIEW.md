@@ -2,6 +2,15 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send a larger file from the disk
+
+Source preview. `readBase64` and `writeBase64` in `blasto:fs` read and save a file of up to 16 MiB as base64 text. Every module that sends a file accepts 16 MiB, but a native program could read only 1 MiB from its disk. Blasto Node needs this to keep large checkpoints in S3.
+
+- Text that is not exact base64 fails and leaves the old file alone.
+- The functions that return bytes keep their limit of 1 MiB.
+
+Tests save and read a file of exactly 16 MiB and refuse one more byte. [language.blastospec](spec/language.blastospec) revision 85 adds the two functions for owner review. No website or package was published.
+
 ## Keep a key out of a request body
 
 Source preview. Some services want a key as a field in the body. `bodyEnv: { license_key: "CAFE_KEY" }` names the field and the variable, and the program never holds the key. Command Center needs this to check its license.
