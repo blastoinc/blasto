@@ -45,7 +45,9 @@ Source preview. The compiled host opened and closed a MySQL connection for every
 
 ## Return lists from helpers
 
-A helper can now return a list directly in the source preview. The caller owns the result. List arguments remain borrowed, and the existing item and text limits apply. Native and WASI checks include a filter that returns two prices, followed by a caller edit that leaves the source list unchanged. Tests cover early returns, typed empty lists, generic helpers and invalid result types. This does not change the HTTP route contract.
+A helper can now return a list directly in the source preview. The caller owns the result. List arguments remain borrowed, and the existing item and text limits apply. Native and WASI checks include a filter that returns two prices, followed by a caller edit that leaves the source list unchanged. Tests cover early returns, typed empty lists, generic helpers and invalid result types. This does not change the HTTP route contract. Revision 89 of the language spec includes the new result type.
+
+On Rust 1.93.1, the deep match test overflowed the default debug test thread stack. It now runs with the same 16 MiB stack as the compiler and still requires the original nesting diagnostic. The compiler stack size and nesting limit are unchanged.
 
 ## Send a file of any size to S3
 
