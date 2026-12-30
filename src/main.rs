@@ -119,7 +119,7 @@ Usage:
   blasto run [file] [--release] [--save-as new-file] [-- args...]
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
   blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--release] [-o directory]
-    Call one pure helper from JavaScript with blasto.mjs and program.wasm.
+    Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
 

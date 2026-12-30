@@ -72,7 +72,8 @@ function result(signature, text) {
   return integer(type, value, 'Blasto result')
 }
 
-async function load(source = './program.wasm') {
+// A literal URL lets bundlers copy the sibling Wasm asset and rewrite its path.
+async function load(source = new URL('./program.wasm', import.meta.url)) {
   let program = source
   if (!(source instanceof WebAssembly.Module)) {
     if (!(source instanceof URL) && !(typeof source === 'string' && source.trim())) {

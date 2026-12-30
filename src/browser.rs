@@ -44,9 +44,25 @@ fn public_handler(code: &mut Translation, name: &str, explicit: bool) -> Result<
     Ok(())
 }
 
-/// Check one helper. Return its line, its signature and the Rust that reads its
-/// arguments from `args` and prints the result.
-fn entry(code: &Translation, name: &str) -> Result<(usize, String, Vec<String>), Failure> {
+struct Entry {
+    line: usize,
+    metadata: String,
+    declaration: String,
+    body: Vec<String>,
+}
+
+fn ts_type(ty: &str) -> &'static str {
+    match ty {
+        "string" => "string",
+        "boolean" => "boolean",
+        "i64" | "u64" => "bigint",
+        "u8" | "u16" | "u32" | "i8" | "i16" | "i32" | "float" => "number",
+        _ => unreachable!("checked browser signature"),
+    }
+}
+
+/// Generate the host and guest signatures from the same checked helper.
+fn entry(code: &Translation, name: &str) -> Result<Entry, Failure> {
     if name.contains('.') {
         return Err(Failure::new(
             "browser",
@@ -105,6 +121,19 @@ fn entry(code: &Translation, name: &str) -> Result<(usize, String, Vec<String>),
     let extra = bound.map_or_else(String::new, |(index, param)| {
         format!(r#","bound":{{"index":{index},{}}}"#, param.limits_json())
     });
+    let result = helper.result_type.as_deref().expect("pure helper");
+    // Use positional labels. Parameter names stay private, including on routes.
+    let declaration = format!(
+        "  readonly {}: ({}) => {};\n",
+        quoted(&helper.name),
+        params
+            .iter()
+            .enumerate()
+            .map(|(i, ty)| format!("arg{i}: {}", ts_type(ty)))
+            .collect::<Vec<_>>()
+            .join(", "),
+        ts_type(result),
+    );
     let metadata = format!(
         r#"{{"name":{},"params":[{}],"result":{}{extra}}}"#,
         quoted(&helper.name),
@@ -113,7 +142,7 @@ fn entry(code: &Translation, name: &str) -> Result<(usize, String, Vec<String>),
             .map(|ty| quoted(ty))
             .collect::<Vec<_>>()
             .join(","),
-        quoted(helper.result_type.as_deref().expect("pure helper")),
+        quoted(result),
     );
     let mut body = Vec::new();
     let mut args = Vec::new();
@@ -149,28 +178,45 @@ fn entry(code: &Translation, name: &str) -> Result<(usize, String, Vec<String>),
         helper.name,
         args.join(", ")
     ));
-    Ok((line, metadata, body))
+    Ok(Entry {
+        line,
+        metadata,
+        declaration,
+        body,
+    })
 }
 
 // One helper keeps the original signature and arguments. With several, the first
 // argument is the position of the helper.
-fn dispatch(code: &mut Translation, names: &[&str]) -> Result<String, Failure> {
+fn dispatch(code: &mut Translation, names: &[&str]) -> Result<(String, String), Failure> {
     let entries = names
         .iter()
         .map(|name| entry(code, name))
         .collect::<Result<Vec<_>, _>>()?;
-    let first = entries[0].0;
+    let mut types = String::from("export interface BlastoExports {\n");
+    for item in &entries {
+        types.push_str(&item.declaration);
+    }
+    types.push_str(
+        "}
+
+export declare const Blasto: {
+  readonly load: (source?: string | URL | WebAssembly.Module) => Promise<BlastoExports>;
+};
+",
+    );
+    let first = entries[0].line;
     code.emit(first, "fn main() {");
     code.emit(first, "let mut args = std::env::args().skip(1);");
-    if let [(line, metadata, body)] = entries.as_slice() {
-        for statement in body {
-            code.emit(*line, statement);
+    if let [item] = entries.as_slice() {
+        for statement in &item.body {
+            code.emit(item.line, statement);
         }
-        code.emit(*line, "}");
-        return Ok(metadata.clone());
+        code.emit(item.line, "}");
+        return Ok((item.metadata.clone(), types));
     }
     code.emit(first, "match args.next().as_deref() {");
-    for (index, (line, _, body)) in entries.iter().enumerate() {
+    for (index, Entry { line, body, .. }) in entries.iter().enumerate() {
         code.emit(*line, &format!(r#"Some("{index}") => {{"#));
         for statement in body {
             code.emit(*line, statement);
@@ -180,8 +226,11 @@ fn dispatch(code: &mut Translation, names: &[&str]) -> Result<String, Failure> {
     code.emit(first, r#"_ => panic!("unknown function"),"#);
     code.emit(first, "}");
     code.emit(first, "}");
-    let signatures: Vec<_> = entries.iter().map(|(_, meta, _)| meta.as_str()).collect();
-    Ok(format!(r#"{{"functions":[{}]}}"#, signatures.join(",")))
+    let signatures: Vec<_> = entries.iter().map(|item| item.metadata.as_str()).collect();
+    Ok((
+        format!(r#"{{"functions":[{}]}}"#, signatures.join(",")),
+        types,
+    ))
 }
 
 // WebAssembly uses unsigned LEB128 for section and string lengths.
@@ -220,7 +269,7 @@ pub fn compile(
         public_get(&mut code, &names)?;
     }
     let dispatch_start = code.lines.len();
-    let metadata = dispatch(&mut code, &names)?;
+    let (metadata, types) = dispatch(&mut code, &names)?;
     if code.has_exports() {
         backend::compile(scratch, &code, opt, true)?;
         code.select_exports(&names, dispatch_start);
@@ -239,6 +288,7 @@ pub fn compile(
             .replace("__BLASTO_WASI__", include_str!("wasi.mjs.template"))
             .replace("__BLASTO_EXPORT__", &metadata),
     )?;
+    fs::write(directory.join("blasto.d.mts"), types)?;
     Ok(directory)
 }
 
@@ -281,7 +331,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            dispatch(&mut code, &["seating"]).unwrap(),
+            dispatch(&mut code, &["seating"]).unwrap().0,
             r#"{"name":"seating","params":["u8"],"result":"string"}"#
         );
         assert_eq!(code.rust.matches("fn main()").count(), 1);
@@ -302,7 +352,7 @@ mod tests {
         .unwrap();
         let start = code.lines.len();
         assert_eq!(
-            dispatch(&mut code, &["half", "label"]).unwrap(),
+            dispatch(&mut code, &["half", "label"]).unwrap().0,
             r#"{"functions":[{"name":"half","params":["float"],"result":"float"},{"name":"label","params":["u8"],"result":"string"}]}"#
         );
         code.select_exports(&["half", "label"], start);

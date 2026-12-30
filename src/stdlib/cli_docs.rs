@@ -218,7 +218,7 @@ pub(super) const CLI: &[CliDoc] = &[
         summary: "Call pure helpers from JavaScript.",
         category: "build",
         flags: &[
-            flag("--emit=browser", "Build a browser module."),
+            flag("--emit=browser", "Build a browser module with TypeScript declarations."),
             flag("--function", "Name a pure helper JavaScript can call. Repeat it for up to 64 helpers."),
             flag("--public-get", "Select a self-contained @GET handler."),
             flag("--release", "Build with release optimizations."),

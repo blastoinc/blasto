@@ -64,7 +64,7 @@ Follow the [Apache or Nginx setup](proxy/) to open the full page. Apache or Ngin
 
 ### Check the seats on your device
 
-The browser build writes two files in `public/seat-kit`. JavaScript imports the generated module and loads its WebAssembly program once. Try this in a module next to [cart.js](public/cart.js).
+The browser build writes `blasto.mjs` and `program.wasm` in `public/seat-kit`. The source preview also writes `blasto.d.mts` for TypeScript. JavaScript imports the generated module and loads its WebAssembly program once. Try this in a module next to [cart.js](public/cart.js).
 
 ```js
 import { Blasto } from "./seat-kit/blasto.mjs";
