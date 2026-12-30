@@ -227,7 +227,7 @@ pub(super) const CLI: &[CliDoc] = &[
     },
     CliDoc {
         command: "blasto build [file] --emit=native --function name",
-        summary: "Source preview after 0.8.0. Build the CLI from this checkout with cargo build --release --locked to call one exported integer helper from C.",
+        summary: "Source preview after 0.8.0. Build with cargo build --release --locked and put target/release first on PATH. Call one exported integer helper from C.",
         category: "build",
         flags: &[
             flag("--emit=native", "Build a shared library and blasto.h for the host."),
@@ -236,7 +236,7 @@ pub(super) const CLI: &[CliDoc] = &[
             LOOP_LIMIT,
             flag("-o", "Write the binding to a new directory."),
         ],
-        examples: &["target/release/blasto build examples/native/price.blasto --emit=native --function price -o price-kit"],
+        examples: &["blasto build examples/native/price.blasto --emit=native --function price -o price-kit"],
     },
     CliDoc {
         command: "blasto build [file] --emit=browser --function name [--function name...]",
