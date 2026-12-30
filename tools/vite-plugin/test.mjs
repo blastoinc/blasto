@@ -1,0 +1,100 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import test from 'node:test'
+import { pathToFileURL } from 'node:url'
+import { build, createServer } from 'vite'
+import blasto from './index.mjs'
+
+const compiler = process.env.BLASTO ? resolve(process.env.BLASTO) : 'blasto'
+const modules = { 'price.blasto': ['price'] }
+
+async function project(t) {
+  const root = await mkdtemp(join(tmpdir(), 'blasto shop '))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  await writeFile(join(root, 'package.json'), '{"type":"module"}')
+  await writeFile(join(root, 'index.html'), '<script type="module" src="./main.js"></script>')
+  await writeFile(join(root, 'main.js'), `
+    import { price } from './price.blasto'
+    globalThis.blastoResult = price(3)
+  `)
+  await writeFile(join(root, 'price.blasto'), `
+    import { unit } from "./unit.blasto";
+    export function price(count: u32): u32 { return unit() * count; }
+    function main(): void {}
+  `)
+  await writeFile(join(root, 'unit.blasto'), 'export function unit(): u32 { return 4; }')
+  return {
+    root, configFile: false, logLevel: 'silent', base: '/shop/',
+    plugins: [blasto({ compiler, modules })],
+    build: { modulePreload: false, assetsInlineLimit: 1_000_000 },
+    optimizeDeps: { noDiscovery: true },
+    server: { host: '127.0.0.1', port: 0 },
+  }
+}
+
+test('production bundle loads a hashed, external Wasm asset under the configured base', async t => {
+  const config = await project(t)
+  await build(config)
+  const assets = join(config.root, 'dist', 'assets')
+  const files = await readdir(assets)
+  const js = files.find(name => name.endsWith('.js'))
+  const wasm = files.filter(name => name.endsWith('.wasm'))
+  assert.equal(wasm.length, 1)
+  assert.match(wasm[0], /^program-.+\.wasm$/)
+  const bytes = await readFile(join(assets, wasm[0]))
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url.pathname, '/shop/assets/' + wasm[0])
+    return new Response(bytes)
+  })
+  t.after(() => { delete globalThis.blastoResult })
+  await import(pathToFileURL(join(assets, js)))
+  assert.equal(globalThis.blastoResult, 12)
+})
+
+test('dev server serves the module and reloads a changed local dependency', async t => {
+  const config = await project(t)
+  const server = await createServer(config)
+  try {
+    await server.listen()
+    const origin = server.resolvedUrls.local[0]
+    async function request(path) {
+      const response = await fetch(new URL(path, origin))
+      if (!response.ok) assert.fail(await response.text())
+      return response
+    }
+    async function price() {
+      const js = await (await request('price.blasto?import')).text()
+      assert.match(js, /export \{ fn0 as price \}/)
+      const refs = [...js.matchAll(/from "([^"]+)"/g)].map(match => match[1])
+      assert.equal(refs.length, 2, js)
+      const adapter = await (await request(refs[0])).text()
+      const asset = await (await request(refs[1])).text()
+      const path = /export default "([^"]+)"/.exec(asset)?.[1]
+      assert.ok(path, asset)
+      const wasm = await (await request(path)).arrayBuffer()
+      const { Blasto } = await import('data:text/javascript;base64,' + Buffer.from(adapter).toString('base64'))
+      const api = await Blasto.load(await WebAssembly.compile(wasm))
+      return api.price(3)
+    }
+    assert.equal(await price(), 12)
+    const changed = once(server.watcher, 'change', { signal: AbortSignal.timeout(5000) })
+    await writeFile(join(config.root, 'unit.blasto'), 'export function unit(): u32 { return 6; }')
+    await changed
+    assert.equal(await price(), 18)
+  } finally {
+    await server.close()
+  }
+})
+
+test('rejects unlisted files and invalid module configuration', async t => {
+  const config = await project(t)
+  const run = modules => build({ ...config, plugins: [blasto({ compiler, modules })] })
+  await assert.rejects(run({}), /Select public functions/)
+  await assert.rejects(run({ '../price.blasto': ['price'] }), /inside the project/)
+  await assert.rejects(run({ 'price.blasto': ['x;'] }), /plain function names/)
+  await assert.rejects(run({ 'price.blasto': ['price', 'price'] }), /plain function names/)
+  await assert.rejects(run({ 'price.blasto': ['missing'] }), /pure helper/)
+})
