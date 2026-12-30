@@ -93,14 +93,6 @@ impl Declaration {
             .chain(&self.result_type)
             .all(|ty| ty != "float" && scalar_type(ty))
     }
-
-    /// A browser module also passes floats. JavaScript numbers hold them exactly.
-    pub fn has_browser_signature(&self) -> bool {
-        self.parameter_types
-            .iter()
-            .chain(&self.result_type)
-            .all(|ty| scalar_type(ty))
-    }
 }
 
 #[derive(Debug, Default)]
@@ -682,6 +674,21 @@ fn generate_with_text(
     }
     // Records and library calls that build text need owned strings throughout
     // the file. Reuse that second pass to check forward record references.
+    // Browser dispatch may decode a record or slice and encode a record result
+    // even when the program has no explicit JSON calls.
+    if mode == Mode::Browser {
+        for item in &output.declarations {
+            parser.decodes_json |= item.parameter_types.iter().any(|ty| !scalar_type(ty));
+            if item
+                .result_type
+                .as_deref()
+                .is_some_and(|ty| !scalar_type(ty))
+            {
+                parser.encodes_json = true;
+                parser.builtins = true;
+            }
+        }
+    }
     parser.uses.json |= parser.encodes_json;
     output.extended = parser.uses.extended();
     output.has_mutation |= parser.mutates;
@@ -948,6 +955,10 @@ pub(crate) fn integer_fits(value: &str, ty: &str) -> bool {
 }
 
 pub(crate) const INTEGERS: &[&str] = &["u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"];
+
+pub(crate) fn browser_owned_type(ty: &str) -> String {
+    rust_type(ty, true).into_owned()
+}
 
 fn scalar_type(ty: &str) -> bool {
     matches!(ty, "str" | "bool" | "string" | "boolean" | "float") || INTEGERS.contains(&ty)
@@ -2390,7 +2401,6 @@ function main(): void {
         {
             assert_eq!(declaration.result_type.as_deref(), Some(expected));
             assert!(!declaration.has_scalar_signature());
-            assert!(!declaration.has_browser_signature());
         }
     }
 

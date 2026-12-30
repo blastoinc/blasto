@@ -453,8 +453,7 @@ impl Options {
                         return Err(format!(
                             "a browser module can have at most {} functions",
                             browser::MAX_FUNCTIONS
-                        )
-                        .into());
+                        ));
                     }
                     opt.more_functions.push(name);
                 }
