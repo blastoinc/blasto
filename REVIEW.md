@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Describe the Blasto products as free
+
+The README, goals and plan said Blasto Vibe is available by invitation. Every Blasto product is now free, needs no invitation and runs on the owner's own computers or cloud account. The [Blasto Node note](docs/blasto-node.md) and the agent guides say the same. Only text changed. The compiler, its license and the self-hosting guide stay as they are. No website or package was published.
+
 ## Put several functions in one browser module
 
 Source preview. A browser build exposed one helper, so a page with three calculations loaded three WebAssembly files. `--function` can now be repeated up to 64 times in `blasto build --emit=browser`. JavaScript gets one method per name. Browser functions can also take and return `float`.

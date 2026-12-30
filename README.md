@@ -36,7 +36,7 @@ You can also [try a saved AI fix on a copy](docs/CHANGE_REVIEW.md) and check the
 
 **Editor preview.** [Set up VS Code or Cursor](editors/vscode/README.md) to see errors as you type and look up a function without leaving your file. Build the CLI from this source tree first.
 
-[Blasto Vibe](https://blasto.dev/vibe/) is a private workspace available by invitation. Bring your own AI and keep your editor. [See how Vibe brings these tools together](GOALS.md#blasto-vibe).
+[Blasto Vibe](https://blasto.dev/vibe/) is a free, private workspace that you run yourself. Bring your own AI and keep your editor. [See how Vibe brings these tools together](GOALS.md#blasto-vibe).
 
 **[Our Website Started in a Facebook Group.](https://blasto.dev/blog/the-last-table/)** Follow a Wagyu steakhouse from its first website to two mobile apps in our Blasto Vibe story. [See what you can test today](docs/showcases/steakhouse.md).
 
