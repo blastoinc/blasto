@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reuse one browser instance for frequent calls
+
+Source preview. `--persistent` adds a separate mode to the browser signature. Each loaded API keeps one WASI reactor. The loader replaces arguments on every call, resets output and discards the instance on a trap. The guest resets its loop allowance. Memory can stay at its largest size until the API is released. Fresh instances remain the default.
+
+The generated guest keeps `forbid(unsafe_code)`. A separate fixed [bridge](src/browser/reactor.rs.template) names one linker symbol with `unsafe(no_mangle)` to export the entry point. No user code is interpolated into that bridge. The guest cannot supply foreign symbols in browser builds.
+
+[Browser tests](tests/browser.mjs) count actual instances and check overflow recovery, separate loads, loop and output limits, mismatched bundles and changing Unicode output. [Record tests](tests/browser_records.mjs) switch between several helpers in one instance. Longer sessions and cross-browser memory measurements remain open.
+
 ## Import a calculation in Vite
 
 The [Vite 7 plugin](tools/vite-plugin/) builds selected helpers from trusted local files. It passes an explicit Wasm asset URL to the browser loader. A client import can use the same method in development and in a production build under a custom base path. Server rendering remains open. In a source build, set `declarations: true` to write TypeScript declarations for the named imports next to each entry. The plugin refuses to replace handwritten or edited files.

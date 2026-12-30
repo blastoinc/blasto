@@ -19,10 +19,10 @@ export function sale(items: Item[]): Item[] { return items.filter(item => item.c
 export function first(names: string[]): string { return names[0] ?? "empty"; }
 function main(): void {}`
 
-async function build(dir, source, names) {
+async function build(dir, source, names, options = []) {
   writeFileSync(join(cwd, 'cart.blasto'), source)
   execFileSync(compiler, ['build', 'cart.blasto', '--emit=browser',
-    ...names.flatMap(name => ['--function', name]), '-o', dir], { cwd })
+    ...names.flatMap(name => ['--function', name]), ...options, '-o', dir], { cwd })
   const { Blasto } = await import(pathToFileURL(join(cwd, dir, 'blasto.mjs')))
   const bytes = readFileSync(join(cwd, dir, 'program.wasm'))
   const types = readFileSync(join(cwd, dir, 'blasto.d.mts'), 'utf8')
@@ -39,6 +39,12 @@ try {
   assert.match(types, /readonly "items": ReadonlyArray<BlastoRecord_Item>/)
   const items = [{ name: 'Tea', cents: 25 }, { name: '🍰', cents: 100 }]
   const original = { vip: false, items }
+  const saved = await build('persistent', cart, names, ['--persistent'])
+  assert.equal(saved.api.total(items), 125)
+  assert.deepEqual(saved.api.check(original), original)
+  assert.deepEqual(saved.api.sale(items), [items[0]])
+  assert.equal(saved.api.first(['茶']), '茶')
+  assert.equal(saved.api.total([]), 0)
   assert.equal(api.total(items), 125)
   assert.deepEqual(api.check(original), original)
   assert.deepEqual(api.sale(items), [items[0]])

@@ -118,7 +118,7 @@ Usage:
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
-  blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--release] [-o directory]
+  blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--release] [-o directory]
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
@@ -221,6 +221,7 @@ struct Options {
     /// Further helpers for one browser module, in the order they were named.
     more_functions: Vec<String>,
     public_get: bool,
+    persistent: bool,
     expected_get: std::collections::BTreeSet<String>,
     reply: Option<PathBuf>,
     request: Option<PathBuf>,
@@ -476,6 +477,7 @@ impl Options {
                         return Err("list each --expect-get path just once".into());
                     }
                 }
+                ("build", "--persistent") if !opt.persistent => opt.persistent = true,
                 ("build", "--public-get") if !opt.public_get => opt.public_get = true,
                 ("build", "--emit=browser") => opt.emit = Emit::Browser,
                 ("build", "--emit=worker") => opt.emit = Emit::Worker,
@@ -702,6 +704,9 @@ impl Options {
             if opt.suggest {
                 return Err("use --expect-get separately from --suggest".into());
             }
+        }
+        if opt.persistent && !matches!(opt.emit, Emit::Browser) {
+            return Err("use --persistent only with --emit=browser".into());
         }
         if opt.public_get && !matches!(opt.emit, Emit::Browser) {
             return Err("use --public-get only with --emit=browser".into());

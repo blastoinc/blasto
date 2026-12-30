@@ -61,6 +61,45 @@ try {
   assert.throws(() => shop.seating(255)) // Valid input, but adding one overflows u8.
   assert.equal(shop.seating(2), 3)
 
+  const saved = await build('seating', source, ['--persistent', '--release'])
+  await assert.rejects(Blasto.load(saved.program), /signature/)
+  await assert.rejects(saved.Blasto.load(program), /signature/)
+  const Instance = WebAssembly.Instance
+  let instances = 0
+  WebAssembly.Instance = new Proxy(Instance, {
+    construct(target, args) {
+      instances++
+      return Reflect.construct(target, args)
+    }
+  })
+  try {
+    const second = await saved.Blasto.load(saved.program)
+    for (let i = 0; i < 200; i++) assert.equal(saved.api.seating(i), i + 1)
+    assert.equal(instances, 1)
+    assert.equal(second.seating(3), 4)
+    assert.equal(instances, 2)
+    assert.throws(() => saved.api.seating(255))
+    assert.equal(instances, 2) // No automatic retry.
+    assert.equal(saved.api.seating(0), 1)
+    assert.equal(second.seating(5), 6)
+    assert.equal(instances, 3)
+    shop.seating(1)
+    shop.seating(2)
+    assert.equal(instances, 5)
+  } finally {
+    WebAssembly.Instance = Instance
+  }
+
+  const counter = await build('count', `function count(n: u32): u32 {
+    let total: u32 = 0;
+    for (let i = 0; i < n; i++) { total++; }
+    return total;
+  }
+  function main(): void {}`, ['--persistent'])
+  for (const n of [600000, 600001]) assert.equal(counter.api.count(n), n)
+  assert.throws(() => counter.api.count(1000001))
+  assert.equal(counter.api.count(4), 4)
+
   // The selected export needs the imported record decoder and predicate.
   // A separate public helper and the entry's other code must stay out.
   writeFileSync(join(cwd, 'prices.blasto'), `
@@ -277,15 +316,19 @@ function main(): void { console.log(fail(0)); }`)
     }
   }
 
-  const { api: page } = await build('repeat', `function repeat(line: string, extra: boolean): string {
+  const repeat = `function repeat(line: string, extra: boolean): string {
     let output = line;
     for (let i = 0; i < 8; i++) { output = [output, output].join(""); }
     return extra ? [output, "!"].join("") : output;
   }
-  function main(): void {}`)
-  assert.equal(page.repeat(full, false), full.repeat(256))
-  assert.throws(() => page.repeat(full, true))
-  assert.equal(page.repeat('', true), '!')
+  function main(): void {}`
+  for (const options of [['--release'], ['--release', '--persistent']]) {
+    const { api: page } = await build('repeat', repeat, options)
+    assert.equal(page.repeat(full, false), full.repeat(256))
+    assert.throws(() => page.repeat(full, true))
+    assert.equal(page.repeat('', true), '!')
+    assert.equal(page.repeat('東京', false), '東京'.repeat(256))
+  }
 
   const many = n => `function total(${Array.from({ length: n }, (_, i) => 'v' + i + ': u8').join(', ')}): u8 { return v0 + v31; } function main(): void {}`
   const { api } = await build('total', many(32))
@@ -301,7 +344,7 @@ function main(): void { console.log(fail(0)); }`)
 function value(guests: u32): u32 { return 7; }
 test(privateValue() === "shop-example-test");
 function main(): void { console.log("shop-example-main"); }`
-  const { api: publicApi } = await build('value', standalone, ['--public-get', '--release'])
+  const { api: publicApi } = await build('value', standalone, ['--public-get', '--persistent', '--release'])
   assert.equal(readFileSync(file, 'utf8'), standalone)
   assert.equal(publicApi.value(5), 7)
   assert.throws(() => publicApi.value(6))
@@ -361,6 +404,8 @@ shop.half = n => n
 
   const rejected = join(cwd, 'rejected')
   for (const [code, options] of [
+    [source, ['--persistent']],
+    [source, [...flags('seating'), '--persistent', '--persistent']],
     [standalone, flags('value')],
     [standalone, [...flags('privateValue'), '--public-get']],
     [standalone, [...flags('staff'), '--public-get']],

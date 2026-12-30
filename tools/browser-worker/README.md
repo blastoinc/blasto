@@ -82,7 +82,8 @@ try {
 - Give `connect` a new dedicated module worker. It owns that worker. Use the
   client to stop it. Calling `terminate()` yourself leaves no error event.
 - Each call copies its inputs and output. The worker loads the Wasm module
-  once, runs one call at a time and still creates a fresh instance per call.
+  once and runs one call at a time. By default each call gets a fresh instance.
+  With a `--persistent` browser build the worker reuses its instance until a trap.
   The usual browser limits apply. Up to 128 calls can wait for replies.
 - Invalid arguments, a failed calculation or an input that cannot be copied
   reject just that call. The page can try another.
