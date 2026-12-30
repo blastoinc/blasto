@@ -1,0 +1,17 @@
+export type WorkerMethods<T> = {
+  readonly [K in keyof T]: T[K] extends (...args: infer A) => infer R
+    ? (...args: A) => Promise<R>
+    : never
+}
+
+/** Pass the generated BlastoExports as T. This takes ownership of the worker. */
+export declare function connect<T extends object = Record<string, (...args: unknown[]) => unknown>>(
+  worker: Worker,
+  options?: { timeoutMs?: number },
+): {
+  readonly ready: Promise<WorkerMethods<T>>
+  dispose(): void
+}
+
+/** Register once in the worker, with a loader for a fixed browser bundle. */
+export declare function serve(load: () => Promise<object>): void
