@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Put child folders in a list
 
-Source preview. A plain interface can declare a child list of its own type. Empty lists terminate a branch. Each new parent checks the depth of its child lists. The JSON decoder checks the number of recursive records on the path before descending, and the browser checks before passing data to Wasm. Sixteen levels including the root are allowed.
+Source preview. A plain interface can declare a child list of its own type. Empty lists terminate a branch. Each new parent checks the depth of its child lists. The JSON decoder checks the number of recursive records on the path before descending, and the browser checks before passing data to Wasm. Each recursive interface gets 16 levels including the root. A round-trip test keeps a full-depth folder intact inside a separate branch type.
 
 The [folder example](docs/language/types.md#put-folders-inside-folders) runs on native and WASI. [Nested tests](tests/nested_types.rs) cover built and decoded trees, optional child lists and siblings. [Browser tests](tests/browser_records.mjs) reject excessive depth and cyclic inputs and reuse the API afterward. Indirect and generic cycles and recursive enums remain open.
 

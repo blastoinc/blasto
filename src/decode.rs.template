@@ -23,7 +23,9 @@ struct BlastoReader<'a> {
     path: String,
     // A list, a map or a set inside the value is full.
     limit: bool,
-    tree_depth: usize,
+    // One counter per interface (MAX_RECORDS). A path through another
+    // recursive type starts that type's own allowance.
+    tree_depth: [u8; 32],
 }
 
 impl<'a> BlastoReader<'a> {
@@ -33,7 +35,7 @@ impl<'a> BlastoReader<'a> {
             item: 0,
             path: String::new(),
             limit: false,
-            tree_depth: 0,
+            tree_depth: [0; 32],
         }
     }
 

@@ -103,7 +103,7 @@ Menu
 Tea
 ```
 
-A plain interface can refer to itself through a child list such as `children: Folder[]`. Each tree can be up to 16 levels deep, counting the root. Build a new parent to add a level. Longer chains fail. A guarded JSON read can handle a tree that is too deep. The browser adapter checks depth before calling Wasm, including for cyclic JavaScript objects.
+A plain interface can refer to itself through a child list such as `children: Folder[]`. Each tree can be up to 16 levels deep, counting the root. A different tree type inside a folder gets its own 16 levels. Build a new parent to add a level. Longer chains fail. A guarded JSON read can handle a tree that is too deep. The browser adapter checks depth before calling Wasm, including for cyclic JavaScript objects.
 
 Direct fields such as `parent: Folder`, cycles through other types, recursive enums and recursive generic interfaces remain unsupported. Existing list and JSON size limits still apply.
 

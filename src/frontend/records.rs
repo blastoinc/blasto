@@ -153,7 +153,7 @@ impl Record {
 
     // Each present field needs one value of its declared type. Only checked field
     // names from the source program enter Rust code. JSON stays runtime data.
-    pub(super) fn emit_decoder(&self, output: &mut Translation) {
+    pub(super) fn emit_decoder(&self, output: &mut Translation, index: usize) {
         let mut emit = |code: &str| output.emit(self.line, code);
         let (parameters, arguments) = self.generics(": BlastoValue + BlastoDecode");
         emit(&format!(
@@ -164,8 +164,10 @@ impl Record {
         emit("    fn decode(r: &mut BlastoReader<'_>) -> BlastoDecoded<Self> {");
         if self.is_tree() {
             // Decode stops on the first error. Check before descending.
-            emit("        if r.tree_depth == 16 { r.limit = true; return Err(\"tree depth exceeds 16 levels\"); }");
-            emit("        r.tree_depth += 1;");
+            emit(&format!(
+                r#"        if r.tree_depth[{index}] == 16 {{ r.limit = true; return Err("tree depth exceeds 16 levels"); }}"#
+            ));
+            emit(&format!("        r.tree_depth[{index}] += 1;"));
         }
         for (field, _) in &self.fields {
             emit(&format!("        let mut field_{field} = None;"));
@@ -185,7 +187,7 @@ impl Record {
         emit("            Ok(())");
         emit("        })?;");
         if self.is_tree() {
-            emit("        r.tree_depth -= 1;");
+            emit(&format!("        r.tree_depth[{index}] -= 1;"));
         }
         emit("        Ok(Self {");
         for (field, _) in &self.fields {

@@ -417,6 +417,21 @@ console.log(discount.amount ?? divide(0));"#,
 }
 
 #[test]
+fn each_tree_type_keeps_its_own_depth_on_a_json_round_trip() {
+    main_prints(
+        "interface Folder { children: Folder[]; }
+         interface Branch { children: Branch[]; folder: Folder; }",
+        r#"let folder: Folder = { children: [] };
+        for (let i = 1; i < 16; i++) { folder = { children: [folder] }; }
+        const branch: Branch = { children: [], folder };
+        const saved = JSON.stringify(branch);
+        const restored: Branch = JSON.parse(saved);
+        console.log(JSON.stringify(restored) === saved);"#,
+        &["true"],
+    );
+}
+
+#[test]
 fn child_lists_bound_both_decoded_and_constructed_trees() {
     const FOLDER: &str = "interface Folder { children: Folder[]; }";
     let program = format!(

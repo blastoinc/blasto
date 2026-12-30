@@ -40,12 +40,18 @@ async function build(dir, source, names, options = []) {
 try {
   const tree = await build('tree', `
 export interface Folder { name: string; children: Folder[]; }
+export interface Branch { children: Branch[]; folder: Folder; }
 export function copy(folder: Folder): Folder { return folder; }
-function main(): void {}`, ['copy'], ['--persistent'])
+export function branch(value: Branch): Branch { return value; }
+function main(): void {}`, ['copy', 'branch'], ['--persistent'])
   let folder = { name: 'Tea', children: [] }
   for (let i = 1; i < 16; i++) folder = { name: 'Menu', children: [folder] }
   assert.deepEqual(tree.api.copy(folder), folder)
   assert.throws(() => tree.api.copy({ name: 'Home', children: [folder] }), RangeError)
+  // A different record type never consumes a folder level.
+  const branch = { children: [], folder }
+  assert.deepEqual(tree.api.branch(branch), branch)
+  assert.throws(() => tree.api.branch({ children: [], folder: { name: 'Home', children: [folder] } }), RangeError)
   const cycle = { name: 'Loop', children: [] }
   cycle.children.push(cycle)
   assert.throws(() => tree.api.copy(cycle), RangeError)
