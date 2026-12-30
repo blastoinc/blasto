@@ -220,6 +220,11 @@ jobs:
       - name: Compare AWS calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/aws_worker.mjs "$CLI"
+      - name: Test the browser worker adapter in Chrome
+        if: runner.os == 'Linux'
+        run: |
+          npm ci --prefix tools/browser-worker --ignore-scripts --no-audit --no-fund
+          BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" npm test --prefix tools/browser-worker
       - name: Test the React, Vue, Svelte and Next.js examples in Chrome
         if: runner.os == 'Linux'
         env:
