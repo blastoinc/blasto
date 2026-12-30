@@ -401,6 +401,10 @@
           "name": "--public-get"
         },
         {
+          "description": "Reuse one Wasm instance per loaded browser API until a call traps.",
+          "name": "--persistent"
+        },
+        {
           "description": "Build with release optimizations.",
           "name": "--release"
         },

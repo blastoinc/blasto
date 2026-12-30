@@ -687,6 +687,7 @@ pub fn compile(
     let (emit, file) = match (&opt.emit, check) {
         (_, true) => ("metadata", "output.rmeta"),
         (Emit::Asm, _) => ("asm", "output.s"),
+        (Emit::Browser, _) if opt.persistent => ("link", "libblasto_main.rlib"),
         _ if opt.target.as_deref().is_some_and(|t| t.starts_with("wasm")) => {
             ("link", "output.wasm")
         }
@@ -714,6 +715,9 @@ pub fn compile(
         "-o",
         file,
     ]);
+    if opt.persistent {
+        cmd.args(["--crate-type", "rlib"]);
+    }
     if opt.release {
         cmd.args(["-O", "-C", "strip=debuginfo"]);
     }
@@ -744,7 +748,53 @@ pub fn compile(
             code,
         ));
     }
+    if opt.persistent && !check {
+        return link_browser_reactor(scratch, opt.release);
+    }
     Ok(scratch.0.join(file))
+}
+
+// WASI commands end after _start. A reactor has a callable entry instead.
+// Keep the fixed symbol export separate from the checked guest source.
+fn link_browser_reactor(scratch: &Scratch, release: bool) -> Result<PathBuf, Failure> {
+    fs::write(
+        scratch.0.join("reactor.rs"),
+        include_str!("browser/reactor.rs.template"),
+    )?;
+    let mut cmd = rustc_command()?;
+    cmd.current_dir(&scratch.0)
+        .env("RUSTUP_AUTO_INSTALL", "0")
+        .args([
+            "reactor.rs",
+            "--edition=2021",
+            "--target",
+            "wasm32-wasip1",
+            "--crate-type",
+            "cdylib",
+            "--extern",
+            "blasto_main=libblasto_main.rlib",
+            "-C",
+            "overflow-checks=yes",
+            "-o",
+            "output.wasm",
+        ]);
+    if release {
+        cmd.args(["-O", "-C", "strip=debuginfo"]);
+    }
+    if cfg!(feature = "bundled-sdk") {
+        cmd.args(["-C", "linker=rust-lld"]);
+    }
+    let result = cmd.output().map_err(rustc_error)?;
+    if !result.status.success() {
+        return Err(Failure::new(
+            "toolchain",
+            format!(
+                "cannot link a browser reactor: {}",
+                String::from_utf8_lossy(&result.stderr)
+            ),
+        ));
+    }
+    Ok(scratch.0.join("output.wasm"))
 }
 
 pub(crate) fn cargo_command(dir: &Path) -> Command {

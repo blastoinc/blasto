@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 90,
+  "revision": 91,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -782,7 +782,7 @@
     },
     {
       "id": "cli.run-build",
-      "rule": "blasto run compiles and runs. blasto build writes a file chosen with --emit as bin, asm, rust, server, cgi, worker, browser or, after 0.8.0, worker-module. --release optimizes, --target cross-compiles and -o sets the output. A normal build replaces an old output file, while Worker, Worker module and browser builds need a new directory. After 0.8.0, a browser build accepts --function up to 64 times, each name once, and JavaScript gets one method for each. A build with one function keeps its earlier Wasm signature. Browser builds include blasto.d.mts for the selected methods only. TypeScript sees bigint for 64-bit integers, number for other numbers, string for text and boolean for flags. The default loader names the sibling program.wasm with a literal URL relative to the module so bundlers can copy it.",
+      "rule": "blasto run compiles and runs. blasto build writes a file chosen with --emit as bin, asm, rust, server, cgi, worker, browser or, after 0.8.0, worker-module. --release optimizes, --target cross-compiles and -o sets the output. A normal build replaces an old output file, while Worker, Worker module and browser builds need a new directory. After 0.8.0, a browser build accepts --function up to 64 times, each name once, and JavaScript gets one method for each. A default build with one function keeps its earlier Wasm signature. The browser-only --persistent flag marks the signature and reuses one Wasm instance per loaded API. Arguments and loop and output budgets reset on each call. A trap discards that instance without retrying the call. Browser builds include blasto.d.mts for the selected methods only. TypeScript sees bigint for 64-bit integers, number for other numbers, string for text and boolean for flags. The default loader names the sibling program.wasm with a literal URL relative to the module so bundlers can copy it.",
       "severity": "must"
     },
     {
@@ -949,7 +949,7 @@
       "Server: listens only on 127.0.0.1 and handles up to 64 connections at once with a five-second network timeout. It builds only for the current machine. A long calculation can keep a worker busy past the timeout. Use a proxy such as Apache or Nginx to publish it.",
       "CGI: the web host starts the program for each request and passes the path in PATH_INFO. FastCGI is not supported, and builds are for the current machine only.",
       "Worker: the build creates files for local development and deploys nothing. The adapter sets no CPU limit for a handler, so check the host's limits.",
-      "Browser: one selected helper runs in a fresh WebAssembly instance per call, and the call blocks the page until it finishes. It takes up to 32 arguments, up to 4,096 UTF-8 bytes per string and up to 1 MiB of output. u64 and i64 values use BigInt.",
+      "Browser: each call runs synchronously, with a fresh WebAssembly instance by default. It takes up to 32 arguments, up to 4,096 UTF-8 bytes per string and up to 1 MiB of output. u64 and i64 values use BigInt.",
       "Browser code is public. Keep secrets, permission checks and final decisions such as prices on the server.",
       "Route replies are JSON with headers that turn off caching and content sniffing and block scripts and framing. Blasto has no login, cookies, sessions or access rules. The host app must provide them.",
       "Trust: tests, run, explore and repair checks execute real code. Use trusted source and tools. Limits on loops, lists and text prevent common accidents and do not make an untrusted program safe. Total memory is not limited.",

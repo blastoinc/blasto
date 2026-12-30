@@ -113,6 +113,7 @@
   - `--emit=browser`: Build a browser module with TypeScript declarations.
   - `--function`: Name a pure helper JavaScript can call. Repeat it for up to 64 helpers.
   - `--public-get`: Select a self-contained @GET handler.
+  - `--persistent`: Reuse one Wasm instance per loaded browser API until a call traps.
   - `--release`: Build with release optimizations.
   - `-o`: Write the browser files to this directory.
   Example: `blasto build examples/browser/page.blasto --emit=browser --function seating`

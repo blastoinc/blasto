@@ -188,7 +188,11 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
 
 // One helper keeps the original signature and arguments. With several, the first
 // argument is the position of the helper.
-fn dispatch(code: &mut Translation, names: &[&str]) -> Result<(String, String), Failure> {
+fn dispatch(
+    code: &mut Translation,
+    names: &[&str],
+    persistent: bool,
+) -> Result<(String, String), Failure> {
     let mut schema = Schema::default();
     let entries = names
         .iter()
@@ -213,9 +217,17 @@ export declare const Blasto: {
         let signatures: Vec<_> = entries.iter().map(|item| item.metadata.as_str()).collect();
         format!(r#"{{"functions":[{}]}}"#, signatures.join(","))
     };
-    let metadata = schema.metadata(metadata);
+    let mut metadata = schema.metadata(metadata);
     let first = entries[0].line;
-    code.emit(first, "fn main() {");
+    if persistent {
+        metadata.insert_str(1, r#""persistent":true,"#);
+        code.emit(first, "pub fn blasto_dispatch() {");
+        if code.uses_loop_budget {
+            code.emit(first, "BLASTO_REMAINING.set(BLASTO_LIMIT);");
+        }
+    } else {
+        code.emit(first, "fn main() {");
+    }
     code.emit(first, "let mut args = std::env::args().skip(1);");
     if let [item] = entries.as_slice() {
         for statement in &item.body {
@@ -274,7 +286,7 @@ pub fn compile(
         public_get(&mut code, &names)?;
     }
     let dispatch_start = code.lines.len();
-    let (metadata, types) = dispatch(&mut code, &names)?;
+    let (metadata, types) = dispatch(&mut code, &names, opt.persistent)?;
     if code.has_exports() {
         backend::compile(scratch, &code, opt, true)?;
         code.select_exports(&names, dispatch_start);
@@ -321,7 +333,7 @@ mod tests {
         assert!(message.contains("cannot call `privateValue`"));
         public_get(&mut code, &["seats"]).unwrap();
         let start = code.lines.len();
-        dispatch(&mut code, &["seats"]).unwrap();
+        dispatch(&mut code, &["seats"], false).unwrap();
         code.select_exports(&["seats"], start);
         assert!(code.rust.contains("fn f_seats("));
         assert!(code.rust.contains("assert!((0..=5).contains(&p0));"));
@@ -340,7 +352,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            dispatch(&mut code, &["seating"]).unwrap().0,
+            dispatch(&mut code, &["seating"], false).unwrap().0,
             r#"{"name":"seating","params":["u8"],"result":"string"}"#
         );
         assert_eq!(code.rust.matches("fn main()").count(), 1);
@@ -361,13 +373,13 @@ mod tests {
         .unwrap();
         let start = code.lines.len();
         assert_eq!(
-            dispatch(&mut code, &["half", "label"]).unwrap().0,
+            dispatch(&mut code, &["half", "label"], false).unwrap().0,
             r#"{"functions":[{"name":"half","params":["float"],"result":"float"},{"name":"label","params":["u8"],"result":"string"}]}"#
         );
         code.select_exports(&["half", "label"], start);
         assert!(code.rust.contains("fn f_half(") && code.rust.contains("fn f_label("));
         assert!(!code.rust.contains("unused-marker"));
         assert_eq!(code.rust.lines().count(), code.lines.len());
-        assert!(dispatch(&mut code, &["half", "missing"]).is_err());
+        assert!(dispatch(&mut code, &["half", "missing"], false).is_err());
     }
 }

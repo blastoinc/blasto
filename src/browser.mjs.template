@@ -1,5 +1,5 @@
 // Load only trusted Blasto builds. A matching signature checks compatibility,
-// not authorship. Each synchronous call runs a fresh instance on this thread.
+// not authorship. Calls run synchronously on this thread.
 const exported = __BLASTO_EXPORT__
 // A module with several functions passes the position of the function first.
 const signatures = exported.functions ?? [exported]
@@ -78,6 +78,40 @@ function result(signature, text) {
   return integer(type, value, 'Blasto result')
 }
 
+// Only opt-in reactor builds have a reusable entry. Never restart _start.
+// Drop the entire instance on any trap, including a partially written reply.
+function reactor(program) {
+  let current
+  let output
+  let remaining
+  function print(text, size) {
+    remaining -= size
+    if (remaining < 0) throw new RangeError('Blasto output exceeds 1048576 bytes')
+    output += text
+  }
+  return values => {
+    output = ''
+    remaining = 1024 * 1024 + 1
+    try {
+      if (!current) {
+        current = wasi(program, [], [], null, print)
+        current.instance.exports._initialize?.()
+      }
+      current.setArgs(values)
+      current.instance.exports.blasto_call()
+      current.finish()
+      if (!output.endsWith('\n')) throw new Error('Missing output')
+      return output.slice(0, -1)
+    } catch (error) {
+      current = undefined
+      throw error
+    } finally {
+      output = ''
+      current?.setArgs([])
+    }
+  }
+}
+
 // A literal URL lets bundlers copy the sibling Wasm asset and rewrite its path.
 async function load(source = new URL('./program.wasm', import.meta.url)) {
   let program = source
@@ -99,6 +133,7 @@ async function load(source = new URL('./program.wasm', import.meta.url)) {
   if (sections.length !== 1 || decoder.decode(sections[0]) !== JSON.stringify(exported)) {
     throw new Error('Blasto program signature does not match this JavaScript module')
   }
+  const run = exported.persistent ? reactor(program) : values => invoke(program, values, 1024 * 1024)
   const api = Object.create(null)
   for (const [index, signature] of signatures.entries()) {
     const position = exported.functions ? [String(index)] : []
@@ -107,7 +142,7 @@ async function load(source = new URL('./program.wasm', import.meta.url)) {
         throw new TypeError(`${signature.name} expects ${signature.params.length} arguments`)
       }
       const inputs = values.map((value, i) => argument(signature, value, i))
-      return result(signature, invoke(program, [...position, ...inputs], 1024 * 1024))
+      return result(signature, run([...position, ...inputs]))
     }
   }
   return Object.freeze(api)

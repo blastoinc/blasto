@@ -8,7 +8,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { chromium } from 'playwright'
 
-test('use a generated browser bundle in a dedicated module worker', { timeout: 180000 }, async t => {
+for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle in a dedicated module worker`, { timeout: 180000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'blasto-worker-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   writeFileSync(join(dir, 'counter.blasto'), `
@@ -18,6 +18,7 @@ test('use a generated browser bundle in a dedicated module worker', { timeout: 1
   `)
   execFileSync(process.env.BLASTO || 'blasto', [
     'build', join(dir, 'counter.blasto'), '--emit=browser', '--release',
+    ...(mode === 'persistent' ? ['--persistent'] : []),
     '--function', 'nextCount', '--function', 'identity', '-o', join(dir, 'kit'),
   ], { stdio: 'inherit' })
   for (const name of ['index.mjs', 'index.d.mts']) copyFileSync(name, join(dir, name))

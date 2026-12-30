@@ -2,7 +2,9 @@
 // code from a request. `print` gets the text from each write and its size.
 function wasi(program, values, variables, clock, print, more = {}) {
   const encoder = new TextEncoder()
-  const args = ['blasto', ...values].map(s => encoder.encode(s + '\0'))
+  const encodeArgs = items => ['blasto', ...items].map(s => encoder.encode(s + '\0'))
+  let args = encodeArgs(values)
+  const setArgs = items => { args = encodeArgs(items) }
   const environment = variables.map(s => encoder.encode(s + '\0'))
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
   const exit = new Error('normal exit')
@@ -65,7 +67,7 @@ function wasi(program, values, variables, clock, print, more = {}) {
     },
   })
   const finish = () => print(decoder.decode(), 0)
-  return { instance, exit, finish, memory }
+  return { instance, exit, finish, memory, setArgs }
 }
 
 // Give each invocation fresh memory, argv and stdout. Return everything it prints.

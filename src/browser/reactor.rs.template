@@ -1,0 +1,8 @@
+// Fixed WASI reactor bridge. The guest is a separate crate compiled with
+// forbid(unsafe_code). No application source is inserted into this file.
+// SAFETY: This is the module's only exported function. The guest cannot
+// define foreign symbols or link other libraries in a browser build.
+#[unsafe(no_mangle)]
+pub extern "C" fn blasto_call() {
+    blasto_main::blasto_dispatch();
+}

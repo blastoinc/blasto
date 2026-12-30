@@ -527,8 +527,20 @@ Use `bigint` for 64-bit integers and `number` for other integers and floats. The
 - In 0.5.0, keep browser code in a file without routes. Keep `main` for command-line use or leave it empty. The compiler checks it and the browser skips it. Choose one helper that returns a value with `--function`. The name `then` is reserved for JavaScript promises.
 - Treat browser files and results as public. Keep secrets, permission checks and final decisions on the server. See the [browser example](https://github.com/blastoinc/blasto/tree/main/examples/browser).
 - `await Blasto.load()` looks for `program.wasm` beside `blasto.mjs`. You can pass a same-origin URL string or `URL` object. In Node.js, pass a precompiled `WebAssembly.Module`. Load only reviewed files from fixed locations. Never let a visitor choose the program or its URL.
-- Call `shop.seating(5)` without `await`. Each call runs synchronously in a fresh WebAssembly instance. Long calculations can block the page. Failed loads reject the promise and failed calls throw an error.
+- Call `shop.seating(5)` without `await`. Calls run synchronously. By default each gets a fresh WebAssembly instance. Long calculations can block the page. Failed loads reject the promise and failed calls throw an error.
 - `seating` is a method on the JavaScript object. The generated module passes WASI arguments to the compiled program and reads its printed result. The Wasm file has no direct `seating` export.
+
+### Reuse a browser instance
+
+**Source preview.** If a page recalculates the seating on every keystroke, add `--persistent` to reuse the Wasm instance. Use a new output folder.
+
+```sh
+target/release/blasto build examples/browser/client/rows.blasto --emit=browser --function seating --persistent --release -o public/rows
+```
+
+Import `./rows/blasto.mjs` and call `await Blasto.load()` once. The same API returns **Two rows** for five guests and **One row** for four. Each load has its own memory. Calls share that memory, including any growth, until you drop the API or a call traps. Keep separate loads for separate trust boundaries. Use the default for fresh memory on every call.
+
+Each call gets new arguments and its own loop and output allowances. A trap throws an error. The next call starts a new instance without retrying the failed call. Keep the generated JavaScript and Wasm together. The loader checks that both files use the same mode. Calls still run synchronously. To keep the page responsive, use a [dedicated worker](https://github.com/blastoinc/blasto/tree/main/tools/browser-worker).
 
 ### Call several functions from one module
 
