@@ -259,6 +259,18 @@ pub fn translate(source: &str) -> Result<Translation, Diagnostic> {
     program(source, Mode::Program)
 }
 
+// Some tests deliberately reach the expression nesting limit. Exercise them
+// on the CLI stack so debug builds can report the same diagnostic.
+#[cfg(test)]
+fn depth_error(source: String) -> Diagnostic {
+    std::thread::Builder::new()
+        .stack_size(crate::COMPILER_STACK_BYTES)
+        .spawn(move || translate(&source).unwrap_err())
+        .unwrap()
+        .join()
+        .unwrap()
+}
+
 pub fn translate_tests(source: &str) -> Result<Translation, Diagnostic> {
     translate_test_file(source, false, false, None)
 }
@@ -2734,8 +2746,7 @@ function main(): void {
             "0+".repeat(10000),
             "true ? 1 : ".repeat(10000),
         ] {
-            let err =
-                translate(&format!("function main(): void{{console.log({expr}0);}}")).unwrap_err();
+            let err = depth_error(format!("function main(): void{{console.log({expr}0);}}"));
             assert!(err.message.contains("too complex"));
         }
     }

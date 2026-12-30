@@ -213,10 +213,9 @@ function main(): void {
             for _ in 0..70 {
                 input = operation.replace("VALUE", &input);
             }
-            let error = translate(&format!(
+            let error = crate::frontend::depth_error(format!(
                 "function main(): void {{ if (const x = {input}) {{}} else {{}} }}"
-            ))
-            .unwrap_err();
+            ));
             assert!(error.message.contains("expression too complex"));
         }
     }

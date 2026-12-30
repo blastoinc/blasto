@@ -421,9 +421,9 @@ function main(): void { console.log(count()); }"#,
             input = format!("({input})");
         }
         for binding in ["", " (const big)"] {
-            let error = translate(&format!(
+            let error = crate::frontend::depth_error(format!(
                 "function main(): void {{ if (const x: string[] = JSON.parse({input})) {{}} else{binding} {{}} }}"
-            )).unwrap_err();
+            ));
             assert!(error.message.contains("expression too complex"));
         }
     }
