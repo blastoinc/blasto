@@ -300,7 +300,9 @@ impl<'a> Parser<'a> {
                 self.object_literal(0, ty)?
             } else {
                 let start = self.offset();
+                self.factory_at = (!mutable && ty.is_none()).then_some((start, name));
                 let value = self.initializer(0)?;
+                self.factory_at = None;
                 if self.is_list_value(start) {
                     self.list_names.insert(name);
                 }

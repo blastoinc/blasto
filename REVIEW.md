@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Return a reusable calculation
+
+Source preview. A synchronous helper without type parameters can return a typed arrow that remembers a fee or another owned value. Save it in a local constant to call it again, supply it to a helper or map it over a list. The compiler rejects an attempt to keep a borrowed input.
+
+[Callback tests](tests/named_callbacks.rs) cover lifetimes and signatures. [Browser tests](tests/browser_records.mjs) check a wrapper that returns the calculated data and reject returning a function to JavaScript.
+
 ## Install the same calculation in Node and a browser
 
 Source preview. Add `--npm-package @shop/prices` to a browser build to create a private local package with the selected functions and their declarations. Node reads the bundled program on disk. Vite discovers the same Wasm file through the browser loader.

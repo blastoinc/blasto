@@ -63,7 +63,12 @@ pub(super) fn map_names(ty: &str, name: impl Fn(&str) -> String) -> String {
         let after = rest.trim_start_matches(is_word);
         if after.len() < rest.len() {
             let word = &rest[..rest.len() - after.len()];
-            out.push_str(&name(word));
+            if after.starts_with(':') {
+                // A callback input label can itself be named str or bool.
+                out.push_str(word);
+            } else {
+                out.push_str(&name(word));
+            }
             rest = after;
         } else {
             out.push(first);
@@ -98,7 +103,7 @@ pub(super) fn public_type(ty: &str) -> Cow<'_, str> {
     match ty {
         "str" => "string".into(),
         "bool" => "boolean".into(),
-        _ if !ty.contains(['<', '$', '[']) => ty.into(),
+        _ if !ty.contains(['<', '$', '[', '(']) => ty.into(),
         _ => map_names(ty, |word| match word {
             "str" => "string".into(),
             "bool" => "boolean".into(),

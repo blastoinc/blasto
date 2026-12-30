@@ -466,7 +466,7 @@ impl<'a> Parser<'a> {
                                 if self.mode == Mode::Documentation {
                                     self.calls.insert(calls, path.to_owned());
                                 }
-                                value = self.helper_call(path, "", args);
+                                value = self.helper_call(path, "", args, receiver_start)?;
                                 continue;
                             }
                             self.rest = start;
@@ -976,13 +976,19 @@ impl<'a> Parser<'a> {
             }
             return Ok(call);
         }
-        Ok(self.helper_call(name, &types, args))
+        self.helper_call(name, &types, args, self.source.len() - start.len())
     }
 
     // A local and a dotted helper can share the same name. Resolve record
     // borrowing only after the closing parenthesis distinguishes a helper
     // call from a guarded list read.
-    fn helper_call(&self, name: &str, types: &str, args: Vec<(String, &str)>) -> String {
+    fn helper_call(
+        &mut self,
+        name: &str,
+        types: &str,
+        args: Vec<(String, &str)>,
+        offset: usize,
+    ) -> Parsed<String> {
         let signature = self.signatures.and_then(|all| all.get(name));
         let args = args
             .into_iter()
@@ -1002,7 +1008,25 @@ impl<'a> Parser<'a> {
                 }
             })
             .collect::<Vec<_>>();
-        format!("{}{types}({})", rust_helper(name), args.join(", "))
+        let call = format!("{}{types}({})", rust_helper(name), args.join(", "));
+        if let Some((params, result)) = signature.and_then(|sig| sig.returns_callback.as_ref()) {
+            let Some((_, binding)) = self
+                .factory_at
+                .filter(|(at, _)| *at == offset && self.rest.starts_with(';'))
+            else {
+                self.rest = &self.source[offset..];
+                return self.error(format!("save the returned function with `const change = {name}(...);` and call `change` by name"));
+            };
+            self.closures.push(super::closures::LocalFunction {
+                name: binding,
+                params: params.clone(),
+                result: result.clone(),
+            });
+            // Borrow the boxed result through the end of the block, giving
+            // calls and callbacks the same shared view as a local arrow.
+            return Ok(format!("&*{call}"));
+        }
+        Ok(call)
     }
 
     pub(super) fn call_arguments(&mut self, depth: usize) -> Parsed<Vec<(String, &'a str)>> {
@@ -1288,7 +1312,12 @@ impl<'a> Parser<'a> {
             }
             return Ok(format!("v_{prefix}"));
         }
+        // A local may hold a function returned by a later declaration.
+        // List callbacks always get a second pass with complete signatures.
         if self.bindings.contains(&prefix) {
+            if self.signatures.is_none() && self.rest.starts_with([',', ')']) {
+                return Ok(format!("v_{prefix}"));
+            }
             self.rest = start;
             return self.error(format!(
                 "`{prefix}` is a local value here. Use a distinct helper name or an arrow"
@@ -1336,6 +1365,10 @@ impl<'a> Parser<'a> {
             self.rest = start;
             return self
                 .error("an async helper cannot be a synchronous callback. Call it with await");
+        }
+        if sig.returns_callback.is_some() {
+            self.rest = start;
+            return self.error("call this helper first and pass the returned function by name");
         }
         if sig.callbacks.iter().any(Option::is_some) {
             self.rest = start;

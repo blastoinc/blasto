@@ -757,7 +757,34 @@ Read `(n: u32) => u32` as a function that takes a whole number and gives back a 
 
 The helper can call a callback, pass it to another helper or use it on a list. Function inputs are available only inside Blasto. Keep the inputs of `main`, routes and JavaScript entry points as data. A browser build can select a wrapper that supplies the callback inside Blasto.
 
-A callback's own parameters and result must be ordinary values. Returning a function, storing one in a record and passing a function imported from a host library directly are unsupported.
+A callback's own parameters and result must be ordinary values. Storing a function in a record or passing a function imported from a host library directly is unsupported.
+
+### Return a function from a helper
+
+**Source preview after 0.8.0.** Make a price calculator once and reuse it. Calling `withFee(2)` gives you a function that remembers the fee. It adds 2 to each price.
+
+```blasto
+function withFee(fee: u32): (price: u32) => u32 {
+    return (price: u32): u32 => price + fee;
+}
+
+function main(): void {
+    const addFee = withFee(2);
+    console.log(addFee(4));
+    console.log(JSON.stringify([3, 7].map(addFee)));
+}
+```
+
+```output
+6
+[5,9]
+```
+
+Put the function type after the helper's colon. Return a typed arrow with matching inputs and result. Save the call directly in a `const` and pass the saved name to a list method or a helper such as `quote(3, addFee)` above.
+
+The arrow can keep numbers, text and other values it owns. It cannot keep a borrowed callback, list or record parameter. Save the part you need before returning the arrow, for example `const fee = item.cents;`.
+
+Use a synchronous helper without type parameters. Keep returned functions inside Blasto. A route or browser entry can call a saved function and return its answer.
 
 ### Wait for a calculation
 
@@ -2316,9 +2343,10 @@ lower   = name ">=" decimal
 upper   = name "<=" decimal
 helper  = [ route ] calculation | signature ":" "void" block | async_calculation
 async_calculation = [ "export" ] "async" signature ":" "Promise" "<" type ">" block
-calculation = [ "export" ] signature ":" type block
+calculation = [ "export" ] signature ":" (type | callback_type) block
 signature = "function" helper_name [ type_params ] "(" [ helper_param { "," helper_param } [ "," ] ] ")"
-helper_param = param | name ":" "(" [ param { "," param } [ "," ] ] ")" "=>" type
+helper_param = param | name ":" callback_type
+callback_type = "(" [ param { "," param } [ "," ] ] ")" "=>" type
 helper_name = name [ "." name ]
 param   = name ":" type
 type    = (item | collection) { "[" "]" }
@@ -2331,7 +2359,7 @@ conversion = integer_type | "checked_u8" | "checked_u16" | "checked_u32" | "chec
            | "checked_i8" | "checked_i16" | "checked_i32" | "checked_i64" | "float" | "f64"
 block   = "{" { statement } "}"
 statement = binding ";" | action | rust_block [ ";" ]
-action  = (assign | call | cancel | print | fail | "break" | "continue" | "return" [ expr ]) ";"
+action  = (assign | call | cancel | print | fail | "break" | "continue" | "return" [ expr | local_arrow ]) ";"
         | branch | loop | match_steps
 body    = block | action | rust_block [ ";" ]
 binding = declaration name [ ":" type ] "=" expr | json_guard
@@ -2390,7 +2418,7 @@ member  = name | ordinary_method args | "toString" "(" ")"
         | "reduce" "(" reducer "," expr [ "," ] ")"
 ordinary_method = ? method name other than at, slice, toString or an array callback method ?
 args    = "(" [ expr { "," expr } [ "," ] ] ")"
-local_name = ? name of a local arrow or callback parameter in scope ?
+local_name = ? name of a local arrow, saved function or callback parameter in scope ?
 callback = helper_name | local_name | arrow
 reducer = helper_name | local_name | "(" arrow_item "," arrow_item ")" "=>" arrow_body
 arrow   = (name | "(" arrow_item ")") "=>" arrow_body

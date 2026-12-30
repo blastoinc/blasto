@@ -174,6 +174,9 @@ impl<'a> Parser<'a> {
     /// A helper returns its own copy, never a view of a local collection.
     pub(super) fn return_expression(&mut self, result: &str) -> Parsed<String> {
         if !self.numeric_only {
+            if result.starts_with('(') {
+                return self.returned_arrow();
+            }
             if result.ends_with("[]") {
                 // Use the same ownership and literal hints as a list stored in a record.
                 return self.item(0, Some(result));

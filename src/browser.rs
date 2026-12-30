@@ -99,6 +99,13 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
                 .at_line(helper.line),
         );
     }
+    if helper
+        .result_type
+        .as_deref()
+        .is_some_and(|ty| ty.starts_with('('))
+    {
+        return Err(Failure::new("browser", "a browser entry cannot return a function. Call it inside a Blasto helper and return the result").at_line(helper.line));
+    }
     if helper.parameter_types.iter().any(|ty| ty.starts_with('(')) {
         return Err(Failure::new(
             "browser",

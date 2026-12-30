@@ -233,7 +233,9 @@ impl Failure {
                             };
                         }
                     }
-                    let (restored, hint) = match optional_field_problem(message, code) {
+                    let problem = optional_field_problem(message, code)
+                        .or_else(|| returned_arrow_problem(message, code, generated?));
+                    let (restored, hint) = match problem {
                         Some(problem) => (problem, Hint::None),
                         None => {
                             let restored = compiler_message(message);
@@ -281,6 +283,24 @@ impl Failure {
             message: stderr.trim().to_owned(),
             hint: Hint::None,
         }
+    }
+}
+
+// Explain borrow and signature errors at typed arrow returns in source terms.
+fn returned_arrow_problem(message: &str, code: &Translation, line: usize) -> Option<String> {
+    let rust = code.rust.lines().nth(line)?.trim_start();
+    if !rust
+        .trim_start_matches("return ")
+        .starts_with("Box::new(move |")
+    {
+        return None;
+    }
+    if message.starts_with("error: lifetime may not live long enough") {
+        Some("a returned arrow cannot keep a borrowed input. Save the value it needs first, as in `const fee = item.price;`".into())
+    } else if message.starts_with("error[E0631]") || message.starts_with("error[E0271]") {
+        Some("match the arrow's input and result types to the function declared after the helper's colon".into())
+    } else {
+        None
     }
 }
 
