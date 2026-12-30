@@ -1264,6 +1264,53 @@
       ],
       "stdout": "Cancel\n3\n",
       "tests": 0
+    },
+    {
+      "name": "returned-function",
+      "source": [
+        "function main(): void {",
+        "    const add = fee(2);",
+        "    const more = fee(5);",
+        "    console.log(add(10));",
+        "    console.log(add(5));",
+        "    console.log(more(5));",
+        "    console.log(quote(8, add));",
+        "    console.log(JSON.stringify([1, 2].map(add)));",
+        "    const greet = greeting(\"Hi \");",
+        "    console.log(greet(\"Jo\"));",
+        "    console.log(greet(\"Amy\"));",
+        "    const prices = [4, 8];",
+        "    const discount = prices.at(2);",
+        "    console.log(discount(prices.at(1) ?? 2));",
+        "}",
+        "function prices.at(cut: u32): (n: u32) => u32 { return (n: u32): u32 => n - cut; }",
+        "function quote(price: u32, change: (amount: u32) => u32): u32 { return change(price); }",
+        "function greeting(prefix: string): (name: string) => string {",
+        "    return (name: string): string => prefix + name;",
+        "}",
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function sale(high: boolean): (price: u32) => u32 {",
+        "    if (high) { return (price: u32): u32 => price + 2; }",
+        "    return (price: u32): u32 => price + 1;",
+        "}",
+        "interface Item { cents: u32; }",
+        "function amount(item: Item): () => u32 {",
+        "    const price = item.cents;",
+        "    return (): u32 => price;",
+        "}",
+        "function total(high: boolean): u32 {",
+        "    const item: Item = { cents: 4 };",
+        "    const read = amount(item);",
+        "    const apply = sale(high);",
+        "    return apply(read());",
+        "}",
+        "test(total(true) === 6);",
+        "test(total(false) === 5);"
+      ],
+      "stdout": "12\n7\n10\n10\n[3,4]\nHi Jo\nHi Amy\n6\n",
+      "tests": 2
     }
   ],
   "reject": [
@@ -3067,6 +3114,223 @@
       ],
       "line": 5,
       "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-list",
+      "source": [
+        "function fee(items: u32[]): () => u32 {",
+        "    return (): u32 => items.length;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-record",
+      "source": [
+        "interface Fee { price: u32; }",
+        "function fee(item: Fee): () => u32 {",
+        "    return (): u32 => item.price;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 3,
+      "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-callback",
+      "source": [
+        "function fee(change: (n: u32) => u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => change(price);",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-return-name",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return fee;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-missing-type",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32) => price;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-input-type",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: string): u32 => 7;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-result-type",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): boolean => true;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-generic",
+      "source": [
+        "function fee<T>(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-async",
+      "source": [
+        "async function fee(extra: u32): Promise<(price: u32) => u32> {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-void",
+      "source": [
+        "function fee(extra: u32): (price: u32) => void {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-route",
+      "source": [
+        "@GET(\"/foo\")",
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-let",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    let add = fee(2);",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-wrong-input",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    const add = fee(2);",
+        "    console.log(add(\"a\"));",
+        "}"
+      ],
+      "line": 6,
+      "code": "compile"
+    },
+    {
+      "name": "reject-returned-function-wrong-arity",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    const add = fee(2);",
+        "    console.log(add(1, 2));",
+        "}"
+      ],
+      "line": 6,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-direct",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    console.log(fee(2));",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-as-callback",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    console.log(JSON.stringify([2, 4].map(fee)));",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-stored",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    const list = [fee(2)];",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-returned-function-arrow-capture",
+      "source": [
+        "function fee(extra: u32): (price: u32) => u32 {",
+        "    return (price: u32): u32 => price + extra;",
+        "}",
+        "function main(): void {",
+        "    const add = fee(2);",
+        "    const plus = add;",
+        "}"
+      ],
+      "line": 6,
+      "code": "parse"
     }
   ]
 }

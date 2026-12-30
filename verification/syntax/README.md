@@ -26,6 +26,8 @@ The search cases cover empty lists, the first matching item and what happens whe
 
 After 0.8.0 the [local arrow](../../docs/language/syntax.md#reuse-a-local-arrow) cases reuse a fee and a text label in direct calls and on lists. They check that the inputs and result are typed, and that an arrow cannot change a captured set. The [function parameter](../../docs/language/syntax.md#pass-a-function-to-a-helper) cases pass arrows and named helpers through other helpers and list methods. They reject private dependencies, void callbacks, mismatched inputs and results, changes to a borrowed value and callback inputs for `main` or a route.
 
+The [returned function](../../docs/language/syntax.md#return-a-function-from-a-helper) cases after 0.8.0 reuse saved price and greeting functions in direct calls, callbacks and list methods. They reject mismatched types and borrowed inputs that would outlive the helper.
+
 The [guest list](../../examples/guest-names.blasto) in the source preview after 0.5.0 passes helpers by name. The cases check an empty list with a starting total and reject a local value, a library method, an immediate call and an anonymous function declaration in the callback position.
 
 [The last shopping item](../../docs/language/syntax.md#read-the-last-shopping-item) uses the source preview `.at(-1) ?? "Empty"`. An empty string remains an item. Omitting the fallback or the guard’s `else`, using `?.`, passing a `u32` position or choosing a fallback of the wrong type must fail.

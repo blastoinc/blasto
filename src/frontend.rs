@@ -484,6 +484,8 @@ struct HelperSignature {
     open: Vec<bool>,
     // The expected arity of each function parameter, including zero.
     callbacks: Vec<Option<usize>>,
+    // Input and result types of a returned function, resolved on pass two.
+    returns_callback: Option<(Vec<String>, String)>,
     returns_boolean: bool,
     type_params: usize,
     returns_collection: bool,
@@ -707,7 +709,7 @@ fn generate_with_text(
                 && item
                     .result_type
                     .as_deref()
-                    .is_some_and(|ty| !scalar_type(ty))
+                    .is_some_and(|ty| !ty.starts_with('(') && !scalar_type(ty))
             {
                 parser.encodes_json = true;
                 parser.builtins = true;
@@ -1167,6 +1169,9 @@ struct Parser<'a> {
     // Each block restores this stack after its body, including early returns.
     bindings: Vec<&'a str>,
     closures: Vec<closures::LocalFunction<'a>>,
+    // Start and binding name of an inferred const initializer. Only an
+    // entire initializer may receive a function from a helper call.
+    factory_at: Option<(usize, &'a str)>,
     uses_async: bool,
     in_async: bool,
     in_test: bool,
@@ -1248,6 +1253,7 @@ impl<'a> Parser<'a> {
             declared: Default::default(),
             bindings: Vec::new(),
             closures: Vec::new(),
+            factory_at: None,
             uses_async: false,
             in_async: false,
             in_test: false,
@@ -1777,9 +1783,19 @@ impl<'a> Parser<'a> {
             }
             (None, false)
         } else {
+            let mut returned_function = None;
             let ty = if void {
                 self.void_helpers.insert(name);
                 "void".into()
+            } else if self.rest.starts_with('(') {
+                if !internal || asynchronous || !self.type_params.is_empty() {
+                    return self.error(
+                        "only a synchronous helper without type parameters can return a function",
+                    );
+                }
+                let (label, function) = self.callback_parameter(name)?;
+                returned_function = Some(function);
+                Cow::Owned(label)
             } else {
                 self.ty(place)?
             };
@@ -1820,9 +1836,13 @@ impl<'a> Parser<'a> {
                             .iter()
                             .map(|p| p.callback.as_ref().map(|f| f.params.len()))
                             .collect(),
+                        returns_callback: returned_function
+                            .as_ref()
+                            .map(|f| (f.params.clone(), f.result.clone())),
                         returns_boolean: ty == "bool",
                         type_params: self.type_params.len(),
-                        returns_collection: types::is_collection(&ty) || ty.ends_with("[]"),
+                        returns_collection: returned_function.is_none()
+                            && (types::is_collection(&ty) || ty.ends_with("[]")),
                     },
                 );
             }
@@ -1849,7 +1869,10 @@ impl<'a> Parser<'a> {
                 &format!(
                     "{allow}{modifier}fn {}{lifetime}{parameters}({args}) -> {} {{",
                     rust_helper(name),
-                    rust_type(&ty, self.owned)
+                    returned_function.as_ref().map_or_else(
+                        || rust_type(&ty, self.owned),
+                        |f| Cow::Owned(f.rust_result())
+                    )
                 ),
             );
             if asynchronous {

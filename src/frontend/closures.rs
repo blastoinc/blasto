@@ -5,13 +5,13 @@ use super::{rust_type, Parsed, Parser, Place};
 
 #[derive(Clone)]
 pub(super) struct LocalFunction<'a> {
-    name: &'a str,
+    pub(super) name: &'a str,
     pub params: Vec<String>,
     pub result: String,
 }
 
 impl LocalFunction<'_> {
-    pub(super) fn rust_parameter(&self) -> String {
+    fn rust_callable(&self) -> String {
         let inputs = self
             .params
             .iter()
@@ -19,8 +19,16 @@ impl LocalFunction<'_> {
             .collect::<Vec<_>>()
             .join(", ");
         let result = rust_type(&self.result, true);
-        // The callback cannot escape. Sync also allows use in parallelMap.
-        format!("v_{}: &(dyn Fn({inputs}) -> {result} + Sync)", self.name)
+        format!("dyn Fn({inputs}) -> {result} + Sync")
+    }
+
+    pub(super) fn rust_parameter(&self) -> String {
+        format!("v_{}: &({})", self.name, self.rust_callable())
+    }
+
+    pub(super) fn rust_result(&self) -> String {
+        // No references to the factory's inputs or locals may escape.
+        format!("Box<{} + 'static>", self.rust_callable())
     }
 }
 
@@ -91,6 +99,20 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn local_arrow(&mut self, name: &'a str) -> Parsed<String> {
+        let (arrow, function) = self.typed_arrow(name)?;
+        self.closures.push(function);
+        Ok(format!("let v_{name} = &{arrow};"))
+    }
+
+    pub(super) fn returned_arrow(&mut self) -> Parsed<String> {
+        if !self.at_local_function() {
+            return self.error("return a typed arrow, as in `return (n: u32): u32 => n + fee;`");
+        }
+        let (arrow, _) = self.typed_arrow("")?;
+        Ok(format!("Box::new(move {arrow})"))
+    }
+
+    fn typed_arrow(&mut self, name: &'a str) -> Parsed<(String, LocalFunction<'a>)> {
         let (names, params) = self.arrow_parameters()?;
         if !self.take(":") {
             return self
@@ -117,8 +139,6 @@ impl<'a> Parser<'a> {
         }
         self.bindings.truncate(outer);
 
-        // A shared reference is reusable and cannot mutate its captures.
-        // Keep the concrete closure type, including Sync for parallelMap.
         let inputs = names
             .iter()
             .zip(&params)
@@ -126,13 +146,15 @@ impl<'a> Parser<'a> {
             .collect::<Vec<_>>()
             .join(", ");
         let output = rust_type(&result, true);
-        let code = format!("let v_{name} = &|{inputs}| -> {output} {{ {body} }};");
-        self.closures.push(LocalFunction {
-            name,
-            params,
-            result,
-        });
-        Ok(code)
+        let code = format!("|{inputs}| -> {output} {{ {body} }}");
+        Ok((
+            code,
+            LocalFunction {
+                name,
+                params,
+                result,
+            },
+        ))
     }
 
     pub(super) fn call_local(

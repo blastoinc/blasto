@@ -70,6 +70,54 @@ fn named_calls_wasi() {
     check_calls(&["--coverage", "--target", "wasm32-wasip1"]);
 }
 
+fn reject_borrowed_result(args: &[&str]) {
+    let source = r#"function leak(change: (n: u32) => u32): (value: u32) => u32 {
+    return (value: u32): u32 => change(value);
+}
+function double(n: u32): u32 { return n * 2; }
+test(double(3) === 6);
+function main(): void {}"#;
+    let report = report(source, "test", args, 1);
+    assert_eq!(report["code"], "compile");
+    assert_eq!(report["line"], 2);
+    assert!(report["message"]
+        .as_str()
+        .unwrap()
+        .contains("borrowed input"));
+}
+
+#[test]
+fn returned_arrows_cannot_keep_a_callback_native() {
+    reject_borrowed_result(&[]);
+}
+
+#[test]
+#[ignore = "requires the wasm32-wasip1 Rust target and Node.js 22+"]
+fn returned_arrows_cannot_keep_a_callback_wasi() {
+    reject_borrowed_result(&["--target", "wasm32-wasip1"]);
+}
+
+#[test]
+fn returned_arrow_signatures_and_dependencies_keep_source_names() {
+    let source = r#"function prefix(x: string): (str: string) => string {
+    return (str: string): string => x + str;
+}
+function message(): string {
+    const label = prefix("Tea ");
+    return ["today"].map(label).join(", ");
+}
+test(message() === "Tea today");
+function main(): void {}"#;
+    let docs = report(source, "doc", &[], 0);
+    assert_eq!(
+        docs["functions"][0]["signature"],
+        "function prefix(x: string): (str: string) => string"
+    );
+    let impact = report(source, "doc", &["--affected", "prefix"], 0);
+    assert_eq!(impact["direct_callers"], json!(["message"]));
+    assert_eq!(impact["tests"][0]["number"], 1);
+}
+
 #[test]
 fn affected_follows_named_callbacks_in_helpers_and_tests() {
     let impact = |name| report(SHOP, "doc", &["--affected", name], 0);

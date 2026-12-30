@@ -16,8 +16,12 @@ export interface Unused { privateNote: string; }
 export function check(cart: Cart): Cart { return cart; }
 export function total(items: Item[]): u32 { return items.reduce((sum, item) => sum + item.cents, 0); }
 export function sale(items: Item[]): Item[] { return items.filter(item => item.cents <= 50); }
+export function charge(fee: u32): (cents: u32) => u32 {
+    return (cents: u32): u32 => cents + fee;
+}
 export function prices(items: Item[], fee: u32): u32[] {
-    const addFee = (item: Item): u32 => item.cents + fee;
+    const add = charge(fee);
+    const addFee = (item: Item): u32 => add(item.cents);
     return transform(items, addFee);
 }
 export function transform(items: Item[], change: (item: Item) => u32): u32[] {
@@ -61,6 +65,7 @@ function main(): void {}`, ['copy', 'branch'], ['--persistent'])
   assert.deepEqual(tree.api.copy(folder), folder)
 
   await assert.rejects(build('callback', cart, ['transform']), /browser entry cannot take a callback/)
+  await assert.rejects(build('factory', cart, ['charge']), /browser entry cannot return a function/)
   const branches = await build('branches', `
 export interface Node { title?: string; nodes: Node[] | null; }
 export function copy(node: Node): Node { return node; }

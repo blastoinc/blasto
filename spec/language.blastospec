@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 103,
+  "revision": 104,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -348,7 +348,7 @@
     },
     {
       "id": "list.callbacks",
-      "rule": "map, filter, reduce, some, every, find and findLast take an arrow function or the name of a helper. After 0.8.0, a local const can bind an arrow with explicit parameter and result types. Its body is an expression or one return. It can read captured values, call in-scope functions and be called directly or used as a list callback. A captured value must stay unchanged until the last use. A helper can take a typed callback such as change: (n: u32) => u32, call it, or pass it on to another helper or a list method. Pass a named value-returning helper or local arrow with matching types. Keep callbacks out of main, public HTTP signatures and JavaScript entry signatures. Returning a function is unsupported. reduce needs a starting value and passes the running total first. On an empty list some is false and every is true.",
+      "rule": "map, filter, reduce, some, every, find and findLast take an arrow function or the name of a helper. After 0.8.0, a local const can bind an arrow with explicit parameter and result types. Its body is an expression or one return. It can read captured values, call in-scope functions and be called directly or used as a list callback. A captured value must stay unchanged until the last use. A helper can take a typed callback such as change: (n: u32) => u32, call it, or pass it on to another helper or a list method. Pass a named value-returning helper or local arrow with matching types. Keep callbacks out of main, public HTTP signatures and JavaScript entry signatures. A synchronous helper without type parameters can return a typed arrow that owns its captures. Save the returned function directly in a const. Calls can use the saved name directly or pass it as a callback. A borrowed input cannot escape. Keep returned functions out of route and browser entry signatures. reduce needs a starting value and passes the running total first. On an empty list some is false and every is true.",
       "severity": "must"
     },
     {
