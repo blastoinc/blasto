@@ -778,6 +778,9 @@ pub fn compile(
         "-o",
         file,
     ]);
+    if code.browser_callbacks {
+        cmd.args(["--extern", "blasto_callback=libblasto_callback.rlib"]);
+    }
     if opt.persistent || matches!(opt.emit, Emit::Native) {
         cmd.args(["--crate-type", "rlib"]);
     }
@@ -817,6 +820,36 @@ pub fn compile(
     Ok(scratch.0.join(file))
 }
 
+pub(crate) fn compile_browser_callback(scratch: &Scratch) -> Result<(), Failure> {
+    fs::write(
+        scratch.0.join("blasto_callback.rs"),
+        include_str!("browser/callback.rs.template"),
+    )?;
+    let result = rustc_command()?
+        .current_dir(&scratch.0)
+        .env("RUSTUP_AUTO_INSTALL", "0")
+        .args([
+            "blasto_callback.rs",
+            "--edition=2021",
+            "--target",
+            "wasm32-wasip1",
+            "--crate-type",
+            "rlib",
+        ])
+        .output()
+        .map_err(rustc_error)?;
+    if !result.status.success() {
+        return Err(Failure::new(
+            "toolchain",
+            format!(
+                "cannot build the browser callback binding: {}",
+                String::from_utf8_lossy(&result.stderr)
+            ),
+        ));
+    }
+    Ok(())
+}
+
 // WASI commands end after _start. A reactor has a callable entry instead.
 // Keep the fixed symbol export separate from the checked guest source.
 fn link_browser_reactor(scratch: &Scratch, release: bool) -> Result<PathBuf, Failure> {
@@ -836,6 +869,8 @@ fn link_browser_reactor(scratch: &Scratch, release: bool) -> Result<PathBuf, Fai
             "cdylib",
             "--extern",
             "blasto_main=libblasto_main.rlib",
+            "-L",
+            "dependency=.",
             "-C",
             "overflow-checks=yes",
             "-o",

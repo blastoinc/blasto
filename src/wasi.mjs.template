@@ -1,6 +1,6 @@
 // Implement the WASI Preview 1 imports used by generated programs. Never compile
 // code from a request. `print` gets the text from each write and its size.
-function wasi(program, values, variables, clock, print, more = {}) {
+function wasi(program, values, variables, clock, print, more = {}, host = {}) {
   const encoder = new TextEncoder()
   const encodeArgs = items => ['blasto', ...items].map(s => encoder.encode(s + '\0'))
   let args = encodeArgs(values)
@@ -26,6 +26,7 @@ function wasi(program, values, variables, clock, print, more = {}) {
     return 0
   }
   const instance = new WebAssembly.Instance(program, {
+    blasto: host,
     wasi_snapshot_preview1: {
       args_sizes_get(count, size) { return sizes(args, count, size) },
       args_get(argv, offset) { return write(args, argv, offset) },
@@ -71,14 +72,14 @@ function wasi(program, values, variables, clock, print, more = {}) {
 }
 
 // Give each invocation fresh memory, argv and stdout. Return everything it prints.
-function capture(program, values, maxBytes = Infinity, variables = [], clock = null, more = {}) {
+function capture(program, values, maxBytes = Infinity, variables = [], clock = null, more = {}, host = {}) {
   let output = ''
   let remaining = maxBytes + 1 // Include the final newline from println!
   const { instance, exit, finish } = wasi(program, values, variables, clock, (text, size) => {
     if (size > remaining) throw new RangeError(`Blasto output exceeds ${maxBytes} bytes`)
     remaining -= size
     output += text
-  }, more)
+  }, more, host)
   try {
     instance.exports._start()
   } catch (error) {
@@ -92,8 +93,8 @@ function capture(program, values, maxBytes = Infinity, variables = [], clock = n
 }
 
 // Return the text without the last line break.
-function invoke(program, values, maxBytes, variables, clock) {
-  const output = capture(program, values, maxBytes, variables, clock)
+function invoke(program, values, maxBytes, variables, clock, host) {
+  const output = capture(program, values, maxBytes, variables, clock, {}, host)
   if (!output && clock) return '' // A program with its own main may print nothing.
   if (!output.endsWith('\n')) throw new Error('Missing output')
   return output.slice(0, -1)

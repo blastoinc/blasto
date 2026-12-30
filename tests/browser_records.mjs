@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 const cwd = mkdtempSync(join(tmpdir(), 'blasto records '))
 const compiler = resolve(process.argv[2])
@@ -45,6 +46,40 @@ async function build(dir, source, names, options = []) {
 }
 
 try {
+  const callbacks = `
+export function apply(before: (privateValue: u32) => u32, n: u32, after: (x: u32) => u32): u32 {
+    return after(before(n));
+}
+export function adjust(items: u32[], change: (n: u32) => u32): u32[] {
+    return items.map(change);
+}
+export function unchanged(n: u32): u32 { return n; }
+function main(): void {}`
+  for (const persistent of [false, true]) {
+    const { api: methods, types: declarations } = await build(persistent ? 'cached-calls' : 'calls',
+      callbacks, ['apply', 'adjust', 'unchanged'], persistent ? ['--persistent', '--release'] : [])
+    assert.ok(!declarations.includes('privateValue'))
+    const seen = []
+    assert.equal(methods.apply(n => { seen.push(n); return n }, 4294967295, n => n), 4294967295)
+    assert.deepEqual(seen, [4294967295])
+    assert.deepEqual(methods.adjust([1, 2], n => n + 1), [2, 3])
+    assert.equal(methods.apply(n => n * 2, 5, n => n + 3), 13)
+    assert.throws(() => methods.adjust([], 1), TypeError)
+    for (const value of [-1, 4294967296, 1.5, NaN, 2n, '1', Promise.resolve(1)]) {
+      assert.throws(() => methods.adjust([1], () => value), /callback result/)
+      assert.equal(methods.unchanged(4), 4)
+    }
+    assert.throws(() => methods.adjust([1], async () => { throw new Error('async') }), /synchronous u32/)
+    let called = false
+    assert.throws(() => methods.adjust([1], () => ({ then() { called = true } })), /synchronous u32/)
+    const fromOtherRealm = runInNewContext('async () => { throw new Error("other realm") }')
+    assert.throws(() => methods.adjust([1], fromOtherRealm), /synchronous u32/)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(called, false)
+    assert.throws(() => methods.adjust([1], () => { throw 'bad input' }), e => e.cause === 'bad input')
+    assert.throws(() => methods.adjust([1], methods.unchanged), e => /same Blasto module/.test(e.cause))
+    assert.deepEqual(methods.adjust([2], n => n * 3), [6])
+  }
   const tree = await build('tree', `
 export interface Folder { name: string; children: Folder[]; }
 export interface Branch { children: Branch[]; folder: Folder; }
@@ -141,6 +176,13 @@ export function members(carts: Cart[], fallback: boolean): u32 {
   if (process.argv[3]) {
     writeFileSync(join(cwd, 'consumer.mts'), `
 import { Blasto } from './kit/blasto.mjs'
+import { Blasto as Calls } from './calls/blasto.mjs'
+const calls = await Calls.load()
+const changed: number = calls.apply(n => n, 4, n => n + 1)
+// @ts-expect-error callback must return a number
+calls.adjust([1], n => String(n))
+// @ts-expect-error callback must be synchronous
+calls.adjust([], async n => n)
 import { Blasto as Preview } from './optional/blasto.mjs'
 import { Blasto as Nullable } from './nullable/blasto.mjs'
 const nullable = await Nullable.load()

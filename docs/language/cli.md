@@ -570,6 +570,38 @@ The result is **Two rows**. Node reads the Wasm file installed beside the loader
 
 Use a lowercase name like `seating` or `@tour/seating`. Blasto writes a private package at version `0.0.0` containing the manifest, two loaders, declarations and Wasm. It does not run npm or publish anything. Treat the distributed program as public. The package lets JavaScript call Blasto. Importing an npm dependency into a Blasto file remains unsupported.
 
+### Supply a JavaScript callback
+
+**Source preview after 0.8.0.** Add two cents to each price. The app supplies the fee calculation. Blasto walks the list.
+
+Save this as `prices.blasto`.
+
+```blasto
+export function adjust(prices: u32[], change: (cents: u32) => u32): u32[] {
+    return prices.map(change);
+}
+function main(): void {
+    const fee = (cents: u32): u32 => cents + 2;
+    console.log(JSON.stringify(adjust([10, 20], fee)));
+}
+```
+
+```output
+[12,22]
+```
+
+Run `target/release/blasto build prices.blasto --emit=browser --function adjust -o prices`. In the browser, import the generated module and supply a function from your own code or a trusted package.
+
+```js
+import { Blasto } from "./prices/blasto.mjs"
+const shop = await Blasto.load()
+console.log(shop.adjust([10, 20], cents => cents + 2))
+```
+
+The result is `[12, 22]`. Each callback takes one `u32` and returns a `u32`. The adapter rejects an out-of-range result. A thrown error stops the call. The next call can use a different function.
+
+Keep callbacks synchronous, short and free of side effects. The host runs them on the calling thread, outside the Blasto loop budget. Do not call back into the same loaded module. A callback cannot travel in a Web Worker message. Supply it on the same thread as the Wasm instance.
+
 ### Choose a browser function
 
 - In 0.5.0, keep browser code in a file without routes. Keep `main` for command-line use or leave it empty. The compiler checks it and the browser skips it. Choose one helper that returns a value with `--function`. The name `then` is reserved for JavaScript promises.

@@ -80,7 +80,7 @@ function result(signature, text) {
 
 // Only opt-in reactor builds have a reusable entry. Never restart _start.
 // Drop the entire instance on any trap, including a partially written reply.
-function reactor(program) {
+function reactor(program, host) {
   let current
   let output
   let remaining
@@ -94,7 +94,7 @@ function reactor(program) {
     remaining = 1024 * 1024 + 1
     try {
       if (!current) {
-        current = wasi(program, [], [], null, print)
+        current = wasi(program, [], [], null, print, {}, host)
         current.instance.exports._initialize?.()
       }
       current.setArgs(values)
@@ -133,7 +133,35 @@ async function load(source = new URL('./program.wasm', import.meta.url)) {
   if (sections.length !== 1 || decoder.decode(sections[0]) !== JSON.stringify(exported)) {
     throw new Error('Blasto program signature does not match this JavaScript module')
   }
-  const run = exported.persistent ? reactor(program) : values => invoke(program, values, 1024 * 1024)
+  // A Wasm i32 is signed in JavaScript. Recover the original u32 bits on
+  // entry and check the result before WebAssembly can truncate it.
+  let active
+  const host = {
+    call_u32(index, bits) {
+      const callback = active?.get(index)
+      if (!callback) throw new Error('Unknown Blasto callback')
+      let value
+      try {
+        value = callback(bits >>> 0)
+      } catch (cause) {
+        throw new Error('Blasto callback failed', { cause })
+      }
+      // A mistaken async callback must not also leave an unhandled
+      // rejection after the caller has caught the synchronous type error.
+      if (value !== null && typeof value === 'object') {
+        // The built-in recognizes promises from iframes and other realms
+        // without invoking a then or catch property on an arbitrary object.
+        try {
+          Promise.prototype.then.call(value, undefined, () => {})
+        } catch {
+          // Ordinary objects also fail the synchronous result check.
+        }
+        throw new TypeError('Blasto callback result must be a synchronous u32')
+      }
+      return integer('u32', value, 'Blasto callback result')
+    },
+  }
+  const run = exported.persistent ? reactor(program, host) : values => invoke(program, values, 1024 * 1024, [], null, host)
   const api = Object.create(null)
   for (const [index, signature] of signatures.entries()) {
     const position = exported.functions ? [String(index)] : []
@@ -141,8 +169,23 @@ async function load(source = new URL('./program.wasm', import.meta.url)) {
       if (values.length !== signature.params.length || values.length > 32) {
         throw new TypeError(`${signature.name} expects ${signature.params.length} arguments`)
       }
-      const inputs = values.map((value, i) => argument(signature, value, i))
-      return result(signature, run([...position, ...inputs]))
+      if (active) throw new Error('Cannot call the same Blasto module from a callback')
+      const inputs = [...position]
+      const callbacks = new Map()
+      for (const [i, value] of values.entries()) {
+        if (signature.params[i] === '(u32) => u32') {
+          if (typeof value !== 'function') throw new TypeError(`${signature.name} argument ${i + 1} expects a callback`)
+          callbacks.set(i, value)
+        } else {
+          inputs.push(argument(signature, value, i))
+        }
+      }
+      active = callbacks
+      try {
+        return result(signature, run(inputs))
+      } finally {
+        active = undefined
+      }
     }
   }
   return Object.freeze(api)

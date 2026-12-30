@@ -142,6 +142,7 @@ pub struct Translation {
     pub has_mutation: bool,
     pub has_list_params: bool,
     pub reads_stdin: bool,
+    pub(crate) browser_callbacks: bool,
     pub main_inputs: Vec<(String, String)>,
     pub handles_failure: bool,
     pub(crate) owned_text: bool,

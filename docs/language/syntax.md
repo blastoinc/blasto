@@ -755,7 +755,7 @@ function main(): void {
 
 Read `(n: u32) => u32` as a function that takes a whole number and gives back a whole number. Pass a helper or a typed local arrow by name. Pass `addFee` without parentheses so `quote` can call it. Input and result types must match. A callback must return a value.
 
-The helper can call a callback, pass it to another helper or use it on a list. Function inputs are available only inside Blasto. Keep the inputs of `main`, routes and JavaScript entry points as data. A browser build can select a wrapper that supplies the callback inside Blasto.
+The helper can call a callback, pass it to another helper or use it on a list. Keep the inputs of `main` and routes as data. A browser helper can also take [a synchronous JavaScript callback](cli.md#supply-a-javascript-callback) with one `u32` input and a `u32` result. A browser build can select a wrapper that supplies the callback inside Blasto.
 
 A callback's own parameters and result must be ordinary values. Storing a function in a record or passing a function imported from a host library directly is unsupported.
 

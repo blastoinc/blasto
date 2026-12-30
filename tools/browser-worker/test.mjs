@@ -14,12 +14,13 @@ for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle i
   writeFileSync(join(dir, 'counter.blasto'), `
     function nextCount(value: u8): u8 { return value + 1; }
     function identity(value: u64): u64 { return value; }
+    function adjust(n: u32, change: (n: u32) => u32): u32 { return change(n); }
     function main(): void {}
   `)
   execFileSync(process.env.BLASTO || 'blasto', [
     'build', join(dir, 'counter.blasto'), '--emit=browser', '--release',
     ...(mode === 'persistent' ? ['--persistent'] : []),
-    '--function', 'nextCount', '--function', 'identity', '-o', join(dir, 'kit'),
+    '--function', 'nextCount', '--function', 'identity', '--function', 'adjust', '-o', join(dir, 'kit'),
   ], { stdio: 'inherit' })
   for (const name of ['index.mjs', 'index.d.mts']) copyFileSync(name, join(dir, name))
   writeFileSync(join(dir, 'example.mts'), `
@@ -29,6 +30,8 @@ for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle i
     const api = await worker.ready
     const count: Promise<number> = api.nextCount(4)
     const id: Promise<bigint> = api.identity(3n)
+    // @ts-expect-error functions cannot travel in a worker message
+    api.adjust(4, (n: number) => n + 1)
     // @ts-expect-error u64 requires bigint
     api.identity(1)
     // @ts-expect-error Blasto did not expose this function
@@ -76,6 +79,9 @@ for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle i
       try { await run() } catch (error) { return error.name + ': ' + error.message }
       throw new Error('Expected rejection')
     }
+    const { Blasto } = await import('./kit/blasto.mjs')
+    const local = await Blasto.load()
+    const adjusted = local.adjust(4, n => n + 1)
     const thread = worker()
     const client = connect(thread)
     const api = await client.ready
@@ -100,8 +106,9 @@ for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle i
     const crashes = await Promise.all([failure(() => broken.run()), failure(() => broken.run())])
     const failures = await Promise.all(['bad-load', 'malformed', 'silent'].map(name =>
       failure(() => connect(worker(name), { timeoutMs: name === 'silent' ? 100 : 30000 }).ready)))
-    return { calls, errors, recovered, disposed, early, crashes, failures }
+    return { adjusted, calls, errors, recovered, disposed, early, crashes, failures }
   })
+  assert.equal(results.adjusted, 5)
   assert.deepEqual(results.calls, [3, 9007199254740993n, 5])
   assert.match(results.errors[0], /RangeError/)
   assert.match(results.errors[1], /Error/)
