@@ -42,7 +42,18 @@ fn parse_query<const N: usize>(
     Ok(values)
 }
 
-// The server and CGI send exactly the same JSON, including the final newline.
+// Never treat a method as a prefix of another or fold its case.
+fn check_method(method: &str, allowed: &str) -> Result<(), u16> {
+    if allowed.is_empty() {
+        Err(404)
+    } else if allowed.split(", ").any(|name| name == method) {
+        Ok(())
+    } else {
+        Err(405)
+    }
+}
+
+// HTTP responses other than HEAD carry the same JSON, including the final newline.
 fn web_response(result: Result<String, u16>) -> (u16, &'static str, String) {
     let (status, reason, mut body) = match result {
         Ok(json) => (200, "OK", json),

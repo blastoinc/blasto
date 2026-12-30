@@ -19,6 +19,7 @@
   - `--json`: Print a JSON result.
   - `--suggest`: Show possible edits for a type mistake.
   - `--save-as`: Save a type-checked copy of a suggested edit.
+  - `--expect-route`: Require METHOD /path. Repeat for each public route.
   - `--expect-get`: Require a public @GET path. Repeat for each path.
   - `--pkg-cache`: Store downloaded packages in this folder.
   - `--pkg-offline`: Use only packages already in the cache and lockfile.
@@ -91,9 +92,9 @@
   - `--affected`: Name the function to trace.
   - `--json`: Print the callers as JSON.
   Example: `blasto doc examples/tickets.blasto --affected seats`
-- `blasto doc [file] --openapi` — Describe @GET routes in OpenAPI 3.1 JSON.
+- `blasto doc [file] --openapi` — Describe HTTP routes in OpenAPI 3.1 JSON.
   Category: docs
-  - `--openapi`: Print OpenAPI 3.1 JSON for @GET routes.
+  - `--openapi`: Print OpenAPI 3.1 JSON for HTTP routes.
   Example: `blasto doc examples/web.blasto --openapi`
 - `blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker]` — Build a native program, listing, server, CGI or Worker.
   Category: build
@@ -108,6 +109,7 @@
   - `--emit=worker`: Build a Cloudflare Worker folder.
   - `--emit=worker-module`: Build a program that a Worker you already have can run.
   - `--target`: Cross-compile for a Rust target triple.
+  - `--expect-route`: Require METHOD /path. Repeat for each public route.
   - `--expect-get`: Require a public @GET path on server, CGI or Worker builds.
   Example: `blasto build examples/hello.blasto -o hello`
   Example: `blasto build examples/hello.blasto --emit=asm`
@@ -122,13 +124,14 @@
   - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `-o`: Write the browser files to this directory.
   Example: `blasto build examples/browser/page.blasto --emit=browser --function seating`
-- `blasto serve [file] [--port 3000]` — Serve @GET routes on 127.0.0.1.
+- `blasto serve [file] [--port 3000]` — Serve HTTP routes on 127.0.0.1.
   Category: serve
   - `--port`: Listen on this local port. The default is 3000.
   - `--threads`: Run handlers in parallel. Use 1 to 64. The default is 1.
   - `--watch-ms`: Report panics, repeated 500s and slow replies.
   - `--release`: Build with release optimizations.
   - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
+  - `--expect-route`: Require METHOD /path. Repeat for each public route.
   - `--expect-get`: Require a public @GET path.
   - `--live-hotfix`: Review a saved fix in the terminal. Local trial only.
   Example: `blasto serve examples/web.blasto --port 3000`
@@ -209,6 +212,7 @@
   Category: project
   - `--target=cloudflare-workers`: Check Worker support for this file.
   - `--json`: Print the result as JSON.
+  - `--expect-route`: Require METHOD /path. Repeat for each public route.
   - `--expect-get`: Require a public @GET path.
   Example: `blasto doctor --target=cloudflare-workers examples/web.blasto --json`
 - `blasto d1 migrate <db> --local` — Create or check a local D1 table with Wrangler.

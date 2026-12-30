@@ -1,4 +1,4 @@
-//! Typed GET handlers and WebSocket handlers. Only the standalone HTTP server needs Hyper and Tokio.
+//! Typed HTTP handlers and WebSocket handlers. Only the standalone HTTP server needs Hyper and Tokio.
 use crate::backend::{quoted, Failure, Scratch};
 use crate::frontend::Translation;
 use std::fs;
@@ -32,6 +32,7 @@ impl QueryParam {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
+    pub method: &'static str,
     pub path: String,
     pub field: String,
     pub params: Vec<QueryParam>,
@@ -58,23 +59,25 @@ pub fn valid_protocol(name: &str) -> bool {
     !name.is_empty() && name.bytes().all(plain)
 }
 
+pub const HTTP_METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
 // Compare the parsed routes before creating output or starting a listener.
-// Paths are literal and unique in both the source and the command line.
+// A reviewed GET path cannot authorize another method on that path.
 pub fn check_paths(
     program: &Translation,
-    expected: &std::collections::BTreeSet<String>,
+    expected: &std::collections::BTreeSet<(String, String)>,
 ) -> Result<(), Failure> {
     if expected.is_empty() {
         return Ok(());
     }
     let mut missing = expected.clone();
     for (i, route) in program.routes.iter().enumerate() {
-        if !missing.remove(&route.path) {
+        if !missing.remove(&(route.method.to_owned(), route.path.clone())) {
             let (line, column) = program.route_locations[i];
             return Err(Failure::new(
                 "route",
                 format!(
-                    "unexpected public {} {}. Review this route before adding it to --expect-get",
+                    "unexpected public {} {}. Review this route before adding it to --expect-route",
                     route.label(),
                     route.path
                 ),
@@ -83,10 +86,10 @@ pub fn check_paths(
             .at_column(column));
         }
     }
-    if let Some(path) = missing.first() {
+    if let Some((method, path)) = missing.first() {
         return Err(Failure::new(
             "route",
-            format!("missing expected public GET {path}"),
+            format!("missing expected public {method} {path}"),
         ));
     }
     Ok(())
@@ -95,6 +98,7 @@ pub fn check_paths(
 impl Route {
     pub fn new(path: &str) -> Self {
         Self {
+            method: "GET",
             path: path.into(),
             field: "result".into(),
             params: Vec::new(),
@@ -112,7 +116,7 @@ impl Route {
         if self.websocket {
             "WebSocket"
         } else {
-            "GET"
+            self.method
         }
     }
 
@@ -129,18 +133,19 @@ impl Route {
         Self::integer_max(&self.result)
     }
 
-    pub fn add_param(&mut self, name: &str, ty: &str) -> Result<(), &'static str> {
+    pub fn add_param(&mut self, name: &str, ty: &str) -> Result<(), String> {
         if self.websocket && !self.visitor {
             // The first input stands for the open connection.
             if ty != "str" {
-                return Err("start with an input for the visitor, such as visitor: string");
+                return Err("start with an input for the visitor, such as visitor: string".into());
             }
             self.visitor = true;
             return Ok(());
         }
-        let max = Self::integer_max(ty).ok_or("GET query parameters must be u8, u16 or u32")?;
+        let max = Self::integer_max(ty)
+            .ok_or_else(|| format!("{} query parameters must be u8, u16 or u32", self.method))?;
         if self.params.iter().any(|param| param.name == name) {
-            return Err("duplicate GET query parameter");
+            return Err(format!("duplicate {} query parameter", self.method));
         }
         self.params.push(QueryParam {
             name: name.into(),
@@ -150,23 +155,26 @@ impl Route {
         Ok(())
     }
 
-    pub fn finish(&mut self, name: &str, result: &str, line: usize) -> Result<(), &'static str> {
+    pub fn finish(&mut self, name: &str, result: &str, line: usize) -> Result<(), String> {
         if self.websocket && !self.visitor {
-            return Err("start with an input for the visitor, such as visitor: string");
+            return Err("start with an input for the visitor, such as visitor: string".into());
         }
         if !self.websocket && result != "str" && Self::integer_max(result).is_none() {
-            return Err("GET handlers must return u8, u16, u32 or string");
+            return Err(format!(
+                "{} handlers must return u8, u16, u32 or string",
+                self.method
+            ));
         }
         if let Some(bound) = &self.bound {
             let Some(param) = self.params.iter_mut().find(|p| p.name == bound.name) else {
-                return Err("GET bound names an unknown parameter");
+                return Err(format!("{} bound names an unknown parameter", self.method));
             };
             let max = bound.max.unwrap_or(param.max);
             if max > param.max || bound.min > param.max {
-                return Err("GET bound exceeds the parameter type");
+                return Err(format!("{} bound exceeds the parameter type", self.method));
             }
             if bound.min > max {
-                return Err("GET minimum exceeds the maximum");
+                return Err(format!("{} minimum exceeds the maximum", self.method));
             }
             param.min = bound.min;
             param.max = max;
@@ -193,7 +201,8 @@ impl Route {
             );
         }
         format!(
-            r#"{{"method":"GET","path":{},"field":{},"result":{},"params":[{params}]}}"#,
+            r#"{{"method":"{}","path":{},"field":{},"result":{},"params":[{params}]}}"#,
+            self.method,
             quoted(&self.path),
             quoted(&self.field),
             quoted(&self.result)
@@ -232,8 +241,8 @@ impl Route {
             "value.to_string()"
         };
         let prefix = format!("{{\"{}\":", self.field);
-        format!("{:?} => {{ let values = crate::parse_query(query,[{fields}])?; let value = f_{}({args}); Ok(String::from({prefix:?}) + &{encode} + \"}}\") }},",
-            self.path, self.helper)
+        format!("({:?}, {:?}) => {{ let values = crate::parse_query(query,[{fields}])?; let value = f_{}({args}); Ok(String::from({prefix:?}) + &{encode} + \"}}\") }},",
+            self.method, self.path, self.helper)
     }
 }
 
@@ -261,12 +270,31 @@ fn fresh_start(program: &Translation) -> String {
     reset
 }
 
+// The list comes only from checked annotations, in declaration order.
+fn allow_methods(program: &mut Translation) {
+    let mut paths = std::collections::BTreeMap::<String, Vec<&str>>::new();
+    for route in &program.routes {
+        paths
+            .entry(route.path.clone())
+            .or_default()
+            .push(route.method);
+    }
+    program.emit(
+        1,
+        "fn allowed_methods(path: &str) -> &'static str { match path {",
+    );
+    for (path, methods) in paths {
+        program.emit(1, &format!("{path:?} => {:?},", methods.join(", ")));
+    }
+    program.emit(1, r#"_ => "", } }"#);
+}
+
 fn dispatch(program: &mut Translation, signature: &str) {
     let reset = fresh_start(program);
     program.emit(
         1,
         &format!(
-            "{signature}(path: &str, query: &str) -> Result<String, u16> {{ {reset}match path {{"
+            "{signature}(method: &str, path: &str, query: &str) -> Result<String, u16> {{ {reset}match (method, path) {{"
         ),
     );
     for route in std::mem::take(&mut program.routes) {
@@ -320,6 +348,7 @@ fn visits(program: &mut Translation) -> &'static str {
 }
 
 pub fn add_cgi(program: &mut Translation) {
+    allow_methods(program);
     dispatch(program, "fn dispatch");
     program.rust.push_str(include_str!("json.rs"));
     program.rust.push_str(include_str!("query.rs.template"));
@@ -334,15 +363,17 @@ pub fn compile(
 ) -> Result<PathBuf, Failure> {
     let modules = crate::stdlib::link(&mut program, crate::stdlib::Host::Server);
     crate::stdlib::require_crates(&modules)?;
+    allow_methods(&mut program);
     // Resolve only known routes to static handler names for local monitoring.
     program.emit(
         1,
-        "fn watch_handler(path: &str) -> Option<&'static str> { match path {",
+        "fn watch_handler(method: &str, path: &str) -> Option<&'static str> { match (method, path) {",
     );
     for route in &program.routes {
-        program
-            .rust
-            .push_str(&format!("{:?} => Some({:?}),", route.path, route.helper));
+        program.rust.push_str(&format!(
+            "({:?}, {:?}) => Some({:?}),",
+            route.method, route.path, route.helper
+        ));
     }
     program.emit(1, "_ => None, } }");
     program.emit(
@@ -479,7 +510,7 @@ mod tests {
                 r#"{"method":"GET","path":"/day","websocket":true,"params":[{"name":"day","max":7}]}"#,
             ]
         );
-        let expected = ["/day".to_owned()].into();
+        let expected = [("GET".to_owned(), "/day".to_owned())].into();
         let error = super::check_paths(&code, &expected).unwrap_err();
         assert!(format!("{error:?}").contains("unexpected public WebSocket /table"));
         assert!(super::visits(&mut code).contains("ORIGIN"));
@@ -500,7 +531,7 @@ mod tests {
             r#"@GET("/a", "value", y <= 1)"#,
             r#"@GET("/a", "value", x <= 256)"#,
             r#"@GET("/a") function g():u8 { return 1; } @GET("/a")"#,
-            r#"@POST("/a")"#,
+            r#"@TRACE("/a")"#,
         ] {
             assert!(
                 translate(&format!("{prefix} {helper} function main(): void {{}}")).is_err(),

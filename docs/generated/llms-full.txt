@@ -1879,7 +1879,7 @@ Example: `parse("name = \"Tea\"")`
   Example: `blasto doc --reference --json`
 - `blasto doc [file] --affected name [--json]`: Find callers, routes and tests that may use a function.
   Example: `blasto doc examples/tickets.blasto --affected seats`
-- `blasto doc [file] --openapi`: Describe @GET routes in OpenAPI 3.1 JSON.
+- `blasto doc [file] --openapi`: Describe HTTP routes in OpenAPI 3.1 JSON.
   Example: `blasto doc examples/web.blasto --openapi`
 - `blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker]`: Build a native program, listing, server, CGI or Worker.
   Example: `blasto build examples/hello.blasto -o hello`
@@ -1887,7 +1887,7 @@ Example: `parse("name = \"Tea\"")`
   Example: `blasto build examples/web.blasto --emit=server -o target/server`
 - `blasto build [file] --emit=browser --function name [--function name...]`: Call pure helpers from JavaScript.
   Example: `blasto build examples/browser/page.blasto --emit=browser --function seating`
-- `blasto serve [file] [--port 3000]`: Serve @GET routes on 127.0.0.1.
+- `blasto serve [file] [--port 3000]`: Serve HTTP routes on 127.0.0.1.
   Example: `blasto serve examples/web.blasto --port 3000`
   Example: `blasto serve examples/web.blasto --threads 2 --watch-ms 500`
 - `blasto serve [file] --live-hotfix --function name --reply file.json --hidden-tests file`: Review a saved fix locally. Type approve, promote or rollback.

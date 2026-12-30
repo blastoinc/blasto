@@ -17,30 +17,30 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 
 fn route_request(req: &Request<Incoming>) -> Result<String, u16> {
-    if req.method() != Method::GET {
-        return Err(405);
-    }
-
     // Require an origin-form path with no ambiguous or escaped segments.
     let uri = req.uri();
     let path = uri.path();
-    if !req.body().is_end_stream()
-        || uri.scheme().is_some()
+    if uri.scheme().is_some()
         || uri.authority().is_some()
         || !valid_path(path)
     {
         return Err(400);
     }
 
+    let method = req.method().as_str();
+    check_method(method, allowed_methods(path))?;
+    if !req.body().is_end_stream() {
+        return Err(400);
+    }
     let query = uri.query().unwrap_or("");
-    std::panic::catch_unwind(|| dispatch(path, query)).unwrap_or(Err(500))
+    std::panic::catch_unwind(|| dispatch(method, path, query)).unwrap_or(Err(500))
 }
 
 async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
     let result = match blasto_visit(&mut req) {
         Some(Ok(response)) => return Ok(response),
         Some(Err(status)) => Err(status),
-        None => watch::observe(|| watch_handler(req.uri().path()), || route_request(&req)),
+        None => watch::observe(|| watch_handler(req.method().as_str(), req.uri().path()), || route_request(&req)),
     };
     let (status, _, json) = web_response(result);
     let mut response = Response::builder()
@@ -53,14 +53,15 @@ async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, In
             "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         )
         .header(REFERRER_POLICY, "no-referrer");
-    if status == 405 {
-        response = response.header(ALLOW, "GET");
+    if status == 405 || (status == 200 && req.method() == Method::OPTIONS) {
+        response = response.header(ALLOW, allowed_methods(req.uri().path()));
     }
     if status == 426 {
         response = response.header(UPGRADE, "websocket");
     }
+    let bytes = if req.method() == Method::HEAD { Bytes::new() } else { Bytes::from(json) };
     Ok(response
-        .body(Full::new(Bytes::from(json)))
+        .body(Full::new(bytes))
         .expect("constant HTTP headers"))
 }
 

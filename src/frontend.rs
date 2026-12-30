@@ -1422,9 +1422,20 @@ impl<'a> Parser<'a> {
 
     fn route(&mut self) -> Parsed<Route> {
         let websocket = self.take("@WEBSOCKET");
-        if !websocket {
-            self.expect("@GET")?;
-        }
+        let method = if websocket {
+            "GET"
+        } else {
+            let Some(method) = crate::web::HTTP_METHODS
+                .iter()
+                .copied()
+                .find(|m| self.take(&format!("@{m}")))
+            else {
+                return self.error(
+                    "expected @GET, @POST, @PUT, @PATCH, @DELETE, @HEAD, @OPTIONS or @WEBSOCKET",
+                );
+            };
+            method
+        };
         self.expect("(")?;
         let Some((path, rest)) = self.rest.strip_prefix('"').and_then(|s| s.split_once('"')) else {
             return self.error("expected a quoted route path");
@@ -1435,6 +1446,7 @@ impl<'a> Parser<'a> {
         self.rest = rest;
         self.skip();
         let mut route = Route::new(path);
+        route.method = method;
         route.websocket = websocket;
         let mut more = self.take(",");
         if websocket && more && self.rest.starts_with('"') {
@@ -1462,18 +1474,19 @@ impl<'a> Parser<'a> {
                 } else if self.take("<=") {
                     &mut max
                 } else {
-                    return self.error("use >= or <= for a GET bound");
+                    return self.error(format!("use >= or <= for a {method} bound"));
                 };
                 if slot.is_some() {
                     self.rest = operator;
-                    return self
-                        .error("use at most one minimum and one maximum for a GET parameter");
+                    return self.error(format!(
+                        "use at most one minimum and one maximum for a {method} parameter"
+                    ));
                 }
                 let start = self.rest;
                 let digits = self.consume_while(|c| c.is_ascii_digit());
                 let Ok(limit) = digits.parse::<u32>() else {
                     self.rest = start;
-                    return self.error("expected an unsigned GET bound");
+                    return self.error(format!("expected an unsigned {method} bound"));
                 };
                 *slot = Some(limit);
                 if !self.take("&&") {
@@ -1482,7 +1495,8 @@ impl<'a> Parser<'a> {
                 let start = self.rest;
                 if self.name()? != name {
                     self.rest = start;
-                    return self.error("both GET bounds must name the same parameter");
+                    return self
+                        .error(format!("both {method} bounds must name the same parameter"));
                 }
             }
             route.bound = Some(crate::web::Bound {
@@ -1521,7 +1535,10 @@ impl<'a> Parser<'a> {
         let annotation = self.rest;
         let mut route = if self.rest.starts_with('@') {
             let route = self.route()?;
-            if output.routes.iter().any(|other| other.path == route.path) {
+            if output.routes.iter().any(|other| {
+                other.path == route.path
+                    && (other.method == route.method || other.websocket || route.websocket)
+            }) {
                 return self.error(format!("duplicate {} path", route.label()));
             }
             Some(route)
@@ -1641,7 +1658,7 @@ impl<'a> Parser<'a> {
                     if list && !internal {
                         self.rest = bracket;
                         return self.error(
-                            "only a helper can take an array. Use a single value for main or @GET",
+                            "only a helper can take an array. Use a single value for main or a route",
                         );
                     }
                     (ty, list, None)
@@ -1849,11 +1866,14 @@ impl<'a> Parser<'a> {
         let result = result.as_deref();
         if let Some(route) = &mut route {
             if pure == route.websocket {
-                return self.error(if pure {
-                    "@WEBSOCKET needs a void function. Answer the visitor with send"
-                } else {
-                    "@GET needs a function that returns a value"
-                });
+                if pure {
+                    return self
+                        .error("@WEBSOCKET needs a void function. Answer the visitor with send");
+                }
+                return self.error(format!(
+                    "@{} needs a function that returns a value",
+                    route.method
+                ));
             }
             if let Err(message) = route.finish(name, result.unwrap_or("void"), line) {
                 self.rest = annotation;

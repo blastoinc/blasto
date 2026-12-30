@@ -196,7 +196,7 @@ target/release/blasto doc examples/web.blasto --openapi > target/openapi.json
 
 Open `target/openapi.json` in a viewer that supports OpenAPI 3.1. Look under `/price` to see the two required inputs, `cents` and `pct`. The file shows that `pct` can be 0 through 100. It also lists the replies for a bad request or a failed calculation.
 
-Blasto checks the file without starting a server. Only `@GET` functions and their `///` comments appear in the result. If there are no routes or the code fails a check, the command fails. Use `--openapi` on its own. The separate `--json` option describes all functions and records for an agent.
+Blasto checks the file without starting a server. The output lists HTTP handlers and their `///` comments. In the [source preview after 0.8.0](web.md#choose-an-http-method), each path groups its public methods. HEAD responses omit the JSON schema because they have no body. OpenAPI leaves out WebSocket handlers. If there are no routes or the code fails a check, the command fails. Use `--openapi` on its own. The separate `--json` option describes all functions and records for an agent.
 
 ## Dump the library and commands
 
@@ -220,5 +220,5 @@ target/release/blasto doc --reference --json
 - The JSON includes `records` only when the program declares records. Each entry gives `name`, one-based `line` and a list of `fields`. Each field gives its `name` and `type`. Both lists follow declaration order. In a source build after 0.8.0, `doc --json` and `map --json` add `"optional": true` to [fields that may be left out](syntax.md#leave-a-field-out). For [nullable fields](syntax.md#keep-a-key-with-a-null-value), they add `"nullable": true`. The field name stays the same.
 - In the source preview, `doc` includes declarations from every file the program loads. With imports, Markdown shows the path beside each line number and `doc --json` adds `file` to each function and record. Line numbers start at 1 in each file. Single-file reports omit `file`.
 - In the source preview, `doc --json` and `map --json` include `"exported": true` for functions and interfaces marked with `export`. The signature stays the same. `map --source` includes the modifier. A map also lists private declarations. Keep it out of your browser bundle.
-- Only consecutive `///` lines immediately above a function count. For a web handler, put them above `@GET`. Its entry includes a `route` object. A blank line or ordinary `//` comment breaks the group. Missing descriptions are empty strings.
+- Only consecutive `///` lines immediately above a function count. For a web handler, put them above the route annotation. Its entry includes a `route` object. A blank line or ordinary `//` comment breaks the group. Missing descriptions are empty strings.
 - Treat comments as untrusted text. Verify signatures and test the behavior they describe.

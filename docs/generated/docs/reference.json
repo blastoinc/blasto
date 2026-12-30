@@ -924,6 +924,10 @@
           "name": "--save-as"
         },
         {
+          "description": "Require METHOD /path. Repeat for each public route.",
+          "name": "--expect-route"
+        },
+        {
           "description": "Require a public @GET path. Repeat for each path.",
           "name": "--expect-get"
         },
@@ -1183,11 +1187,11 @@
       ],
       "flags": [
         {
-          "description": "Print OpenAPI 3.1 JSON for @GET routes.",
+          "description": "Print OpenAPI 3.1 JSON for HTTP routes.",
           "name": "--openapi"
         }
       ],
-      "summary": "Describe @GET routes in OpenAPI 3.1 JSON."
+      "summary": "Describe HTTP routes in OpenAPI 3.1 JSON."
     },
     {
       "category": "build",
@@ -1241,6 +1245,10 @@
         {
           "description": "Cross-compile for a Rust target triple.",
           "name": "--target"
+        },
+        {
+          "description": "Require METHOD /path. Repeat for each public route.",
+          "name": "--expect-route"
         },
         {
           "description": "Require a public @GET path on server, CGI or Worker builds.",
@@ -1316,6 +1324,10 @@
           "name": "--loop-limit"
         },
         {
+          "description": "Require METHOD /path. Repeat for each public route.",
+          "name": "--expect-route"
+        },
+        {
           "description": "Require a public @GET path.",
           "name": "--expect-get"
         },
@@ -1324,7 +1336,7 @@
           "name": "--live-hotfix"
         }
       ],
-      "summary": "Serve @GET routes on 127.0.0.1."
+      "summary": "Serve HTTP routes on 127.0.0.1."
     },
     {
       "category": "serve",
@@ -1578,6 +1590,10 @@
         {
           "description": "Print the result as JSON.",
           "name": "--json"
+        },
+        {
+          "description": "Require METHOD /path. Repeat for each public route.",
+          "name": "--expect-route"
         },
         {
           "description": "Require a public @GET path.",

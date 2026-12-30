@@ -61,6 +61,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--json", "Print a JSON result."),
             flag("--suggest", "Show possible edits for a type mistake."),
             flag("--save-as", "Save a type-checked copy of a suggested edit."),
+            flag("--expect-route", "Require METHOD /path. Repeat for each public route."),
             flag("--expect-get", "Require a public @GET path. Repeat for each path."),
             flag("--pkg-cache", "Store downloaded packages in this folder."),
             flag("--pkg-offline", "Use only packages already in the cache and lockfile."),
@@ -193,9 +194,9 @@ pub(super) const CLI: &[CliDoc] = &[
     },
     CliDoc {
         command: "blasto doc [file] --openapi",
-        summary: "Describe @GET routes in OpenAPI 3.1 JSON.",
+        summary: "Describe HTTP routes in OpenAPI 3.1 JSON.",
         category: "docs",
-        flags: &[flag("--openapi", "Print OpenAPI 3.1 JSON for @GET routes.")],
+        flags: &[flag("--openapi", "Print OpenAPI 3.1 JSON for HTTP routes.")],
         examples: &["blasto doc examples/web.blasto --openapi"],
     },
     CliDoc {
@@ -214,6 +215,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--emit=worker", "Build a Cloudflare Worker folder."),
             flag("--emit=worker-module", "Build a program that a Worker you already have can run."),
             flag("--target", "Cross-compile for a Rust target triple."),
+            flag("--expect-route", "Require METHOD /path. Repeat for each public route."),
             flag("--expect-get", "Require a public @GET path on server, CGI or Worker builds."),
         ],
         examples: &[
@@ -239,7 +241,7 @@ pub(super) const CLI: &[CliDoc] = &[
     },
     CliDoc {
         command: "blasto serve [file] [--port 3000]",
-        summary: "Serve @GET routes on 127.0.0.1.",
+        summary: "Serve HTTP routes on 127.0.0.1.",
         category: "serve",
         flags: &[
             flag("--port", "Listen on this local port. The default is 3000."),
@@ -247,6 +249,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--watch-ms", "Report panics, repeated 500s and slow replies."),
             flag("--release", "Build with release optimizations."),
             LOOP_LIMIT,
+            flag("--expect-route", "Require METHOD /path. Repeat for each public route."),
             flag("--expect-get", "Require a public @GET path."),
             flag("--live-hotfix", "Review a saved fix in the terminal. Local trial only."),
         ],
@@ -394,6 +397,7 @@ pub(super) const CLI: &[CliDoc] = &[
         flags: &[
             flag("--target=cloudflare-workers", "Check Worker support for this file."),
             flag("--json", "Print the result as JSON."),
+            flag("--expect-route", "Require METHOD /path. Repeat for each public route."),
             flag("--expect-get", "Require a public @GET path."),
         ],
         examples: &["blasto doctor --target=cloudflare-workers examples/web.blasto --json"],

@@ -1,4 +1,4 @@
-//! Build a local Worker from parsed GET routes. The JS host handles HTTP, while
+//! Build a local Worker from parsed HTTP routes. The JS host handles HTTP, while
 //! a single WASI command dispatches to the same typed helpers as the native server.
 use crate::backend::{self, Failure, Scratch};
 use crate::frontend::Translation;
@@ -141,7 +141,7 @@ pub fn doctor(opt: &Options) -> Result<std::process::ExitCode, Failure> {
     let project = crate::modules::Project::load(&opt.source, source)?;
     let mut code =
         crate::frontend::translate_project(&project, crate::frontend::Mode::Server, false)?;
-    crate::web::check_paths(&code, &opt.expected_get)?;
+    crate::web::check_paths(&code, &opt.expected_routes)?;
     let routes = std::mem::take(&mut code.routes);
     if routes.is_empty() {
         return Err(Failure::new(

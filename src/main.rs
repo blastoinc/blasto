@@ -78,8 +78,9 @@ Usage:
     List PHP functions or translate typed calculations without running PHP.
   blasto lsp                               Start the editor language server on standard input and output
   blasto check [file] [--json]             Parse and type-check
-  Source preview: @GET and @WEBSOCKET routes are public. Repeat --expect-get /path for each
-    expected path with check, serve, Worker doctor or a server, CGI or Worker build.
+  Source preview: HTTP and WebSocket routes are public. Check the full set with
+    --expect-get /path or --expect-route METHOD /path, repeated for each route.
+    Use check, serve, Worker doctor or a server, CGI or Worker build.
   blasto spec check <spec.json> [--json]   Validate rules offline. See blasto spec --help
   blasto spec describe [folder | file...] [--language name] [--out file] [--ai [claude|codex|saved]]
     Describe the app offline by default. Only --ai sends the specs to an AI.
@@ -104,7 +105,7 @@ Usage:
   blasto doc --errors [--json]             List JSON error codes
   blasto doc --reference [--json]          Print builtins, stdlib, CLI and errors together
   blasto doc [file] --affected name [--json]  Find callers, routes and tests that may use a function
-  blasto doc [file] --openapi              Describe @GET routes in OpenAPI 3.1 JSON
+  blasto doc [file] --openapi              Describe HTTP routes in OpenAPI 3.1 JSON
   blasto test [file] [--coverage] [--json] [--release] [--target wasm32-wasip1] [--doc | --isolate | --extra-tests file.tests]
   blasto explore <file> --function name [--against other.blasto] [--max N] [--expect 'call === value' [--save-as file.tests]] [--json]
   blasto suggest-tests <file> --function name [--configured | --reply file.json | --model name] [--json]
@@ -113,7 +114,7 @@ Usage:
   blasto generate [file] --function name [--configured | --reply file.json | --model name] [--hidden-tests file] [--isolate] [--json]
   blasto propose <file.blasto> --function name --request report.json --model name [--provider ollama|openai] [--port N] [--json]
   blasto replay [file] --function name [--reply file.json] [--json] [--offline] [--isolate]
-  blasto serve [file] [--port 3000] [--threads N] [--watch-ms 500] [--release]  Serve @GET and @WEBSOCKET routes on 127.0.0.1
+  blasto serve [file] [--port 3000] [--threads N] [--watch-ms 500] [--release]  Serve HTTP and WebSocket routes on 127.0.0.1
   blasto serve [file] --live-hotfix --function name --reply file.json --hidden-tests file [--port 3000] [--watch-ms 500] [--release]
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
@@ -126,7 +127,7 @@ Usage:
 With exports, select an exported function. Without exports, --public-get
 selects a self-contained @GET handler in a file without interfaces.
 Export only public helpers and interfaces. Keep private code on the server.
-CGI builds handle one request via @GET or a main program using blasto:cgi.
+CGI builds handle one request via an HTTP route or a main program using blasto:cgi.
 Server builds use Cargo or the offline SDK. Run the server with --port <number>.
 Source preview: run, build, test and serve accept --loop-limit N (1 to 1000000).
 Source preview: native servers accept --threads N (1 to 64). The default is 1.
@@ -224,7 +225,7 @@ struct Options {
     more_functions: Vec<String>,
     public_get: bool,
     persistent: bool,
-    expected_get: std::collections::BTreeSet<String>,
+    expected_routes: std::collections::BTreeSet<(String, String)>,
     reply: Option<PathBuf>,
     request: Option<PathBuf>,
     hidden_tests: Option<PathBuf>,
@@ -481,13 +482,20 @@ impl Options {
                             .into(),
                     );
                 }
-                ("check" | "serve" | "build" | "doctor", "--expect-get") => {
+                ("check" | "serve" | "build" | "doctor", "--expect-get" | "--expect-route") => {
+                    let method = if arg == "--expect-get" {
+                        "GET".to_owned()
+                    } else {
+                        args.next()
+                            .filter(|m| web::HTTP_METHODS.contains(&m.as_str()))
+                            .ok_or("give --expect-route an uppercase HTTP method and a path")?
+                    };
                     let path = args
                         .next()
                         .filter(|p| web::valid_path(p))
-                        .ok_or("give --expect-get one exact path, like /menu")?;
-                    if !opt.expected_get.insert(path) {
-                        return Err("list each --expect-get path just once".into());
+                        .ok_or_else(|| format!("give {arg} one exact path, like /menu"))?;
+                    if !opt.expected_routes.insert((method, path)) {
+                        return Err(format!("list each {arg} route just once"));
                     }
                 }
                 ("build", "--persistent") if !opt.persistent => opt.persistent = true,
@@ -713,12 +721,14 @@ impl Options {
         if matches!(opt.emit, Emit::Server) && opt.target.is_some() {
             return Err("server builds currently support only the host, omit --target".into());
         }
-        if !opt.expected_get.is_empty() {
+        if !opt.expected_routes.is_empty() {
             if command == "build" && !matches!(opt.emit, Emit::Server | Emit::Worker | Emit::Cgi) {
-                return Err("use --expect-get with a server, CGI or Worker build".into());
+                return Err(
+                    "use --expect-get or --expect-route with a server, CGI or Worker build".into(),
+                );
             }
             if opt.suggest {
-                return Err("use --expect-get separately from --suggest".into());
+                return Err("use --expect-get or --expect-route separately from --suggest".into());
             }
         }
         if opt.persistent && !matches!(opt.emit, Emit::Browser) {
@@ -1009,11 +1019,11 @@ fn execute(command: &str, opt: &Options) -> Result<ExitCode, String> {
             "check" => fs::read_to_string(&opt.source)
                 .map_err(backend::Failure::from)
                 .and_then(|source| {
-                    if !opt.expected_get.is_empty() || !frontend::imports(&source)?.is_empty() {
+                    if !opt.expected_routes.is_empty() || !frontend::imports(&source)?.is_empty() {
                         let project = modules::Project::load(&opt.source, source)?;
                         let code =
                             frontend::translate_project(&project, frontend::Mode::Program, false)?;
-                        web::check_paths(&code, &opt.expected_get)?;
+                        web::check_paths(&code, &opt.expected_routes)?;
                         compile(&Scratch::new(&env::temp_dir())?, &code, opt, true)?;
                         return Ok(ExitCode::SUCCESS);
                     }
@@ -1140,7 +1150,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
     }
     if opt.live_hotfix {
         let code = frontend::translate_server(&source)?;
-        web::check_paths(&code, &opt.expected_get)?;
+        web::check_paths(&code, &opt.expected_routes)?;
         return hotfix::serve(&source, opt);
     }
     let project = modules::Project::load(&opt.source, source)?;
@@ -1151,7 +1161,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
         _ => frontend::Mode::Program,
     };
     let mut code = frontend::translate_project_with_limit(&project, mode, false, opt.loop_limit)?;
-    web::check_paths(&code, &opt.expected_get)?;
+    web::check_paths(&code, &opt.expected_routes)?;
     let dest = opt.destination();
     let build = matches!(command, "build" | "serve");
     let scratch = if build {

@@ -166,7 +166,8 @@ pub fn affected(code: &Translation, name: &str, json: bool) -> Result<(), Failur
         let routes = routes
             .map(|r| {
                 format!(
-                    r#"{{"method":"GET","path":{},{}"handler":{},{}}}"#,
+                    r#"{{"method":"{}","path":{},{}"handler":{},{}}}"#,
+                    r.method,
                     quoted(&r.path),
                     if r.websocket {
                         r#""websocket":true,"#
@@ -348,10 +349,10 @@ fn response(description: &str, field: &str, schema: &str) -> String {
 }
 
 pub fn openapi(functions: &[Declaration]) -> String {
-    // 404 and 405 describe requests outside the documented GET operations.
+    // 404 and 405 describe requests outside the documented HTTP operations.
     let mut out = String::from(concat!(
         r#"{"openapi":"3.1.0","info":{"title":"Blasto API","version":"unversioned","#,
-        r#""description":"These GET routes are public. Blasto does not check who calls them. "#,
+        r#""description":"These HTTP routes are public. Blasto does not check who calls them. "#,
         r#"Send each listed query field once as decimal digits with no extra fields, escapes or request body. "#,
         r#"Unknown paths return 404. Other methods return 405."#
     ));
@@ -370,48 +371,64 @@ pub fn openapi(functions: &[Declaration]) -> String {
         "error",
         r#"{"type":"string","const":"calculation_failed"}"#,
     );
-    for (i, (route, description)) in functions
-        .iter()
-        .filter_map(|f| Some((f.route.as_ref().filter(|r| !r.websocket)?, &f.description)))
-        .enumerate()
-    {
+    let mut paths = std::collections::BTreeMap::new();
+    for f in functions {
+        if let Some(route) = f.route.as_ref().filter(|r| !r.websocket) {
+            paths
+                .entry(&route.path)
+                .or_insert_with(Vec::new)
+                .push((route, &f.description));
+        }
+    }
+    for (i, (path, operations)) in paths.into_iter().enumerate() {
         if i != 0 {
             out.push(',');
         }
-        write!(
-            out,
-            r#"{}:{{"get":{{"security":[],"operationId":{}"#,
-            quoted(&route.path),
-            quoted(&route.helper)
-        )
-        .unwrap();
-        if !description.is_empty() {
-            write!(out, r#","description":{}"#, quoted(&literal(description))).unwrap();
-        }
-        out.push_str(r#","parameters":["#);
-        for (j, param) in route.params.iter().enumerate() {
+        write!(out, r#"{}:{{"#, quoted(path)).unwrap();
+        for (j, (route, description)) in operations.into_iter().enumerate() {
             if j != 0 {
                 out.push(',');
             }
             write!(
                 out,
-                r#"{{"name":{},"in":"query","required":true,"schema":{}}}"#,
-                quoted(&param.name),
-                integer(param.min, param.max)
+                r#""{}":{{"security":[],"operationId":{}"#,
+                route.method.to_ascii_lowercase(),
+                quoted(&route.helper)
             )
             .unwrap();
+            if !description.is_empty() {
+                write!(out, r#","description":{}"#, quoted(&literal(description))).unwrap();
+            }
+            out.push_str(r#","parameters":["#);
+            for (j, param) in route.params.iter().enumerate() {
+                if j != 0 {
+                    out.push(',');
+                }
+                write!(
+                    out,
+                    r#"{{"name":{},"in":"query","required":true,"schema":{}}}"#,
+                    quoted(&param.name),
+                    integer(param.min, param.max)
+                )
+                .unwrap();
+            }
+            if route.method == "HEAD" {
+                out.push_str(r#"],"responses":{"200":{"description":"Success"},"400":{"description":"Invalid request"},"500":{"description":"Calculation failed"}}}"#);
+                continue;
+            }
+            let result = route
+                .result_max()
+                .map(|max| integer(0, max))
+                .unwrap_or_else(|| r#"{"type":"string"}"#.into());
+            let ok = response("Success", &route.field, &result);
+            write!(
+                out,
+                r#"],"responses":{{"200":{ok},"400":{invalid},"500":{failed}"#
+            )
+            .unwrap();
+            out.push_str("}}");
         }
-        let result = route
-            .result_max()
-            .map(|max| integer(0, max))
-            .unwrap_or_else(|| r#"{"type":"string"}"#.into());
-        let ok = response("Success", &route.field, &result);
-        write!(
-            out,
-            r#"],"responses":{{"200":{ok},"400":{invalid},"500":{failed}"#
-        )
-        .unwrap();
-        out.push_str("}}}");
+        out.push('}');
     }
     out.push_str("}}");
     out
@@ -470,12 +487,18 @@ fn markdown(code: &Translation) -> String {
         )
         .unwrap();
         if let Some(route) = &f.route {
-            writeln!(
-                out,
-                "\n`GET {}` returns JSON field `{}`.",
-                route.path, route.field
-            )
-            .unwrap();
+            if route.method == "HEAD" {
+                writeln!(out, "\n`HEAD {}` returns no response body.", route.path).unwrap();
+            } else if route.websocket {
+                writeln!(out, "\n`WebSocket {}`", route.path).unwrap();
+            } else {
+                writeln!(
+                    out,
+                    "\n`{} {}` returns JSON field `{}`.",
+                    route.method, route.path, route.field
+                )
+                .unwrap();
+            }
             for param in &route.params {
                 writeln!(
                     out,
