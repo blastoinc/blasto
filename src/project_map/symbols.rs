@@ -42,6 +42,8 @@ pub(super) struct Record {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     optional: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    nullable: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     type_parameters: Vec<String>,
 }
 
@@ -92,6 +94,8 @@ impl Record {
                 let mut field = json!({"name":name,"type":ty});
                 if self.optional.contains(name) {
                     field["optional"] = Value::Bool(true);
+                } else if self.nullable.contains(name) {
+                    field["nullable"] = Value::Bool(true);
                 }
                 field
             })
@@ -190,6 +194,7 @@ pub(super) fn parse(project: &Project) -> Result<Symbols, usize> {
                 line: r.line,
                 fields: r.fields,
                 optional: r.optional,
+                nullable: r.nullable,
                 type_parameters: r.params,
             })
             .collect(),
@@ -268,6 +273,21 @@ mod tests {
         assert_eq!(
             snippet(source, "Seat").unwrap(),
             "interface Seat { vip?: boolean; }"
+        );
+    }
+
+    #[test]
+    fn nullable_fields_survive_the_project_index() {
+        let source = "interface Seat { vip: boolean | null; } function main(): void {}";
+        let data = serde_json::to_string(&parse(source).unwrap()).unwrap();
+        let restored: Symbols = serde_json::from_str(&data).unwrap();
+        assert_eq!(
+            restored.records[0].item("source.blasto")["fields"][0],
+            json!({"name":"vip","type":"boolean","nullable":true})
+        );
+        assert_eq!(
+            snippet(source, "Seat").unwrap(),
+            "interface Seat { vip: boolean | null; }"
         );
     }
 

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 96,
+  "revision": 97,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -163,7 +163,7 @@
     },
     {
       "id": "type.record-values",
-      "rule": "A record value gives every required field exactly once, in any order. After 0.8.0, an interface can declare an optional field with a question mark after its name. An optional field may be omitted or supplied once with its declared type. Use ?? or an if binding to handle absence. Zero, false and empty text are present values. A field may use the shorthand { name }. Fields are read-only. Replace the whole record held by a let binding or list to change it.",
+      "rule": "A record value gives every required field exactly once, in any order. After 0.8.0, an interface can declare an optional field with a question mark after its name. An optional field may be omitted or supplied once with its declared type. Use ?? or an if binding to handle absence. Zero, false and empty text are present values. A required field declared with | null can hold a value of its type or explicit null. Use ?? or an if binding to handle null. A field cannot be both optional and nullable. A field may use the shorthand { name }. Fields are read-only. Replace the whole record held by a let binding or list to change it.",
       "severity": "must"
     },
     {
@@ -383,12 +383,12 @@
     },
     {
       "id": "builtin.json-write",
-      "rule": "JSON.stringify writes compact JSON for integers, strings, booleans, records and lists of these. Record fields keep their declared order. After 0.8.0, absent optional fields are omitted. Slashes and non-ASCII letters are escaped. After 0.6.0, it also writes floats, bytes as standard base64 text, enums, maps as objects and sets as lists. An enum variant without values is text, and one with values is an object with the variant as its only field.",
+      "rule": "JSON.stringify writes compact JSON for integers, strings, booleans, records and lists of these. Record fields keep their declared order. After 0.8.0, absent optional fields are omitted and explicitly null fields keep their key and null value. Slashes and non-ASCII letters are escaped. After 0.6.0, it also writes floats, bytes as standard base64 text, enums, maps as objects and sets as lists. An enum variant without values is text, and one with values is an object with the variant as its only field.",
       "severity": "must"
     },
     {
       "id": "builtin.json-read",
-      "rule": "JSON.parse needs a declared type, either an interface for one object or a list type. Missing required fields, extra or repeated fields, wrong types and null are rejected as a whole. After 0.8.0, optional fields may be absent. In 0.6.0 so is nested data. Input can be up to 1 MiB, and the list limits apply. After 0.6.0, floats, bytes and enums can be read inside those types, and an enum can be read on its own. Decimals are accepted only for a float. Nested records, lists, maps and sets are read when the declared type has them, and a map or a set can be read on its own.",
+      "rule": "JSON.parse needs a declared type, either an interface for one object or a list type. Missing required fields, extra or repeated fields, wrong types and disallowed null values are rejected as a whole. After 0.8.0, optional fields may be absent and a nullable field accepts explicit null. In 0.6.0 nested data is rejected. Input can be up to 1 MiB, and the list limits apply. After 0.6.0, floats, bytes and enums can be read inside those types, and an enum can be read on its own. Decimals are accepted only for a float. Nested records, lists, maps and sets are read when the declared type has them, and a map or a set can be read on its own.",
       "severity": "must"
     },
     {
@@ -787,7 +787,7 @@
     },
     {
       "id": "cli.browser-values",
-      "rule": "After 0.8.0, a browser helper accepts and returns lists and plain records, including nested fields. The loader checks their reachable schema. Objects require all required fields and may omit fields declared optional. Explicit null or undefined values are invalid. Arrays must have every position. The adapter and Wasm decoder check input shape and limits. A structured argument or result is at most 1 MiB of JSON, with at most 1024 items per list. Use string, boolean, finite float or integers through 32 bits inside structured values. Keep 64-bit integers as separate BigInt arguments and results.",
+      "rule": "After 0.8.0, a browser helper accepts and returns lists and plain records, including nested fields. The loader checks their reachable schema. Objects require all required fields and may omit fields declared optional. Only nullable fields accept explicit null. Explicit undefined is invalid. Arrays must have every position. The adapter and Wasm decoder check input shape and limits. A structured argument or result is at most 1 MiB of JSON, with at most 1024 items per list. Use string, boolean, finite float or integers through 32 bits inside structured values. Keep 64-bit integers as separate BigInt arguments and results.",
       "severity": "must"
     },
     {

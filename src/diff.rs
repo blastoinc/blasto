@@ -117,7 +117,7 @@ fn record_changes<'a>(before: &'a [Record], after: &'a [Record]) -> Vec<(&'a str
     let shape = |r: &'a Record| {
         (
             r.name.as_str(),
-            (r.exported, &r.params, &r.fields, &r.optional),
+            (r.exported, &r.params, &r.fields, &r.optional, &r.nullable),
         )
     };
     changes(before.iter().map(shape), after.iter().map(shape))
@@ -357,6 +357,7 @@ mod tests {
              interface Stock { count: u8; }
              interface Guest { first: string; }
              interface Ticket { seat: u8; }
+             interface Order { tip: u8; }
              interface Old { id: u8; }
              interface Pass { vip: boolean; }
              function main(): void {}",
@@ -367,6 +368,7 @@ mod tests {
              interface Guest { last: string; }
              interface Product { price: u32; name: string; }
              interface Stock { count: u16; }
+             interface Order { tip: u8 | null; }
              interface New { id: u8; }
              interface Pass { vip?: boolean; }
              function main(): void {}",
@@ -378,6 +380,7 @@ mod tests {
                 ("Guest", "changed"),
                 ("New", "added"),
                 ("Old", "removed"),
+                ("Order", "changed"),
                 ("Pass", "changed"),
                 ("Product", "changed"),
                 ("Stock", "changed"),

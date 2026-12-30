@@ -474,3 +474,33 @@ function main(n: u32): void {{
     assert!(!output.status.success());
     assert!(text(output.stderr).contains("tree depth exceeds 16 levels"));
 }
+
+#[test]
+fn nullable_fields_keep_null_and_preserve_nested_values() {
+    main_prints(
+        r#"interface Box<T> { value: T | null; }
+interface Order { gift: Box<string> | null; items: string[] | null; }
+interface Coupon { code: string | null; name?: string; amount: u32 | null; note?: string; }
+function divide(n: u32): u32 { return 1 / n; }"#,
+        r#"const empty: Order = { gift: null, items: null };
+const order: Order = { gift: { value: null }, items: ["Tea"] };
+const items: Order[] = JSON.parse(JSON.stringify([empty, order]));
+console.log(JSON.stringify(items));
+if (const gift = items[1].gift) { console.log(gift.value ?? "No gift"); } else { console.log("No box"); }
+console.log((items[0].items ?? []).length);
+const paid: Box<u32> = { value: 0 };
+console.log(paid.value ?? divide(0));
+const one: Coupon = { amount: null, code: null };
+const two: Coupon = { name: "Sam", amount: 0, code: null };
+const three: Coupon = { note: "Tea", code: "A", amount: null };
+const coupons: Coupon[] = JSON.parse(JSON.stringify([one, two, three]));
+console.log(JSON.stringify(coupons));"#,
+        &[
+            r#"[{"gift":null,"items":null},{"gift":{"value":null},"items":["Tea"]}]"#,
+            "No gift",
+            "0",
+            "0",
+            r#"[{"code":null,"amount":null},{"code":null,"name":"Sam","amount":0},{"code":"A","amount":null,"note":"Tea"}]"#,
+        ],
+    );
+}

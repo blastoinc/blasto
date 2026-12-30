@@ -89,6 +89,17 @@ impl<'a> BlastoReader<'a> {
         Ok(value)
     }
 
+    // A required key can explicitly carry null. The enclosing object
+    // still checks key presence, duplicates and the next separator.
+    fn nullable_field<T: BlastoDecode>(&mut self, name: &'static str) -> BlastoDecoded<Option<T>> {
+        self.space();
+        if let Some(rest) = self.rest.strip_prefix("null") {
+            self.rest = rest;
+            return Ok(None);
+        }
+        self.field(name).map(Some)
+    }
+
     // An array inside another value.
     fn array(&mut self, mut item: impl FnMut(&mut Self) -> BlastoDecoded<()>) -> BlastoDecoded<()> {
         if !self.take(b'[') {
