@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 94,
+  "revision": 95,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -158,7 +158,7 @@
     },
     {
       "id": "type.records",
-      "rule": "A record type is declared with interface and an uppercase first letter. Its 1 to 16 fields are integers, strings or booleans, separated by semicolons or commas. Records cannot contain lists or other records. After 0.6.0, a field can also be a float, bytes, an enum, a type parameter of the interface, another record, a list, a map or a set. A record cannot contain itself, directly or through a list.",
+      "rule": "A record type is declared with interface and an uppercase first letter. Its 1 to 16 fields are integers, strings or booleans, separated by semicolons or commas. Records cannot contain lists or other records. After 0.6.0, a field can also be a float, bytes, an enum, a type parameter of the interface, another record, a list, a map or a set. After 0.8.0, a plain interface can hold a direct list of its own type, as in children: Folder[]. The root counts as one of at most 16 levels. Check the depth when building a parent and before reading a recursive record in JSON or the browser adapter. Direct inline recursion, indirect cycles and recursive generic types remain invalid.",
       "severity": "must"
     },
     {

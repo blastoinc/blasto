@@ -9,7 +9,7 @@ function structured(type, value, label) {
     }
     return text
   }
-  function encode(ty, item) {
+  function encode(ty, item, treeDepth = 0) {
     if (ty.endsWith('[]')) {
       if (!Array.isArray(item)) throw new TypeError(`${label} expects a list`)
       const count = item.length
@@ -18,12 +18,15 @@ function structured(type, value, label) {
       for (let i = 0; i < count; i++) {
         if (!Object.hasOwn(item, i)) throw new TypeError(`${label} needs every item`)
         if (i) text += part(',')
-        text += encode(ty.slice(0, -2), item[i])
+        text += encode(ty.slice(0, -2), item[i], treeDepth)
       }
       return text + part(']')
     }
     if (Object.hasOwn(exported.records ?? {}, ty)) {
       const fields = exported.records[ty]
+      if (fields.some(([, type]) => type === ty + '[]') && ++treeDepth > 16) {
+        throw new RangeError(`${label} exceeds 16 tree levels`)
+      }
       const optional = Object.hasOwn(exported.optional ?? {}, ty) ? exported.optional[ty] : []
       if (!item || typeof item !== 'object' || Array.isArray(item) ||
           Object.keys(item).some(key => !fields.some(([name]) => name === key))) {
@@ -34,7 +37,7 @@ function structured(type, value, label) {
         if (!Object.hasOwn(item, key) && optional.includes(key)) continue
         if (!Object.prototype.propertyIsEnumerable.call(item, key)) throw new TypeError(`${label} needs ${key}`)
         if (text.length > 1) text += part(',')
-        text += part(JSON.stringify(key) + ':') + encode(fieldType, item[key])
+        text += part(JSON.stringify(key) + ':') + encode(fieldType, item[key], treeDepth)
       }
       return text + part('}')
     }

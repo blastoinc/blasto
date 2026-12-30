@@ -246,10 +246,7 @@ fn nested_mistakes_are_explained() {
         main_rejected(ORDER, body, line, code, problem);
     }
     for (source, problem) in [
-        (
-            "interface Tree { children: Tree[]; }",
-            "cannot contain itself",
-        ),
+        ("interface Tree { child: Tree; }", "cannot contain itself"),
         (
             "interface A { b: Map<string, B>; }\ninterface B { a: A[]; }",
             "cannot contain itself",
@@ -417,4 +414,48 @@ console.log(discount.amount ?? divide(0));"#,
             "0",
         ],
     );
+}
+
+#[test]
+fn child_lists_bound_both_decoded_and_constructed_trees() {
+    const FOLDER: &str = "interface Folder { children: Folder[]; }";
+    let program = format!(
+        r#"{FOLDER}
+function main(saved: string): void {{
+    if (const root: Folder = JSON.parse(saved)) {{
+        console.log(root.children.length);
+    }} else {{ console.log("Bad data"); }}
+}}"#
+    );
+    let mut saved = String::from(r#"{"children":[]}"#);
+    for _ in 1..16 {
+        saved = format!(r#"{{"children":[{saved}]}}"#);
+    }
+    prints(&program, &[&saved], &["1"]);
+    let extra = format!(r#"{{"children":[{saved}]}}"#);
+    prints(&program, &[&extra], &["Bad data"]);
+    let siblings = [r#"{"children":[]}"#; 20].join(",");
+    let wide = format!(r#"{{"children":[{siblings}]}}"#);
+    prints(&program, &[&wide], &["20"]);
+    main_prints(
+        "interface Node { title: string; nodes?: Node[]; }",
+        r#"const child: Node = { title: "Tea" };
+        const tree: Node = { title: "Menu", nodes: [child] };
+        console.log(JSON.stringify(tree));"#,
+        &[r#"{"title":"Menu","nodes":[{"title":"Tea"}]}"#],
+    );
+    let source = format!(
+        r#"{FOLDER}
+function main(n: u32): void {{
+    let folder: Folder = {{ children: [] }};
+    for (let i = 1; i < n; i++) {{
+        folder = {{ children: [folder] }};
+    }}
+    console.log(JSON.stringify(folder));
+}}"#
+    );
+    prints(&source, &["16"], &[&saved]);
+    let output = Work::new(&source).command(&["run", "main.blasto", "--", "17"]);
+    assert!(!output.status.success());
+    assert!(text(output.stderr).contains("tree depth exceeds 16 levels"));
 }

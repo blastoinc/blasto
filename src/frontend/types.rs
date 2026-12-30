@@ -468,7 +468,18 @@ impl<'a> Parser<'a> {
                 .iter()
                 .filter(|e| e.name == current)
                 .flat_map(|e| e.variants.iter().flat_map(|v| &v.fields));
+            // A direct list of children owns its storage outside the record.
+            // Keep rejecting inline, indirect, enum and generic cycles.
             for (_, ty) in fields.chain(payloads) {
+                if current == name
+                    && ty.strip_suffix("[]") == Some(name)
+                    && self
+                        .record_types
+                        .iter()
+                        .any(|r| r.name == name && r.params.is_empty())
+                {
+                    continue;
+                }
                 for next in declared_names(ty) {
                     if next == name {
                         return self.error(format!(
