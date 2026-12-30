@@ -317,7 +317,9 @@ impl<'a> Parser<'a> {
         self.term(depth)?;
         let receiver_start = self.offset();
         let std_call = self.at_std_call() || self.at_bytes_call();
-        let mut value = if self.mode != Mode::Replacement && self.starts_float_conversion() {
+        let mut value = if self.mode != Mode::Replacement && self.starts_await() {
+            self.awaited(depth)?
+        } else if self.mode != Mode::Replacement && self.starts_float_conversion() {
             self.ident()?;
             let converted = self.float_conversion(depth + 1)?;
             if guard == Some(Guard::Lookup) && self.rest.starts_with(')') {
@@ -458,6 +460,7 @@ impl<'a> Parser<'a> {
                                 continue;
                             }
                             if helper && self.signatures.is_some_and(|all| all.contains_key(path)) {
+                                self.require_await(path, receiver_start)?;
                                 self.helper_refs
                                     .insert(refs, (path.to_owned(), receiver_start));
                                 if self.mode == Mode::Documentation {
@@ -783,6 +786,10 @@ impl<'a> Parser<'a> {
         let start = self.rest;
         let name = self.ident()?;
         if self.mode != Mode::Replacement {
+            if self.pending_binding(name) {
+                self.rest = start;
+                return self.error(format!("read this promise with `await {name}`"));
+            }
             if let Some(function) = self.local_function(name) {
                 if self.rest.starts_with('(') {
                     let params = function.params.clone();
@@ -824,7 +831,10 @@ impl<'a> Parser<'a> {
             let member = probe.ident()?;
             // A local can share a library name. Resolve html.charAt(i) as
             // an instance method while leaving html.escape(text) static.
+            // The operand of await (or a saved promise) is a helper call.
+            // A local with the same prefix must not turn it into a list read.
             if crate::builtins::is_method(member)
+                && self.promise_at != Some(self.source.len() - start.len())
                 && self.bindings.contains(&name)
                 && !(self.collect_edits && member == "length")
                 && (member != "parallelMap" || self.parallel_callback_start(probe))
@@ -916,7 +926,9 @@ impl<'a> Parser<'a> {
             return self.rust_call(function, self.source.len() - start.len(), depth);
         }
         if builtin.is_none() {
-            self.note_helper(name, self.source.len() - start.len());
+            let offset = self.source.len() - start.len();
+            self.require_await(name, offset)?;
+            self.note_helper(name, offset);
         }
         let args = self.arguments_for(depth, builtin.is_none().then_some(name))?;
         if self.collect_edits && builtin.is_none() && name.contains('.') {
@@ -1320,6 +1332,11 @@ impl<'a> Parser<'a> {
                 "unknown function `{name}`. Define or import it in this file or pass an arrow to `{method}`"
             ));
         };
+        if sig.asynchronous {
+            self.rest = start;
+            return self
+                .error("an async helper cannot be a synchronous callback. Call it with await");
+        }
         if sig.callbacks.iter().any(Option::is_some) {
             self.rest = start;
             return self.error("choose a callback whose own inputs are values");

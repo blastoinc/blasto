@@ -150,7 +150,9 @@ impl<'a> Parser<'a> {
     pub(super) fn owns_collection(&self, ty: Option<&str>) -> bool {
         match ty {
             Some(ty) => is_collection(ty),
-            None => self.at_new_collection() || self.at_collection_call(),
+            None => {
+                self.at_new_collection() || self.at_collection_call() || self.awaits_collection()
+            }
         }
     }
 

@@ -266,7 +266,15 @@ impl<'a> Parser<'a> {
         self.expect("=")?;
         let modifier = if mutable { "mut " } else { "" };
         output.has_mutation |= mutable;
-        let binding = if self.at_local_function() {
+        let binding = if !mutable && ty.is_none() && self.starts_promise() {
+            let returns_collection = self.owns_collection(None);
+            let future = self.promise_call(0)?;
+            self.promises.push(super::promises::SavedPromise {
+                binding: name,
+                returns_collection,
+            });
+            format!("let v_{name} = {future};")
+        } else if self.at_local_function() {
             if mutable || ty.is_some() {
                 return self.error("use a const and type the arrow, as in `const charge = (price: u32): u32 => price + fee;`");
             }

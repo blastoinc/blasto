@@ -86,6 +86,12 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
             format!("`{name}` is private. Select an exported function with --function. Review the code before making it public."),
         ).at_line(helper.line));
     }
+    if helper.asynchronous {
+        return Err(
+            Failure::new("browser", "select a synchronous helper for a browser entry")
+                .at_line(helper.line),
+        );
+    }
     if helper.parameter_types.iter().any(|ty| ty.starts_with('(')) {
         return Err(Failure::new(
             "browser",

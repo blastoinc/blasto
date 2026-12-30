@@ -18,6 +18,7 @@ pub(crate) use imports::{
     imports, translate_map, translate_project, translate_project_with_limit, Import,
 };
 mod loops;
+mod promises;
 mod records;
 mod rust;
 mod statements;
@@ -72,6 +73,7 @@ pub struct Function {
 #[derive(Debug)]
 pub struct Declaration {
     pub exported: bool,
+    pub asynchronous: bool,
     // Only needed for a standalone route selected with --public-get.
     pub(crate) generated: std::ops::Range<usize>,
     pub(crate) first_call: Option<(String, usize, usize)>,
@@ -475,6 +477,7 @@ fn generate(source: &str, mode: Mode, probe: Option<FixProbe>) -> Parsed<Transla
 // On the first pass, remember which arguments take records. The second pass
 // can then borrow a record even when the helper is declared after the call.
 struct HelperSignature {
+    asynchronous: bool,
     borrow: Vec<bool>,
     // Which parameters are arrays, and which stand for a value of any type.
     lists: Vec<bool>,
@@ -567,12 +570,14 @@ fn generate_with_text(
             let start = parser.offset();
             // The first top-level === separates the two sides. The expected
             // value can be any expression, including a ternary or a comparison.
+            parser.in_test = true;
             let got = parser.logical(0, false)?;
             let got = parser.read_slice(got);
             let expr = source[start..parser.token_end].to_owned();
             parser.expect("===")?;
             let expected_start = parser.offset();
             let want = parser.expression(0)?;
+            parser.in_test = false;
             let expected = source[expected_start..parser.token_end].to_owned();
             parser.expect(")")?;
             parser.expect(";")?;
@@ -698,10 +703,11 @@ fn generate_with_text(
                 .parameter_types
                 .iter()
                 .any(|ty| !ty.starts_with('(') && !scalar_type(ty));
-            if item
-                .result_type
-                .as_deref()
-                .is_some_and(|ty| !scalar_type(ty))
+            if !item.asynchronous
+                && item
+                    .result_type
+                    .as_deref()
+                    .is_some_and(|ty| !scalar_type(ty))
             {
                 parser.encodes_json = true;
                 parser.builtins = true;
@@ -752,6 +758,9 @@ fn generate_with_text(
             .collect();
     }
     parser.check_exports(&output.exports)?;
+    if parser.uses_async {
+        output.runtime(include_str!("futures.rs.template"));
+    }
     if parser.conversions {
         output.runtime(include_str!("conversions.rs.template"));
     }
@@ -1158,6 +1167,11 @@ struct Parser<'a> {
     // Each block restores this stack after its body, including early returns.
     bindings: Vec<&'a str>,
     closures: Vec<closures::LocalFunction<'a>>,
+    uses_async: bool,
+    in_async: bool,
+    in_test: bool,
+    promise_at: Option<usize>,
+    promises: Vec<promises::SavedPromise<'a>>,
 }
 
 impl<'a> Parser<'a> {
@@ -1234,6 +1248,11 @@ impl<'a> Parser<'a> {
             declared: Default::default(),
             bindings: Vec::new(),
             closures: Vec::new(),
+            uses_async: false,
+            in_async: false,
+            in_test: false,
+            promise_at: None,
+            promises: Vec::new(),
         };
         parser.skip();
         parser
@@ -1515,6 +1534,13 @@ impl<'a> Parser<'a> {
         let first_line = output.lines.len();
         self.export_types = exported.then(Vec::new);
         let start = self.offset();
+        let asynchronous = self.take("async");
+        if asynchronous && route.is_some() {
+            return self.error("routes must be synchronous. Use an async helper from async main");
+        }
+        self.in_async = asynchronous;
+        self.uses_async |= asynchronous;
+        self.needs_text |= asynchronous;
         self.expect("function")?;
         if exported && self.at_word("main") {
             return self.error("main cannot be exported. Export a helper that returns a value");
@@ -1661,6 +1687,14 @@ impl<'a> Parser<'a> {
         if self.rest.starts_with('{') || self.rest.is_empty() {
             return self.error_with_hint("expected a result type after `:`", Hint::ResultType);
         }
+        if asynchronous && !(self.take("Promise") && self.take("<")) {
+            return self.error("give an async function a Promise result, as in Promise<u32> or Promise<void> for main");
+        }
+        if asynchronous && !main && self.at_word("void") {
+            return self.error(
+                "an async helper must return a value. Use Promise<void> only for async main",
+            );
+        }
         if exported && self.at_word("void") {
             return self.error("an exported function must return a value. Keep printing and other actions in a private void function");
         }
@@ -1669,6 +1703,12 @@ impl<'a> Parser<'a> {
         }
         let void = self.take("void");
         let (result, pure) = if main {
+            if asynchronous {
+                if !void {
+                    return self.error("async main must return Promise<void>");
+                }
+                self.expect(">")?;
+            }
             if !void {
                 return self.error("main must return void. Use function main(): void { ... }");
             }
@@ -1715,6 +1755,9 @@ impl<'a> Parser<'a> {
                 };
                 output.emit(origin, &format!("    let v_{param} = {read};"));
             }
+            if asynchronous {
+                output.emit(line, "    blasto_wait(async move {");
+            }
             (None, false)
         } else {
             let ty = if void {
@@ -1727,6 +1770,9 @@ impl<'a> Parser<'a> {
                 return self.error("only a helper with an item type can return an array");
             }
             let ty = self.nested_array(ty)?;
+            if asynchronous {
+                self.expect(">")?;
+            }
             let pure = !void;
             let unused = self.type_params.iter().find(|name| {
                 let used = |ty: &str| {
@@ -1746,6 +1792,7 @@ impl<'a> Parser<'a> {
                 self.discovered_signatures.insert(
                     name.to_owned(),
                     HelperSignature {
+                        asynchronous,
                         borrow: params.iter().map(Parameter::record).collect(),
                         lists: params.iter().map(|p| p.list).collect(),
                         open: params
@@ -1779,14 +1826,18 @@ impl<'a> Parser<'a> {
             } else {
                 "#[allow(non_camel_case_types)] "
             };
+            let modifier = if asynchronous { "async " } else { "" };
             output.emit(
                 line,
                 &format!(
-                    "{allow}fn {}{lifetime}{parameters}({args}) -> {} {{",
+                    "{allow}{modifier}fn {}{lifetime}{parameters}({args}) -> {} {{",
                     rust_helper(name),
                     rust_type(&ty, self.owned)
                 ),
             );
+            if asynchronous {
+                output.emit(line, "    blasto_yield_once().await;");
+            }
             if matches!(self.mode, Mode::Tests { coverage: true }) {
                 // Indices match helper declaration order, including forward calls.
                 let index = output.functions.len();
@@ -1858,6 +1909,11 @@ impl<'a> Parser<'a> {
         self.cli_function = None;
         self.bindings.clear();
         self.closures.clear();
+        self.promises.clear();
+        self.in_async = false;
+        if asynchronous && main {
+            output.emit(self.line(), "    });");
+        }
         output.emit(self.line(), "}");
         self.expect("}")?;
         if let Some(mut dependencies) = self.export_types.take() {
@@ -1889,9 +1945,15 @@ impl<'a> Parser<'a> {
             } else {
                 format!("<{}>", self.type_params.join(", "))
             };
-            let signature = format!("function {name}{parameters}({doc_args}): {ty}");
+            let (modifier, ty) = if asynchronous {
+                ("async ", format!("Promise<{ty}>"))
+            } else {
+                ("", ty.into_owned())
+            };
+            let signature = format!("{modifier}function {name}{parameters}({doc_args}): {ty}");
             output.declarations.push(Declaration {
                 exported,
+                asynchronous,
                 generated: first_line..output.lines.len(),
                 first_call: self
                     .helper_refs
@@ -1904,7 +1966,7 @@ impl<'a> Parser<'a> {
                 name: name.to_owned(),
                 signature,
                 parameter_types: params.iter().map(Parameter::label).collect(),
-                result_type: result.map(|ty| public_type(ty).into_owned()),
+                result_type: result.map(|_| ty),
                 line,
                 body: body_start..self.token_end,
                 description,

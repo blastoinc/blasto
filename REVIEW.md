@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Defer a calculation until await
+
+Source preview. An async function can save a calculation and await it once. Arguments are evaluated when the call is made. The body starts when awaited. All work runs on the calling thread. This change leaves file, network and database operations synchronous.
+
+[CLI tests](tests/cli.rs) and [syntax fixtures](verification/syntax/v2.json) check deferred evaluation, arithmetic failures, loop limits, entry points and invalid uses of promises on native and WASI.
+
 ## Choose one record type
 
 Source preview. A record union keeps the selected case even when two records have identical fields. Declare a union with `type`, wrap the record with its named constructor and match on that name. The JSON reader checks the case and the corresponding record.
