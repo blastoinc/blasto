@@ -113,7 +113,7 @@ fn host(routes: &[Route]) -> Host {
 
 // Body streams and standard modules need an async handler. Only standard
 // modules need the Worker's environment. Other handlers stay synchronous.
-fn adapter(modules: &[&Module], routes: &[Route]) -> String {
+fn adapter(modules: &[&Module], routes: &[Route], origins: &str) -> String {
     let mut wasi = include_str!("wasi.mjs.template").to_owned();
     let (handler, call) = if modules.is_empty() {
         (
@@ -159,6 +159,7 @@ fn adapter(modules: &[&Module], routes: &[Route]) -> String {
         (handler, "")
     };
     ADAPTER
+        .replace("__BLASTO_CORS__", origins)
         .replace("__BLASTO_READ_BODY__", body)
         .replace("__BLASTO_WASI__", &wasi)
         .replace("__BLASTO_VISITS__", &visits)
@@ -217,7 +218,12 @@ pub fn compile(
     fs::rename(program, directory.join("program.wasm"))?;
     fs::write(
         directory.join("worker.mjs"),
-        adapter(&modules, &routes).replace("__BLASTO_ROUTES__", &metadata),
+        adapter(
+            &modules,
+            &routes,
+            &serde_json::to_string(&opt.cors_origins).unwrap(),
+        )
+        .replace("__BLASTO_ROUTES__", &metadata),
     )?;
     fs::write(directory.join("routes.json"), metadata + "\n")?;
     fs::write(directory.join("wrangler.jsonc"), CONFIG)?;
@@ -281,7 +287,7 @@ mod tests {
         assert!(entry.contains("(1..=5).contains(v)"));
         assert_eq!(code.rust.lines().count(), code.lines.len());
 
-        let plain = adapter(&[], &[]);
+        let plain = adapter(&[], &[], "[]");
         assert!(plain.contains("export function handle(request) {"));
         assert!(plain.contains("const value = invoke(program, [String(index), ...args])"));
         assert!(!plain.contains("fetch(") && !plain.contains("async "));
@@ -335,7 +341,7 @@ mod tests {
         assert!(entry.contains(r#"is_some_and(|arg| arg != "--std")"#));
         assert!(entry.contains(r#"println!("={}", { f_menu("#));
 
-        let script = adapter(&modules, &[]);
+        let script = adapter(&modules, &[], "[]");
         assert!(script.contains("export async function handle(request, env) {"));
         assert!(script.contains("await invokeWithHosts(program, "));
         assert!(script.contains("const hosts = { http: host_http }"));
@@ -368,7 +374,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules, &[]);
+        let script = adapter(&modules, &[], "[]");
         assert!(script.contains("const hosts = { sql: host_sql }"));
         assert!(script.contains("env?.[request.binding]"));
         assert!(script.contains("database.prepare(request.sql).bind(...inputs)"));
@@ -402,7 +408,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules, &[]);
+        let script = adapter(&modules, &[], "[]");
         assert!(script.contains("const hosts = { redis: host_redis }"));
         assert!(script.contains("request.binding || 'CACHE'"));
         assert!(script.contains("env?.[binding]"));
@@ -471,7 +477,7 @@ mod tests {
                 assert!(!code.rust.contains(native), "{native}");
             }
 
-            let script = adapter(&modules, &[]);
+            let script = adapter(&modules, &[], "[]");
             let hosts = format!("const hosts = {{ rest: host_rest, {module}: host_{module} }}");
             assert!(script.contains(&hosts));
             for part in parts {
@@ -509,7 +515,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules, &[]);
+        let script = adapter(&modules, &[], "[]");
         assert!(script.contains("const hosts = { rest: host_rest, cloudflare: host_cloudflare }"));
         for call in [
             "bucket.get(target)",
@@ -558,7 +564,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules, &[]);
+        let script = adapter(&modules, &[], "[]");
         for module in &modules {
             let name = module.name;
             let host = format!("async function host_{name}(");
@@ -604,7 +610,7 @@ mod tests {
             assert!(!code.rust.contains(native), "{native}");
         }
 
-        let script = adapter(&modules, &[]);
+        let script = adapter(&modules, &[], "[]");
         assert!(script.contains("const hosts = { crypto: host_crypto }"));
         assert!(script.contains("env?.[keyEnv]"));
         for call in [

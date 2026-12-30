@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 105,
+  "revision": 106,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -693,6 +693,11 @@
     {
       "id": "route.responses",
       "rule": "Success is HTTP 200 with a JSON object holding the one named field. A bad, missing, repeated or extra input is 400, an unknown path is 404, another method is 405 and a failed handler is 500. After 0.8.0, HEAD has no response body, including on failure. HTTP 405 and a successful OPTIONS response list the methods for that path in Allow. A declared JSON body requires application/json with optional charset=utf-8 and no content encoding. The input limit is 1 MiB. Unsupported media or encoding is 415, oversized input is 413 and malformed data or a wrong shape is 400. The main function and tests do not run for a request.",
+      "severity": "must"
+    },
+    {
+      "id": "route.cors",
+      "rule": "After 0.8.0, repeat --cors-origin with serve or a server, CGI or Worker build to allow exact HTTPS origins and local development origins to read public HTTP responses. Without the flag, responses omit CORS permissions. Wildcards, credentials and null origins are unsupported. Only a declared HTTP method and path may pass preflight. Only a typed JSON body permits Content-Type in the requested header list. A valid preflight returns 204 without running the handler. WebSocket origin checks remain separate.",
       "severity": "must"
     },
     {

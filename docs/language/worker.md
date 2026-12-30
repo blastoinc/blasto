@@ -168,7 +168,7 @@ The visitor sees `We have your order`, then a moment later `Mint tea is ready`. 
 
 ## What Blasto builds
 
-The compiler uses your route declarations and checks the entire file, including `main`. The Worker calls the route handler for each request. It does not run your command-line entry point.
+The compiler uses your route declarations and checks the entire file, including `main`. For a browser page on another site, a source build after 0.8.0 can [allow a browser origin](web.md#allow-a-browser-origin) with `--cors-origin`. The Worker calls the route handler for each request. It does not run your command-line entry point.
 
 - `program.wasm` contains the compiled handlers in a single WebAssembly module.
 - `worker.mjs` accepts requests, checks inputs, calls the module and returns JSON.

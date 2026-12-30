@@ -1,6 +1,7 @@
 import program from './program.wasm'
 
 const routes = __BLASTO_ROUTES__
+const corsOrigins = __BLASTO_CORS__
 
 __BLASTO_WASI__
 
@@ -23,15 +24,48 @@ function argumentsFor(query, params) {
   return values
 }
 
-function json(status, value, method, allow) {
+// Select every response header value from the build, never from the visitor.
+function corsPolicy(request, matches) {
+  if (!corsOrigins.length || matches.some(route => route.websocket)) return {}
+  const { method, headers } = request
+  const sharing = { Vary: method === 'OPTIONS'
+    ? 'Origin, Access-Control-Request-Method, Access-Control-Request-Headers' : 'Origin' }
+  if (!headers) return { sharing }
+  const origin = corsOrigins.find(value => headers.get('Origin') === value)
+  const credentials = ['Authorization', 'Cookie', 'Proxy-Authorization'].some(name => headers.has(name))
+  const requested = headers.get('Access-Control-Request-Method')
+  const fields = headers.get('Access-Control-Request-Headers')
+  const privateNetwork = headers.has('Access-Control-Request-Private-Network')
+  if (method === 'OPTIONS' && (requested !== null || fields !== null || privateNetwork)) {
+    const denied = { sharing, preflight: 403 }
+    if (!origin || credentials || privateNetwork || requested === null || request.body ||
+        headers.has('Transfer-Encoding') || (headers.get('Content-Length') ?? '0') !== '0') return denied
+    const target = matches.find(route => route.method === requested)
+    if (!target) return { sharing, preflight: matches.length ? 405 : 404 }
+    if (fields !== null) {
+      if (!target.body || fields.trim().toLowerCase() !== 'content-type') return denied
+      sharing['Access-Control-Allow-Headers'] = 'Content-Type'
+    }
+    sharing['Access-Control-Allow-Origin'] = origin
+    sharing['Access-Control-Allow-Methods'] = target.method
+    return { sharing, preflight: 204 }
+  }
+  if (origin && !credentials && matches.some(route => route.method === method)) {
+    sharing['Access-Control-Allow-Origin'] = origin
+  }
+  return { sharing }
+}
+
+function json(status, value, method, allow, sharing) {
   const headers = {
+    ...sharing,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     'Referrer-Policy': 'no-referrer',
   }
   if (status === 405 || (method === 'OPTIONS' && status === 200)) headers.Allow = allow
-  if (method === 'HEAD') {
+  if (method === 'HEAD' || status === 204) {
     headers['Content-Type'] = 'application/json'
     return new Response(null, { status, headers })
   }
@@ -41,9 +75,14 @@ function json(status, value, method, allow) {
 __BLASTO_VISITS__export __BLASTO_HANDLER__ {
   const { method } = request
   const { pathname, search } = new URL(request.url)
-  const allowed = routes.filter(route => route.path === pathname).map(route => route.method)
-  const reply = (status, value) => json(status, value, method, allowed.join(', '))
+  const matches = routes.filter(route => route.path === pathname)
+  const allowed = matches.map(route => route.method)
+  const { sharing, preflight } = corsPolicy(request, matches)
+  const reply = (status, value) => json(status, value, method, allowed.join(', '), sharing)
   if (!/^\/(?:[\w-]+(?:\/[\w-]+)*)?$/.test(pathname)) return reply(400, { error: 'invalid_request' })
+  if (preflight === 204) return reply(204)
+  if (preflight === 403) return reply(403, { error: 'forbidden' })
+  if (preflight === 405) return reply(405, { error: 'method_not_allowed' })
   if (!allowed.length) return reply(404, { error: 'not_found' })
   const index = routes.findIndex(route => route.method === method && route.path === pathname)
   if (index === -1) return reply(405, { error: 'method_not_allowed' })

@@ -375,6 +375,10 @@
           "name": "--emit=rust"
         },
         {
+          "description": "Allow one exact browser origin on HTTP routes. Repeat for each origin.",
+          "name": "--cors-origin"
+        },
+        {
           "description": "Build a standalone HTTP server.",
           "name": "--emit=server"
         },
@@ -482,6 +486,10 @@
         {
           "description": "Require a public @GET path.",
           "name": "--expect-get"
+        },
+        {
+          "description": "Allow one exact browser origin on HTTP routes. Repeat for each origin.",
+          "name": "--cors-origin"
         },
         {
           "description": "Review a saved fix in the terminal. Local trial only.",

@@ -210,6 +210,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--emit=bin", "Build a native program. This is the default."),
             flag("--emit=asm", "Write an assembly listing."),
             flag("--emit=rust", "Write the generated Rust source."),
+            flag("--cors-origin", "Allow one exact browser origin on HTTP routes. Repeat for each origin."),
             flag("--emit=server", "Build a standalone HTTP server."),
             flag("--emit=cgi", "Build a CGI program."),
             flag("--emit=worker", "Build a Cloudflare Worker folder."),
@@ -252,6 +253,7 @@ pub(super) const CLI: &[CliDoc] = &[
             LOOP_LIMIT,
             flag("--expect-route", "Require METHOD /path. Repeat for each public route."),
             flag("--expect-get", "Require a public @GET path."),
+            flag("--cors-origin", "Allow one exact browser origin on HTTP routes. Repeat for each origin."),
             flag("--live-hotfix", "Review a saved fix in the terminal. Local trial only."),
         ],
         examples: &[

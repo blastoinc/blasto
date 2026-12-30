@@ -104,6 +104,7 @@
   - `--emit=bin`: Build a native program. This is the default.
   - `--emit=asm`: Write an assembly listing.
   - `--emit=rust`: Write the generated Rust source.
+  - `--cors-origin`: Allow one exact browser origin on HTTP routes. Repeat for each origin.
   - `--emit=server`: Build a standalone HTTP server.
   - `--emit=cgi`: Build a CGI program.
   - `--emit=worker`: Build a Cloudflare Worker folder.
@@ -134,6 +135,7 @@
   - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `--expect-route`: Require METHOD /path. Repeat for each public route.
   - `--expect-get`: Require a public @GET path.
+  - `--cors-origin`: Allow one exact browser origin on HTTP routes. Repeat for each origin.
   - `--live-hotfix`: Review a saved fix in the terminal. Local trial only.
   Example: `blasto serve examples/web.blasto --port 3000`
   Example: `blasto serve examples/web.blasto --threads 2 --watch-ms 500`

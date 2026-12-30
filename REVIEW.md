@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Share a public HTTP response with a browser origin
+
+Source preview. Add `--cors-origin https://app.example.org` to allow that origin to read public API responses. The default remains off. A successful preflight checks the method, path and requested headers before returning 204. It skips the handler. No credentials are allowed.
+
+The [CORS tests](tests/http-cors.mjs) exercise generated Workers, CGI and native HTTP. WebSocket origin checks stay separate. This flag does not authenticate users or protect private data.
+
 ## Check JSON input before calling a route
 
 Source preview. A POST, PUT or PATCH handler can read a final interface parameter from a JSON body. Query parameters retain their numeric bounds. A handler that sends a body can return a record in the named response field. OpenAPI describes required, optional and nullable fields.

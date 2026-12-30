@@ -55,10 +55,21 @@ fn matches_uri(path: &str, query: &str) -> Result<bool, u16> {
     Ok(prefix.ends_with(".cgi") && script_path(prefix))
 }
 
-fn cgi_request(method: &str, path: &str) -> Result<String, u16> {
+fn cgi_request(method: &str, path: &str, cors: &mut BlastoCors) -> Result<String, u16> {
     let query = cgi_var("QUERY_STRING")?;
     if method.is_empty() || !valid_path(path) || !matches_uri(path, &query)? {
         return Err(400);
+    }
+    if !CORS_ORIGINS.is_empty() {
+        let has_body = !matches!(cgi_var("CONTENT_LENGTH")?.as_str(), "" | "0")
+            || !cgi_var("HTTP_TRANSFER_ENCODING")?.is_empty() || !cgi_var("TRANSFER_ENCODING")?.is_empty();
+        *cors = cors_policy(method, path, has_body, |name| {
+            let key = format!("HTTP_{}", name.replace('-', "_").to_ascii_uppercase());
+            std::env::var_os(key).map(|v| v.into_string().ok().filter(|v| v.len() <= 8192).unwrap_or_default())
+        });
+        if let Some(status) = cors.preflight {
+            return Err(status);
+        }
     }
     check_method(method, allowed_methods(path))?;
     if !cgi_var("HTTP_TRANSFER_ENCODING")?.is_empty() || !cgi_var("TRANSFER_ENCODING")?.is_empty() {
@@ -100,14 +111,16 @@ fn main() {
         Ok(value) => value,
         Err(_) => "", // Reject invalid or overlong paths.
     };
-    let result = std::panic::catch_unwind(|| cgi_request(&method, path)).unwrap_or(Err(500));
+    let mut cors = BlastoCors::default();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| cgi_request(&method, path, &mut cors))).unwrap_or(Err(500));
+    let sharing: String = cors.headers().map(|(name, value)| format!("{name}: {value}\r\n")).collect();
     let (status, reason, body) = web_response(result);
     let allow = if status == 405 || (method == "OPTIONS" && status == 200) {
         format!("Allow: {}\r\n", allowed_methods(path))
     } else {
         String::new()
     };
-    let content = if method == "HEAD" {
+    let content = if method == "HEAD" || status == 204 {
         String::new()
     } else {
         format!("Content-Length: {}\r\n", body.len())
@@ -115,7 +128,7 @@ fn main() {
     let body = if method == "HEAD" { "" } else { &body };
     print!(
         "Status: {status} {reason}\r\n\
-         {allow}Content-Type: application/json; charset=utf-8\r\n\
+         {sharing}{allow}Content-Type: application/json; charset=utf-8\r\n\
          Cache-Control: no-store\r\n\
          X-Content-Type-Options: nosniff\r\n\
          Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n\
