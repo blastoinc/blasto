@@ -4237,3 +4237,67 @@ fn diff_counts_visibility_changes_without_revealing_a_body() {
     assert_eq!(function["after"]["exported"], true);
     assert!(function["before"].get("exported").is_none());
 }
+
+#[test]
+fn async_helpers_run_only_when_awaited_and_keep_the_callers_budget() {
+    let work = Work::new();
+    let file = "deferred.blasto";
+    fs::write(
+        work.0.join(file),
+        r#"async function steps(n: u32): Promise<u32> {
+    for (let i = 0; i < n; i++) {}
+    return n;
+}
+async function cost(): Promise<u32> {
+    const unused = steps(100);
+    const later = steps(2);
+    const first = await steps(1);
+    return first + await later;
+}
+test(await cost() === 3);
+test(await cost() === 3);
+async function main(): Promise<void> { console.log(await cost()); }"#,
+    )
+    .unwrap();
+    let result = work.ok(&["test", file, "--loop-limit", "3", "--coverage", "--json"]);
+    let report: serde_json::Value = serde_json::from_str(&result).unwrap();
+    assert_eq!(report["coverage"]["calls"]["steps"], 4);
+    let over = work.output(&["test", file, "--loop-limit", "2", "--json"]);
+    assert!(!over.status.success());
+    assert!(String::from_utf8_lossy(&over.stdout).contains("loop limit exceeded (2 iterations)"));
+    let docs = work.ok(&["doc", file, "--json"]);
+    assert!(docs.contains("async function steps(n: u32): Promise<u32>"));
+    assert!(docs.contains("async function main(): Promise<void>"));
+}
+
+#[test]
+fn async_helpers_propagate_checked_failure_and_reject_browser_entry() {
+    let work = Work::new();
+    let file = "next.blasto";
+    fs::write(
+        work.0.join(file),
+        r#"export async function next(n: u8): Promise<u8> { return n + 1; }
+async function main(): Promise<void> {
+    const pending = next(255);
+    console.log("Waiting");
+    console.log(await pending);
+}"#,
+    )
+    .unwrap();
+    let result = work.output(&["run", file, "--release"]);
+    assert!(!result.status.success());
+    assert_eq!(String::from_utf8_lossy(&result.stdout).trim(), "Waiting");
+    assert!(String::from_utf8_lossy(&result.stderr).contains("overflow"));
+    let result = work.output(&[
+        "build",
+        file,
+        "--emit=browser",
+        "--function",
+        "next",
+        "-o",
+        "site",
+    ]);
+    assert!(!result.status.success());
+    assert!(String::from_utf8_lossy(&result.stderr).contains("synchronous helper"));
+    assert!(!work.0.join("site").exists());
+}

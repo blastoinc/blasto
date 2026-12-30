@@ -1071,6 +1071,76 @@
       ],
       "stdout": "Pie: 3, Milk: 2\n5\n2\n",
       "tests": 0
+    },
+    {
+      "name": "async-chain",
+      "source": [
+        "async function divide(n: u32): Promise<u32> {",
+        "    return 12 / n;",
+        "}",
+        "async function total(fee: u32): Promise<u32> {",
+        "    const skipped = divide(0);",
+        "    const price = divide(2);",
+        "    return await price + fee;",
+        "}",
+        "test(await total(3) === 9);",
+        "test(await divide(await divide(2)) === 2);",
+        "async function main(fee: u32): Promise<void> {",
+        "    console.log(await total(fee));",
+        "}"
+      ],
+      "stdout": "9\n",
+      "tests": 2,
+      "args": [
+        "3"
+      ]
+    },
+    {
+      "name": "async-dotted-with-local",
+      "source": [
+        "async function main(): Promise<void> {",
+        "    const menu: u32[] = [10];",
+        "    console.log(menu.at(0) ?? 4);",
+        "    console.log(await menu.at(2));",
+        "    const pending = menu.at(3);",
+        "    console.log(await pending);",
+        "}",
+        "async function menu.at(price: u32): Promise<u32> { return price + 1; }"
+      ],
+      "stdout": "10\n3\n4\n",
+      "tests": 0
+    },
+    {
+      "name": "async-record",
+      "source": [
+        "interface Item { name: string; count: u32; }",
+        "async function label(x: Item): Promise<string> { return x.name + \" \" + x.count.toString(); }",
+        "async function select(items: Item[]): Promise<Item[]> { return items.filter(item => item.count > 0); }",
+        "async function main(): Promise<void> {",
+        "    const items: Item[] = [{ name: \"Tea\", count: 2 }, { name: \"Cake\", count: 0 }];",
+        "    const many = select(items);",
+        "    const selected = await many;",
+        "    console.log(await label(selected[0]));",
+        "    console.log(selected.length);",
+        "}"
+      ],
+      "stdout": "Tea 2\n1\n",
+      "tests": 0,
+      "args": []
+    },
+    {
+      "name": "async-old",
+      "source": [
+        "interface Promise { price: u32; }",
+        "function await(async: u32): u32 { return async + 1; }",
+        "function main(): void {",
+        "    const async: Promise = { price: 4 };",
+        "    console.log(await(async.price));",
+        "}"
+      ],
+      "stdout": "5\n",
+      "tests": 0,
+      "args": []
     }
   ],
   "reject": [
@@ -2621,6 +2691,126 @@
       ],
       "line": 3,
       "code": "parse"
+    },
+    {
+      "name": "reject-async-result",
+      "source": [
+        "async function cost(): u32 { return 3; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "reject-async-wrong-answer",
+      "source": [
+        "async function cost(): Promise<u32> { return true; }",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 1
+    },
+    {
+      "name": "reject-async-main",
+      "source": [
+        "async function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "reject-async-dotted-unawaited",
+      "source": [
+        "async function menu.at(price: u32): Promise<u32> { return price + 1; }",
+        "function main(): void {",
+        "    const menu: u32[] = [10];",
+        "    const pending = menu.at(2);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-async-unawaited",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "function main(): void { console.log(next(2)); }"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-async-sync-await",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "function main(): void { console.log(await next(2)); }"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-async-sync-value",
+      "source": [
+        "function next(n: u32): u32 { return n + 1; }",
+        "async function main(): Promise<void> { console.log(await next(2)); }"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-async-twice",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const p = next(2);",
+        "    console.log(await p);",
+        "    console.log(await p);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 5
+    },
+    {
+      "name": "reject-async-nested-input",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> { console.log(await next(next(2))); }"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-async-callback",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "function main(): void { console.log([2, 3].map(next).length); }"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-async-route",
+      "source": [
+        "@GET(\"/tickets\")",
+        "async function tickets(): Promise<u32> { return 3; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-async-borrow",
+      "source": [
+        "async function count(prices: u32[]): Promise<u32> { return prices.length; }",
+        "async function main(): Promise<void> {",
+        "    const prices: u32[] = [1, 2];",
+        "    const pending = count(prices);",
+        "    prices.push(4);",
+        "    console.log(await pending);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 5
     }
   ]
 }

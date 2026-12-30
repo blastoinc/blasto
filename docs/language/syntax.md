@@ -758,6 +758,34 @@ The helper can call a callback, pass it to another helper or use it on a list. F
 
 A callback's own parameters and result must be ordinary values. Returning a function, storing one in a record and passing a function imported from a host library directly are unsupported.
 
+### Wait for a calculation
+
+**Source preview after 0.8.0.** Print a receipt message before working out a price. Calling `charge(5)` saves a promise. The calculation starts when the program reaches `await pending`.
+
+```blasto
+async function main(): Promise<void> {
+    const pending = charge(5);
+    console.log("Order received");
+    console.log(await pending);
+}
+async function charge(price: u32): Promise<u32> {
+    return price + 2;
+}
+test(await charge(5) === 7);
+```
+
+```output
+Order received
+7
+```
+
+Write `async function` and give the helper a result such as `Promise<u32>`. The helper returns a `u32`. Its caller can write `const price = await charge(5);` to get the number right away. For a command-line program that waits for a result, give `async function main` the result `Promise<void>`.
+
+- An async call evaluates its arguments immediately and defers its body. A promise saved in a local `const` can be awaited once. Leaving the block without awaiting it drops the work. To reuse a result, save the value you get from `await`.
+- Wait inside an async function or an ordinary `test(...)` expression. A list or object borrowed by a pending call must remain available and unchanged until the call finishes.
+- The program runs on the caller's thread. There is no automatic background execution or parallelism. Existing file, network and database calls still block. Checked arithmetic failures stop the calculation. All awaited calls share the caller's loop limit.
+- Keep web routes, browser entry points and list callbacks synchronous. Promises stay local. Helpers take ordinary inputs and typed callbacks. They cannot take a promise as input.
+
 ### Process list items in parallel
 
 **Native source preview after 0.5.0.** If each item takes a lot of work, you can split the list across CPU workers. For example, `[2, 3, 5].parallelMap(n => n * 2, 2)` produces `[4, 6, 10]` in that order. Use ordinary `.map()` for a small job like this. Starting threads takes time.
@@ -2224,7 +2252,7 @@ rust_path = ? double-quoted rust:crate, rust:crate@version, either one with ?fea
 rust_code = ? safe Rust with balanced braces, not counting braces in Rust strings, characters and comments ?
 rust_block = "rust" "{" rust_code "}"
 entry   = { interface | enum | union | helper | test | rust_block [ ";" ] } main { interface | enum | union | helper | test | rust_block [ ";" ] }
-library = { rust_block [ ";" ] } (interface | enum | union | calculation) { interface | enum | union | calculation | rust_block [ ";" ] }
+library = { rust_block [ ";" ] } (interface | enum | union | calculation | async_calculation) { interface | enum | union | calculation | async_calculation | rust_block [ ";" ] }
 name    = (letter | "_") { letter | digit | "_" }
 letter  = uppercase | ? ASCII lowercase letter ?
 uppercase = ? ASCII uppercase letter ?
@@ -2249,13 +2277,15 @@ type_args = "<" type { "," type } ">"
 field   = name [ ":" (expr | "null") ]
 object  = "{" [ field { "," field } [ "," ] ] "}"
 main    = "function" "main" "(" [ input { "," input } ] ")" ":" "void" block
+        | "async" "function" "main" "(" [ input { "," input } ] ")" ":" "Promise" "<" "void" ">" block
 input   = name ":" scalar | "@stdin" name ":" "string"
 route   = "@GET" "(" string [ "," string [ "," limits ] ] ")"
         | "@WEBSOCKET" "(" string [ "," string ] [ "," limits ] ")"
 limits  = lower [ "&&" upper ] | upper [ "&&" lower ]
 lower   = name ">=" decimal
 upper   = name "<=" decimal
-helper  = [ route ] calculation | signature ":" "void" block
+helper  = [ route ] calculation | signature ":" "void" block | async_calculation
+async_calculation = [ "export" ] "async" signature ":" "Promise" "<" type ">" block
 calculation = [ "export" ] signature ":" type block
 signature = "function" helper_name [ type_params ] "(" [ helper_param { "," helper_param } [ "," ] ] ")"
 helper_param = param | name ":" "(" [ param { "," param } [ "," ] ] ")" "=>" type
@@ -2275,7 +2305,7 @@ action  = (assign | call | print | fail | "break" | "continue" | "return" [ expr
         | branch | loop | match_steps
 body    = block | action | rust_block [ ";" ]
 binding = declaration name [ ":" type ] "=" expr | json_guard
-        | "const" name "=" local_arrow
+        | "const" name "=" local_arrow | "const" name "=" async_call
 local_arrow = "(" [ param { "," param } [ "," ] ] ")" ":" type "=>" arrow_body
 declaration = "const" | "let"
 assign  = update | name "[" expr "]" "=" expr
@@ -2340,7 +2370,10 @@ list    = "[" [ expr { "," expr } [ "," ] ] "]"
 call    = helper_name [ type_args ] "(" [ argument { "," argument } [ "," ] ] ")" | local_name args
 argument = expr | helper_name | local_name
 new     = "new" ("Map" [ "<" key "," type ">" ] "(" ")" | "Set" [ "<" key ">" ] "(" [ expr ] ")")
-primary = decimal | float | string | template | "true" | "false" | name | list | "(" expr ")"
+async_call = ? call to a declared async helper ?
+pending = ? name of a promise saved in a local const ?
+primary = "await" (async_call | pending)
+        | decimal | float | string | template | "true" | "false" | name | list | "(" expr ")"
         | object | call | conversion "(" expr ")" | new | match_value | enum_name "." interface_name [ args ]
         | rust_block | "rust" "(" item ")" "{" rust_code "}"
 ```

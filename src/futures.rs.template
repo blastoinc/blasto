@@ -1,0 +1,41 @@
+// Blasto futures run on the calling thread. Every pending step must request
+// its own next poll before returning. No timers, threads or host reactor.
+struct BlastoWake(std::sync::atomic::AtomicBool);
+
+impl std::task::Wake for BlastoWake {
+    fn wake(self: std::sync::Arc<Self>) {
+        self.0.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+fn blasto_wait<T>(task: impl std::future::Future<Output = T>) -> T {
+    use std::task::{Context, Poll, Waker};
+    let wake = std::sync::Arc::new(BlastoWake(std::sync::atomic::AtomicBool::new(false)));
+    let waker = Waker::from(wake.clone());
+    let mut context = Context::from_waker(&waker);
+    let mut task = std::pin::pin!(task);
+    loop {
+        match task.as_mut().poll(&mut context) {
+            Poll::Ready(value) => return value,
+            Poll::Pending => assert!(
+                wake.0.swap(false, std::sync::atomic::Ordering::Relaxed),
+                "unsupported external task"
+            ),
+        }
+    }
+}
+
+// Give the caller a suspension point before the helper body begins.
+async fn blasto_yield_once() {
+    let mut resumed = false;
+    std::future::poll_fn(|cx| {
+        if resumed {
+            std::task::Poll::Ready(())
+        } else {
+            resumed = true;
+            cx.waker().wake_by_ref();
+            std::task::Poll::Pending
+        }
+    })
+    .await
+}
