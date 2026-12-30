@@ -52,6 +52,7 @@ fn public_handler(code: &mut Translation, name: &str, explicit: bool) -> Result<
 }
 
 struct Entry {
+    callbacks: bool,
     line: usize,
     metadata: String,
     declaration: String,
@@ -60,6 +61,15 @@ struct Entry {
 
 mod structure;
 use structure::{scalar, ts_type, Schema};
+
+// Use a canonical signature on the wire. Callback argument labels stay private.
+const CALLBACK: &str = "(u32) => u32";
+
+fn callback(ty: &str) -> bool {
+    ty.strip_prefix('(')
+        .and_then(|s| s.strip_suffix(": u32) => u32"))
+        .is_some_and(|label| !label.contains(','))
+}
 
 /// Generate the host and guest signatures from the same checked helper.
 fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Result<Entry, Failure> {
@@ -106,10 +116,14 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
     {
         return Err(Failure::new("browser", "a browser entry cannot return a function. Call it inside a Blasto helper and return the result").at_line(helper.line));
     }
-    if helper.parameter_types.iter().any(|ty| ty.starts_with('(')) {
+    if helper
+        .parameter_types
+        .iter()
+        .any(|ty| ty.starts_with('(') && !callback(ty))
+    {
         return Err(Failure::new(
             "browser",
-            "a browser entry cannot take a callback. Select a helper that passes the callback inside Blasto",
+            "a browser entry cannot take a callback of this type. Use (value: u32) => u32 or supply the callback inside Blasto",
         ).at_line(helper.line));
     }
     schema.include(code, helper)?;
@@ -153,7 +167,7 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
         quoted(&helper.name),
         params
             .iter()
-            .map(|ty| quoted(ty))
+            .map(|ty| quoted(if callback(ty) { CALLBACK } else { ty }))
             .collect::<Vec<_>>()
             .join(","),
         quoted(result),
@@ -161,6 +175,11 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
     let mut body = Vec::new();
     let mut args = Vec::new();
     for (i, ty) in params.iter().enumerate() {
+        if callback(ty) {
+            // The JS host keeps the function for this call. It never enters argv.
+            args.push(format!("&|value| blasto_callback::call_u32({i}, value)"));
+            continue;
+        }
         if !scalar(ty) {
             let (decoder, item, arg) = match ty.strip_suffix("[]") {
                 Some(item) => ("blasto_json_decode", item, format!("p{i}.blasto_read()")),
@@ -205,6 +224,7 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
     }
     body.push(format!(r#"println!("{{}}", {call});"#));
     Ok(Entry {
+        callbacks: params.iter().any(|ty| callback(ty)),
         line,
         metadata,
         declaration,
@@ -244,6 +264,7 @@ export declare const Blasto: {
         format!(r#"{{"functions":[{}]}}"#, signatures.join(","))
     };
     let mut metadata = schema.metadata(metadata);
+    code.browser_callbacks = entries.iter().any(|item| item.callbacks);
     let first = entries[0].line;
     if persistent {
         metadata.insert_str(1, r#""persistent":true,"#);
@@ -313,6 +334,9 @@ pub fn compile(
     }
     let dispatch_start = code.lines.len();
     let (metadata, types) = dispatch(&mut code, &names, opt.persistent)?;
+    if code.browser_callbacks {
+        backend::compile_browser_callback(scratch)?;
+    }
     if code.has_exports() {
         backend::compile(scratch, &code, opt, true)?;
         code.select_exports(&names, dispatch_start);

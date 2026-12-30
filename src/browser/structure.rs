@@ -12,6 +12,9 @@ pub(super) fn ts_type(ty: &str) -> String {
     if let Some(item) = ty.strip_suffix("[]") {
         return format!("ReadonlyArray<{}>", ts_type(item));
     }
+    if super::callback(ty) {
+        return "(value: number) => number".into();
+    }
     match ty {
         "string" | "boolean" => ty.to_owned(),
         "i64" | "u64" => "bigint".into(),
@@ -33,7 +36,7 @@ impl<'a> Schema<'a> {
             .parameter_types
             .iter()
             .chain(&helper.result_type)
-            .filter(|ty| !scalar(ty))
+            .filter(|ty| !scalar(ty) && !super::callback(ty))
             .map(String::as_str)
             .collect();
         while let Some(ty) = pending.pop() {

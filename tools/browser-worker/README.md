@@ -5,6 +5,8 @@ dedicated Web Worker calculates **Two rows**. This source preview works with a
 [Blasto browser bundle](../../docs/language/cli.md#call-blasto-from-javascript).
 For a small calculation like this one, calling the bundle directly is faster.
 
+Worker messages carry data. If a calculation needs a JavaScript callback, supply it inside the worker or call the browser module directly. JavaScript functions cannot cross the worker boundary.
+
 ## Try the seating rule
 
 Use Rust 1.88 or later and the compiler from this checkout. Run these commands from the repository root.

@@ -1,0 +1,8 @@
+// Fixed Wasm import, compiled separately from the checked application.
+// SAFETY: The host takes and returns only i32 bit patterns, all valid for u32.
+// There are no guest memory accesses, pointers, handles or lifetime contracts.
+// WebAssembly checks the function signature when instantiating the module.
+#[link(wasm_import_module = "blasto")]
+unsafe extern "C" {
+    pub safe fn call_u32(index: u32, value: u32) -> u32;
+}

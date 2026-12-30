@@ -1,6 +1,8 @@
 export type WorkerMethods<T> = {
   readonly [K in keyof T]: T[K] extends (...args: infer A) => infer R
-    ? (...args: A) => Promise<R>
+    ? Extract<A[number], (...args: never[]) => unknown> extends never
+      ? (...args: A) => Promise<R>
+      : never
     : never
 }
 
