@@ -2,9 +2,53 @@
 
 A group of four needs one row. Move the slider to five guests and the label changes to “Lunch: Two rows”. [The planner](./example.tsx) uses the same [seating calculation](../../examples/browser/client/rows.blasto) as the browser example.
 
-This private source preview requires React 19 and a current Blasto source build. Your app compiles TSX as usual. Blasto compiles the calculation to WebAssembly and generates TypeScript declarations. React is the only peer dependency.
+This private source preview requires React 19 and a current Blasto source build. Your app compiles TSX as usual. Blasto compiles the calculation to WebAssembly and generates TypeScript declarations. React is the only runtime peer dependency. The optional Vite preset adds build tools.
 
-## Use it in an app
+## Build JSX and TSX with Vite
+
+Three tickets cost $12. Change the quantity to five and the page shows $20. [Planner.jsx](./planner/src/Planner.jsx) owns the form and passes its values to [Price.tsx](./planner/src/Price.tsx). The component loads [tickets.blasto](./planner/src/tickets.blasto) on first use. React escapes the group name as text. A value outside the `u8` range shows a message until you enter a valid count.
+
+To try this example from `tools/react`, use Node 22.12 or later, the Rust `wasm32-wasip1` target and a [local Blasto source build](../vite-plugin/README.md). Set `BLASTO` to the compiler's absolute path or put it on `PATH`.
+
+```sh
+npm ci --ignore-scripts
+npm run build:example
+npx tsc --noEmit -p planner
+npm run dev:example
+```
+
+Open the local address Vite prints. The production files are in `planner/dist`. Serve the HTML, JavaScript and Wasm together on the same origin in a modern browser with WebAssembly, dynamic imports and top-level `await`.
+
+### Add the preset to a React app
+
+In a React 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews.
+
+```sh
+npm install --install-links "$REPO/tools/react"
+npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@7 typescript@5 @types/react@19
+```
+
+Copy the [example sources](./planner/src) into the app's `src` directory and render `<Planner />`. Use the preset once in `vite.config.mjs`. It includes the [Blasto Vite plugin](../vite-plugin/README.md).
+
+```js
+import blastoReact from '@blasto/react/vite'
+
+export default {
+  plugins: [blastoReact({
+    compiler: process.env.BLASTO,
+    modules: { 'src/tickets.blasto': ['total'] },
+  })],
+}
+```
+
+Use the [example TypeScript settings](./planner/tsconfig.json) or set `project: 'tsconfig.app.json'` in the preset to select a client config relative to the Vite root. Run `vite build` before a standalone `tsc` check on a fresh checkout.
+
+- Vite compiles JSX and TSX with React's automatic runtime. Blasto compiles the selected public calculations to Wasm. Write components in `.jsx` or `.tsx` files and calculations in `.blasto` files.
+- Each imported Blasto entry gets a generated declaration beside it, such as `tickets.d.blasto.ts`. Ignore these files in Git. The plugin refuses to replace a handwritten or edited declaration. Development mode generates declarations as the browser requests modules.
+- Production builds check TypeScript and JavaScript with `strict` and `checkJs` enabled after generating declarations and before writing assets. This catches errors in props and calls against the latest imported signatures. TypeScript sees integer types as `number`. Blasto checks their range at runtime.
+- Direct `.blasto` imports target the browser. The example uses `createBlasto({ load: () => import('./tickets.blasto') })` to show loading and error states. A failed dynamic import can stay cached, so the button reloads the page. Use the separate kit approach below for server-rendered apps.
+
+## Use a prebuilt kit in an app
 
 In a React project with TypeScript 5.4 or later, add this directory as a local package. Set `REPO` to the absolute path of your Blasto checkout and `BLASTO` to the built compiler. Run these commands from the app root with an existing `src` directory and a new `src/kit` path.
 
@@ -50,7 +94,7 @@ export function Availability() {
 
 ## Run the checks
 
-From this directory, use Node 22 or later with the compiler on `PATH` or set `BLASTO` to its absolute path. Install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to a local executable.
+From this directory, use Node 22.12 or later with the compiler on `PATH` or set `BLASTO` to its absolute path. Install Chromium with `npx playwright install chromium` or set `CHROMIUM_PATH` to a local executable.
 
 ```sh
 npm ci --ignore-scripts
@@ -58,3 +102,5 @@ npm test
 ```
 
 The tests compile the real helper, check TSX types and expected mistakes, render the planner on the server, then hydrate it in Chromium. They cover a missing Wasm file, retry, unmounting during loading, new props, range errors and text escaping.
+
+The Vite test builds the ticket planner from a clean source tree, renders it under a base path in Chromium and checks that invalid JSX props and a changed Blasto signature fail the next build.
