@@ -325,3 +325,57 @@ fn nested_map_and_set_limits_count_distinct_entries() {
     prints(source, &[&format!(r#"{{"0":[{values},0]}}"#)], &["1 [7]"]);
     prints(source, &[&format!(r#"{{"0":[{values},1024]}}"#)], &["full"]);
 }
+
+#[test]
+fn helpers_return_owned_lists_on_every_path() {
+    main_prints(
+        r#"interface Item { name: string; }
+interface Label { name: string; }
+function menu(open: boolean): Item[] {
+    if (!open) { return []; }
+    return [{ name: "Tea" }, { name: "Milk" }];
+}
+function copy<T>(items: T[]): T[] { return items; }
+function pair(enabled: boolean): u32[] {
+    return enabled ? [1, 2] : [];
+}
+function groups(): u32[][] { return [pair(true), pair(false), [3]]; }
+function names(): string[] { return menu(true).map(item => item.name); }
+function count(xs: string[]): u32 { return xs.length; }"#,
+        r#"const original = menu(true);
+const changed = copy<Item>(original);
+changed.push({ name: "Cake" });
+console.log(original.length, " ", changed.length, " ", menu(false).length);
+console.log(JSON.stringify(groups()));
+console.log(JSON.stringify([true, false, true].flatMap(pair)));
+console.log(names().join("/"), " ", count(names()));
+for (const name of names()) { console.log(name); }
+console.log(pair(true)[0], " ", menu(true)[1].name);"#,
+        &[
+            "2 3 0",
+            "[[1,2],[],[3]]",
+            "[1,2,1,2]",
+            "Tea/Milk 2",
+            "Tea",
+            "Milk",
+            "1 Milk",
+        ],
+    );
+}
+
+#[test]
+fn returned_lists_keep_item_and_text_limits() {
+    main_prints(
+        r#"function many(): u32[] {
+    let values: u32[] = [];
+    for (let i = 0; i < 1024; i++) { values.push(i); }
+    return values;
+}
+function big(): string[] { return ["x".repeat(1048576)]; }"#,
+        r#"let values = many();
+if (values.tryPush(0)) { console.log("extra"); } else { console.log(values.length); }
+let text = big();
+if (text.tryPush("x")) { console.log("extra"); } else { console.log(text[0].length); }"#,
+        &["1024", "1048576"],
+    );
+}

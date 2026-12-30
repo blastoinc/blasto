@@ -1670,10 +1670,10 @@ impl<'a> Parser<'a> {
             } else {
                 self.ty(place)?
             };
-            if self.rest.starts_with('[') {
-                return self
-                    .error("a helper can take an array as input but cannot return an array");
+            if (!internal || void) && self.rest.starts_with('[') {
+                return self.error("only a helper with an item type can return an array");
             }
+            let ty = self.nested_array(ty)?;
             let pure = !void;
             let unused = self.type_params.iter().find(|name| {
                 let used = |ty: &str| {
@@ -1701,7 +1701,7 @@ impl<'a> Parser<'a> {
                             .collect(),
                         returns_boolean: ty == "bool",
                         type_params: self.type_params.len(),
-                        returns_collection: types::is_collection(&ty),
+                        returns_collection: types::is_collection(&ty) || ty.ends_with("[]"),
                     },
                 );
             }
@@ -1764,7 +1764,7 @@ impl<'a> Parser<'a> {
         }
         self.bindings.extend(params.iter().map(|param| param.name));
         let returned = self.function_statements(output, result.unwrap_or("void"), &names)?;
-        if result.is_some() {
+        if let Some(result) = result {
             let mut body = self.offset()..self.offset();
             let line = self.line();
             let rust_line = output.lines.len() + 1;
@@ -1780,15 +1780,10 @@ impl<'a> Parser<'a> {
                     self.expect("return")?;
                     let result_start = self.offset();
                     self.numeric_only = replacement == Some(name);
-                    let value = if !self.numeric_only && self.take("{") {
-                        self.object_literal(0, result)?
-                    } else {
-                        self.expression(0)?
-                    };
+                    let value = self.return_expression(result)?;
                     self.numeric_only = false;
                     body = result_start..self.token_end;
                     self.expect(";")?;
-                    let value = self.returned_value(result.unwrap_or("void"), value);
                     output.emit(line, &format!("    {value}"));
                 }
             }
@@ -2380,11 +2375,32 @@ function main(): void {
     }
 
     #[test]
+    fn array_results_have_public_type_names_but_are_not_scalar_exports() {
+        let code = translate_docs(
+            "function words(): string[] { return []; }
+             function flags(): boolean[][] { return [[true]]; }
+             function copy<T>(xs: T[]): T[] { return xs; }
+             function main(): void {}",
+        )
+        .unwrap();
+        for (declaration, expected) in
+            code.declarations
+                .iter()
+                .zip(["string[]", "boolean[][]", "T[]"])
+        {
+            assert_eq!(declaration.result_type.as_deref(), Some(expected));
+            assert!(!declaration.has_scalar_signature());
+            assert!(!declaration.has_browser_signature());
+        }
+    }
+
+    #[test]
     fn array_parameters_are_only_for_helpers() {
         for bad in [
             "function count(items:[u8]): u32 { return items.length; }",
             "function count(items:Unknown[]): u32 { return items.length; }",
-            "function copy(items:string[]): string[] { return items; }",
+            "function copy(items:string[]): void[] { return items; }",
+            r#"@GET("/items") function items(): u32[] { return [1]; }"#,
             "interface Cart { items: u8[; }",
             r#"@GET("/count") function count(items:u8[]): u32 { return items.length; }"#,
         ] {

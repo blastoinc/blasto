@@ -79,7 +79,7 @@ Bo
 - Every list, map and set keeps its limit of 1,024 entries and 1 MiB of text. The text inside inner values counts too. For inner lists, maps and sets, each entry also counts as one byte.
 - An interface cannot contain itself, even through a list. Types can go 16 levels deep.
 - `===` compares every level.
-- A helper can take a list and return an interface that holds one. It cannot return a bare list yet.
+- A helper can take a list and return an interface that holds one. In the source preview after 0.8.0, it can [return a list directly](syntax.md#return-a-list-from-a-function), including nested lists such as `string[][]`.
 
 ## Use numbers with a fraction
 

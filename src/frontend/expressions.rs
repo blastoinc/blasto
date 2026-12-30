@@ -1353,9 +1353,6 @@ impl<'a> Parser<'a> {
         }
         let mut probe = self.look_ahead();
         let callback = if probe.ident().is_ok() && !probe.rest.starts_with("=>") {
-            if method == "flatMap" {
-                return self.error("give flatMap an arrow with an array as its result, as in `orders.flatMap(order => order.items)`");
-            }
             self.named_callback(method, arity)?
         } else {
             self.arrow_callback(arity, depth, stored)?

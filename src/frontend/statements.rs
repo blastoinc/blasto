@@ -115,13 +115,8 @@ impl<'a> Parser<'a> {
                     return self.error("use `return;` in a void function");
                 }
                 String::new()
-            } else if self.take("{") {
-                // The declared return type disambiguates an object literal
-                // even when several interfaces have the same fields.
-                format!(" {}", self.object_literal(0, Some(block.result))?)
             } else {
-                let value = self.expression(0)?;
-                format!(" {}", self.returned_value(block.result, value))
+                format!(" {}", self.return_expression(block.result)?)
             };
             self.expect(";")?;
             output.emit(line, &format!("{indent}return{value};"));
@@ -165,7 +160,7 @@ impl<'a> Parser<'a> {
             return Ok(true);
         } else if self.list_update(output, &indent)? {
             // List updates consume their own semicolon.
-        } else if let Some(callee) = self.helper_call_name() {
+        } else if let Some((callee, _)) = self.helper_call_start() {
             if !block.is_void() {
                 return self.error(
                     "use the function result or call a void function from another void function",
@@ -222,7 +217,8 @@ impl<'a> Parser<'a> {
         Ok(false)
     }
 
-    pub(super) fn helper_call_name(&self) -> Option<&'a str> {
+    /// The helper name and the text starting at its opening parenthesis.
+    pub(super) fn helper_call_start(&self) -> Option<(&'a str, &'a str)> {
         let mut probe = self.look_ahead();
         let first = probe.name().ok()?;
         let name = if probe.rest.starts_with('.') {
@@ -230,7 +226,12 @@ impl<'a> Parser<'a> {
         } else {
             first
         };
-        probe.rest.starts_with('(').then_some(name)
+        let arguments = if probe.rest.starts_with('<') {
+            types::skip_type_arguments(probe.rest)?
+        } else {
+            probe.rest
+        };
+        arguments.starts_with('(').then_some((name, arguments))
     }
 
     fn binding(
