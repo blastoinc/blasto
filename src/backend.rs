@@ -789,6 +789,13 @@ pub fn compile(
     if opt.persistent || matches!(opt.emit, Emit::Native) {
         cmd.args(["--crate-type", "rlib"]);
     }
+    if matches!(opt.emit, Emit::Native) {
+        // The C bridge catches failed calculations in this guest crate.
+        cmd.args(["-C", "panic=unwind"]);
+        if opt.target.is_some() {
+            cmd.env("RUSTUP_AUTO_INSTALL", "0");
+        }
+    }
     if opt.release {
         cmd.args(["-O", "-C", "strip=debuginfo"]);
     }
@@ -814,10 +821,15 @@ pub fn compile(
     cmd.args(crate::interop::link_args(&libraries));
     let result = cmd.output().map_err(rustc_error)?;
     if !result.status.success() {
-        return Err(Failure::compiler(
-            &String::from_utf8_lossy(&result.stderr),
-            code,
-        ));
+        let stderr = String::from_utf8_lossy(&result.stderr);
+        if let (Emit::Native, Some(target)) = (&opt.emit, &opt.target) {
+            if stderr.contains("error[E0463]") && stderr.contains("`std`") {
+                return Err(Failure::new("toolchain", format!(
+                    "Rust standard library not found for {target}. Install it for the active toolchain with rustup target add {target}."
+                )));
+            }
+        }
+        return Err(Failure::compiler(&stderr, code));
     }
     if opt.persistent && !check {
         return link_browser_reactor(scratch, opt.release);

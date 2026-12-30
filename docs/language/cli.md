@@ -546,7 +546,42 @@ Use `bigint` for 64-bit integers and `number` for other integers and floats. The
 target/release/blasto build examples/native/price.blasto --emit=native --function price --release -o price-kit
 ```
 
-The [C example](../../examples/native/README.md) shows how to link the generated library, pass the ABI version and check the status before using the answer. Both the arguments and the result must be signed or unsigned 8-, 16- or 32-bit integers. Cross-compilation and mobile packaging remain open.
+The [C example](../../examples/native/README.md) shows how to link the generated library, pass the ABI version and check the status before using the answer. Both the arguments and the result must be signed or unsigned 8-, 16- or 32-bit integers.
+
+### Link a static library into an app
+
+**Source preview after 0.8.0.** Add `--target` to build `libblasto.a` and `blasto.h` for one CPU and platform. Omit it to keep the shared library for the current machine. Use the standard compiler with a Rust toolchain. Native bindings are unavailable in the bundled SDK.
+
+On x86-64 Linux with GNU libc and a C compiler, try the same price from an archive. Run these commands from the repository root.
+
+```sh
+target/release/blasto build examples/native/price.blasto --emit=native --function price \
+  --target x86_64-unknown-linux-gnu --release -o target/price-static
+cc -std=c11 -Itarget/price-static examples/native/price.c target/price-static/libblasto.a \
+  -ldl -lpthread -lm -o target/price-from-archive
+target/price-from-archive
+```
+
+This prints `400`. The Linux archive is available on that host for checking the C interface. Use a separate, fresh output directory for each mobile target.
+
+| Where the app runs | Rust target |
+| --- | --- |
+| Android on Arm64 | `aarch64-linux-android` |
+| Android on x86-64 | `x86_64-linux-android` |
+| iPhone or iPad on Arm64 | `aarch64-apple-ios` |
+| iOS Simulator on Apple silicon | `aarch64-apple-ios-sim` |
+| iOS Simulator on Intel | `x86_64-apple-ios` |
+
+Install the corresponding Rust standard library in your active toolchain first. For example, with `aarch64-linux-android` installed, build the Android archive as follows.
+
+```sh
+target/release/blasto build examples/native/price.blasto --emit=native --function price \
+  --target aarch64-linux-android --release -o target/price-android-arm64
+```
+
+The compiler stops if the requested Rust target is missing. It does not download an SDK or fall back to the host. The app links the archive using its Android NDK or Xcode toolchain. Device and simulator archives differ even when both use Arm64. See the [mobile examples](../../examples/mobile/README.md) for the host adapters.
+
+Both library forms check the ABI version, integer ranges and declared query bounds. Arithmetic and loop failures return `BLASTO_CALCULATION_ERROR` through the same C bridge. This requires Rust panic unwinding. Process aborts, stack exhaustion and allocation failures can still stop the host.
 
 ### Share a private npm package
 

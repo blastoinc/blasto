@@ -35,11 +35,11 @@ Every error sets `value` to zero. Checked arithmetic stays enabled in release bu
 
 - Select one explicitly exported, pure helper declared in the entry file. Use a plain name. The result and up to 32 arguments can be `u8`, `u16`, `u32`, `i8`, `i16` or `i32`. Only the selected helper and its public dependencies are linked with the runtime. Keep that graph nonrecursive and at most 64 declarations deep.
 - Each call runs synchronously on the caller's thread with a fresh loop budget. Use `--loop-limit` to lower it. The interface has no cancellation or wall-clock timeout. Keep long work off the UI thread. Use only trusted code.
-- Leave out inline Rust, Rust dependencies, host I/O modules and `parallelMap`. Use a host Rust toolchain that can produce a dynamic library. Cross-compilation with `--target` and the bundled SDK are unsupported.
+- Leave out inline Rust, Rust dependencies, host I/O modules and `parallelMap`. Use a host Rust toolchain that can produce a dynamic library. For [a static archive](../../docs/language/cli.md#link-a-static-library-into-an-app), add a supported `--target`. The bundled SDK cannot build these libraries.
 - Run `cargo test --locked --test native` on Linux with glibc to exercise the C interface, error cases and recovery. The C check uses the [same 606 price cases](../migration/compare.py) as the migration example.
 
 ## Swift and Kotlin/Native adapter sketches
 
 [Swift](Price.swift) expects `blasto.h` in a bridging header and the matching library linked into the target. [Kotlin/Native](Price.kt) uses [a cinterop definition](blasto.def) with the kit on the C include and library search paths. Both adapters keep the integer inputs wide and check the status before using the result.
 
-These sketches have not been tested on Apple or Android devices. The build produces a library for the compiler host. The [JVM package and Swift checks](../mobile/README.md) include a JNI binding for Linux. There is no XCFramework, Android SDK package or mobile signing step. A Linux library cannot be shipped directly in a phone app.
+These sketches have not been tested on Apple or Android devices. The [mobile examples](../mobile/README.md) include a JNI binding for Linux and local commands for building an Android AAR or an iOS XCFramework with the platform tools. A Linux library cannot be shipped directly in a phone app.

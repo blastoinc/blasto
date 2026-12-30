@@ -2,7 +2,7 @@
 
 A 20% discount on 500 cents leaves **400 cents**. The [Blasto helper](../native/price.blasto) checks the inputs and rounds down to a whole cent. Both adapters pass signed 64-bit numbers across the [versioned C interface](../native/README.md#check-each-call), so an invalid input cannot wrap to a smaller price.
 
-**Source preview after 0.8.0.** The tested package runs on a Linux JVM. The Android and iOS sections describe what a device build still needs.
+**Source preview after 0.8.0.** The JVM package has run on Linux. The [mobile packaging script](package.py) has been checked with synthetic fixtures. The Android NDK and Xcode builds, emulators, simulators and physical devices have not been tested here.
 
 ## Build and test the JVM package
 
@@ -47,11 +47,39 @@ With `kotlinc` on the path, run the same cases through the [Kotlin caller](tests
 python3 -I examples/mobile/check.py --blasto target/release/blasto --kotlin
 ```
 
-### Android requirements
+## Build an Android library
 
-The [Java facade](jvm/Price.java) and JNI bridge are the host adapter. An Android app also needs an Android build of the Blasto library for each supported CPU. Compile the bridge with the Android NDK using that library's matching `blasto.h` and the generated `dev_blasto_price_Price.h`. Package both shared libraries for the same Android ABI. Include [the shrinker rule](jvm/consumer-rules.pro) to preserve the JNI class and method names. Android loads the packaged libraries through `System.loadLibrary`.
+The [packaging script](package.py) builds a local AAR with the same `Price.cents` API. Run it from the repository root after building the compiler. Use Python 3.10 or newer on a Linux x86-64 or macOS NDK host. Set `JAVA_HOME` to a JDK 17 or newer and `ANDROID_NDK_HOME` to the Android NDK installation, version r28 or newer. The Rust toolchain needs both `aarch64-linux-android` and `x86_64-linux-android` installed.
 
-The compiler currently builds for its host only. The Linux shared libraries cannot be used in an Android app, even on an x86-64 emulator. This example does not produce an APK or AAR.
+```sh
+python3 -I examples/mobile/package.py android --blasto target/release/blasto --output target/price.aar
+```
+
+The script compiles the Java class and generates its JNI header. For each CPU it builds the Blasto static library and uses the NDK to link that library into the JNI bridge. The script checks Android identification, CPU, system dependencies, 16 KiB load alignment and the exported JNI method before writing the AAR.
+
+The AAR includes `classes.jar`, the [shrinker rule](jvm/consumer-rules.pro), a manifest for API 24 or newer and one `libblasto_price.so` for each of `arm64-v8a` and `x86_64`. Copy it into your Android app's `libs` folder. In the app module's Kotlin Gradle file, add `implementation(files("libs/price.aar"))` inside `dependencies`. Use the Kotlin call above. Android loads the packaged library with `System.loadLibrary`. Leave out the Linux JVM libraries.
+
+## Build an iOS library
+
+Use macOS with Xcode, its command line tools, Python 3.10 or newer and Rust targets `aarch64-apple-ios`, `aarch64-apple-ios-sim` and `x86_64-apple-ios`. From the repository root, run the following command.
+
+```sh
+python3 -I examples/mobile/package.py ios --blasto target/release/blasto --output target/BlastoPrice.xcframework
+```
+
+The script checks each architecture and price symbol. It combines the two simulator archives with `lipo`, keeps the arm64 device archive separate and runs `xcodebuild -create-xcframework`. It checks the resulting platform list, archives, C headers and module maps.
+
+Add the XCFramework to your Xcode app target as a static library with **Do Not Embed**. Copy [Price.swift](../native/Price.swift) into your target and add `import BlastoPrice` at the top of that copy to use the packaged C module. Then call `try price(cents: 500, discount: 20)`. Handle `PriceError` before showing a result.
+
+## Check the packaging logic without mobile SDKs
+
+Both package commands require a fresh output path in an existing directory. They use local tools and leave signing, installation and publication to the app project. To check the archive layouts and failure paths with synthetic data, run the tests below. They create only temporary fixtures. They do not compile mobile code or verify that an app runs.
+
+```sh
+python3 -I examples/mobile/tests/package.py
+```
+
+Before shipping, run the same price cases on your supported devices, including out-of-range inputs and a valid zero. Keep slow work off the UI thread and recheck any price on the server before charging a customer.
 
 ## Check Swift on a host
 
@@ -63,4 +91,4 @@ On a host with `swiftc` and a compatible Rust linker, this command builds the ho
 python3 -I examples/mobile/check.py --blasto target/release/blasto --swift
 ```
 
-An iOS app still needs compatible device and simulator libraries, Xcode integration and signing. Kotlin/JVM 2.2.21 with OpenJDK 21 and Swift 6.2 each passed all 606 prices on Linux x86-64. Android and iOS device checks remain open. Keep slow work off the UI thread and recheck any price on the server before charging a customer.
+Kotlin/JVM 2.2.21 with OpenJDK 21 and Swift 6.2 each passed all 606 prices on Linux x86-64. Android and iOS device checks remain open.
