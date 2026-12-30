@@ -698,6 +698,10 @@ impl<'a> Parser<'a> {
                         Hint::MissingImport,
                     );
                 }
+                if let Some(union) = self.known_enum(name).filter(|e| e.record_union) {
+                    let member = &union.variants[0].name;
+                    return self.error(format!("choose a member of `{name}` explicitly, as in `{name}.{member}(value)` for a `{member}` record"));
+                }
                 return self.error(format!("expected `{name}`, found an object"));
             };
             record

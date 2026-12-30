@@ -16,6 +16,8 @@ The [optional field cases](../../docs/language/syntax.md#leave-a-field-out) chec
 
 The [nullable field cases](../../docs/language/syntax.md#keep-a-key-with-a-null-value) require the key even when its value is `null`. JSON keeps the key. A duplicate key after `null` must fail.
 
+The [record union](../../docs/language/types.md#choose-between-records-with-a-union) checks keep two payments with identical fields distinct through a JSON round trip. Invalid aliases, mismatched constructors, unchecked reads and incomplete matches must fail.
+
 The search cases cover empty lists, the first matching item and what happens when nothing matches. One case puts a zero after the answer. If the search keeps dividing after it knows the result, the program fails. Another checks that a matching `false` counts as a real value.
 
 After 0.8.0 the [local arrow](../../docs/language/syntax.md#reuse-a-local-arrow) cases reuse a fee and a text label in direct calls and on lists. They check that the inputs and result are typed, and that an arrow cannot change a captured set. The [function parameter](../../docs/language/syntax.md#pass-a-function-to-a-helper) cases pass arrows and named helpers through other helpers and list methods. They reject private dependencies, void callbacks, mismatched inputs and results, changes to a borrowed value and callback inputs for `main` or a route.

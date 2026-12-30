@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Choose one record type
+
+Source preview. A record union keeps the selected case even when two records have identical fields. Declare a union with `type`, wrap the record with its named constructor and match on that name. The JSON reader checks the case and the corresponding record.
+
+[Type tests](tests/phase0_types.rs) and [syntax fixtures](verification/syntax/v2.json) check distinct tags, exhaustive matches, imports and invalid declarations. The first version takes concrete record types. Browser callers can exchange these values as checked JSON strings.
+
 ## Explain a failed JSON read
 
 Source preview. A guarded JSON read can bind `JSON.Error` in the failure branch. Apps can distinguish invalid data from a size limit and point to the affected field. Only declared field names and zero-based positions appear in the path. Plain guards and the earlier boolean binding keep their behavior.

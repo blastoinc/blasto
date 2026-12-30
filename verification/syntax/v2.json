@@ -23,6 +23,42 @@
       "tests": 2
     },
     {
+      "name": "record-union",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function tag(payment: Payment): string {",
+        "    return match (payment) {",
+        "        Payment.Cash(cash) => `cash ${cash.cents}`,",
+        "        Payment.Card(card) => `card ${card.cents}`,",
+        "    };",
+        "}",
+        "function read(text: string): string {",
+        "    if (const payment: Payment = JSON.parse(text)) {",
+        "        return tag(payment);",
+        "    } else { return \"bad\"; }",
+        "}",
+        "test(tag(Payment.Card({ cents: 2 })) === \"card 2\");",
+        "function main(): void {",
+        "    const type: Cash = { cents: 0 };",
+        "    const a = Payment.Cash(type);",
+        "    const b = Payment.Card({ cents: 0 });",
+        "    console.log(a === b);",
+        "    console.log(JSON.stringify([a, b]));",
+        "    console.log(read(JSON.stringify(a)));",
+        "    console.log(read(JSON.stringify(b)));",
+        "    console.log(read('{\"cents\":0}'));",
+        "    console.log(read('{\"Cash\":{\"cents\":0},\"Card\":{\"cents\":0}}'));",
+        "    console.log(read('{\"Cash\":{\"cents\":0},\"Cash\":{\"cents\":0}}'));",
+        "    console.log(read('{\"Coin\":{\"cents\":0}}'));",
+        "    console.log(read('{\"Cash\":{\"cents\":false}}'));",
+        "}"
+      ],
+      "stdout": "false\n[{\"Cash\":{\"cents\":0}},{\"Card\":{\"cents\":0}}]\ncash 0\ncard 0\nbad\nbad\nbad\nbad\nbad\n",
+      "tests": 1
+    },
+    {
       "name": "nullable-fields",
       "source": [
         "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
@@ -1038,6 +1074,202 @@
     }
   ],
   "reject": [
+    {
+      "name": "reject-union-missing-arm",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    console.log(match (p) { Payment.Card(c) => c.cents });",
+        "}"
+      ],
+      "line": 7,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-duplicate-arm",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    console.log(match (p) { Payment.Card(c) => c.cents, Payment.Card(c) => 0, _ => 1 });",
+        "}"
+      ],
+      "line": 7,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-unguarded",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    console.log(p.cents);",
+        "}"
+      ],
+      "line": 7,
+      "code": "compile"
+    },
+    {
+      "name": "reject-union-wrong-member",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    const other = Payment.Card(cash);",
+        "}"
+      ],
+      "line": 7,
+      "code": "compile"
+    },
+    {
+      "name": "reject-union-direct-object",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    const other: Payment = { cents: 3 };",
+        "}"
+      ],
+      "line": 7,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-empty-constructor",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    const other = Payment.Card();",
+        "}"
+      ],
+      "line": 7,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-wrong-arm-field",
+      "source": [
+        "type Payment = Cash | Card;",
+        "interface Cash { cents: u32; }",
+        "interface Card { cents: u32; }",
+        "function main(): void {",
+        "    const cash: Cash = { cents: 5 };",
+        "    const p = Payment.Cash(cash);",
+        "    console.log(match (p) { Payment.Card(c) => c.notes, _ => 0 });",
+        "}"
+      ],
+      "line": 7,
+      "code": "compile"
+    },
+    {
+      "name": "reject-union-single",
+      "source": [
+        "type Payment = Cash;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-missing",
+      "source": [
+        "type Payment = Cash | Missing;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-repeated",
+      "source": [
+        "type Payment = Cash | Cash;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-scalar",
+      "source": [
+        "type Payment = Cash | u32;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-enum",
+      "source": [
+        "type Payment = Cash | Color;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-generic",
+      "source": [
+        "type Payment = Cash | Box;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-union-cycle",
+      "source": [
+        "type Payment = Cash | Loop;",
+        "interface Cash { cents: u32; }",
+        "enum Color { Red }",
+        "interface Box<T> { value: T; }",
+        "interface Loop { payment: Payment; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
     {
       "name": "reject-nullable-unguarded",
       "source": [
