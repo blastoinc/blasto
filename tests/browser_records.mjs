@@ -18,7 +18,10 @@ export function total(items: Item[]): u32 { return items.reduce((sum, item) => s
 export function sale(items: Item[]): Item[] { return items.filter(item => item.cents <= 50); }
 export function prices(items: Item[], fee: u32): u32[] {
     const addFee = (item: Item): u32 => item.cents + fee;
-    return items.map(addFee);
+    return transform(items, addFee);
+}
+export function transform(items: Item[], change: (item: Item) => u32): u32[] {
+    return items.map(change);
 }
 export function first(names: string[]): string { return names[0] ?? "empty"; }
 function main(): void {}`
@@ -57,6 +60,7 @@ function main(): void {}`, ['copy', 'branch'], ['--persistent'])
   assert.throws(() => tree.api.copy(cycle), RangeError)
   assert.deepEqual(tree.api.copy(folder), folder)
 
+  await assert.rejects(build('callback', cart, ['transform']), /browser entry cannot take a callback/)
   const names = ['check', 'total', 'first', 'sale', 'prices']
   const { api, types, Blasto } = await build('kit', cart, names)
   assert.match(types, /readonly "items": ReadonlyArray<BlastoRecord_Item>/)
