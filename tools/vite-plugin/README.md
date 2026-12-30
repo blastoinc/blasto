@@ -58,7 +58,7 @@ For TypeScript 5, enable `allowArbitraryExtensions` with `moduleResolution: "bun
 export declare function price(count: number): number
 ```
 
-Keep the declaration in sync with your function. The browser compiler's declarations describe `blasto.mjs`, which has a different import shape.
+Keep the declaration in sync with your function. A declaration for the generated `blasto.mjs` module describes a different import shape.
 
 ## What the plugin does
 

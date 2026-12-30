@@ -250,6 +250,11 @@ jobs:
       - name: Read replies piece by piece in native programs and Workers
         if: runner.os == 'Linux'
         run: node tests/http_stream.mjs "$CLI"
+      - name: Test Vite imports in development and production
+        if: runner.os == 'Linux'
+        run: |
+          npm ci --prefix tools/vite-plugin --ignore-scripts --no-audit --no-fund
+          BLASTO="$PWD/$CLI" npm test --prefix tools/vite-plugin
       - name: Test JavaScript calls, the CGI ticket desk and the offline shopping list
         if: runner.os == 'Linux'
         run: |
