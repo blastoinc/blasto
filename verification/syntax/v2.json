@@ -894,6 +894,24 @@
       ],
       "stdout": "[6,10]\n[3,3,5,5]\n3\n",
       "tests": 0
+    },
+    {
+      "name": "folder-tree",
+      "source": [
+        "interface Folder { name: string; children: Folder[]; }",
+        "",
+        "function main(): void {",
+        "    const tea: Folder = { name: \"Tea\", children: [] };",
+        "    const menu: Folder = { name: \"Menu\", children: [tea] };",
+        "    console.log(menu.name);",
+        "    for (const child of menu.children) {",
+        "        console.log(child.name);",
+        "    }",
+        "}"
+      ],
+      "args": [],
+      "stdout": "Menu\nTea\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -1916,7 +1934,7 @@
       "name": "reject-record-in-itself",
       "source": [
         "interface Tree {",
-        "    children: Tree[];",
+        "    child: Tree;",
         "}",
         "function main(): void {}"
       ],

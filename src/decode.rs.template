@@ -1,5 +1,5 @@
 // Read one typed object or array. Only the compiler can
-// supply a decoder. A type cannot contain itself, so nesting is bounded.
+// supply a decoder. Self-referential child lists use a depth limit.
 trait BlastoDecode: Sized {
     fn decode(r: &mut BlastoReader<'_>) -> BlastoDecoded<Self>;
 }
@@ -23,6 +23,9 @@ struct BlastoReader<'a> {
     path: String,
     // A list, a map or a set inside the value is full.
     limit: bool,
+    // One counter per interface (MAX_RECORDS). A path through another
+    // recursive type starts that type's own allowance.
+    tree_depth: [u8; 32],
 }
 
 impl<'a> BlastoReader<'a> {
@@ -32,6 +35,7 @@ impl<'a> BlastoReader<'a> {
             item: 0,
             path: String::new(),
             limit: false,
+            tree_depth: [0; 32],
         }
     }
 

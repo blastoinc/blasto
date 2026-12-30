@@ -77,9 +77,35 @@ Bo
 - A missing position still needs care. Write `seats[0][5] ?? "Free"` or use an `if` binding with `else`.
 - If saved JSON is wrong, a plain `JSON.parse` stops and names the place, as in `items[1].price`. It does not repeat the value.
 - Every list, map and set keeps its limit of 1,024 entries and 1 MiB of text. The text inside inner values counts too. For inner lists, maps and sets, each entry also counts as one byte.
-- An interface cannot contain itself, even through a list. Types can go 16 levels deep.
+- Types can go 16 levels deep. In the source preview after 0.8.0 an interface can [hold a list of children](#put-folders-inside-folders) of its own type.
 - `===` compares every level.
 - A helper can take a list and return an interface that holds one. In the source preview after 0.8.0, it can [return a list directly](syntax.md#return-a-list-from-a-function), including nested lists such as `string[][]`.
+
+## Put folders inside folders
+
+**Source preview after 0.8.0.** A menu has a folder for tea. A folder can hold more folders. Give a leaf an empty list.
+
+```blasto
+interface Folder { name: string; children: Folder[]; }
+
+function main(): void {
+    const tea: Folder = { name: "Tea", children: [] };
+    const menu: Folder = { name: "Menu", children: [tea] };
+    console.log(menu.name);
+    for (const child of menu.children) {
+        console.log(child.name);
+    }
+}
+```
+
+```output
+Menu
+Tea
+```
+
+A plain interface can refer to itself through a child list such as `children: Folder[]`. Each tree can be up to 16 levels deep, counting the root. A different tree type inside a folder gets its own 16 levels. Build a new parent to add a level. Longer chains fail. A guarded JSON read can handle a tree that is too deep. The browser adapter checks depth before calling Wasm, including for cyclic JavaScript objects.
+
+Direct fields such as `parent: Folder`, cycles through other types, recursive enums and recursive generic interfaces remain unsupported. Existing list and JSON size limits still apply.
 
 ## Use numbers with a fraction
 

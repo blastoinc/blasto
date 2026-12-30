@@ -9,6 +9,7 @@ function structured(type, value, label) {
     }
     return text
   }
+  const levels = new Map()
   function encode(ty, item) {
     if (ty.endsWith('[]')) {
       if (!Array.isArray(item)) throw new TypeError(`${label} expects a list`)
@@ -24,6 +25,9 @@ function structured(type, value, label) {
     }
     if (Object.hasOwn(exported.records ?? {}, ty)) {
       const fields = exported.records[ty]
+      const depth = levels.get(ty) ?? 0
+      if (depth === 16) throw new RangeError(`${label} exceeds 16 tree levels`)
+      levels.set(ty, depth + 1)
       const optional = Object.hasOwn(exported.optional ?? {}, ty) ? exported.optional[ty] : []
       if (!item || typeof item !== 'object' || Array.isArray(item) ||
           Object.keys(item).some(key => !fields.some(([name]) => name === key))) {
@@ -36,6 +40,7 @@ function structured(type, value, label) {
         if (text.length > 1) text += part(',')
         text += part(JSON.stringify(key) + ':') + encode(fieldType, item[key])
       }
+      levels.set(ty, depth)
       return text + part('}')
     }
     if (ty === 'string') {

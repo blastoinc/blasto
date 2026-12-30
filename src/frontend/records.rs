@@ -76,6 +76,14 @@ impl Record {
         format!("{}<{}>", self.name, self.params.join(", "))
     }
 
+    fn is_tree(&self) -> bool {
+        self.params.is_empty()
+            && self
+                .fields
+                .iter()
+                .any(|(_, ty)| ty.strip_suffix("[]") == Some(&self.name))
+    }
+
     pub fn field_signature(&self) -> String {
         self.fields
             .iter()
@@ -145,7 +153,7 @@ impl Record {
 
     // Each present field needs one value of its declared type. Only checked field
     // names from the source program enter Rust code. JSON stays runtime data.
-    pub(super) fn emit_decoder(&self, output: &mut Translation) {
+    pub(super) fn emit_decoder(&self, output: &mut Translation, index: usize) {
         let mut emit = |code: &str| output.emit(self.line, code);
         let (parameters, arguments) = self.generics(": BlastoValue + BlastoDecode");
         emit(&format!(
@@ -154,6 +162,13 @@ impl Record {
             self.name
         ));
         emit("    fn decode(r: &mut BlastoReader<'_>) -> BlastoDecoded<Self> {");
+        if self.is_tree() {
+            // Decode stops on the first error. Check before descending.
+            emit(&format!(
+                r#"        if r.tree_depth[{index}] == 16 {{ r.limit = true; return Err("tree depth exceeds 16 levels"); }}"#
+            ));
+            emit(&format!("        r.tree_depth[{index}] += 1;"));
+        }
         for (field, _) in &self.fields {
             emit(&format!("        let mut field_{field} = None;"));
         }
@@ -171,6 +186,9 @@ impl Record {
         emit("            }");
         emit("            Ok(())");
         emit("        })?;");
+        if self.is_tree() {
+            emit(&format!("        r.tree_depth[{index}] -= 1;"));
+        }
         emit("        Ok(Self {");
         for (field, _) in &self.fields {
             if self.optional.contains(field) {
@@ -431,6 +449,41 @@ impl<'a> Parser<'a> {
             &format!("    fn blasto_bytes(&self) -> usize {{ {size} }}"),
         );
         output.emit(line, "}");
+        if self.owned
+            && self
+                .record_types
+                .iter()
+                .any(|r| r.name == name && r.is_tree())
+        {
+            // A tree is immutable. Check new parents before another loop
+            // iteration can create deeper values, even without JSON input.
+            output.emit(line, &format!("impl Record_{name} {{"));
+            output.emit(line, "    fn check_depth(&self, left: usize) {");
+            output.emit(
+                line,
+                r#"        assert!(left > 0, "tree depth exceeds 16 levels");"#,
+            );
+            for (field, ty) in &fields {
+                if ty.strip_suffix("[]") != Some(name) {
+                    continue;
+                }
+                let items = if optional.contains(field) {
+                    format!("self.optional_{field}.iter().flat_map(|items| items.iter())")
+                } else {
+                    format!("self.field_{field}.iter()")
+                };
+                output.emit(
+                    line,
+                    &format!("        for child in {items} {{ child.check_depth(left - 1); }}"),
+                );
+            }
+            output.emit(line, "    }");
+            output.emit(
+                line,
+                "    fn checked_tree(self) -> Self { self.check_depth(16); self }",
+            );
+            output.emit(line, "}");
+        }
         if let Some(unused) = self.type_params.iter().find(|param| {
             !fields.iter().any(|(_, ty)| {
                 ty.split(|c| !super::ident_char(c))
@@ -640,9 +693,14 @@ impl<'a> Parser<'a> {
             }
         }
         Ok(format!(
-            "(Record_{} {{ {} }})",
+            "(Record_{} {{ {} }}){}",
             record.name,
-            values.join(", ")
+            values.join(", "),
+            if record.is_tree() {
+                ".checked_tree()"
+            } else {
+                ""
+            }
         ))
     }
 }

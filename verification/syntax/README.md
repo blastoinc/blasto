@@ -32,6 +32,8 @@ The cases for [more kinds of values](../../docs/language/types.md) need a source
 
 Three cases need the same source build. One puts [records and lists inside each other](../../docs/language/types.md#put-records-and-lists-inside-each-other) and reads them back from JSON. One uses the newer [list](../../docs/language/syntax.md#sort-group-and-pair-a-list) and [text](../../docs/language/syntax.md#tidy-search-and-line-up-text) methods. One turns a TOML file into [YAML](../../docs/language/core-modules.md#settings-in-yaml). Changing a value inside another one, sorting without keeping the result and using `indexOf` without a fallback must fail.
 
+After 0.8.0, [a folder can hold folders](../../docs/language/types.md#put-folders-inside-folders). The fixture reads names from a child list. A direct field of the same type still fails.
+
 ## Update existing code
 
 Blasto 0.5.0 rejects the 0.4.0 grammar. Keep the `.blasto` extension. Write `function`, spell out `string` and `boolean`, put the result after a colon, and use `return` for values. Use `const` for fixed bindings and `let` for changing values. Print with `console.log`. Use an interface to describe an object. Read the [syntax guide](../../docs/language/syntax.md) for complete examples. The old forms are rejection cases. A file has no switch to opt into an earlier grammar.
