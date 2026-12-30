@@ -740,7 +740,7 @@ Run `target/release/blasto examples/seat-numbers.blasto`. Change the condition t
 
 ### Loop limits
 
-- Each run, test or web request gets 1,000,000 iterations across loops and helper calls. A counted loop or `while` uses one iteration each time its condition is true. Exceeding the limit stops the calculation. A web handler returns HTTP 500.
+- Each run, test or web request gets 1,000,000 iterations across loops and helper calls by default. In a source build, [lower the limit](cli.md#lower-the-loop-limit) with `--loop-limit`. A counted loop or `while` uses one iteration each time its condition is true. Exceeding the limit stops the calculation. A web handler returns HTTP 500.
 - Like `map`, the source preview methods `some`, `every`, `find` and `findLast` count the full list length toward this limit, even when the search stops early.
 - You can nest statement blocks 32 levels deep, including up to 16 loops. An `if` can have up to 256 `else if` branches, and together they count as one level. When an `if` sits inside a branch of another list, both lists share the 256.
 - Files with loops or mutable locals support tests and coverage. The current `fix`, `replay`, `generate` and live hotfix commands reject them.
@@ -1896,7 +1896,7 @@ function main(): void {
 </ul>
 ```
 
-Use the name of a fixed or growable list after `in`. The current item, `shop`, is available inside the loop. Each item counts toward the shared limit of 1,000,000 iterations. Files with template loops have the same AI repair restrictions as files with range loops.
+Use the name of a fixed or growable list after `in`. The current item, `shop`, is available inside the loop. Each item counts toward the [shared loop limit](#loop-limits). Files with template loops have the same AI repair restrictions as files with range loops.
 
 ### Put a price in a table
 

@@ -128,6 +128,7 @@ selects a self-contained @GET handler in a file without interfaces.
 Export only public helpers and interfaces. Keep private code on the server.
 CGI builds handle one request via @GET or a main program using blasto:cgi.
 Server builds use Cargo or the offline SDK. Run the server with --port <number>.
+Source preview: run, build, test and serve accept --loop-limit N (1 to 1000000).
 Source preview: native servers accept --threads N (1 to 64). The default is 1.
 Use 2 or more to run handlers in parallel. Live hotfix trials require 1.
 Alerts use Node.js 22+ on Linux/macOS. Loopback HTTP needs BLASTO_ALERT_TOKEN.
@@ -200,6 +201,7 @@ struct Options {
     save_as: Option<PathBuf>,
     target: Option<String>,
     release: bool,
+    loop_limit: Option<u32>,
     coverage: bool,
     doc_tests: bool,
     against: Option<PathBuf>,
@@ -291,6 +293,17 @@ impl Options {
                 ("doc", "--reference") if !opt.reference => opt.reference = true,
                 ("doc", "--openapi") if !opt.openapi => opt.openapi = true,
                 ("build" | "run" | "test" | "serve", "--release") => opt.release = true,
+                ("build" | "run" | "test" | "serve", "--loop-limit")
+                    if opt.loop_limit.is_none() =>
+                {
+                    let limit = args
+                        .next()
+                        .filter(|value| value.bytes().all(|b| b.is_ascii_digit()))
+                        .and_then(|value| value.parse().ok())
+                        .filter(|n| (1..=frontend::MAX_LOOP_LIMIT).contains(n))
+                        .ok_or("give --loop-limit a whole number from 1 to 1000000")?;
+                    opt.loop_limit = Some(limit);
+                }
                 (
                     "build" | "check" | "doc" | "run" | "serve" | "test" | "doctor" | "replay",
                     "--pkg-cache",
@@ -660,6 +673,9 @@ impl Options {
         }
         if opt.isolate && !opt.rust_dylibs.is_empty() {
             return Err("--link-rust-dylib cannot be combined with --isolate".into());
+        }
+        if opt.loop_limit.is_some() && (opt.isolate || opt.live_hotfix) {
+            return Err("use --loop-limit without --isolate or --live-hotfix".into());
         }
         if opt.doc_tests && opt.isolate {
             return Err("the offline SDK does not support test --doc with --isolate".into());
@@ -1134,7 +1150,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
         (_, Emit::Worker | Emit::Cgi) => frontend::Mode::Server,
         _ => frontend::Mode::Program,
     };
-    let mut code = frontend::translate_project(&project, mode, false)?;
+    let mut code = frontend::translate_project_with_limit(&project, mode, false, opt.loop_limit)?;
     web::check_paths(&code, &opt.expected_get)?;
     let dest = opt.destination();
     let build = matches!(command, "build" | "serve");
@@ -1208,7 +1224,12 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
         compile(&scratch, &code, opt, true)?;
         web::compile(
             &scratch,
-            frontend::translate_project(&project, frontend::Mode::Server, false)?,
+            frontend::translate_project_with_limit(
+                &project,
+                frontend::Mode::Server,
+                false,
+                opt.loop_limit,
+            )?,
             opt,
             None,
         )?

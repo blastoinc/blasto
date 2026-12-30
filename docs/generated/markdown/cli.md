@@ -3,11 +3,13 @@
 - `blasto <file.blasto> [--release] [-- args...]` — Compile and run an entry file.
   Category: run
   - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `-- args...`: Pass the remaining words to main.
   Example: `blasto examples/hello.blasto`
 - `blasto run [file] [--release] [--save-as new-file] [-- args...]` — Compile and run a program.
   Category: run
   - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `--save-as`: Save the native program to a new file.
   - `-- args...`: Pass the remaining words to main.
   Example: `blasto run examples/hello.blasto`
@@ -33,6 +35,7 @@
   - `--coverage`: Show which helpers the tests called.
   - `--json`: Print a JSON result.
   - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `--target`: Run tests for a target such as wasm32-wasip1.
   - `--doc`: Run only examples in /// comments.
   - `--isolate`: Run tests in local Docker with the Linux SDK.
@@ -95,6 +98,7 @@
 - `blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker]` — Build a native program, listing, server, CGI or Worker.
   Category: build
   - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `-o`: Write the output to this path.
   - `--emit=bin`: Build a native program. This is the default.
   - `--emit=asm`: Write an assembly listing.
@@ -115,6 +119,7 @@
   - `--public-get`: Select a self-contained @GET handler.
   - `--persistent`: Reuse one Wasm instance per loaded browser API until a call traps.
   - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `-o`: Write the browser files to this directory.
   Example: `blasto build examples/browser/page.blasto --emit=browser --function seating`
 - `blasto serve [file] [--port 3000]` — Serve @GET routes on 127.0.0.1.
@@ -123,6 +128,7 @@
   - `--threads`: Run handlers in parallel. Use 1 to 64. The default is 1.
   - `--watch-ms`: Report panics, repeated 500s and slow replies.
   - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
   - `--expect-get`: Require a public @GET path.
   - `--live-hotfix`: Review a saved fix in the terminal. Local trial only.
   Example: `blasto serve examples/web.blasto --port 3000`

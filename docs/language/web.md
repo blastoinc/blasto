@@ -153,6 +153,8 @@ Open `http://127.0.0.1:3000/` for the same greeting. Use a whole number from 1 t
 
 For a standalone server built with the source preview, pass the option when starting the program, as in `./target/greeting --port 3000 --threads 2`. Live hotfix trials require one server thread.
 
+With the source preview, [lower the loop limit](cli.md#lower-the-loop-limit) for each request by adding `--loop-limit` and a number to `blasto serve` or `blasto build --emit=server`. A failed request returns HTTP 500. The next request gets its own full allowance.
+
 ## Use Apache or Nginx
 
 **Ticket desk example.** Five tickets cost $20. Apache or Nginx serves the [browser files](https://github.com/blastoinc/blasto/tree/main/examples/browser/public) and forwards requests for `/quote` to a standalone Blasto server on the same computer.

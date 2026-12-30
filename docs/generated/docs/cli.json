@@ -14,6 +14,10 @@
           "name": "--release"
         },
         {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
+        },
+        {
           "description": "Pass the remaining words to main.",
           "name": "-- args..."
         }
@@ -31,6 +35,10 @@
         {
           "description": "Build with release optimizations.",
           "name": "--release"
+        },
+        {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
         },
         {
           "description": "Save the native program to a new file.",
@@ -120,6 +128,10 @@
         {
           "description": "Build with release optimizations.",
           "name": "--release"
+        },
+        {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
         },
         {
           "description": "Run tests for a target such as wasm32-wasip1.",
@@ -339,6 +351,10 @@
           "name": "--release"
         },
         {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
+        },
+        {
           "description": "Write the output to this path.",
           "name": "-o"
         },
@@ -409,6 +425,10 @@
           "name": "--release"
         },
         {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
+        },
+        {
           "description": "Write the browser files to this directory.",
           "name": "-o"
         }
@@ -438,6 +458,10 @@
         {
           "description": "Build with release optimizations.",
           "name": "--release"
+        },
+        {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
         },
         {
           "description": "Require a public @GET path.",

@@ -330,6 +330,25 @@ function main(): void { console.log(fail(0)); }`)
     assert.equal(page.repeat('東京', false), '東京'.repeat(256))
   }
 
+  // The allowance is compiled into Wasm. Each test and browser call starts over.
+  const counted = `export function count(n: u32): u32 {
+    for (let i = 0; i < n; i++) {}
+    return n;
+  }
+  test(count(3) === 3);
+  test(count(3) === 3);
+  function main(): void {}`
+  for (const mode of [[], ['--persistent']]) {
+    const limited = await build('count', counted, ['--release', '--loop-limit', '3', ...mode])
+    assert.equal(limited.api.count(3), 3)
+    assert.equal(limited.api.count(3), 3)
+    assert.throws(() => limited.api.count(4))
+    assert.equal(limited.api.count(3), 3)
+  }
+  const wasmTest = ['test', file, '--target', 'wasm32-wasip1', '--json', '--loop-limit']
+  assert.equal(JSON.parse(run([...wasmTest, '3'])).tests, 2)
+  assert.match(JSON.parse(run([...wasmTest, '2'], 1)).message, /loop limit exceeded/)
+
   const many = n => `function total(${Array.from({ length: n }, (_, i) => 'v' + i + ': u8').join(', ')}): u8 { return v0 + v31; } function main(): void {}`
   const { api } = await build('total', many(32))
   assert.equal(api.total(...Array.from({ length: 32 }, (_, i) => i + 1)), 33)
