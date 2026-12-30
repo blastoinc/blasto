@@ -21,6 +21,7 @@ pub enum Emit {
     /// A WASI program and the JavaScript that makes its calls in a Worker.
     WorkerModule,
     Browser,
+    Native,
 }
 
 // A fresh directory for every invocation also isolates failed and concurrent builds.
@@ -666,7 +667,7 @@ pub(crate) fn sdk_root() -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("cannot locate Blasto SDK"))
 }
 
-fn rustc_command() -> io::Result<Command> {
+pub(crate) fn rustc_command() -> io::Result<Command> {
     let mut cmd = if cfg!(feature = "bundled-sdk") {
         Command::new(sdk_root()?.join("toolchain/bin/rustc"))
     } else {
@@ -708,7 +709,12 @@ pub fn compile(
     if let Some((line, column)) = code.parallel_at {
         if matches!(
             opt.emit,
-            Emit::Server | Emit::Worker | Emit::WorkerModule | Emit::Browser | Emit::Cgi
+            Emit::Server
+                | Emit::Worker
+                | Emit::WorkerModule
+                | Emit::Browser
+                | Emit::Native
+                | Emit::Cgi
         ) || opt.target.is_some()
         {
             let (path, line) = code.source_location(line);
@@ -743,6 +749,7 @@ pub fn compile(
     let (emit, file) = match (&opt.emit, check) {
         (_, true) => ("metadata", "output.rmeta"),
         (Emit::Asm, _) => ("asm", "output.s"),
+        (Emit::Native, _) => ("link", "libblasto_main.rlib"),
         (Emit::Browser, _) if opt.persistent => ("link", "libblasto_main.rlib"),
         _ if opt.target.as_deref().is_some_and(|t| t.starts_with("wasm")) => {
             ("link", "output.wasm")
@@ -771,7 +778,7 @@ pub fn compile(
         "-o",
         file,
     ]);
-    if opt.persistent {
+    if opt.persistent || matches!(opt.emit, Emit::Native) {
         cmd.args(["--crate-type", "rlib"]);
     }
     if opt.release {

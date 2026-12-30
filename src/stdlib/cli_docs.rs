@@ -226,6 +226,19 @@ pub(super) const CLI: &[CliDoc] = &[
         ],
     },
     CliDoc {
+        command: "blasto build [file] --emit=native --function name",
+        summary: "Call one exported integer helper from C on this host.",
+        category: "build",
+        flags: &[
+            flag("--emit=native", "Build a shared library and blasto.h for the host."),
+            flag("--function", "Select one exported pure integer calculation."),
+            flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
+            flag("-o", "Write the binding to a new directory."),
+        ],
+        examples: &["blasto build examples/native/price.blasto --emit=native --function price -o price-kit"],
+    },
+    CliDoc {
         command: "blasto build [file] --emit=browser --function name [--function name...]",
         summary: "Call pure helpers from JavaScript.",
         category: "build",

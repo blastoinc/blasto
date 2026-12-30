@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Call an exported calculation from C
+
+Source preview. Generate a header and a shared library for the host. The ABI passes integers by value, checks its version and input ranges and reports calculation failures with a status code. The application stays in a separate crate with unsafe code forbidden.
+
+[Native tests](tests/native.rs) cover the C caller, checked arithmetic, loop budgets, repeated calls and unsupported signatures. The [sample](examples/native/README.md) includes Swift and Kotlin/Native integration sketches. Mobile builds and device validation remain open.
+
 ## Limit native SQL replies while reading rows
 
 Source preview. Native `blasto:sql` consumes one result row at a time and checks the encoded size as it writes JSON. A reply can use up to 1 MiB. Any excess discards the entire reply. Keep using SQL limits for large queries. Drivers can allocate an entire row and D1 still buffers query results.

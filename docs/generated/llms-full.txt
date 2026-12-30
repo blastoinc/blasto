@@ -1885,6 +1885,8 @@ Example: `parse("name = \"Tea\"")`
   Example: `blasto build examples/hello.blasto -o hello`
   Example: `blasto build examples/hello.blasto --emit=asm`
   Example: `blasto build examples/web.blasto --emit=server -o target/server`
+- `blasto build [file] --emit=native --function name`: Call one exported integer helper from C on this host.
+  Example: `blasto build examples/native/price.blasto --emit=native --function price -o price-kit`
 - `blasto build [file] --emit=browser --function name [--function name...]`: Call pure helpers from JavaScript.
   Example: `blasto build examples/browser/page.blasto --emit=browser --function seating`
 - `blasto serve [file] [--port 3000]`: Serve HTTP routes on 127.0.0.1.

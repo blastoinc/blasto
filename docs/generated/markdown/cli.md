@@ -115,6 +115,14 @@
   Example: `blasto build examples/hello.blasto -o hello`
   Example: `blasto build examples/hello.blasto --emit=asm`
   Example: `blasto build examples/web.blasto --emit=server -o target/server`
+- `blasto build [file] --emit=native --function name` — Call one exported integer helper from C on this host.
+  Category: build
+  - `--emit=native`: Build a shared library and blasto.h for the host.
+  - `--function`: Select one exported pure integer calculation.
+  - `--release`: Build with release optimizations.
+  - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
+  - `-o`: Write the binding to a new directory.
+  Example: `blasto build examples/native/price.blasto --emit=native --function price -o price-kit`
 - `blasto build [file] --emit=browser --function name [--function name...]` — Call pure helpers from JavaScript.
   Category: build
   - `--emit=browser`: Build a browser module with TypeScript declarations.

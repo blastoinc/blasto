@@ -24,6 +24,7 @@ mod isolate;
 mod json;
 mod lsp;
 mod modules;
+mod native;
 mod packages;
 mod project_map;
 mod propose;
@@ -124,6 +125,8 @@ Usage:
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
   blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--npm-package name] [--release] [-o directory]
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
+  blasto build [file] --emit=native --function name [--release] [-o directory]
+    Source preview: call one exported integer helper from C on this host.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
 
@@ -519,6 +522,7 @@ impl Options {
                 }
                 ("build", "--persistent") if !opt.persistent => opt.persistent = true,
                 ("build", "--public-get") if !opt.public_get => opt.public_get = true,
+                ("build", "--emit=native") => opt.emit = Emit::Native,
                 ("build", "--emit=browser") => opt.emit = Emit::Browser,
                 ("build", "--emit=worker") => opt.emit = Emit::Worker,
                 ("build", "--emit=worker-module") => opt.emit = Emit::WorkerModule,
@@ -766,7 +770,17 @@ impl Options {
         if opt.public_get && !matches!(opt.emit, Emit::Browser) {
             return Err("use --public-get only with --emit=browser".into());
         }
-        if command == "build" && matches!(opt.emit, Emit::Browser) != opt.function.is_some() {
+        if matches!(opt.emit, Emit::Native) {
+            if opt.function.is_none() || !opt.more_functions.is_empty() {
+                return Err("use --emit=native with exactly one --function <name>".into());
+            }
+            if opt.target.is_some() || cfg!(feature = "bundled-sdk") {
+                return Err(
+                    "native bindings require a host Rust toolchain without --target".into(),
+                );
+            }
+        } else if command == "build" && matches!(opt.emit, Emit::Browser) != opt.function.is_some()
+        {
             return Err("use --emit=browser and --function <name> together".into());
         }
         if matches!(opt.emit, Emit::Worker | Emit::WorkerModule | Emit::Browser) {
@@ -813,6 +827,7 @@ impl Options {
             Emit::Worker => "-worker",
             Emit::WorkerModule => "-worker-module",
             Emit::Browser => "-browser",
+            Emit::Native => "-native",
             Emit::Bin if target.starts_with("wasm") => ".wasm",
             Emit::Bin if target.contains("windows") => ".exe",
             Emit::Bin => "",
@@ -1185,7 +1200,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
     let project = modules::Project::load(&opt.source, source)?;
     let mode = match (command, &opt.emit) {
         ("doc", _) => frontend::Mode::Documentation,
-        (_, Emit::Browser) => frontend::Mode::Browser,
+        (_, Emit::Browser | Emit::Native) => frontend::Mode::Browser,
         (_, Emit::Worker | Emit::Cgi) => frontend::Mode::Server,
         _ => frontend::Mode::Program,
     };
@@ -1236,7 +1251,10 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
             "a CGI program answers one request, so it cannot use @WEBSOCKET. Build a server or a Worker",
         ));
     }
-    if matches!(opt.emit, Emit::Worker | Emit::WorkerModule | Emit::Browser) {
+    if matches!(
+        opt.emit,
+        Emit::Worker | Emit::WorkerModule | Emit::Browser | Emit::Native
+    ) {
         match dest.symlink_metadata() {
             Ok(_) => {
                 return Err(backend::Failure::io(
@@ -1247,6 +1265,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
             Err(err) => return Err(err.into()),
         }
         let bundle = match opt.emit {
+            Emit::Native => native::compile(&scratch, code, opt)?,
             Emit::Browser => browser::compile(&scratch, code, opt)?,
             Emit::WorkerModule => worker::compile_module(&scratch, code, opt)?,
             _ => worker::compile(&scratch, code, opt)?,
