@@ -54,6 +54,13 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
             // Route::add_param ensures the checked bound fits the helper's argument type.
             args.push(format!("p{i}.try_into().unwrap()"));
         }
+        if let Some(body) = &route.body {
+            code.emit(line, &format!(
+                r#"let Some(body) = args.next().and_then(|s| blasto_try_record::<Record_{}>(s).ok()) else {{ println!("{prefix}0"); return; }};"#,
+                body.ty
+            ));
+            args.push("&body".into());
+        }
         code.emit(
             line,
             &format!("if args.next().{rest} {{ std::process::exit(2); }}"),
@@ -69,13 +76,16 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
             code.emit(line, "},");
             continue;
         }
+        let mut call = format!("f_{}({})", route.helper, args.join(", "));
+        if route.result_schema.is_some() {
+            call = format!("blasto_json_encode({call})");
+        }
+        // For routes with a body the leading digit distinguishes a failed
+        // decode from any successful return, including the literal string "0".
+        let tag = if route.body.is_some() { "1" } else { "" };
         code.emit(
             line,
-            &format!(
-                r#"println!("{prefix}{{}}", {{ {leave}f_{}({}) }});"#,
-                route.helper,
-                args.join(", ")
-            ),
+            &format!(r#"println!("{prefix}{tag}{{}}", {{ {leave}{call} }});"#),
         );
         code.emit(line, "},");
     }
@@ -101,8 +111,8 @@ fn host(routes: &[Route]) -> Host {
     }
 }
 
-// Only a program that calls a standard module needs an async handler and the
-// Worker's environment. Other Workers keep their synchronous handler.
+// Body streams and standard modules need an async handler. Only standard
+// modules need the Worker's environment. Other handlers stay synchronous.
 fn adapter(modules: &[&Module], routes: &[Route]) -> String {
     let mut wasi = include_str!("wasi.mjs.template").to_owned();
     let (handler, call) = if modules.is_empty() {
@@ -128,7 +138,28 @@ fn adapter(modules: &[&Module], routes: &[Route]) -> String {
     } else {
         (String::new(), "", handler, call)
     };
+    let (handler, body) = if routes.iter().any(|r| r.body.is_some()) {
+        wasi.push_str(include_str!("worker_body.mjs.template"));
+        let handler = if modules.is_empty() {
+            "async function handle(request)"
+        } else {
+            handler
+        };
+        (
+            handler,
+            r#"if (routes[index].body) {
+    const input = await readJsonBody(request, routes[index].body.maxBytes)
+    if (typeof input !== 'string') return reply(input, {
+      error: input === 413 ? 'body_too_large' : input === 415 ? 'unsupported_media_type' : 'invalid_request',
+    })
+    args.push(input)
+  }"#,
+        )
+    } else {
+        (handler, "")
+    };
     ADAPTER
+        .replace("__BLASTO_READ_BODY__", body)
         .replace("__BLASTO_WASI__", &wasi)
         .replace("__BLASTO_VISITS__", &visits)
         .replace("__BLASTO_VISIT__", visit)

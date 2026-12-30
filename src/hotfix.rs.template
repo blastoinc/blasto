@@ -53,22 +53,22 @@ fn start_hotfix() {
     });
 }
 
-fn dispatch(method: &str, path: &str, query: &str) -> Result<String, u16> {
+fn dispatch(method: &str, path: &str, query: &str, body: &str) -> Result<String, u16> {
     if method != "GET" || path != HOTFIX_PATH {
-        return original(method, path, query);
+        return original(method, path, query, body);
     }
     // Hold the lock across a single synchronous calculation. An operator cannot
     // promote an in-flight failure. Other routes bypass this lock entirely.
     let Ok(mut state) = HOTFIX.lock() else {
-        return original(method, path, query);
+        return original(method, path, query, body);
     };
     match *state {
         Hotfix::Pending | Hotfix::Stopped => {
             drop(state);
-            return original(method, path, query);
+            return original(method, path, query, body);
         }
         Hotfix::Trial { left, passed } if left > 1 => {
-            let result = std::panic::catch_unwind(|| original(method, path, query)).unwrap_or(Err(500));
+            let result = std::panic::catch_unwind(|| original(method, path, query, body)).unwrap_or(Err(500));
             if !matches!(result, Err(400..=499)) {
                 *state = Hotfix::Trial {
                     left: left - 1,
@@ -80,7 +80,7 @@ fn dispatch(method: &str, path: &str, query: &str) -> Result<String, u16> {
         _ => {}
     }
 
-    let result = std::panic::catch_unwind(|| candidate::dispatch(method, path, query)).unwrap_or(Err(500));
+    let result = std::panic::catch_unwind(|| candidate::dispatch(method, path, query, body)).unwrap_or(Err(500));
     match result {
         // Invalid requests do not advance the sample or authorize promotion.
         Err(400..=499) => {}
@@ -88,7 +88,7 @@ fn dispatch(method: &str, path: &str, query: &str) -> Result<String, u16> {
             *state = Hotfix::Stopped;
             drop(state);
             eprintln!("Automatic rollback. Serving the original.");
-            return original(method, path, query);
+            return original(method, path, query, body);
         }
         Ok(_) => {
             if let Hotfix::Trial { passed, .. } = *state {

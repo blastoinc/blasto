@@ -1,0 +1,35 @@
+
+// Count actual bytes even if there is no Content-Length. No body bytes reach
+// an argv string until the entire stream passes strict UTF-8 validation.
+async function readJsonBody(request, limit) {
+  const type = request.headers.get('content-type') ?? ''
+  if (!/^application\/json(?:[ \t]*;[ \t]*charset=utf-8)?$/i.test(type) ||
+      request.headers.has('content-encoding')) return 415
+  const length = request.headers.get('content-length')
+  if (length !== null && !/^[0-9]+$/.test(length)) return 400
+  if (Number(length) > limit) return 413
+  if (!request.body) return 400
+  const reader = request.body.getReader()
+  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+  let bytes = 0
+  let input = ''
+  try {
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (bytes > limit) {
+        reader.cancel().catch(() => {})
+        return 413
+      }
+      input += decoder.decode(value, { stream: true })
+    }
+    input += decoder.decode()
+    if (length !== null && bytes !== Number(length)) return 400
+    return input.includes('\0') ? 400 : input
+  } catch {
+    return 400
+  } finally {
+    reader.releaseLock()
+  }
+}

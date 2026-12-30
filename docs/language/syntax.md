@@ -48,7 +48,7 @@ function main(): void { console.log(remaining(2)); }
 3
 ```
 
-- A source build after 0.8.0 lets you [choose an HTTP method](web.md#choose-an-http-method) for a public route.
+- A source build after 0.8.0 lets you [choose an HTTP method](web.md#choose-an-http-method) and [send and receive JSON objects](web.md#send-a-json-object) on a public route.
 - Put `export` before `function` and after any route annotation. A route alone makes an HTTP endpoint. Add `export` only when people may inspect the calculation on their device.
 - To [limit a GET input](web.md#limit-a-get-input), use `@GET("/price", "price", item >= 1 && item <= 3)`. The route and browser entry accept 1 through 3. Calls within Blasto still use the parameter type alone.
 - A public helper can use built-ins and other public helpers. Mark each one, including `capacity` above. If it uses a record, mark the type with `export interface` too. This includes objects whose type Blasto infers. The compiler checks these rules even on the command line.
@@ -1042,7 +1042,7 @@ Tea
 
 - `function tea(): Product` returns the whole product. Give it a name with `const drink = tea();` before reading `drink.name`.
 - `item: Product` means `price` takes a product. The original stays unchanged. When you write `price(drink)`, the function reads the price without copying the name. Blasto handles this for you.
-- `main`, HTTP handlers and functions exposed to JavaScript can call these helpers. Keep their own inputs and outputs simple. They cannot take or return whole records.
+- Keep `main` inputs simple. HTTP handlers can [receive and return JSON records](web.md#send-a-json-object) in the source preview after 0.8.0.
 
 ### Record limits
 

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 104,
+  "revision": 105,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -672,7 +672,7 @@
     },
     {
       "id": "route.declare",
-      "rule": "@GET(\"/path\", \"field\", limits) right before a value-returning helper declares a public HTTP route. The path and field are double quoted. The field defaults to result. After 0.8.0, declare @POST, @PUT, @PATCH, @DELETE, @HEAD and @OPTIONS the same way. These methods use the same query checks as GET and reject request bodies. @WEBSOCKET(\"/path\", \"protocol\", limits) right before a void helper in a server or Worker declares a public path that keeps a connection open. Its first input is a string that stands for the visitor and works with next and send of blasto:websocket. The other inputs follow the rules of @GET. The function runs once for each visitor. When it ends the connection closes with 1000, or with 1011 after a failure. A browser page from another site is refused with 403.",
+      "rule": "@GET(\"/path\", \"field\", limits) right before a value-returning helper declares a public HTTP route. The path and field are double quoted. The field defaults to result. After 0.8.0, declare @POST, @PUT, @PATCH, @DELETE, @HEAD and @OPTIONS the same way. These methods use the same query checks as GET. A request body requires a declared record input. @WEBSOCKET(\"/path\", \"protocol\", limits) right before a void helper in a server or Worker declares a public path that keeps a connection open. Its first input is a string that stands for the visitor and works with next and send of blasto:websocket. The other inputs follow the rules of @GET. The function runs once for each visitor. When it ends the connection closes with 1000, or with 1011 after a failure. A browser page from another site is refused with 403.",
       "severity": "must"
     },
     {
@@ -682,7 +682,7 @@
     },
     {
       "id": "route.types",
-      "rule": "Route parameters are u8, u16 or u32 and arrive once each as decimal digits in the query string. The result is u8, u16, u32 or string.",
+      "rule": "Route parameters are u8, u16 or u32 and arrive once each as decimal digits in the query string. The result is u8, u16, u32 or string. After 0.8.0, a POST, PUT or PATCH handler can also take a final interface argument from a JSON body. An HTTP handler other than HEAD may return a record inside the named response field. Request and response records use non-generic interfaces with string, boolean, signed or unsigned integers through 32 bits and lists of up to 1024 such values. Fields may be optional or nullable.",
       "severity": "must"
     },
     {
@@ -692,7 +692,7 @@
     },
     {
       "id": "route.responses",
-      "rule": "Success is HTTP 200 with a JSON object holding the one named field. A bad, missing, repeated or extra input is 400, an unknown path is 404, another method is 405 and a failed handler is 500. After 0.8.0, HEAD has no response body, including on failure. HTTP 405 and a successful OPTIONS response list the methods for that path in Allow. The main function and tests do not run for a request.",
+      "rule": "Success is HTTP 200 with a JSON object holding the one named field. A bad, missing, repeated or extra input is 400, an unknown path is 404, another method is 405 and a failed handler is 500. After 0.8.0, HEAD has no response body, including on failure. HTTP 405 and a successful OPTIONS response list the methods for that path in Allow. A declared JSON body requires application/json with optional charset=utf-8 and no content encoding. The input limit is 1 MiB. Unsupported media or encoding is 415, oversized input is 413 and malformed data or a wrong shape is 400. The main function and tests do not run for a request.",
       "severity": "must"
     },
     {

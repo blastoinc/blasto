@@ -1199,6 +1199,8 @@ fn records_require_complete_typed_fields_and_stay_immutable() {
         "interface Item { price: u32; price: u32; }",
         "interface Product { price: u32; }",
         "interface Cart { item: Cart; }",
+        // Recursive lists are valid locally but outside the HTTP JSON subset.
+        r#"interface Cart { items: Cart[]; } @POST("/") function buy(cart: Cart): u8 { return 1; }"#,
         "interface Cart { items: Cart[][]; }",
         "interface Cart { item: Missing; }",
         "function price(item: Product): u32 { return item.missing; }",
@@ -1206,7 +1208,7 @@ fn records_require_complete_typed_fields_and_stay_immutable() {
         "function price(item: Product): u32 { item.price = 3; return item.price; }",
         "interface Other { price: u32; sale: boolean; } function copy(item: Other): Product { return item; }",
         r#"@GET("/price") function price(item: Product): u32 { return item.price; }"#,
-        r#"@GET("/tea") function tea(n: u32): Product { return { price: n, sale: true }; }"#,
+        r#"@HEAD("/tea") function tea(n: u32): Product { return { price: n, sale: true }; }"#,
     ] {
         reject(&format!("{declaration}\n{extra}\nfunction main(): void {{}}"));
     }

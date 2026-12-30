@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check JSON input before calling a route
+
+Source preview. A POST, PUT or PATCH handler can read a final interface parameter from a JSON body. Query parameters retain their numeric bounds. A handler that sends a body can return a record in the named response field. OpenAPI describes required, optional and nullable fields.
+
+The [shared cases](tests/http-json.mjs) exercise native HTTP, CGI and a local Worker. They check the byte limit, content type, duplicate and unknown keys, invalid text, missing fields and response shape. Plain interfaces support simple scalar fields and lists. Use a host access check for private data.
+
 ## Return a reusable calculation
 
 Source preview. A synchronous helper without type parameters can return a typed arrow that remembers a fee or another owned value. Save it in a local constant to call it again, supply it to a helper or map it over a list. The compiler rejects an attempt to keep a borrowed input.

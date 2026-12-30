@@ -47,17 +47,21 @@ __BLASTO_VISITS__export __BLASTO_HANDLER__ {
   if (!allowed.length) return reply(404, { error: 'not_found' })
   const index = routes.findIndex(route => route.method === method && route.path === pathname)
   if (index === -1) return reply(405, { error: 'method_not_allowed' })
-  if (request.body || request.headers?.has('Transfer-Encoding') ||
-      (request.headers?.get('Content-Length') ?? '0') !== '0') {
+  if (!routes[index].body && (request.body || request.headers?.has('Transfer-Encoding') ||
+      (request.headers?.get('Content-Length') ?? '0') !== '0')) {
     return reply(400, { error: 'invalid_request' })
   }
   const { params, field, result } = routes[index]
   const args = argumentsFor(search.slice(1), params)
   if (!args) return reply(400, { error: 'invalid_request' })__BLASTO_VISIT__
   try {
+    __BLASTO_READ_BODY__
     const value = __BLASTO_CALL__
-    if (result !== 'string' && !/^[0-9]+$/.test(value)) throw new Error('Invalid result')
-    return reply(200, { [field]: result === 'string' ? value : Number(value) })
+    if (routes[index].body && value === '0') return reply(400, { error: 'invalid_request' })
+    const text = routes[index].body ? value.slice(1) : value
+    if (routes[index].result_schema) return reply(200, { [field]: JSON.parse(text) })
+    if (result !== 'string' && !/^[0-9]+$/.test(text)) throw new Error('Invalid result')
+    return reply(200, { [field]: result === 'string' ? text : Number(text) })
   } catch {
     return reply(500, { error: 'calculation_failed' })
   }
