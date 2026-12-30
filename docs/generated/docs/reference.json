@@ -1241,7 +1241,7 @@
       ],
       "flags": [
         {
-          "description": "Build a browser module.",
+          "description": "Build a browser module with TypeScript declarations.",
           "name": "--emit=browser"
         },
         {

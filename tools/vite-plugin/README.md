@@ -70,3 +70,5 @@ Keep the declaration in sync with your function. A declaration for the generated
 ## Run the tests
 
 From this directory with `blasto` on your path, run `npm ci` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset.
+
+Run `npm run test:standalone` with the current source compiler to check a plain Vite project that imports the generated `blasto.mjs` directly. This separate regression test verifies that Vite copies the Wasm file and that `Blasto.load()` finds the hashed asset without the plugin.

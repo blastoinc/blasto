@@ -43,7 +43,7 @@ def check_package(cli, site, pages):
     subprocess.run(build, check=True)
     assert {p.relative_to(site).as_posix() for p in site.rglob("*") if p.is_file()} == {
         "public/index.html", "public/desk.css", "public/cart.js",
-        "public/seat-kit/blasto.mjs", "public/seat-kit/program.wasm", "cgi-bin/tickets.cgi",
+        "public/seat-kit/blasto.d.mts", "public/seat-kit/blasto.mjs", "public/seat-kit/program.wasm", "cgi-bin/tickets.cgi",
     }
     assert (site / "public/index.html").read_bytes() == pages[CGI]
     assert (site / "public/cart.js").read_bytes() == (DESK / "public/cart.js").read_bytes()

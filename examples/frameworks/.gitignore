@@ -1,0 +1,5 @@
+/kit/
+/.build-*/
+/*/dist/
+/next/.next/
+/next/out/

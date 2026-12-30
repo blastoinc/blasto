@@ -1,0 +1,23 @@
+import React, { useEffect, useState } from 'react'
+import { loadSeating } from '../seating.js'
+
+export default function Seating() {
+  const [guests, setGuests] = useState(4)
+  const [kit, setKit] = useState(null)
+  const [message, setMessage] = useState('Loading…')
+
+  useEffect(() => {
+    loadSeating().then(setKit, () => setMessage('Could not load seating.'))
+  }, [])
+
+  return (
+    <main>
+      <h1>Plan the seating</h1>
+      <p>Each row seats four people.</p>
+      <label htmlFor="guests">Guests: {guests}</label>
+      <input id="guests" type="range" min="1" max="8" disabled={!kit}
+        value={guests} onChange={event => setGuests(event.target.valueAsNumber)} />
+      <output htmlFor="guests">{kit ? kit.seating(guests) : message}</output>
+    </main>
+  )
+}

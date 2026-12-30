@@ -75,6 +75,8 @@ Write TypeScript-style code. Blasto checks it and compiles it through safe Rust 
 
 ## Try a starter
 
+[Build a seating calculator in React, Vue, Svelte or Next.js](examples/frameworks/). Move the slider from four to five guests. All four apps use the same Blasto function to switch from one row to two.
+
 [Install Blasto](#get-blasto) with Homebrew, npm or Cargo, or [run it in Docker](#run-with-docker). See the Windows row below for WinGet availability and the MSI.
 
 **Source preview.** From this checkout, run `cargo build --release --locked` and put `target/release` first on your PATH. Start a cafe API with two passing tests.
@@ -274,7 +276,7 @@ const shop = await Blasto.load();
 const rows = shop.seating(5); // "Two rows"
 ```
 
-[Build the two files](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device.
+[Build the browser module](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device. The source preview also writes [TypeScript declarations](docs/language/cli.md#check-browser-calls-with-typescript) for the functions you select.
 
 **Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/) in a Vite 7 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper.
 

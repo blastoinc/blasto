@@ -8,6 +8,12 @@ The [Vite 7 plugin](tools/vite-plugin/) builds selected helpers from trusted loc
 
 The plugin tests exercise a price change from $12 to $18 on a running dev server, the production bundle and rejected file and function selections. The plugin is private and has no published package.
 
+## Check browser calls in TypeScript
+
+In a strict TypeScript project, importing the generated JavaScript produced TS7016. Browser builds now include `blasto.d.mts`. It describes only the selected methods and keeps argument names private. TypeScript checks the call and the adapter still checks numeric ranges at runtime.
+
+The default loader now uses a literal URL for the sibling Wasm file. A production Vite 7 test under `/store/` failed on 0.8.0 because the build omitted the asset. With the source build the test found the hashed Wasm file and the correct price. The [browser test](tests/browser.mjs) checks the declaration files and runs strict TypeScript cases when supplied a path to tsc. [The language spec](spec/language.blastospec) records the new artifact in revision 88. No package or site was published.
+
 ## Put several functions in one browser module
 
 Source preview. A browser build exposed one helper, so a page with three calculations loaded three WebAssembly files. `--function` can now be repeated up to 64 times in `blasto build --emit=browser`. JavaScript gets one method per name. Browser functions can also take and return `float`.
@@ -18,6 +24,12 @@ Source preview. A browser build exposed one helper, so a page with three calcula
 - Each call still starts a fresh WebAssembly instance. In a local Node.js check, a call took about 0.14 ms and a two-function module with a float was 135 KB, or 58 KB compressed. Use it for shared rules, not for code that runs thousands of times per frame.
 
 `tests/browser.mjs` covers both functions, extreme floats, rejected values, mixed builds and rejected names. [language.blastospec](spec/language.blastospec) revision 87 records the rule for owner review. No website or package was published.
+
+## Check one seating rule in four web frameworks
+
+[React, Vue, Svelte and Next.js](examples/frameworks/) use the ticket desk's Blasto helper in a browser. Each framework owns the slider. A shared loader resolves the Wasm URL on the page origin, including the root-relative URL emitted by Next.js. The Next.js example is a static export with a client component.
+
+The Chromium tests open each production build, check the guest count at both ends and at the four-to-five boundary, and confirm the calculator disables its input when the Wasm download fails. No application or package was published.
 
 ## Keep MySQL connections on a Node.js server
 
