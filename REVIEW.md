@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Import a calculation in Vite
+
+The [Vite 7 plugin](tools/vite-plugin/) builds selected helpers from trusted local files. It passes an explicit Wasm asset URL to the browser loader. A client import can use the same method in development and in a production build under a custom base path. Server rendering and automatic TypeScript declarations for direct .blasto imports remain open.
+
+The plugin tests exercise a price change from $12 to $18 on a running dev server, the production bundle and rejected file and function selections. The plugin is private and has no published package.
+
 ## Put several functions in one browser module
 
 Source preview. A browser build exposed one helper, so a page with three calculations loaded three WebAssembly files. `--function` can now be repeated up to 64 times in `blasto build --emit=browser`. JavaScript gets one method per name. Browser functions can also take and return `float`.

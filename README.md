@@ -276,6 +276,8 @@ const rows = shop.seating(5); // "Two rows"
 
 [Build the two files](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device.
 
+**Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/) in a Vite 7 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper.
+
 **Source preview.** [Check in a pottery class](examples/check-in/) with one public calculation for the browser and the Worker. The page shows three seats left after two arrivals. Build from this checkout for `export function`. You can also [look up the latest price](examples/catalog/) with `findLast`. A free item shows zero. An item without a price shows `missing`.
 
 To share a calculation between files, [try the market example](examples/market/). In a source build, `target/release/blasto run examples/market/main.blasto -- 3` prints `375` cents for three bags of apples.
