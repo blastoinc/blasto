@@ -67,10 +67,24 @@ async fn read_json(req: &mut Request<Incoming>) -> Result<String, u16> {
 }
 
 async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, Infallible> {
+    let mut cors = BlastoCors::default();
     let result = match blasto_visit(&mut req) {
         Some(Ok(response)) => return Ok(response),
         Some(Err(status)) => Err(status),
-        None => route_request(&mut req).await,
+        None => {
+            let uri = req.uri();
+            if uri.scheme().is_none() && uri.authority().is_none() && valid_path(uri.path()) {
+                cors = cors_policy(req.method().as_str(), uri.path(), !req.body().is_end_stream(), |name| {
+                    let mut values = req.headers().get_all(name).iter();
+                    let value = values.next()?.to_str().unwrap_or("");
+                    Some(if values.next().is_none() { value.into() } else { String::new() })
+                });
+            }
+            match cors.preflight {
+                Some(status) => Err(status),
+                None => route_request(&mut req).await,
+            }
+        }
     };
     let (status, _, json) = web_response(result);
     let mut response = Response::builder()
@@ -83,6 +97,9 @@ async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, In
             "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
         )
         .header(REFERRER_POLICY, "no-referrer");
+    for (name, value) in cors.headers() {
+        response = response.header(name, value);
+    }
     if status == 405 || (status == 200 && req.method() == Method::OPTIONS) {
         response = response.header(ALLOW, allowed_methods(req.uri().path()));
     }

@@ -135,7 +135,7 @@ target/release/blasto serve cart.blasto --expect-get /cart --expect-route POST /
 
 In another terminal, run `curl -X POST 'http://127.0.0.1:3000/cart?n=3'` to get `{"size":4}`. The same path with GET and no query returns `{"result":1}`. The check needs both routes. Listing only `--expect-get /cart` fails as soon as the POST route appears. Use `--expect-route GET /cart` in place of `--expect-get /cart` if you prefer. The browser flag `--public-get` still requires a GET handler.
 
-All methods use the same numeric query rules. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto does not enable cross-origin access or authenticate callers. Keep private operations behind access checks in the host app.
+All methods use the same numeric query rules. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto keeps [cross-origin response sharing](#allow-a-browser-origin) off by default. It does not authenticate callers. Keep private operations behind access checks in the host app.
 
 ## Send a JSON object
 
@@ -173,6 +173,37 @@ The reply is `{"receipt":{"name":"Guest","total":10}}`. With `"note":"Pat"` in t
 - Send at most 1 MiB of UTF-8 JSON. Use `Content-Type: application/json` with optional `charset=utf-8`. Omit `Content-Encoding`. In CGI the web server supplies the byte count in `CONTENT_LENGTH`.
 - The same checks run on native servers, CGI and Workers. Invalid JSON, duplicate or unknown keys, missing required fields and wrong types return `400` before the helper runs. The reply omits the input. For the request and response schemas, run `target/release/blasto doc orders.blasto --openapi`.
 - The example takes a public price to demonstrate a query parameter. Look up the price on the server in a real checkout. Authenticate the caller and verify access before processing private orders.
+
+## Allow a browser origin
+
+**Source preview after 0.8.0.** A browser page running at `http://localhost:5173` might need to call a Blasto server at `http://127.0.0.1:3000`. These addresses have different origins. Use `--cors-origin` to let that page read responses from the public HTTP routes in [orders.blasto](#send-a-json-object).
+
+```sh
+target/release/blasto serve orders.blasto --expect-route POST /orders --cors-origin http://localhost:5173
+```
+
+Before sending JSON, the browser asks whether it may use POST and set the content type. Try its preflight request from another terminal.
+
+```sh
+curl -i -X OPTIONS 'http://127.0.0.1:3000/orders?price=5' \
+  -H 'Origin: http://localhost:5173' \
+  -H 'Access-Control-Request-Method: POST' \
+  -H 'Access-Control-Request-Headers: content-type'
+```
+
+The server replies with `204` and no body. It allows that origin, POST and the `Content-Type` header. A preflight skips the handler, even when you declare `@OPTIONS` on that path. An ordinary OPTIONS request still uses your route.
+
+Repeat the flag to allow another page. The compiler saves the list in server, CGI and Worker builds. Rebuild to change it.
+
+```sh
+target/release/blasto build orders.blasto --emit=worker --expect-route POST /orders \
+  --cors-origin https://app.example.org --cors-origin https://preview.example.org -o target/orders-worker
+```
+
+- Use exact HTTPS origins with lowercase ASCII domain names or dotted IPv4 addresses. For local development, `localhost`, `127.0.0.1` and `[::1]` also accept HTTP. Include a port only when it differs from the default. Leave out any trailing slash, path, query, fragment or credentials. Wildcards and `null` are errors.
+- By default the adapters send no CORS sharing headers. With a list, a supported request from a listed origin gets `Access-Control-Allow-Origin` even on input errors. Responses vary by origin. OPTIONS also varies by the requested method and headers. A preflight can request `Content-Type` only for a typed JSON body. Other requested headers, credentials and private network access are outside this preview.
+- CORS controls which browser pages can read a reply. It cannot stop callers from sending ordinary requests. Protect sensitive operations in your host app. Blasto never adds `Access-Control-Allow-Credentials` and omits sharing headers when the request carries a cookie or authorization header.
+- The flag applies to HTTP routes only. WebSocket origin checks stay in place. Classic CGI forms and live hotfix trials cannot use the flag.
 
 ## Limit a GET input
 

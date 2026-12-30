@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { checkCors, corsFlags } from './http-cors.mjs'
 import { jsonRoutes, checkJson, checkJsonSchema } from './http-json.mjs'
 import { methodRoutes, checkMethods } from './http-methods.mjs'
 import { menuCases } from './menu-cases.mjs'
@@ -77,7 +78,7 @@ function checkResponse(paths, path, method, status, body) {
 const binary = join(cwd, process.platform === 'win32' ? 'server.exe' : 'server')
 
 function buildServer(file) {
-  execFileSync(cli, ['build', file, '--emit=server', '--release', '-o', binary],
+  execFileSync(cli, ['build', file, '--emit=server', '--release', ...corsFlags, '-o', binary],
     { cwd, stdio: 'inherit', timeout: 150000 })
   for (const flags of [
     ['--watch-ms', '+1'], ['--watch-ms', '0'], ['--watch-ms', '5', '--watch-ms', '6'],
@@ -234,7 +235,7 @@ ${menu}
     ['/share?item=255&total=65535', 200, { share: 257 }],
   ]
   const cgi = join(cwd, process.platform === 'win32' ? 'shop.cgi.exe' : 'shop.cgi')
-  execFileSync(cli, ['build', 'custom.blasto', '--emit=cgi', '-o', cgi], { cwd })
+  execFileSync(cli, ['build', 'custom.blasto', '--emit=cgi', ...corsFlags, '-o', cgi], { cwd })
   for (const [path, status, expected] of queries) {
     const [route, query] = path.split('?')
     const response = execFileSync(cgi, [], {
@@ -246,6 +247,8 @@ ${menu}
     assert.deepEqual(JSON.parse(body), expected, path)
   }
   function sendCGI(path, { method, body, headers: request = {} }) {
+    const http = Object.fromEntries(Object.entries(request)
+      .map(([name, value]) => ['HTTP_' + name.toUpperCase().replaceAll('-', '_'), value]))
     const length = Buffer.byteLength(body ?? '')
     const [route, query = ''] = path.split('?')
     // Use a file so the CGI program may reject the headers before reading stdin.
@@ -257,20 +260,23 @@ ${menu}
       response = execFileSync(cgi, [], {
         cwd, encoding: 'utf8', stdio: [input, 'pipe', 'pipe'],
         env: { REQUEST_METHOD: method, PATH_INFO: route, QUERY_STRING: query,
-          CONTENT_TYPE: request['content-type'], HTTP_CONTENT_ENCODING: request['content-encoding'],
+          ...http, CONTENT_TYPE: request['content-type'],
           CONTENT_LENGTH: String(length), SystemRoot: process.env.SystemRoot },
       })
     } finally {
       closeSync(input)
     }
     const [headers, text] = response.split('\r\n\r\n')
-    return new Response(text, {
-      status: Number(headers.match(/^Status: (\d+) /)[1]),
+    const status = Number(headers.match(/^Status: (\d+) /)[1])
+    if (status === 204) assert.equal(text, '')
+    return new Response(status === 204 ? null : text, {
+      status,
       headers: headers.split('\r\n').map(line => line.split(/: (.*)/).slice(0, 2)),
     })
   }
   await checkMethods(sendCGI)
   await checkJson(sendCGI)
+  await checkCors(sendCGI)
   assert.equal(sendCGI('/cart?n=2', { method: 'post' }).status, 405)
   buildServer('custom.blasto')
   for (const threads of [undefined, 1]) {
@@ -280,6 +286,7 @@ ${menu}
         { ...init, signal: AbortSignal.timeout(5000) })
       await checkMethods(send)
       await checkJson(send)
+      await checkCors(send)
       const slow = connect(port, '127.0.0.1')
       try {
         await once(slow, 'connect')

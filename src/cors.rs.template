@@ -1,0 +1,70 @@
+// CORS governs what a browser can read. Ordinary requests keep their usual
+// routing and input checks. Only a preflight can finish before dispatch.
+#[derive(Default)]
+struct BlastoCors {
+    vary: Option<&'static str>,
+    origin: Option<&'static str>,
+    method: Option<&'static str>,
+    content_type: bool,
+    preflight: Option<u16>,
+}
+
+impl BlastoCors {
+    fn headers(&self) -> impl Iterator<Item = (&'static str, &'static str)> {
+        [
+            ("Vary", self.vary),
+            ("Access-Control-Allow-Origin", self.origin),
+            ("Access-Control-Allow-Methods", self.method),
+            ("Access-Control-Allow-Headers", self.content_type.then_some("Content-Type")),
+        ].into_iter().filter_map(|(name, value)| Some((name, value?)))
+    }
+}
+
+fn cors_policy(
+    method: &str,
+    path: &str,
+    has_body: bool,
+    header: impl Fn(&str) -> Option<String>,
+) -> BlastoCors {
+    let mut policy = BlastoCors::default();
+    if CORS_ORIGINS.is_empty() {
+        return policy;
+    }
+    policy.vary = Some(if method == "OPTIONS" {
+        "Origin, Access-Control-Request-Method, Access-Control-Request-Headers"
+    } else {
+        "Origin"
+    });
+    let allowed = allowed_methods(path);
+    let origin = header("origin");
+    let trusted = CORS_ORIGINS.iter().copied()
+        .find(|value| Some(*value) == origin.as_deref());
+    let credentials = header("authorization").is_some() || header("cookie").is_some()
+        || header("proxy-authorization").is_some();
+    let requested = header("access-control-request-method");
+    let headers = header("access-control-request-headers");
+    let private = header("access-control-request-private-network").is_some();
+    if method == "OPTIONS" && (requested.is_some() || headers.is_some() || private) {
+        policy.preflight = Some(403);
+        if trusted.is_none() || credentials || private || has_body {
+            return policy;
+        }
+        let Some(requested) = requested else { return policy };
+        let Some(target) = allowed.split(", ").find(|name| !name.is_empty() && *name == requested) else {
+            policy.preflight = Some(if allowed.is_empty() { 404 } else { 405 });
+            return policy;
+        };
+        if let Some(header) = headers {
+            if !has_json_body(target, path) || !header.trim().eq_ignore_ascii_case("content-type") {
+                return policy;
+            }
+            policy.content_type = true;
+        }
+        policy.method = Some(target);
+        policy.origin = trusted;
+        policy.preflight = Some(204);
+    } else if !credentials && check_method(method, allowed).is_ok() {
+        policy.origin = trusted;
+    }
+    policy
+}

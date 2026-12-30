@@ -372,7 +372,17 @@ fn fresh_start(program: &Translation) -> String {
 }
 
 // The list comes only from checked annotations, in declaration order.
-fn allow_methods(program: &mut Translation) {
+fn allow_methods(program: &mut Translation, opt: &crate::Options) {
+    let origins = opt
+        .cors_origins
+        .iter()
+        .map(|s| quoted(s))
+        .collect::<Vec<_>>()
+        .join(",");
+    program.emit(1, &format!("const CORS_ORIGINS: &[&str] = &[{origins}];"));
+    for line in include_str!("cors.rs.template").lines() {
+        program.emit(1, line);
+    }
     let mut paths = std::collections::BTreeMap::<String, Vec<&str>>::new();
     for route in &program.routes {
         paths
@@ -455,8 +465,8 @@ fn visits(program: &mut Translation) -> &'static str {
     include_str!("visit.rs.template")
 }
 
-pub fn add_cgi(program: &mut Translation) {
-    allow_methods(program);
+pub fn add_cgi(program: &mut Translation, opt: &crate::Options) {
+    allow_methods(program, opt);
     dispatch(program, "fn dispatch");
     program.rust.push_str(include_str!("json.rs"));
     program.rust.push_str(include_str!("query.rs.template"));
@@ -471,7 +481,7 @@ pub fn compile(
 ) -> Result<PathBuf, Failure> {
     let modules = crate::stdlib::link(&mut program, crate::stdlib::Host::Server);
     crate::stdlib::require_crates(&modules)?;
-    allow_methods(&mut program);
+    allow_methods(&mut program, opt);
     // Resolve only known routes to static handler names for local monitoring.
     program.emit(
         1,

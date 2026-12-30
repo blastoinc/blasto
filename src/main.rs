@@ -3,6 +3,7 @@ mod backend;
 mod browser;
 mod builtins;
 mod connect;
+mod cors;
 mod d1;
 mod diff;
 mod documentation;
@@ -81,6 +82,8 @@ Usage:
   Source preview: HTTP and WebSocket routes are public. Check the full set with
     --expect-get /path or --expect-route METHOD /path, repeated for each route.
     Use check, serve, Worker doctor or a server, CGI or Worker build.
+  Source preview: allow one exact browser origin with --cors-origin https://app.example.org.
+    Repeat with serve or a server, CGI or Worker build. No credentials or wildcards.
   blasto spec check <spec.json> [--json]   Validate rules offline. See blasto spec --help
   blasto spec describe [folder | file...] [--language name] [--out file] [--ai [claude|codex|saved]]
     Describe the app offline by default. Only --ai sends the specs to an AI.
@@ -227,6 +230,7 @@ struct Options {
     persistent: bool,
     npm_package: Option<String>,
     expected_routes: std::collections::BTreeSet<(String, String)>,
+    cors_origins: std::collections::BTreeSet<String>,
     reply: Option<PathBuf>,
     request: Option<PathBuf>,
     hidden_tests: Option<PathBuf>,
@@ -483,6 +487,13 @@ impl Options {
                             .into(),
                     );
                 }
+                ("serve" | "build", "--cors-origin") => {
+                    let origin = args.next().filter(|value| cors::valid_origin(value))
+                        .ok_or("give --cors-origin an exact HTTPS origin, like https://app.example.org, or HTTP on localhost")?;
+                    if !opt.cors_origins.insert(origin) {
+                        return Err("list each --cors-origin just once".into());
+                    }
+                }
                 ("check" | "serve" | "build" | "doctor", "--expect-get" | "--expect-route") => {
                     let method = if arg == "--expect-get" {
                         "GET".to_owned()
@@ -728,6 +739,13 @@ impl Options {
         }
         if matches!(opt.emit, Emit::Server) && opt.target.is_some() {
             return Err("server builds currently support only the host, omit --target".into());
+        }
+        if !opt.cors_origins.is_empty()
+            && (opt.live_hotfix
+                || command == "build"
+                    && !matches!(opt.emit, Emit::Server | Emit::Worker | Emit::Cgi))
+        {
+            return Err("use --cors-origin with serve or a server, CGI or Worker build, outside live hotfix trials".into());
         }
         if !opt.expected_routes.is_empty() {
             if command == "build" && !matches!(opt.emit, Emit::Server | Emit::Worker | Emit::Cgi) {
@@ -1203,6 +1221,12 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
     {
         return Err(backend::Failure::new("route", "no @GET routes found"));
     }
+    if !opt.cors_origins.is_empty() && code.routes.iter().all(|route| route.websocket) {
+        return Err(backend::Failure::new(
+            "route",
+            "--cors-origin requires an HTTP route",
+        ));
+    }
     if opt.openapi && code.routes.iter().all(|route| route.websocket) {
         return Err(backend::Failure::new("route", "no @GET routes found"));
     }
@@ -1238,7 +1262,7 @@ fn compile_and_run(command: &str, opt: &Options) -> Result<ExitCode, backend::Fa
         stdlib::link(&mut code, stdlib::Host::Cli);
         code.emit(1, "fn main() { blasto_original_main(); }");
     } else if matches!(opt.emit, Emit::Cgi) {
-        web::add_cgi(&mut code);
+        web::add_cgi(&mut code, opt);
     }
     let artifact = if matches!(opt.emit, Emit::Server) {
         // Report source-mapped errors before downloading or compiling any HTTP crates.

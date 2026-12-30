@@ -2550,6 +2550,87 @@ fn doc_refuses_invalid_input_with_the_same_diagnostics_as_check() {
 }
 
 #[test]
+fn cors_build_rejects_ambiguous_origins_and_unsupported_outputs() {
+    let work = Work::new();
+    let file = "service.blasto";
+    fs::write(
+        work.0.join(file),
+        r#"@GET("/") function marks(): u8 { return 1; } function main(): void {}"#,
+    )
+    .unwrap();
+    for origin in [
+        "*",
+        "null",
+        "https://*.example.test",
+        "http://example.test",
+        "https://user:private@app.example.test",
+        "https://APP.example.test",
+        "https://app.example.test/",
+        "https://app.example.test/path",
+        "https://app.example.test?x",
+        "https://app.example.test#fragment",
+        "https://app.example.test.",
+        "https://app.example.test:443",
+        "https://app.example.test:080",
+        "http://localhost:80",
+        "http://localhost:65536",
+        "https://app..test",
+        "https://app.test\r\nX: value",
+        "http://localhost.example.org",
+        "https://127.1",
+        "http://[::1]@evil.test",
+    ] {
+        let out = work.output(&[
+            "build",
+            file,
+            "--emit=cgi",
+            "--cors-origin",
+            origin,
+            "-o",
+            "app.cgi",
+        ]);
+        assert!(!out.status.success(), "{origin:?}");
+        let error = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            error.contains("--cors-origin") && !error.contains("private"),
+            "{error}"
+        );
+    }
+    for args in [
+        &["build", file, "--emit=worker-module"][..],
+        &["build", file, "--emit=browser", "--function", "marks"],
+        &["build", file],
+        &[
+            "build",
+            file,
+            "--emit=cgi",
+            "--cors-origin",
+            "https://app.example.test",
+        ],
+    ] {
+        let out = work.output(&[args, &["--cors-origin", "https://app.example.test"]].concat());
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--cors-origin"));
+    }
+    // A valid allowlist cannot bypass the public route review before serving.
+    let out = work.output(&[
+        "serve",
+        file,
+        "--expect-get",
+        "/other",
+        "--cors-origin",
+        "http://[::1]:8080",
+        "--cors-origin",
+        "http://127.0.0.1",
+        "--cors-origin",
+        "https://app.example.test:8443",
+    ]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected public GET /"));
+    assert_eq!(fs::read_dir(&work.0).unwrap().count(), 1);
+}
+
+#[test]
 fn pin_http_methods_even_when_the_path_is_unchanged() {
     let work = Work::new();
     let file = "cart.blasto";
