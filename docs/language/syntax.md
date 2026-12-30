@@ -787,6 +787,34 @@ Write `async function` and give the helper a result such as `Promise<u32>`. The 
 - The program runs on the caller's thread. There is no automatic background execution or parallelism. Existing file, network and database calls still block. Checked arithmetic failures stop the calculation. All awaited calls share the caller's loop limit.
 - Keep web routes, browser entry points and list callbacks synchronous. Promises stay local. Helpers take ordinary inputs and typed callbacks. They cannot take a promise as input.
 
+### Wait for two calculations
+
+**Source preview after 0.8.0.** A customer removes coffee from an order. Cancel that calculation and get the prices of the other two items in order.
+
+```blasto
+async function charge(price: u32): Promise<u32> {
+    return price + 2;
+}
+
+async function main(): Promise<void> {
+    const tea = charge(3);
+    const cake = charge(6);
+    const coffee = charge(4);
+    coffee.cancel();
+    const prices = await Promise.all([tea, cake]);
+    console.log(JSON.stringify(prices));
+}
+```
+
+```output
+[5,8]
+```
+
+- Write `await Promise.all([tea, cake])` for exactly two promises with the same result type. You can also write the calls directly, as in `await Promise.all([charge(3), charge(6)])`. The result is a list in input order, even when the second calculation finishes first.
+- Call `coffee.cancel();` on a saved promise before awaiting it. This releases its borrowed inputs and skips the helper body. Arguments have already been evaluated. Awaiting or cancelling consumes the promise. A consumed promise cannot be used again.
+- Both calculations share one thread and the caller's loop limit. The program gives each unfinished calculation a turn until both finish. They can take turns at an async helper's first wait and at nested waits. A long loop or a blocking call still holds up the other calculation.
+- A failure stops the pair. No background work remains. The [usual limits on a list](#check-the-list-size) apply to the combined result. Cancellation cannot interrupt a running helper or reverse completed actions.
+
 ### Process list items in parallel
 
 **Native source preview after 0.5.0.** If each item takes a lot of work, you can split the list across CPU workers. For example, `[2, 3, 5].parallelMap(n => n * 2, 2)` produces `[4, 6, 10]` in that order. Use ordinary `.map()` for a small job like this. Starting threads takes time.
@@ -2303,7 +2331,7 @@ conversion = integer_type | "checked_u8" | "checked_u16" | "checked_u32" | "chec
            | "checked_i8" | "checked_i16" | "checked_i32" | "checked_i64" | "float" | "f64"
 block   = "{" { statement } "}"
 statement = binding ";" | action | rust_block [ ";" ]
-action  = (assign | call | print | fail | "break" | "continue" | "return" [ expr ]) ";"
+action  = (assign | call | cancel | print | fail | "break" | "continue" | "return" [ expr ]) ";"
         | branch | loop | match_steps
 body    = block | action | rust_block [ ";" ]
 binding = declaration name [ ":" type ] "=" expr | json_guard
@@ -2374,7 +2402,10 @@ argument = expr | helper_name | local_name
 new     = "new" ("Map" [ "<" key "," type ">" ] "(" ")" | "Set" [ "<" key ">" ] "(" [ expr ] ")")
 async_call = ? call to a declared async helper ?
 pending = ? name of a promise saved in a local const ?
-primary = "await" (async_call | pending)
+cancel  = pending "." "cancel" "(" ")"
+promise = async_call | pending
+pair    = "Promise.all" "(" "[" promise "," promise [ "," ] "]" [ "," ] ")"
+primary = "await" (promise | pair)
         | decimal | float | string | template | "true" | "false" | name | list | "(" expr ")"
         | object | call | conversion "(" expr ")" | new | match_value | enum_name "." interface_name [ args ]
         | rust_block | "rust" "(" item ")" "{" rust_code "}"

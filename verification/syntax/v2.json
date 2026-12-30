@@ -1188,6 +1188,82 @@
       "args": [],
       "stdout": "2\n",
       "tests": 0
+    },
+    {
+      "name": "cooperative-main",
+      "source": [
+        "async function slow(n: u32): Promise<u32> {",
+        "    return await next(n);",
+        "}",
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function prices(): Promise<u32[]> {",
+        "    const left = slow(3);",
+        "    const right = next(7);",
+        "    return await Promise.all([left, right]);",
+        "}",
+        "test(await prices()[0] === 4);",
+        "test(await Promise.all([slow(2), next(5)])[1] === 6);",
+        "async function main(): Promise<void> {",
+        "    const results = await prices();",
+        "    console.log(JSON.stringify(results));",
+        "    const pair = await Promise.all([next(2), slow(6)]);",
+        "    pair.push(9);",
+        "    console.log(JSON.stringify(pair));",
+        "}"
+      ],
+      "stdout": "[4,8]\n[3,7,9]\n",
+      "tests": 2
+    },
+    {
+      "name": "cooperative-drop",
+      "source": [
+        "async function count(items: u32[]): Promise<u32> { return items.length; }",
+        "async function failNow(n: u32): Promise<u32> { return 1 / n; }",
+        "async function size(): Promise<u32> {",
+        "    const doomed = failNow(0);",
+        "    doomed.cancel();",
+        "    const prices: u32[] = [2, 3];",
+        "    const pending = count(prices);",
+        "    pending.cancel();",
+        "    prices.push(5);",
+        "    return await count(prices);",
+        "}",
+        "test(await size() === 3);",
+        "async function main(): Promise<void> {",
+        "    console.log(await size());",
+        "}"
+      ],
+      "stdout": "3\n",
+      "tests": 1
+    },
+    {
+      "name": "cooperative-records",
+      "source": [
+        "interface Product { title: string; }",
+        "async function make(title: string): Promise<Product> { return { title }; }",
+        "async function main(): Promise<void> {",
+        "    const request = make(\"Tea\");",
+        "    const items = await Promise.all([request, make(\"Coffee\")]);",
+        "    console.log(items[0].title);",
+        "    console.log(items[1].title);",
+        "}"
+      ],
+      "stdout": "Tea\nCoffee\n",
+      "tests": 0
+    },
+    {
+      "name": "cooperative-old",
+      "source": [
+        "async function main(): Promise<void> {",
+        "    const one = 1;",
+        "    one.cancel();",
+        "    console.log(await Promise.all([2,3,4]));",
+        "}",
+        "function one.cancel(): void { console.log(\"Cancel\"); }",
+        "async function Promise.all(numbers: u32[]): Promise<u32> { return numbers.length; }"
+      ],
+      "stdout": "Cancel\n3\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -2877,6 +2953,120 @@
       ],
       "line": 1,
       "code": "parse"
+    },
+    {
+      "name": "reject-cooperative-missing",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    const result = await Promise.all([x]);",
+        "}"
+      ],
+      "line": 4,
+      "code": "parse"
+    },
+    {
+      "name": "reject-cooperative-extra",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    const result = await Promise.all([x, next(2), next(3)]);",
+        "}"
+      ],
+      "line": 4,
+      "code": "parse"
+    },
+    {
+      "name": "reject-cooperative-value",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    const plain = 1;",
+        "    const result = await Promise.all([x, plain]);",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-cooperative-same",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    const result = await Promise.all([x, x]);",
+        "}"
+      ],
+      "line": 4,
+      "code": "compile"
+    },
+    {
+      "name": "reject-cooperative-mixed",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function label(): Promise<string> { return \"Tea\"; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    const result = await Promise.all([x, label()]);",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-cooperative-reuse",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    const result = await Promise.all([x, next(2)]);",
+        "    console.log(await x);",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-cooperative-cancel-twice",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    x.cancel();",
+        "    x.cancel();",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-cooperative-cancel-first",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    x.cancel();",
+        "    const result = await Promise.all([x, next(2)]);",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-cooperative-cancel-after",
+      "source": [
+        "async function next(n: u32): Promise<u32> { return n + 1; }",
+        "async function main(): Promise<void> {",
+        "    const x = next(1);",
+        "    console.log(await x);",
+        "    x.cancel();",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
     }
   ]
 }

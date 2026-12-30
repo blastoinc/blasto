@@ -39,3 +39,36 @@ async fn blasto_yield_once() {
     })
     .await
 }
+
+// Both children belong to this wait. Poll each unfinished child once per
+// turn. Keep the earlier answer in its own slot until both are available.
+async fn blasto_join<T: BlastoItem>(
+    left: impl std::future::Future<Output = T>,
+    right: impl std::future::Future<Output = T>,
+) -> BlastoList<T> {
+    use std::task::Poll;
+    let mut left = std::pin::pin!(left);
+    let mut right = std::pin::pin!(right);
+    let mut first = None;
+    let mut second = None;
+    std::future::poll_fn(|cx| {
+        if first.is_none() {
+            if let Poll::Ready(value) = left.as_mut().poll(cx) {
+                first = Some(value);
+            }
+        }
+        if second.is_none() {
+            if let Poll::Ready(value) = right.as_mut().poll(cx) {
+                second = Some(value);
+            }
+        }
+        match (first.take(), second.take()) {
+            (Some(a), Some(b)) => Poll::Ready(blasto_collect([a, b])),
+            pending => {
+                (first, second) = pending;
+                Poll::Pending
+            }
+        }
+    })
+    .await
+}

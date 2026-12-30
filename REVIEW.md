@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Wait for two calculations or cancel a saved call
+
+Source preview. Awaiting a pair runs two deferred calculations cooperatively on the calling thread. Each receives one poll per turn until it finishes. Their results stay in input order. Cancelling a saved call releases its borrowed inputs before the body runs.
+
+[Runtime tests](tests/cooperative_promises.rs) check polling order and cleanup after failure. Syntax and CLI cases cover single use, matching result types and the shared loop budget. Blocking operations still block both calculations. Cancellation is available before work begins.
+
 ## Declare HTTP methods on a shared path
 
 Source preview. Each public operation has an explicit method and path. A route list containing only GET fails if another method appears on the same path. POST, PUT, PATCH, DELETE, HEAD and OPTIONS share the existing numeric query checks and reject request bodies. Access checks remain the host's responsibility.

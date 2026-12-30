@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 101,
+  "revision": 102,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -123,7 +123,7 @@
     },
     {
       "id": "decl.async-helpers",
-      "rule": "After 0.8.0, async helpers return Promise<T> for a value type T and async main returns Promise<void>. Calls evaluate arguments immediately and defer the body. Within an async function, await a call directly or save it in a local const and await it once. A test expression may also await a call. Work left unawaited is dropped. Calls share the caller’s thread and loop limit and propagate failure. Routes, selected browser entries and synchronous callbacks cannot be async.",
+      "rule": "After 0.8.0, async helpers return Promise<T> for a value type T and async main returns Promise<void>. Calls evaluate arguments immediately and defer the body. Within an async function, await a call directly or save it in a local const and await it once. A test expression may also await a call. Work left unawaited is dropped. Calling pending.cancel() consumes a saved promise before execution. Awaiting Promise.all([left, right]) takes two promises of the same result type. Each turn polls both unfinished calculations once. The list keeps argument order. Failure drops unfinished work. Calls share the caller’s thread and loop limit and propagate failure. Routes, selected browser entries and synchronous callbacks cannot be async.",
       "severity": "must"
     },
     {

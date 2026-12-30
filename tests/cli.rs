@@ -4409,3 +4409,56 @@ async function main(): Promise<void> {
     assert!(String::from_utf8_lossy(&result.stderr).contains("synchronous helper"));
     assert!(!work.0.join("site").exists());
 }
+
+#[test]
+fn cooperative_promises_share_a_budget_and_skip_cancelled_calls() {
+    let work = Work::new();
+    let file = "pair.blasto";
+    fs::write(
+        work.0.join(file),
+        r#"async function steps(n: u32): Promise<u32> {
+    for (let i = 0; i < n; i++) {}
+    return n;
+}
+async function total(): Promise<u32> {
+    const unused = steps(100);
+    unused.cancel();
+    const left = steps(2);
+    const right = steps(1);
+    const pair = await Promise.all([left, right]);
+    return pair[0] + pair[1];
+}
+test(await total() === 3);
+test(await total() === 3);
+async function main(): Promise<void> { console.log(await total()); }"#,
+    )
+    .unwrap();
+    let report = work.ok(&["test", file, "--loop-limit", "3", "--coverage", "--json"]);
+    let result: serde_json::Value = serde_json::from_str(&report).unwrap();
+    assert_eq!(result["coverage"]["calls"]["steps"], 4);
+    let over = work.output(&["test", file, "--loop-limit", "2", "--json"]);
+    assert!(!over.status.success());
+    assert!(String::from_utf8_lossy(&over.stdout).contains("loop limit exceeded (2 iterations)"));
+}
+
+#[test]
+fn cooperative_promises_propagate_an_error_from_either_child() {
+    let work = Work::new();
+    let file = "pair.blasto";
+    for pair in ["next(255), next(1)", "next(1), next(255)"] {
+        let source = format!(
+            "async function next(n: u8): Promise<u8> {{ return n + 1; }}\n\
+             async function main(): Promise<void> {{\n\
+                 const items = await Promise.all([{pair}]);\n\
+                 console.log(items[0]);\n\
+             }}"
+        );
+        fs::write(work.0.join(file), source).unwrap();
+        let result = work.output(&["run", file, "--release"]);
+        assert!(!result.status.success() && result.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("overflow"),
+            "{result:?}"
+        );
+    }
+}
