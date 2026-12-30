@@ -6,6 +6,8 @@ The framework draws the controls and keeps track of the guest count. No AI or AP
 
 For typed props, server rendering and retry after a failed load, try the [React 19 hook and component factory](../../tools/react/README.md) with the same seating rule.
 
+To build JSX and TSX components that import a calculation directly, try the [React Vite preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite). Its production build checks props against the latest Blasto types.
+
 ## Start one app
 
 Use Node.js 22.12 or later, npm, Rust 1.88 or later and the Blasto compiler.

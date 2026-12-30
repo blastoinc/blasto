@@ -147,6 +147,10 @@ Source preview. A browser build exposed one helper, so a page with three calcula
 
 Chromium and strict TypeScript checks cover concurrent calls, 64-bit integers, invalid inputs, recovery, missing files, unreadable replies and cleanup. No package was published.
 
+## Compile JSX and TSX with a Blasto import
+
+The [React preset](tools/react/README.md#build-jsx-and-tsx-with-vite) checks components against the generated declarations before a production build writes assets. [Tests](tools/react/vite.test.mjs) cover JSX props, a changed function signature, missing Wasm, recovery, text escaping and deployment below a subdirectory. The component source remains JSX or TSX in a React client app. Blasto compiles the calculation to Wasm.
+
 ## Check one seating rule in four web frameworks
 
 [React, Vue, Svelte and Next.js](examples/frameworks/) use the ticket desk's Blasto helper in a browser. Each framework owns the slider. A shared loader resolves the Wasm URL on the page origin, including the root-relative URL emitted by Next.js. The Next.js example is a static export with a client component.

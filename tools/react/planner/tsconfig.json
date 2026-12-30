@@ -1,0 +1,15 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "allowArbitraryExtensions": true,
+    "allowJs": true,
+    "checkJs": true,
+    "jsx": "react-jsx",
+    "types": ["react"]
+  },
+  "include": ["src"]
+}

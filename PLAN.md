@@ -679,6 +679,10 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 | C# / .NET / NuGet | Typed methods, value types, records and simple generics | Reflection, dynamic dispatch requiring the CLR, framework services and native interop |
 | Rust / Cargo | Start with reviewed safe crate adapters. Translate a small source subset only when useful. | Procedural macros, unsafe internals and unsupported ownership patterns |
 
+### Build React components with a Blasto calculation
+
+The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vite 7 to compile JSX and TSX and the Blasto compiler to build the calculation. Check props and function inputs against fresh declarations before writing the production files. Keep direct imports in the browser and use the prebuilt bridge for server rendering.
+
 ### Mix languages at module boundaries
 
 Use a typed binding before attempting to translate a working dependency. The [browser runner](https://blasto.dev/runner.js) already lets JavaScript instantiate the three approved WebAssembly examples. It provides a narrow WASI output interface. The [browser compiler](src/browser.rs) builds a typed JavaScript interface for up to 64 selected helpers, including floats, records and arrays. Use [a private npm package](docs/language/cli.md#share-a-private-npm-package) to install the same helpers in a Node.js service and a browser app. The loader starts a new Wasm instance per call by default. For frequent calls, `--persistent` reuses a WASI reactor until a trap. Check instance counts, budgets, isolation between loads and recovery in [the browser tests](tests/browser.mjs). Measure memory growth on long sessions before considering any change to the default. Direct application exports and native bindings remain open.

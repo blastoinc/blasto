@@ -1,0 +1,9 @@
+export function total(count: u8): u32 {
+    return u32(count) * 4;
+}
+
+test(total(3) === 12);
+
+function main(): void {
+    console.log(total(3));
+}
