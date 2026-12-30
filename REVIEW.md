@@ -12,7 +12,7 @@ Source preview. Generate a header and a shared library for the host. The ABI pas
 
 A [browser helper](docs/language/cli.md#supply-a-javascript-callback) can call a synchronous JavaScript function supplied for one call. A fixed Wasm import carries two integers and returns one integer. The application still forbids unsafe code. The host guards against reentry and checks every result. A Web Worker message cannot carry a function.
 
-[Browser checks](tests/browser_records.mjs) cover fresh and persistent instances, large unsigned values, multiple callbacks, invalid results, exceptions, recovery and strict TypeScript. The [worker test](tools/browser-worker/test.mjs) checks the main thread in Chromium and the worker type boundary. General npm imports in Blasto source remain open.
+[Browser checks](tests/browser_records.mjs) cover fresh and persistent instances, large unsigned values, multiple callbacks, invalid results, rejected promises from another JavaScript realm, exceptions, recovery and strict TypeScript. The [worker test](tools/browser-worker/test.mjs) checks the main thread in Chromium and the worker type boundary. General npm imports in Blasto source remain open.
 
 ## Limit native SQL replies while reading rows
 

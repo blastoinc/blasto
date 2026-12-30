@@ -6,6 +6,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { runInNewContext } from 'node:vm'
 
 const cwd = mkdtempSync(join(tmpdir(), 'blasto records '))
 const compiler = resolve(process.argv[2])
@@ -69,7 +70,12 @@ function main(): void {}`
       assert.equal(methods.unchanged(4), 4)
     }
     assert.throws(() => methods.adjust([1], async () => { throw new Error('async') }), /synchronous u32/)
+    let called = false
+    assert.throws(() => methods.adjust([1], () => ({ then() { called = true } })), /synchronous u32/)
+    const fromOtherRealm = runInNewContext('async () => { throw new Error("other realm") }')
+    assert.throws(() => methods.adjust([1], fromOtherRealm), /synchronous u32/)
     await new Promise(resolve => setImmediate(resolve))
+    assert.equal(called, false)
     assert.throws(() => methods.adjust([1], () => { throw 'bad input' }), e => e.cause === 'bad input')
     assert.throws(() => methods.adjust([1], methods.unchanged), e => /same Blasto module/.test(e.cause))
     assert.deepEqual(methods.adjust([2], n => n * 3), [6])

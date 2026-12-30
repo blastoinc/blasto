@@ -148,8 +148,14 @@ async function load(source = new URL('./program.wasm', import.meta.url)) {
       }
       // A mistaken async callback must not also leave an unhandled
       // rejection after the caller has caught the synchronous type error.
-      if (value instanceof Promise) {
-        value.catch(() => {})
+      if (value !== null && typeof value === 'object') {
+        // The built-in recognizes promises from iframes and other realms
+        // without invoking a then or catch property on an arbitrary object.
+        try {
+          Promise.prototype.then.call(value, undefined, () => {})
+        } catch {
+          // Ordinary objects also fail the synchronous result check.
+        }
         throw new TypeError('Blasto callback result must be a synchronous u32')
       }
       return integer('u32', value, 'Blasto callback result')
