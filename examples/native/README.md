@@ -42,4 +42,4 @@ Every error sets `value` to zero. Checked arithmetic stays enabled in release bu
 
 [Swift](Price.swift) expects `blasto.h` in a bridging header and the matching library linked into the target. [Kotlin/Native](Price.kt) uses [a cinterop definition](blasto.def) with the kit on the C include and library search paths. Both adapters keep the integer inputs wide and check the status before using the result.
 
-These sketches have not been tested on Apple or Android devices. The build produces a library for the compiler host. There is no XCFramework, Android SDK package, JNI binding or mobile signing step. A Linux library cannot be shipped directly in a phone app.
+These sketches have not been tested on Apple or Android devices. The build produces a library for the compiler host. The [JVM package and Swift checks](../mobile/README.md) include a JNI binding for Linux. There is no XCFramework, Android SDK package or mobile signing step. A Linux library cannot be shipped directly in a phone app.

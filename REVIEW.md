@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the price library on a JVM
+
+The [JNI example](examples/mobile/README.md) packages the host library and a Java class for Kotlin callers. Linux JVM tests exercise the same 606 prices, invalid arguments, status mapping and recovery. Swift also has a status adapter and host fixture.
+
+Kotlin/JVM 2.2.21 with OpenJDK 21 and Swift 6.2 each passed all 606 prices on Linux x86-64. Android and iOS device checks remain open.
+
 ## Remember a display preference in a Worker
 
 The [temperature example](examples/middleware/README.md) keeps a unit preference in a seven-day cookie. The host adds headers to successful same-origin HTTPS replies. It does not identify users or manage sign-in.
