@@ -158,6 +158,8 @@ impl<'a> Parser<'a> {
             && self.failure_statement(output, &indent)?
         {
             return Ok(true);
+        } else if let Some(cancel) = self.cancel_promise()? {
+            output.emit(line, &format!("{indent}{cancel}"));
         } else if self.list_update(output, &indent)? {
             // List updates consume their own semicolon.
         } else if let Some((callee, _)) = self.helper_call_start() {
