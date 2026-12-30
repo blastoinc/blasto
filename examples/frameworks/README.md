@@ -4,6 +4,8 @@ Four guests fit in one row. Move the slider to five and the page shows **Two row
 All four apps call the same [Blasto function](../browser/client/rows.blasto) on your device.
 The framework draws the controls and keeps track of the guest count. No AI or API server is involved.
 
+For typed props, server rendering and retry after a failed load, try the [React 19 hook and component factory](../../tools/react/README.md) with the same seating rule.
+
 ## Start one app
 
 Use Node.js 22.12 or later, npm, Rust 1.88 or later and the Blasto compiler.
