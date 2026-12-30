@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Import a calculation in Vite
 
-The [Vite 7 plugin](tools/vite-plugin/) builds selected helpers from trusted local files. It passes an explicit Wasm asset URL to the browser loader. A client import can use the same method in development and in a production build under a custom base path. Server rendering and automatic TypeScript declarations for direct .blasto imports remain open.
+The [Vite 7 plugin](tools/vite-plugin/) builds selected helpers from trusted local files. It passes an explicit Wasm asset URL to the browser loader. A client import can use the same method in development and in a production build under a custom base path. Server rendering remains open. In a source build, set `declarations: true` to write TypeScript declarations for the named imports next to each entry. The plugin refuses to replace handwritten or edited files.
 
 The plugin tests exercise a price change from $12 to $18 on a running dev server, the production bundle and rejected file and function selections. The plugin is private and has no published package.
 
