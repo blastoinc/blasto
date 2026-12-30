@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a calculation local
+
+Source preview. A typed local arrow can capture a fee, adjust one price and then adjust every price in a list. The compiler resolves local names before file helpers and keeps their scopes separate. A capture is read-only through the last use of the arrow. Function parameters in user-defined helpers and returning an arrow remain open.
+
+[Syntax fixtures](verification/syntax/v2.json) check calls, callback results and rejected inputs. [Browser tests](tests/browser_records.mjs) vary the fee, trigger overflow and try again. [Parallel map tests](tests/parallel_map.rs) check native callback execution.
+
 ## Allow a missing record field
 
 Source preview. A guest can omit a name. An optional field requires a fallback or an explicit presence check when read. JSON skips absent fields. Explicit null remains invalid. Browser builds include the optional keys in the signature and mark the fields in the generated TypeScript interface.

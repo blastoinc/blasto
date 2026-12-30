@@ -266,7 +266,12 @@ impl<'a> Parser<'a> {
         self.expect("=")?;
         let modifier = if mutable { "mut " } else { "" };
         output.has_mutation |= mutable;
-        let binding = if let Some(item) = ty.filter(|_| array) {
+        let binding = if self.at_local_function() {
+            if mutable || ty.is_some() {
+                return self.error("use a const and type the arrow, as in `const charge = (price: u32): u32 => price + fee;`");
+            }
+            self.local_arrow(name)?
+        } else if let Some(item) = ty.filter(|_| array) {
             let list = self.growable_list(item)?;
             // Const fixes the binding while allowing checked methods such as
             // push on its contents. Rust rejects reassignment of the binding.

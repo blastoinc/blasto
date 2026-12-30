@@ -3,6 +3,7 @@
 //! A `rust { ... }` block is the one exception. rustc checks it as safe Rust.
 //! Only void functions may print or call other void functions. Rust checks value types.
 
+mod closures;
 mod collections;
 mod edits;
 pub(crate) use edits::{suggest_edits, Edit};
@@ -1144,6 +1145,7 @@ struct Parser<'a> {
     // Dotted calls can mean either a namespace or an operation on a local.
     // Each block restores this stack after its body, including early returns.
     bindings: Vec<&'a str>,
+    closures: Vec<closures::LocalFunction<'a>>,
 }
 
 impl<'a> Parser<'a> {
@@ -1219,6 +1221,7 @@ impl<'a> Parser<'a> {
             void_helpers: Default::default(),
             declared: Default::default(),
             bindings: Vec::new(),
+            closures: Vec::new(),
         };
         parser.skip();
         parser
@@ -1824,6 +1827,7 @@ impl<'a> Parser<'a> {
         }
         self.cli_function = None;
         self.bindings.clear();
+        self.closures.clear();
         output.emit(self.line(), "}");
         self.expect("}")?;
         if let Some(mut dependencies) = self.export_types.take() {

@@ -80,6 +80,24 @@ fn native_tests_count_each_call_and_skip_empty_or_unvisited_inputs() {
 }
 
 #[test]
+fn a_local_arrow_can_be_reused_across_workers_and_direct_calls() {
+    let source = r#"function main(): void {
+    const fee: u32 = 2;
+    const addFee = (price: u32): u32 => price + fee;
+    const prices = [3, 7];
+    console.log(JSON.stringify(prices.parallelMap(addFee, 2)));
+    console.log(addFee(4));
+}"#;
+    let output = invoke(source, "run", &[], 0);
+    assert_eq!(
+        String::from_utf8(output.stdout)
+            .unwrap()
+            .replace("\r\n", "\n"),
+        "[5,9]\n6\n"
+    );
+}
+
+#[test]
 fn requires_a_pure_callback_and_a_bounded_literal_worker_count() {
     for call in [
         "parallelMap(double)",

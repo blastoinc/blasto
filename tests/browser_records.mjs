@@ -16,6 +16,10 @@ export interface Unused { privateNote: string; }
 export function check(cart: Cart): Cart { return cart; }
 export function total(items: Item[]): u32 { return items.reduce((sum, item) => sum + item.cents, 0); }
 export function sale(items: Item[]): Item[] { return items.filter(item => item.cents <= 50); }
+export function prices(items: Item[], fee: u32): u32[] {
+    const addFee = (item: Item): u32 => item.cents + fee;
+    return items.map(addFee);
+}
 export function first(names: string[]): string { return names[0] ?? "empty"; }
 function main(): void {}`
 
@@ -34,7 +38,7 @@ async function build(dir, source, names, options = []) {
 }
 
 try {
-  const names = ['check', 'total', 'first', 'sale']
+  const names = ['check', 'total', 'first', 'sale', 'prices']
   const { api, types, Blasto } = await build('kit', cart, names)
   assert.match(types, /readonly "items": ReadonlyArray<BlastoRecord_Item>/)
   const items = [{ name: 'Tea', cents: 25 }, { name: '🍰', cents: 100 }]
@@ -45,10 +49,17 @@ try {
   assert.deepEqual(saved.api.sale(items), [items[0]])
   assert.equal(saved.api.first(['茶']), '茶')
   assert.equal(saved.api.total([]), 0)
+  assert.deepEqual(saved.api.prices(items, 2), [27, 102])
+  assert.throws(() => saved.api.prices(items, 4294967295))
+  assert.deepEqual(saved.api.prices(items, 0), [25, 100])
   assert.equal(api.total(items), 125)
   assert.deepEqual(api.check(original), original)
   assert.deepEqual(api.sale(items), [items[0]])
   assert.deepEqual(api.sale([]), [])
+  assert.deepEqual(api.prices(items, 2), [27, 102])
+  assert.deepEqual(api.prices(items, 5), [30, 105])
+  assert.throws(() => api.prices(items, 4294967295))
+  assert.deepEqual(api.prices(items, 0), [25, 100])
   assert.notEqual(api.check(original).items, items)
   assert.equal(api.first([]), 'empty')
   assert.equal(api.first(['a\0b']), 'a\0b')
@@ -64,7 +75,15 @@ try {
   assert.equal(api.total(items), 125)
   const other = await build('other', cart.replace('vip: boolean', 'vip: string'), names)
   await assert.rejects(Blasto.load(other.program), /signature/)
-  const optional = await build('optional', cart.replace('vip: boolean', 'vip?: boolean'), names)
+  const preview = cart.replace('vip: boolean', 'vip?: boolean') + `
+export function members(carts: Cart[], fallback: boolean): u32 {
+    const included = (cart: Cart): boolean => cart.vip ?? fallback;
+    return carts.filter(included).length;
+}`
+  const optional = await build('optional', preview, [...names, 'members'])
+  const carts = [{ items }, original, { items, vip: true }]
+  assert.equal(optional.api.members(carts, false), 1)
+  assert.equal(optional.api.members(carts, true), 2)
   await assert.rejects(Blasto.load(optional.program), /signature/)
   assert.match(optional.types, /readonly "vip"\?: boolean/)
   assert.deepEqual(optional.api.check({ items }), { items })

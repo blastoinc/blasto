@@ -703,6 +703,29 @@ For a total, use a [namespaced helper](#group-helpers-with-namespaces) such as `
 
 Blasto looks up the helper at compile time. Use a function defined in this file or [import a public function by name](#import-a-local-calculation). Keep local names distinct from the function and its namespace. For a built-in like `Math.abs`, use an arrow such as `numbers.map(n => Math.abs(n))` on a list of `i64` values.
 
+### Reuse a local arrow
+
+**Source preview after 0.8.0.** Add the same fee to a single price and to each price in a list. The local function `addFee` reads `fee` from the surrounding code.
+
+```blasto
+function main(): void {
+    const fee: u32 = 2;
+    const addFee = (price: u32): u32 => price + fee;
+    const prices = [3, 7];
+    console.log(addFee(4));
+    console.log(JSON.stringify(prices.map(addFee)));
+}
+```
+
+```output
+6
+[5,9]
+```
+
+Use `const` and give every input and the result a type. Write one expression or a single return, as in `const add = (a: u32, b: u32): u32 => { return a + b; };`. Use `prices.reduce(add, 0)` to sum the prices.
+
+The arrow can read a value or call another function in scope. Leave the values it reads unchanged through its last use. You can call the arrow in the same block or a nested block and pass it to list methods. Passing a function to your own helper or returning one is still unsupported.
+
 ### Process list items in parallel
 
 **Native source preview after 0.5.0.** If each item takes a lot of work, you can split the list across CPU workers. For example, `[2, 3, 5].parallelMap(n => n * 2, 2)` produces `[4, 6, 10]` in that order. Use ordinary `.map()` for a small job like this. Starting threads takes time.
@@ -2160,6 +2183,8 @@ action  = (assign | call | print | fail | "break" | "continue" | "return" [ expr
         | branch | loop | match_steps
 body    = block | action | rust_block [ ";" ]
 binding = declaration name [ ":" type ] "=" expr | json_guard
+        | "const" name "=" local_arrow
+local_arrow = "(" [ param { "," param } [ "," ] ] ")" ":" type "=>" arrow_body
 declaration = "const" | "let"
 assign  = update | name "[" expr "]" "=" expr
 update  = name ("=" | "+=" | "-=" | "*=" | "/=" | "%=") expr
@@ -2212,13 +2237,14 @@ member  = name | ordinary_method args | "toString" "(" ")"
         | "reduce" "(" reducer "," expr [ "," ] ")"
 ordinary_method = ? method name other than at, slice, toString or an array callback method ?
 args    = "(" [ expr { "," expr } [ "," ] ] ")"
-callback = helper_name | arrow
-reducer = helper_name | "(" arrow_item "," arrow_item ")" "=>" arrow_body
+local_name = ? name of a local arrow in scope ?
+callback = helper_name | local_name | arrow
+reducer = helper_name | local_name | "(" arrow_item "," arrow_item ")" "=>" arrow_body
 arrow   = (name | "(" arrow_item ")") "=>" arrow_body
 arrow_item = name [ ":" item ]
 arrow_body = expr | "{" "return" expr [ ";" ] "}"
 list    = "[" [ expr { "," expr } [ "," ] ] "]"
-call    = helper_name [ type_args ] args
+call    = helper_name [ type_args ] args | local_name args
 new     = "new" ("Map" [ "<" key "," type ">" ] "(" ")" | "Set" [ "<" key ">" ] "(" [ expr ] ")")
 primary = decimal | float | string | template | "true" | "false" | name | list | "(" expr ")"
         | object | call | conversion "(" expr ")" | new | match_value | enum_name "." interface_name [ args ]

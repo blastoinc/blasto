@@ -856,6 +856,44 @@
       ],
       "stdout": "Tea {} for ZoëZoëZoë... ready\nBye\nZoë",
       "tests": 0
+    },
+    {
+      "name": "local-arrows",
+      "source": [
+        "function total(fee: u32): u32 {",
+        "    const addFee = (price: u32): u32 => price + fee;",
+        "    const affordable = (price: u32): boolean => addFee(price) <= 5;",
+        "    const add = (sum: u32, item: u32): u32 => { return sum + item; };",
+        "    const prices = [3, 7, 4];",
+        "    return prices.filter(affordable).map(addFee).reduce(add, 0);",
+        "}",
+        "test(total(1) === 9);",
+        "test(total(2) === 5);",
+        "function main(): void {",
+        "    const prefix = \"Total \";",
+        "    const show = (n: u32): string => prefix + n.toString();",
+        "    console.log(show(total(1)));",
+        "    console.log([3, 5].map(show).join(\", \"));",
+        "}"
+      ],
+      "stdout": "Total 9\nTotal 3, Total 5\n",
+      "tests": 2
+    },
+    {
+      "name": "local-arrow-lists",
+      "source": [
+        "function main(): void {",
+        "    const prices: u32[] = [3, 5];",
+        "    const add = (x: u32, y: u32): u32 => x + y;",
+        "    console.log(JSON.stringify(prices.zip(prices, add)));",
+        "    const twice = (price: u32): u32[] => [price, price];",
+        "    console.log(JSON.stringify(prices.flatMap(twice)));",
+        "    const first = (items: u32[]): u32 => items[0];",
+        "    console.log(first(prices));",
+        "}"
+      ],
+      "stdout": "[6,10]\n[3,3,5,5]\n3\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -1927,6 +1965,59 @@
       ],
       "code": "parse",
       "line": 2
+    },
+    {
+      "name": "reject-mutable-arrow",
+      "source": [
+        "function main(): void {",
+        "    let double = (x: u32): u32 => x * 2;",
+        "}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-missing-arrow-result",
+      "source": [
+        "function main(): void {",
+        "    const double = (x: u32) => x * 2;",
+        "}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-wrong-arrow-result",
+      "source": [
+        "function main(): void {",
+        "    const ready = (x: u32): boolean => x + 1;",
+        "}"
+      ],
+      "code": "compile",
+      "line": 2
+    },
+    {
+      "name": "reject-arrow-capture-mutation",
+      "source": [
+        "function main(): void {",
+        "    const names = new Set<string>();",
+        "    const remove = (name: string): boolean => names.delete(name);",
+        "    console.log(remove(\"Tea\"));",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-arrow-arity",
+      "source": [
+        "function main(): void {",
+        "    const sum = (x: u32, y: u32): u32 => x + y;",
+        "    const prices = [2, 3].map(sum);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
     }
   ]
 }
