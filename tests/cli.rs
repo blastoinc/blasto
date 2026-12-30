@@ -1097,12 +1097,12 @@ function menu.price(item: Product): u8 { return item.price; }"#;
 }
 
 #[test]
-fn record_signatures_stay_inside_the_program() {
+fn browser_rejects_records_with_wide_integer_fields() {
     let work = Work::new();
     let file = "items.blasto";
-    let source = r#"interface Item { price: u8; }
-function make(price: u8): Item { return { price: price }; }
-function cost(item: Item): u8 { return item.price; }
+    let source = r#"interface Item { price: u64; }
+function make(price: u64): Item { return { price: price }; }
+function cost(item: Item): u64 { return item.price; }
 function main(): void { console.log(cost(make(4))); }"#;
     fs::write(work.0.join(file), source).unwrap();
     work.ok(&["check", file]);
@@ -1117,8 +1117,22 @@ function main(): void { console.log(cost(make(4))); }"#;
             "kit",
         ]);
         assert!(!browser.status.success());
-        assert!(String::from_utf8_lossy(&browser.stderr).contains(": browser:"));
+        assert!(String::from_utf8_lossy(&browser.stderr).contains("64-bit integer"));
         assert!(!work.0.join("kit").exists());
+    }
+}
+
+#[test]
+fn suggestions_still_reject_record_signatures() {
+    let work = Work::new();
+    let file = "items.blasto";
+    let source = r#"interface Item { price: u8; }
+function make(price: u8): Item { return { price: price }; }
+function cost(item: Item): u8 { return item.price; }
+function main(): void { console.log(cost(make(4))); }"#;
+    fs::write(work.0.join(file), source).unwrap();
+    work.ok(&["check", file]);
+    for helper in ["make", "cost"] {
         // Reject the signature before opening a reply or asking a provider.
         let suggestions = work.output(&[
             "suggest-tests",
@@ -1132,6 +1146,22 @@ function main(): void { console.log(cost(make(4))); }"#;
         assert!(!suggestions.status.success());
         assert!(String::from_utf8_lossy(&suggestions.stdout).contains(r#""code":"scope""#));
     }
+}
+
+#[test]
+fn records_can_have_a_direct_list_of_children() {
+    let work = Work::new();
+    let file = "children.blasto";
+    fs::write(
+        work.0.join(file),
+        r#"interface Cart { items: Cart[]; }
+           function main(): void {
+               const cart: Cart = { items: [{ items: [] }] };
+               console.log(cart.items.length);
+           }"#,
+    )
+    .unwrap();
+    assert_eq!(work.ok(&["run", file]), "1\n");
 }
 
 #[test]
@@ -1169,7 +1199,7 @@ fn records_require_complete_typed_fields_and_stay_immutable() {
         "interface Item { price: u32; price: u32; }",
         "interface Product { price: u32; }",
         "interface Cart { item: Cart; }",
-        "interface Cart { items: Cart[]; }",
+        "interface Cart { items: Cart[][]; }",
         "interface Cart { item: Missing; }",
         "function price(item: Product): u32 { return item.missing; }",
         "function tea(): Product { return { price: 4, sale: 1 }; }",
