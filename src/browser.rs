@@ -1,4 +1,5 @@
 //! A browser bundle exposes checked Blasto helpers through a generated JS module.
+pub(crate) mod npm;
 use crate::backend::{self, quoted, Failure, Scratch};
 use crate::frontend::Translation;
 use crate::Options;
@@ -328,6 +329,9 @@ pub fn compile(
             .replace("__BLASTO_EXPORT__", &metadata),
     )?;
     fs::write(directory.join("blasto.d.mts"), types)?;
+    if let Some(name) = &opt.npm_package {
+        npm::write(&directory, name)?;
+    }
     Ok(directory)
 }
 

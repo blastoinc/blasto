@@ -1,0 +1,14 @@
+import { readFile } from 'node:fs/promises'
+import { Blasto as browser } from './blasto.mjs'
+
+// Node fetch cannot read a file URL. Read only the bundled sibling by default.
+// Keep explicit inputs subject to the browser adapter's signature and URL checks.
+async function load(source) {
+  if (source === undefined) {
+    const bytes = await readFile(new URL('./program.wasm', import.meta.url))
+    source = await WebAssembly.compile(bytes)
+  }
+  return browser.load(source)
+}
+
+export const Blasto = Object.freeze({ load })

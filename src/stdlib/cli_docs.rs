@@ -232,6 +232,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--emit=browser", "Build a browser module with TypeScript declarations."),
             flag("--function", "Name a pure helper JavaScript can call. Repeat it for up to 64 helpers."),
             flag("--public-get", "Select a self-contained @GET handler."),
+            flag("--npm-package name", "Wrap the typed module in a private local npm package for browsers and Node.js."),
             flag("--persistent", "Reuse one Wasm instance per loaded browser API until a call traps."),
             flag("--release", "Build with release optimizations."),
             LOOP_LIMIT,
