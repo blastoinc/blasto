@@ -280,6 +280,8 @@ const rows = shop.seating(5); // "Two rows"
 
 **Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/) in a Vite 7 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper.
 
+**Browser worker preview.** [Run a calculation off the page's main thread](tools/browser-worker/) with a dedicated Web Worker. Calls return promises. You can close the worker and reject pending calls when the page no longer needs it.
+
 **Source preview.** [Check in a pottery class](examples/check-in/) with one public calculation for the browser and the Worker. The page shows three seats left after two arrivals. Build from this checkout for `export function`. You can also [look up the latest price](examples/catalog/) with `findLast`. A free item shows zero. An item without a price shows `missing`.
 
 To share a calculation between files, [try the market example](examples/market/). In a source build, `target/release/blasto run examples/market/main.blasto -- 3` prints `375` cents for three bags of apples.
