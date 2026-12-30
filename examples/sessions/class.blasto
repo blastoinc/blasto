@@ -1,0 +1,13 @@
+/// A teacher can see attendance only for the class they teach.
+export function mayRead(teaches: boolean, assigned: u32, requested: u32): boolean {
+    return teaches && assigned > 0 && assigned === requested;
+}
+
+test(mayRead(true, 7, 7) === true);
+test(mayRead(true, 8, 7) === false);
+test(mayRead(false, 7, 7) === false);
+test(mayRead(true, 0, 0) === false);
+
+function main(): void {
+    console.log(mayRead(true, 7, 7));
+}
