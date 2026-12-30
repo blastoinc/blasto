@@ -18,6 +18,8 @@
 
 **Blasto is an open-source language for building fast apps.** Our goal is to help you spot missing business rules, turn decisions into tests and catch mistakes when you or an AI change the code.
 
+**[Build an application with Blasto](docs/applications.md)** · Try a seating rule in React, Vue, Next.js or Svelte, serve a request or share a price calculation with a desktop or mobile app. These previews use a compiler built from source.
+
 ### Three tickets. Four seats.
 
 Three guests buy tickets for a bus tour. Their guide rides free. The booking app counts paid tickets, so it reserves three seats. **The guide has nowhere to sit.**
