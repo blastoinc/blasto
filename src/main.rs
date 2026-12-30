@@ -119,7 +119,7 @@ Usage:
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
-  blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--release] [-o directory]
+  blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--npm-package name] [--release] [-o directory]
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
@@ -225,6 +225,7 @@ struct Options {
     more_functions: Vec<String>,
     public_get: bool,
     persistent: bool,
+    npm_package: Option<String>,
     expected_routes: std::collections::BTreeSet<(String, String)>,
     reply: Option<PathBuf>,
     request: Option<PathBuf>,
@@ -498,6 +499,13 @@ impl Options {
                         return Err(format!("list each {arg} route just once"));
                     }
                 }
+                ("build", "--npm-package") if opt.npm_package.is_none() => {
+                    opt.npm_package = Some(
+                        args.next()
+                            .filter(|name| browser::npm::valid_name(name))
+                            .ok_or("give --npm-package a lowercase name, as in @shop/prices")?,
+                    );
+                }
                 ("build", "--persistent") if !opt.persistent => opt.persistent = true,
                 ("build", "--public-get") if !opt.public_get => opt.public_get = true,
                 ("build", "--emit=browser") => opt.emit = Emit::Browser,
@@ -730,6 +738,9 @@ impl Options {
             if opt.suggest {
                 return Err("use --expect-get or --expect-route separately from --suggest".into());
             }
+        }
+        if opt.npm_package.is_some() && !matches!(opt.emit, Emit::Browser) {
+            return Err("use --npm-package only with --emit=browser".into());
         }
         if opt.persistent && !matches!(opt.emit, Emit::Browser) {
             return Err("use --persistent only with --emit=browser".into());

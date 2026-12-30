@@ -538,6 +538,28 @@ The page prints **Two rows** in the console. TypeScript rejects `shop.seating("5
 
 Use `bigint` for 64-bit integers and `number` for other integers and floats. The adapter still checks ranges and rejects non-finite numbers at runtime. For server rendering in Node.js, pass a compiled `WebAssembly.Module` to `Blasto.load`.
 
+### Share a private npm package
+
+**Source preview after 0.8.0.** A browser app and a Node.js service can use the same compiled calculation. From the Blasto checkout, build into a new folder and create a local archive.
+
+```sh
+target/release/blasto build examples/browser/client/rows.blasto --emit=browser --function seating --npm-package @tour/seating --release -o seating-kit
+npm pack ./seating-kit --ignore-scripts
+```
+
+From your app, install the archive with `npm install ./tour-seating-0.0.0.tgz`, adjusting the path to its location. Import the same package from a Node.js ES module or a Vite client.
+
+```ts
+import { Blasto } from "@tour/seating"
+
+const tour = await Blasto.load()
+console.log(tour.seating(5))
+```
+
+The result is **Two rows**. Node reads the Wasm file installed beside the loader. In the browser, the bundler must keep the Wasm asset available at the URL the loader uses. TypeScript can check the selected helpers with `NodeNext` or `bundler` resolution and the DOM types.
+
+Use a lowercase name like `seating` or `@tour/seating`. Blasto writes a private package at version `0.0.0` containing the manifest, two loaders, declarations and Wasm. It does not run npm or publish anything. Treat the distributed program as public. The package lets JavaScript call Blasto. Importing an npm dependency into a Blasto file remains unsupported.
+
 ### Choose a browser function
 
 - In 0.5.0, keep browser code in a file without routes. Keep `main` for command-line use or leave it empty. The compiler checks it and the browser skips it. Choose one helper that returns a value with `--function`. The name `then` is reserved for JavaScript promises.

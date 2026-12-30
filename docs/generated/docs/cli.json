@@ -425,6 +425,10 @@
           "name": "--public-get"
         },
         {
+          "description": "Wrap the typed module in a private local npm package for browsers and Node.js.",
+          "name": "--npm-package name"
+        },
+        {
           "description": "Reuse one Wasm instance per loaded browser API until a call traps.",
           "name": "--persistent"
         },

@@ -119,6 +119,7 @@
   - `--emit=browser`: Build a browser module with TypeScript declarations.
   - `--function`: Name a pure helper JavaScript can call. Repeat it for up to 64 helpers.
   - `--public-get`: Select a self-contained @GET handler.
+  - `--npm-package name`: Wrap the typed module in a private local npm package for browsers and Node.js.
   - `--persistent`: Reuse one Wasm instance per loaded browser API until a call traps.
   - `--release`: Build with release optimizations.
   - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.

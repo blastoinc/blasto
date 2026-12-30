@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Install the same calculation in Node and a browser
+
+Source preview. Add `--npm-package @shop/prices` to a browser build to create a private local package with the selected functions and their declarations. Node reads the bundled program on disk. Vite discovers the same Wasm file through the browser loader.
+
+The [package test](tools/vite-plugin/standalone.mjs) packs the output, removes the original and installs the archive offline. It checks both loaders and a TypeScript consumer. Blasto source cannot import arbitrary npm code.
+
 ## Wait for two calculations or cancel a saved call
 
 Source preview. Awaiting a pair runs two deferred calculations cooperatively on the calling thread. Each receives one poll per turn until it finishes. Their results stay in input order. Cancelling a saved call releases its borrowed inputs before the body runs.
