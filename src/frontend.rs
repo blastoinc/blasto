@@ -93,6 +93,14 @@ impl Declaration {
             .chain(&self.result_type)
             .all(|ty| ty != "float" && scalar_type(ty))
     }
+
+    /// A browser module also passes floats. JavaScript numbers hold them exactly.
+    pub fn has_browser_signature(&self) -> bool {
+        self.parameter_types
+            .iter()
+            .chain(&self.result_type)
+            .all(|ty| scalar_type(ty))
+    }
 }
 
 #[derive(Debug, Default)]

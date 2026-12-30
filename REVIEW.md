@@ -2,6 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Put several functions in one browser module
+
+Source preview. A browser build exposed one helper, so a page with three calculations loaded three WebAssembly files. `--function` can now be repeated up to 64 times in `blasto build --emit=browser`. JavaScript gets one method per name. Browser functions can also take and return `float`.
+
+- A build with one function writes the same signature and takes the same arguments as before.
+- With several functions, the signature lists all of them and the first program argument picks one. A module and a JavaScript file from different builds still refuse to load together.
+- Exports that are not named, private helpers and tests stay out of the file.
+- Each call still starts a fresh WebAssembly instance. In a local Node.js check, a call took about 0.14 ms and a two-function module with a float was 135 KB, or 58 KB compressed. Use it for shared rules, not for code that runs thousands of times per frame.
+
+`tests/browser.mjs` covers both functions, extreme floats, rejected values, mixed builds and rejected names. [language.blastospec](spec/language.blastospec) revision 87 records the rule for owner review. No website or package was published.
+
 ## Keep MySQL connections on a Node.js server
 
 Source preview. The compiled host opened and closed a MySQL connection for every call. On a server that connects by address, each call paid for a new encrypted connection and a sign-in. The host now keeps up to ten connections for each address.

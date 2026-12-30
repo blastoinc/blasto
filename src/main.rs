@@ -118,7 +118,7 @@ Usage:
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
-  blasto build [file] --emit=browser --function name [--public-get] [--release] [-o directory]
+  blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--release] [-o directory]
     Call one pure helper from JavaScript with blasto.mjs and program.wasm.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
@@ -218,6 +218,8 @@ struct Options {
     reference: bool,
     emit: Emit,
     function: Option<String>,
+    /// Further helpers for one browser module, in the order they were named.
+    more_functions: Vec<String>,
     public_get: bool,
     expected_get: std::collections::BTreeSet<String>,
     reply: Option<PathBuf>,
@@ -438,6 +440,23 @@ impl Options {
                             .filter(|v| !v.starts_with("--"))
                             .ok_or("missing function name")?,
                     );
+                }
+                ("build", "--function") => {
+                    let name = args
+                        .next()
+                        .filter(|v| !v.starts_with("--"))
+                        .ok_or("missing function name")?;
+                    if opt.function.as_ref() == Some(&name) || opt.more_functions.contains(&name) {
+                        return Err("list each --function name just once".into());
+                    }
+                    if opt.more_functions.len() == browser::MAX_FUNCTIONS - 1 {
+                        return Err(format!(
+                            "a browser module can have at most {} functions",
+                            browser::MAX_FUNCTIONS
+                        )
+                        .into());
+                    }
+                    opt.more_functions.push(name);
                 }
                 ("replay" | "generate" | "fix" | "serve" | "suggest-tests", "--reply")
                     if opt.reply.is_none() =>

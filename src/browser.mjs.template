@@ -1,6 +1,8 @@
 // Load only trusted Blasto builds. A matching signature checks compatibility,
 // not authorship. Each synchronous call runs a fresh instance on this thread.
-const signature = __BLASTO_EXPORT__
+const exported = __BLASTO_EXPORT__
+// A module with several functions passes the position of the function first.
+const signatures = exported.functions ?? [exported]
 
 __BLASTO_WASI__
 
@@ -24,7 +26,7 @@ function integer(type, value, label) {
   return value
 }
 
-function argument(value, index) {
+function argument(signature, value, index) {
   const type = signature.params[index]
   const label = `${signature.name} argument ${index + 1}`
   if (type === 'string') {
@@ -40,6 +42,10 @@ function argument(value, index) {
     if (typeof value !== 'boolean') throw new TypeError(`${label} expects a boolean`)
     return String(value)
   }
+  if (type === 'float') {
+    if (!Number.isFinite(value)) throw new TypeError(`${label} expects a finite number`)
+    return String(value)
+  }
   const number = integer(type, value, label)
   if (signature.bound?.index === index) {
     const { min = 0, max } = signature.bound
@@ -49,13 +55,17 @@ function argument(value, index) {
   return String(number)
 }
 
-function result(text) {
+function result(signature, text) {
   const type = signature.result
   if (type === 'string') return text
   if (type === 'boolean') {
     if (text === 'true') return true
     if (text === 'false') return false
     throw new Error('Invalid Blasto boolean result')
+  }
+  if (type === 'float') {
+    if (!/^-?[0-9]+(\.[0-9]+)?$/.test(text)) throw new Error('Invalid Blasto float result')
+    return Number(text)
   }
   if (text.length > 20 || !/^-?[0-9]+$/.test(text)) throw new Error('Invalid Blasto integer result')
   const value = type.endsWith('64') ? BigInt(text) : Number(text)
@@ -79,15 +89,19 @@ async function load(source = './program.wasm') {
   }
   const sections = WebAssembly.Module.customSections(program, 'blasto.browser.v1')
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-  if (sections.length !== 1 || decoder.decode(sections[0]) !== JSON.stringify(signature)) {
+  if (sections.length !== 1 || decoder.decode(sections[0]) !== JSON.stringify(exported)) {
     throw new Error('Blasto program signature does not match this JavaScript module')
   }
   const api = Object.create(null)
-  api[signature.name] = (...values) => {
-    if (values.length !== signature.params.length || values.length > 32) {
-      throw new TypeError(`${signature.name} expects ${signature.params.length} arguments`)
+  for (const [index, signature] of signatures.entries()) {
+    const position = exported.functions ? [String(index)] : []
+    api[signature.name] = (...values) => {
+      if (values.length !== signature.params.length || values.length > 32) {
+        throw new TypeError(`${signature.name} expects ${signature.params.length} arguments`)
+      }
+      const inputs = values.map((value, i) => argument(signature, value, i))
+      return result(signature, invoke(program, [...position, ...inputs], 1024 * 1024))
     }
-    return result(invoke(program, values.map(argument), 1024 * 1024))
   }
   return Object.freeze(api)
 }

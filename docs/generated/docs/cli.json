@@ -383,7 +383,7 @@
     },
     {
       "category": "build",
-      "command": "blasto build [file] --emit=browser --function name",
+      "command": "blasto build [file] --emit=browser --function name [--function name...]",
       "examples": [
         "blasto build examples/browser/page.blasto --emit=browser --function seating"
       ],
@@ -393,7 +393,7 @@
           "name": "--emit=browser"
         },
         {
-          "description": "Name the pure helper JavaScript can call.",
+          "description": "Name a pure helper JavaScript can call. Repeat it for up to 64 helpers.",
           "name": "--function"
         },
         {
@@ -409,7 +409,7 @@
           "name": "-o"
         }
       ],
-      "summary": "Call one pure helper from JavaScript."
+      "summary": "Call pure helpers from JavaScript."
     },
     {
       "category": "serve",

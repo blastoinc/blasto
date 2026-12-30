@@ -90,9 +90,9 @@ impl Translation {
 
     // Run only after rustc has checked the entire program. Never rely on
     // optimizations to remove private functions, tests or record codecs.
-    pub(crate) fn select_export(&mut self, root: &str, dispatch_start: usize) {
+    pub(crate) fn select_exports(&mut self, roots: &[&str], dispatch_start: usize) {
         let mut reached = HashSet::new();
-        let mut pending = vec![root];
+        let mut pending = roots.to_vec();
         while let Some(name) = pending.pop() {
             if reached.insert(name) {
                 for (dependency, _) in &self.exports.dependencies[name] {
@@ -190,7 +190,7 @@ function main(): void {}"#;
         .unwrap();
         let start = code.lines.len();
         code.emit(1, "fn main() {}");
-        code.select_export("a", start);
+        code.select_exports(&["a"], start);
         assert_eq!(code.lines.len(), code.rust.lines().count());
         assert!(code.rust.contains("fn f_a(") && code.rust.contains("fn ns_2_ns_b("));
         for private in [

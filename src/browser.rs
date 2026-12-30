@@ -1,4 +1,4 @@
-//! A browser bundle exposes one checked Blasto helper through a generated JS module.
+//! A browser bundle exposes checked Blasto helpers through a generated JS module.
 use crate::backend::{self, quoted, Failure, Scratch};
 use crate::frontend::Translation;
 use crate::Options;
@@ -8,16 +8,26 @@ use std::path::PathBuf;
 
 const ADAPTER: &str = include_str!("browser.mjs.template");
 const SECTION: &str = "blasto.browser.v1";
+pub const MAX_FUNCTIONS: usize = 64;
 
-// --public-get can opt in a single self-contained handler. Once a file
+// --public-get can opt in self-contained handlers. Once a file
 // declares exports, the flag must respect the author's visibility choices.
-fn public_get(code: &mut Translation, name: &str) -> Result<(), Failure> {
+fn public_get(code: &mut Translation, names: &[&str]) -> Result<(), Failure> {
+    // Sharing the first handler adds an export, so look at the source only once.
+    let explicit = code.has_exports();
+    for name in names {
+        public_handler(code, name, explicit)?;
+    }
+    Ok(())
+}
+
+fn public_handler(code: &mut Translation, name: &str, explicit: bool) -> Result<(), Failure> {
     let index = code
         .declarations
         .iter()
         .position(|item| item.name == name && item.route.is_some())
         .ok_or_else(|| Failure::new("browser", "--public-get requires an @GET function"))?;
-    if code.has_exports() {
+    if explicit {
         return Ok(()); // dispatch checks the explicit export below
     }
     if !code.records.is_empty() || !code.enums.is_empty() {
@@ -34,7 +44,9 @@ fn public_get(code: &mut Translation, name: &str) -> Result<(), Failure> {
     Ok(())
 }
 
-fn dispatch(code: &mut Translation, name: &str) -> Result<String, Failure> {
+/// Check one helper. Return its line, its signature and the Rust that reads its
+/// arguments from `args` and prints the result.
+fn entry(code: &Translation, name: &str) -> Result<(usize, String, Vec<String>), Failure> {
     if name.contains('.') {
         return Err(Failure::new(
             "browser",
@@ -65,10 +77,10 @@ fn dispatch(code: &mut Translation, name: &str) -> Result<String, Failure> {
             format!("`{name}` is private. Select an exported function with --function. Review the code before making it public."),
         ).at_line(helper.line));
     }
-    if !helper.has_scalar_signature() {
+    if !helper.has_browser_signature() {
         return Err(Failure::new(
             "browser",
-            "use only integers, strings or booleans for browser inputs and results. Use `JSON.stringify` to return an object as text.",
+            "use only numbers, strings or booleans for browser inputs and results. Use `JSON.stringify` to return an object as text.",
         ));
     }
     let line = helper.line;
@@ -103,16 +115,17 @@ fn dispatch(code: &mut Translation, name: &str) -> Result<String, Failure> {
             .join(","),
         quoted(helper.result_type.as_deref().expect("pure helper")),
     );
-    let mut body = vec![
-        "fn main() {".to_owned(),
-        "let mut args = std::env::args().skip(1);".to_owned(),
-    ];
+    let mut body = Vec::new();
     let mut args = Vec::new();
     for (i, ty) in params.iter().enumerate() {
         let parse = if ty == "string" {
             String::new()
         } else {
-            let ty = if ty == "boolean" { "bool" } else { ty.as_str() };
+            let ty = match ty.as_str() {
+                "boolean" => "bool",
+                "float" => "f64",
+                other => other,
+            };
             format!(".parse::<{ty}>().expect(\"invalid argument\")")
         };
         body.push(format!(
@@ -136,11 +149,39 @@ fn dispatch(code: &mut Translation, name: &str) -> Result<String, Failure> {
         helper.name,
         args.join(", ")
     ));
-    body.push("}".into());
-    for statement in body {
-        code.emit(line, &statement);
+    Ok((line, metadata, body))
+}
+
+// One helper keeps the original signature and arguments. With several, the first
+// argument is the position of the helper.
+fn dispatch(code: &mut Translation, names: &[&str]) -> Result<String, Failure> {
+    let entries = names
+        .iter()
+        .map(|name| entry(code, name))
+        .collect::<Result<Vec<_>, _>>()?;
+    let first = entries[0].0;
+    code.emit(first, "fn main() {");
+    code.emit(first, "let mut args = std::env::args().skip(1);");
+    if let [(line, metadata, body)] = entries.as_slice() {
+        for statement in body {
+            code.emit(*line, statement);
+        }
+        code.emit(*line, "}");
+        return Ok(metadata.clone());
     }
-    Ok(metadata)
+    code.emit(first, "match args.next().as_deref() {");
+    for (index, (line, _, body)) in entries.iter().enumerate() {
+        code.emit(*line, &format!(r#"Some("{index}") => {{"#));
+        for statement in body {
+            code.emit(*line, statement);
+        }
+        code.emit(*line, "}");
+    }
+    code.emit(first, r#"_ => panic!("unknown function"),"#);
+    code.emit(first, "}");
+    code.emit(first, "}");
+    let signatures: Vec<_> = entries.iter().map(|(_, meta, _)| meta.as_str()).collect();
+    Ok(format!(r#"{{"functions":[{}]}}"#, signatures.join(",")))
 }
 
 // WebAssembly uses unsigned LEB128 for section and string lengths.
@@ -168,18 +209,21 @@ pub fn compile(
     mut code: Translation,
     opt: &Options,
 ) -> Result<PathBuf, Failure> {
-    let name = opt
+    let names: Vec<&str> = opt
         .function
-        .as_deref()
-        .expect("browser build requires --function");
+        .iter()
+        .chain(&opt.more_functions)
+        .map(String::as_str)
+        .collect();
+    assert!(!names.is_empty(), "browser build requires --function");
     if opt.public_get {
-        public_get(&mut code, name)?;
+        public_get(&mut code, &names)?;
     }
     let dispatch_start = code.lines.len();
-    let metadata = dispatch(&mut code, name)?;
+    let metadata = dispatch(&mut code, &names)?;
     if code.has_exports() {
         backend::compile(scratch, &code, opt, true)?;
-        code.select_export(name, dispatch_start);
+        code.select_exports(&names, dispatch_start);
     }
     let program = backend::compile(scratch, &code, opt, false)?;
     fs::OpenOptions::new()
@@ -211,15 +255,15 @@ mod tests {
             test(privateValue() === "test-marker");
             function main(): void { console.log("main-marker"); }"#;
         let mut code = crate::frontend::translate_browser(source).unwrap();
-        assert!(public_get(&mut code, "privateValue").is_err());
-        let error = public_get(&mut code, "staff").unwrap_err();
+        assert!(public_get(&mut code, &["privateValue"]).is_err());
+        let error = public_get(&mut code, &["staff"]).unwrap_err();
         let message = error.display(std::path::Path::new("shop"));
         assert!(message.contains("shop:2:"));
         assert!(message.contains("cannot call `privateValue`"));
-        public_get(&mut code, "seats").unwrap();
+        public_get(&mut code, &["seats"]).unwrap();
         let start = code.lines.len();
-        dispatch(&mut code, "seats").unwrap();
-        code.select_export("seats", start);
+        dispatch(&mut code, &["seats"]).unwrap();
+        code.select_exports(&["seats"], start);
         assert!(code.rust.contains("fn f_seats("));
         assert!(code.rust.contains("assert!((0..=5).contains(&p0));"));
         assert!(!code.rust.contains("-marker"));
@@ -237,7 +281,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            dispatch(&mut code, "seating").unwrap(),
+            dispatch(&mut code, &["seating"]).unwrap(),
             r#"{"name":"seating","params":["u8"],"result":"string"}"#
         );
         assert_eq!(code.rust.matches("fn main()").count(), 1);
@@ -245,5 +289,26 @@ mod tests {
         assert!(entry.contains("f_seating(p0)"));
         assert!(!entry.contains("ignored") && !entry.contains("f_other"));
         assert_eq!(code.rust.lines().count(), code.lines.len());
+    }
+
+    #[test]
+    fn several_helpers_share_one_entry_and_leave_the_rest_out() {
+        let mut code = crate::frontend::translate_browser(
+            r#"export function half(n: float): float { return n / 2.0; }
+            export function label(n: u8): string { return `Box ${n}`; }
+            export function unused(): string { return "unused-marker"; }
+            function main(): void {}"#,
+        )
+        .unwrap();
+        let start = code.lines.len();
+        assert_eq!(
+            dispatch(&mut code, &["half", "label"]).unwrap(),
+            r#"{"functions":[{"name":"half","params":["float"],"result":"float"},{"name":"label","params":["u8"],"result":"string"}]}"#
+        );
+        code.select_exports(&["half", "label"], start);
+        assert!(code.rust.contains("fn f_half(") && code.rust.contains("fn f_label("));
+        assert!(!code.rust.contains("unused-marker"));
+        assert_eq!(code.rust.lines().count(), code.lines.len());
+        assert!(dispatch(&mut code, &["half", "missing"]).is_err());
     }
 }

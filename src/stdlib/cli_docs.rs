@@ -214,12 +214,12 @@ pub(super) const CLI: &[CliDoc] = &[
         ],
     },
     CliDoc {
-        command: "blasto build [file] --emit=browser --function name",
-        summary: "Call one pure helper from JavaScript.",
+        command: "blasto build [file] --emit=browser --function name [--function name...]",
+        summary: "Call pure helpers from JavaScript.",
         category: "build",
         flags: &[
             flag("--emit=browser", "Build a browser module."),
-            flag("--function", "Name the pure helper JavaScript can call."),
+            flag("--function", "Name a pure helper JavaScript can call. Repeat it for up to 64 helpers."),
             flag("--public-get", "Select a self-contained @GET handler."),
             flag("--release", "Build with release optimizations."),
             flag("-o", "Write the browser files to this directory."),
