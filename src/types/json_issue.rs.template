@@ -1,0 +1,11 @@
+impl BlastoJson for BlastoJsonIssue {
+    fn append_json(&self, out: &mut String) {
+        blasto_template_add(out, "{\"code\":");
+        self.field_code.append_json(out);
+        blasto_template_add(out, ",\"path\":");
+        self.field_path.append_json(out);
+        blasto_template_add(out, ",\"reason\":");
+        self.field_reason.append_json(out);
+        blasto_template_add(out, "}");
+    }
+}

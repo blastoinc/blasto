@@ -15,6 +15,22 @@ enum BlastoJsonError {
     Limit(&'static str),
 }
 
+// Field access in Blasto always uses the field_ prefix. Only the original
+// boolean guard destructures the private limit flag.
+#[derive(Clone, Debug, PartialEq)]
+struct BlastoJsonIssue {
+    limit: bool,
+    field_code: String,
+    field_path: String,
+    field_reason: String,
+}
+
+impl BlastoItem for BlastoJsonIssue {
+    fn blasto_bytes(&self) -> usize {
+        self.field_code.len() + self.field_path.len() + self.field_reason.len()
+    }
+}
+
 struct BlastoReader<'a> {
     rest: &'a str,
     item: usize, // One-based. Zero outside an item, e.g. after the closing bracket.
@@ -78,12 +94,18 @@ impl<'a> BlastoReader<'a> {
         }
     }
 
-    fn field<T: BlastoDecode>(&mut self, name: &'static str) -> BlastoDecoded<T> {
+    // Only the compiler supplies names of declared fields and enum cases.
+    fn enter_field(&mut self, name: &'static str) -> usize {
         let outer = self.path.len();
         if outer > 0 {
             self.path.push('.');
         }
         self.path.push_str(name);
+        outer
+    }
+
+    fn field<T: BlastoDecode>(&mut self, name: &'static str) -> BlastoDecoded<T> {
+        let outer = self.enter_field(name);
         let value = T::decode(self)?;
         self.path.truncate(outer);
         Ok(value)
@@ -128,6 +150,29 @@ impl<'a> BlastoReader<'a> {
             BlastoJsonError::Limit(reason)
         } else {
             BlastoJsonError::Invalid(reason)
+        }
+    }
+
+    // Never include input text or an unrecognized key. The outer list keeps
+    // a one-based position for legacy CLI messages. Blasto indexes from zero.
+    fn issue(&self, error: BlastoJsonError) -> BlastoJsonIssue {
+        let (limit, code, reason) = match error {
+            BlastoJsonError::Limit(reason) => (true, "limit", reason),
+            BlastoJsonError::Invalid(reason) => (false, "invalid", reason),
+        };
+        let mut path = match self.item {
+            0 => String::from("$"),
+            i => format!("$[{}]", i - 1),
+        };
+        if !self.path.is_empty() && !self.path.starts_with('[') {
+            path.push('.');
+        }
+        path.push_str(&self.path);
+        BlastoJsonIssue {
+            limit,
+            field_code: code.to_owned(),
+            field_path: path,
+            field_reason: reason.to_owned(),
         }
     }
 
@@ -301,10 +346,11 @@ fn blasto_json_decode<T: BlastoItem + BlastoDecode>(input: String) -> BlastoList
     }
 }
 
-fn blasto_try_decode<T: BlastoItem + BlastoDecode>(input: String) -> Result<BlastoList<T>, bool> {
-    BlastoReader::new(&input)
-        .list()
-        .map_err(|error| matches!(error, BlastoJsonError::Limit(_)))
+fn blasto_try_decode<T: BlastoItem + BlastoDecode>(
+    input: String,
+) -> Result<BlastoList<T>, BlastoJsonIssue> {
+    let mut reader = BlastoReader::new(&input);
+    reader.list().map_err(|error| reader.issue(error))
 }
 
 #[track_caller]
@@ -318,8 +364,7 @@ fn blasto_json_record<T: BlastoDecode>(input: String) -> T {
     }
 }
 
-fn blasto_try_record<T: BlastoDecode>(input: String) -> Result<T, bool> {
-    BlastoReader::new(&input)
-        .record()
-        .map_err(|error| matches!(error, BlastoJsonError::Limit(_)))
+fn blasto_try_record<T: BlastoDecode>(input: String) -> Result<T, BlastoJsonIssue> {
+    let mut reader = BlastoReader::new(&input);
+    reader.record().map_err(|error| reader.issue(error))
 }

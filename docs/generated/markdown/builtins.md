@@ -11,7 +11,7 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `Bytes.toBase64Url`: Write bytes as base64url without padding, safe in links. Example: `Bytes.toBase64Url(Bytes.fromString("Hi"))`
 - `Bytes.toHex`: Write bytes as lowercase hex. Example: `Bytes.toHex(Bytes.fromString("Hi"))`
 - `Bytes.toString`: Read bytes as UTF-8 text. Handle bytes that are not text with ?? or an if binding. Example: `Bytes.toString(Bytes.fromString("Tea")) ?? "Not text"`
-- `JSON.parse`: Read one object with a declared interface or a typed array of up to 1,024 items. In a guarded read, else (const tooBig) gives true for a size limit and false for invalid data. Example: `const prices: u32[] = JSON.parse("[4,3,2]");`
+- `JSON.parse`: Read one object with a declared interface or a typed array of up to 1,024 items. In a guarded read, else (const tooBig) gives true for a size limit and false for invalid data. Use else (const issue: JSON.Error) for code, path and reason strings. Example: `const prices: u32[] = JSON.parse("[4,3,2]");`
 - `JSON.stringify`: Encode an integer, boolean, string, record or list as JSON. Example: `JSON.stringify([4, 3, 2])`
 - `Map.delete`: Remove one entry. The result says whether it was there. Example: `const counts = new Map<string, u32>(); counts.delete("Tea");`
 - `Map.get`: Read the value for a key. Handle a missing key with ?? or an if binding with else. Example: `new Map<string, u32>().get("Tea") ?? 0`

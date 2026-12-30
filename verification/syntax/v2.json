@@ -446,6 +446,29 @@
       "tests": 2
     },
     {
+      "name": "guarded-json-issue",
+      "source": [
+        "interface Ticket { seat: u8; }",
+        "",
+        "function checkTickets(text: string): string {",
+        "    if (const tickets: Ticket[] = JSON.parse(text)) {",
+        "        return \"Ready\";",
+        "    } else (const issue: JSON.Error) {",
+        "        return issue.code + \" \" + issue.path + \" \" + issue.reason;",
+        "    }",
+        "}",
+        "",
+        "test(checkTickets(\"[]\") === \"Ready\");",
+        "test(checkTickets('[{\"seat\":true}]') === \"invalid $[0].seat expected a whole number\");",
+        "",
+        "function main(): void {",
+        "    console.log(checkTickets('[{\"seat\":3},{\"seat\":true}]'));",
+        "}"
+      ],
+      "stdout": "invalid $[1].seat expected a whole number\n",
+      "tests": 2
+    },
+    {
       "name": "read-ticket",
       "source": [
         "interface Ticket { seat: u32; }",
@@ -1377,6 +1400,51 @@
         "function main(): void {",
         "    const seat = 7;",
         "    console.log(seat.toString(16));",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-json-issue-after-split",
+      "source": [
+        "function main(saved: string): void {",
+        "    if (const parts: string[] = saved.split(\",\")) {}",
+        "    else (const issue: JSON.Error) { console.log(issue.code); }",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-json-issue-wrong-field",
+      "source": [
+        "function main(saved: string): void {",
+        "    if (const rows: string[] = JSON.parse(saved)) {}",
+        "    else (const issue: JSON.Error) { console.log(issue.value); }",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-json-issue-out-of-scope",
+      "source": [
+        "function main(saved: string): void {",
+        "    if (const rows: string[] = JSON.parse(saved)) {}",
+        "    else (const issue: JSON.Error) { console.log(issue.code); }",
+        "    console.log(issue.reason);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 4
+    },
+    {
+      "name": "reject-json-issue-after-bytes",
+      "source": [
+        "function main(saved: string): void {",
+        "    if (const data = Bytes.fromHex(saved)) {}",
+        "    else (const issue: JSON.Error) { console.log(issue.code); }",
         "}"
       ],
       "code": "parse",

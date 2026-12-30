@@ -40,7 +40,7 @@ After 0.8.0, [a folder can hold folders](../../docs/language/types.md#put-folder
 
 Blasto 0.5.0 rejects the 0.4.0 grammar. Keep the `.blasto` extension. Write `function`, spell out `string` and `boolean`, put the result after a colon, and use `return` for values. Use `const` for fixed bindings and `let` for changing values. Print with `console.log`. Use an interface to describe an object. Read the [syntax guide](../../docs/language/syntax.md) for complete examples. The old forms are rejection cases. A file has no switch to opt into an earlier grammar.
 
-The [JSON size check](../../docs/language/syntax.md#check-the-list-size) adds an optional `else (const tooBig)` after a guarded `JSON.parse`. A plain `else` still covers either failure. The [decoder checks](../../tests/decode.mjs) run on native, WASI and browser builds.
+The [JSON size check](../../docs/language/syntax.md#check-the-list-size) adds an optional `else (const tooBig)` after a guarded `JSON.parse`. A plain `else` still covers either failure. A source build after 0.8.0 [binds a JSON error](../../docs/language/syntax.md#find-a-bad-value-in-saved-json) with `else (const issue: JSON.Error)`. Check the code, zero-based field path and reason. Reject a field that does not exist, a name used outside the block or an annotation on another guard. The [decoder checks](../../tests/decode.mjs) run on native, WASI and browser builds.
 
 Build from current source for the [single ticket](../../examples/read-ticket.blasto) preview after 0.5.0. The cases cover [reading one JSON object](../../docs/language/syntax.md#read-one-ticket-from-json), handling a missing field and rejecting declarations that leave out the expected type or use a number type for the whole object.
 

@@ -42,7 +42,7 @@ Declare `interface Car { name: string; seats: u32; }` before using `const car: C
 In source builds after 0.5.0, use values.some(n => n > 0) for any match or values.every(n => n > 0) for all. Handle a miss with names.find(n => n.startsWith("J")) ?? "Guest" or an if binding with else. Convert a number or boolean with value.toString().
 Use name.trim(), name.toUpperCase() and name.includes("a"). Check signatures with blasto doc --builtins and verify the file with blasto check.
 
-For source builds after 0.5.0 use `const car: Car = JSON.parse(text);` for one object. Use `if (const car: Car = JSON.parse(text)) { console.log(car.name); } else { console.log("Invalid"); }` for uncertain input.
+For source builds after 0.5.0 use `const car: Car = JSON.parse(text);` for one object. Use `if (const car: Car = JSON.parse(text)) { console.log(car.name); } else { console.log("Invalid"); }` for uncertain input. After 0.8.0, use `else (const issue: JSON.Error)` to read `issue.code`, `issue.path` and `issue.reason` without exposing the input.
 In source builds after 0.5.0, pass a helper by name, as in guests.map(cleanName).filter(hasName) or prices.reduce(add, 0).
 
 In the source preview, `names.slice(0, 2)` copies up to two names. Slice positions use u32 and the end is excluded. For one item use `names.at(-1) ?? "Empty"`. The i64 position -1 means last. Use ?? or an if binding with else.

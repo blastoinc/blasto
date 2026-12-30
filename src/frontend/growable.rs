@@ -248,7 +248,7 @@ mod reader_limits {
         );
         assert!(matches!(
             blasto_try_decode::<String>(input.clone() + " "),
-            Err(true)
+            Err(BlastoJsonIssue { limit: true, .. })
         ));
         assert!(std::panic::catch_unwind(|| blasto_json_decode::<String>(input + " ")).is_err());
     }
@@ -275,7 +275,7 @@ mod reader_limits {
         let over = exact + " ";
         assert!(matches!(
             blasto_try_record::<Label>(over.clone()),
-            Err(true)
+            Err(BlastoJsonIssue { limit: true, .. })
         ));
         assert!(std::panic::catch_unwind(|| blasto_json_record::<Label>(over)).is_err());
     }
@@ -283,7 +283,10 @@ mod reader_limits {
     #[test]
     fn nested_arrays_do_not_recurse() {
         let text = "[".repeat(100_000);
-        assert!(matches!(blasto_try_decode::<u32>(text), Err(false)));
+        assert!(matches!(
+            blasto_try_decode::<u32>(text),
+            Err(BlastoJsonIssue { limit: false, .. })
+        ));
     }
 }
 

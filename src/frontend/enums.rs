@@ -119,6 +119,9 @@ impl Enum {
         for variant in self.variants.iter().filter(|v| !v.fields.is_empty()) {
             let name = &variant.name;
             emit(&format!("                {name:?} => {{"));
+            emit(&format!(
+                "                    let outer = r.enter_field({name:?});"
+            ));
             for (field, _) in &variant.fields {
                 emit(&format!(
                     "                    let mut field_{field} = None;"
@@ -138,13 +141,15 @@ impl Enum {
             emit("                        }");
             emit("                        Ok(())");
             emit("                    })?;");
-            emit(&format!("                    Self::{name}("));
+            emit(&format!("                    let choice = Self::{name}("));
             for (field, _) in &variant.fields {
                 emit(&format!(
                     r#"                        field_{field}.ok_or("missing field '{field}'")?,"#
                 ));
             }
-            emit("                    )");
+            emit("                    );");
+            emit("                    r.path.truncate(outer);");
+            emit("                    choice");
             emit("                }");
         }
         emit(r#"                _ => return Err("unknown variant"),"#);
