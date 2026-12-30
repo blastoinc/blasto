@@ -267,8 +267,12 @@ impl<'a> Parser<'a> {
         let modifier = if mutable { "mut " } else { "" };
         output.has_mutation |= mutable;
         let binding = if !mutable && ty.is_none() && self.starts_promise() {
+            let returns_collection = self.owns_collection(None);
             let future = self.promise_call(0)?;
-            self.promises.push(name);
+            self.promises.push(super::promises::SavedPromise {
+                binding: name,
+                returns_collection,
+            });
             format!("let v_{name} = {future};")
         } else if self.at_local_function() {
             if mutable || ty.is_some() {

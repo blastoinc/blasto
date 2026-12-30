@@ -1111,6 +1111,38 @@
       "tests": 0
     },
     {
+      "name": "async-owned-collections",
+      "source": [
+        "async function menu(): Promise<u32[]> { return [1]; }",
+        "async function rates(): Promise<Map<string, u32>> { return new Map<string, u32>(); }",
+        "async function tags(): Promise<Set<string>> { return new Set<string>(); }",
+        "async function main(): Promise<void> {",
+        "    const pending = menu();",
+        "    const list = await menu();",
+        "    const saved = await pending;",
+        "    list.push(2);",
+        "    saved.push(3);",
+        "    console.log(JSON.stringify(list), JSON.stringify(saved));",
+        "    const pendingRates = rates();",
+        "    const directRates = await rates();",
+        "    const savedRates = await pendingRates;",
+        "    directRates.set(\"tea\", 4);",
+        "    savedRates.set(\"tea\", 5);",
+        "    console.log(directRates.get(\"tea\") ?? 0, savedRates.get(\"tea\") ?? 0);",
+        "    const pendingTags = tags();",
+        "    const directTags = await tags();",
+        "    const savedTags = await pendingTags;",
+        "    directTags.add(\"menu\");",
+        "    savedTags.add(\"price\");",
+        "    console.log(directTags.has(\"menu\"), savedTags.has(\"price\"));",
+        "    const count = await menu().length;",
+        "    console.log(count);",
+        "}"
+      ],
+      "stdout": "[1,2][1,3]\n45\ntruetrue\n1\n",
+      "tests": 0
+    },
+    {
       "name": "async-record",
       "source": [
         "interface Item { name: string; count: u32; }",

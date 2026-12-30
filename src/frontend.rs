@@ -1171,7 +1171,7 @@ struct Parser<'a> {
     in_async: bool,
     in_test: bool,
     promise_at: Option<usize>,
-    promises: Vec<&'a str>,
+    promises: Vec<promises::SavedPromise<'a>>,
 }
 
 impl<'a> Parser<'a> {
