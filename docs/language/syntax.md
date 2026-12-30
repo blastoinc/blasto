@@ -860,7 +860,30 @@ Jo
 
 You can also write `if (const name = first.name) { console.log(name); } else { console.log("Guest"); }`. The name belongs to the first branch. Handle the missing case on every read. An empty string, `false` and `0` all count as present. Blasto evaluates a fallback only when needed.
 
-An object literal or a JSON object may omit an optional field. If several interfaces share the same fields, give the object a type as in `const first: Guest = {}`. When present, the field must have its declared type and appear once. `null` is invalid. `JSON.stringify` skips missing fields. The generated browser declarations use `?` too. Pass an object without the key to omit a value in JavaScript. A key set to `undefined` fails the runtime check.
+An object literal or a JSON object may omit an optional field. If several interfaces share the same fields, give the object a type as in `const first: Guest = {}`. When present, the field must have its declared type and appear once. An optional field rejects `null`. `JSON.stringify` skips missing fields. The generated browser declarations use `?` too. Pass an object without the key to omit a value in JavaScript. A key set to `undefined` fails the runtime check.
+
+### Keep a key with a null value
+
+**Source preview after 0.8.0.** A guest has a seat number after check-in. Before that, the booking still has a `seat` key. Write `| null` to allow a value of `null`.
+
+```blasto
+interface Booking { seat: u32 | null; }
+
+function main(): void {
+    const guest: Booking = { seat: null };
+    console.log(guest.seat ?? 0);
+    console.log(JSON.stringify(guest));
+}
+```
+
+```output
+0
+{"seat":null}
+```
+
+Use `guest.seat ?? 0` for a fallback or `if (const seat = guest.seat) { console.log(seat); } else { console.log("Waiting"); }` for separate actions. A value of `0`, `false` or `""` still takes the first branch.
+
+A nullable field is required in object literals, JSON and JavaScript. Omitting the key or passing `undefined` fails. A [field marked with `?`](#leave-a-field-out) may be omitted and rejects `null`. Choose one form per field. This preview allows `| null` on interface fields only. In Blasto code, write `null` directly as the field value in an object literal.
 
 ### Find the latest price
 
@@ -1129,7 +1152,7 @@ function main(): void {
 2. `cart.push("Bread");` adds bread at the end.
 3. `JSON.stringify(cart)` turns the updated list back into text. Your app decides where to save it.
 
-Use `JSON.parse` with a list type to start a growable list. For a list of records, each object must have every required field exactly once, in any order. A source build after 0.8.0 also allows [optional fields](#leave-a-field-out). Extra fields, wrong types, out-of-range integers, decimals and `null` are rejected. So is a list inside the list, unless a source build after 0.6.0 reads a type such as `string[][]`. Strings can contain Unicode and JSON escapes.
+Use `JSON.parse` with a list type to start a growable list. For a list of records, each object must have every required field exactly once, in any order. A source build after 0.8.0 also allows [optional fields](#leave-a-field-out). Extra fields, wrong types, out-of-range integers and decimals for integer fields are rejected. A source build after 0.8.0 accepts `null` only for [nullable fields](#keep-a-key-with-a-null-value). A nested list requires a source build after 0.6.0 and a type such as `string[][]`. Strings can contain Unicode and JSON escapes.
 
 The input limit is 1 MiB of UTF-8 text including spaces and punctuation. The [list limits](#growable-list-limits) still apply. A browser function accepts up to 4,096 bytes per string input. A plain `let` declaration stops the call on invalid data. Use `if (const …)` to decide how to respond. Keep the original until the call succeeds. This [example](https://github.com/blastoinc/blasto/blob/main/examples/reload.blasto) reads text you pass in and never opens a file.
 
@@ -2179,7 +2202,7 @@ template = ? backtick string with optional interpolation ?
 interface = [ "export" ] "interface" interface_name [ type_params ] "{" field_type { separator field_type } [ separator ] "}"
 separator = ";" | ","
 interface_name = uppercase { letter | digit | "_" }
-field_type = name [ "?" ] ":" type
+field_type = name ( "?" ":" type | ":" type [ "|" "null" ] )
 enum    = [ "export" ] "enum" enum_name "{" variant { "," variant } [ "," ] "}"
 enum_name = interface_name
 variant = interface_name [ "(" payload { "," payload } [ "," ] ")" ]
@@ -2187,8 +2210,8 @@ payload = name ":" type
 type_params = "<" type_param { "," type_param } ">"
 type_param = interface_name
 type_args = "<" type { "," type } ">"
-field   = name [ ":" expr ]
-object  = "{" field { "," field } [ "," ] "}"
+field   = name [ ":" (expr | "null") ]
+object  = "{" [ field { "," field } [ "," ] ] "}"
 main    = "function" "main" "(" [ input { "," input } ] ")" ":" "void" block
 input   = name ":" scalar | "@stdin" name ":" "string"
 route   = "@GET" "(" string [ "," string [ "," limits ] ] ")"
@@ -2285,7 +2308,7 @@ primary = decimal | float | string | template | "true" | "false" | name | list |
         | rust_block | "rust" "(" item ")" "{" rust_code "}"
 ```
 
-The compiler also checks types, scope and limits. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
+The compiler also checks types, scope and limits. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
 
 ## Diagnostics and limits
 

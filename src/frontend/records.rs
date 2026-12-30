@@ -17,6 +17,8 @@ pub struct Record {
     pub fields: Vec<(String, String)>,
     /// Names of fields that can be left out, in declaration order.
     pub optional: Vec<String>,
+    /// Required fields that can explicitly hold null.
+    pub nullable: Vec<String>,
     /// Names of its type parameters, as in `Box<T>`.
     pub params: Vec<String>,
 }
@@ -93,7 +95,12 @@ impl Record {
                 } else {
                     ""
                 };
-                format!("{name}{marker}: {ty}")
+                let suffix = if self.nullable.contains(name) {
+                    " | null"
+                } else {
+                    ""
+                };
+                format!("{name}{marker}: {ty}{suffix}")
             })
             .collect::<Vec<_>>()
             .join("; ")
@@ -133,6 +140,7 @@ impl Record {
         let mut example = String::new();
         for (field, ty) in missing {
             let value = match ty.as_str() {
+                _ if self.nullable.contains(field) => "null",
                 "string" => "\"\"",
                 "boolean" => "false",
                 "float" => "0.0",
@@ -178,8 +186,15 @@ impl Record {
             emit(&format!(
                 r#"                {field:?} if field_{field}.is_some() => return Err("duplicate field '{field}'"),"#
             ));
+            // The outer Option tracks whether the key appeared, including
+            // an explicit null. Duplicate and missing keys remain errors.
+            let read = if self.nullable.contains(field) {
+                "nullable_field"
+            } else {
+                "field"
+            };
             emit(&format!(
-                "                {field:?} => field_{field} = Some(r.field({field:?})?),"
+                "                {field:?} => field_{field} = Some(r.{read}({field:?})?),"
             ));
         }
         emit(r#"                _ => return Err("unknown field"),"#);
@@ -194,8 +209,13 @@ impl Record {
             if self.optional.contains(field) {
                 emit(&format!("            optional_{field}: field_{field},"));
             } else {
+                let prefix = if self.nullable.contains(field) {
+                    "optional"
+                } else {
+                    "field"
+                };
                 emit(&format!(
-                    r#"            field_{field}: field_{field}.ok_or("missing field '{field}'")?,"#
+                    r#"            {prefix}_{field}: field_{field}.ok_or("missing field '{field}'")?,"#
                 ));
             }
         }
@@ -246,6 +266,16 @@ impl Record {
             if optional {
                 output.emit(line, "        value.append_json(out);");
                 output.emit(line, "        }");
+            } else if self.nullable.contains(field) {
+                output.emit(
+                    line,
+                    &format!("        if let Some(value) = &self.optional_{field} {{"),
+                );
+                output.emit(line, "            value.append_json(out);");
+                output.emit(
+                    line,
+                    r#"        } else { blasto_template_add(out, "null"); }"#,
+                );
             } else {
                 output.emit(
                     line,
@@ -359,6 +389,7 @@ impl<'a> Parser<'a> {
         let mut size_type = None;
         let mut fields: Vec<(String, String)> = Vec::new();
         let mut optional = Vec::new();
+        let mut nullable = Vec::new();
         loop {
             if fields.len() == MAX_FIELDS {
                 return self.error("an interface supports at most 16 fields");
@@ -373,10 +404,19 @@ impl<'a> Parser<'a> {
             self.in_interface = true;
             let ty = self.ty(Place::Field)?;
             self.in_interface = false;
-            // Distinct names prevent an unchecked read from exposing Option,
-            // including when two records use the same property differently.
-            if may_omit {
+            let may_be_null = self.take("|");
+            if may_be_null {
+                if may_omit {
+                    return self.error("choose either an optional field with `?` or a required nullable field with `| null`");
+                }
+                self.expect("null")?;
+                nullable.push(field.to_owned());
+            } else if may_omit {
                 optional.push(field.to_owned());
+            }
+            // Both optional and nullable fields require checked reads.
+            // Distinct generated names prevent unchecked access to Option.
+            if may_omit || may_be_null {
                 output.emit(
                     field_line,
                     &format!("    optional_{field}: Option<{}>,", rust_type(&ty, true)),
@@ -434,7 +474,7 @@ impl<'a> Parser<'a> {
         );
         let mut size = "0usize".to_string();
         for (field, ty) in &fields {
-            if optional.contains(field) {
+            if optional.contains(field) || nullable.contains(field) {
                 size.push_str(&format!(".saturating_add(self.optional_{field}.as_ref().map_or(0, BlastoItem::blasto_bytes))"));
             } else if ty == "string" {
                 size.push_str(&format!(".saturating_add(self.field_{field}.len())"));
@@ -467,7 +507,7 @@ impl<'a> Parser<'a> {
                 if ty.strip_suffix("[]") != Some(name) {
                     continue;
                 }
-                let items = if optional.contains(field) {
+                let items = if optional.contains(field) || nullable.contains(field) {
                     format!("self.optional_{field}.iter().flat_map(|items| items.iter())")
                 } else {
                     format!("self.field_{field}.iter()")
@@ -505,6 +545,7 @@ impl<'a> Parser<'a> {
             line,
             fields,
             optional,
+            nullable,
             params,
         });
         Ok(())
@@ -622,14 +663,17 @@ impl<'a> Parser<'a> {
             }
             starts.push(field_start);
             seen.push(field);
-            let value = if self.take(":") {
+            let assigned = self.take(":");
+            let value = if assigned && self.take("null") {
+                None
+            } else if assigned {
                 let ty = fields.iter().find(|(key, _)| *key == field);
-                self.item(depth + 1, ty.map(|(_, ty)| ty.as_str()))?
+                Some(self.item(depth + 1, ty.map(|(_, ty)| ty.as_str()))?)
             } else if !super::reserved(field) {
                 if self.list_names.contains(field) {
                     self.nest();
                 }
-                self.stored(self.variable(field))
+                Some(self.stored(self.variable(field)))
             } else {
                 return self.error("give this field an explicit value after `:`");
             };
@@ -669,33 +713,40 @@ impl<'a> Parser<'a> {
             record
         };
         self.use_type(&record.name, self.source.len() - start.len());
-        for (field, start) in seen.iter().zip(starts) {
+        // Resolve null only after choosing the record. Keep the evaluation
+        // order of explicitly supplied values, even when keys are reordered.
+        let mut members = Vec::new();
+        for ((field, start), value) in seen.iter().zip(starts).zip(values) {
             if !record.fields.iter().any(|(key, _)| key == field) {
                 self.rest = start;
                 return self.error_with_hint(record.unknown_field(field, &seen), Hint::Field);
             }
+            let nullable = record.nullable.iter().any(|name| name == field);
+            members.push(match value {
+                None if nullable => format!("optional_{field}: None"),
+                None => {
+                    self.rest = start;
+                    return self.error(format!("field `{field}` does not accept `null`. Only fields declared with `| null` can hold it"));
+                }
+                Some(value) if nullable || record.optional.iter().any(|name| name == field) => {
+                    format!("optional_{field}: Some({value})")
+                }
+                Some(value) => format!("field_{field}: {value}"),
+            });
         }
         if let Some(message) = record.missing_fields(&seen) {
             return self.error(message);
         }
         self.expect("}")?;
-        // Keep the evaluation order of explicitly supplied values.
-        for (field, value) in seen.iter().zip(&mut values) {
-            *value = if record.optional.iter().any(|name| name == field) {
-                format!("optional_{field}: Some({value})")
-            } else {
-                format!("field_{field}: {value}")
-            };
-        }
         for field in &record.optional {
             if !seen.contains(&field.as_str()) {
-                values.push(format!("optional_{field}: None"));
+                members.push(format!("optional_{field}: None"));
             }
         }
         Ok(format!(
             "(Record_{} {{ {} }}){}",
             record.name,
-            values.join(", "),
+            members.join(", "),
             if record.is_tree() {
                 ".checked_tree()"
             } else {

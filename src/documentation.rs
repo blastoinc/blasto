@@ -268,6 +268,8 @@ fn as_json(code: &Translation) -> String {
                 .map(|(name, ty)| {
                     let marker = if record.optional.contains(name) {
                         r#","optional":true"#
+                    } else if record.nullable.contains(name) {
+                        r#","nullable":true"#
                     } else {
                         ""
                     };
@@ -570,6 +572,15 @@ mod tests {
             translate_docs("interface Seat { vip?: boolean; } function main(): void {}").unwrap();
         assert!(as_json(&docs).contains(r#"{"name":"vip","type":"boolean","optional":true}"#));
         assert!(markdown(&docs).contains("interface Seat { vip?: boolean; }"));
+    }
+
+    #[test]
+    fn nullable_fields_show_both_allowed_values() {
+        let docs =
+            translate_docs("interface Seat { vip: boolean | null; } function main(): void {}")
+                .unwrap();
+        assert!(as_json(&docs).contains(r#"{"name":"vip","type":"boolean","nullable":true}"#));
+        assert!(markdown(&docs).contains("interface Seat { vip: boolean | null; }"));
     }
 
     #[test]

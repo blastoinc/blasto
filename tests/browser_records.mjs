@@ -61,6 +61,15 @@ function main(): void {}`, ['copy', 'branch'], ['--persistent'])
   assert.deepEqual(tree.api.copy(folder), folder)
 
   await assert.rejects(build('callback', cart, ['transform']), /browser entry cannot take a callback/)
+  const branches = await build('branches', `
+export interface Node { title?: string; nodes: Node[] | null; }
+export function copy(node: Node): Node { return node; }
+function main(): void {}`, ['copy'], ['--persistent'])
+  const nested = { nodes: [{ title: 'Tea', nodes: null }] }
+  assert.deepEqual(branches.api.copy(nested), nested)
+  assert.throws(() => branches.api.copy({ nodes: [{}] }), TypeError)
+  assert.deepEqual(branches.api.copy({ nodes: null }), { nodes: null })
+
   const names = ['check', 'total', 'first', 'sale', 'prices']
   const { api, types, Blasto } = await build('kit', cart, names)
   assert.match(types, /readonly "items": ReadonlyArray<BlastoRecord_Item>/)
@@ -114,11 +123,22 @@ export function members(carts: Cart[], fallback: boolean): u32 {
   for (const bad of [{ items, vip: null }, { items, vip: undefined }, { items, extra: true }, { vip: false }, { items: [{ cents: 20 }] }, {}]) {
     assert.throws(() => optional.api.check(bad), TypeError)
   }
+  const nullable = await build('nullable', cart.replace('vip: boolean', 'vip: boolean | null'), names)
+  await assert.rejects(Blasto.load(nullable.program), /signature/)
+  await assert.rejects(optional.Blasto.load(nullable.program), /signature/)
+  assert.match(nullable.types, /readonly "vip": boolean \| null/)
+  assert.deepEqual(nullable.api.check({ items, vip: null }), { items, vip: null })
+  assert.deepEqual(nullable.api.check(original), original)
+  for (const bad of [{ items }, { items, vip: undefined }, { items, vip: 0 }, { vip: null }]) {
+    assert.throws(() => nullable.api.check(bad), TypeError)
+  }
   await assert.rejects(build('wide', 'interface Id { n: u64; } function echo(id: Id): Id { return id; } function main(): void {}', ['echo']), /64-bit/)
   if (process.argv[3]) {
     writeFileSync(join(cwd, 'consumer.mts'), `
 import { Blasto } from './kit/blasto.mjs'
 import { Blasto as Preview } from './optional/blasto.mjs'
+import { Blasto as Nullable } from './nullable/blasto.mjs'
+const nullable = await Nullable.load()
 const preview = await Preview.load()
 const shop = await Blasto.load()
 const items = [{ name: 'Tea', cents: 25 }] as const
@@ -130,6 +150,13 @@ const maybe: boolean | undefined = preview.check({ items }).vip
 const required: boolean = preview.check({ items }).vip
 // @ts-expect-error null is not a missing field
 preview.check({ items, vip: null })
+const unknown: boolean | null = nullable.check({ items, vip: null }).vip
+// @ts-expect-error nullable fields are required
+nullable.check({ items })
+// @ts-expect-error undefined is not null
+nullable.check({ items, vip: undefined })
+// @ts-expect-error nullable results require narrowing
+const checked: boolean = nullable.check({ items, vip: true }).vip
 // @ts-expect-error a price is required
 shop.total([{ name: 'Tea' }])
 // @ts-expect-error wrong field type

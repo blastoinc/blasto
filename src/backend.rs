@@ -291,7 +291,7 @@ fn optional_field_problem(message: &str, code: &Translation) -> Option<String> {
         .strip_prefix("error[E0609]: no field `")?
         .split_once("` on type `")?;
     if let Some(key) = field.strip_prefix("optional_") {
-        return Some(format!("no optional field `{key}` here. Use `??` or an if binding only for a field declared with `?`"));
+        return Some(format!("no optional or nullable field `{key}` here. Use `??` or an if binding for fields declared with `?` or `| null`"));
     }
     let key = field.strip_prefix("field_")?;
     let name = receiver
@@ -300,11 +300,15 @@ fn optional_field_problem(message: &str, code: &Translation) -> Option<String> {
         .split(['<', '`'])
         .next()?;
     let record = code.records.iter().find(|r| r.name == name)?;
-    if !record.optional.iter().any(|k| k == key) {
+    let kind = if record.optional.iter().any(|k| k == key) {
+        "optional"
+    } else if record.nullable.iter().any(|k| k == key) {
+        "nullable"
+    } else {
         return None;
-    }
+    };
     Some(format!(
-        "handle optional field `{key}` in `{name}` with `??` or `if (const value = item.{key})`"
+        "handle {kind} field `{key}` in `{name}` with `??` or `if (const value = item.{key})`"
     ))
 }
 

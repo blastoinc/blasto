@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Preserve an explicit null in a record
+
+Source preview. A booking can have a required seat field while its value is still unknown. Use `seat: u32 | null` and read it with a fallback or a guard. The JSON reader tracks key presence separately so a null still counts as a supplied value. JavaScript and TypeScript callers use the same rule.
+
+[Record tests](tests/nested_types.rs) and [browser tests](tests/browser_records.mjs) cover missing keys, explicit null, concrete values and incompatible declarations. Nullable fields cannot also be optional. General unions and standalone nullable expressions remain open.
+
 ## Pass a calculation to another helper
 
 Source preview. Give a helper a callback with a stated input and result type. Call it, forward it to another helper or pass it to a list method. The callback is borrowed for the call. Browser builds can expose a wrapper that supplies its own callback. Command-line and route inputs remain data.

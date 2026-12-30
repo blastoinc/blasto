@@ -381,7 +381,7 @@ The source preview after 0.8.0 lets a [local arrow](docs/language/syntax.md#reus
 
 ### Read a single JSON object
 
-In the source preview after 0.5.0, [read a ticket](examples/read-ticket.blasto) with `const ticket: Ticket = JSON.parse(saved);`. Reuse the same field checks as `Ticket[]`. For input that might be wrong, use an `if` binding and decide what to show in `else`. Keep inputs bounded to 1 MiB and reject extra fields or a second value. Match results on native, WASI and browser builds. After 0.8.0, [optional fields](docs/language/syntax.md#leave-a-field-out) also work in nested records. Test missing keys separately from zero, false, empty text and null.
+In the source preview after 0.5.0, [read a ticket](examples/read-ticket.blasto) with `const ticket: Ticket = JSON.parse(saved);`. Reuse the same field checks as `Ticket[]`. For input that might be wrong, use an `if` binding and decide what to show in `else`. Keep inputs bounded to 1 MiB and reject extra fields or a second value. Match results on native, WASI and browser builds. After 0.8.0, [optional fields](docs/language/syntax.md#leave-a-field-out) also work in nested records. Use a [required nullable field](docs/language/syntax.md#keep-a-key-with-a-null-value) to preserve an explicit null. Test missing keys separately from zero, false, empty text and null.
 
 ### A shopping list that remembers your changes
 

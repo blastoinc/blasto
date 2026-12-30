@@ -62,8 +62,13 @@ impl<'a> Schema<'a> {
                 } else {
                     ""
                 };
+                let suffix = if record.nullable.contains(key) {
+                    " | null"
+                } else {
+                    ""
+                };
                 types.push_str(&format!(
-                    "  readonly {}{marker}: {};\n",
+                    "  readonly {}{marker}: {}{suffix};\n",
                     quoted(key),
                     ts_type(ty)
                 ));
@@ -80,15 +85,23 @@ impl<'a> Schema<'a> {
             let json = serde_json::to_string(&records).expect("only record and field names");
             signature.pop();
             signature.push_str(&format!(r#","records":{json}"#));
-            let optional: BTreeMap<_, _> = self
-                .0
-                .iter()
-                .filter(|(_, r)| !r.optional.is_empty())
-                .map(|(name, r)| (name, &r.optional))
-                .collect();
-            if !optional.is_empty() {
-                let json = serde_json::to_string(&optional).expect("only record and field names");
-                signature.push_str(&format!(r#","optional":{json}"#));
+            for key in ["optional", "nullable"] {
+                let fields: BTreeMap<_, _> = self
+                    .0
+                    .iter()
+                    .filter_map(|(name, r)| {
+                        let names = if key == "optional" {
+                            &r.optional
+                        } else {
+                            &r.nullable
+                        };
+                        (!names.is_empty()).then_some((name, names))
+                    })
+                    .collect();
+                if !fields.is_empty() {
+                    let json = serde_json::to_string(&fields).expect("only record and field names");
+                    signature.push_str(&format!(r#","{key}":{json}"#));
+                }
             }
             signature.push('}');
         }

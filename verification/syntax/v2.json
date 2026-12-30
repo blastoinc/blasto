@@ -23,6 +23,39 @@
       "tests": 2
     },
     {
+      "name": "nullable-fields",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "function summary(seat: Seat): string {",
+        "    if (const value = seat.vip) {",
+        "        return value ? \"yes\" : \"no\";",
+        "    } else { return \"unknown\"; }",
+        "}",
+        "function read(text: string): string {",
+        "    if (const seat: Seat = JSON.parse(text)) {",
+        "        return JSON.stringify(seat);",
+        "    } else { return \"invalid\"; }",
+        "}",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: null};",
+        "    const b: Seat = {vip: false, count: 0, note: \"\"};",
+        "    console.log(a.count ?? 5);",
+        "    console.log(b.count ?? 5);",
+        "    console.log(summary(a));",
+        "    console.log(summary(b));",
+        "    console.log(read(JSON.stringify(a)));",
+        "    console.log(read(JSON.stringify(b)));",
+        "    console.log(read('{\"count\":  null, \"vip\":true}'));",
+        "    console.log(read('{\"count\":0}'));",
+        "    console.log(read('{\"count\":null,\"count\":1,\"vip\":false}'));",
+        "    console.log(read('{\"count\":false,\"vip\":true}'));",
+        "    console.log(read('{\"count\":0,\"vip\":null,\"note\":null}'));",
+        "}"
+      ],
+      "stdout": "5\n0\nunknown\nno\n{\"count\":null,\"vip\":null}\n{\"note\":\"\",\"count\":0,\"vip\":false}\n{\"count\":null,\"vip\":true}\ninvalid\ninvalid\ninvalid\ninvalid\n",
+      "tests": 0
+    },
+    {
       "name": "optional-fields",
       "source": [
         "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
@@ -982,6 +1015,106 @@
     }
   ],
   "reject": [
+    {
+      "name": "reject-nullable-unguarded",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    console.log(a.count);",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-nullable-missing",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    const b: Seat = {vip: false};",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-nullable-wrong-type",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    const b: Seat = {vip: null, count: true};",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-nullable-wrong-fallback",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    console.log(a.count ?? \"zero\");",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-nullable-optional-null",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    const b: Seat = {vip: null, count: 0, note: null};",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-nullable-required-null",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    const b: Name = {value: null};",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-nullable-local-null",
+      "source": [
+        "interface Seat { note?: string; count: u32 | null; vip: boolean | null; }",
+        "interface Name { value: string; }",
+        "function main(): void {",
+        "    const a: Seat = {count: null, vip: true};",
+        "    const b = null;",
+        "}"
+      ],
+      "line": 5,
+      "code": "parse"
+    },
+    {
+      "name": "reject-nullable-and-optional",
+      "source": [
+        "interface Seat { count?: u32 | null; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
     {
       "name": "reject-optional-unguarded",
       "source": [
