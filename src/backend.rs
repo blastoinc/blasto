@@ -233,7 +233,14 @@ impl Failure {
                             };
                         }
                     }
-                    let restored = compiler_message(message);
+                    let (restored, hint) = match optional_field_problem(message, code) {
+                        Some(problem) => (problem, Hint::None),
+                        None => {
+                            let restored = compiler_message(message);
+                            let hint = Hint::compiler(message, &restored);
+                            (restored, hint)
+                        }
+                    };
                     let line = generated.and_then(|i| code.lines.get(i).copied());
                     let column = (|| {
                         let source = code.source_lines.get(line?.checked_sub(1)?)?;
@@ -260,7 +267,7 @@ impl Failure {
                         code: "compile",
                         line,
                         column,
-                        hint: Hint::compiler(message, &restored),
+                        hint,
                         message: restored,
                     };
                 }
@@ -275,6 +282,30 @@ impl Failure {
             hint: Hint::None,
         }
     }
+}
+
+// Required and optional fields have separate generated names. Use the
+// receiver type from rustc so records can share property names freely.
+fn optional_field_problem(message: &str, code: &Translation) -> Option<String> {
+    let (field, receiver) = message
+        .strip_prefix("error[E0609]: no field `")?
+        .split_once("` on type `")?;
+    if let Some(key) = field.strip_prefix("optional_") {
+        return Some(format!("no optional field `{key}` here. Use `??` or an if binding only for a field declared with `?`"));
+    }
+    let key = field.strip_prefix("field_")?;
+    let name = receiver
+        .trim_start_matches('&')
+        .strip_prefix("Record_")?
+        .split(['<', '`'])
+        .next()?;
+    let record = code.records.iter().find(|r| r.name == name)?;
+    if !record.optional.iter().any(|k| k == key) {
+        return None;
+    }
+    Some(format!(
+        "handle optional field `{key}` in `{name}` with `??` or `if (const value = item.{key})`"
+    ))
 }
 
 // The receiver determines the argument type. Only specialize errors at the
@@ -336,6 +367,7 @@ fn source_column(source: &str, rust: &str, column: usize) -> Option<usize> {
     } else if let Some(name) = token
         .strip_prefix("v_")
         .or_else(|| token.strip_prefix("field_"))
+        .or_else(|| token.strip_prefix("optional_"))
         .or_else(|| token.strip_prefix("f_"))
     {
         name

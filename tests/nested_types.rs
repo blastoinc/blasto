@@ -380,3 +380,41 @@ if (text.tryPush("x")) { console.log("extra"); } else { console.log(text[0].leng
         &["1024", "1048576"],
     );
 }
+
+#[test]
+fn optional_fields_in_nested_records_and_generic_values() {
+    main_prints(
+        r#"interface Box<T> { value?: T; }
+interface Cart { gift?: Box<string>; items?: string[]; }
+interface Discount { amount?: u32; }
+interface Price { amount: u32; }
+function payable(price: Price, discount: Discount): u32 {
+    return price.amount - (discount.amount ?? 0);
+}
+function divide(n: u32): u32 { return 1 / n; }"#,
+        r#"const box: Box<string> = {};
+const empty: Cart = {};
+const note = "Nice";
+const order: Cart = { gift: { value: note }, items: ["Tea"] };
+const cart: Cart = JSON.parse(JSON.stringify(order));
+console.log(JSON.stringify([empty, cart]));
+console.log(JSON.stringify(box));
+if (const gift = cart.gift) { console.log(gift.value ?? "none"); } else { console.log("empty"); }
+console.log((cart.items ?? []).length);
+console.log((empty.items ?? []).length);
+const price: Price = { amount: 4 };
+const none: Discount = {};
+console.log(payable(price, none));
+const discount: Discount = { amount: 0 };
+console.log(discount.amount ?? divide(0));"#,
+        &[
+            r#"[{},{"gift":{"value":"Nice"},"items":["Tea"]}]"#,
+            "{}",
+            "Nice",
+            "1",
+            "0",
+            "4",
+            "0",
+        ],
+    );
+}

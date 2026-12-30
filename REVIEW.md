@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Allow a missing record field
+
+Source preview. A guest can omit a name. An optional field requires a fallback or an explicit presence check when read. JSON skips absent fields. Explicit null remains invalid. Browser builds include the optional keys in the signature and mark the fields in the generated TypeScript interface.
+
+[Syntax fixtures](verification/syntax/v2.json), [nested types](tests/nested_types.rs) and [browser tests](tests/browser_records.mjs) cover omissions, supplied values, malformed objects and incompatible signatures. Nullable values remain open.
+
 ## Lower the loop allowance for a deployment
 
 A source build can set `--loop-limit` for a run, test, build or local server. The compiler accepts 1 through 1000000. It emits a single allowance shared by the entry point and all its helpers. Existing builds keep the million-iteration default. Isolated builds and live hotfixes reject the flag because those paths rebuild separately.

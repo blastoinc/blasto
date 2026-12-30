@@ -379,7 +379,7 @@ The source preview after 0.5.0 lets a [guest list](examples/guest-names.blasto) 
 
 ### Read a single JSON object
 
-In the source preview after 0.5.0, [read a ticket](examples/read-ticket.blasto) with `const ticket: Ticket = JSON.parse(saved);`. Reuse the same field checks as `Ticket[]`. For input that might be wrong, use an `if` binding and decide what to show in `else`. Keep inputs bounded to 1 MiB and reject extra fields or a second value. Match results on native, WASI and browser builds. Nested objects remain outside this preview.
+In the source preview after 0.5.0, [read a ticket](examples/read-ticket.blasto) with `const ticket: Ticket = JSON.parse(saved);`. Reuse the same field checks as `Ticket[]`. For input that might be wrong, use an `if` binding and decide what to show in `else`. Keep inputs bounded to 1 MiB and reject extra fields or a second value. Match results on native, WASI and browser builds. After 0.8.0, [optional fields](docs/language/syntax.md#leave-a-field-out) also work in nested records. Test missing keys separately from zero, false, empty text and null.
 
 ### A shopping list that remembers your changes
 

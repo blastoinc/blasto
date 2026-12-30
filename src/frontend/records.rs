@@ -15,6 +15,8 @@ pub struct Record {
     pub name: String,
     pub line: usize,
     pub fields: Vec<(String, String)>,
+    /// Names of fields that can be left out, in declaration order.
+    pub optional: Vec<String>,
     /// Names of its type parameters, as in `Box<T>`.
     pub params: Vec<String>,
 }
@@ -74,6 +76,21 @@ impl Record {
         format!("{}<{}>", self.name, self.params.join(", "))
     }
 
+    pub fn field_signature(&self) -> String {
+        self.fields
+            .iter()
+            .map(|(name, ty)| {
+                let marker = if self.optional.contains(name) {
+                    "?"
+                } else {
+                    ""
+                };
+                format!("{name}{marker}: {ty}")
+            })
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
     fn unknown_field(&self, field: &str, seen: &[&str]) -> String {
         let mut matches = self
             .fields
@@ -98,7 +115,7 @@ impl Record {
         let missing: Vec<_> = self
             .fields
             .iter()
-            .filter(|(key, _)| !seen.contains(&key.as_str()))
+            .filter(|(key, _)| !self.optional.contains(key) && !seen.contains(&key.as_str()))
             .collect();
         let problem = match missing.as_slice() {
             [] => return None,
@@ -126,7 +143,7 @@ impl Record {
         ))
     }
 
-    // Each field needs one value of its declared type. Only checked field
+    // Each present field needs one value of its declared type. Only checked field
     // names from the source program enter Rust code. JSON stays runtime data.
     pub(super) fn emit_decoder(&self, output: &mut Translation) {
         let mut emit = |code: &str| output.emit(self.line, code);
@@ -156,9 +173,13 @@ impl Record {
         emit("        })?;");
         emit("        Ok(Self {");
         for (field, _) in &self.fields {
-            emit(&format!(
-                r#"            field_{field}: field_{field}.ok_or("missing field '{field}'")?,"#
-            ));
+            if self.optional.contains(field) {
+                emit(&format!("            optional_{field}: field_{field},"));
+            } else {
+                emit(&format!(
+                    r#"            field_{field}: field_{field}.ok_or("missing field '{field}'")?,"#
+                ));
+            }
         }
         emit("        })");
         emit("    }");
@@ -179,14 +200,40 @@ impl Record {
             ),
         );
         output.emit(line, "    fn append_json(&self, out: &mut String) {");
+        if !self.optional.is_empty() {
+            output.emit(line, r#"        blasto_template_add(out, "{");"#);
+            output.emit(line, "        let start = out.len();");
+        }
         for (index, (field, _)) in self.fields.iter().enumerate() {
-            let separator = if index == 0 { "{" } else { "," };
+            let optional = self.optional.contains(field);
+            if optional {
+                output.emit(
+                    line,
+                    &format!("        if let Some(value) = &self.optional_{field} {{"),
+                );
+            }
+            let separator = if !self.optional.is_empty() {
+                output.emit(
+                    line,
+                    r#"        if out.len() > start { blasto_template_add(out, ","); }"#,
+                );
+                ""
+            } else if index == 0 {
+                "{"
+            } else {
+                ","
+            };
             let key = format!("{separator}\"{field}\":");
             output.emit(line, &format!("        blasto_template_add(out, {key:?});"));
-            output.emit(
-                line,
-                &format!("        self.field_{field}.append_json(out);"),
-            );
+            if optional {
+                output.emit(line, "        value.append_json(out);");
+                output.emit(line, "        }");
+            } else {
+                output.emit(
+                    line,
+                    &format!("        self.field_{field}.append_json(out);"),
+                );
+            }
         }
         output.emit(line, r#"        blasto_template_add(out, "}");"#);
         output.emit(line, "    }");
@@ -293,6 +340,7 @@ impl<'a> Parser<'a> {
         let mut length_type = None;
         let mut size_type = None;
         let mut fields: Vec<(String, String)> = Vec::new();
+        let mut optional = Vec::new();
         loop {
             if fields.len() == MAX_FIELDS {
                 return self.error("an interface supports at most 16 fields");
@@ -302,20 +350,31 @@ impl<'a> Parser<'a> {
             if fields.iter().any(|(key, _)| key == field) {
                 return self.error(format!("duplicate field `{field}` in `{name}`"));
             }
+            let may_omit = self.take("?");
             self.expect(":")?;
             self.in_interface = true;
             let ty = self.ty(Place::Field)?;
             self.in_interface = false;
-            if field == "length" {
-                length_type = Some(ty.clone());
+            // Distinct names prevent an unchecked read from exposing Option,
+            // including when two records use the same property differently.
+            if may_omit {
+                optional.push(field.to_owned());
+                output.emit(
+                    field_line,
+                    &format!("    optional_{field}: Option<{}>,", rust_type(&ty, true)),
+                );
+            } else {
+                if field == "length" {
+                    length_type = Some(ty.clone());
+                }
+                if field == "size" && self.uses.collections {
+                    size_type = Some(ty.clone());
+                }
+                output.emit(
+                    field_line,
+                    &format!("    field_{field}: {},", rust_type(&ty, true)),
+                );
             }
-            if field == "size" && self.uses.collections {
-                size_type = Some(ty.clone());
-            }
-            output.emit(
-                field_line,
-                &format!("    field_{field}: {},", rust_type(&ty, true)),
-            );
             fields.push((field.to_owned(), super::public_type(&ty).into_owned()));
             if self.take("}") {
                 break;
@@ -357,7 +416,9 @@ impl<'a> Parser<'a> {
         );
         let mut size = "0usize".to_string();
         for (field, ty) in &fields {
-            if ty == "string" {
+            if optional.contains(field) {
+                size.push_str(&format!(".saturating_add(self.optional_{field}.as_ref().map_or(0, BlastoItem::blasto_bytes))"));
+            } else if ty == "string" {
                 size.push_str(&format!(".saturating_add(self.field_{field}.len())"));
             } else if !scalar_type(ty) {
                 size.push_str(&format!(
@@ -390,6 +451,7 @@ impl<'a> Parser<'a> {
             name: name.to_owned(),
             line,
             fields,
+            optional,
             params,
         });
         Ok(())
@@ -429,6 +491,23 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // Prefer an exact match for existing programs. When fields are omitted,
+    // infer a type only if a single interface accepts this set of keys.
+    fn matching_record(&self, keys: &[&str]) -> Option<&'a Record> {
+        let mut candidates = self.visible_records.iter().copied().filter(|record| {
+            keys.iter()
+                .all(|key| record.fields.iter().any(|(name, _)| name == key))
+                && record.fields.iter().all(|(name, _)| {
+                    keys.contains(&name.as_str()) || record.optional.contains(name)
+                })
+        });
+        let mut exact = candidates.clone().filter(|r| r.fields.len() == keys.len());
+        if let Some(record) = exact.next() {
+            return exact.next().is_none().then_some(record);
+        }
+        candidates.next().filter(|_| candidates.next().is_none())
+    }
+
     // The declared types of the fields, so a value inside this object knows its
     // own interface. The checks below still report any mistake.
     fn literal_fields(&self, expected: Option<&str>) -> Vec<(&'a str, String)> {
@@ -439,12 +518,7 @@ impl<'a> Parser<'a> {
         } else if let [only] = records {
             Some(*only)
         } else {
-            let keys = object_keys(self.rest);
-            let mut matches = records.iter().copied().filter(|r| {
-                r.fields.len() == keys.len()
-                    && r.fields.iter().all(|(key, _)| keys.contains(&key.as_str()))
-            });
-            matches.next().filter(|_| matches.next().is_none())
+            self.matching_record(&object_keys(self.rest))
         };
         let Some(record) = record else {
             return Vec::new();
@@ -506,7 +580,7 @@ impl<'a> Parser<'a> {
             } else {
                 return self.error("give this field an explicit value after `:`");
             };
-            values.push(format!("field_{field}: {value}"));
+            values.push(value);
             if !self.take(",") {
                 break;
             }
@@ -533,11 +607,7 @@ impl<'a> Parser<'a> {
         } else if let [only] = records {
             *only
         } else {
-            let mut matches = records.iter().copied().filter(|r| {
-                r.fields.len() == seen.len()
-                    && r.fields.iter().all(|(key, _)| seen.contains(&key.as_str()))
-            });
-            let Some(record) = matches.next().filter(|_| matches.next().is_none()) else {
+            let Some(record) = self.matching_record(&seen) else {
                 self.rest = start;
                 return self.error(
                     "give this object an interface, as in `const item: Item = { price: 4 };`",
@@ -556,6 +626,19 @@ impl<'a> Parser<'a> {
             return self.error(message);
         }
         self.expect("}")?;
+        // Keep the evaluation order of explicitly supplied values.
+        for (field, value) in seen.iter().zip(&mut values) {
+            *value = if record.optional.iter().any(|name| name == field) {
+                format!("optional_{field}: Some({value})")
+            } else {
+                format!("field_{field}: {value}")
+            };
+        }
+        for field in &record.optional {
+            if !seen.contains(&field.as_str()) {
+                values.push(format!("optional_{field}: None"));
+            }
+        }
         Ok(format!(
             "(Record_{} {{ {} }})",
             record.name,

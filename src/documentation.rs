@@ -265,7 +265,18 @@ fn as_json(code: &Translation) -> String {
             let fields = record
                 .fields
                 .iter()
-                .map(|(name, ty)| format!(r#"{{"name":{},"type":{}}}"#, quoted(name), quoted(ty)))
+                .map(|(name, ty)| {
+                    let marker = if record.optional.contains(name) {
+                        r#","optional":true"#
+                    } else {
+                        ""
+                    };
+                    format!(
+                        r#"{{"name":{},"type":{}{marker}}}"#,
+                        quoted(name),
+                        quoted(ty)
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join(",");
             write!(
@@ -423,12 +434,7 @@ fn markdown(code: &Translation) -> String {
     let mut out = String::from("# Blasto API\n");
     for record in &code.records {
         let prefix = if record.exported { "export " } else { "" };
-        let fields = record
-            .fields
-            .iter()
-            .map(|(name, ty)| format!("{name}: {ty}"))
-            .collect::<Vec<_>>()
-            .join("; ");
+        let fields = record.field_signature();
         writeln!(
             out,
             "\n## Interface `{0}`\n\n`{prefix}interface {0} {{ {fields}; }}`\n\nLine {1}",
@@ -556,6 +562,14 @@ mod tests {
                 "\n## `main`\n\n`function main(): void`\n\nLine 3\n",
             )
         );
+    }
+
+    #[test]
+    fn optional_fields_keep_their_actual_names_in_json() {
+        let docs =
+            translate_docs("interface Seat { vip?: boolean; } function main(): void {}").unwrap();
+        assert!(as_json(&docs).contains(r#"{"name":"vip","type":"boolean","optional":true}"#));
+        assert!(markdown(&docs).contains("interface Seat { vip?: boolean; }"));
     }
 
     #[test]

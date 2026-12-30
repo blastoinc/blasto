@@ -64,15 +64,30 @@ try {
   assert.equal(api.total(items), 125)
   const other = await build('other', cart.replace('vip: boolean', 'vip: string'), names)
   await assert.rejects(Blasto.load(other.program), /signature/)
+  const optional = await build('optional', cart.replace('vip: boolean', 'vip?: boolean'), names)
+  await assert.rejects(Blasto.load(optional.program), /signature/)
+  assert.match(optional.types, /readonly "vip"\?: boolean/)
+  assert.deepEqual(optional.api.check({ items }), { items })
+  assert.deepEqual(optional.api.check(original), original)
+  for (const bad of [{ items, vip: null }, { items, vip: undefined }, { items, extra: true }, { vip: false }, { items: [{ cents: 20 }] }, {}]) {
+    assert.throws(() => optional.api.check(bad), TypeError)
+  }
   await assert.rejects(build('wide', 'interface Id { n: u64; } function echo(id: Id): Id { return id; } function main(): void {}', ['echo']), /64-bit/)
   if (process.argv[3]) {
     writeFileSync(join(cwd, 'consumer.mts'), `
 import { Blasto } from './kit/blasto.mjs'
+import { Blasto as Preview } from './optional/blasto.mjs'
+const preview = await Preview.load()
 const shop = await Blasto.load()
 const items = [{ name: 'Tea', cents: 25 }] as const
 const total: number = shop.total(items)
 const cheap: number = shop.sale(items)[0].cents
 const vip: boolean = shop.check({ items, vip: true }).vip
+const maybe: boolean | undefined = preview.check({ items }).vip
+// @ts-expect-error optional fields can be absent
+const required: boolean = preview.check({ items }).vip
+// @ts-expect-error null is not a missing field
+preview.check({ items, vip: null })
 // @ts-expect-error a price is required
 shop.total([{ name: 'Tea' }])
 // @ts-expect-error wrong field type

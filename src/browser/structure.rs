@@ -57,7 +57,16 @@ impl<'a> Schema<'a> {
         for record in self.0.values() {
             types.push_str(&format!("interface {} {{\n", ts_type(&record.name)));
             for (key, ty) in &record.fields {
-                types.push_str(&format!("  readonly {}: {};\n", quoted(key), ts_type(ty)));
+                let marker = if record.optional.contains(key) {
+                    "?"
+                } else {
+                    ""
+                };
+                types.push_str(&format!(
+                    "  readonly {}{marker}: {};\n",
+                    quoted(key),
+                    ts_type(ty)
+                ));
             }
             types.push_str("}\n\n");
         }
@@ -70,7 +79,18 @@ impl<'a> Schema<'a> {
                 self.0.iter().map(|(name, r)| (name, &r.fields)).collect();
             let json = serde_json::to_string(&records).expect("only record and field names");
             signature.pop();
-            signature.push_str(&format!(r#","records":{json}}}"#));
+            signature.push_str(&format!(r#","records":{json}"#));
+            let optional: BTreeMap<_, _> = self
+                .0
+                .iter()
+                .filter(|(_, r)| !r.optional.is_empty())
+                .map(|(name, r)| (name, &r.optional))
+                .collect();
+            if !optional.is_empty() {
+                let json = serde_json::to_string(&optional).expect("only record and field names");
+                signature.push_str(&format!(r#","optional":{json}"#));
+            }
+            signature.push('}');
         }
         signature
     }
