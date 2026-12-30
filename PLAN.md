@@ -745,7 +745,7 @@ Test these requirements with local examples on each supported target. Check that
 
 | Risk | Current limit | Acceptance test for the language and its hosts |
 | --- | --- | --- |
-| SQL injection | Blasto handlers have no database API. | Require typed queries with bound parameters. A name containing a quote stays one value and never changes the query. |
+| SQL injection | [SQL calls](docs/language/sql.md) accept bound values. Native query replies are checked against 1 MiB while reading. | Test queries with bound parameters. A name containing a quote stays one value and never changes the query. |
 | Cross-site scripting (XSS) | [HTML templates](docs/language/syntax.md#html-templates) escape visible text. Ordinary strings can still contain markup. | Escape values for their output context. Show a name containing angle brackets as text. Reject placeholders in attributes, scripts and styles. |
 | Command injection | Handlers cannot start programs. | Keep shells unavailable. If a tool is allowed, choose a fixed program and pass validated arguments separately. A name with spaces and an ampersand stays one argument. |
 | Insecure deserialization | [Typed JSON](docs/language/syntax.md#read-one-ticket-from-json) checks record fields. Routes do not read JSON bodies. | Decode data only. Reject missing, extra or repeated fields, wrong types and oversized bodies before calling a handler. |
