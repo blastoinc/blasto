@@ -561,13 +561,47 @@ In a file with any `export`, select only an [exported function](syntax.md#share-
 
 ### Pass values between JavaScript and Blasto
 
-Supply up to 32 arguments in declaration order. Use the same types for results. Keep whole records inside Blasto.
+Supply up to 32 arguments in declaration order. Use the same types for results. The source preview also accepts the records and lists described below.
 
 - For `u8`, `u16`, `u32`, `i8`, `i16` and `i32`, use JavaScript numbers that are whole and within the declared range.
 - For `u64` and `i64`, use JavaScript `BigInt` values such as `5n`.
 - **Source preview.** For `float`, use any finite JavaScript number. `NaN` and infinity are rejected, and `-0` arrives as `0`.
 - For `boolean`, use `true` or `false`. For `string`, use a string. Each string argument can contain up to 4,096 UTF-8 bytes. NUL characters and unpaired UTF-16 surrogates are rejected.
 - Output is limited to 1 MiB per call. These limits do not make untrusted programs safe to run.
+
+### Pass a shopping list from JavaScript
+
+**Source preview after 0.8.0.** Tea costs 25 cents and a slice of cake costs a dollar. Show just the items that cost 50 cents or less. Save this as `cart.blasto`.
+
+```blasto
+export interface Item { name: string; cents: u32; }
+
+export function sale(items: Item[]): Item[] {
+    return items.filter(item => item.cents <= 50);
+}
+
+function main(): void {
+    const items: Item[] = [{ name: "Tea", cents: 25 }, { name: "Cake", cents: 100 }];
+    console.log(JSON.stringify(sale(items)));
+}
+```
+
+```output
+[{"name":"Tea","cents":25}]
+```
+
+Build into a new folder with `blasto build cart.blasto --emit=browser --function sale --release -o cart-kit`. In a browser module next to that folder, pass the items directly.
+
+```js
+import { Blasto } from "./cart-kit/blasto.mjs";
+const cart = await Blasto.load();
+const items = [{ name: "Tea", cents: 25 }, { name: "Cake", cents: 100 }];
+console.log(cart.sale(items)[0].name); // Tea
+```
+
+- Pass an array with no missing positions or an object with exactly the declared fields. The adapter checks values, encodes them as JSON and returns a new value. The Wasm program checks the input again. Each structured argument and the result can use up to 1 MiB of encoded text. Each list holds up to 1,024 items.
+- Lists and plain records can nest. Use strings, booleans, finite floats and integers through 32 bits inside them. Pass 64-bit integers separately as `bigint` or store their digits as text to avoid rounding. Generic records, maps, sets, bytes and enums cannot cross this boundary directly.
+- A field change requires rebuilding both files. The loader checks the nested field names and types along with the function signatures. TypeScript sees only the selected shapes, with read-only fields and arrays.
 
 ## Read diagnostics
 

@@ -49,6 +49,12 @@ Source preview. The compiled host opened and closed a MySQL connection for every
 
 `tests/mysql_worker.mjs` checks this on a real server: what a call can leave behind, twelve calls at once, closed and killed connections, and a program that ends by itself.
 
+## Pass a shopping list into Wasm
+
+A [browser helper](docs/language/cli.md#pass-a-shopping-list-from-javascript) can take or return a record or list directly in the source preview. The generated adapter handles JSON and checks each field. Blasto decodes the same input again. Only reachable record shapes appear in the declaration file and signature. A different field type invalidates a stale adapter.
+
+The [browser tests](tests/browser_records.mjs) cover nested values, returning a filtered list, copies, wrong shapes, sizes, Unicode and TypeScript errors. Nested 64-bit integers are rejected to avoid losing precision in JSON. The top-level BigInt path is unchanged. No website or package was published.
+
 ## Return lists from helpers
 
 A helper can now return a list directly in the source preview. The caller owns the result. List arguments remain borrowed, and the existing item and text limits apply. Native and WASI checks include a filter that returns two prices, followed by a caller edit that leaves the source list unchanged. Tests cover early returns, typed empty lists, generic helpers and invalid result types. This does not change the HTTP route contract. Revision 89 of the language spec includes the new result type.

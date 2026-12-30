@@ -26,6 +26,8 @@ function integer(type, value, label) {
   return value
 }
 
+__BLASTO_VALUES__
+
 function argument(signature, value, index) {
   const type = signature.params[index]
   const label = `${signature.name} argument ${index + 1}`
@@ -46,6 +48,9 @@ function argument(signature, value, index) {
     if (!Number.isFinite(value)) throw new TypeError(`${label} expects a finite number`)
     return String(value)
   }
+  if (type.endsWith('[]') || Object.hasOwn(exported.records ?? {}, type)) {
+    return structured(type, value, label)
+  }
   const number = integer(type, value, label)
   if (signature.bound?.index === index) {
     const { min = 0, max } = signature.bound
@@ -57,6 +62,7 @@ function argument(signature, value, index) {
 
 function result(signature, text) {
   const type = signature.result
+  if (type.endsWith('[]') || Object.hasOwn(exported.records ?? {}, type)) return JSON.parse(text)
   if (type === 'string') return text
   if (type === 'boolean') {
     if (text === 'true') return true

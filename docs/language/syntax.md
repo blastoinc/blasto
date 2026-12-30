@@ -583,7 +583,7 @@ function main(): void {
 - `prices: u32[]` means the function can read a list of whole numbers. It works with a fixed list, a growable list or values written directly in the call. The second test checks an order with just two items.
 - Blasto passes a read-only view. The call does not copy the whole list. After the call, the original owner can still add, change or remove items in a growable list.
 - You can pass a list of strings, booleans or records. Write tests directly in the file. Automatic expression repair skips files with list parameters.
-- A helper can read a list internally even when your program starts in `main`, a web route or a JavaScript call. Those entry points still take individual values.
+- A helper can read a list internally even when your program starts in `main`, a web route or a JavaScript call. The source preview also lets [browser calls pass lists and records](cli.md#pass-a-shopping-list-from-javascript). The command line and HTTP query parameters still take individual values.
 
 ### Return a list from a function
 

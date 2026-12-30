@@ -1,0 +1,52 @@
+// Walk the declared shape before serializing. Do not invoke toJSON or silently
+// omit undefined values. The Wasm decoder checks the shape again.
+function structured(type, value, label) {
+  const encoder = new TextEncoder()
+  let remaining = 1024 * 1024
+  function part(text) {
+    if (text.length > remaining || (remaining -= encoder.encode(text).length) < 0) {
+      throw new RangeError(`${label} exceeds 1 MiB of JSON`)
+    }
+    return text
+  }
+  function encode(ty, item) {
+    if (ty.endsWith('[]')) {
+      if (!Array.isArray(item)) throw new TypeError(`${label} expects a list`)
+      const count = item.length
+      if (count > 1024) throw new RangeError(`${label} exceeds 1024 items`)
+      let text = part('[')
+      for (let i = 0; i < count; i++) {
+        if (!Object.hasOwn(item, i)) throw new TypeError(`${label} needs every item`)
+        if (i) text += part(',')
+        text += encode(ty.slice(0, -2), item[i])
+      }
+      return text + part(']')
+    }
+    if (Object.hasOwn(exported.records ?? {}, ty)) {
+      const fields = exported.records[ty]
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          Object.keys(item).length !== fields.length) throw new TypeError(`${label} expects ${ty}`)
+      let text = part('{')
+      for (const [key, fieldType] of fields) {
+        if (!Object.prototype.propertyIsEnumerable.call(item, key)) throw new TypeError(`${label} needs ${key}`)
+        if (text.length > 1) text += part(',')
+        text += part(JSON.stringify(key) + ':') + encode(fieldType, item[key])
+      }
+      return text + part('}')
+    }
+    if (ty === 'string') {
+      if (typeof item !== 'string' || /[\uD800-\uDFFF]/u.test(item)) throw new TypeError(`${label} expects Unicode text`)
+      if (item.length > remaining) throw new RangeError(`${label} exceeds 1 MiB of JSON`)
+      return part(JSON.stringify(item))
+    }
+    if (ty === 'boolean') {
+      if (typeof item !== 'boolean') throw new TypeError(`${label} expects a boolean`)
+    } else if (ty === 'float') {
+      if (!Number.isFinite(item)) throw new TypeError(`${label} expects a finite number`)
+    } else {
+      integer(ty, item, label)
+    }
+    return part(String(item))
+  }
+  return encode(type, value)
+}

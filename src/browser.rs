@@ -51,18 +51,11 @@ struct Entry {
     body: Vec<String>,
 }
 
-fn ts_type(ty: &str) -> &'static str {
-    match ty {
-        "string" => "string",
-        "boolean" => "boolean",
-        "i64" | "u64" => "bigint",
-        "u8" | "u16" | "u32" | "i8" | "i16" | "i32" | "float" => "number",
-        _ => unreachable!("checked browser signature"),
-    }
-}
+mod structure;
+use structure::{scalar, ts_type, Schema};
 
 /// Generate the host and guest signatures from the same checked helper.
-fn entry(code: &Translation, name: &str) -> Result<Entry, Failure> {
+fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Result<Entry, Failure> {
     if name.contains('.') {
         return Err(Failure::new(
             "browser",
@@ -93,12 +86,7 @@ fn entry(code: &Translation, name: &str) -> Result<Entry, Failure> {
             format!("`{name}` is private. Select an exported function with --function. Review the code before making it public."),
         ).at_line(helper.line));
     }
-    if !helper.has_browser_signature() {
-        return Err(Failure::new(
-            "browser",
-            "use only numbers, strings or booleans for browser inputs and results. Use `JSON.stringify` to return an object as text.",
-        ));
-    }
+    schema.include(code, helper)?;
     let line = helper.line;
     let params = &helper.parameter_types;
     if params.len() > 32 {
@@ -147,6 +135,18 @@ fn entry(code: &Translation, name: &str) -> Result<Entry, Failure> {
     let mut body = Vec::new();
     let mut args = Vec::new();
     for (i, ty) in params.iter().enumerate() {
+        if !scalar(ty) {
+            let (decoder, item, arg) = match ty.strip_suffix("[]") {
+                Some(item) => ("blasto_json_decode", item, format!("p{i}.blasto_read()")),
+                None => ("blasto_json_record", ty.as_str(), format!("&p{i}")),
+            };
+            let rust = crate::frontend::browser_owned_type(item);
+            body.push(format!(
+                r#"let p{i} = {decoder}::<{rust}>(args.next().expect("missing argument"));"#
+            ));
+            args.push(arg);
+            continue;
+        }
         let parse = if ty == "string" {
             String::new()
         } else {
@@ -173,11 +173,11 @@ fn entry(code: &Translation, name: &str) -> Result<Entry, Failure> {
             param.min, param.max
         ));
     }
-    body.push(format!(
-        r#"println!("{{}}", f_{}({}));"#,
-        helper.name,
-        args.join(", ")
-    ));
+    let mut call = format!("f_{}({})", helper.name, args.join(", "));
+    if !scalar(result) {
+        call = format!("blasto_json_encode({call})");
+    }
+    body.push(format!(r#"println!("{{}}", {call});"#));
     Ok(Entry {
         line,
         metadata,
@@ -189,11 +189,13 @@ fn entry(code: &Translation, name: &str) -> Result<Entry, Failure> {
 // One helper keeps the original signature and arguments. With several, the first
 // argument is the position of the helper.
 fn dispatch(code: &mut Translation, names: &[&str]) -> Result<(String, String), Failure> {
+    let mut schema = Schema::default();
     let entries = names
         .iter()
-        .map(|name| entry(code, name))
+        .map(|name| entry(code, name, &mut schema))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut types = String::from("export interface BlastoExports {\n");
+    let mut types = schema.declarations();
+    types.push_str("export interface BlastoExports {\n");
     for item in &entries {
         types.push_str(&item.declaration);
     }
@@ -205,6 +207,13 @@ export declare const Blasto: {
 };
 ",
     );
+    let metadata = if let [item] = entries.as_slice() {
+        item.metadata.clone()
+    } else {
+        let signatures: Vec<_> = entries.iter().map(|item| item.metadata.as_str()).collect();
+        format!(r#"{{"functions":[{}]}}"#, signatures.join(","))
+    };
+    let metadata = schema.metadata(metadata);
     let first = entries[0].line;
     code.emit(first, "fn main() {");
     code.emit(first, "let mut args = std::env::args().skip(1);");
@@ -213,7 +222,7 @@ export declare const Blasto: {
             code.emit(item.line, statement);
         }
         code.emit(item.line, "}");
-        return Ok((item.metadata.clone(), types));
+        return Ok((metadata, types));
     }
     code.emit(first, "match args.next().as_deref() {");
     for (index, Entry { line, body, .. }) in entries.iter().enumerate() {
@@ -226,11 +235,7 @@ export declare const Blasto: {
     code.emit(first, r#"_ => panic!("unknown function"),"#);
     code.emit(first, "}");
     code.emit(first, "}");
-    let signatures: Vec<_> = entries.iter().map(|item| item.metadata.as_str()).collect();
-    Ok((
-        format!(r#"{{"functions":[{}]}}"#, signatures.join(",")),
-        types,
-    ))
+    Ok((metadata, types))
 }
 
 // WebAssembly uses unsigned LEB128 for section and string lengths.
@@ -286,6 +291,10 @@ pub fn compile(
         directory.join("blasto.mjs"),
         ADAPTER
             .replace("__BLASTO_WASI__", include_str!("wasi.mjs.template"))
+            .replace(
+                "__BLASTO_VALUES__",
+                include_str!("browser/values.mjs.template"),
+            )
             .replace("__BLASTO_EXPORT__", &metadata),
     )?;
     fs::write(directory.join("blasto.d.mts"), types)?;
