@@ -88,6 +88,30 @@ impl Translation {
         !self.exports.dependencies.is_empty()
     }
 
+    // A stack overflow cannot be caught at an FFI boundary. Reject cycles
+    // (including named callbacks) and cap dependency depth before linking.
+    pub(crate) fn bounded_native_exports(&self, root: &str) -> bool {
+        fn depth<'a>(
+            graph: &'a Exports,
+            node: &'a str,
+            remaining: usize,
+            seen: &mut HashMap<&'a str, Option<usize>>,
+        ) -> Option<usize> {
+            if let Some(value) = seen.get(node) {
+                return value.filter(|d| *d <= remaining);
+            }
+            let next = remaining.checked_sub(1)?;
+            seen.insert(node, None);
+            let mut longest = 1;
+            for (child, _) in &graph.dependencies[node] {
+                longest = longest.max(1 + depth(graph, child, next, seen)?);
+            }
+            seen.insert(node, Some(longest));
+            Some(longest)
+        }
+        depth(&self.exports, root, 64, &mut HashMap::new()).is_some()
+    }
+
     // Run only after rustc has checked the entire program. Never rely on
     // optimizations to remove private functions, tests or record codecs.
     pub(crate) fn select_exports(&mut self, roots: &[&str], dispatch_start: usize) {

@@ -1,0 +1,27 @@
+// The guest is a separate crate built with forbid(unsafe_code). Only the
+// compiler-generated symbol and positional identifiers enter this macro.
+#[repr(C)]
+pub struct BlastoResult {
+    status: i64,
+    value: i64,
+}
+
+macro_rules! bind {
+    ($symbol:ident $(, $arg:ident)*) => {
+        // SAFETY: The only foreign symbol in this library includes the ABI
+        // version, argument types, result type and public helper name.
+        #[unsafe(no_mangle)]
+        pub extern "C" fn $symbol(version: u32 $(, $arg: i64)*) -> BlastoResult {
+            if version != 1 {
+                return BlastoResult { status: 1, value: 0 };
+            }
+            match std::panic::catch_unwind(|| blasto_main::blasto_dispatch([$($arg),*])) {
+                Ok(Some(value)) => BlastoResult { status: 0, value },
+                Ok(None) => BlastoResult { status: 2, value: 0 },
+                Err(_) => BlastoResult { status: 3, value: 0 },
+            }
+        }
+    };
+}
+
+include!("signature.rs");

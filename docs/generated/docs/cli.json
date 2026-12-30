@@ -411,6 +411,36 @@
     },
     {
       "category": "build",
+      "command": "blasto build [file] --emit=native --function name",
+      "examples": [
+        "target/release/blasto build examples/native/price.blasto --emit=native --function price -o price-kit"
+      ],
+      "flags": [
+        {
+          "description": "Build a shared library and blasto.h for the host.",
+          "name": "--emit=native"
+        },
+        {
+          "description": "Select one exported pure integer calculation.",
+          "name": "--function"
+        },
+        {
+          "description": "Build with release optimizations.",
+          "name": "--release"
+        },
+        {
+          "description": "Set the shared loop budget. Use 1 to 1000000 iterations.",
+          "name": "--loop-limit"
+        },
+        {
+          "description": "Write the binding to a new directory.",
+          "name": "-o"
+        }
+      ],
+      "summary": "Source preview after 0.8.0. Build the CLI from this checkout with cargo build --release --locked to call one exported integer helper from C."
+    },
+    {
+      "category": "build",
       "command": "blasto build [file] --emit=browser --function name [--function name...]",
       "examples": [
         "blasto build examples/browser/page.blasto --emit=browser --function seating"

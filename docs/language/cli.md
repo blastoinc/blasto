@@ -538,6 +538,16 @@ The page prints **Two rows** in the console. TypeScript rejects `shop.seating("5
 
 Use `bigint` for 64-bit integers and `number` for other integers and floats. The adapter still checks ranges and rejects non-finite numbers at runtime. For server rendering in Node.js, pass a compiled `WebAssembly.Module` to `Blasto.load`.
 
+### Call an integer calculation from C
+
+**Source preview after 0.8.0.** Select one exported, synchronous calculation for the current machine. Use a new output directory.
+
+```sh
+target/release/blasto build examples/native/price.blasto --emit=native --function price --release -o price-kit
+```
+
+The [C example](../../examples/native/README.md) shows how to link the generated library, pass the ABI version and check the status before using the answer. Both the arguments and the result must be signed or unsigned 8-, 16- or 32-bit integers. Cross-compilation and mobile packaging remain open.
+
 ### Share a private npm package
 
 **Source preview after 0.8.0.** A browser app and a Node.js service can use the same compiled calculation. From the Blasto checkout, build into a new folder and create a local archive.

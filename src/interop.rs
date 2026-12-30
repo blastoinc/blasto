@@ -339,6 +339,7 @@ pub(crate) fn manifest(base: &str, crates: &[Crate]) -> String {
 /// Stop before rustc or Cargo when a target cannot use this Rust code.
 pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Failure> {
     let place = match opt.emit {
+        Emit::Native => "native bindings",
         Emit::Browser => "browser builds",
         Emit::Cgi => "CGI builds",
         Emit::Asm => "assembly listings",
@@ -361,6 +362,11 @@ pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Fail
     } else if !opt.rust_dylibs.is_empty() {
         let message = format!("--link-rust-dylib does not support {place}. {native}");
         (message, None)
+    } else if matches!(opt.emit, Emit::Native) && (usage.block_at.is_some() || usage.items) {
+        (
+            "Rust blocks do not support native bindings".to_owned(),
+            usage.block_at,
+        )
     } else if matches!(opt.emit, Emit::Browser) && usage.block_at.is_some() {
         let message = "a Rust block does not support browser builds. \
                        Use a native program, a native server or a Cloudflare Worker";

@@ -680,6 +680,7 @@ pub(crate) fn check_target(code: &Translation, opt: &Options) -> Result<(), Fail
         return Ok(());
     };
     let place = match opt.emit {
+        Emit::Native => "native bindings",
         Emit::Browser => "browser builds",
         Emit::Cgi => "CGI builds",
         Emit::Asm => "assembly listings",

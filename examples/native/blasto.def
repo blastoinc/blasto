@@ -1,0 +1,4 @@
+headers = blasto.h
+headerFilter = blasto.h
+package = blasto.ffi
+linkerOpts = -lblasto

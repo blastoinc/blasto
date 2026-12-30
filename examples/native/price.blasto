@@ -1,0 +1,14 @@
+/// Return the sale price in cents, rounded down to the nearest cent.
+@GET("/price", "cents", discount <= 100)
+export function price(cents: u32, discount: u8): u32 {
+    const percent = 100 - u64(discount);
+    return checked_u32(u64(cents) * percent / 100);
+}
+
+test(price(500, 20) === 400);
+test(price(100, 0) === 100);
+test(price(100, 100) === 0);
+
+function main(): void {
+    console.log(price(500, 20));
+}
