@@ -135,7 +135,44 @@ target/release/blasto serve cart.blasto --expect-get /cart --expect-route POST /
 
 In another terminal, run `curl -X POST 'http://127.0.0.1:3000/cart?n=3'` to get `{"size":4}`. The same path with GET and no query returns `{"result":1}`. The check needs both routes. Listing only `--expect-get /cart` fails as soon as the POST route appears. Use `--expect-route GET /cart` in place of `--expect-get /cart` if you prefer. The browser flag `--public-get` still requires a GET handler.
 
-All methods use the same numeric query rules and reject request bodies. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto does not enable cross-origin access or authenticate callers. Keep private operations behind access checks in the host app.
+All methods use the same numeric query rules. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto does not enable cross-origin access or authenticate callers. Keep private operations behind access checks in the host app.
+
+## Send a JSON object
+
+**Source preview after 0.8.0.** Give a POST, PUT or PATCH handler one final interface parameter. The server reads it from the request body. Earlier parameters come from the query string. Save this as `orders.blasto`.
+
+```blasto
+interface Order { count: u8; note?: string; }
+interface Receipt { name: string; total: u32; }
+
+@POST("/orders", "receipt", price >= 1 && price <= 100)
+function buy(price: u32, order: Order): Receipt {
+    return { name: order.note ?? "Guest", total: price * u32(order.count) };
+}
+
+function main(): void {
+    const order: Order = { count: 2 };
+    const receipt: Receipt = buy(5, order);
+    console.log(receipt.total);
+}
+```
+
+```output
+10
+```
+
+Run `target/release/blasto serve orders.blasto --expect-route POST /orders`. From another terminal, send a JSON object.
+
+```sh
+curl -H 'Content-Type: application/json' -d '{"count":2}' 'http://127.0.0.1:3000/orders?price=5'
+```
+
+The reply is `{"receipt":{"name":"Guest","total":10}}`. With `"note":"Pat"` in the order, the name becomes `Pat`. An HTTP handler that sends a response body can return an interface. As with a numeric result, the annotation names the response field. The default is `result`.
+
+- Use a plain interface with fields of type `string`, `boolean`, `u8`, `u16`, `u32`, `i8`, `i16`, `i32` or lists of up to 1,024 of those values. The usual rules for [omitted](syntax.md#leave-a-field-out) and [nullable](syntax.md#keep-a-key-with-a-null-value) fields apply. Nested objects, type parameters and wider numbers are outside this preview.
+- Send at most 1 MiB of UTF-8 JSON. Use `Content-Type: application/json` with optional `charset=utf-8`. Omit `Content-Encoding`. In CGI the web server supplies the byte count in `CONTENT_LENGTH`.
+- The same checks run on native servers, CGI and Workers. Invalid JSON, duplicate or unknown keys, missing required fields and wrong types return `400` before the helper runs. The reply omits the input. For the request and response schemas, run `target/release/blasto doc orders.blasto --openapi`.
+- The example takes a public price to demonstrate a query parameter. Look up the price on the server in a real checkout. Authenticate the caller and verify access before processing private orders.
 
 ## Limit a GET input
 
@@ -211,7 +248,7 @@ Follow the [Apache and Nginx examples](https://github.com/blastoinc/blasto/tree/
 
 A shared host can run the same ticket price route without root access or a server process you manage. With CGI, the host starts the program for one request and the program exits after sending its answer. FastCGI is unsupported.
 
-**Source preview for forms.** The [guestbook](https://github.com/blastoinc/blasto/tree/main/examples/apps/cgi-guestbook) serves HTML and saves messages. With no routes and a call to `formField` from `blasto:cgi`, `--emit=cgi` runs your own `main` once. Print fixed CGI headers followed by a blank line and the page. Use [HTML templates](syntax.md#html-templates) for visitor text. Your program handles the method, query, cookies and response headers. The JSON route adapter rejects request bodies.
+**Source preview for forms.** The [guestbook](https://github.com/blastoinc/blasto/tree/main/examples/apps/cgi-guestbook) serves HTML and saves messages. With no routes and a call to `formField` from `blasto:cgi`, `--emit=cgi` runs your own `main` once. Print fixed CGI headers followed by a blank line and the page. Use [HTML templates](syntax.md#html-templates) for visitor text. Your program handles the method, query, cookies and response headers. For JSON requests, [declare a typed body](#send-a-json-object).
 
 `formField("name")` reads a field from an `application/x-www-form-urlencoded` POST. It reads exactly `CONTENT_LENGTH` bytes once per process, up to 8192 bytes. Use `??` or an `else` branch for a missing field, duplicate key, malformed escape, invalid UTF-8, NUL or incomplete body. Calls in tests stay offline.
 
@@ -300,13 +337,15 @@ upper = parameter "<=" decimal
 - Accept zero or more `u8`, `u16` or `u32` parameters. Pass each name once in the query string with unsigned decimal digits. Use raw ASCII without percent encoding.
 - Limit one named parameter. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
 - In the source preview, `@WEBSOCKET` [keeps a visitor's connection open](websocket.md#let-visitors-in). Its function returns `void`, and its first input is a `string` that stands for the visitor. The other rules are the same.
-- Return `u8`, `u16`, `u32` or `string` from an HTTP handler. Write the return type after `):`. The second argument to the annotation names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
+- Return `u8`, `u16`, `u32` or `string`. A handler other than HEAD can also return a [JSON record](#send-a-json-object) in the source preview. Write the return type after `):`. The second argument to the annotation names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
 
 ## Request failures and limits
 
 - `400` means an input was missing, repeated, unexpected, malformed or out of range.
 - `404` means no route matched the path.
 - `405` means the path exists but does not support this method. Check the `Allow` header.
+- `413` means a declared JSON body exceeded 1 MiB.
+- `415` means a declared JSON body used an unsupported media type or encoding.
 - `500` means the handler failed, for example on integer overflow.
 
 `serve` and `build --emit=server` default to `src/main.blasto`. They accept `--release` and reject `--target`. The server listens only on `127.0.0.1`. The default port is 3000. For automated checks, pass `--port 0` to `serve` or the saved executable and read the address from its startup line.

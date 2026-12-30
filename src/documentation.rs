@@ -353,7 +353,7 @@ pub fn openapi(functions: &[Declaration]) -> String {
     let mut out = String::from(concat!(
         r#"{"openapi":"3.1.0","info":{"title":"Blasto API","version":"unversioned","#,
         r#""description":"These HTTP routes are public. Blasto does not check who calls them. "#,
-        r#"Send each listed query field once as decimal digits with no extra fields, escapes or request body. "#,
+        r#"Send each listed query field once as decimal digits with no extra fields or escapes. Send a body only where declared, as application/json up to 1 MiB. "#,
         r#"Unknown paths return 404. Other methods return 405."#
     ));
     let websocket = |f: &Declaration| f.route.as_ref().is_some_and(|route| route.websocket);
@@ -399,6 +399,9 @@ pub fn openapi(functions: &[Declaration]) -> String {
             if !description.is_empty() {
                 write!(out, r#","description":{}"#, quoted(&literal(description))).unwrap();
             }
+            if let Some(body) = &route.body {
+                write!(out, r#","requestBody":{{"required":true,"content":{{"application/json":{{"schema":{}}}}}}}"#, body.schema).unwrap();
+            }
             out.push_str(r#","parameters":["#);
             for (j, param) in route.params.iter().enumerate() {
                 if j != 0 {
@@ -416,16 +419,31 @@ pub fn openapi(functions: &[Declaration]) -> String {
                 out.push_str(r#"],"responses":{"200":{"description":"Success"},"400":{"description":"Invalid request"},"500":{"description":"Calculation failed"}}}"#);
                 continue;
             }
-            let result = route
-                .result_max()
-                .map(|max| integer(0, max))
-                .unwrap_or_else(|| r#"{"type":"string"}"#.into());
+            let result = route.result_schema.clone().unwrap_or_else(|| {
+                route
+                    .result_max()
+                    .map(|max| integer(0, max))
+                    .unwrap_or_else(|| r#"{"type":"string"}"#.into())
+            });
             let ok = response("Success", &route.field, &result);
             write!(
                 out,
                 r#"],"responses":{{"200":{ok},"400":{invalid},"500":{failed}"#
             )
             .unwrap();
+            if route.body.is_some() {
+                let large = response(
+                    "Content too large",
+                    "error",
+                    r#"{"type":"string","const":"body_too_large"}"#,
+                );
+                let media = response(
+                    "Unsupported media type",
+                    "error",
+                    r#"{"type":"string","const":"unsupported_media_type"}"#,
+                );
+                write!(out, r#","413":{large},"415":{media}"#).unwrap();
+            }
             out.push_str("}}");
         }
         out.push('}');
@@ -496,6 +514,14 @@ fn markdown(code: &Translation) -> String {
                     out,
                     "\n`{} {}` returns JSON field `{}`.",
                     route.method, route.path, route.field
+                )
+                .unwrap();
+            }
+            if let Some(body) = &route.body {
+                writeln!(
+                    out,
+                    "\nSend a `{}` object as `application/json` (up to 1 MiB).",
+                    body.ty
                 )
                 .unwrap();
             }

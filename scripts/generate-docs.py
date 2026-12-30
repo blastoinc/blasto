@@ -395,6 +395,7 @@ def generate(cli: Path, out: Path) -> None:
         "- [Builtins JSON](docs/builtins.json)",
         "- [Standard library JSON](docs/stdlib.json)",
         "- [CLI JSON](docs/cli.json)",
+        "- [Typed HTTP requests and responses](../language/web.md#send-a-json-object)",
         "- [Error codes JSON](docs/errors.json)",
         "",
         "## Modules",

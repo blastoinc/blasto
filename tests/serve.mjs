@@ -2,12 +2,13 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { jsonRoutes, checkJson, checkJsonSchema } from './http-json.mjs'
 import { methodRoutes, checkMethods } from './http-methods.mjs'
 import { menuCases } from './menu-cases.mjs'
 
@@ -21,6 +22,10 @@ function openapi(file) {
   assert.equal(doc.openapi, '3.1.0')
   assert.ok(doc.info.title && doc.info.version)
   for (const [path, item] of Object.entries(doc.paths)) {
+    if (path === '/orders') {
+      checkJsonSchema(doc.paths)
+      continue
+    }
     if (path === '/cart') {
       assert.deepEqual(Object.keys(item), ['get', 'post', 'patch', 'delete', 'head', 'options'])
       assert.equal(item.post.operationId, 'addItem')
@@ -209,6 +214,7 @@ function price(item: u8): u32 { return [12, 0, 9][u32(item) - 1]; }
 @GET("/share", "share", item >= 1)
 function share(total: u16, item: u8): u16 { return total / u16(item); }
 ${methodRoutes}
+${jsonRoutes}
 ${menu}
 `)
   // Values 0 and 4 would trap if they reached the /price handler. The same
@@ -239,13 +245,24 @@ ${menu}
     assert.match(headers, new RegExp(`^Status: ${status} `), path)
     assert.deepEqual(JSON.parse(body), expected, path)
   }
-  function sendCGI(path, { method, body }) {
+  function sendCGI(path, { method, body, headers: request = {} }) {
+    const length = Buffer.byteLength(body ?? '')
     const [route, query = ''] = path.split('?')
-    const response = execFileSync(cgi, [], {
-      cwd, encoding: 'utf8', input: body ?? '',
-      env: { REQUEST_METHOD: method, PATH_INFO: route, QUERY_STRING: query,
-        CONTENT_LENGTH: String(body?.length ?? 0), SystemRoot: process.env.SystemRoot },
-    })
+    // Use a file so the CGI program may reject the headers before reading stdin.
+    const file = join(cwd, 'request.bin')
+    writeFileSync(file, body ?? '')
+    const input = openSync(file, 'r')
+    let response
+    try {
+      response = execFileSync(cgi, [], {
+        cwd, encoding: 'utf8', stdio: [input, 'pipe', 'pipe'],
+        env: { REQUEST_METHOD: method, PATH_INFO: route, QUERY_STRING: query,
+          CONTENT_TYPE: request['content-type'], HTTP_CONTENT_ENCODING: request['content-encoding'],
+          CONTENT_LENGTH: String(length), SystemRoot: process.env.SystemRoot },
+      })
+    } finally {
+      closeSync(input)
+    }
     const [headers, text] = response.split('\r\n\r\n')
     return new Response(text, {
       status: Number(headers.match(/^Status: (\d+) /)[1]),
@@ -253,13 +270,16 @@ ${menu}
     })
   }
   await checkMethods(sendCGI)
+  await checkJson(sendCGI)
   assert.equal(sendCGI('/cart?n=2', { method: 'post' }).status, 405)
   buildServer('custom.blasto')
   for (const threads of [undefined, 1]) {
     // A single event loop can finish another request while waiting for bytes.
     await serve('custom.blasto', true, threads, async (request, paths, port) => {
-      await checkMethods((path, init) => fetch('http://127.0.0.1:' + port + path,
-        { ...init, signal: AbortSignal.timeout(5000) }))
+      const send = (path, init) => fetch('http://127.0.0.1:' + port + path,
+        { ...init, signal: AbortSignal.timeout(5000) })
+      await checkMethods(send)
+      await checkJson(send)
       const slow = connect(port, '127.0.0.1')
       try {
         await once(slow, 'connect')

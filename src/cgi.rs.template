@@ -61,14 +61,33 @@ fn cgi_request(method: &str, path: &str) -> Result<String, u16> {
         return Err(400);
     }
     check_method(method, allowed_methods(path))?;
-    // Do not wait for stdin. CGI represents request bodies by their length.
-    if !matches!(cgi_var("CONTENT_LENGTH")?.as_str(), "" | "0")
-        || !cgi_var("HTTP_TRANSFER_ENCODING")?.is_empty()
-        || !cgi_var("TRANSFER_ENCODING")?.is_empty()
-    {
+    if !cgi_var("HTTP_TRANSFER_ENCODING")?.is_empty() || !cgi_var("TRANSFER_ENCODING")?.is_empty() {
         return Err(400);
     }
-    dispatch(method, path, &query)
+    let length = cgi_var("CONTENT_LENGTH")?;
+    let body = if has_json_body(method, path) {
+        use std::io::Read;
+        check_json_type(&cgi_var("CONTENT_TYPE")?)?;
+        if !cgi_var("HTTP_CONTENT_ENCODING")?.is_empty() || !cgi_var("CONTENT_ENCODING")?.is_empty() {
+            return Err(415);
+        }
+        if length.is_empty() || !length.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(400);
+        }
+        let size = length.parse::<usize>().map_err(|_| 413u16)?;
+        if size > JSON_BODY_LIMIT {
+            return Err(413);
+        }
+        let mut bytes = vec![0; size];
+        std::io::stdin().lock().read_exact(&mut bytes).map_err(|_| 400u16)?;
+        String::from_utf8(bytes).map_err(|_| 400u16)?
+    } else {
+        if !matches!(length.as_str(), "" | "0") {
+            return Err(400);
+        }
+        String::new()
+    };
+    dispatch(method, path, &query, &body)
 }
 
 fn main() {

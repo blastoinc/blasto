@@ -1,6 +1,6 @@
 //! Typed HTTP handlers and WebSocket handlers. Only the standalone HTTP server needs Hyper and Tokio.
 use crate::backend::{quoted, Failure, Scratch};
-use crate::frontend::Translation;
+use crate::frontend::{Record, Translation};
 use std::fs;
 use std::path::PathBuf;
 
@@ -31,11 +31,64 @@ impl QueryParam {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JsonBody {
+    name: String,
+    pub ty: String,
+    pub schema: String,
+}
+
+// Keep integers exactly representable in all hosts. Reject shapes outside
+// this subset before emitting any generated code or an OpenAPI document.
+fn record_schema(records: &[Record], ty: &str) -> Result<String, String> {
+    let record = records
+        .iter()
+        .find(|r| r.name == ty && r.params.is_empty())
+        .ok_or_else(|| {
+            format!("HTTP JSON needs an interface without type parameters, found `{ty}`")
+        })?;
+    let mut properties = Vec::new();
+    let mut required = Vec::new();
+    for (name, value) in &record.fields {
+        let scalar = value.strip_suffix("[]").unwrap_or(value);
+        let mut schema = match scalar {
+            "string" | "boolean" => format!(r#"{{"type":"{scalar}"}}"#),
+            "u8" | "u16" | "u32" | "i8" | "i16" | "i32" => {
+                let bits = scalar[1..].parse::<u32>().unwrap();
+                let (min, max) = if scalar.starts_with('i') {
+                    (-(1i64 << (bits - 1)), (1i64 << (bits - 1)) - 1)
+                } else {
+                    (0, (1i64 << bits) - 1)
+                };
+                format!(r#"{{"type":"integer","minimum":{min},"maximum":{max}}}"#)
+            }
+            _ => return Err(format!("unsupported HTTP JSON field `{ty}.{name}: {value}`. Use string, boolean, an 8, 16 or 32 bit integer, or a list of these")),
+        };
+        if scalar != value {
+            schema = format!(r#"{{"type":"array","maxItems":1024,"items":{schema}}}"#);
+        }
+        if record.nullable.contains(name) {
+            schema = format!(r#"{{"anyOf":[{schema},{{"type":"null"}}]}}"#);
+        }
+        if !record.optional.contains(name) {
+            required.push(quoted(name));
+        }
+        properties.push(format!("{}:{schema}", quoted(name)));
+    }
+    Ok(format!(
+        r#"{{"type":"object","additionalProperties":false,"required":[{}],"properties":{{{}}}}}"#,
+        required.join(","),
+        properties.join(",")
+    ))
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Route {
     pub method: &'static str,
     pub path: String,
     pub field: String,
     pub params: Vec<QueryParam>,
+    pub body: Option<JsonBody>,
+    pub result_schema: Option<String>,
     pub bound: Option<Bound>,
     /// A visitor's connection stays open while the function runs.
     pub websocket: bool,
@@ -102,6 +155,8 @@ impl Route {
             path: path.into(),
             field: "result".into(),
             params: Vec::new(),
+            body: None,
+            result_schema: None,
             bound: None,
             websocket: false,
             protocol: None,
@@ -142,6 +197,20 @@ impl Route {
             self.visitor = true;
             return Ok(());
         }
+        if self.body.is_some() {
+            return Err("use one HTTP JSON body as the last parameter".into());
+        }
+        if ty.as_bytes()[0].is_ascii_uppercase() {
+            if !matches!(self.method, "POST" | "PUT" | "PATCH") {
+                return Err("only POST, PUT and PATCH accept an HTTP JSON body".into());
+            }
+            self.body = Some(JsonBody {
+                name: name.into(),
+                ty: ty.into(),
+                schema: String::new(),
+            });
+            return Ok(());
+        }
         let max = Self::integer_max(ty)
             .ok_or_else(|| format!("{} query parameters must be u8, u16 or u32", self.method))?;
         if self.params.iter().any(|param| param.name == name) {
@@ -159,7 +228,9 @@ impl Route {
         if self.websocket && !self.visitor {
             return Err("start with an input for the visitor, such as visitor: string".into());
         }
-        if !self.websocket && result != "str" && Self::integer_max(result).is_none() {
+        if !self.websocket && result.as_bytes()[0].is_ascii_uppercase() && self.method != "HEAD" {
+            self.result_schema = Some(String::new());
+        } else if !self.websocket && result != "str" && Self::integer_max(result).is_none() {
             return Err(format!(
                 "{} handlers must return u8, u16, u32 or string",
                 self.method
@@ -185,6 +256,16 @@ impl Route {
         Ok(())
     }
 
+    pub fn check_records(&mut self, records: &[Record]) -> Result<(), String> {
+        if let Some(body) = &mut self.body {
+            body.schema = record_schema(records, &body.ty)?;
+        }
+        if let Some(schema) = &mut self.result_schema {
+            *schema = record_schema(records, &self.result)?;
+        }
+        Ok(())
+    }
+
     pub fn json(&self) -> String {
         let params = self
             .params
@@ -200,8 +281,20 @@ impl Route {
                 quoted(&self.path)
             );
         }
+        let mut extra = String::new();
+        if let Some(body) = &self.body {
+            extra += &format!(
+                r#","body":{{"name":{},"type":{},"schema":{},"maxBytes":1048576}}"#,
+                quoted(&body.name),
+                quoted(&body.ty),
+                body.schema
+            );
+        }
+        if let Some(schema) = &self.result_schema {
+            extra += &format!(r#","result_schema":{schema}"#);
+        }
         format!(
-            r#"{{"method":"{}","path":{},"field":{},"result":{},"params":[{params}]}}"#,
+            r#"{{"method":"{}","path":{},"field":{},"result":{},"params":[{params}]{extra}}}"#,
             self.method,
             quoted(&self.path),
             quoted(&self.field),
@@ -231,11 +324,19 @@ impl Route {
     // Generate statically typed calls, independent of the order of query fields.
     fn handler(&self) -> String {
         let fields = self.query_fields();
-        let args = (0..self.params.len())
+        let mut args = (0..self.params.len())
             .map(|i| format!("values[{i}].try_into().map_err(|_| 400u16)?"))
-            .collect::<Vec<_>>()
-            .join(",");
-        let encode = if self.result == "string" {
+            .collect::<Vec<_>>();
+        if let Some(body) = &self.body {
+            args.push(format!(
+                "&BlastoReader::new(body).record::<Record_{}>().map_err(|_| 400u16)?",
+                body.ty
+            ));
+        }
+        let args = args.join(",");
+        let encode = if self.result_schema.is_some() {
+            "blasto_json_encode(value)"
+        } else if self.result == "string" {
             "crate::quoted(&value)"
         } else {
             "value.to_string()"
@@ -287,6 +388,13 @@ fn allow_methods(program: &mut Translation) {
         program.emit(1, &format!("{path:?} => {:?},", methods.join(", ")));
     }
     program.emit(1, r#"_ => "", } }"#);
+    let arms = program
+        .routes
+        .iter()
+        .filter(|route| route.body.is_some())
+        .map(|route| format!("({:?},{:?}) => true,", route.method, route.path))
+        .collect::<String>();
+    program.emit(1, &format!("fn has_json_body(method: &str, path: &str) -> bool {{ match (method,path) {{ {arms} _ => false }} }}"));
 }
 
 fn dispatch(program: &mut Translation, signature: &str) {
@@ -294,7 +402,7 @@ fn dispatch(program: &mut Translation, signature: &str) {
     program.emit(
         1,
         &format!(
-            "{signature}(method: &str, path: &str, query: &str) -> Result<String, u16> {{ {reset}match (method, path) {{"
+            "{signature}(method: &str, path: &str, query: &str, body: &str) -> Result<String, u16> {{ {reset}match (method, path) {{"
         ),
     );
     for route in std::mem::take(&mut program.routes) {

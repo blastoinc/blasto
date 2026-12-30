@@ -1311,6 +1311,26 @@
       ],
       "stdout": "12\n7\n10\n10\n[3,4]\nHi Jo\nHi Amy\n6\n",
       "tests": 2
+    },
+    {
+      "name": "http-json",
+      "source": [
+        "interface Order { count: u8; note?: string; }",
+        "interface Receipt { name: string; total: u32; }",
+        "",
+        "@POST(\"/orders\", \"receipt\", price >= 1 && price <= 100)",
+        "function buy(price: u32, order: Order): Receipt {",
+        "    return { name: order.note ?? \"Guest\", total: price * u32(order.count) };",
+        "}",
+        "",
+        "function main(): void {",
+        "    const order: Order = { count: 2 };",
+        "    const receipt: Receipt = buy(5, order);",
+        "    console.log(receipt.total);",
+        "}"
+      ],
+      "stdout": "10\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -3330,6 +3350,56 @@
         "}"
       ],
       "line": 6,
+      "code": "parse"
+    },
+    {
+      "name": "reject-http-json-wide",
+      "source": [
+        "interface Order { count: u64; }",
+        "@POST(\"/orders\") function buy(order: Order): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-http-json-get-body",
+      "source": [
+        "interface Order { count: u8; }",
+        "@GET(\"/orders\") function buy(order: Order): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-http-json-body-order",
+      "source": [
+        "interface Order { count: u8; }",
+        "@PATCH(\"/orders\") function buy(order: Order, n: u8): u8 { return n; }",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-http-json-two-bodies",
+      "source": [
+        "interface Order { count: u8; }",
+        "@PUT(\"/orders\") function buy(order: Order, next: Order): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-http-json-nested-result",
+      "source": [
+        "interface Item { n: u8; } interface Order { count: Item; }",
+        "@GET(\"/orders\") function buy(): Order { return { count: { n: 1 } }; }",
+        "function main(): void {}"
+      ],
+      "line": 2,
       "code": "parse"
     }
   ]

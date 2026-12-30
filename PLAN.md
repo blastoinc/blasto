@@ -739,7 +739,7 @@ Use maintained libraries for TLS, authentication and cryptography. Keep signing 
 
 ### Web safety checks
 
-**Source preview after 0.5.0.** [Generated routes](docs/language/web.md) take unsigned numbers and return JSON. OpenAPI lists these routes as public. After 0.8.0, declare [HTTP methods](docs/language/web.md#choose-an-http-method) explicitly and list each method and path with `--expect-route METHOD /path`. A GET-only list using `--expect-get` rejects additional methods on the same path. This optional check does not enforce access to records. The compiler rejects unsupported host calls. A separate host or proxy needs its own access rules.
+**Source preview after 0.5.0.** [Generated routes](docs/language/web.md) take unsigned numbers and return JSON. OpenAPI lists these routes as public. After 0.8.0, declare [HTTP methods](docs/language/web.md#choose-an-http-method) explicitly and list each method and path with `--expect-route METHOD /path`. A GET-only list using `--expect-get` rejects additional methods on the same path. This optional check does not enforce access to records. For a [JSON request](docs/language/web.md#send-a-json-object), declare the final record input on a POST, PUT or PATCH handler. Test bad shapes and the 1 MiB input limit on each host. The compiler rejects unsupported host calls. A separate host or proxy needs its own access rules.
 
 Test these requirements with local examples on each supported target. Check that unsupported calls fail to compile. Before adding a capability, test both allowed and denied uses. Require explicit review for any way to bypass parameter binding or output escaping.
 

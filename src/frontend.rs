@@ -716,6 +716,15 @@ fn generate_with_text(
             }
         }
     }
+    if mode == Mode::Server {
+        for route in &output.routes {
+            parser.decodes_json |= route.body.is_some();
+            if route.result_schema.is_some() {
+                parser.encodes_json = true;
+                parser.builtins = true;
+            }
+        }
+    }
     parser.uses.json |= parser.encodes_json;
     output.extended = parser.uses.extended();
     output.has_mutation |= parser.mutates;
@@ -1633,7 +1642,11 @@ impl<'a> Parser<'a> {
         self.in_signature = true;
         self.expect("(")?;
         let internal = !main && route.is_none();
-        let place = if internal { Place::Value } else { Place::Input };
+        let place = if internal || route.as_ref().is_some_and(|r| !r.websocket) {
+            Place::Value
+        } else {
+            Place::Input
+        };
         let mut params = Vec::new();
         let mut stdin = None;
         let mut names = std::collections::HashSet::new();
@@ -1905,6 +1918,12 @@ impl<'a> Parser<'a> {
             output
                 .route_locations
                 .push(self.location(self.source.len() - annotation.len()));
+            if self.owned {
+                if let Err(message) = route.check_records(self.record_types) {
+                    self.rest = annotation;
+                    return self.error(message);
+                }
+            }
             output.routes.push(route.clone());
         }
         let signature = &self.source[start..self.token_end];
