@@ -344,7 +344,8 @@ function names(): string[] { return menu(true).map(item => item.name); }
 function count(xs: string[]): u32 { return xs.length; }"#,
         r#"const original = menu(true);
 const changed = copy<Item>(original);
-changed.push({ name: "Cake" });
+const cake: Item = { name: "Cake" };
+changed.push(cake);
 console.log(original.length, " ", changed.length, " ", menu(false).length);
 console.log(JSON.stringify(groups()));
 console.log(JSON.stringify([true, false, true].flatMap(pair)));
