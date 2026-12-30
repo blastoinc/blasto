@@ -1,12 +1,27 @@
-//! Typed local arrows can be called directly or passed to list methods.
-//! The surrounding block owns their captures for the duration of use.
+//! Typed local arrows and callback parameters share the same call rules.
+//! A helper only borrows the callback for the duration of the call.
 use super::enums::after_parentheses;
 use super::{rust_type, Parsed, Parser, Place};
 
+#[derive(Clone)]
 pub(super) struct LocalFunction<'a> {
     name: &'a str,
     pub params: Vec<String>,
     pub result: String,
+}
+
+impl LocalFunction<'_> {
+    pub(super) fn rust_parameter(&self) -> String {
+        let inputs = self
+            .params
+            .iter()
+            .map(|ty| rust_type(ty, true))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let result = rust_type(&self.result, true);
+        // The callback cannot escape. Sync also allows use in parallelMap.
+        format!("v_{}: &(dyn Fn({inputs}) -> {result} + Sync)", self.name)
+    }
 }
 
 impl<'a> Parser<'a> {
@@ -28,7 +43,7 @@ impl<'a> Parser<'a> {
             .find(|f| std::ptr::eq(f.name, *binding))
     }
 
-    pub(super) fn local_arrow(&mut self, name: &'a str) -> Parsed<String> {
+    fn arrow_parameters(&mut self) -> Parsed<(Vec<&'a str>, Vec<String>)> {
         self.needs_text = true;
         self.expect("(")?;
         let mut names = Vec::new();
@@ -46,6 +61,37 @@ impl<'a> Parser<'a> {
             }
             self.expect(",")?;
         }
+        Ok((names, params))
+    }
+
+    pub(super) fn callback_parameter(
+        &mut self,
+        name: &'a str,
+    ) -> Parsed<(String, LocalFunction<'a>)> {
+        let (names, params) = self.arrow_parameters()?;
+        self.expect("=>")?;
+        if self.at_word("void") {
+            return self.error("a callback must return a value");
+        }
+        let result = self.ty(Place::Item)?.into_owned();
+        let inputs = names
+            .iter()
+            .zip(&params)
+            .map(|(input, ty)| format!("{input}: {ty}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        Ok((
+            format!("({inputs}) => {result}"),
+            LocalFunction {
+                name,
+                params,
+                result,
+            },
+        ))
+    }
+
+    pub(super) fn local_arrow(&mut self, name: &'a str) -> Parsed<String> {
+        let (names, params) = self.arrow_parameters()?;
         if !self.take(":") {
             return self
                 .error("give the arrow a result type, as in `(price: u32): u32 => price + fee`");
@@ -149,7 +195,7 @@ function add(x: u32): u32 { return x + 1; }
         for (statement, message) in [
             ("const f = (x: u32, x: u32): u32 => x;", "different name"),
             ("const f = (x: u32) => x;", "result type"),
-            ("const g = f;", "list callback"),
+            ("const g = f;", "callback"),
             ("console.log(f());", "expects 1 argument"),
             ("const a = [2].map(f(3));", "callback"),
             ("const a = [2].map(f => [1].map(f));", "local value"),

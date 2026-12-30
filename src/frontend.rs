@@ -479,6 +479,8 @@ struct HelperSignature {
     // Which parameters are arrays, and which stand for a value of any type.
     lists: Vec<bool>,
     open: Vec<bool>,
+    // The expected arity of each function parameter, including zero.
+    callbacks: Vec<Option<usize>>,
     returns_boolean: bool,
     type_params: usize,
     returns_collection: bool,
@@ -692,7 +694,10 @@ fn generate_with_text(
     // even when the program has no explicit JSON calls.
     if mode == Mode::Browser {
         for item in &output.declarations {
-            parser.decodes_json |= item.parameter_types.iter().any(|ty| !scalar_type(ty));
+            parser.decodes_json |= item
+                .parameter_types
+                .iter()
+                .any(|ty| !ty.starts_with('(') && !scalar_type(ty));
             if item
                 .result_type
                 .as_deref()
@@ -986,6 +991,7 @@ struct Parameter<'a> {
     // For a list, this is its item type, which can be a list too.
     ty: Cow<'a, str>,
     list: bool,
+    callback: Option<closures::LocalFunction<'a>>,
 }
 
 impl Parameter<'_> {
@@ -998,10 +1004,13 @@ impl Parameter<'_> {
     }
 
     fn record(&self) -> bool {
-        !self.list && types::is_borrowed(&self.ty)
+        self.callback.is_none() && !self.list && types::is_borrowed(&self.ty)
     }
 
     fn rust(&self, owned: bool) -> String {
+        if let Some(callback) = &self.callback {
+            return callback.rust_parameter();
+        }
         let ty = rust_type(&self.ty, owned);
         let name = self.name;
         if self.list {
@@ -1588,16 +1597,27 @@ impl<'a> Parser<'a> {
                     return self.error("duplicate parameter name");
                 }
                 self.expect(":")?;
-                let ty = self.ty(place)?;
-                let bracket = self.rest;
-                let (ty, list) = self.array_of(ty)?;
-                if list {
+                let (ty, list, callback) = if self.rest.starts_with('(') {
                     if !internal {
+                        return self.error(
+                            "only a helper can take a callback. Use a value for main or a route",
+                        );
+                    }
+                    let (label, function) = self.callback_parameter(param)?;
+                    (Cow::Owned(label), false, Some(function))
+                } else {
+                    let ty = self.ty(place)?;
+                    let bracket = self.rest;
+                    let (ty, list) = self.array_of(ty)?;
+                    if list && !internal {
                         self.rest = bracket;
                         return self.error(
                             "only a helper can take an array. Use a single value for main or @GET",
                         );
                     }
+                    (ty, list, None)
+                };
+                if list {
                     self.list_names.insert(param);
                     self.needs_text |= ty == "str";
                     output.has_list_params = true;
@@ -1620,6 +1640,7 @@ impl<'a> Parser<'a> {
                     ty,
                     line: param_line,
                     list,
+                    callback,
                 });
                 if self.take(")") {
                     break;
@@ -1728,6 +1749,10 @@ impl<'a> Parser<'a> {
                             .iter()
                             .map(|p| !p.list && p.ty.starts_with('$'))
                             .collect(),
+                        callbacks: params
+                            .iter()
+                            .map(|p| p.callback.as_ref().map(|f| f.params.len()))
+                            .collect(),
                         returns_boolean: ty == "bool",
                         type_params: self.type_params.len(),
                         returns_collection: types::is_collection(&ty) || ty.ends_with("[]"),
@@ -1792,6 +1817,8 @@ impl<'a> Parser<'a> {
             self.cli_function = Some(if main { 0 } else { output.functions.len() + 1 });
         }
         self.bindings.extend(params.iter().map(|param| param.name));
+        self.closures
+            .extend(params.iter().filter_map(|param| param.callback.clone()));
         let returned = self.function_statements(output, result.unwrap_or("void"), &names)?;
         if let Some(result) = result {
             let mut body = self.offset()..self.offset();

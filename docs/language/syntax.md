@@ -724,7 +724,39 @@ function main(): void {
 
 Use `const` and give every input and the result a type. Write one expression or a single return, as in `const add = (a: u32, b: u32): u32 => { return a + b; };`. Use `prices.reduce(add, 0)` to sum the prices.
 
-The arrow can read a value or call another function in scope. Leave the values it reads unchanged through its last use. You can call the arrow in the same block or a nested block and pass it to list methods. Passing a function to your own helper or returning one is still unsupported.
+The arrow can read a value or call another function in scope. Leave the values it reads unchanged through its last use. You can call the arrow in the same block or a nested block and pass it to list methods or your own helpers.
+
+### Pass a function to a helper
+
+**Source preview after 0.8.0.** Use the same helper to add a fee or double a price. The second input of `quote` is the function to call.
+
+```blasto
+function quote(price: u32, change: (n: u32) => u32): u32 {
+    return change(price);
+}
+
+function double(price: u32): u32 {
+    return price * 2;
+}
+
+function main(): void {
+    const fee: u32 = 2;
+    const addFee = (n: u32): u32 => n + fee;
+    console.log(quote(3, addFee));
+    console.log(quote(3, double));
+}
+```
+
+```output
+5
+6
+```
+
+Read `(n: u32) => u32` as a function that takes a whole number and gives back a whole number. Pass a helper or a typed local arrow by name. Pass `addFee` without parentheses so `quote` can call it. Input and result types must match. A callback must return a value.
+
+The helper can call a callback, pass it to another helper or use it on a list. Function inputs are available only inside Blasto. Keep the inputs of `main`, routes and JavaScript entry points as data. A browser build can select a wrapper that supplies the callback inside Blasto.
+
+A callback's own parameters and result must be ordinary values. Returning a function, storing one in a record and passing a function imported from a host library directly are unsupported.
 
 ### Process list items in parallel
 
@@ -2166,7 +2198,8 @@ lower   = name ">=" decimal
 upper   = name "<=" decimal
 helper  = [ route ] calculation | signature ":" "void" block
 calculation = [ "export" ] signature ":" type block
-signature = "function" helper_name [ type_params ] "(" [ param { "," param } ] ")"
+signature = "function" helper_name [ type_params ] "(" [ helper_param { "," helper_param } [ "," ] ] ")"
+helper_param = param | name ":" "(" [ param { "," param } [ "," ] ] ")" "=>" type
 helper_name = name [ "." name ]
 param   = name ":" type
 type    = (item | collection) { "[" "]" }
@@ -2237,14 +2270,15 @@ member  = name | ordinary_method args | "toString" "(" ")"
         | "reduce" "(" reducer "," expr [ "," ] ")"
 ordinary_method = ? method name other than at, slice, toString or an array callback method ?
 args    = "(" [ expr { "," expr } [ "," ] ] ")"
-local_name = ? name of a local arrow in scope ?
+local_name = ? name of a local arrow or callback parameter in scope ?
 callback = helper_name | local_name | arrow
 reducer = helper_name | local_name | "(" arrow_item "," arrow_item ")" "=>" arrow_body
 arrow   = (name | "(" arrow_item ")") "=>" arrow_body
 arrow_item = name [ ":" item ]
 arrow_body = expr | "{" "return" expr [ ";" ] "}"
 list    = "[" [ expr { "," expr } [ "," ] ] "]"
-call    = helper_name [ type_args ] args | local_name args
+call    = helper_name [ type_args ] "(" [ argument { "," argument } [ "," ] ] ")" | local_name args
+argument = expr | helper_name | local_name
 new     = "new" ("Map" [ "<" key "," type ">" ] "(" ")" | "Set" [ "<" key ">" ] "(" [ expr ] ")")
 primary = decimal | float | string | template | "true" | "false" | name | list | "(" expr ")"
         | object | call | conversion "(" expr ")" | new | match_value | enum_name "." interface_name [ args ]

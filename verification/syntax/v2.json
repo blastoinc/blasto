@@ -912,6 +912,51 @@
       "args": [],
       "stdout": "Menu\nTea\n",
       "tests": 0
+    },
+    {
+      "name": "callback-param-main",
+      "source": [
+        "export function bill(fee: u32): u32 {",
+        "    const addFee = (price: u32): u32 => price + fee;",
+        "    return forward(3, addFee) + apply(4, double);",
+        "}",
+        "export function forward(price: u32, change: (price: u32) => u32): u32 {",
+        "    return apply(price, change);",
+        "}",
+        "export function apply(price: u32, change: (price: u32) => u32): u32 {",
+        "    return change(price);",
+        "}",
+        "export function double(price: u32): u32 { return price * 2; }",
+        "test(bill(2) === 13);",
+        "test(apply(4, double) === 8);",
+        "function main(): void { console.log(bill(2)); }"
+      ],
+      "stdout": "13\n",
+      "tests": 2
+    },
+    {
+      "name": "callback-param-records",
+      "source": [
+        "interface Item { label: string; price: u32; }",
+        "function list(items: Item[], quote: (item: Item) => string): string {",
+        "    return items.map(quote).join(\", \");",
+        "}",
+        "function tally(items: Item[], combine: (a: u32, b: Item) => u32): u32 {",
+        "    return items.reduce(combine, 0);",
+        "}",
+        "function price(item: Item): string { return item.label + \": \" + item.price.toString(); }",
+        "function add(a: u32, b: Item): u32 { return a + b.price; }",
+        "function count(items: Item[]): u32 { return items.length; }",
+        "function total(rows: Item[], fn: (x: Item[]) => u32): u32 { return fn(rows); }",
+        "function main(): void {",
+        "    const items: Item[] = [{ label: \"Pie\", price: 3 }, { label: \"Milk\", price: 2 }];",
+        "    console.log(list(items, price));",
+        "    console.log(tally(items, add));",
+        "    console.log(total(items, count));",
+        "}"
+      ],
+      "stdout": "Pie: 3, Milk: 2\n5\n2\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -2036,6 +2081,91 @@
       ],
       "code": "parse",
       "line": 3
+    },
+    {
+      "name": "reject-callback-param-arity",
+      "source": [
+        "function apply(change: (price: u32) => u32): u32 { return change(2); }",
+        "function sum(x: u32, y: u32): u32 { return x + y; }",
+        "function main(): void { console.log(apply(sum)); }"
+      ],
+      "line": 3,
+      "code": "parse"
+    },
+    {
+      "name": "reject-callback-param-input",
+      "source": [
+        "function apply(change: (price: u32) => u32): u32 { return change(2); }",
+        "function show(x: string): u32 { return x.length; }",
+        "function main(): void { console.log(apply(show)); }"
+      ],
+      "line": 3,
+      "code": "compile"
+    },
+    {
+      "name": "reject-callback-param-result",
+      "source": [
+        "function apply(change: (price: u32) => u32): u32 { return change(2); }",
+        "function main(): void {",
+        "    const ready = (x: u32): boolean => x > 0;",
+        "    console.log(apply(ready));",
+        "}"
+      ],
+      "line": 3,
+      "code": "compile"
+    },
+    {
+      "name": "reject-callback-param-void",
+      "source": [
+        "function apply(change: (price: u32) => u32): u32 { return change(2); }",
+        "function show(x: u32): void { console.log(x); }",
+        "function main(): void { console.log(apply(show)); }"
+      ],
+      "line": 3,
+      "code": "parse"
+    },
+    {
+      "name": "reject-callback-param-main",
+      "source": [
+        "function main(fn: (n: u32) => u32): void { console.log(fn(1)); }"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "reject-callback-param-route",
+      "source": [
+        "@GET(\"/price\")",
+        "function price(fn: (n: u32) => u32): u32 { return fn(1); }",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-callback-param-capture",
+      "source": [
+        "function apply(change: (price: u32) => u32): u32 { return change(2); }",
+        "function main(): void {",
+        "    let fee: u32 = 1;",
+        "    const add = (x: u32): u32 => x + fee;",
+        "    fee += 1;",
+        "    console.log(apply(add));",
+        "}"
+      ],
+      "line": 5,
+      "code": "compile"
+    },
+    {
+      "name": "reject-callback-param-private",
+      "source": [
+        "export function apply(change: (price: u32) => u32): u32 { return change(2); }",
+        "function double(x: u32): u32 { return x * 2; }",
+        "export function price(): u32 { return apply(double); }",
+        "function main(): void {}"
+      ],
+      "line": 3,
+      "code": "parse"
     }
   ]
 }

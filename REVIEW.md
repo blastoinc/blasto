@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pass a calculation to another helper
+
+Source preview. Give a helper a callback with a stated input and result type. Call it, forward it to another helper or pass it to a list method. The callback is borrowed for the call. Browser builds can expose a wrapper that supplies its own callback. Command-line and route inputs remain data.
+
+[Syntax fixtures](verification/syntax/v2.json) cover named functions, typed arrows, argument and result mismatches, capture safety and privacy. [Browser tests](tests/browser_records.mjs) call a wrapper with different fees and reject direct callback inputs. Returning closures remains open.
+
 ## Put child folders in a list
 
 Source preview. A plain interface can declare a child list of its own type. Empty lists terminate a branch. Each new parent checks the depth of its child lists. The JSON decoder checks the number of recursive records on the path before descending, and the browser checks before passing data to Wasm. Each recursive interface gets 16 levels including the root. A round-trip test keeps a full-depth folder intact inside a separate branch type.

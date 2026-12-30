@@ -780,7 +780,7 @@ impl<'a> Parser<'a> {
                     return self.call_local(name, start, depth, &params);
                 }
                 self.rest = start;
-                return self.error(format!("call `{name}` or use it as a list callback"));
+                return self.error(format!("call `{name}` or pass it as a callback"));
             }
             if self.at_float_conversion(name) {
                 let converted = self.float_conversion(depth + 1)?;
@@ -909,7 +909,7 @@ impl<'a> Parser<'a> {
         if builtin.is_none() {
             self.note_helper(name, self.source.len() - start.len());
         }
-        let args = self.call_arguments(depth)?;
+        let args = self.arguments_for(depth, builtin.is_none().then_some(name))?;
         if self.collect_edits && builtin.is_none() && name.contains('.') {
             self.suggest_call(name, self.source.len() - start.len());
         }
@@ -985,11 +985,38 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn call_arguments(&mut self, depth: usize) -> Parsed<Vec<(String, &'a str)>> {
+        self.arguments_for(depth, None)
+    }
+
+    fn arguments_for(
+        &mut self,
+        depth: usize,
+        helper: Option<&str>,
+    ) -> Parsed<Vec<(String, &'a str)>> {
         let mut args = Vec::new();
         if !self.take(")") {
             loop {
                 let start = self.offset();
-                let arg = self.expression(depth + 1)?;
+                let callback = helper.and_then(|name| {
+                    let arity = self.signatures?.get(name)?.callbacks.get(args.len())?;
+                    arity.map(|arity| (name, arity))
+                });
+                let arg = if let Some((target, arity)) = callback {
+                    // A local arrow or forwarded parameter is already shared.
+                    let borrowed = self.at_callback_name();
+                    let value = self.named_callback(target, arity, false)?;
+                    if borrowed {
+                        value
+                    } else {
+                        format!("&({value})")
+                    }
+                } else if helper.is_some() && self.signatures.is_none() && self.at_callback_name() {
+                    // A forward declaration may accept a local arrow. The second
+                    // pass will require a callback parameter in this position.
+                    self.name()?.to_owned()
+                } else {
+                    self.expression(depth + 1)?
+                };
                 args.push((arg, &self.source[start..self.token_end]));
                 if self.take(")") {
                     break;
@@ -1206,18 +1233,33 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // Callback names resolve to a local arrow or a declared helper.
-    fn named_callback(&mut self, method: &str, arity: usize) -> Parsed<String> {
+    fn at_callback_name(&self) -> bool {
+        if self.closures.is_empty() {
+            return false;
+        }
+        let mut probe = self.look_ahead();
+        probe
+            .name()
+            .is_ok_and(|name| self.local_function(name).is_some())
+            && probe.rest.starts_with([',', ')'])
+    }
+
+    // Callback names resolve to a local arrow, parameter or declared helper.
+    fn named_callback(&mut self, method: &str, arity: usize, list_method: bool) -> Parsed<String> {
         let start = self.rest;
         let offset = self.offset();
+        if !list_method && !self.rest.starts_with(ident_start) {
+            return self
+                .error("pass a callback by name. Define a helper or a typed local arrow first");
+        }
         let prefix = self.name()?;
         if let Some(function) = self.local_function(prefix) {
             if function.params.len() != arity || !self.rest.starts_with([',', ')']) {
                 self.rest = start;
                 let expected = if arity == 1 {
-                    "one parameter"
+                    "one parameter".to_owned()
                 } else {
-                    "two parameters"
+                    format!("{arity} parameters")
                 };
                 return self.error(format!(
                     "pass a callback with {expected} to `{method}`. Check `{prefix}`"
@@ -1250,6 +1292,9 @@ impl<'a> Parser<'a> {
         }
         if self.std_function(name).is_some() || self.rust_function(name).is_some() {
             self.rest = start;
+            if !list_method {
+                return self.error("pass a Blasto helper or a typed local arrow instead of an imported library function");
+            }
             return self.error(format!(
                 "wrap an imported library function in an arrow, as in `items.{method}(item => {name}(item))`"
             ));
@@ -1266,8 +1311,22 @@ impl<'a> Parser<'a> {
                 "unknown function `{name}`. Define or import it in this file or pass an arrow to `{method}`"
             ));
         };
+        if sig.callbacks.iter().any(Option::is_some) {
+            self.rest = start;
+            return self.error("choose a callback whose own inputs are values");
+        }
         if sig.borrow.len() != arity {
             self.rest = start;
+            if !list_method {
+                let unit = if arity == 1 {
+                    "parameter"
+                } else {
+                    "parameters"
+                };
+                return self.error(format!(
+                    "`{method}` needs a callback with {arity} {unit}. Check `{name}`"
+                ));
+            }
             let expected = if method == "zip" {
                 "two parameters (first, second)"
             } else if arity == 2 {
@@ -1279,16 +1338,18 @@ impl<'a> Parser<'a> {
                 "`{method}` needs a helper with {expected}. Check `{name}`"
             ));
         }
-        if sig.lists.contains(&true) && !self.uses.nested {
+        if list_method && sig.lists.contains(&true) && !self.uses.nested {
             self.rest = start;
             return self.error(format!(
                 "`{name}` takes a list. Choose a helper that handles one item at a time for `{method}`"
             ));
         }
-        if matches!(
-            method,
-            "filter" | "some" | "every" | "any" | "all" | "find" | "findLast"
-        ) && !sig.returns_boolean
+        if list_method
+            && matches!(
+                method,
+                "filter" | "some" | "every" | "any" | "all" | "find" | "findLast"
+            )
+            && !sig.returns_boolean
         {
             self.rest = start;
             return self.error(format!(
@@ -1299,7 +1360,9 @@ impl<'a> Parser<'a> {
         if !sig.borrow.contains(&true) && !sig.lists.contains(&true) {
             return Ok(helper);
         }
-        let params = &["blasto_arg0", "blasto_arg1"][..arity];
+        let params = (0..arity)
+            .map(|i| format!("blasto_arg{i}"))
+            .collect::<Vec<_>>();
         let args = params
             .iter()
             .zip(sig.borrow.iter().zip(&sig.lists))
@@ -1382,7 +1445,7 @@ impl<'a> Parser<'a> {
         }
         let mut probe = self.look_ahead();
         let callback = if probe.ident().is_ok() && !probe.rest.starts_with("=>") {
-            self.named_callback(method, arity)?
+            self.named_callback(method, arity, true)?
         } else {
             self.arrow_callback(arity, depth, stored)?
         };
@@ -1456,7 +1519,7 @@ impl<'a> Parser<'a> {
                 if self.take(",") && !self.rest.starts_with(')') {
                     let mut probe = self.look_ahead();
                     let callback = if probe.ident().is_ok() {
-                        self.named_callback(method, 2)?
+                        self.named_callback(method, 2, true)?
                     } else {
                         self.arrow_callback(2, depth, true)?
                     };
