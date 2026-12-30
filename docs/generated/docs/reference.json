@@ -1265,7 +1265,7 @@
       "category": "build",
       "command": "blasto build [file] --emit=native --function name",
       "examples": [
-        "blasto build examples/native/price.blasto --emit=native --function price -o price-kit"
+        "target/release/blasto build examples/native/price.blasto --emit=native --function price -o price-kit"
       ],
       "flags": [
         {
@@ -1289,7 +1289,7 @@
           "name": "-o"
         }
       ],
-      "summary": "Call one exported integer helper from C on this host."
+      "summary": "Source preview after 0.8.0. Build the CLI from this checkout with cargo build --release --locked to call one exported integer helper from C."
     },
     {
       "category": "build",
