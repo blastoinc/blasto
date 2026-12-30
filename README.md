@@ -274,7 +274,7 @@ const shop = await Blasto.load();
 const rows = shop.seating(5); // "Two rows"
 ```
 
-[Build the two files](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device.
+[Build the browser module](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device. The source preview also writes [TypeScript declarations](docs/language/cli.md#check-browser-calls-with-typescript) for the functions you select.
 
 **Source preview.** [Check in a pottery class](examples/check-in/) with one public calculation for the browser and the Worker. The page shows three seats left after two arrivals. Build from this checkout for `export function`. You can also [look up the latest price](examples/catalog/) with `findLast`. A free item shows zero. An item without a price shows `missing`.
 
