@@ -255,6 +255,7 @@ jobs:
         run: |
           npm ci --prefix tools/vite-plugin --ignore-scripts --no-audit --no-fund
           BLASTO="$PWD/$CLI" npm test --prefix tools/vite-plugin
+          BLASTO="$PWD/$CLI" npm run test:standalone --prefix tools/vite-plugin
       - name: Test JavaScript calls, the CGI ticket desk and the offline shopping list
         if: runner.os == 'Linux'
         run: |

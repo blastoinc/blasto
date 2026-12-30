@@ -8,6 +8,12 @@ The [Vite 7 plugin](tools/vite-plugin/) builds selected helpers from trusted loc
 
 The plugin tests exercise a price change from $12 to $18 on a running dev server, the production bundle and rejected file and function selections. The plugin is private and has no published package.
 
+## Check browser calls in TypeScript
+
+In a strict TypeScript project, importing the generated JavaScript produced TS7016. Browser builds now include `blasto.d.mts`. It describes only the selected methods and keeps argument names private. TypeScript checks the call and the adapter still checks numeric ranges at runtime.
+
+The default loader now uses a literal URL for the sibling Wasm file. A production Vite 7 test under `/store/` failed on 0.8.0 because the build omitted the asset. With the source build the test found the hashed Wasm file and the correct price. The [browser test](tests/browser.mjs) checks the declaration files and runs strict TypeScript cases when supplied a path to tsc. [The language spec](spec/language.blastospec) records the new artifact in revision 88. No package or site was published.
+
 ## Put several functions in one browser module
 
 Source preview. A browser build exposed one helper, so a page with three calculations loaded three WebAssembly files. `--function` can now be repeated up to 64 times in `blasto build --emit=browser`. JavaScript gets one method per name. Browser functions can also take and return `float`.
