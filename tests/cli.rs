@@ -2220,7 +2220,7 @@ fn worker_doctor_reports_source_and_toolchain_problems_without_a_build() {
         "pkg:owner/repo@v1",
     );
     check(
-        r#"@POST("/") function hello(): string { return "hi"; } function main(): void {}"#,
+        r#"@TRACE("/") function hello(): string { return "hi"; } function main(): void {}"#,
         "parse",
         "@GET",
     );
@@ -2548,6 +2548,84 @@ fn doc_refuses_invalid_input_with_the_same_diagnostics_as_check() {
 }
 
 #[test]
+fn pin_http_methods_even_when_the_path_is_unchanged() {
+    let work = Work::new();
+    let file = "cart.blasto";
+    let get = r#"@GET("/cart") function count(): u8 { return 1; }"#;
+    let post = r#"@POST("/cart") function add(): u8 { return 2; }"#;
+    let program = |routes: &str| {
+        fs::write(
+            work.0.join(file),
+            format!("{routes}\nfunction main(): void {{}}"),
+        )
+        .unwrap();
+    };
+    program(get);
+    work.ok(&["check", file, "--expect-get", "/cart"]);
+    program(&format!("{get}\n{post}"));
+    for command in [
+        &["check", file][..],
+        &["build", file, "--emit=cgi", "-o", "cart.cgi"],
+        &["build", file, "--emit=server", "-o", "server"],
+        &["build", file, "--emit=worker", "-o", "worker"],
+        &["doctor", "--target=cloudflare-workers", file],
+    ] {
+        let out = work.output(&[command, &["--expect-get", "/cart"]].concat());
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("unexpected public POST /cart"));
+    }
+    assert_eq!(fs::read_dir(&work.0).unwrap().count(), 1);
+    work.ok(&[
+        "check",
+        file,
+        "--expect-get",
+        "/cart",
+        "--expect-route",
+        "POST",
+        "/cart",
+    ]);
+    for method in ["post", "TRACE", "GET"] {
+        let out = work.output(&[
+            "check",
+            file,
+            "--expect-get",
+            "/cart",
+            "--expect-route",
+            method,
+            "/cart",
+        ]);
+        assert!(!out.status.success());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("--expect-route"));
+    }
+    let out = work.output(&[
+        "build",
+        file,
+        "--emit=browser",
+        "--public-get",
+        "--function",
+        "add",
+        "-o",
+        "page",
+    ]);
+    assert!(!out.status.success());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--public-get requires an @GET"));
+    assert!(!work.0.join("page").exists());
+
+    let ws = r#"@WEBSOCKET("/cart") function visit(visitor: string): void {}"#;
+    for routes in [format!("{ws}\n{post}"), format!("{post}\n{ws}")] {
+        program(&format!(
+            "import {{ send }} from \"blasto:websocket\";\n{routes}"
+        ));
+        let out = work.output(&["check", file]);
+        assert!(!out.status.success());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("duplicate"),
+            "{out:?}"
+        );
+    }
+}
+
+#[test]
 fn pin_the_exact_public_get_paths_before_writing_web_outputs() {
     let work = Work::new();
     let file = "menu.blasto";
@@ -2724,7 +2802,7 @@ fn openapi_refuses_unsupported_handlers_and_conflicting_options() {
     let work = Work::new();
     for (source, expected) in [
         ("", "no @GET routes"),
-        (r#"@POST("/") function hello(): u8 { return 1; }"#, "@GET"),
+        (r#"@TRACE("/") function hello(): u8 { return 1; }"#, "@GET"),
         (
             r#"@GET("/") function f(n:u64): u8 { return 1; }"#,
             "GET query parameters",

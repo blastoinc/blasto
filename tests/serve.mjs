@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
+import { methodRoutes, checkMethods } from './http-methods.mjs'
 import { menuCases } from './menu-cases.mjs'
 
 const cli = resolve(process.argv[2])
@@ -19,8 +20,16 @@ function openapi(file) {
   const doc = JSON.parse(execFileSync(cli, ['doc', file, '--openapi'], { cwd }))
   assert.equal(doc.openapi, '3.1.0')
   assert.ok(doc.info.title && doc.info.version)
-  for (const item of Object.values(doc.paths)) {
-    assert.deepEqual(Object.keys(item), ['get'])
+  for (const [path, item] of Object.entries(doc.paths)) {
+    if (path === '/cart') {
+      assert.deepEqual(Object.keys(item), ['get', 'post', 'patch', 'delete', 'head', 'options'])
+      assert.equal(item.post.operationId, 'addItem')
+      assert.deepEqual(ranges(item.post), [['n', 1, 4]])
+      for (const response of Object.values(item.head.responses)) assert.equal(response.content, undefined)
+    } else if (path === '/item') {
+      assert.deepEqual(Object.keys(item), ['put'])
+      continue
+    } else assert.deepEqual(Object.keys(item), ['get'])
     assert.deepEqual(item.get.security, [])
     assert.deepEqual(Object.keys(item.get.responses), ['200', '400', '500'])
     for (const parameter of item.get.parameters) {
@@ -199,6 +208,7 @@ function repeat(n: u32): u32 { return count(n) + count(n); }
 function price(item: u8): u32 { return [12, 0, 9][u32(item) - 1]; }
 @GET("/share", "share", item >= 1)
 function share(total: u16, item: u8): u16 { return total / u16(item); }
+${methodRoutes}
 ${menu}
 `)
   // Values 0 and 4 would trap if they reached the /price handler. The same
@@ -229,10 +239,27 @@ ${menu}
     assert.match(headers, new RegExp(`^Status: ${status} `), path)
     assert.deepEqual(JSON.parse(body), expected, path)
   }
+  function sendCGI(path, { method, body }) {
+    const [route, query = ''] = path.split('?')
+    const response = execFileSync(cgi, [], {
+      cwd, encoding: 'utf8', input: body ?? '',
+      env: { REQUEST_METHOD: method, PATH_INFO: route, QUERY_STRING: query,
+        CONTENT_LENGTH: String(body?.length ?? 0), SystemRoot: process.env.SystemRoot },
+    })
+    const [headers, text] = response.split('\r\n\r\n')
+    return new Response(text, {
+      status: Number(headers.match(/^Status: (\d+) /)[1]),
+      headers: headers.split('\r\n').map(line => line.split(/: (.*)/).slice(0, 2)),
+    })
+  }
+  await checkMethods(sendCGI)
+  assert.equal(sendCGI('/cart?n=2', { method: 'post' }).status, 405)
   buildServer('custom.blasto')
   for (const threads of [undefined, 1]) {
     // A single event loop can finish another request while waiting for bytes.
     await serve('custom.blasto', true, threads, async (request, paths, port) => {
+      await checkMethods((path, init) => fetch('http://127.0.0.1:' + port + path,
+        { ...init, signal: AbortSignal.timeout(5000) }))
       const slow = connect(port, '127.0.0.1')
       try {
         await once(slow, 'connect')

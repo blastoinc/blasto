@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { registerHooks } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import { methodRoutes, checkMethods } from '../../tests/http-methods.mjs'
 import { menuCases } from '../../tests/menu-cases.mjs'
 import { spawnSync } from 'node:child_process'
 
@@ -57,11 +58,15 @@ if (!local) {
     assert.equal(diagnostic.line, 2)
     assert.deepEqual(readdirSync(cwd), ['bad.blasto'])
 
-    writeFileSync(join(cwd, 'split.blasto'), '@GET("/split") function split(n: u8): u8 { return 12 / n; } function main(): void {}')
+    writeFileSync(join(cwd, 'split.blasto'), methodRoutes + '@GET("/split") function split(n: u8): u8 { return 12 / n; } function main(): void {}')
     const split = spawnSync(cli, ['build', 'split.blasto', '--emit=worker', '--release', '-o', 'split'],
       { cwd, encoding: 'utf8', timeout: 60000 })
     assert.equal(split.status, 0, split.stderr)
     const service = await loadWorker(pathToFileURL(join(cwd, 'split', 'worker.mjs')))
+    const manifest = JSON.parse(readFileSync(join(cwd, 'split', 'routes.json'), 'utf8'))
+    assert.deepEqual(manifest.map(r => r.method), ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'GET'])
+    await checkMethods((path, init) => service.fetch(new Request('http://127.0.0.1' + path, init)))
+    assert.equal((await service.fetch({ method: 'post', url: 'http://127.0.0.1/cart?n=2' })).status, 405)
     const failure = await service.fetch(new Request('https://example.test/split?n=0'))
     assert.equal(failure.status, 500)
     checkHeaders(failure)

@@ -23,8 +23,12 @@ impl Snapshot {
         Ok(Self { source, code })
     }
 
-    fn paths(&self) -> BTreeSet<&str> {
-        self.code.routes.iter().map(|r| r.path.as_str()).collect()
+    fn paths(&self) -> BTreeSet<(&str, &str)> {
+        self.code
+            .routes
+            .iter()
+            .map(|r| (r.method, r.path.as_str()))
+            .collect()
     }
 
     fn tests(&self) -> impl Iterator<Item = (&str, &str)> {
@@ -97,7 +101,10 @@ fn describe(f: &Declaration, json: bool) -> String {
         text.insert_str(0, "export ");
     }
     if let Some(r) = &f.route {
-        text.push_str(&format!("  GET {} -> {}", r.path, r.field));
+        text.push_str(&format!("  {} {}", r.label(), r.path));
+        if !r.websocket && r.method != "HEAD" {
+            text.push_str(&format!(" -> {}", r.field));
+        }
         for param in &r.params {
             if param.min > 0 {
                 text.push_str(&format!(
@@ -227,9 +234,10 @@ fn review(a: &Snapshot, b: &Snapshot, only: Option<&str>, json: bool) -> bool {
         format!("Change only the final expression of the selected pure helper using a valid repair expression. Files with {limits} are out of scope.")
     };
     if json {
-        let paths = |x: &BTreeSet<&str>, y: &BTreeSet<&str>| {
+        let paths = |x: &BTreeSet<(&str, &str)>, y: &BTreeSet<(&str, &str)>| {
             x.difference(y)
-                .map(|s| quoted(s))
+                .filter(|(method, _)| *method == "GET")
+                .map(|(_, path)| quoted(path))
                 .collect::<Vec<_>>()
                 .join(",")
         };
@@ -270,11 +278,11 @@ fn review(a: &Snapshot, b: &Snapshot, only: Option<&str>, json: bool) -> bool {
             status(source_changed),
             status(api_changed)
         );
-        for path in new.difference(&old) {
-            println!("Added GET {path}");
+        for (method, path) in new.difference(&old) {
+            println!("Added {method} {path}");
         }
-        for path in old.difference(&new) {
-            println!("Removed GET {path}");
+        for (method, path) in old.difference(&new) {
+            println!("Removed {method} {path}");
         }
         println!(
             "Tests {} ({tests_before} before, {tests_after} after).",

@@ -55,12 +55,12 @@ fn matches_uri(path: &str, query: &str) -> Result<bool, u16> {
     Ok(prefix.ends_with(".cgi") && script_path(prefix))
 }
 
-fn cgi_request() -> Result<String, u16> {
-    match cgi_var("REQUEST_METHOD")?.as_str() {
-        "GET" => {}
-        "" => return Err(400),
-        _ => return Err(405),
+fn cgi_request(method: &str, path: &str) -> Result<String, u16> {
+    let query = cgi_var("QUERY_STRING")?;
+    if method.is_empty() || !valid_path(path) || !matches_uri(path, &query)? {
+        return Err(400);
     }
+    check_method(method, allowed_methods(path))?;
     // Do not wait for stdin. CGI represents request bodies by their length.
     if !matches!(cgi_var("CONTENT_LENGTH")?.as_str(), "" | "0")
         || !cgi_var("HTTP_TRANSFER_ENCODING")?.is_empty()
@@ -68,21 +68,32 @@ fn cgi_request() -> Result<String, u16> {
     {
         return Err(400);
     }
-    let info = cgi_var("PATH_INFO")?;
-    let path = if info.is_empty() { "/" } else { &info };
-    let query = cgi_var("QUERY_STRING")?;
-    if !valid_path(path) || !matches_uri(path, &query)? {
-        return Err(400);
-    }
-    dispatch(path, &query)
+    dispatch(method, path, &query)
 }
 
 fn main() {
     // Avoid leaking a panic payload into CGI diagnostics.
     std::panic::set_hook(Box::new(|_| {}));
-    let (status, reason, body) =
-        web_response(std::panic::catch_unwind(cgi_request).unwrap_or(Err(500)));
-    let allow = if status == 405 { "Allow: GET\r\n" } else { "" };
+    let method = cgi_var("REQUEST_METHOD").unwrap_or_default();
+    let info = cgi_var("PATH_INFO");
+    let path = match info.as_deref() {
+        Ok("") => "/",
+        Ok(value) => value,
+        Err(_) => "", // Reject invalid or overlong paths.
+    };
+    let result = std::panic::catch_unwind(|| cgi_request(&method, path)).unwrap_or(Err(500));
+    let (status, reason, body) = web_response(result);
+    let allow = if status == 405 || (method == "OPTIONS" && status == 200) {
+        format!("Allow: {}\r\n", allowed_methods(path))
+    } else {
+        String::new()
+    };
+    let content = if method == "HEAD" {
+        String::new()
+    } else {
+        format!("Content-Length: {}\r\n", body.len())
+    };
+    let body = if method == "HEAD" { "" } else { &body };
     print!(
         "Status: {status} {reason}\r\n\
          {allow}Content-Type: application/json; charset=utf-8\r\n\
@@ -90,7 +101,6 @@ fn main() {
          X-Content-Type-Options: nosniff\r\n\
          Content-Security-Policy: default-src 'none'; base-uri 'none'; frame-ancestors 'none'\r\n\
          Referrer-Policy: no-referrer\r\n\
-         Content-Length: {}\r\n\r\n{body}",
-        body.len()
+         {content}\r\n{body}"
     );
 }

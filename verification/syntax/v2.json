@@ -1173,6 +1173,21 @@
       "stdout": "5\n",
       "tests": 0,
       "args": []
+    },
+    {
+      "name": "http-methods",
+      "source": [
+        "@GET(\"/cart\")",
+        "function cartSize(): u8 { return 1; }",
+        "",
+        "@POST(\"/cart\", \"size\", n >= 1 && n <= 4)",
+        "function addItem(n: u8): u8 { return n + 1; }",
+        "",
+        "function main(): void { console.log(addItem(cartSize())); }"
+      ],
+      "args": [],
+      "stdout": "2\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -2843,6 +2858,25 @@
       ],
       "code": "compile",
       "line": 5
+    },
+    {
+      "name": "reject-http-method-duplicate",
+      "source": [
+        "@POST(\"/cart\") function first(): u8 { return 1; }",
+        "@POST(\"/cart\") function second(): u8 { return 2; }",
+        "function main(): void {}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-http-method-case",
+      "source": [
+        "@post(\"/cart\") function first(): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
     }
   ]
 }

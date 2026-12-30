@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Declare HTTP methods on a shared path
+
+Source preview. Each public operation has an explicit method and path. A route list containing only GET fails if another method appears on the same path. POST, PUT, PATCH, DELETE, HEAD and OPTIONS share the existing numeric query checks and reject request bodies. Access checks remain the host's responsibility.
+
+The [shared request cases](tests/http-methods.mjs) cover native, CGI and Worker dispatch, invalid input, method lists and empty HEAD responses. The browser flag `--public-get` and live trials still require an ordinary GET handler.
+
 ## Defer a calculation until await
 
 Source preview. An async function can save a calculation and await it once. Arguments are evaluated when the call is made. The body starts when awaited. All work runs on the calling thread. This change leaves file, network and database operations synchronous.

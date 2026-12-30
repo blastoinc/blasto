@@ -270,7 +270,12 @@ fn declaration_result(
         .rev()
         .skip_while(|line| {
             let line = line.trim_start();
-            line.starts_with("@GET") || line.starts_with("@WEBSOCKET")
+            line.starts_with("@WEBSOCKET")
+                || line.strip_prefix('@').is_some_and(|rest| {
+                    crate::web::HTTP_METHODS
+                        .iter()
+                        .any(|method| rest.starts_with(method))
+                })
         })
     {
         let Some(doc) = line.trim().strip_prefix("///") else {

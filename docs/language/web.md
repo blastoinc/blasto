@@ -22,7 +22,7 @@ Running the program calls `main` and prints the greeting. Serving it calls `hell
 
 ## Check what is public
 
-Anyone who can reach a Blasto `@GET` route can call it. A menu price is public. A guest’s receipt belongs behind a sign-in and an ownership check in the host app. A receipt number alone cannot tell you who is asking. Keep private data out of URLs, source files and public replies.
+Anyone who can reach a Blasto HTTP route can call it. A menu price is public. A guest’s receipt belongs behind a sign-in and an ownership check in the host app. A receipt number alone cannot tell you who is asking. Keep private data out of URLs, source files and public replies.
 
 **Source preview after 0.5.0.** The menu app below should expose exactly one path. Check it without running the app, then build it with the same check.
 
@@ -31,9 +31,9 @@ target/release/blasto check examples/menu.blasto --expect-get /menu --json
 target/release/blasto build examples/menu.blasto --emit=worker --expect-get /menu -o target/menu-worker
 ```
 
-The check prints `{"ok":true}`. If a change adds a second route, Blasto stops and points to its `@GET` line. A missing path also fails. Review the change before updating the list. For two routes, repeat the option, as in `--expect-get / --expect-get /price`. Order does not matter. Duplicate paths and wildcards are errors.
+The check prints `{"ok":true}`. If a change adds a second route, Blasto stops and points to its annotation. A missing path also fails. Review the change before updating the list. For two routes, repeat the option, as in `--expect-get / --expect-get /price`. Order does not matter. Duplicate method and path pairs and wildcards are errors.
 
-Use the same check with `serve`, `doctor --target=cloudflare-workers` or a server, CGI or Worker build. Use it separately from `check --suggest`. It compares public paths only. It cannot spot a change to what an existing route returns. Omitting the option keeps all declared routes available. The generated OpenAPI description marks the API as public with `security: []` on each operation.
+Use the same check with `serve`, `doctor --target=cloudflare-workers` or a server, CGI or Worker build. Use it separately from `check --suggest`. It compares the public methods and paths. It cannot spot a change to what an existing route returns. Omitting the option keeps all declared routes available. The generated OpenAPI description marks the API as public with `security: []` on each operation.
 
 Handlers take numbers, calculate and return JSON. They have no shell, login or cookie API. In the source preview, a handler can [call a web service](http.md#use-it-in-a-web-server) with `blasto:http`, [exchange messages over a WebSocket](websocket.md), [let visitors in over one](websocket.md#let-visitors-in) or read a [SQL](sql.md), [PostgreSQL](postgres.md), [MySQL](mysql.md) or [MongoDB](mongodb.md) database. It can also use a [Redis](redis.md) or [Memcached](memcached.md) cache, send a message with [Kafka](kafka.md), [RabbitMQ](rabbitmq.md) or [SQS](sqs.md), [encrypt text](crypto.md) with `blasto:crypto`, call [AWS](aws.md), [Google Cloud](gcp.md), [Azure](azure.md), [DigitalOcean](digitalocean.md) or [Cloudflare](cloudflare.md), keep a file in [S3](s3.md) or [R2](r2.md), look up a user with [Supabase](supabase.md), [Firebase](firebase.md), [Auth0](auth0.md) or [Clerk](clerk.md), report a problem with [Datadog](datadog.md), [Sentry](sentry.md) or [PagerDuty](pagerduty.md), or read files from [Bunny Storage](bunny.md), [Dropbox](dropbox.md) or [Google Drive](gdrive.md). It can also call a [web service module](sdks.md) such as OpenWeather. It can also read [Gmail](gmail.md), [Outlook](outlook.md) or [Fastmail](fastmail.md), or call the other REST modules. The [core modules](core-modules.md) read local files, settings and the clock, [start another program](core-modules.md#other-programs) without a shell and [share values](core-modules.md#shared-values) between visits. They also read [CSV](core-modules.md#spreadsheets), [YAML](core-modules.md#settings-in-yaml) and [TOML](core-modules.md#settings-in-toml). A separate host must enforce access rules and protect sessions. For HTML, insert values as text with [HTML templates](syntax.md#html-templates). Ordinary strings can contain markup.
 
@@ -107,6 +107,35 @@ curl -sS 'http://127.0.0.1:3000/menu?position=2'
 ```
 
 The first returns `{"item":"Soup"}`. The second returns `{"item":"No item here."}`. Both positions are valid numbers. A negative position such as `-1` cannot fit in `u32`, so the server returns HTTP 400 before calling `menu`. Press Ctrl+C in the first terminal to stop the server.
+
+## Choose an HTTP method
+
+**Source preview after 0.8.0.** Use `@GET`, `@POST`, `@PUT`, `@PATCH`, `@DELETE`, `@HEAD` or `@OPTIONS` on a native server, in CGI or in a Worker. Declare each method explicitly in uppercase. A WebSocket needs its own path and uses GET for the opening request.
+
+Save this as `cart.blasto`. The example calculates the new size without saving a cart.
+
+```blasto
+@GET("/cart")
+function cartSize(): u8 { return 1; }
+
+@POST("/cart", "size", n >= 1 && n <= 4)
+function addItem(n: u8): u8 { return n + 1; }
+
+function main(): void { console.log(addItem(cartSize())); }
+```
+
+```output
+2
+```
+
+```sh
+target/release/blasto check cart.blasto --expect-get /cart --expect-route POST /cart
+target/release/blasto serve cart.blasto --expect-get /cart --expect-route POST /cart
+```
+
+In another terminal, run `curl -X POST 'http://127.0.0.1:3000/cart?n=3'` to get `{"size":4}`. The same path with GET and no query returns `{"result":1}`. The check needs both routes. Listing only `--expect-get /cart` fails as soon as the POST route appears. Use `--expect-route GET /cart` in place of `--expect-get /cart` if you prefer. The browser flag `--public-get` still requires a GET handler.
+
+All methods use the same numeric query rules and reject request bodies. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto does not enable cross-origin access or authenticate callers. Keep private operations behind access checks in the host app.
 
 ## Limit a GET input
 
@@ -182,7 +211,7 @@ Follow the [Apache and Nginx examples](https://github.com/blastoinc/blasto/tree/
 
 A shared host can run the same ticket price route without root access or a server process you manage. With CGI, the host starts the program for one request and the program exits after sending its answer. FastCGI is unsupported.
 
-**Source preview for forms.** The [guestbook](https://github.com/blastoinc/blasto/tree/main/examples/apps/cgi-guestbook) serves HTML and saves messages. With no `@GET` routes and a call to `formField` from `blasto:cgi`, `--emit=cgi` runs your own `main` once. Print fixed CGI headers followed by a blank line and the page. Use [HTML templates](syntax.md#html-templates) for visitor text. Your program handles the method, query, cookies and response headers. The JSON route adapter still accepts GET only.
+**Source preview for forms.** The [guestbook](https://github.com/blastoinc/blasto/tree/main/examples/apps/cgi-guestbook) serves HTML and saves messages. With no routes and a call to `formField` from `blasto:cgi`, `--emit=cgi` runs your own `main` once. Print fixed CGI headers followed by a blank line and the page. Use [HTML templates](syntax.md#html-templates) for visitor text. Your program handles the method, query, cookies and response headers. The JSON route adapter rejects request bodies.
 
 `formField("name")` reads a field from an `application/x-www-form-urlencoded` POST. It reads exactly `CONTENT_LENGTH` bytes once per process, up to 8192 bytes. Use `??` or an `else` branch for a missing field, duplicate key, malformed escape, invalid UTF-8, NUL or incomplete body. Calls in tests stay offline.
 
@@ -258,25 +287,26 @@ In the source preview, a positive minimum adds `min`. For example, `target/relea
 ## Route reference
 
 ```text
-route = "@GET" "(" path [ "," field [ "," limits ] ] ")"
+route = method "(" path [ "," field [ "," limits ] ] ")"
       | "@WEBSOCKET" "(" path [ "," protocol ] [ "," limits ] ")"
+method = "@GET" | "@POST" | "@PUT" | "@PATCH" | "@DELETE" | "@HEAD" | "@OPTIONS"
 limits = lower [ "&&" upper ] | upper [ "&&" lower ]
 lower = parameter ">=" decimal
 upper = parameter "<=" decimal
 ```
 
-- Put `///` comments above `@GET`. Place the annotation immediately before a helper that returns a value. In the [source preview](syntax.md#share-a-public-calculation), you can put `export` between the annotation and `function` to share that calculation with a browser. Keep one `main`. Serving skips `main` and the tests.
-- Use a unique double-quoted path. Start with `/` and separate segments with slashes. Each segment must match `[A-Za-z0-9_-]+`. Only the root path can end in a slash.
+- Put `///` comments above the HTTP annotation. Place the annotation immediately before a helper that returns a value. In the [source preview](syntax.md#share-a-public-calculation), you can put `export` between the annotation and `function` to share that calculation with a browser. Keep one `main`. Serving skips `main` and the tests.
+- Use a double-quoted path that is unique for the method. Start with `/` and separate segments with slashes. Each segment must match `[A-Za-z0-9_-]+`. Only the root path can end in a slash.
 - Accept zero or more `u8`, `u16` or `u32` parameters. Pass each name once in the query string with unsigned decimal digits. Use raw ASCII without percent encoding.
 - Limit one named parameter. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
 - In the source preview, `@WEBSOCKET` [keeps a visitor's connection open](websocket.md#let-visitors-in). Its function returns `void`, and its first input is a `string` that stands for the visitor. The other rules are the same.
-- Return `u8`, `u16`, `u32` or `string` from an `@GET` function. Write the return type after `):`. The second argument to `@GET` names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
+- Return `u8`, `u16`, `u32` or `string` from an HTTP handler. Write the return type after `):`. The second argument to the annotation names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
 
 ## Request failures and limits
 
 - `400` means an input was missing, repeated, unexpected, malformed or out of range.
 - `404` means no route matched the path.
-- `405` means the request used a method other than GET.
+- `405` means the path exists but does not support this method. Check the `Allow` header.
 - `500` means the handler failed, for example on integer overflow.
 
 `serve` and `build --emit=server` default to `src/main.blasto`. They accept `--release` and reject `--target`. The server listens only on `127.0.0.1`. The default port is 3000. For automated checks, pass `--port 0` to `serve` or the saved executable and read the address from its startup line.

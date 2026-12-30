@@ -23,34 +23,43 @@ function argumentsFor(query, params) {
   return values
 }
 
-function json(status, value) {
+function json(status, value, method, allow) {
   const headers = {
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Content-Security-Policy': "default-src 'none'; base-uri 'none'; frame-ancestors 'none'",
     'Referrer-Policy': 'no-referrer',
   }
-  if (status === 405) headers.Allow = 'GET'
+  if (status === 405 || (method === 'OPTIONS' && status === 200)) headers.Allow = allow
+  if (method === 'HEAD') {
+    headers['Content-Type'] = 'application/json'
+    return new Response(null, { status, headers })
+  }
   return Response.json(value, { status, headers })
 }
 
 __BLASTO_VISITS__export __BLASTO_HANDLER__ {
-  if (request.method !== 'GET') return json(405, { error: 'method_not_allowed' })
+  const { method } = request
   const { pathname, search } = new URL(request.url)
-  if (request.body || !/^\/(?:[\w-]+(?:\/[\w-]+)*)?$/.test(pathname)) {
-    return json(400, { error: 'invalid_request' })
+  const allowed = routes.filter(route => route.path === pathname).map(route => route.method)
+  const reply = (status, value) => json(status, value, method, allowed.join(', '))
+  if (!/^\/(?:[\w-]+(?:\/[\w-]+)*)?$/.test(pathname)) return reply(400, { error: 'invalid_request' })
+  if (!allowed.length) return reply(404, { error: 'not_found' })
+  const index = routes.findIndex(route => route.method === method && route.path === pathname)
+  if (index === -1) return reply(405, { error: 'method_not_allowed' })
+  if (request.body || request.headers?.has('Transfer-Encoding') ||
+      (request.headers?.get('Content-Length') ?? '0') !== '0') {
+    return reply(400, { error: 'invalid_request' })
   }
-  const index = routes.findIndex(route => route.path === pathname)
-  if (index === -1) return json(404, { error: 'not_found' })
   const { params, field, result } = routes[index]
   const args = argumentsFor(search.slice(1), params)
-  if (!args) return json(400, { error: 'invalid_request' })__BLASTO_VISIT__
+  if (!args) return reply(400, { error: 'invalid_request' })__BLASTO_VISIT__
   try {
     const value = __BLASTO_CALL__
     if (result !== 'string' && !/^[0-9]+$/.test(value)) throw new Error('Invalid result')
-    return json(200, { [field]: result === 'string' ? value : Number(value) })
+    return reply(200, { [field]: result === 'string' ? value : Number(value) })
   } catch {
-    return json(500, { error: 'calculation_failed' })
+    return reply(500, { error: 'calculation_failed' })
   }
 }
 

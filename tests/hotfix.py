@@ -20,6 +20,11 @@ function seats(guests: u8, staff: u8): u16 {
     return u16(guests);
 }
 
+@POST("/seats")
+function book(guests: u8, staff: u8): u16 {
+    return seats(guests, staff);
+}
+
 @GET("/report")
 function report(guests: u8, staff: u8): u16 {
     return seats(guests, staff);
@@ -125,10 +130,10 @@ def exercise(cli, overflow):
             os.write(terminal, text.encode() + b"\n")
             read_until(terminal, message)
 
-        def check(path, value, status=200):
+        def check(path, value, status=200, method="GET"):
             connection = HTTPConnection("127.0.0.1", port, timeout=5)
             try:
-                connection.request("GET", path)
+                connection.request(method, path)
                 response = connection.getresponse()
                 body = json.load(response)
                 expected = {"result": value} if status == 200 else {"error": value}
@@ -142,6 +147,7 @@ def exercise(cli, overflow):
         command("approve", b"Trial started.")
         if overflow:
             check(REPORT, 3)
+            check(SEATS, 3, method="POST")
         check("/seats?guests=3", "invalid_request", 400)
         for _ in range(19):
             check(SEATS, 3)
@@ -154,6 +160,7 @@ def exercise(cli, overflow):
         check(SEATS, 4)
         if overflow:
             check(REPORT, 3)
+            check(SEATS, 3, method="POST")
             check("/seats?guests=255&staff=1", 255)
             log = read_until(terminal, b"Automatic rollback.")
             events = [json.loads(line) for line in log.splitlines() if line.startswith(b"{")]

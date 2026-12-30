@@ -26,7 +26,7 @@ pub fn serve(source: &str, opt: &Options) -> Result<ExitCode, Failure> {
     let route = tests
         .routes
         .iter()
-        .find(|r| r.helper == name)
+        .find(|r| r.helper == name && r.method == "GET" && !r.websocket)
         .ok_or_else(|| Failure::new("scope", "choose a pure @GET handler for a live trial"))?;
     let function = tests
         .functions

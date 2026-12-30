@@ -48,7 +48,8 @@ function main(): void { console.log(remaining(2)); }
 3
 ```
 
-- Put `export` before `function` and after any `@GET` annotation. A route alone makes an HTTP endpoint. Add `export` only when people may inspect the calculation on their device.
+- A source build after 0.8.0 lets you [choose an HTTP method](web.md#choose-an-http-method) for a public route.
+- Put `export` before `function` and after any route annotation. A route alone makes an HTTP endpoint. Add `export` only when people may inspect the calculation on their device.
 - To [limit a GET input](web.md#limit-a-get-input), use `@GET("/price", "price", item >= 1 && item <= 3)`. The route and browser entry accept 1 through 3. Calls within Blasto still use the parameter type alone.
 - A public helper can use built-ins and other public helpers. Mark each one, including `capacity` above. If it uses a record, mark the type with `export interface` too. This includes objects whose type Blasto infers. The compiler checks these rules even on the command line.
 - Keep `main`, printing and other `void` functions private. Keep permission checks and sensitive data on the server. Review all public code and strings before sharing.
@@ -986,7 +987,7 @@ Tea
 
 - `function tea(): Product` returns the whole product. Give it a name with `const drink = tea();` before reading `drink.name`.
 - `item: Product` means `price` takes a product. The original stays unchanged. When you write `price(drink)`, the function reads the price without copying the name. Blasto handles this for you.
-- `main`, `@GET` handlers and functions exposed to JavaScript can call these helpers. Keep their own inputs and outputs simple. They cannot take or return whole records.
+- `main`, HTTP handlers and functions exposed to JavaScript can call these helpers. Keep their own inputs and outputs simple. They cannot take or return whole records.
 
 ### Record limits
 
@@ -1969,7 +1970,7 @@ function main(): void {
 
 - `cart` and `invoice` are **namespaces**. Write one prefix and one dot, with no spaces around the dot. Use the full name in every call and test, even inside the same namespace.
 - Define a dotted helper in the file that calls it. To share its result in the source preview, export both the dotted helper and a plain helper that calls it. Import the plain helper. Avoid the prefixes `console`, `html`, `Math` and `JSON` for your own functions.
-- Keep plain names for `main`, `@GET` handlers and functions exposed to JavaScript. They can call helpers such as `invoice.total`. AI repairs cannot yet target a helper with a dotted name.
+- Keep plain names for `main`, HTTP handlers and functions exposed to JavaScript. They can call helpers such as `invoice.total`. AI repairs cannot yet target a helper with a dotted name.
 
 ## Built-in functions
 
@@ -2279,8 +2280,9 @@ object  = "{" [ field { "," field } [ "," ] ] "}"
 main    = "function" "main" "(" [ input { "," input } ] ")" ":" "void" block
         | "async" "function" "main" "(" [ input { "," input } ] ")" ":" "Promise" "<" "void" ">" block
 input   = name ":" scalar | "@stdin" name ":" "string"
-route   = "@GET" "(" string [ "," string [ "," limits ] ] ")"
+route   = method "(" string [ "," string [ "," limits ] ] ")"
         | "@WEBSOCKET" "(" string [ "," string ] [ "," limits ] ")"
+method  = "@GET" | "@POST" | "@PUT" | "@PATCH" | "@DELETE" | "@HEAD" | "@OPTIONS"
 limits  = lower [ "&&" upper ] | upper [ "&&" lower ]
 lower   = name ">=" decimal
 upper   = name "<=" decimal

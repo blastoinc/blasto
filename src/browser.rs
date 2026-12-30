@@ -25,7 +25,13 @@ fn public_handler(code: &mut Translation, name: &str, explicit: bool) -> Result<
     let index = code
         .declarations
         .iter()
-        .position(|item| item.name == name && item.route.is_some())
+        .position(|item| {
+            item.name == name
+                && item
+                    .route
+                    .as_ref()
+                    .is_some_and(|r| r.method == "GET" && !r.websocket)
+        })
         .ok_or_else(|| Failure::new("browser", "--public-get requires an @GET function"))?;
     if explicit {
         return Ok(()); // dispatch checks the explicit export below
