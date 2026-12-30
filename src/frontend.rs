@@ -795,6 +795,9 @@ fn generate_with_text(
     }
     if parser.decodes_json {
         output.runtime(include_str!("decode.rs.template"));
+        if parser.encodes_json {
+            output.runtime(include_str!("types/json_issue.rs.template"));
+        }
         for (index, record) in parser.record_types.iter().enumerate() {
             let start = output.lines.len();
             record.emit_decoder(&mut output, index);

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 97,
+  "revision": 98,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -393,7 +393,7 @@
     },
     {
       "id": "builtin.json-failure",
-      "rule": "A plain JSON.parse stops the program on bad data. A guarded one takes the else block and yields no partial value. else (const tooBig) receives true when a size or list limit was exceeded and false for bad data.",
+      "rule": "A plain JSON.parse stops the program on bad data. A guarded one takes the else block and yields no partial value. else (const tooBig) receives true when a size or list limit was exceeded and false for bad data. After 0.8.0, else (const issue: JSON.Error) binds code, path and reason strings. Code is invalid or limit. Paths start at $ and use declared field and enum case names with dots and zero-based list indices. Missing, duplicate or unknown fields point to the enclosing object. Reports exclude input values, unknown names and map keys. JSON.stringify(issue) serializes only code, path and reason. This binding requires a JSON.parse guard.",
       "severity": "must"
     },
     {

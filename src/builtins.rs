@@ -624,7 +624,7 @@ fn catalog() -> Vec<Entry> {
             inputs: vec!["string".into()],
             result: "interface | T[]".into(),
             example: r#"const prices: u32[] = JSON.parse("[4,3,2]");"#,
-            description: "Read one object with a declared interface or a typed array of up to 1,024 items. In a guarded read, else (const tooBig) gives true for a size limit and false for invalid data.",
+            description: "Read one object with a declared interface or a typed array of up to 1,024 items. In a guarded read, else (const tooBig) gives true for a size limit and false for invalid data. Use else (const issue: JSON.Error) for code, path and reason strings.",
         },
         Entry {
             name: "string.indexOf",

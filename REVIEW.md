@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Explain a failed JSON read
+
+Source preview. A guarded JSON read can bind `JSON.Error` in the failure branch. Apps can distinguish invalid data from a size limit and point to the affected field. Only declared field names and zero-based positions appear in the path. Plain guards and the earlier boolean binding keep their behavior.
+
+Checks cover nested lists and records, limits, malformed values and unrecognized names. General error propagation outside JSON reads remains open.
+
 ## Preserve an explicit null in a record
 
 Source preview. A booking can have a required seat field while its value is still unknown. Use `seat: u32 | null` and read it with a fallback or a guard. The JSON reader tracks key presence separately so a null still counts as a supplied value. JavaScript and TypeScript callers use the same rule.

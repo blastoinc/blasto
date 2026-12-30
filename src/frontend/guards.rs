@@ -5,14 +5,18 @@ use super::{expressions::Guard, rust_type, types::is_collection, Parsed, Parser,
 // failure reason live in separate arms. Other checks carry no failure value.
 pub(super) enum Condition {
     Plain(String),
-    Reason { read: String, binding: String },
+    Reason {
+        read: String,
+        binding: String,
+        json: bool,
+    },
 }
 
 impl Condition {
     pub(super) fn header(&self) -> String {
         match self {
             Self::Plain(test) => format!("if {test}"),
-            Self::Reason { read, binding } => format!("match {read} {{ Ok({binding}) =>"),
+            Self::Reason { read, binding, .. } => format!("match {read} {{ Ok({binding}) =>"),
         }
     }
 
@@ -34,29 +38,30 @@ impl Parser<'_> {
         }
         let name = self.name()?;
         let mut array = false;
+        let mut json = false;
         let (read, reason) = if self.take(":") {
             let ty = self.ty(Place::Value)?;
             let (item, list) = self.array_of(ty)?;
             // The binding owns a list, a map or a set, so it can change it.
             array = list || is_collection(&item);
+            self.expect("=")?;
             if list {
-                self.expect("=")?;
-                self.guarded_list(&item, depth)?
-            } else {
-                self.expect("=")?;
-                if self.at_rust_call() || self.at_bytes_call() || self.at_std_call() {
-                    let (read, reason) = self.guarded_lookup(depth)?;
-                    if reason {
-                        // Let rustc compare the written type with the result.
-                        let ty = rust_type(&item, true);
-                        let typed = format!("let blasto_rust: Result<{ty}, String> = {read};");
-                        (format!("({{ {typed} blasto_rust }})"), true)
-                    } else {
-                        (read, false)
-                    }
+                let (read, is_json) = self.guarded_list(&item, depth)?;
+                json = is_json;
+                (read, is_json)
+            } else if self.at_rust_call() || self.at_bytes_call() || self.at_std_call() {
+                let (read, reason) = self.guarded_lookup(depth)?;
+                if reason {
+                    // Let rustc compare the written type with the result.
+                    let ty = rust_type(&item, true);
+                    let typed = format!("let blasto_rust: Result<{ty}, String> = {read};");
+                    (format!("({{ {typed} blasto_rust }})"), true)
                 } else {
-                    (self.json_record(&item, depth, true)?, true)
+                    (read, false)
                 }
+            } else {
+                json = true;
+                (self.json_record(&item, depth, true)?, true)
             }
         } else {
             self.expect("=")?;
@@ -73,7 +78,11 @@ impl Parser<'_> {
         };
         let binding = format!("{modifier}v_{name}");
         Ok(if reason {
-            Condition::Reason { read, binding }
+            Condition::Reason {
+                read,
+                binding,
+                json,
+            }
         } else {
             Condition::Plain(format!("let Some({binding}) = {read}"))
         })
@@ -87,23 +96,35 @@ impl Parser<'_> {
     }
 
     pub(super) fn else_header(&mut self, condition: &Condition) -> Parsed<String> {
-        if !matches!(condition, Condition::Reason { .. }) {
+        let Condition::Reason { json, .. } = condition else {
             if self.rest.starts_with('(') {
                 return self.error("use `else (const tooBig)` only after a guarded JSON.parse");
             }
             return Ok("else".to_owned());
-        }
+        };
         if !self.take("(") {
             return Ok("Err(_) =>".to_owned());
         }
         self.expect("const")?;
         let name = self.name()?;
+        let detailed = self.take(":");
+        if detailed {
+            if !json {
+                return self.error("use JSON.Error only after a guarded JSON.parse");
+            }
+            self.expect("JSON.Error")?;
+        }
         self.expect(")")?;
         if !self.rest.starts_with('{') {
             return self.error("start the failure block with `{` after the name");
         }
         self.bindings.push(name);
-        Ok(format!("Err(v_{name}) =>"))
+        if *json && !detailed {
+            // Preserve the original boolean binding for existing programs.
+            Ok(format!("Err(BlastoJsonIssue {{ limit: v_{name}, .. }}) =>"))
+        } else {
+            Ok(format!("Err(v_{name}) =>"))
+        }
     }
 }
 

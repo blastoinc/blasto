@@ -12,6 +12,8 @@ const native = join(cwd, process.platform === 'win32' ? 'cart.exe' : 'cart')
 const wasi = fileURLToPath(new URL('./wasi.mjs', import.meta.url))
 const source = `interface Item { name: string; bought: boolean; }
 interface Order { name: string; count: u8; paid: boolean; }
+interface Shipment { orders: Order[]; note?: string; }
+enum Receipt { Open, Paid(count: u8) }
 
 function buy(saved: string): string {
     let cart: Item[] = JSON.parse(saved);
@@ -48,7 +50,22 @@ function reason(saved: string): string {
 }
 
 function reload(saved: string, mode: string): string {
-    if (mode === "preview") {
+    if (mode === "issue") {
+        if (const rows: Shipment[] = JSON.parse(saved)) { return "true"; }
+        else (const issue: JSON.Error) { return JSON.stringify(issue); }
+    } else if (mode === "numberIssue") {
+        if (let numbers: u8[] = JSON.parse(saved)) { return "true"; }
+        else (const issue: JSON.Error) { return JSON.stringify([issue.code, issue.path, issue.reason]); }
+    } else if (mode === "receiptIssue") {
+        if (const value: Receipt = JSON.parse(saved)) { return "true"; }
+        else (const issue: JSON.Error) { return JSON.stringify(issue); }
+    } else if (mode === "mapIssue") {
+        if (const values: Map<string, u8> = JSON.parse(saved)) { return "true"; }
+        else (const issue: JSON.Error) { return JSON.stringify(issue); }
+    } else if (mode === "orderIssue") {
+        if (const value: Order = JSON.parse(saved)) { return "true"; }
+        else (const issue: JSON.Error) { return JSON.stringify(issue); }
+    } else if (mode === "preview") {
         if (const items: Item[] = JSON.parse(saved)) {
             const first = items.slice(0, 2);
             items.push({ name: "Later", bought: false });
@@ -225,6 +242,26 @@ try {
   check('[{"name":"private-cart","bought":false "x":1}]', /invalid JSON list at item 1: expected ',' or '}'/)
   check('[{"name" "private-cart"}]', /invalid JSON list at item 1: expected ':' after the field name/)
 
+  // Typed failures reveal declared names and zero-based positions only.
+  // Unknown keys and even the original spelling of a duplicate stay private.
+  const bad = (path, reason) => ({ code: 'invalid', path, reason })
+  check('', bad('$', "expected '['"), 'issue')
+  check('[] private-cart', bad('$', "unexpected text after ']'"), 'issue')
+  check('[{"orders":[],"private-cart":1}]', bad('$[0]', 'unknown field'), 'issue')
+  check('[{"orders":[],"\\u006frders":"private-cart"}]', bad('$[0]', "duplicate field 'orders'"), 'issue')
+  check('[{"orders":[{}]}]', bad('$[0].orders[0]', "missing field 'name'"), 'issue')
+  check('[{"orders":[],"note":true}]', bad('$[0].note', 'expected a string'), 'issue')
+  check('[{"orders":[]},{"orders":[{"count":"private-cart"}]}]',
+    bad('$[1].orders[0].count', 'expected a whole number'), 'issue')
+  check('{"name":"private-cart\\q"}', bad('$.name', 'invalid string'), 'orderIssue')
+  check('{"private-cart":{}}', bad('$', 'unknown variant'), 'receiptIssue')
+  check('{"Paid":{"count":256}}', bad('$.Paid.count', 'number outside u8 range'), 'receiptIssue')
+  check('{"private-cart":1,"private-cart":2}', bad('$', 'duplicate key'), 'mapIssue')
+  check('{"private-cart":"private-value"}', bad('$', 'expected a whole number'), 'mapIssue')
+  check(tooMany, ['limit', '$[1024]', 'list limit exceeded (1024 items)'], 'numberIssue')
+  check('[{"orders":[]}]', true, 'issue')
+  check('[]', true, 'issue')
+
   // A guarded read distinguishes a damaged list from a valid empty one.
   for (const saved of ['[1,2,', '[1,"private-cart"]', '[256]', '[1 2]', tooMany]) check(saved, null, 'guard')
   check('[]', [], 'guard')
@@ -237,6 +274,7 @@ try {
   const badExtra = JSON.stringify([...Array(1024).fill(1), 256])
   check(badExtra, /invalid JSON list at item 1025: number outside u8 range/, 'numbers')
   check(badExtra, -1, 'status')
+  check(badExtra, ['invalid', '$[1024]', 'number outside u8 range'], 'numberIssue')
   check(JSON.stringify([...Array(1024).fill(1), 'private-cart']), -1, 'status')
   check(JSON.stringify([...Array(1025).fill(1), 'private-cart']), -2, 'status')
   check(JSON.stringify(Array(1024).fill(1)), 1024, 'status')

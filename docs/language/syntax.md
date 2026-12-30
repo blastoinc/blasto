@@ -1238,6 +1238,41 @@ Blasto checks the input size first. Then it reads each item before trying to add
 
 Use this optional name only after a guarded `JSON.parse` with `const` or `let`. Keep a plain `else` for one message that covers both cases.
 
+### Find a bad value in saved JSON
+
+**Source preview after 0.8.0.** The second ticket has a boolean where its seat number should be. Ask for a `JSON.Error` in the failure block to show where the problem is.
+
+```blasto
+interface Ticket { seat: u8; }
+
+function checkTickets(text: string): string {
+    if (const tickets: Ticket[] = JSON.parse(text)) {
+        return "Ready";
+    } else (const issue: JSON.Error) {
+        return issue.code + " " + issue.path + " " + issue.reason;
+    }
+}
+
+test(checkTickets("[]") === "Ready");
+test(checkTickets('[{"seat":true}]') === "invalid $[0].seat expected a whole number");
+
+function main(): void {
+    console.log(checkTickets('[{"seat":3},{"seat":true}]'));
+}
+```
+
+```output
+invalid $[1].seat expected a whole number
+```
+
+The name in `else (const issue: JSON.Error)` exists only inside that block. Read its three string fields or use `JSON.stringify(issue)` to send them together.
+
+- `code` is `"invalid"` for bad data and `"limit"` when a size limit was reached. Use this field to choose what to do next.
+- `path` starts at `$`. Declared fields and enum cases use dots. List positions start at zero. A missing, repeated or unknown field points to the containing object. Map keys stay private.
+- `reason` explains the first problem. It uses fixed messages and names from the program. Input text and unknown keys stay private.
+
+Only a guarded `JSON.parse` accepts this annotation. The plain `else` and the [boolean size check](#check-the-list-size) still work.
+
 ## Names and strings
 
 A shipping label can span two lines. Use `\n` for a line break and `\"` for a quote.
@@ -2248,9 +2283,10 @@ update  = name ("=" | "+=" | "-=" | "*=" | "/=" | "%=") expr
 step    = "++" | "--"
 branch  = "if" "(" expr ")" body [ "else" body ]
         | "if" "(" guard ")" body "else" body
-        | "if" "(" json_guard ")" body "else" limit_name block
+        | "if" "(" json_guard ")" body "else" json_failure block
         | "if" "(" declaration name [ ":" item ] "=" bytes_call ")" body "else" limit_name block
 json_guard = declaration name ":" type "=" "JSON.parse" "(" expr ")"
+json_failure = "(" "const" name [ ":" "JSON.Error" ] ")"
 limit_name = "(" "const" name ")"
 guard   = declaration name "=" (lookup | conversion "(" expr ")")
         | declaration name ":" "string" "[" "]" "=" chain "." "split" "(" expr [ "," ] ")"
