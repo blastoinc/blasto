@@ -5,10 +5,13 @@
   "type": "module",
   "exports": "./index.mjs",
   "scripts": {
-    "test": "node --test test.mjs",
+    "test": "node --test test.mjs types.test.mjs",
     "test:standalone": "node --test standalone.mjs"
   },
   "peerDependencies": {
     "vite": "^7.0.0"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3"
   }
 }

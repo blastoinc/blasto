@@ -5,6 +5,8 @@ export interface BlastoOptions {
   modules: Readonly<Record<string, readonly string[]>>
   /** Executable on PATH or an absolute path to the Blasto CLI. */
   compiler?: string
+  /** Write a .d.blasto.ts file beside each imported entry. Off by default. */
+  declarations?: boolean
 }
 
 export default function blasto(options: BlastoOptions): Plugin

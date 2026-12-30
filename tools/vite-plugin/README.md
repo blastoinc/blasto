@@ -52,13 +52,22 @@ Copy this folder into your project as `tools/vite-plugin`. The plugin uses Node'
 3. Paste the import and call from the top of this page into `src/main.js`. Run `npm run dev` and open the browser console. Change the multiplier to 5 and save. The page should print 15.
 4. Run `npm run build`. Vite places a hashed WebAssembly file beside the compiled JavaScript assets. Serve them from the same origin.
 
-For TypeScript 5, enable `allowArbitraryExtensions` with `moduleResolution: "bundler"` and add a declaration next to the entry as `src/price.d.blasto.ts`.
+## Check imports in TypeScript
 
-```ts
-export declare function price(count: number): number
+To catch an error such as `price("three")`, use a source compiler that generates `blasto.d.mts`. Set `declarations: true` in the plugin options.
+
+```js
+blasto({
+  modules: { 'src/price.blasto': ['price'] },
+  declarations: true,
+})
 ```
 
-Keep the declaration in sync with your function. A declaration for the generated `blasto.mjs` module describes a different import shape.
+In TypeScript 5, set `moduleResolution` to `"bundler"` and enable `allowArbitraryExtensions`. Run `vite build` before `tsc --noEmit` on a fresh checkout. During development, open the page that imports the entry to generate its types.
+
+When Vite loads `src/price.blasto`, the plugin writes `src/price.d.blasto.ts` beside it. This file describes the selected functions as direct imports. It keeps the compiler's types, including `bigint` and any nested record fields or read-only lists in your build.
+
+Generation is off by default. You can keep your own declaration with that setting. If you opt in, the plugin updates its own unchanged files when signatures change. It refuses to replace a handwritten, edited or linked declaration. Move your file aside before opting in, or keep generation off. Remove a stale generated declaration yourself if you rename an entry or stop importing it.
 
 ## What the plugin does
 
@@ -69,6 +78,6 @@ Keep the declaration in sync with your function. A declaration for the generated
 
 ## Run the tests
 
-From this directory with `blasto` on your path, run `npm ci` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset.
+From this directory with `blasto` on your path, run `npm ci` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset. They also check direct imports in strict TypeScript, change a function signature and check that handwritten files are preserved.
 
 Run `npm run test:standalone` with the current source compiler to check a plain Vite project that imports the generated `blasto.mjs` directly. This separate regression test verifies that Vite copies the Wasm file and that `Blasto.load()` finds the hashed asset without the plugin.

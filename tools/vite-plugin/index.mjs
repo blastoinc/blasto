@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
+import { writeDeclaration } from './declarations.mjs'
 
 const run = promisify(execFile)
 
@@ -12,7 +13,7 @@ function inside(root, file) {
 
 // Only the config can choose an executable, a source file or a public helper.
 // Do not interpret a query string from the dev server as compiler arguments.
-export default function blasto({ modules, compiler = 'blasto' }) {
+export default function blasto({ modules, compiler = 'blasto', declarations = false }) {
   const entries = new Map()
   const builds = new Set()
   let cache
@@ -62,6 +63,8 @@ export default function blasto({ modules, compiler = 'blasto' }) {
       } catch (error) {
         this.error(error.stderr?.trim() || error.message)
       }
+
+      if (declarations === true) await writeDeclaration(path, names, out)
 
       // Let Vite handle base paths, content hashes, and dev server URLs.
       const from = './' + relative(dirname(path), out).split(sep).join('/')
