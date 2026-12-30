@@ -13,7 +13,9 @@ mod growable;
 mod guards;
 mod imports;
 use imports::Layout;
-pub(crate) use imports::{imports, translate_map, translate_project, Import};
+pub(crate) use imports::{
+    imports, translate_map, translate_project, translate_project_with_limit, Import,
+};
 mod loops;
 mod records;
 mod rust;
@@ -29,6 +31,8 @@ pub use records::Record;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use types::{public_type, rust_type, Features, Place};
+
+pub(crate) const MAX_LOOP_LIMIT: u32 = 1_000_000;
 
 #[derive(Debug)]
 pub struct Diagnostic {
@@ -253,16 +257,38 @@ pub fn translate(source: &str) -> Result<Translation, Diagnostic> {
 }
 
 pub fn translate_tests(source: &str) -> Result<Translation, Diagnostic> {
-    program(source, Mode::Tests { coverage: false })
+    translate_test_file(source, false, false, None)
 }
 
+pub(crate) fn translate_test_file(
+    source: &str,
+    coverage: bool,
+    doc_tests: bool,
+    loop_limit: Option<u32>,
+) -> Parsed<Translation> {
+    generate_with_text(
+        source,
+        Mode::Tests { coverage },
+        None,
+        doc_tests,
+        None,
+        None,
+        Layout {
+            loop_limit,
+            ..Layout::default()
+        },
+    )
+}
+
+#[cfg(test)]
 pub fn translate_coverage(source: &str) -> Result<Translation, Diagnostic> {
-    program(source, Mode::Tests { coverage: true })
+    translate_test_file(source, true, false, None)
 }
 
 // Only test --doc opts in. Repair, generation and ordinary tests never do.
+#[cfg(test)]
 pub fn translate_doc_tests(source: &str, coverage: bool) -> Result<Translation, Diagnostic> {
-    generate(source, Mode::Tests { coverage }, None, true)
+    translate_test_file(source, coverage, true, None)
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -273,7 +299,7 @@ pub enum FixProbe {
 
 /// Only fix may probe a checked panic or skip one confirmed crashing call.
 pub fn translate_fix(source: &str, probe: FixProbe) -> Result<Translation, Diagnostic> {
-    generate(source, Mode::Tests { coverage: false }, Some(probe), false)
+    generate(source, Mode::Tests { coverage: false }, Some(probe))
 }
 
 pub fn translate_docs(source: &str) -> Result<Translation, Diagnostic> {
@@ -438,24 +464,11 @@ pub(crate) fn translate_review(source: &str, name: &str) -> Parsed<Translation> 
 }
 
 fn program(source: &str, mode: Mode) -> Parsed<Translation> {
-    generate(source, mode, None, false)
+    generate(source, mode, None)
 }
 
-fn generate(
-    source: &str,
-    mode: Mode,
-    probe: Option<FixProbe>,
-    doc_tests: bool,
-) -> Parsed<Translation> {
-    generate_with_text(
-        source,
-        mode,
-        probe,
-        doc_tests,
-        None,
-        None,
-        Layout::default(),
-    )
+fn generate(source: &str, mode: Mode, probe: Option<FixProbe>) -> Parsed<Translation> {
+    generate_with_text(source, mode, probe, false, None, None, Layout::default())
 }
 
 // On the first pass, remember which arguments take records. The second pass
@@ -880,6 +893,8 @@ fn generate_with_text(
         output.emit(1, "}");
     }
     if output.uses_loop_budget {
+        let limit = layout.loop_limit.unwrap_or(MAX_LOOP_LIMIT);
+        output.runtime(&format!("const BLASTO_LIMIT: i128 = {limit};"));
         output.parallel_at = parser.parallel_at;
         output.runtime(if output.parallel_at.is_some() {
             include_str!("parallel.rs.template")

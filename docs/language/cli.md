@@ -14,6 +14,22 @@ The check prints `{"ok":true}`. The program prints `Hello, Blasto!`. Use a new d
 
 **Source preview.** Give the entry file to `check`, `test`, `run`, `doc`, `build` or `serve` when you [share a calculation between files](syntax.md#import-a-local-calculation) or [import a package](packages.md). Blasto checks the local files together. In JSON, use the reported `file` to interpret a line number. Repair, change comparison and reading prompts still work on one file at a time. Use `--pkg-cache` to choose the package cache, or `--pkg-offline` to reuse `blasto.lock` without a download.
 
+## Lower the loop limit
+
+**Source preview.** The staircase example needs three turns to count six blocks. From the repository root, try the same limit in a test, a run and a build.
+
+```sh
+blasto test examples/steps.blasto --loop-limit 3
+blasto run examples/steps.blasto --loop-limit 3
+blasto build examples/steps.blasto --loop-limit 3 -o target/steps
+```
+
+Both tests pass. The run prints `6`. The built program uses the same limit each time it starts. Try `--loop-limit 2` on the run and the calculation stops on the third turn.
+
+Use a whole number from 1 to 1000000. The default is 1000000. [Loops and helper calls share the allowance](syntax.md#loop-limits). Each test, browser call and web request starts with a full allowance. A WebSocket visit shares one allowance across messages. Use the same option with `blasto serve` to try a web limit locally. The option is unavailable with `--isolate` and `--live-hotfix`.
+
+The limit counts loop iterations. Set separate host limits for time and memory. Recursion and work inside external libraries can still run for a long time.
+
 ## Choose a starter
 
 **Source preview.** Build with `cargo build --release --locked` and put the checkout’s `target/release` directory first on your PATH. Make a cafe API and check that two cups cost 500 cents.

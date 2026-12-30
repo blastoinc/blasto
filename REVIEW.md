@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Lower the loop allowance for a deployment
+
+A source build can set `--loop-limit` for a run, test, build or local server. The compiler accepts 1 through 1000000. It emits a single allowance shared by the entry point and all its helpers. Existing builds keep the million-iteration default. Isolated builds and live hotfixes reject the flag because those paths rebuild separately.
+
+The [CLI tests](tests/cli.rs) check argument errors, imported helpers, test resets and CGI responses. [Parallel tests](tests/parallel_map.rs) cover the shared counter. [Browser tests](tests/browser.mjs) check WASI tests and repeated calls with both instance modes. Host time and memory limits remain separate.
+
 ## Reuse one browser instance for frequent calls
 
 Source preview. `--persistent` adds a separate mode to the browser signature. Each loaded API keeps one WASI reactor. The loader replaces arguments on every call, resets output and discards the instance on a trap. The guest resets its loop allowance. Memory can stay at its largest size until the API is released. Fresh instances remain the default.

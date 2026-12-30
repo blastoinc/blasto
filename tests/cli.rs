@@ -3190,6 +3190,99 @@ fn html_templates_reject_invalid_bindings_and_unsafe_contexts_at_check_time() {
 }
 
 #[test]
+fn loop_limit_rejects_invalid_or_ignored_options_before_building() {
+    let work = Work::new();
+    let file = "count.blasto";
+    fs::write(work.0.join(file), "function main(): void {}").unwrap();
+    let reject = |args: &[&str]| {
+        let result = work.output(args);
+        assert!(!result.status.success(), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&result.stderr).contains("--loop-limit"),
+            "{result:?}"
+        );
+    };
+    for limit in [
+        "",
+        "0",
+        "-1",
+        "+1",
+        "1.5",
+        "1_000",
+        "1000001",
+        "4294967297",
+        "50ms",
+    ] {
+        reject(&["build", file, "--loop-limit", limit, "-o", "bad"]);
+    }
+    reject(&["run", file, "--loop-limit"]);
+    reject(&["serve", file, "--loop-limit", "2", "--loop-limit", "3"]);
+    reject(&["test", file, "--loop-limit", "1", "--isolate"]);
+    reject(&["serve", file, "--loop-limit", "1", "--live-hotfix"]);
+    reject(&["check", file, "--loop-limit", "1"]);
+    assert_eq!(fs::read_dir(&work.0).unwrap().count(), 1);
+}
+
+#[test]
+fn loop_limit_applies_across_imports_and_resets_for_each_test_and_request() {
+    let work = Work::new();
+    let file = "count.blasto";
+    fs::write(
+        work.0.join("steps.blasto"),
+        r#"
+export function steps(n: u32): u32 {
+    for (let i = 0; i < n; i++) {}
+    return n;
+}"#,
+    )
+    .unwrap();
+    fs::write(
+        work.0.join(file),
+        r#"import { steps } from "./steps.blasto";
+@GET("/count")
+function count(n: u32): u32 { return steps(n) + steps(1); }
+test(count(2) === 3);
+test(count(2) === 3);
+function main(): void { console.log(count(2)); }"#,
+    )
+    .unwrap();
+    assert_eq!(work.ok(&[file, "--loop-limit", "1000000"]), "3\n");
+    let over = work.output(&["run", file, "--loop-limit", "1"]);
+    assert!(!over.status.success() && over.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&over.stderr).contains("loop limit exceeded (1 iteration)"),
+        "{over:?}"
+    );
+    work.ok(&["test", file, "--loop-limit", "3", "--coverage"]);
+    let over = work.output(&["test", file, "--loop-limit", "2", "--json"]);
+    assert!(!over.status.success());
+    assert!(String::from_utf8_lossy(&over.stdout).contains("loop limit exceeded (2 iterations)"));
+    let name = format!("count.cgi{}", std::env::consts::EXE_SUFFIX);
+    work.ok(&[
+        "build",
+        file,
+        "--emit=cgi",
+        "--release",
+        "--loop-limit",
+        "3",
+        "-o",
+        &name,
+    ]);
+    let mut request = Command::new(work.0.join(name));
+    request
+        .env_clear()
+        .env("REQUEST_METHOD", "GET")
+        .env("PATH_INFO", "/count");
+    check_cgi(request.env("QUERY_STRING", "n=2"), 200, r#"{"result":3}"#);
+    check_cgi(
+        request.env("QUERY_STRING", "n=3"),
+        500,
+        r#"{"error":"calculation_failed"}"#,
+    );
+    check_cgi(request.env("QUERY_STRING", "n=2"), 200, r#"{"result":3}"#);
+}
+
+#[test]
 fn template_loops_borrow_items_and_obey_both_limits() {
     let work = Work::new();
     let file = "menu.blasto";

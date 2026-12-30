@@ -152,6 +152,16 @@ function work(extra: u32): u32 {
 test(work(0) === 2);
 test(work(0) === 2);
 function main(): void {}";
+    let short = source.replace("600000, 399998", "2, 1");
+    assert_eq!(
+        report(&short, "test", &["--loop-limit", "5"], 0)["tests"],
+        2
+    );
+    runtime_error(
+        &short,
+        &["--loop-limit", "4"],
+        "loop limit exceeded (4 iterations)",
+    );
     assert_eq!(report(source, "test", &[], 0)["tests"], 2);
     runtime_error(
         &source.replacen("work(0)", "work(1)", 1),
@@ -217,6 +227,7 @@ function list.parallelMap(n: u32, m: u32): u32 { return n + m; }"#;
 #[allow(dead_code)]
 mod runtime {
     include!("../src/lists.rs.template");
+    const BLASTO_LIMIT: i128 = 1_000_000;
     include!("../src/parallel.rs.template");
 
     #[test]

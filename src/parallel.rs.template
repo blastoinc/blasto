@@ -2,7 +2,6 @@
 // every loop, including those in callbacks, to the same allowance.
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
-const BLASTO_LIMIT: i128 = 1_000_000;
 const BLASTO_WORKER_LIMIT: usize = 1024;
 struct BlastoBudget(AtomicU32);
 static BLASTO_REMAINING: BlastoBudget = BlastoBudget(AtomicU32::new(BLASTO_LIMIT as u32));
@@ -27,7 +26,11 @@ fn blasto_charge(count: i128) {
     let charged = BLASTO_REMAINING.0.fetch_update(Relaxed, Relaxed, |left| {
         left.checked_sub(u32::try_from(count).ok()?)
     });
-    assert!(charged.is_ok(), "loop limit exceeded (1000000 iterations)");
+    assert!(
+        charged.is_ok(),
+        "loop limit exceeded ({BLASTO_LIMIT} iteration{})",
+        if BLASTO_LIMIT == 1 { "" } else { "s" }
+    );
 }
 
 #[track_caller]

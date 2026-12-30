@@ -326,11 +326,7 @@ pub fn extra_tests<'a>(opt: &'a Options, path: &'a Path) -> Result<ExitCode, (&'
     let offset = source.matches('\n').count() + 1;
     source.push('\n');
     source.push_str(&tests);
-    let translated = if opt.coverage {
-        frontend::translate_coverage(&source)
-    } else {
-        frontend::translate_tests(&source)
-    };
+    let translated = frontend::translate_test_file(&source, opt.coverage, false, opt.loop_limit);
     translated
         .map_err(Failure::from)
         .and_then(|code| run_tests(opt, &code, Some((path, offset))))
@@ -348,22 +344,17 @@ pub fn execute(opt: &Options) -> Result<ExitCode, Failure> {
     let source = fs::read_to_string(&opt.source)?;
     if opt.function.is_none() && !frontend::imports(&source)?.is_empty() {
         let project = crate::modules::Project::load(&opt.source, source)?;
-        let code = frontend::translate_project(
+        let code = frontend::translate_project_with_limit(
             &project,
             frontend::Mode::Tests {
                 coverage: opt.coverage,
             },
             opt.doc_tests,
+            opt.loop_limit,
         )?;
         return run_tests(opt, &code, None);
     }
-    let code = if opt.doc_tests {
-        frontend::translate_doc_tests(&source, opt.coverage)?
-    } else if opt.coverage {
-        frontend::translate_coverage(&source)?
-    } else {
-        frontend::translate_tests(&source)?
-    };
+    let code = frontend::translate_test_file(&source, opt.coverage, opt.doc_tests, opt.loop_limit)?;
     let Some(name) = opt.function.as_deref() else {
         return run_tests(opt, &code, None);
     };

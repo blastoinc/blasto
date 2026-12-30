@@ -157,6 +157,7 @@ pub(crate) fn imports(source: &str) -> Parsed<Vec<Import>> {
 pub(super) struct Layout<'a> {
     pub files: &'a [Unit],
     pub map: bool,
+    pub loop_limit: Option<u32>,
 }
 
 pub(crate) fn translate_map(project: &Project) -> Parsed<Translation> {
@@ -170,6 +171,7 @@ pub(crate) fn translate_map(project: &Project) -> Parsed<Translation> {
         Layout {
             files: &project.files,
             map: true,
+            loop_limit: None,
         },
     )
 }
@@ -179,9 +181,19 @@ pub(crate) fn translate_project(
     mode: Mode,
     doc_tests: bool,
 ) -> Result<Translation, Failure> {
+    translate_project_with_limit(project, mode, doc_tests, None)
+}
+
+pub(crate) fn translate_project_with_limit(
+    project: &Project,
+    mode: Mode,
+    doc_tests: bool,
+    loop_limit: Option<u32>,
+) -> Result<Translation, Failure> {
     let layout = Layout {
         files: &project.files,
         map: false,
+        loop_limit,
     };
     generate_with_text(&project.source, mode, None, doc_tests, None, None, layout).map_err(
         |mut error| {

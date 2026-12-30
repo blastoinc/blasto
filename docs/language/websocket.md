@@ -177,7 +177,7 @@ An `@GET` route has to answer within 4 seconds, so there the limit covers the wh
 - `connect` does not follow a redirect.
 - A native server gives each of its 64 visitors a thread. It asks a silent visitor for a sign of life every 20 seconds and lets go after a minute without an answer. A visitor has 30 seconds to take a message.
 - In a Worker, one visit can make up to 1,000 outside calls, and Cloudflare's own limits still apply. An older runtime that cannot pause a program allows 20 outside calls, 10,000 messages and 16 MiB for each visit.
-- One visit can use 1,000,000 loop steps in total, like any other Blasto program.
+- One visit can use 1,000,000 loop steps in total by default. [Lower the limit](cli.md#lower-the-loop-limit) with `--loop-limit` when building or serving.
 - Messages to and from visitors are not compressed.
 
 ## Function reference

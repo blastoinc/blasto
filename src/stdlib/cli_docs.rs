@@ -21,6 +21,11 @@ const fn flag(name: &'static str, description: &'static str) -> FlagDoc {
     FlagDoc { name, description }
 }
 
+const LOOP_LIMIT: FlagDoc = flag(
+    "--loop-limit",
+    "Set the shared loop budget. Use 1 to 1000000 iterations.",
+);
+
 pub(super) const CLI: &[CliDoc] = &[
     CliDoc {
         command: "blasto <file.blasto> [--release] [-- args...]",
@@ -28,6 +33,7 @@ pub(super) const CLI: &[CliDoc] = &[
         category: "run",
         flags: &[
             flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
             flag("-- args...", "Pass the remaining words to main."),
         ],
         examples: &["blasto examples/hello.blasto"],
@@ -38,6 +44,7 @@ pub(super) const CLI: &[CliDoc] = &[
         category: "run",
         flags: &[
             flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
             flag("--save-as", "Save the native program to a new file."),
             flag("-- args...", "Pass the remaining words to main."),
         ],
@@ -82,6 +89,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--coverage", "Show which helpers the tests called."),
             flag("--json", "Print a JSON result."),
             flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
             flag("--target", "Run tests for a target such as wasm32-wasip1."),
             flag("--doc", "Run only examples in /// comments."),
             flag("--isolate", "Run tests in local Docker with the Linux SDK."),
@@ -196,6 +204,7 @@ pub(super) const CLI: &[CliDoc] = &[
         category: "build",
         flags: &[
             flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
             flag("-o", "Write the output to this path."),
             flag("--emit=bin", "Build a native program. This is the default."),
             flag("--emit=asm", "Write an assembly listing."),
@@ -223,6 +232,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--public-get", "Select a self-contained @GET handler."),
             flag("--persistent", "Reuse one Wasm instance per loaded browser API until a call traps."),
             flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
             flag("-o", "Write the browser files to this directory."),
         ],
         examples: &["blasto build examples/browser/page.blasto --emit=browser --function seating"],
@@ -236,6 +246,7 @@ pub(super) const CLI: &[CliDoc] = &[
             flag("--threads", "Run handlers in parallel. Use 1 to 64. The default is 1."),
             flag("--watch-ms", "Report panics, repeated 500s and slow replies."),
             flag("--release", "Build with release optimizations."),
+            LOOP_LIMIT,
             flag("--expect-get", "Require a public @GET path."),
             flag("--live-hotfix", "Review a saved fix in the terminal. Local trial only."),
         ],
