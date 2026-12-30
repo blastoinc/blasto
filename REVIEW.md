@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Build a library for a phone
+
+Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.
+
+Linux checks built both Android archives, the iPhone archive and both simulator archives. Their headers match and the bridge objects have the expected CPU type and price symbol. The C caller passed with a host static library. Synthetic packaging tests check the assembly steps. Final platform linking, signing and device checks remain open.
+
 ## Start a calculation in a native worker
 
 A native CLI helper can start one calculation with `Task.spawn`, continue its own work and wait with `Task.join`. Leaving the block waits for any remaining workers. [Worker tests](tests/parallel_map.rs) check result ownership, launch and loop limits, early returns, failed calculations and target restrictions.

@@ -417,8 +417,12 @@
       ],
       "flags": [
         {
-          "description": "Build a shared library and blasto.h for the host.",
+          "description": "Build blasto.h and a shared host library or a target archive.",
           "name": "--emit=native"
+        },
+        {
+          "description": "Build libblasto.a for Android, iOS or the Linux x64 GNU host.",
+          "name": "--target"
         },
         {
           "description": "Select one exported pure integer calculation.",

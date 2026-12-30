@@ -1,10 +1,22 @@
-//! Host library for one explicit, fixed-width integer export.
+//! Shared host library or target archive for one fixed-width integer export.
 use crate::backend::{self, Failure, Scratch};
 use crate::frontend::Translation;
 use crate::Options;
 use std::env::consts::{DLL_PREFIX, DLL_SUFFIX};
 use std::fs;
 use std::path::PathBuf;
+
+// Restrict native bindings to known targets with unwinding support. Explicit
+// targets always produce an archive. The application does the final link.
+pub(crate) const STATIC_TARGETS: &[&str] = &[
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+    "aarch64-apple-ios",
+    "aarch64-apple-ios-sim",
+    "x86_64-apple-ios",
+    #[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+    "x86_64-unknown-linux-gnu",
+];
 
 struct Binding {
     signature: String,
@@ -135,21 +147,28 @@ pub(crate) fn compile(
         include_str!("native/bridge.rs.template"),
     )?;
     fs::write(scratch.0.join("signature.rs"), binding.signature)?;
-    let library = format!("{DLL_PREFIX}blasto{DLL_SUFFIX}");
     let mut cmd = backend::rustc_command()?;
+    // The guest rlib and the C bridge must use the same target. An archive
+    // retains its symbols for the NDK, Xcode or host linker.
+    let (kind, library) = if let Some(target) = &opt.target {
+        cmd.env("RUSTUP_AUTO_INSTALL", "0")
+            .args(["--target", target]);
+        ("staticlib", String::from("libblasto.a"))
+    } else {
+        cmd.args(["-C", "strip=symbols"]);
+        ("cdylib", format!("{DLL_PREFIX}blasto{DLL_SUFFIX}"))
+    };
     cmd.current_dir(&scratch.0).args([
         "bridge.rs",
         "--edition=2021",
         "--crate-type",
-        "cdylib",
+        kind,
         "--extern",
         "blasto_main=libblasto_main.rlib",
         "-C",
         "overflow-checks=yes",
         "-C",
         "panic=unwind",
-        "-C",
-        "strip=symbols",
         "-o",
         &library,
     ]);

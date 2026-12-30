@@ -1,10 +1,28 @@
 //! Exercise the generated public ABI through the same files a C project sees.
-#![cfg(not(feature = "bundled-sdk"))]
 
 #[path = "support/program.rs"]
 mod program;
 use program::Work;
 
+#[cfg(feature = "bundled-sdk")]
+#[test]
+fn bundled_sdk_rejects_native_bindings_before_invoking_rustc() {
+    let work = Work::new("export function count(): u32 { return 1; } function main(): void {}");
+    let base = [
+        "build",
+        "main.blasto",
+        "--emit=native",
+        "--function",
+        "count",
+    ];
+    for extra in [&[][..], &["--target", "aarch64-linux-android"]] {
+        let output = work.command(&[&base[..], extra].concat());
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("bundled SDK"));
+    }
+}
+
+#[cfg(not(feature = "bundled-sdk"))]
 #[test]
 fn reject_invalid_build_options_and_unsafe_or_private_entries() {
     let good = "export function count(): u32 { return 1; } function main(): void {}";
@@ -24,7 +42,24 @@ fn reject_invalid_build_options_and_unsafe_or_private_entries() {
         ),
         (
             &[&base[..], &["--target", "wasm32-wasip1"]].concat()[..],
-            "without --target",
+            "unsupported native --target",
+        ),
+        (
+            &[&base[..], &["--target", "aarch64-apple-darwin"]].concat()[..],
+            "unsupported native --target",
+        ),
+        (
+            &[
+                &base[..],
+                &[
+                    "--target",
+                    "aarch64-linux-android",
+                    "--link-rust-dylib",
+                    "never-load.so",
+                ],
+            ]
+            .concat()[..],
+            "native bindings",
         ),
         (
             &[&base[..], &["--persistent"]].concat()[..],
@@ -40,6 +75,7 @@ fn reject_invalid_build_options_and_unsafe_or_private_entries() {
     }
     for (declaration, why) in [
         ("function count(): u32 { return 1; }", "explicitly exported"),
+        ("export function count(): u32 { return [1, 2].parallelMap(n => n, 2).length; }", "parallelMap"),
         ("export async function count(): Promise<u32> { return 1; }", "synchronous helper"),
         ("export function count(fn: (i: u32) => u32): u32 { return fn(1); }", "integer inputs"),
         ("export function count(text: string): u8 { return 1; }", "integer inputs"),
@@ -51,13 +87,65 @@ fn reject_invalid_build_options_and_unsafe_or_private_entries() {
         ("import { slugify } from \"rust:slug@0.1\"; export function count(): u8 { return 1; }", "native bindings"),
         ("import { readText } from \"blasto:fs\"; export function count(): u8 { return 1; } function hidden(): string { return readText(\"menu.txt\") ?? \"Tea\"; }", "native bindings"),
     ] {
-        let result = Work::new(&format!("{declaration}\nfunction main(): void {{}}")).command(&base);
-        assert!(!result.status.success(), "{declaration}");
-        assert!(String::from_utf8_lossy(&result.stderr).contains(why), "{declaration}: {result:?}");
+        let invalid = Work::new(&format!("{declaration}\nfunction main(): void {{}}"));
+        for extra in [&[][..], &["--target", "aarch64-apple-ios"]] {
+            let result = invalid.command(&[&base[..], extra].concat());
+            assert!(!result.status.success(), "{declaration}");
+            assert!(String::from_utf8_lossy(&result.stderr).contains(why), "{declaration}: {result:?}");
+        }
     }
 }
 
-#[cfg(all(target_os = "linux", not(target_env = "musl")))]
+// Try each real target. A toolchain without that target must report the
+// missing Rust standard library, never silently fall back to the host.
+#[cfg(not(feature = "bundled-sdk"))]
+#[test]
+fn mobile_archives_require_the_requested_rust_target() {
+    let work = Work::new(include_str!("../examples/native/price.blasto"));
+    for target in [
+        "aarch64-linux-android",
+        "x86_64-linux-android",
+        "aarch64-apple-ios",
+        "aarch64-apple-ios-sim",
+        "x86_64-apple-ios",
+    ] {
+        let kit =
+            std::env::temp_dir().join(format!("blasto mobile {} {target}", std::process::id()));
+        assert!(!kit.exists());
+        let output = work.command(&[
+            "build",
+            "main.blasto",
+            "--emit=native",
+            "--function",
+            "price",
+            "--target",
+            target,
+            "-o",
+            kit.to_str().unwrap(),
+        ]);
+        if output.status.success() {
+            assert_eq!(std::fs::read_dir(&kit).unwrap().count(), 2);
+            let header = std::fs::read_to_string(kit.join("blasto.h")).unwrap();
+            assert!(header.contains("blasto_v1_u32_u8_to_u32_price"));
+            let archive = std::fs::read(kit.join("libblasto.a")).unwrap();
+            assert!(archive.starts_with(b"!<arch>\n"));
+            std::fs::remove_dir_all(&kit).unwrap();
+        } else {
+            assert!(!kit.exists());
+            let error = String::from_utf8_lossy(&output.stderr);
+            assert!(
+                error.contains(&format!("rustup target add {target}")),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[cfg(all(
+    not(feature = "bundled-sdk"),
+    target_os = "linux",
+    not(target_env = "musl")
+))]
 mod linux {
     use super::*;
     use std::fs;
@@ -99,28 +187,28 @@ mod linux {
             assert!(!again.status.success());
             assert!(String::from_utf8_lossy(&again.stderr).contains("new directory"));
             assert_eq!(fs::read_dir(&dest).unwrap().count(), 2);
+            assert!(dest.join("blasto.h").is_file());
+            let library = if options.contains(&"--target") {
+                "libblasto.a"
+            } else {
+                "libblasto.so"
+            };
+            assert!(dest.join(library).is_file());
             bundle
         }
 
         fn run(&self, caller: &str) -> String {
             fs::write(self.0.join("caller.c"), caller).unwrap();
-            let build = Command::new("cc")
-                .current_dir(&self.0)
-                .args([
-                    "-std=c11",
-                    "-Wall",
-                    "-Wextra",
-                    "-Werror",
-                    "-Ikit",
-                    "caller.c",
-                    "-Lkit",
-                    "-lblasto",
-                    "-Wl,-rpath,$ORIGIN/kit",
-                    "-o",
-                    "caller",
-                ])
-                .output()
-                .unwrap();
+            let mut cc = Command::new("cc");
+            cc.current_dir(&self.0).args([
+                "-std=c11", "-Wall", "-Wextra", "-Werror", "-Ikit", "caller.c",
+            ]);
+            if self.0.join("kit/libblasto.a").is_file() {
+                cc.args(["kit/libblasto.a", "-ldl", "-lpthread", "-lm"]);
+            } else {
+                cc.args(["-Lkit", "-lblasto", "-Wl,-rpath,$ORIGIN/kit"]);
+            }
+            let build = cc.args(["-o", "caller"]).output().unwrap();
             assert!(build.status.success(), "{build:?}");
             let result = Command::new(self.0.join("caller")).output().unwrap();
             assert!(result.status.success(), "{result:?}");
@@ -130,10 +218,16 @@ mod linux {
 
     #[test]
     fn price_checks_version_and_route_bounds_before_narrowing() {
+        check_price(&[]);
+        #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+        check_price(&["--target", "x86_64-unknown-linux-gnu"]);
+    }
+
+    fn check_price(options: &[&str]) {
         let bundle = Bundle::build(
             include_str!("../examples/native/price.blasto"),
             "price",
-            &[],
+            options,
         );
         assert_eq!(
             bundle.run(include_str!("../examples/native/price.c")),
@@ -171,6 +265,12 @@ int main(void) {
 
     #[test]
     fn checked_release_recovers_after_arithmetic_and_loop_failures() {
+        check_release(&[], "kit/libblasto.so");
+        #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
+        check_release(&["--target", "x86_64-unknown-linux-gnu"], "kit/libblasto.a");
+    }
+
+    fn check_release(extra: &[&str], library: &str) {
         let bundle = Bundle::build(
             r#"
 export function calculate(a: i32, b: i8, c: i16, d: u8, e: u16, n: u32): i32 {
@@ -183,11 +283,13 @@ function hidden(): string { return "private-marker"; }
 function main(): void { console.log("main-marker"); }
 "#,
             "calculate",
-            &["--release", "--loop-limit", "2"],
+            &[&["--release", "--loop-limit", "2"][..], extra].concat(),
         );
-        for file in ["kit/libblasto.so", "kit/blasto.h"] {
+        for file in [library, "kit/blasto.h"] {
             let bytes = fs::read(bundle.0.join(file)).unwrap();
-            assert!(!bytes.windows(7).any(|s| s == b"-marker"));
+            for marker in ["unused-marker", "private-marker", "main-marker"] {
+                assert!(!bytes.windows(marker.len()).any(|s| s == marker.as_bytes()));
+            }
         }
         bundle.run(
             r#"

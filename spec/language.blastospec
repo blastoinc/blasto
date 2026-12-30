@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 110,
+  "revision": 111,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -807,7 +807,7 @@
     },
     {
       "id": "cli.native",
-      "rule": "After 0.8.0, --emit=native --function name builds a host shared library and blasto.h in a new folder. Select one explicitly exported synchronous pure helper in the entry file. It may take up to 32 integer arguments and must return one integer. Supported widths are 8, 16 and 32 bits, signed or unsigned. ABI version 1 takes a version and signed 64-bit slots and returns status and value by value. Status 0 means success, 1 a version mismatch, 2 an invalid argument and 3 a calculation failure. No pointer ownership crosses the boundary.",
+      "rule": "After 0.8.0, --emit=native --function name builds a host shared library and blasto.h in a new folder. With an explicit supported --target it instead produces libblasto.a and the same header for 64-bit Arm or x86 Android, Arm64 iOS, Arm64 or x86-64 iOS Simulator, or x86-64 GNU Linux on that host. Reject a missing target without substituting the host. Select one explicitly exported synchronous pure helper in the entry file. It may take up to 32 integer arguments and must return one integer. Supported widths are 8, 16 and 32 bits, signed or unsigned. ABI version 1 takes a version and signed 64-bit slots and returns status and value by value. Status 0 means success, 1 a version mismatch, 2 an invalid argument and 3 a calculation failure. No pointer ownership crosses the boundary.",
       "severity": "must"
     },
     {

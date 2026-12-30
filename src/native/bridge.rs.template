@@ -1,5 +1,8 @@
 // The guest is a separate crate built with forbid(unsafe_code). Only the
 // compiler-generated symbol and positional identifiers enter this macro.
+#[cfg(not(panic = "unwind"))]
+compile_error!("The Blasto C bridge requires Rust panic unwinding.");
+
 #[repr(C)]
 pub struct BlastoResult {
     status: i64,

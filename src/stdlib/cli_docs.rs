@@ -230,7 +230,8 @@ pub(super) const CLI: &[CliDoc] = &[
         summary: "Source preview after 0.8.0. Build with cargo build --release --locked and put target/release first on PATH. Call one exported integer helper from C.",
         category: "build",
         flags: &[
-            flag("--emit=native", "Build a shared library and blasto.h for the host."),
+            flag("--emit=native", "Build blasto.h and a shared host library or a target archive."),
+            flag("--target", "Build libblasto.a for Android, iOS or the Linux x64 GNU host."),
             flag("--function", "Select one exported pure integer calculation."),
             flag("--release", "Build with release optimizations."),
             LOOP_LIMIT,

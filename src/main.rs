@@ -125,8 +125,9 @@ Usage:
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
   blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--npm-package name] [--release] [-o directory]
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
-  blasto build [file] --emit=native --function name [--release] [-o directory]
-    Source preview: call one exported integer helper from C on this host.
+  blasto build [file] --emit=native --function name [--target triple] [--release] [-o directory]
+    Source preview: call one exported integer helper from C. Build a shared library on this
+    host or use --target for a static library for Android, iOS or Linux x64 GNU on that host.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
 
@@ -774,10 +775,18 @@ impl Options {
             if opt.function.is_none() || !opt.more_functions.is_empty() {
                 return Err("use --emit=native with exactly one --function <name>".into());
             }
-            if opt.target.is_some() || cfg!(feature = "bundled-sdk") {
+            if cfg!(feature = "bundled-sdk") {
                 return Err(
-                    "native bindings require a host Rust toolchain without --target".into(),
+                    "native bindings require a standard Rust toolchain outside the bundled SDK"
+                        .into(),
                 );
+            }
+            if opt
+                .target
+                .as_deref()
+                .is_some_and(|target| !native::STATIC_TARGETS.contains(&target))
+            {
+                return Err(format!("unsupported native --target. Choose {} or omit --target for a host shared library", native::STATIC_TARGETS.join(", ")));
             }
         } else if command == "build" && matches!(opt.emit, Emit::Browser) != opt.function.is_some()
         {

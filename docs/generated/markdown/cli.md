@@ -117,7 +117,8 @@
   Example: `blasto build examples/web.blasto --emit=server -o target/server`
 - `blasto build [file] --emit=native --function name` — Source preview after 0.8.0. Build with cargo build --release --locked and put target/release first on PATH. Call one exported integer helper from C.
   Category: build
-  - `--emit=native`: Build a shared library and blasto.h for the host.
+  - `--emit=native`: Build blasto.h and a shared host library or a target archive.
+  - `--target`: Build libblasto.a for Android, iOS or the Linux x64 GNU host.
   - `--function`: Select one exported pure integer calculation.
   - `--release`: Build with release optimizations.
   - `--loop-limit`: Set the shared loop budget. Use 1 to 1000000 iterations.
