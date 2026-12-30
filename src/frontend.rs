@@ -23,6 +23,7 @@ mod records;
 mod rust;
 mod statements;
 mod stdlib;
+mod tasks;
 mod test_ranges;
 mod types;
 
@@ -135,6 +136,7 @@ pub struct Translation {
     pub(crate) uses_loop_budget: bool,
     /// First native-only parallel operation, for target diagnostics.
     pub parallel_at: Option<(usize, usize)>,
+    pub(crate) task_at: Option<(usize, usize)>,
     /// Standard library modules this program calls, except in test builds.
     pub(crate) stdlib: Option<crate::stdlib::Usage>,
     /// Rust crates, prebuilt libraries and Rust blocks in this program.
@@ -490,6 +492,7 @@ fn generate(source: &str, mode: Mode, probe: Option<FixProbe>) -> Parsed<Transla
 // On the first pass, remember which arguments take records. The second pass
 // can then borrow a record even when the helper is declared after the call.
 struct HelperSignature {
+    task_compatible: bool,
     asynchronous: bool,
     borrow: Vec<bool>,
     // Which parameters are arrays, and which stand for a value of any type.
@@ -848,7 +851,26 @@ fn generate_with_text(
     }
     output.handles_failure = parser.handles_failure;
     output.has_loops |= parser.template_loops;
-    output.uses_loop_budget = output.has_loops || parser.last_slice.is_some();
+    if let Some(offset) = parser.task_start {
+        // A worker must never reach a host API or an exit hook, even through
+        // another helper. Test builds normally replace host imports with mocks.
+        if !parser.std_modules.is_empty()
+            || parser.rust_at.is_some()
+            || output.interop.shares_top_level()
+        {
+            parser.rest = &source[offset..];
+            return parser.error(
+                "use Task.spawn in a program without blasto: imports, Rust imports or Rust blocks",
+            );
+        }
+        if probe.is_some() {
+            parser.rest = &source[offset..];
+            return parser.error("the arithmetic repair probe cannot run background tasks");
+        }
+        output.task_at = Some(parser.location(offset));
+    }
+    output.uses_loop_budget =
+        output.has_loops || parser.last_slice.is_some() || output.task_at.is_some();
     if owned
         || parser.list_items > 0
         || parser.list_ops
@@ -938,11 +960,16 @@ fn generate_with_text(
         let limit = layout.loop_limit.unwrap_or(MAX_LOOP_LIMIT);
         output.runtime(&format!("const BLASTO_LIMIT: i128 = {limit};"));
         output.parallel_at = parser.parallel_at;
-        output.runtime(if output.parallel_at.is_some() {
-            include_str!("parallel.rs.template")
-        } else {
-            include_str!("loop_budget.rs.template")
-        });
+        output.runtime(
+            if output.parallel_at.is_some() || output.task_at.is_some() {
+                include_str!("parallel.rs.template")
+            } else {
+                include_str!("loop_budget.rs.template")
+            },
+        );
+        if output.task_at.is_some() {
+            output.runtime(include_str!("tasks.rs.template"));
+        }
         output.runtime(include_str!("ranges.rs.template"));
     }
     output.install_operator_hook(!parser.std_at.is_empty(), parser.rust_calls);
@@ -1138,6 +1165,8 @@ struct Parser<'a> {
     handles_failure: bool,
     template_loops: bool,
     parallel_at: Option<(usize, usize)>,
+    task_start: Option<usize>,
+    tasks: Vec<&'a str>,
     std_modules: Vec<&'static crate::stdlib::Module>,
     // The first call to each of those modules, in the same order.
     std_at: Vec<(usize, usize)>,
@@ -1236,6 +1265,8 @@ impl<'a> Parser<'a> {
             handles_failure: false,
             template_loops: false,
             parallel_at: None,
+            task_start: None,
+            tasks: Vec::new(),
             std_modules: Vec::new(),
             std_at: Vec::new(),
             std_result: None,
@@ -1851,6 +1882,11 @@ impl<'a> Parser<'a> {
                 self.discovered_signatures.insert(
                     name.to_owned(),
                     HelperSignature {
+                        task_compatible: !asynchronous
+                            && scalar_type(&ty)
+                            && params.len() == 1
+                            && !params[0].list
+                            && scalar_type(&params[0].ty),
                         asynchronous,
                         borrow: params.iter().map(Parameter::record).collect(),
                         lists: params.iter().map(|p| p.list).collect(),
@@ -1985,6 +2021,7 @@ impl<'a> Parser<'a> {
         self.bindings.clear();
         self.closures.clear();
         self.promises.clear();
+        self.tasks.clear();
         self.in_async = false;
         if asynchronous && main {
             output.emit(self.line(), "    });");

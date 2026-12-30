@@ -9,6 +9,8 @@ static BLASTO_REMAINING: BlastoBudget = BlastoBudget(AtomicU32::new(BLASTO_LIMIT
 // Only the caller may launch workers. Give each worker None so that even
 // an indirect call through another helper cannot start a nested group.
 std::thread_local! {
+    // A completed task keeps its slot until its owner joins it.
+    static BLASTO_ACTIVE_TASKS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
     static BLASTO_WORKERS_LEFT: std::cell::Cell<Option<usize>> =
         const { std::cell::Cell::new(Some(BLASTO_WORKER_LIMIT)) };
 }
@@ -44,6 +46,10 @@ fn blasto_parallel_map<T: BlastoItem + Sync, U: BlastoItem + Send>(
         .get()
         .expect("nested parallel maps are not supported");
     let count = threads.min(items.len());
+    assert!(
+        BLASTO_ACTIVE_TASKS.get() + count <= 8,
+        "worker limit exceeded (8 active workers)"
+    );
     assert!(
         count <= left,
         "parallel worker limit exceeded (1024 launches)"

@@ -786,6 +786,10 @@ impl<'a> Parser<'a> {
         let start = self.rest;
         let name = self.ident()?;
         if self.mode != Mode::Replacement {
+            if self.task_binding(name) {
+                self.rest = start;
+                return self.error(format!("read this task with `Task.join({name})`"));
+            }
             if self.pending_binding(name) {
                 self.rest = start;
                 return self.error(format!("read this promise with `await {name}`"));
@@ -924,6 +928,18 @@ impl<'a> Parser<'a> {
         }
         if let Some(function) = self.rust_function(name).filter(|_| builtin.is_none()) {
             return self.rust_call(function, self.source.len() - start.len(), depth);
+        }
+        if matches!(name, "Task.spawn" | "Task.join") && !self.bindings.contains(&"Task") {
+            // Read ordinary calls first so later declarations keep precedence.
+            self.needs_text = true;
+            if self.signatures.is_some() && !self.helper_exists(name) {
+                if name == "Task.join" && types.is_empty() {
+                    return self.join_task();
+                }
+                self.rest = start;
+                return self
+                    .error("save a background task as `const job = Task.spawn(helper, value);`");
+            }
         }
         if builtin.is_none() {
             let offset = self.source.len() - start.len();
@@ -1271,7 +1287,7 @@ impl<'a> Parser<'a> {
         Ok(call)
     }
 
-    fn note_helper(&mut self, name: &str, offset: usize) {
+    pub(super) fn note_helper(&mut self, name: &str, offset: usize) {
         self.helper_refs.push((name.to_owned(), offset));
         if self.mode == Mode::Documentation {
             self.calls.push(name.to_owned());

@@ -268,7 +268,12 @@ impl<'a> Parser<'a> {
         self.expect("=")?;
         let modifier = if mutable { "mut " } else { "" };
         output.has_mutation |= mutable;
-        let binding = if !mutable && ty.is_none() && self.starts_promise() {
+        let binding = if self.starts_task() {
+            if mutable || ty.is_some() || block.is_void() || self.in_async {
+                return self.error("save a task in an unannotated const inside a synchronous helper that returns a value");
+            }
+            self.spawn_task(name)?
+        } else if !mutable && ty.is_none() && self.starts_promise() {
             let returns_collection = self.owns_collection(None);
             let future = self.promise_call(0)?;
             self.promises.push(super::promises::SavedPromise {

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 109,
+  "revision": 110,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -354,6 +354,11 @@
     {
       "id": "list.slices",
       "rule": "list.slice(start, end) copies items using two u32 positions and excludes the end. Positions past the end are clamped, and reversed positions give an empty list. string.slice uses i64 positions, where negatives count from the end.",
+      "severity": "must"
+    },
+    {
+      "id": "task.spawn",
+      "rule": "After 0.8.0, Task.spawn starts a named synchronous helper with one owned scalar input and a scalar result. Launch only from a synchronous value-returning helper on the native CLI without host or Rust imports or inline Rust. A local const holds the handle for a single Task.join. Leaving its block also waits and propagates failure. Workers cannot launch workers. Tasks and parallelMap share a loop budget, at most eight active worker slots and 1024 launches per run or test.",
       "severity": "must"
     },
     {

@@ -1,0 +1,55 @@
+// Only the spawning thread can own a handle or release its worker slot.
+struct BlastoTask<T> {
+    worker: Option<std::thread::JoinHandle<T>>,
+    local: std::marker::PhantomData<std::rc::Rc<()>>,
+}
+
+impl<T> BlastoTask<T> {
+    fn finish(&mut self) -> std::thread::Result<T> {
+        let result = self.worker.take().expect("task already joined").join();
+        BLASTO_ACTIVE_TASKS.set(BLASTO_ACTIVE_TASKS.get() - 1);
+        result
+    }
+
+    fn join(mut self) -> T {
+        self.finish()
+            .unwrap_or_else(|error| std::panic::resume_unwind(error))
+    }
+}
+
+impl<T> Drop for BlastoTask<T> {
+    fn drop(&mut self) {
+        if self.worker.is_some() {
+            // An early return still waits. Do not unwind a second time if
+            // another failure is already taking the caller out of this scope.
+            if let Err(error) = self.finish() {
+                if !std::thread::panicking() {
+                    std::panic::resume_unwind(error);
+                }
+            }
+        }
+    }
+}
+
+#[track_caller]
+fn blasto_spawn<T: Send + 'static, U: Send + 'static>(
+    calculate: fn(T) -> U,
+    input: T,
+) -> BlastoTask<U> {
+    let left = BLASTO_WORKERS_LEFT
+        .get()
+        .expect("nested background tasks are not supported");
+    assert!(left > 0, "parallel worker limit exceeded (1024 launches)");
+    let active = BLASTO_ACTIVE_TASKS.get();
+    assert!(active < 8, "worker limit exceeded (8 active workers)");
+    let worker = std::thread::spawn(move || {
+        BLASTO_WORKERS_LEFT.set(None);
+        calculate(input)
+    });
+    BLASTO_WORKERS_LEFT.set(Some(left - 1));
+    BLASTO_ACTIVE_TASKS.set(active + 1);
+    BlastoTask {
+        worker: Some(worker),
+        local: std::marker::PhantomData,
+    }
+}

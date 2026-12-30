@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start a calculation in a native worker
+
+A native CLI helper can start one calculation with `Task.spawn`, continue its own work and wait with `Task.join`. Leaving the block waits for any remaining workers. [Worker tests](tests/parallel_map.rs) check result ownership, launch and loop limits, early returns, failed calculations and target restrictions.
+
+This preview needs a synchronous scalar calculation. Tasks cannot be cancelled, nested or detached. Host imports and web targets remain outside this preview.
+
 ## Check the price library on a JVM
 
 The [JNI example](examples/mobile/README.md) packages the host library and a Java class for Kotlin callers. Linux JVM tests exercise the same 606 prices, invalid arguments, status mapping and recovery. Swift also has a status adapter and host fixture.
