@@ -23,6 +23,38 @@
       "tests": 2
     },
     {
+      "name": "optional-fields",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function label(item: Seat): string {",
+        "    if (const present = item.vip) {",
+        "        return present ? \"vip\" : \"guest\";",
+        "    } else { return \"none\"; }",
+        "}",
+        "function read(saved: string): string {",
+        "    if (const seat: Seat = JSON.parse(saved)) {",
+        "        return JSON.stringify(seat);",
+        "    } else { return \"invalid\"; }",
+        "}",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    const b: Seat = {name: \"Lea\", count: 0, note:\"\", vip:false};",
+        "    console.log(a.count ?? 2);",
+        "    console.log(b.count ?? 2);",
+        "    console.log(b.note ?? \"anon\");",
+        "    console.log(label(a));",
+        "    console.log(label(b));",
+        "    console.log(read(JSON.stringify(a)));",
+        "    console.log(read(JSON.stringify(b)));",
+        "    console.log(read('{\"name\":\"A\",\"vip\":null}'));",
+        "    console.log(read('{\"name\":\"A\",\"vip\":true,\"vip\":false}'));",
+        "    console.log(read('{}'));",
+        "}"
+      ],
+      "stdout": "2\n0\n\nnone\nguest\n{\"name\":\"Eva\"}\n{\"vip\":false,\"name\":\"Lea\",\"count\":0,\"note\":\"\"}\ninvalid\ninvalid\ninvalid\n",
+      "tests": 0
+    },
+    {
       "name": "prices",
       "source": [
         "function lunch(): u32 {",
@@ -827,6 +859,78 @@
     }
   ],
   "reject": [
+    {
+      "name": "reject-optional-unguarded",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    console.log(a.count);",
+        "}"
+      ],
+      "line": 4,
+      "code": "compile"
+    },
+    {
+      "name": "reject-optional-missing-required",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    const b: Seat = {count: 4};",
+        "}"
+      ],
+      "line": 4,
+      "code": "parse"
+    },
+    {
+      "name": "reject-optional-wrong-type",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    const b: Seat = {name: \"Jo\", count: false};",
+        "}"
+      ],
+      "line": 4,
+      "code": "compile"
+    },
+    {
+      "name": "reject-optional-wrong-fallback",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    console.log(a.count ?? false);",
+        "}"
+      ],
+      "line": 4,
+      "code": "compile"
+    },
+    {
+      "name": "reject-optional-required-guard",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    console.log(a.name ?? \"Jo\");",
+        "}"
+      ],
+      "line": 4,
+      "code": "compile"
+    },
+    {
+      "name": "reject-optional-duplicate",
+      "source": [
+        "interface Seat { vip?: boolean; name: string; count?: u32; note?: string; }",
+        "function main(): void {",
+        "    const a: Seat = {name: \"Eva\"};",
+        "    const b: Seat = {name: \"Jo\", count: 4, count: 5};",
+        "}"
+      ],
+      "line": 4,
+      "code": "parse"
+    },
     {
       "name": "reject-write-number",
       "source": [

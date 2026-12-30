@@ -114,7 +114,12 @@ fn describe(f: &Declaration, json: bool) -> String {
 
 // Compare ordered field declarations, ignoring record locations and formatting.
 fn record_changes<'a>(before: &'a [Record], after: &'a [Record]) -> Vec<(&'a str, &'static str)> {
-    let shape = |r: &'a Record| (r.name.as_str(), (r.exported, &r.params, &r.fields));
+    let shape = |r: &'a Record| {
+        (
+            r.name.as_str(),
+            (r.exported, &r.params, &r.fields, &r.optional),
+        )
+    };
     changes(before.iter().map(shape), after.iter().map(shape))
 }
 
@@ -353,6 +358,7 @@ mod tests {
              interface Guest { first: string; }
              interface Ticket { seat: u8; }
              interface Old { id: u8; }
+             interface Pass { vip: boolean; }
              function main(): void {}",
         )
         .unwrap();
@@ -362,6 +368,7 @@ mod tests {
              interface Product { price: u32; name: string; }
              interface Stock { count: u16; }
              interface New { id: u8; }
+             interface Pass { vip?: boolean; }
              function main(): void {}",
         )
         .unwrap();
@@ -371,6 +378,7 @@ mod tests {
                 ("Guest", "changed"),
                 ("New", "added"),
                 ("Old", "removed"),
+                ("Pass", "changed"),
                 ("Product", "changed"),
                 ("Stock", "changed"),
             ]

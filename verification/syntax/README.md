@@ -12,6 +12,8 @@ Each accepted program must print the same answer on native Linux and WebAssembly
 
 In the source preview after 0.8.0, [a helper returns a list of prices](../../docs/language/syntax.md#return-a-list-from-a-function). Adding a price to the result leaves the original list unchanged. Returning a list with the wrong item type must fail.
 
+The [optional field cases](../../docs/language/syntax.md#leave-a-field-out) check that omitted fields stay absent in JSON. They preserve zero, false and empty text. Unknown, repeated, mistyped and unguarded optional fields must fail.
+
 The search cases cover empty lists, the first matching item and what happens when nothing matches. One case puts a zero after the answer. If the search keeps dividing after it knows the result, the program fails. Another checks that a matching `false` counts as a real value.
 
 The [guest list](../../examples/guest-names.blasto) in the source preview after 0.5.0 passes helpers by name. The cases check an empty list with a starting total and reject a local value, a library method, an immediate call and an anonymous function declaration in the callback position.

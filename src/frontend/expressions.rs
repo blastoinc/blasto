@@ -556,6 +556,14 @@ impl<'a> Parser<'a> {
                             value = format!("&({value})[..]");
                         }
                     }
+                } else if (guard == Some(Guard::Lookup) && self.rest.starts_with(')'))
+                    || self.rest.starts_with("??")
+                {
+                    let read = format!("Clone::clone(&({viewed}).optional_{property})");
+                    if self.rest.starts_with("??") {
+                        return self.fallback(read, depth, fallback);
+                    }
+                    return Ok(read);
                 } else if property == "length" {
                     self.needs_text = true;
                     value = format!("({viewed}).blasto_length()");

@@ -40,6 +40,8 @@ pub(super) struct Record {
     pub(super) line: usize,
     pub(super) fields: Vec<(String, String)>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    optional: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     type_parameters: Vec<String>,
 }
 
@@ -86,7 +88,13 @@ impl Record {
         let fields: Vec<_> = self
             .fields
             .iter()
-            .map(|(name, ty)| json!({"name":name,"type":ty}))
+            .map(|(name, ty)| {
+                let mut field = json!({"name":name,"type":ty});
+                if self.optional.contains(name) {
+                    field["optional"] = Value::Bool(true);
+                }
+                field
+            })
             .collect();
         let mut item = json!({"kind":"record","file":file,"line":self.line,
                               "name":self.name,"fields":fields});
@@ -181,6 +189,7 @@ pub(super) fn parse(project: &Project) -> Result<Symbols, usize> {
                 exported: r.exported,
                 line: r.line,
                 fields: r.fields,
+                optional: r.optional,
                 type_parameters: r.params,
             })
             .collect(),
@@ -216,12 +225,7 @@ pub(super) fn snippet(project: &Project, name: &str) -> Option<String> {
         return Some(choice.source());
     }
     let record = docs.records.into_iter().find(|r| r.name == name)?;
-    let fields = record
-        .fields
-        .iter()
-        .map(|(key, ty)| format!("{key}: {ty}"))
-        .collect::<Vec<_>>()
-        .join("; ");
+    let fields = record.field_signature();
     let prefix = if record.exported { "export " } else { "" };
     let title = record.title();
     Some(format!("{prefix}interface {title} {{ {fields}; }}"))
@@ -250,6 +254,21 @@ mod tests {
             graph.add("source.blasto", self);
             graph.related("source.blasto", name)
         }
+    }
+
+    #[test]
+    fn optional_fields_survive_the_project_index() {
+        let source = "interface Seat { vip?: boolean; } function main(): void {}";
+        let data = serde_json::to_string(&parse(source).unwrap()).unwrap();
+        let restored: Symbols = serde_json::from_str(&data).unwrap();
+        assert_eq!(
+            restored.records[0].item("source.blasto")["fields"][0],
+            json!({"name":"vip","type":"boolean","optional":true})
+        );
+        assert_eq!(
+            snippet(source, "Seat").unwrap(),
+            "interface Seat { vip?: boolean; }"
+        );
     }
 
     #[test]

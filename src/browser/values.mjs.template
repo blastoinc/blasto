@@ -24,10 +24,14 @@ function structured(type, value, label) {
     }
     if (Object.hasOwn(exported.records ?? {}, ty)) {
       const fields = exported.records[ty]
+      const optional = Object.hasOwn(exported.optional ?? {}, ty) ? exported.optional[ty] : []
       if (!item || typeof item !== 'object' || Array.isArray(item) ||
-          Object.keys(item).length !== fields.length) throw new TypeError(`${label} expects ${ty}`)
+          Object.keys(item).some(key => !fields.some(([name]) => name === key))) {
+        throw new TypeError(`${label} expects ${ty}`)
+      }
       let text = part('{')
       for (const [key, fieldType] of fields) {
+        if (!Object.hasOwn(item, key) && optional.includes(key)) continue
         if (!Object.prototype.propertyIsEnumerable.call(item, key)) throw new TypeError(`${label} needs ${key}`)
         if (text.length > 1) text += part(',')
         text += part(JSON.stringify(key) + ':') + encode(fieldType, item[key])

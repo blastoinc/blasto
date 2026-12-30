@@ -781,6 +781,32 @@ function main(): void {
 - You can loop over a fixed or growable list of products. Use a plain variable before the dot. To read the first price in a list called `menu`, write `const first = menu[0];` and then use `first.price`.
 - For HTML, give the field a local name first. Write `const label = tea.name;` and use `html.template("<p>{{ label }}</p>")`.
 
+### Leave a field out
+
+**Source preview after 0.8.0.** A guest can leave their name blank or skip it. Use `?` after the field name and `??` to choose what to print when the name is missing.
+
+```blasto
+interface Guest { name?: string; }
+
+function main(): void {
+    const first: Guest = {};
+    const second: Guest = { name: "Jo" };
+    console.log(first.name ?? "Guest");
+    console.log(second.name ?? "Guest");
+    console.log(JSON.stringify(first));
+}
+```
+
+```output
+Guest
+Jo
+{}
+```
+
+You can also write `if (const name = first.name) { console.log(name); } else { console.log("Guest"); }`. The name belongs to the first branch. Handle the missing case on every read. An empty string, `false` and `0` all count as present. Blasto evaluates a fallback only when needed.
+
+An object literal or a JSON object may omit an optional field. If several interfaces share the same fields, give the object a type as in `const first: Guest = {}`. When present, the field must have its declared type and appear once. `null` is invalid. `JSON.stringify` skips missing fields. The generated browser declarations use `?` too. Pass an object without the key to omit a value in JavaScript. A key set to `undefined` fails the runtime check.
+
 ### Find the latest price
 
 **Source preview.** Tea used to cost 200 cents. Now it is free. The list has no price for coffee. Build with `cargo build --release --locked` and use `target/release/blasto`. Released 0.5.0 lacks `findLast`.
@@ -1048,7 +1074,7 @@ function main(): void {
 2. `cart.push("Bread");` adds bread at the end.
 3. `JSON.stringify(cart)` turns the updated list back into text. Your app decides where to save it.
 
-Use `JSON.parse` with a list type to start a growable list. For a list of records, each object must have every declared field exactly once, in any order. Extra fields, wrong types, out-of-range integers, decimals and `null` are rejected. So is a list inside the list, unless a source build after 0.6.0 reads a type such as `string[][]`. Strings can contain Unicode and JSON escapes.
+Use `JSON.parse` with a list type to start a growable list. For a list of records, each object must have every required field exactly once, in any order. A source build after 0.8.0 also allows [optional fields](#leave-a-field-out). Extra fields, wrong types, out-of-range integers, decimals and `null` are rejected. So is a list inside the list, unless a source build after 0.6.0 reads a type such as `string[][]`. Strings can contain Unicode and JSON escapes.
 
 The input limit is 1 MiB of UTF-8 text including spaces and punctuation. The [list limits](#growable-list-limits) still apply. A browser function accepts up to 4,096 bytes per string input. A plain `let` declaration stops the call on invalid data. Use `if (const …)` to decide how to respond. Keep the original until the call succeeds. This [example](https://github.com/blastoinc/blasto/blob/main/examples/reload.blasto) reads text you pass in and never opens a file.
 
@@ -2098,7 +2124,7 @@ template = ? backtick string with optional interpolation ?
 interface = [ "export" ] "interface" interface_name [ type_params ] "{" field_type { separator field_type } [ separator ] "}"
 separator = ";" | ","
 interface_name = uppercase { letter | digit | "_" }
-field_type = name ":" type
+field_type = name [ "?" ] ":" type
 enum    = [ "export" ] "enum" enum_name "{" variant { "," variant } [ "," ] "}"
 enum_name = interface_name
 variant = interface_name [ "(" payload { "," payload } [ "," ] ")" ]
@@ -2169,7 +2195,7 @@ side_cmp = sum [ other sum ]
 expr    = condition [ "?" expr ":" expr ]
 condition = and { "||" and } | fallback
 fallback = lookup "??" compare
-lookup  = chain ("[" expr "]" | "." "charAt" "(" expr ")" | "." "at" "(" expr [ "," ] ")" | "." ("find" | "findLast") "(" callback [ "," ] ")" | "." "indexOf" "(" expr [ "," ] ")" | "." "get" "(" expr [ "," ] ")") | ("float" | "f64") "(" expr ")" | bytes_call
+lookup  = chain ("." name | "[" expr "]" | "." "charAt" "(" expr ")" | "." "at" "(" expr [ "," ] ")" | "." ("find" | "findLast") "(" callback [ "," ] ")" | "." "indexOf" "(" expr [ "," ] ")" | "." "get" "(" expr [ "," ] ")") | ("float" | "f64") "(" expr ")" | bytes_call
 bytes_call = "Bytes" "." ("toString" | "fromHex" | "fromBase64" | "fromBase64Url") args
 and     = compare { "&&" compare }
 compare = sum [ ("===" | other) sum ]
@@ -2199,7 +2225,7 @@ primary = decimal | float | string | template | "true" | "false" | name | list |
         | rust_block | "rust" "(" item ")" "{" rust_code "}"
 ```
 
-The compiler also checks types, scope and limits. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
+The compiler also checks types, scope and limits. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
 
 ## Diagnostics and limits
 
