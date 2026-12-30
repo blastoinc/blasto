@@ -39,6 +39,7 @@ Sam
 - Use `blasto check main.blasto --json` to check the program and `blasto test main.blasto` to check the answers.
 - Source preview after 0.5.0 only. For one JSON object, declare an interface and use `const book: Book = JSON.parse(text);`. For a list use `Book[]`. Use an `if` binding with `else` to handle invalid input.
 - Source preview after 0.5.0 only. Use an arrow or a helper defined or imported in this file, as in `guests.map(cleanName).filter(hasName)`. For `prices.reduce(add, 0)`, define `add(total: u32, price: u32): u32` with the total first.
+- Source preview after 0.8.0. Write `const addFee = (price: u32): u32 => price + fee;` after defining `fee`. Use `addFee(4)` or `prices.map(addFee)`. Keep `fee` unchanged through the last call.
 - Native CLI source preview only. `items.parallelMap(double, 2)` keeps input order. Write a worker count from 2 to 8. Use `.map(double)` for portable programs.
 - In the source preview, `@WEBSOCKET("/orders") function orders(visitor: string): void` serves one visitor. Use `next(visitor)` and `send(visitor, text)` from `blasto:websocket`. Empty text means they left.
 - In the source preview, place `export function` after `@GET("/price", "price", item >= 1 && item <= 3)` to share a [bounded route](web.md#limit-a-get-input) with the browser. Use only exported helpers and interfaces. Keep secrets on the server.

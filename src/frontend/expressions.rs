@@ -774,6 +774,14 @@ impl<'a> Parser<'a> {
         let start = self.rest;
         let name = self.ident()?;
         if self.mode != Mode::Replacement {
+            if let Some(function) = self.local_function(name) {
+                if self.rest.starts_with('(') {
+                    let params = function.params.clone();
+                    return self.call_local(name, start, depth, &params);
+                }
+                self.rest = start;
+                return self.error(format!("call `{name}` or use it as a list callback"));
+            }
             if self.at_float_conversion(name) {
                 let converted = self.float_conversion(depth + 1)?;
                 return Ok(self.require_float(self.source.len() - start.len(), &converted));
@@ -1001,8 +1009,8 @@ impl<'a> Parser<'a> {
     }
 
     // Preserve qualified calls like list.parallelMap(price, 2) when list
-    // also names a local. A callback must be an arrow or a helper, never
-    // a local value. Inspect only the first argument's opening tokens.
+    // also names a local. Inspect just the first argument to distinguish
+    // an arrow, local function or helper from an ordinary local value.
     fn parallel_callback_start(&self, mut probe: Parser<'_>) -> bool {
         if !probe.take("(") {
             return false;
@@ -1014,7 +1022,7 @@ impl<'a> Parser<'a> {
         if parens {
             return probe.take(":") || (probe.take(")") && probe.take("=>"));
         }
-        if probe.take("=>") {
+        if probe.take("=>") || self.local_function(first).is_some() {
             return true;
         }
         if self.bindings.contains(&first) {
@@ -1198,12 +1206,25 @@ impl<'a> Parser<'a> {
         }
     }
 
-    // A callback name is a static call to a declared helper. Never resolve a
-    // local value or a method on an object as a function.
+    // Callback names resolve to a local arrow or a declared helper.
     fn named_callback(&mut self, method: &str, arity: usize) -> Parsed<String> {
         let start = self.rest;
         let offset = self.offset();
         let prefix = self.name()?;
+        if let Some(function) = self.local_function(prefix) {
+            if function.params.len() != arity || !self.rest.starts_with([',', ')']) {
+                self.rest = start;
+                let expected = if arity == 1 {
+                    "one parameter"
+                } else {
+                    "two parameters"
+                };
+                return self.error(format!(
+                    "pass a callback with {expected} to `{method}`. Check `{prefix}`"
+                ));
+            }
+            return Ok(format!("v_{prefix}"));
+        }
         if self.bindings.contains(&prefix) {
             self.rest = start;
             return self.error(format!(
@@ -1475,9 +1496,16 @@ impl<'a> Parser<'a> {
         }
         while !self.take(")") {
             let mut probe = self.look_ahead();
-            let single = probe.ident().is_ok() && probe.rest.starts_with("=>");
+            let name = probe.ident().ok();
+            let single = name.is_some() && probe.rest.starts_with("=>");
             let pair = after_parentheses(self.rest).is_some_and(|rest| rest.starts_with("=>"));
-            if single || pair {
+            if probe.rest.starts_with([',', ')'])
+                && name.is_some_and(|n| self.local_function(n).is_some())
+            {
+                // A bare arrow name only works as a callback. The second pass
+                // knows whether this method takes one and checks its arity.
+                self.name()?;
+            } else if single || pair {
                 // Read two names after sort too, so the next pass can explain it.
                 let names = if matches!(method, "zip" | "sort") {
                     2

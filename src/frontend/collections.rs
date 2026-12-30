@@ -159,10 +159,14 @@ impl<'a> Parser<'a> {
         let Some((name, arguments)) = self.helper_call_start() else {
             return false;
         };
-        self.signatures
-            .and_then(|all| all.get(name))
-            .is_some_and(|sig| sig.returns_collection)
-            && after_parentheses(arguments).is_some_and(|rest| rest.starts_with(';'))
+        let collection = if let Some(function) = self.local_function(name) {
+            is_collection(&function.result) || function.result.ends_with("[]")
+        } else {
+            self.signatures
+                .and_then(|all| all.get(name))
+                .is_some_and(|sig| sig.returns_collection)
+        };
+        collection && after_parentheses(arguments).is_some_and(|rest| rest.starts_with(';'))
     }
 
     /// A helper returns its own copy, never a view of a local collection.

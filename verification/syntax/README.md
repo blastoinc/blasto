@@ -16,6 +16,8 @@ The [optional field cases](../../docs/language/syntax.md#leave-a-field-out) chec
 
 The search cases cover empty lists, the first matching item and what happens when nothing matches. One case puts a zero after the answer. If the search keeps dividing after it knows the result, the program fails. Another checks that a matching `false` counts as a real value.
 
+After 0.8.0 the [local arrow](../../docs/language/syntax.md#reuse-a-local-arrow) cases reuse a fee and a text label in direct calls and on lists. They check that the inputs and result are typed, and that an arrow cannot change a captured set.
+
 The [guest list](../../examples/guest-names.blasto) in the source preview after 0.5.0 passes helpers by name. The cases check an empty list with a starting total and reject a local value, a library method, an immediate call and an anonymous function declaration in the callback position.
 
 [The last shopping item](../../docs/language/syntax.md#read-the-last-shopping-item) uses the source preview `.at(-1) ?? "Empty"`. An empty string remains an item. Omitting the fallback or the guard’s `else`, using `?.`, passing a `u32` position or choosing a fallback of the wrong type must fail.
