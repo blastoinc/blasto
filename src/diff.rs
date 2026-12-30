@@ -125,7 +125,7 @@ fn record_changes<'a>(before: &'a [Record], after: &'a [Record]) -> Vec<(&'a str
 
 // The order of variants does not matter to a match, but it is part of the source.
 fn enum_changes<'a>(before: &'a [Enum], after: &'a [Enum]) -> Vec<(&'a str, &'static str)> {
-    let shape = |e: &'a Enum| (e.name.as_str(), (e.exported, &e.variants));
+    let shape = |e: &'a Enum| (e.name.as_str(), (e.exported, e.record_union, &e.variants));
     changes(before.iter().map(shape), after.iter().map(shape))
 }
 

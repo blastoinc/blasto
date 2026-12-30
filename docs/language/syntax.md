@@ -2223,8 +2223,8 @@ library_path = ? "blasto:http", "blasto:websocket", "blasto:sql", "blasto:postgr
 rust_path = ? double-quoted rust:crate, rust:crate@version, either one with ?features=a,b or rust:dylib:library ?
 rust_code = ? safe Rust with balanced braces, not counting braces in Rust strings, characters and comments ?
 rust_block = "rust" "{" rust_code "}"
-entry   = { interface | enum | helper | test | rust_block [ ";" ] } main { interface | enum | helper | test | rust_block [ ";" ] }
-library = { rust_block [ ";" ] } (interface | enum | calculation) { interface | enum | calculation | rust_block [ ";" ] }
+entry   = { interface | enum | union | helper | test | rust_block [ ";" ] } main { interface | enum | union | helper | test | rust_block [ ";" ] }
+library = { rust_block [ ";" ] } (interface | enum | union | calculation) { interface | enum | union | calculation | rust_block [ ";" ] }
 name    = (letter | "_") { letter | digit | "_" }
 letter  = uppercase | ? ASCII lowercase letter ?
 uppercase = ? ASCII uppercase letter ?
@@ -2238,6 +2238,7 @@ interface = [ "export" ] "interface" interface_name [ type_params ] "{" field_ty
 separator = ";" | ","
 interface_name = uppercase { letter | digit | "_" }
 field_type = name ( "?" ":" type | ":" type [ "|" "null" ] )
+union   = [ "export" ] "type" enum_name "=" interface_name "|" interface_name { "|" interface_name } ";"
 enum    = [ "export" ] "enum" enum_name "{" variant { "," variant } [ "," ] "}"
 enum_name = interface_name
 variant = interface_name [ "(" payload { "," payload } [ "," ] ")" ]
@@ -2344,7 +2345,7 @@ primary = decimal | float | string | template | "true" | "false" | name | list |
         | rust_block | "rust" "(" item ")" "{" rust_code "}"
 ```
 
-The compiler also checks types, scope and limits. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
+The compiler also checks types, scope and limits. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. For a [record union](types.md#choose-between-records-with-a-union), use the same constructors and match patterns as an enum with one record per case. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
 
 ## Diagnostics and limits
 

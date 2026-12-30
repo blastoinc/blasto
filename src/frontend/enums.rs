@@ -36,14 +36,33 @@ pub struct Enum {
     pub name: String,
     pub line: usize,
     pub variants: Vec<Variant>,
+    /// A named union is a tagged choice with exactly one record per case.
+    pub record_union: bool,
 }
 
 impl Enum {
     /// The declaration on one line, for docs and lookups.
     pub fn source(&self) -> String {
         let prefix = if self.exported { "export " } else { "" };
+        if self.record_union {
+            let members: Vec<_> = self.variants.iter().map(|v| v.name.as_str()).collect();
+            return format!("{prefix}type {} = {};", self.name, members.join(" | "));
+        }
         let variants: Vec<_> = self.variants.iter().map(Variant::label).collect();
         format!("{prefix}enum {} {{ {} }}", self.name, variants.join(", "))
+    }
+
+    pub fn labels(&self) -> Vec<String> {
+        self.variants
+            .iter()
+            .map(|v| {
+                if self.record_union {
+                    v.name.clone()
+                } else {
+                    v.label()
+                }
+            })
+            .collect()
     }
 
     fn choices(&self) -> String {
@@ -64,6 +83,17 @@ impl Enum {
         emit("        match self {");
         for variant in &self.variants {
             let name = &variant.name;
+            if self.record_union {
+                let tag = format!("{{\"{name}\":");
+                emit(&format!("            Self::{name}(record) => {{"));
+                emit(&format!(
+                    "                blasto_template_add(out, {tag:?});"
+                ));
+                emit("                record.append_json(out);");
+                emit(r#"                blasto_template_add(out, "}");"#);
+                emit("            }");
+                continue;
+            }
             if variant.fields.is_empty() {
                 let text = format!("\"{name}\"");
                 emit(&format!(
@@ -118,6 +148,12 @@ impl Enum {
         emit("            value = Some(match key {");
         for variant in self.variants.iter().filter(|v| !v.fields.is_empty()) {
             let name = &variant.name;
+            if self.record_union {
+                emit(&format!(
+                    "                {name:?} => Self::{name}(r.field({name:?})?),"
+                ));
+                continue;
+            }
             emit(&format!("                {name:?} => {{"));
             emit(&format!(
                 "                    let outer = r.enter_field({name:?});"
@@ -179,16 +215,16 @@ struct Arm<'a> {
 }
 
 impl<'a> Parser<'a> {
-    /// `enum` is an ordinary name anywhere except at the top level.
+    /// Keep `enum` and `type` ordinary names outside a declaration.
     pub(super) fn starts_enum(&self) -> bool {
         let mut probe = self.look_ahead();
         probe.take("export");
-        probe.at_word("enum")
+        probe.at_word("enum") || probe.at_word("type")
     }
 
     pub(super) fn enumeration(&mut self, output: &mut Translation, doc_tests: bool) -> Parsed<()> {
         if output.enums.len() >= MAX_ENUMS {
-            return self.error("a program supports at most 32 enums");
+            return self.error("a program supports at most 32 enums and unions combined");
         }
         let line = self.line();
         if doc_tests
@@ -203,11 +239,14 @@ impl<'a> Parser<'a> {
         let first_line = output.lines.len();
         self.uses.matching = true;
         self.needs_text = true;
-        self.expect("enum")?;
+        let record_union = self.take("type");
+        if !record_union {
+            self.expect("enum")?;
+        }
         let start = self.rest;
         let name = self.name()?;
         if !name.as_bytes()[0].is_ascii_uppercase() {
-            return self.error("start the enum name with an uppercase letter, as in `Shape`");
+            return self.error("start the type name with an uppercase letter, as in `Shape`");
         }
         if output.records.iter().any(|r| r.name == name)
             || output.enums.iter().any(|e| e.name == name)
@@ -216,14 +255,21 @@ impl<'a> Parser<'a> {
             return self.error(format!("duplicate type name `{name}`"));
         }
         if self.rest.starts_with('<') {
+            if record_union {
+                return self.error("a record union cannot take type parameters");
+            }
             return self.error("an enum cannot take type parameters. Write the types it holds");
         }
         if self.owned {
             self.check_finite_type(name)?;
         }
-        self.expect("{")?;
-        if self.rest.starts_with('}') {
-            return self.error("an enum needs at least one variant");
+        if record_union {
+            self.expect("=")?;
+        } else {
+            self.expect("{")?;
+            if self.rest.starts_with('}') {
+                return self.error("an enum needs at least one variant");
+            }
         }
         // Types used by a public enum have to be public too.
         self.export_types = exported.then(Vec::new);
@@ -249,7 +295,26 @@ impl<'a> Parser<'a> {
                 self.rest = start;
                 return self.error(format!("duplicate variant `{variant}` in `{name}`"));
             }
-            let fields = self.payload(variant)?;
+            let fields = if record_union {
+                // A constructor must take one concrete named record. Never
+                // infer the case from data, even for disjoint shapes.
+                if self.rest.starts_with(['<', '['])
+                    || (self.owned
+                        && !self
+                            .record_types
+                            .iter()
+                            .any(|r| r.name == variant && r.params.is_empty()))
+                {
+                    self.rest = start;
+                    return self.error(format!(
+                        "union member `{variant}` must be an interface without type parameters"
+                    ));
+                }
+                self.use_type(variant, self.source.len() - start.len());
+                vec![("value".to_owned(), variant.to_owned())]
+            } else {
+                self.payload(variant)?
+            };
             let types: Vec<_> = fields.iter().map(|(_, ty)| rust_type(ty, true)).collect();
             let types = if types.is_empty() {
                 String::new()
@@ -261,6 +326,16 @@ impl<'a> Parser<'a> {
                 name: variant.to_owned(),
                 fields,
             });
+            if record_union {
+                if self.take("|") {
+                    continue;
+                }
+                if variants.len() < 2 {
+                    return self.error("a record union needs at least two interfaces, as in `type Payment = Cash | Card;`");
+                }
+                self.expect(";")?;
+                break;
+            }
             if self.take("}") {
                 break;
             }
@@ -305,6 +380,7 @@ impl<'a> Parser<'a> {
             name: name.to_owned(),
             line,
             variants,
+            record_union,
         });
         Ok(())
     }
@@ -386,11 +462,15 @@ impl<'a> Parser<'a> {
             }
             return Ok(Some(rust));
         }
-        let usage = format!(
-            "`{name}.{member}` needs {}, as in `{name}.{member}({})`",
-            count(wanted, "value"),
-            variant.names()
-        );
+        let usage = if choice.record_union {
+            format!("pass one `{member}` record to `{name}.{member}(value)`")
+        } else {
+            format!(
+                "`{name}.{member}` needs {}, as in `{name}.{member}({})`",
+                count(wanted, "value"),
+                variant.names()
+            )
+        };
         if !self.take("(") {
             return self.error(usage);
         }

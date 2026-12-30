@@ -9,6 +9,7 @@ Whole numbers, text, lists and interfaces cover most small programs. Reach for t
 | Keep an order with its customer and items | [Records and lists inside each other](#put-records-and-lists-inside-each-other) |
 | Work with 2.5 cups | [`float`](#use-numbers-with-a-fraction) |
 | Count votes for each name | [`Map` and `Set`](#count-by-name-with-a-map) |
+| Choose between named records | [Record unions](#choose-between-records-with-a-union) |
 | Handle every kind of order | [`enum` and `match`](#handle-every-case-with-an-enum) |
 | Write one helper for many types | [Type parameters](#write-one-helper-for-many-types) |
 | Read or write raw data | [`bytes`](#work-with-bytes) |
@@ -200,6 +201,40 @@ Jo, Sam
 - `new Set<string>(names)` starts a set from a list. A map starts empty.
 - `JSON.stringify` writes a map as an object and a set as a list. `JSON.parse` reads them back when you name the type, as in `const totals: Map<string, u32> = JSON.parse(text);`.
 
+## Choose between records with a union
+
+**Source preview after 0.8.0.** A shop can take cash or a card. Both payments store a price in cents. A record union keeps track of which payment the customer chose, even when both records have the same fields.
+
+```blasto
+interface Cash { cents: u32; }
+interface Card { cents: u32; }
+type Payment = Cash | Card;
+
+function receipt(payment: Payment): string {
+    return match (payment) {
+        Payment.Cash(cash) => `Cash: ${cash.cents}`,
+        Payment.Card(card) => `Card: ${card.cents}`,
+    };
+}
+
+function main(): void {
+    const payment = Payment.Card({ cents: 500 });
+    console.log(receipt(payment));
+    console.log(JSON.stringify(payment));
+}
+```
+
+```output
+Card: 500
+{"Card":{"cents":500}}
+```
+
+- Declare two to 32 different interfaces as members. Each must be a plain interface without type parameters. The interfaces can come before or after the union. A union cannot contain itself through a member.
+- Choose a member explicitly. Write `Payment.Card({ cents: 500 })` or pass a `Card` record to `Payment.Card(card)`. A bare record has no payment tag.
+- Use `match` to narrow the type. Only the `Payment.Card(card)` arm can use its local `card` value. Cover every member or use a final `_` arm. Omitting the cash arm above reports the missing `Payment.Cash` case.
+- `JSON.stringify` writes one key with the member's name. Read it with `const payment: Payment = JSON.parse(text);`. A missing, unknown or repeated tag fails, as does a payload that does not fit the named interface. Direct browser bindings accept plain records. Use a string and checked JSON for a union at that boundary.
+- Use `export type Payment = Cash | Card;` to share the union between files. Export both interfaces too. Import each type you use directly.
+
 ## Handle every case with an enum
 
 An `enum` lists the choices. `match` picks an answer for each one. Here an order is a tea, a cake with a number of slices, or nothing.
@@ -252,7 +287,7 @@ function main(): void {
 One table
 ```
 
-A program can have up to 32 enums with 32 choices each. An enum cannot contain itself.
+A program can have up to 32 enums and record unions combined, with up to 32 choices each. An enum cannot contain itself.
 
 ## Write one helper for many types
 
@@ -352,6 +387,6 @@ To hash or encrypt text, use [`blasto:crypto`](crypto.md).
 
 ## Names you already use
 
-`float`, `f64`, `bytes`, `enum`, `match` and `new` are not reserved. A helper named `float` keeps working and takes the place of the conversion. `Bytes` is reserved before a dot, like `Math` and `JSON`.
+`float`, `f64`, `bytes`, `enum`, `type`, `match` and `new` are not reserved. A helper named `float` keeps working and takes the place of the conversion. `Bytes` is reserved before a dot, like `Math` and `JSON`.
 
 Repair tools such as `blasto fix` cannot edit files that use these features yet.

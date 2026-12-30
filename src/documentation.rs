@@ -305,7 +305,7 @@ fn as_json(code: &Translation) -> String {
             if i != 0 {
                 out.push(',');
             }
-            let variants: Vec<_> = choice.variants.iter().map(|v| quoted(&v.label())).collect();
+            let variants: Vec<_> = choice.labels().iter().map(|label| quoted(label)).collect();
             write!(
                 out,
                 r#"{{"name":{},{},"variants":[{}]"#,
@@ -314,6 +314,9 @@ fn as_json(code: &Translation) -> String {
                 variants.join(",")
             )
             .unwrap();
+            if choice.record_union {
+                out.push_str(r#","union":true"#);
+            }
             if choice.exported {
                 out.push_str(r#","exported":true"#);
             }
@@ -448,7 +451,8 @@ fn markdown(code: &Translation) -> String {
     for choice in &code.enums {
         writeln!(
             out,
-            "\n## Enum `{}`\n\n`{}`\n\nLine {}",
+            "\n## {} `{}`\n\n`{}`\n\nLine {}",
+            if choice.record_union { "Union" } else { "Enum" },
             choice.name,
             choice.source(),
             line_label(code, choice.line)

@@ -54,12 +54,17 @@ pub(super) struct Enum {
     exported: bool,
     pub(super) line: usize,
     variants: Vec<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    record_union: bool,
 }
 
 impl Enum {
     pub(super) fn item(&self, file: &str) -> Value {
         let mut item = json!({"kind":"enum","file":file,"line":self.line,
                               "name":self.name,"variants":self.variants});
+        if self.record_union {
+            item["union"] = Value::Bool(true);
+        }
         if self.exported {
             item["exported"] = Value::Bool(true);
         }
@@ -202,7 +207,8 @@ pub(super) fn parse(project: &Project) -> Result<Symbols, usize> {
             .enums
             .into_iter()
             .map(|e| Enum {
-                variants: e.variants.iter().map(|v| v.label()).collect(),
+                variants: e.labels(),
+                record_union: e.record_union,
                 name: e.name,
                 exported: e.exported,
                 line: e.line,

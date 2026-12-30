@@ -955,3 +955,85 @@ fn bytes_limits_apply_to_the_result() {
         "text result exceeds 1 MiB in main at line 3, column 13",
     );
 }
+
+#[test]
+fn record_union_constructors_and_narrowing_name_the_required_member() {
+    let declarations = "interface Cash { cents: u32; }
+interface Card { points: u32; }
+type Payment = Cash | Card;";
+    for (body, problem) in [
+        ("const p: Payment = { cents: 2 };", "Payment.Cash(value)"),
+        ("const p = Payment.Card();", "Payment.Card(value)"),
+        ("const p = Payment.Cash({ points: 2 });", "unknown field `points`"),
+        ("const p = Payment.Cash({ cents: 2 }); console.log(match (p) { Payment.Cash(cash) => cash.cents });", "Payment.Card"),
+    ] {
+        main_rejected(declarations, body, 5, "parse", problem);
+    }
+    main_prints(
+        declarations,
+        r#"const payments: Payment[] = JSON.parse('[{"Cash":{"cents":0}},{"Card":{"points":5}}]');
+for (const p of payments) {
+    match (p) {
+        Payment.Cash(cash) => { console.log(cash.cents); }
+        Payment.Card(card) => { console.log(card.points); }
+    }
+}"#,
+        &["0", "5"],
+    );
+}
+
+#[test]
+fn record_union_exports_docs_and_api_changes_preserve_the_members() {
+    let work = Work::new(
+        r#"import { Cash, Card, Payment } from "./payment.blasto";
+function main(): void {
+    const paid = Payment.Card({ cents: 10 });
+    console.log(JSON.stringify(paid));
+}"#,
+    );
+    let types = "export interface Cash { cents: u32; }
+export interface Card { cents: u32; }
+export type Payment = Cash | Card;";
+    fs::write(work.0.join("payment.blasto"), types).unwrap();
+    let run = work.command(&["run", "main.blasto"]);
+    assert!(run.status.success(), "{}", text(run.stderr));
+    assert_eq!(text(run.stdout), "{\"Card\":{\"cents\":10}}\n");
+    let docs: Value =
+        serde_json::from_slice(&work.command(&["doc", "main.blasto", "--json"]).stdout).unwrap();
+    assert_eq!(docs["enums"][0]["union"], true);
+    assert_eq!(
+        docs["enums"][0]["variants"],
+        serde_json::json!(["Cash", "Card"])
+    );
+    let map = Command::new(env!("CARGO_BIN_EXE_blasto"))
+        .current_dir(&work.0)
+        .env("HOME", &work.0)
+        .env("USERPROFILE", &work.0)
+        .args(["map", ".", "--find", "Payment", "--source", "--json"])
+        .output()
+        .unwrap();
+    let map: Value = serde_json::from_slice(&map.stdout).unwrap();
+    assert_eq!(map["matches"][0]["union"], true);
+    assert_eq!(
+        map["matches"][0]["source"],
+        "export type Payment = Cash | Card;"
+    );
+
+    let before = format!("{types}\nfunction main(): void {{}}");
+    let after = before.replace(
+        "type Payment = Cash | Card;",
+        "enum Payment { Cash(value: Cash), Card(value: Card) }",
+    );
+    fs::write(work.0.join("before.blasto"), before).unwrap();
+    fs::write(work.0.join("after.blasto"), after).unwrap();
+    let diff = work.command(&["diff", "before.blasto", "after.blasto", "--json"]);
+    let diff: Value = serde_json::from_slice(&diff.stdout).unwrap();
+    assert_eq!(diff["api_changed"], true);
+    assert_eq!(diff["enums"][0]["kind"], "changed");
+
+    let private = types.replacen("export interface", "interface", 1);
+    fs::write(work.0.join("payment.blasto"), private).unwrap();
+    let check = work.command(&["check", "main.blasto", "--json"]);
+    assert!(!check.status.success());
+    assert!(text(check.stdout).contains("Cash"));
+}
