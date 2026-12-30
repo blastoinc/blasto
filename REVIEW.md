@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Build an application from source
+
+The [application guide](docs/applications.md) connects 28 tasks to examples and lists the limits for each host. It separates the language features from code supplied by a framework or a host. These changes are source previews after 0.8.0.
+
+The combined checks passed 631 compiler tests and 126 CLI tests. Three helper processes in the compiler suite are ignored as standalone tests. The syntax suite ran 66 programs on native and WASI targets and checked 201 expected rejections. The four web starters ran in Chromium. See the sections below for host checks and remaining device and database work.
+
 ## Build a library for a phone
 
 Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.
@@ -30,13 +36,13 @@ The [local checks](examples/middleware/check.mjs) cover missing, duplicate and m
 
 The [desktop example](examples/desktop/README.md) places a Python window beside a checked native pricing library. The [tests](examples/desktop/test.py) compare 606 prices, verify package and input checks and exercise focus, keyboard controls and recovery after a mistake. Run with `--gui` for the window checks.
 
-The host still needs Python and Tk. The local folder has no installer or signing step. Other desktop platforms and mobile builds remain open.
+The host still needs Python and Tk. The local folder has no installer or signing step. Other desktop platforms remain open. See the [mobile libraries](examples/mobile/README.md) for Android and iOS.
 
 ## Call an exported calculation from C
 
 Source preview. Generate a header and a shared library for the host. The ABI passes integers by value, checks its version and input ranges and reports calculation failures with a status code. The application stays in a separate crate with unsafe code forbidden.
 
-[Native tests](tests/native.rs) cover the C caller, checked arithmetic, loop budgets, repeated calls and unsupported signatures. The [sample](examples/native/README.md) includes Swift and Kotlin/Native integration sketches. Mobile builds and device validation remain open.
+[Native tests](tests/native.rs) cover the C caller, checked arithmetic, loop budgets, repeated calls and unsupported signatures. The [sample](examples/native/README.md) includes the Swift adapter and an untested Kotlin/Native sketch. The [host checks](examples/mobile/README.md) cover Swift and Kotlin/JVM on Linux. Device validation remains open.
 
 ## Supply a calculation from JavaScript
 

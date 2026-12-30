@@ -812,6 +812,8 @@ A Docker image is a packaging choice. The Workers profile is an event-driven Web
 
 ### Shared application logic on desktop, mobile and the web
 
+The [application guide](docs/applications.md) lists the current source previews, examples and limits. Check browser behavior beyond Chromium and exercise the SQL drivers with running PostgreSQL and MySQL servers. Before claiming mobile support, link the libraries with the platform tools and run the price cases in a packaged app on each device.
+
 The [browser source preview](docs/language/cli.md#check-browser-calls-with-typescript) generates TypeScript declarations for each selected helper. Check valid and invalid calls under strict TypeScript and verify the default loader includes the Wasm file in a production Vite build. Keep the runtime range checks for JavaScript callers. [Record and list arguments](docs/language/cli.md#pass-a-shopping-list-from-javascript) share a checked schema across the adapter, WebAssembly and TypeScript. Measure encoding costs before expanding to larger inputs.
 
 Use the same pricing module and test fixtures on every host. Keep UI rendering, lifecycle events, storage, network reachability and credentials in host adapters. Support offline computation from versioned local data. Revalidate stale quotes on the server before charging a customer. Batch calls across language boundaries. Define ownership, error reporting, cancellation and buffer lifetimes in every binding. Compile mobile code ahead of time and ship updates through the platform’s signing and distribution process.

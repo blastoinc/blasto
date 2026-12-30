@@ -1,0 +1,65 @@
+# Build an application with Blasto
+
+A group of four needs one row of seats. Change the guest count to five and each [web starter](../examples/frameworks/README.md) shows **Two rows**. For a desktop or mobile project, the [price example](../examples/native/README.md) gives the same discount calculation to several hosts.
+
+**Source preview after 0.8.0.** Use a compiler built from this checkout. The examples below include local packages and host adapters. Check the linked guide for tool versions and platform requirements before building each one.
+
+```sh
+cargo build --release --locked
+rustup target add wasm32-wasip1
+target/release/blasto test examples/browser/client/rows.blasto
+```
+
+## Run calculations in a web app
+
+| Task | What to try | Scope |
+| --- | --- | --- |
+| 1. Check TypeScript calls | [Generated declarations](language/cli.md#check-browser-calls-with-typescript) | Keep declarations beside the loader. Integer ranges still need runtime checks. |
+| 2. Import a Blasto file | [Vite plugin](../tools/vite-plugin/README.md) | List the files and functions the browser can use. |
+| 3. Pass records and arrays | [Shopping list](language/cli.md#pass-a-shopping-list-from-javascript) | Use plain records and lists. Pass 64-bit integers separately as BigInt. |
+| 4. Share multiple calculations | [One module](language/cli.md#call-several-functions-from-one-module) | Select up to 64 functions. Use finite JavaScript numbers for floats. |
+| 5. Run repeated or slow calls | [Persistent instance](language/cli.md#reuse-a-browser-instance) and [Web Worker](../tools/browser-worker/README.md) | Reuse is optional. Worker messages carry data. A worker can be terminated. |
+| 6. Choose a web framework | [React, Vue, Svelte and Next.js](../examples/frameworks/README.md) | The framework owns the UI. Keep private data and final booking decisions on the server. |
+| 7. Check compatibility | [Starter checks](../examples/frameworks/README.md#check-all-four-apps) | Exercise production builds, input changes and a missing Wasm asset in Chromium. |
+
+## Express application rules
+
+| Task | What to try | Scope |
+| --- | --- | --- |
+| 8. Reuse a calculation | [Local](language/syntax.md#reuse-a-local-arrow), [passed](language/syntax.md#pass-a-function-to-a-helper) or [returned](language/syntax.md#return-a-function-from-a-helper) functions | Returned arrows own their captures. Borrowed inputs cannot escape. |
+| 9. Wait for work | [Async helpers](language/syntax.md#wait-for-a-calculation) | A saved promise starts on await. Await it once. Host I/O still blocks. |
+| 10. Represent missing values | [Optional](language/syntax.md#leave-a-field-out) and [nullable](language/syntax.md#keep-a-key-with-a-null-value) fields | Omission and explicit null have different meanings. |
+| 11. Narrow a union | [Choose between records](language/types.md#choose-between-records-with-a-union) | Construct a tagged member and handle every variant in a match. |
+| 12. Return collections | [Return a list](language/syntax.md#return-a-list-from-a-function) | The caller owns the result. |
+| 13. Explain a failed read | [Structured JSON errors](language/syntax.md#find-a-bad-value-in-saved-json) | Report a code, path and reason without repeating the input. |
+| 14. Store recursive data | [Nested folders](language/types.md#put-folders-inside-folders) | A plain interface can hold child lists, up to 16 levels per tree type. |
+| 15. Limit work | [Lower the loop limit](language/cli.md#lower-the-loop-limit) | Choose 1 through 1,000,000 iterations. The default is 1,000,000. |
+
+## Serve requests and manage work
+
+| Task | What to try | Scope |
+| --- | --- | --- |
+| 16. Route requests | [HTTP methods](language/web.md#choose-an-http-method) | Check the complete set of public method and path pairs. |
+| 17. Validate input and output | [JSON requests](language/web.md#send-a-json-object) | POST, PUT and PATCH can accept a record. Request bodies are limited to 1 MiB. |
+| 18. Add middleware | [Worker wrapper](../examples/middleware/README.md) | Add a display preference to successful replies. Leave errors and preflights intact. |
+| 19. Handle browser state | [Preference cookie](../examples/middleware/README.md), [host sessions](../examples/sessions/README.md) and [CORS](language/web.md#allow-a-browser-origin) | CORS is off by default. A preference cookie is never proof of identity. |
+| 20. Check access | [Class attendance](../examples/sessions/README.md) | The host authenticates each session. A Blasto rule checks the class before the read. The example uses synthetic sessions. |
+| 21. Limit query results | [SQL limits](language/sql.md#limits) | Native drivers stream into a bounded JSON reply. A single row can be large. D1 still buffers. |
+| 22. Coordinate work | [Wait for two promises](language/syntax.md#wait-for-two-calculations) or [start a native worker](language/syntax.md#start-a-background-calculation) | Cancel a deferred call before it starts. Scoped native tasks join on exit and cannot be interrupted. |
+
+## Connect a host application
+
+| Task | What to try | Scope |
+| --- | --- | --- |
+| 23. Reuse npm code | [Private package](language/cli.md#share-a-private-npm-package) and [JavaScript callback](language/cli.md#supply-a-javascript-callback) | The host resolves npm dependencies. Synchronous callbacks take and return one u32. |
+| 24. Compile JSX and TSX | [React Vite preset](../tools/react/README.md#build-jsx-and-tsx-with-vite) | Vite compiles components. Blasto builds Wasm and declarations. Direct Blasto imports require a client build. |
+| 25. Author React components | [Hook and component factory](../tools/react/README.md#connect-one-module) | Use the prebuilt bridge for server rendering and hydration. |
+| 26. Call from Swift or Kotlin | [Price adapters](../examples/mobile/README.md) | Host tests use Swift and Kotlin/JVM through the C interface and JNI. Kotlin/Native has a separate unverified sketch. |
+| 27. Open a desktop window | [Linux calculator](../examples/desktop/README.md) | The Tk host validates entries and formats the price. |
+| 28. Package for a device | [Local desktop folder](../examples/desktop/README.md#build-a-local-linux-app) and [mobile libraries](../examples/mobile/README.md) | Linux requires Python and Tk. Android AAR assembly requires the NDK. An iOS XCFramework requires Xcode. |
+
+## Check the target you plan to ship
+
+The [syntax tests](../verification/syntax/README.md) check both native and WASI behavior. The [development review](../REVIEW.md) records the checks for individual hosts. Browser results cover Chromium. Test other engines in your own support matrix. SQL integration checks cover SQLite and a local D1 substitute. Check PostgreSQL and MySQL with running services.
+
+Swift and Kotlin/JVM ran on Linux. Cross-compilation produced static archives for two Android targets, one iOS device target and two simulator targets. Packaging tests used synthetic fixtures. Verify final linking, package loading and the same pricing cases on the devices you support before release.
