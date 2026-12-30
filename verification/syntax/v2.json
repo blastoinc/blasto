@@ -935,6 +935,28 @@
       "tests": 2
     },
     {
+      "name": "callback-dotted-and-generic",
+      "source": [
+        "function main(): void {",
+        "    const menu: u32[] = [9];",
+        "    const inc = (n: u32): u32 => n + 1;",
+        "    console.log(menu.at(inc));",
+        "    console.log(menu.at(0) ?? 4);",
+        "    if (const n = menu.at(0)) { console.log(n); } else { console.log(0); }",
+        "    console.log(keep(2));",
+        "    console.log(keep(\"tea\"));",
+        "}",
+        "function menu.at(change: (n: u32) => u32): u32 { return change(2); }",
+        "function keep<T>(value: T): T {",
+        "    const get = (): T => value;",
+        "    return apply(get);",
+        "}",
+        "function apply<T>(get: () => T): T { return get(); }"
+      ],
+      "stdout": "3\n9\n9\n2\ntea\n",
+      "tests": 0
+    },
+    {
       "name": "callback-param-records",
       "source": [
         "interface Item { label: string; price: u32; }",

@@ -396,6 +396,7 @@ impl<'a> Parser<'a> {
                 let start = self.rest;
                 let property = self.ident()?;
                 let path = &self.source[receiver_start..self.token_end];
+                let arguments = self.rest;
                 if self.take("(") {
                     if property == "split" && guard == Some(Guard::Split) {
                         let separator = self.expression(depth + 1)?;
@@ -432,7 +433,15 @@ impl<'a> Parser<'a> {
                         });
                         let calls = self.calls.len();
                         let refs = self.helper_refs.len();
-                        let args = self.call_arguments(depth)?;
+                        // A guarded read still takes an index, even when a
+                        // helper with the same name expects a callback.
+                        let target = helper.then_some(path).filter(|_| {
+                            after_parentheses(arguments).is_some_and(|tail| {
+                                let guarded = guard == Some(Guard::Lookup) && tail.starts_with(')');
+                                !guarded && !tail.starts_with("??")
+                            })
+                        });
+                        let args = self.arguments_for(depth, target)?;
                         let guarded = guard == Some(Guard::Lookup) && self.rest.starts_with(')');
                         if !guarded && !self.rest.starts_with("??") {
                             if self.rest.starts_with("?.") {
