@@ -14,6 +14,12 @@ Source preview. Add `--cors-origin https://app.example.org` to allow that origin
 
 The [CORS tests](tests/http-cors.mjs) exercise generated Workers, CGI and native HTTP. WebSocket origin checks stay separate. This flag does not authenticate users or protect private data.
 
+## Check a server session before reading attendance
+
+The [local example](examples/sessions/README.md) asks the host to verify each request. A Blasto rule checks the class assignment before a read. The [test](examples/sessions/check.mjs) covers expired and revoked sessions, different classes, lookup failures and simultaneous callers.
+
+The example uses an in-memory stand-in for the provider. Login, cookie issuance and revocation stay with the host. It changes no deployed access rules.
+
 ## Check JSON input before calling a route
 
 Source preview. A POST, PUT or PATCH handler can read a final interface parameter from a JSON body. Query parameters retain their numeric bounds. A handler that sends a body can return a record in the named response field. OpenAPI describes required, optional and nullable fields.
