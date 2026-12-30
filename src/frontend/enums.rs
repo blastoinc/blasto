@@ -939,19 +939,9 @@ function main(): void {
         for _ in 0..70 {
             value = format!("match (1) {{ _ => {value} }}");
         }
-        // This case deliberately reaches the parser's recursion limit. Give
-        // debug tests the same stack budget as the command-line compiler.
-        std::thread::Builder::new()
-            .stack_size(crate::COMPILER_STACK_BYTES)
-            .spawn(move || {
-                let error = translate(&format!(
-                    "function main(): void {{ console.log({value}); }}"
-                ))
-                .unwrap_err();
-                assert!(error.message.contains("too complex"));
-            })
-            .unwrap()
-            .join()
-            .unwrap();
+        let error = crate::frontend::depth_error(format!(
+            "function main(): void {{ console.log({value}); }}"
+        ));
+        assert!(error.message.contains("too complex"));
     }
 }
