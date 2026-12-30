@@ -19,6 +19,12 @@ Source preview. A browser build exposed one helper, so a page with three calcula
 
 `tests/browser.mjs` covers both functions, extreme floats, rejected values, mixed builds and rejected names. [language.blastospec](spec/language.blastospec) revision 87 records the rule for owner review. No website or package was published.
 
+## Check one seating rule in four web frameworks
+
+[React, Vue, Svelte and Next.js](examples/frameworks/) use the ticket desk's Blasto helper in a browser. Each framework owns the slider. A shared loader resolves the Wasm URL on the page origin, including the root-relative URL emitted by Next.js. The Next.js example is a static export with a client component.
+
+The Chromium tests open each production build, check the guest count at both ends and at the four-to-five boundary, and confirm the calculator disables its input when the Wasm download fails. No application or package was published.
+
 ## Keep MySQL connections on a Node.js server
 
 Source preview. The compiled host opened and closed a MySQL connection for every call. On a server that connects by address, each call paid for a new encrypted connection and a sign-in. The host now keeps up to ten connections for each address.
