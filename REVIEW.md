@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Package a Linux sale calculator
+
+The [desktop example](examples/desktop/README.md) places a Python window beside a checked native pricing library. The [tests](examples/desktop/test.py) compare 606 prices, verify package and input checks and exercise focus, keyboard controls and recovery after a mistake. Run with `--gui` for the window checks.
+
+The host still needs Python and Tk. The local folder has no installer or signing step. Other desktop platforms and mobile builds remain open.
+
 ## Call an exported calculation from C
 
 Source preview. Generate a header and a shared library for the host. The ABI passes integers by value, checks its version and input ranges and reports calculation failures with a status code. The application stays in a separate crate with unsafe code forbidden.

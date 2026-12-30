@@ -14,6 +14,8 @@ target/price
 
 The last command prints `400`. The kit contains `blasto.h` and `libblasto.so` on Linux. Keep the two files together. The exported symbol includes the ABI version, input types, output type and function name. A change to the signature requires relinking the caller.
 
+See the [Linux desktop example](../desktop/README.md) to call the same helper from a Python window.
+
 ## Check each call
 
 The first argument is `BLASTO_ABI_VERSION` (1). Pass each remaining integer as an `int64_t` so the library can check the original value before narrowing it. For this example, cents must fit in `u32` and the discount must be between 0 and 100. The bound in the helper's `@GET` annotation also applies to a native call. The library does no HTTP work.
