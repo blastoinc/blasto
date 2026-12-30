@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Remember a display preference in a Worker
+
+The [temperature example](examples/middleware/README.md) keeps a unit preference in a seven-day cookie. The host adds headers to successful same-origin HTTPS replies. It does not identify users or manage sign-in.
+
+The [local checks](examples/middleware/check.mjs) cover missing, duplicate and malformed cookies, cache controls and unchanged errors and preflights. Run them with browser sharing off and with one allowed origin.
+
 ## Package a Linux sale calculator
 
 The [desktop example](examples/desktop/README.md) places a Python window beside a checked native pricing library. The [tests](examples/desktop/test.py) compare 606 prices, verify package and input checks and exercise focus, keyboard controls and recovery after a mistake. Run with `--gui` for the window checks.

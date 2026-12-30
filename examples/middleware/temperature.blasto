@@ -1,0 +1,22 @@
+interface Reading { celsius: u16; fahrenheit: u16; }
+
+/// Show both readings, rounded to the nearest whole degree.
+@GET("/temperature", "reading", celsius <= 100)
+function temperature(celsius: u16): Reading {
+    const fahrenheit = (celsius * 9 + 2) / 5 + 32;
+    return { celsius, fahrenheit };
+}
+
+/// Choose the label for this browser.
+@POST("/units", "unit", fahrenheit <= 1)
+function units(fahrenheit: u8): string {
+    return fahrenheit === 1 ? "fahrenheit" : "celsius";
+}
+
+test(units(0) === "celsius");
+test(units(1) === "fahrenheit");
+
+function main(): void {
+    const reading = temperature(20);
+    console.log(reading.fahrenheit);
+}
