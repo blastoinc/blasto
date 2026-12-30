@@ -28,17 +28,19 @@ async function build(name, code, options = ['--release']) {
   const dir = join(cwd, 'bundle ' + number++)
   writeFileSync(file, code)
   run(['build', file, ...flags(name), ...options, '-o', dir])
-  assert.deepEqual(readdirSync(dir).sort(), ['blasto.mjs', 'program.wasm'])
+  assert.deepEqual(readdirSync(dir).sort(), ['blasto.d.mts', 'blasto.mjs', 'program.wasm'])
   const js = join(dir, 'blasto.mjs')
   const bytes = readFileSync(join(dir, 'program.wasm'))
-  for (const artifact of [bytes, readFileSync(js)]) {
+  const types = readFileSync(join(dir, 'blasto.d.mts'), 'utf8')
+  assert.deepEqual([...types.matchAll(/readonly "([^"]+)":/g)].map(m => m[1]), [name])
+  for (const artifact of [bytes, readFileSync(js), types]) {
     assert.ok(!artifact.includes('shop-example') && !artifact.includes('function main('))
   }
   const program = new WebAssembly.Module(bytes)
   const { Blasto } = await import(pathToFileURL(js).href)
   const api = await Blasto.load(program)
   assert.deepEqual(Object.keys(api), [name])
-  return { api, program, Blasto, bytes, dir }
+  return { api, program, Blasto, bytes, dir, types }
 }
 
 try {
@@ -120,7 +122,9 @@ function main(): void { console.log(fail(0)); }`)
     ['i16', -32768, 32767], ['i32', -2147483648, 2147483647],
     ['u64', 0n, 18446744073709551615n], ['i64', -9223372036854775808n, 9223372036854775807n],
   ]) {
-    const { api } = await build('echo', `function echo(n: ${type}): ${type} { return n; } function main(): void {}`)
+    const { api, types } = await build('echo', `function echo(n: ${type}): ${type} { return n; } function main(): void {}`)
+    const ts = typeof max
+    assert.ok(types.includes(`readonly "echo": (arg0: ${ts}) => ${ts};`))
     const one = typeof max === 'bigint' ? 1n : 1
     assert.equal(api.echo(min), min)
     assert.equal(api.echo(max), max)
@@ -311,6 +315,35 @@ export function label(n: u8, short: boolean): string { return short ? \`\${n}\` 
 export function other(): string { return "unused-kit-note"; }
 function main(): void { console.log(half(1.0)); }`)
   run(['build', file, ...flags('half'), '--function', 'label', '--release', '-o', kit])
+  const types = readFileSync(join(kit, 'blasto.d.mts'), 'utf8')
+  assert.ok(types.includes('readonly "half": (arg0: number) => number;'))
+  assert.ok(types.includes('readonly "label": (arg0: number, arg1: boolean) => string;'))
+  assert.ok(!types.includes('other'))
+  // CI supplies the pinned tsc. Standalone runs need only Node and Blasto.
+  if (process.argv[3]) {
+    writeFileSync(join(cwd, 'consumer.mts'), `
+import { Blasto, type BlastoExports } from './kit/blasto.mjs'
+const shop = await Blasto.load()
+const price: number = shop.half(7.5)
+const label: string = shop.label(2, false)
+declare const compiled: WebAssembly.Module
+const server: BlastoExports = await Blasto.load(compiled)
+await Blasto.load(new URL('./kit/program.wasm', import.meta.url))
+// @ts-expect-error missing a boolean
+shop.label(3)
+// @ts-expect-error invalid argument type
+shop.half('3')
+// @ts-expect-error wrong return type
+const wrong: number = shop.label(3, true)
+// @ts-expect-error an unselected export
+shop.other()
+// @ts-expect-error frozen at runtime
+shop.half = n => n
+`)
+    const checked = spawnSync(process.execPath, [resolve(process.argv[3]), '--strict', '--noEmit',
+      '--module', 'NodeNext', '--target', 'ES2022', 'consumer.mts'], { cwd, encoding: 'utf8' })
+    assert.equal(checked.status, 0, [checked.error, checked.stdout, checked.stderr].join('\n'))
+  }
   const kitBytes = readFileSync(join(kit, 'program.wasm'))
   assert.ok(!kitBytes.includes('unused-kit-note'))
   const kitProgram = new WebAssembly.Module(kitBytes)

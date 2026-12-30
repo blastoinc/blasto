@@ -782,7 +782,7 @@
     },
     {
       "id": "cli.run-build",
-      "rule": "blasto run compiles and runs. blasto build writes a file chosen with --emit as bin, asm, rust, server, cgi, worker, browser or, after 0.8.0, worker-module. --release optimizes, --target cross-compiles and -o sets the output. A normal build replaces an old output file, while Worker, Worker module and browser builds need a new directory. After 0.8.0, a browser build accepts --function up to 64 times, each name once, and JavaScript gets one method for each. A build with one function keeps its earlier signature and files.",
+      "rule": "blasto run compiles and runs. blasto build writes a file chosen with --emit as bin, asm, rust, server, cgi, worker, browser or, after 0.8.0, worker-module. --release optimizes, --target cross-compiles and -o sets the output. A normal build replaces an old output file, while Worker, Worker module and browser builds need a new directory. After 0.8.0, a browser build accepts --function up to 64 times, each name once, and JavaScript gets one method for each. A build with one function keeps its earlier Wasm signature. Browser builds include blasto.d.mts for the selected methods only. TypeScript sees bigint for 64-bit integers, number for other numbers, string for text and boolean for flags. The default loader names the sibling program.wasm with a literal URL relative to the module so bundlers can copy it.",
       "severity": "must"
     },
     {

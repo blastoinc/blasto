@@ -504,6 +504,24 @@ Open `http://127.0.0.1:8000/` to see **Two rows**. Change `5` to `4` in the page
 
 Try the [shopping list](https://github.com/blastoinc/blasto/tree/main/examples/shopping) in the repository. A Blasto template builds the page. The browser calls `shop.item(name, bought)`. The Blasto function uses a [helper that returns a record](https://github.com/blastoinc/blasto/blob/main/examples/shopping/list.blasto), then passes it to `JSON.stringify`. JavaScript reads the JSON and saves the item locally.
 
+### Check browser calls with TypeScript
+
+**Source preview.** Build the seating example above. The compiler also writes `blasto.d.mts` beside `blasto.mjs`. Keep all three files together in your project. TypeScript reads the declaration during development. Only the JavaScript and Wasm files need to reach the browser.
+
+For a Vite project, build into a new folder under `src`, such as `src/seat-kit`. Import the module from `src/main.ts`. Calling `load()` without a path lets Vite find and copy the Wasm file during a production build.
+
+```ts
+import { Blasto } from "./seat-kit/blasto.mjs";
+
+const shop = await Blasto.load();
+const answer: string = shop.seating(5);
+console.log(answer);
+```
+
+The page prints **Two rows** in the console. TypeScript rejects `shop.seating("5")` and calls to helpers you left out of the build. Use `import type { BlastoExports }` from the same module to name the loaded API. Choose TypeScript module resolution `bundler` or `NodeNext` and include the browser types.
+
+Use `bigint` for 64-bit integers and `number` for other integers and floats. The adapter still checks ranges and rejects non-finite numbers at runtime. For server rendering in Node.js, pass a compiled `WebAssembly.Module` to `Blasto.load`.
+
 ### Choose a browser function
 
 - In 0.5.0, keep browser code in a file without routes. Keep `main` for command-line use or leave it empty. The compiler checks it and the browser skips it. Choose one helper that returns a value with `--function`. The name `then` is reserved for JavaScript promises.

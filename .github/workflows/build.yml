@@ -220,6 +220,13 @@ jobs:
       - name: Compare AWS calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/aws_worker.mjs "$CLI"
+      - name: Test the React, Vue, Svelte and Next.js examples in Chrome
+        if: runner.os == 'Linux'
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          npm ci --prefix examples/frameworks --ignore-scripts --no-audit --no-fund
+          BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" npm test --prefix examples/frameworks
       - name: Compare signed S3, R2, SQS and AWS calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/signed_worker.mjs "$CLI"
@@ -250,10 +257,16 @@ jobs:
       - name: Read replies piece by piece in native programs and Workers
         if: runner.os == 'Linux'
         run: node tests/http_stream.mjs "$CLI"
+      - name: Test Vite imports in development and production
+        if: runner.os == 'Linux'
+        run: |
+          npm ci --prefix tools/vite-plugin --ignore-scripts --no-audit --no-fund
+          BLASTO="$PWD/$CLI" npm test --prefix tools/vite-plugin
+          BLASTO="$PWD/$CLI" npm run test:standalone --prefix tools/vite-plugin
       - name: Test JavaScript calls, the CGI ticket desk and the offline shopping list
         if: runner.os == 'Linux'
         run: |
-          node tests/browser.mjs "$CLI"
+          node tests/browser.mjs "$CLI" benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
           cargo test --locked --offline --test find_last -- --ignored
           cargo test --locked --offline --test stdlib_mock_server -- --ignored
           cargo test --locked --offline --test stdlib_sdk_mock -- --ignored

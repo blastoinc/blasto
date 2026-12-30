@@ -1,0 +1,14 @@
+{
+  "name": "@blasto/vite-plugin",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": "./index.mjs",
+  "scripts": {
+    "test": "node --test test.mjs",
+    "test:standalone": "node --test standalone.mjs"
+  },
+  "peerDependencies": {
+    "vite": "^7.0.0"
+  }
+}
