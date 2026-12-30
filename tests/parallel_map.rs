@@ -247,6 +247,60 @@ mod runtime {
     include!("../src/lists.rs.template");
     const BLASTO_LIMIT: i128 = 1_000_000;
     include!("../src/parallel.rs.template");
+    include!("../src/tasks.rs.template");
+
+    #[test]
+    fn background_work_starts_before_join_and_drop_waits_for_completion() {
+        use std::sync::mpsc::{channel, Receiver, Sender};
+        use std::time::Duration;
+        let (start, started) = channel();
+        let (go, wait) = channel();
+        let (done, finished) = channel();
+        fn worker((start, wait, done): (Sender<()>, Receiver<()>, Sender<()>)) {
+            start.send(()).unwrap();
+            wait.recv_timeout(Duration::from_secs(5)).unwrap();
+            done.send(()).unwrap();
+        }
+        let task = blasto_spawn(worker, (start, wait, done));
+        started.recv_timeout(Duration::from_secs(5)).unwrap();
+        go.send(()).unwrap();
+        drop(task);
+        finished.try_recv().unwrap();
+        assert_eq!(BLASTO_ACTIVE_TASKS.get(), 0);
+    }
+
+    #[test]
+    fn handles_and_parallel_maps_share_both_worker_limits() {
+        use std::panic::catch_unwind;
+        let mut jobs = Vec::new();
+        for n in 0..8 {
+            jobs.push(blasto_spawn(|x| x, n));
+        }
+        assert!(catch_unwind(|| blasto_spawn(|x| x, 0)).is_err());
+        assert!(catch_unwind(|| blasto_parallel_map(&[1], |x| x, 2)).is_err());
+        assert_eq!(jobs.pop().unwrap().join(), 7);
+        assert_eq!(blasto_parallel_map(&[1], |x| x, 2)[0], 1);
+        drop(jobs);
+        assert_eq!(BLASTO_ACTIVE_TASKS.get(), 0);
+        assert_eq!(BLASTO_WORKERS_LEFT.get(), Some(1024 - 9));
+        BLASTO_WORKERS_LEFT.set(Some(1));
+        assert_eq!(blasto_spawn(|x| x, 5).join(), 5);
+        assert!(catch_unwind(|| blasto_spawn(|x| x, 0)).is_err());
+        assert!(catch_unwind(|| blasto_parallel_map(&[1], |x| x, 2)).is_err());
+        BLASTO_REMAINING.set(BLASTO_LIMIT);
+        assert_eq!(BLASTO_WORKERS_LEFT.get(), Some(1024));
+    }
+
+    #[test]
+    fn a_worker_failure_during_unwinding_preserves_the_caller_failure() {
+        let error = std::panic::catch_unwind(|| {
+            let _job = blasto_spawn(|_| panic!("worker"), 0);
+            panic!("caller")
+        })
+        .unwrap_err();
+        assert_eq!(error.downcast_ref::<&str>(), Some(&"caller"));
+        assert_eq!(BLASTO_ACTIVE_TASKS.get(), 0);
+    }
 
     #[test]
     fn workers_overlap_and_share_a_launch_limit_that_resets() {
@@ -276,5 +330,135 @@ mod runtime {
         assert!(std::panic::catch_unwind(|| blasto_parallel_map(&[1], |n| n, 2)).is_err());
         BLASTO_REMAINING.set(BLASTO_LIMIT);
         assert_eq!(BLASTO_WORKERS_LEFT.get(), Some(1024));
+    }
+}
+
+#[test]
+fn task_inputs_are_evaluated_once_and_moved_to_a_named_worker() {
+    let source = r#"function quote(label: string): string {
+    const total = Task.spawn(double, first(5));
+    const name = Task.spawn(tag, label);
+    return Task.join(name) + Task.join(total).toString();
+}
+function first(n: u32): u32 { return n + 1; }
+function double(n: u32): u32 { return n * 2; }
+function tag(item: string): string { return item + " "; }
+test(quote("Tea") === "Tea 12");
+function main(): void { console.log(quote("Coffee")); }"#;
+    let result = report(source, "test", &["--coverage"], 0);
+    assert_eq!(result["tests"], 1);
+    for name in ["first", "double", "tag", "quote"] {
+        assert_eq!(result["coverage"]["calls"][name], 1, "{result}");
+    }
+    let output = invoke(source, "run", &[], 0);
+    assert_eq!(
+        String::from_utf8(output.stdout).unwrap().trim(),
+        "Coffee 12"
+    );
+}
+
+#[test]
+fn caller_task_and_parallel_map_share_one_budget() {
+    let source = r#"function count(n: u32): u32 {
+    for (let i = 0; i < n; i++) {}
+    return n;
+}
+function total(): u32 {
+    const job = Task.spawn(count, 3);
+    const local = count(2);
+    const mapped = [1, 2].parallelMap(count, 2);
+    return Task.join(job) + local + mapped[0] + mapped[1];
+}
+test(total() === 8);
+test(total() === 8);
+function main(): void {}"#;
+    assert_eq!(
+        report(source, "test", &["--loop-limit", "10"], 0)["tests"],
+        2
+    );
+    runtime_error(
+        source,
+        &["--loop-limit", "9"],
+        "loop limit exceeded (9 iterations)",
+    );
+}
+
+#[test]
+fn failed_tasks_propagate_on_explicit_join_and_early_return() {
+    let source = r#"function double(n: u8): u8 { return n * 2; }
+function total(): u8 {
+    const job = Task.spawn(double, 128);
+    return Task.join(job);
+}
+test(total() === 1);
+function main(): void { console.log(total()); }"#;
+    runtime_error(source, &["--release"], "overflow");
+    runtime_error(
+        &source.replace("Task.join(job)", "1"),
+        &["--release"],
+        "overflow",
+    );
+    let output = invoke(source, "run", &["--release"], 101);
+    assert!(String::from_utf8_lossy(&output.stderr).contains("multiplication overflow in double"));
+}
+
+#[test]
+fn workers_cannot_launch_tasks_or_nested_parallel_maps() {
+    let source = r#"function double(n: u32): u32 { return n * 2; }
+function work(n: u32): u32 {
+    const nested = Task.spawn(double, n);
+    return Task.join(nested);
+}
+function total(): u32 {
+    const job = Task.spawn(work, 3);
+    return Task.join(job);
+}
+test(total() === 6);
+function main(): void {}"#;
+    runtime_error(source, &[], "nested background tasks");
+    runtime_error(
+        &source.replace("test(total()", "test([3].parallelMap(work, 2)[0]"),
+        &[],
+        "nested background tasks",
+    );
+    let in_task = source
+        .replace("const nested = Task.spawn(double, n);", "")
+        .replace("Task.join(nested)", "[n].parallelMap(double, 2)[0]");
+    runtime_error(&in_task, &[], "nested parallel maps");
+}
+
+#[test]
+fn task_programs_reject_other_hosts_and_host_dependencies() {
+    let source = r#"export function double(n: u32): u32 { return n * 2; }
+@GET("/")
+export function price(): u32 {
+    const job = Task.spawn(double, 3);
+    return Task.join(job);
+}
+function main(): void { console.log(price()); }"#;
+    for args in [
+        &["--target", "wasm32-wasip1"][..],
+        &["--target", "x86_64-unknown-linux-gnu"],
+        &["--emit=server"],
+        &["--emit=browser", "--function", "price"],
+        &["--emit=native", "--function", "price"],
+        &["--emit=cgi"],
+        &["--emit=worker"],
+        &["--emit=worker-module"],
+    ] {
+        let error = invoke(source, "build", args, 1);
+        assert!(
+            String::from_utf8_lossy(&error.stderr).contains("Task.spawn requires a native CLI"),
+            "{args:?}: {error:?}"
+        );
+    }
+    for prefix in [
+        "import { readText } from \"blasto:fs\"; function read(): string { return readText(\"x\") ?? \"\"; }",
+        "import { slugify } from \"rust:slug@0.1\";",
+        "import { total } from \"rust:dylib:prices\";",
+        "rust { fn native() {} }",
+    ] {
+        let error = invoke(&format!("{prefix}\n{source}"), "build", &[], 1);
+        assert!(String::from_utf8_lossy(&error.stderr).contains("without blasto: imports"), "{error:?}");
     }
 }

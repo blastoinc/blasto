@@ -820,7 +820,7 @@ Test the same workload on physical phones and desktop hardware, in a browser and
 
 ### Concurrency is a separate choice
 
-**Source preview after 0.5.0.** Native command-line programs use one application thread by default. For independent list items, `values.parallelMap(n => n * 2, 2)` uses up to two workers and preserves input order. Use a literal worker count from 2 to 8. You cannot nest parallel maps or use them in servers, CGI or WebAssembly. Compare results with `map` before measuring any speed difference.
+**Source preview after 0.5.0.** Native command-line programs use one application thread by default. For independent list items, `values.parallelMap(n => n * 2, 2)` uses up to two workers and preserves input order. Use a literal worker count from 2 to 8. You cannot nest parallel maps or use them in servers, CGI or WebAssembly. Compare results with `map` before measuring any speed difference. After 0.8.0 a [background task](docs/language/syntax.md#start-a-background-calculation) can also use a worker for one calculation. Tasks and parallel maps share the worker and loop limits.
 
 Browsers and Cloudflare Workers schedule calls to WebAssembly. Each call is synchronous. After 0.8.0, [async helpers](docs/language/syntax.md#wait-for-a-calculation) support deferred calls and a single await on the calling thread. Wait for two calculations with `await Promise.all([left, right])` or cancel a saved call with `pending.cancel()` before it runs. Host I/O still blocks. The modes below describe proposed capabilities. The CLI does not accept `--mode`.
 

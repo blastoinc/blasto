@@ -706,7 +706,7 @@ pub fn compile(
     opt: &Options,
     check: bool,
 ) -> Result<PathBuf, Failure> {
-    if let Some((line, column)) = code.parallel_at {
+    if let Some((line, column)) = code.task_at.or(code.parallel_at) {
         if matches!(
             opt.emit,
             Emit::Server
@@ -716,11 +716,16 @@ pub fn compile(
                 | Emit::Native
                 | Emit::Cgi
         ) || opt.target.is_some()
+            || code.task_at.is_some() && !opt.rust_dylibs.is_empty()
         {
             let (path, line) = code.source_location(line);
             let error = Failure::new(
                 "target",
-                "parallelMap requires a native CLI build on this host. Use .map() on this target",
+                if code.task_at.is_some() {
+                    "Task.spawn requires a native CLI build on this host without linked Rust libraries"
+                } else {
+                    "parallelMap requires a native CLI build on this host. Use .map() on this target"
+                },
             )
             .at_line(line)
             .at_column(column);

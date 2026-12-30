@@ -842,6 +842,36 @@ async function main(): Promise<void> {
 - Both calculations share one thread and the caller's loop limit. The program gives each unfinished calculation a turn until both finish. They can take turns at an async helper's first wait and at nested waits. A long loop or a blocking call still holds up the other calculation.
 - A failure stops the pair. No background work remains. The [usual limits on a list](#check-the-list-size) apply to the combined result. Cancellation cannot interrupt a running helper or reverse completed actions.
 
+### Start a background calculation
+
+**Native CLI source preview after 0.8.0.** Start calculating shipping, add up the items and wait for the delivery price. This small order shows the steps. For a cheap calculation like this one, a direct call usually costs less than starting a thread.
+
+```blasto
+function shipping(boxes: u32): u32 {
+    return boxes * 3;
+}
+
+function total(items: u32, boxes: u32): u32 {
+    const delivery = Task.spawn(shipping, boxes);
+    const subtotal = items * 5;
+    return subtotal + Task.join(delivery);
+}
+
+test(total(4, 2) === 26);
+function main(): void {
+    console.log(total(4, 2));
+}
+```
+
+```output
+26
+```
+
+- Inside a synchronous helper that returns a value, save `Task.spawn(shipping, boxes)` in a local `const`. The caller evaluates the input once. A new worker can start immediately, while the caller continues. Pass a synchronous helper by its plain name. Give it one input and one result. Each can be a number, boolean or string. The worker owns its input.
+- Use `Task.join(delivery)` once to wait for the result. The result has the helper's declared type. The handle stays in its block. Leaving the block, including by an early return, waits for any unjoined tasks. If a worker fails, the whole calculation fails even when the result is unused. There is no cancellation or detached work.
+- Tasks and `.parallelMap()` share up to eight workers and 1,024 launches per run or individual test. A task holds its slot until joined. A worker cannot launch another worker. The caller and all workers share the loop limit. Exceeding a limit stops the calculation.
+- Use a native command-line program or test without `--target`, `blasto:` imports, Rust imports or Rust blocks. Keep launches out of `main`, void functions and async functions. Use [cooperative waits](#wait-for-two-calculations) for deferred work on one thread, including on WASI.
+
 ### Process list items in parallel
 
 **Native source preview after 0.5.0.** If each item takes a lot of work, you can split the list across CPU workers. For example, `[2, 3, 5].parallelMap(n => n * 2, 2)` produces `[4, 6, 10]` in that order. Use ordinary `.map()` for a small job like this. Starting threads takes time.
@@ -2364,6 +2394,7 @@ action  = (assign | call | cancel | print | fail | "break" | "continue" | "retur
 body    = block | action | rust_block [ ";" ]
 binding = declaration name [ ":" type ] "=" expr | json_guard
         | "const" name "=" local_arrow | "const" name "=" async_call
+        | "const" name "=" "Task.spawn" "(" name "," expr [ "," ] ")"
 local_arrow = "(" [ param { "," param } [ "," ] ] ")" ":" type "=>" arrow_body
 declaration = "const" | "let"
 assign  = update | name "[" expr "]" "=" expr
@@ -2433,7 +2464,8 @@ pending = ? name of a promise saved in a local const ?
 cancel  = pending "." "cancel" "(" ")"
 promise = async_call | pending
 pair    = "Promise.all" "(" "[" promise "," promise [ "," ] "]" [ "," ] ")"
-primary = "await" (promise | pair)
+task    = ? name of a local handle created by Task.spawn ?
+primary = "await" (promise | pair) | "Task.join" "(" task [ "," ] ")"
         | decimal | float | string | template | "true" | "false" | name | list | "(" expr ")"
         | object | call | conversion "(" expr ")" | new | match_value | enum_name "." interface_name [ args ]
         | rust_block | "rust" "(" item ")" "{" rust_code "}"

@@ -1331,6 +1331,19 @@
       ],
       "stdout": "10\n",
       "tests": 0
+    },
+    {
+      "name": "task-legacy-namespace",
+      "source": [
+        "function main(): void {",
+        "    const value = Task.spawn(2, 3);",
+        "    console.log(Task.join(value));",
+        "}",
+        "function Task.spawn(a: u32, b: u32): u32 { return a + b; }",
+        "function Task.join(n: u32): u32 { return n * 2; }"
+      ],
+      "stdout": "10\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -3401,6 +3414,164 @@
       ],
       "line": 2,
       "code": "parse"
+    },
+    {
+      "name": "reject-task-mut",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    let job = Task.spawn(twice, 3);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-task-wrong-type",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, \"3\");",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-task-double-join",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, 3);",
+        "    const result = Task.join(job);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 5
+    },
+    {
+      "name": "reject-task-read",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, 3);",
+        "    return job;",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-task-not-a-task",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    const job = 3;",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-task-shadow",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, 3);",
+        "    if (true) { const job = 2; return Task.join(job); }",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-task-async",
+      "source": [
+        "async function twice(n: u32): Promise<u32> { return n * 2; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, 3);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-task-void",
+      "source": [
+        "function twice(n: u32): void { console.log(n); }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, 3);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-task-arity",
+      "source": [
+        "function twice(n: u32, other: u32): u32 { return n + other; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, 3);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-task-borrow",
+      "source": [
+        "function twice(items: u32[]): u32 { return items.length; }",
+        "function total(): u32 {",
+        "    const job = Task.spawn(twice, [3]);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-task-local",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function total(): u32 {",
+        "    const fee = 1;",
+        "    const plus = (n: u32): u32 => n + fee;",
+        "    const job = Task.spawn(plus, 3);",
+        "    return Task.join(job);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 5
+    },
+    {
+      "name": "reject-task-main",
+      "source": [
+        "function twice(n: u32): u32 { return n * 2; }",
+        "function main(): void {",
+        "    const job = Task.spawn(twice, 3);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
     }
   ]
 }
