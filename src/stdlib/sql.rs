@@ -232,6 +232,7 @@ mod runtime {
         }
         assert_eq!(numeric(0, 1, 0, &[]), None);
         assert_eq!(blasto_sql_numeric(&[0, 1, 0, 0, 0, 0, 0, 0]), None);
+        assert_eq!(blasto_sql_numeric(&[0; 9]), None);
         assert_eq!(blasto_sql_numeric(&[]), None);
         let id: Vec<u8> = (0..16).collect();
         let text = "00010203-0405-0607-0809-0a0b0c0d0e0f";

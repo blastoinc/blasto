@@ -33,6 +33,12 @@ function answer(action: string, sql: string, values: string): string {
 }
 
 function main(action: string, sql: string, first: string, second: string): void {
+    if (action === "recover") {
+        execute("CREATE TEMP TABLE saved AS SELECT 7 AS n");
+        console.log(answer("query", sql, first));
+        console.log(answer("query", "SELECT n FROM saved", "[]"));
+        return;
+    }
     console.log(answer(action, sql, first));
     if (second !== "") {
         console.log(answer(action, sql, second));
@@ -54,7 +60,7 @@ await Promise.all(databases.map(async (url, index) => {
   const mark = number => postgres ? `$${number}` : '?'
   const call = async (action, sql, first = '[]', second = '') => {
     const env = { ...process.env, DATABASE_URL: url }
-    return (await run(join(folder, 'call'), [action, sql, first, second], { env })).stdout.trimEnd()
+    return (await run(join(folder, 'call'), [action, sql, first, second], { env, maxBuffer: 2 * 1024 * 1024 })).stdout.trimEnd()
   }
   const check = async (wanted, ...rest) =>
     assert.equal(await call(...rest), wanted, `${kind}: ${rest.join(' | ')}`)
@@ -92,6 +98,44 @@ await Promise.all(databases.map(async (url, index) => {
     // A refused call does not spoil the next one on the same connection.
     await check(`${wrong}\n1`, 'execute', price, '[5, 6]', '[8]')
     if (kind === 'sqlite') {
+      const limit = 1024 * 1024
+      const tooBig = '!the reply exceeds 1 MiB. Add a LIMIT to the query'
+      const special = '🍰\n"\\\t\u0001'
+      // Column order follows the first occurrence, with the last value.
+      const aliases = `SELECT 1 AS z, ? AS "day""one", NULL AS blank, X'00FF' AS data, 3 AS z`
+      await check(JSON.stringify([{ z: 3, 'day"one': special, blank: null, data: 'AP8=' }]),
+        'query', aliases, JSON.stringify([special]))
+      await check(tooBig, 'queryOne', 'SELECT zeroblob(?) AS data', JSON.stringify([limit]))
+      await check('[{"x":7}]', 'query', 'SELECT zeroblob(?) AS x, 7 AS x', JSON.stringify([limit]))
+      await check('!a column has a type this module cannot read. Cast it to text in the query',
+        'query', "SELECT CAST(X'FF' AS TEXT) AS x, 7 AS x")
+      await check('[]', 'query', 'SELECT 1 AS x WHERE 0')
+
+      // Count the backslash and n in every escaped newline, the quotes and
+      // the closing brackets. A single extra byte changes success to failure.
+      const text = "SELECT replace(hex(zeroblob(?)), '00', char(10)) || ? AS x"
+      for (const action of ['query', 'queryOne']) {
+        const overhead = action === 'query' ? '[{"x":""}]'.length : '{"x":""}'.length
+        const count = (limit - overhead) / 2
+        const exact = await call(action, text, JSON.stringify([count, '']))
+        assert.equal(Buffer.byteLength(exact), limit)
+        const reply = JSON.parse(exact)
+        assert.equal((action === 'query' ? reply[0] : reply).x, '\n'.repeat(count))
+        await check(tooBig, action, text, JSON.stringify([count, 'x']))
+      }
+
+      // The array needs its final bracket even when the next row fails.
+      const full = (limit - '[{"x":""}]'.length) / 2
+      await check(tooBig, 'query', `${text} UNION ALL SELECT abs(-9223372036854775808)`,
+        JSON.stringify([full, 'x']))
+
+      // The overflow in row 200 must never replace the earlier size error.
+      // A TEMP table only survives if the same SQLite connection is usable.
+      const many = `WITH RECURSIVE rows(n) AS (
+        SELECT 1 UNION ALL SELECT n + 1 FROM rows WHERE n < 200
+      ) SELECT CASE WHEN n = 200 THEN abs(-9223372036854775808)
+                    ELSE ? || hex(zeroblob(4096)) END AS value FROM rows`
+      await check(`${tooBig}\n[{"n":7}]`, 'recover', many, '["private value"]')
       await check('[{"a":1,"b":1}]', 'query', 'SELECT ?1 AS a, ?1 AS b', '[1]')
       await check('0', 'execute', 'CREATE TABLE a (b TEXT); CREATE INDEX c ON a (b); DROP TABLE a')
       // One statement can make the table for the next, with values too.

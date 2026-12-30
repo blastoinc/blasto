@@ -208,7 +208,8 @@ SQLite and D1 have no type for dates. They return the text or number you saved.
 
 - Send one SQL statement in each call. Calls can use different connections, so `BEGIN` in one call does not cover the next. Use [`transaction`](#change-two-things-together).
 - MySQL saves its work at once when a statement such as `CREATE TABLE` changes a table's shape. Leave those out of a transaction.
-- A statement with its values can hold up to 1 MiB. So can a reply. Add `LIMIT` to a query that could match many rows. The program loads every matching row before it checks the size.
+- A statement with its values can hold up to 1 MiB. A reply can also hold up to 1 MiB, including JSON quotes, escapes and punctuation.
+- Native `query` reads rows one at a time. If the reply grows too large, the call fails without returning partial data. A database driver can still hold a large row in memory. D1 loads all matching rows before checking the reply. Use `LIMIT` to request a small page and select only the columns you need.
 - Native programs cannot read some less common types, such as lists and time spans in PostgreSQL or shapes in MySQL. Cast them to text in the query, as in `sizes::text`.
 - MySQL reports text with a collation that ends in `_bin` as bytes, so it arrives as base64. The JSON and UUID columns of MariaDB do too. Write `CAST(note AS CHAR)` to get text.
 - A Worker cannot send a whole number above 9007199254740991. It reads larger ones from D1 with small errors. Cast them to text.
@@ -227,6 +228,7 @@ SQLite and D1 have no type for dates. They return the text or number you saved.
 | `the database rejected the statement with code ...` | The SQL. Look up the code in the guide for your database. D1 gives no code. |
 | `give one value for each placeholder in the SQL` | The list of values is as long as the SQL needs. |
 | `the change breaks a rule of the table` | A repeated, missing or disallowed value. |
+| `the reply exceeds 1 MiB. Add a LIMIT to the query` | Ask for fewer rows or smaller columns. |
 | `a column has a type this module cannot read` | Cast the column to text in the query. |
 | `write the statements as a JSON array ...` | Each item has `sql` and, if you need it, `params`. Nothing else. |
 

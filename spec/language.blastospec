@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 106,
+  "revision": 107,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -542,7 +542,7 @@
     },
     {
       "id": "stdlib.sql-columns",
-      "rule": "blasto:sql returns NULL as null, whole numbers and floats as numbers, BLOB and other bytes as base64, and dates, times, UUID, JSON and enum columns as text. NUMERIC and DECIMAL are text in PostgreSQL and MySQL, and numbers in SQLite and D1. BOOLEAN is true or false, or 1 or 0 in D1. Any other type fails and asks for a cast to text.",
+      "rule": "blasto:sql returns NULL as null, whole numbers and floats as numbers, BLOB and other bytes as base64, and dates, times, UUID, JSON and enum columns as text. NUMERIC and DECIMAL are text in PostgreSQL and MySQL, and numbers in SQLite and D1. BOOLEAN is true or false, or 1 or 0 in D1. Any other type fails and asks for a cast to text. After 0.8.0, native blasto:sql reads query rows incrementally. The reply limit is 1 MiB including JSON syntax, escaping and base64. An oversized reply fails without returning partial data. Worker D1 reads still buffer the results.",
       "severity": "must"
     },
     {

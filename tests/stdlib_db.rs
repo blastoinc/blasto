@@ -146,6 +146,10 @@ fn generated_sql_code_uses_sqlx_and_reads_the_address_when_it_runs() {
         "transaction.rollback().await",
         "transaction.commit().await",
         "query.bind(value)",
+        "query.fetch(",
+        "rows.try_next().await",
+        "row_buffer_size(1)",
+        "self.connection.close_on_drop()",
         "std::env::var(key)",
         "unwrap_or(\"DATABASE_URL\")",
         "url_env: Some(\"MENU_URL\")",
@@ -157,6 +161,7 @@ fn generated_sql_code_uses_sqlx_and_reads_the_address_when_it_runs() {
         assert!(rust.contains(part), "{part}");
     }
     assert!(!rust.contains("Err(\"the network is off"));
+    assert!(!rust.contains("fetch_all("));
     assert_eq!(rust.matches("fn blasto_sql_transport(").count(), 1);
     assert!(!rust.contains("fn blasto_mongodb_transport("));
 }

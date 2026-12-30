@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Limit native SQL replies while reading rows
+
+Source preview. Native `blasto:sql` consumes one result row at a time and checks the encoded size as it writes JSON. A reply can use up to 1 MiB. Any excess discards the entire reply. Keep using SQL limits for large queries. Drivers can allocate an entire row and D1 still buffers query results.
+
+[SQL tests](tests/sql_values.mjs) check the byte boundary, escaping, binary values, early termination and reuse of SQLite after a failed read. PostgreSQL and MySQL share the native code path. They need separate tests with running databases.
+
 ## Share a public HTTP response with a browser origin
 
 Source preview. Add `--cors-origin https://app.example.org` to allow that origin to read public API responses. The default remains off. A successful preflight checks the method, path and requested headers before returning 204. It skips the handler. No credentials are allowed.

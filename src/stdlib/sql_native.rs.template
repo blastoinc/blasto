@@ -60,7 +60,17 @@ fn blasto_sql_pool(key: &'static str) -> Result<BlastoSqlPool, String> {
         };
     }
     let pool = if url.starts_with("sqlite:") {
-        open!(sqlx::sqlite::SqlitePoolOptions).map(BlastoSqlPool::Sqlite)
+        // The SQLite worker otherwise queues up to 50 more rows, each of
+        // which can contain a large text or binary value.
+        url.parse::<sqlx::sqlite::SqliteConnectOptions>()
+            .map(|options| {
+                BlastoSqlPool::Sqlite(
+                    sqlx::sqlite::SqlitePoolOptions::new()
+                        .max_connections(connections)
+                        .acquire_timeout(wait)
+                        .connect_lazy_with(options.row_buffer_size(1)),
+                )
+            })
     } else if url.starts_with("mysql:") {
         open!(sqlx::mysql::MySqlPoolOptions).map(BlastoSqlPool::MySql)
     } else {
@@ -151,6 +161,81 @@ impl sqlx::Encode<'_, sqlx::Postgres> for BlastoSqlUnknown {
 }
 
 const BLASTO_SQL_COUNT: &str = "give one value for each placeholder in the SQL";
+
+// A cancelled read must not make a pooled network connection drain the
+// remaining rows before its next use. SQLite stops its worker when the
+// receiver is dropped. Keep that connection, including in-memory tables.
+struct BlastoSqlRead<'a, DB: sqlx::Database> {
+    connection: &'a mut sqlx::pool::PoolConnection<DB>,
+    complete: bool,
+}
+
+impl<DB: sqlx::Database> Drop for BlastoSqlRead<'_, DB> {
+    fn drop(&mut self) {
+        if !self.complete && DB::NAME != "SQLite" {
+            self.connection.close_on_drop();
+        }
+    }
+}
+
+// Text and binary columns can exceed the whole reply. Borrow them directly
+// from the current row instead of copying them into a JSON object.
+enum BlastoSqlCell<'a> {
+    Text(&'a str),
+    Bytes(&'a [u8]),
+    Value(serde_json::Value),
+}
+
+// Count actual UTF-8 bytes, including JSON escapes and punctuation. An error
+// drops the private buffer, so a caller never receives a partial reply.
+#[derive(Default)]
+struct BlastoSqlReply(Vec<u8>);
+
+impl BlastoSqlReply {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), &'static str> {
+        if bytes.len() > BLASTO_SQL_LIMIT - self.0.len() {
+            return Err(BLASTO_SQL_REPLY);
+        }
+        self.0.extend_from_slice(bytes);
+        Ok(())
+    }
+
+    fn write_cell(&mut self, cell: BlastoSqlCell<'_>) -> Result<(), &'static str> {
+        use std::io::Write;
+
+        match cell {
+            BlastoSqlCell::Text(text) => {
+                if text.len() > BLASTO_SQL_LIMIT - self.0.len() {
+                    return Err(BLASTO_SQL_REPLY);
+                }
+                serde_json::to_writer(self, text).map_err(|_| BLASTO_SQL_REPLY)
+            }
+            BlastoSqlCell::Bytes(bytes) => {
+                let engine = &base64::engine::general_purpose::STANDARD;
+                let text = base64::display::Base64Display::new(bytes, engine);
+                write!(self, "\"{text}\"").map_err(|_| BLASTO_SQL_REPLY)
+            }
+            BlastoSqlCell::Value(value) => {
+                serde_json::to_writer(self, &value).map_err(|_| BLASTO_SQL_REPLY)
+            }
+        }
+    }
+
+    fn finish(self) -> Result<String, String> {
+        String::from_utf8(self.0).map_err(|_| BLASTO_SQL_COLUMN.into())
+    }
+}
+
+impl std::io::Write for BlastoSqlReply {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.append(bytes).map_err(std::io::Error::other)?;
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
 
 // Each database has its own types in sqlx, so write the steps once here.
 macro_rules! blasto_sql_run_on {
@@ -265,20 +350,44 @@ macro_rules! blasto_sql_run_on {
         let mut connection = pool.acquire().await.map_err(reason)?;
         check!(connection, &$request.sql, &values)?;
         let query = prepare!(&$request.sql, &values);
-        let object = |row: &<$db as sqlx::Database>::Row| -> Result<serde_json::Value, String> {
+        let object = |row: &<$db as sqlx::Database>::Row,
+                      reply: &mut BlastoSqlReply|
+         -> Result<(), String> {
             use sqlx::{Column, Row, ValueRef};
 
-            let mut fields = serde_json::Map::new();
+            // Match serde_json's insertion order for duplicate names. The
+            // first column sets the position, the last supplies the value.
+            let mut columns = std::collections::HashMap::new();
             for (index, column) in row.columns().iter().enumerate() {
-                let raw = row.try_get_raw(index).map_err(|_| BLASTO_SQL_COLUMN)?;
-                let value = if raw.is_null() {
-                    serde_json::Value::Null
-                } else {
-                    $cell(row, index).ok_or(BLASTO_SQL_COLUMN)?
-                };
-                fields.insert(column.name().to_owned(), value);
+                if let Some(previous) = columns.insert(column.name(), index) {
+                    // As before, even a replaced column must be readable.
+                    let raw = row.try_get_raw(previous).map_err(|_| BLASTO_SQL_COLUMN)?;
+                    if !raw.is_null() {
+                        $cell(row, previous).ok_or(BLASTO_SQL_COLUMN)?;
+                    }
+                }
             }
-            Ok(serde_json::Value::Object(fields))
+            reply.append(b"{")?;
+            let mut first = true;
+            for column in row.columns() {
+                let Some(index) = columns.remove(column.name()) else {
+                    continue;
+                };
+                if !first {
+                    reply.append(b",")?;
+                }
+                first = false;
+                reply.write_cell(BlastoSqlCell::Text(column.name()))?;
+                reply.append(b":")?;
+                let raw = row.try_get_raw(index).map_err(|_| BLASTO_SQL_COLUMN)?;
+                if raw.is_null() {
+                    reply.append(b"null")?;
+                } else {
+                    reply.write_cell($cell(row, index).ok_or(BLASTO_SQL_COLUMN)?)?;
+                }
+            }
+            reply.append(b"}")?;
+            Ok(())
         };
         match $request.action {
             "execute" => {
@@ -286,14 +395,44 @@ macro_rules! blasto_sql_run_on {
                 Ok(done.rows_affected().to_string())
             }
             "queryOne" => {
-                let row = query.fetch_optional(&mut *connection).await.map_err(reason)?;
+                let row = query
+                    .fetch_optional(&mut *connection)
+                    .await
+                    .map_err(reason)?;
                 let row = row.ok_or("no row matched")?;
-                blasto_sql_text(object(&row)?.to_string())
+                let mut reply = BlastoSqlReply::default();
+                object(&row, &mut reply)?;
+                reply.finish()
             }
             _ => {
-                let rows = query.fetch_all(&mut *connection).await.map_err(reason)?;
-                let rows: Result<Vec<_>, String> = rows.iter().map(object).collect();
-                blasto_sql_text(serde_json::Value::Array(rows?).to_string())
+                use futures_util::TryStreamExt;
+
+                let mut read = BlastoSqlRead {
+                    connection: &mut connection,
+                    complete: false,
+                };
+                let mut rows = query.fetch(&mut **read.connection);
+                let mut reply = BlastoSqlReply::default();
+                reply.append(b"[")?;
+                let mut count = 0;
+                while let Some(row) = rows.try_next().await.map_err(reason)? {
+                    if count != 0 {
+                        reply.append(b",")?;
+                    }
+                    object(&row, &mut reply)?;
+                    // Reserve the closing bracket before polling another row.
+                    if reply.0.len() == BLASTO_SQL_LIMIT {
+                        return Err(BLASTO_SQL_REPLY.into());
+                    }
+                    count += 1;
+                    // Let the timeout run even when rows are always ready.
+                    if count % 256 == 0 {
+                        tokio::task::yield_now().await;
+                    }
+                }
+                read.complete = true;
+                reply.append(b"]")?;
+                reply.finish()
             }
         }
     }};
@@ -332,7 +471,7 @@ async fn blasto_sql_run(request: &BlastoSqlRequest) -> Result<String, String> {
 fn blasto_sql_postgres_cell(
     row: &sqlx::postgres::PgRow,
     index: usize,
-) -> Option<serde_json::Value> {
+) -> Option<BlastoSqlCell<'_>> {
     use sqlx::postgres::PgTypeKind;
     use sqlx::types::chrono::{DateTime, NaiveDate, NaiveDateTime, NaiveTime, Utc};
     use sqlx::{Row, TypeInfo, ValueRef};
@@ -344,7 +483,7 @@ fn blasto_sql_postgres_cell(
             row.try_get_unchecked::<$kind, _>(index).ok()?
         };
     }
-    Some(match info.name() {
+    let value = match info.name() {
         "BOOL" => read!(bool).into(),
         "INT2" => read!(i16).into(),
         "INT4" => read!(i32).into(),
@@ -353,25 +492,30 @@ fn blasto_sql_postgres_cell(
         "FLOAT4" => blasto_sql_short(read!(f32)),
         "FLOAT8" => blasto_sql_decimal(read!(f64)),
         "NUMERIC" => blasto_sql_numeric(raw.as_bytes().ok()?)?.into(),
-        "TEXT" | "VARCHAR" | "CHAR" | "NAME" | "UNKNOWN" | "citext" => read!(String).into(),
-        "BYTEA" => blasto_sql_base64(raw.as_bytes().ok()?),
+        "TEXT" | "VARCHAR" | "CHAR" | "NAME" | "UNKNOWN" | "citext" => {
+            return Some(BlastoSqlCell::Text(read!(&str)))
+        }
+        "BYTEA" => return Some(BlastoSqlCell::Bytes(raw.as_bytes().ok()?)),
         "UUID" => blasto_sql_uuid(raw.as_bytes().ok()?)?.into(),
         "DATE" => read!(NaiveDate).to_string().into(),
         "TIME" => read!(NaiveTime).to_string().into(),
         "TIMESTAMP" => blasto_sql_moment(read!(NaiveDateTime)).into(),
         "TIMESTAMPTZ" => (blasto_sql_moment(read!(DateTime<Utc>).naive_utc()) + "Z").into(),
-        "JSON" => read!(String).into(),
+        "JSON" => return Some(BlastoSqlCell::Text(read!(&str))),
         "JSONB" => {
             // The first byte is a version number.
             let text = raw.as_bytes().ok()?.strip_prefix(&[1])?;
-            std::str::from_utf8(text).ok()?.into()
+            return Some(BlastoSqlCell::Text(std::str::from_utf8(text).ok()?));
         }
-        _ if matches!(info.kind(), PgTypeKind::Enum(_)) => read!(String).into(),
+        _ if matches!(info.kind(), PgTypeKind::Enum(_)) => {
+            return Some(BlastoSqlCell::Text(read!(&str)))
+        }
         _ => return None,
-    })
+    };
+    Some(BlastoSqlCell::Value(value))
 }
 
-fn blasto_sql_mysql_cell(row: &sqlx::mysql::MySqlRow, index: usize) -> Option<serde_json::Value> {
+fn blasto_sql_mysql_cell(row: &sqlx::mysql::MySqlRow, index: usize) -> Option<BlastoSqlCell<'_>> {
     use sqlx::types::chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
     use sqlx::{Row, TypeInfo, ValueRef};
 
@@ -382,7 +526,7 @@ fn blasto_sql_mysql_cell(row: &sqlx::mysql::MySqlRow, index: usize) -> Option<se
             row.try_get_unchecked::<$kind, _>(index).ok()?
         };
     }
-    Some(match info.name() {
+    let value = match info.name() {
         // MySQL saves BOOLEAN as TINYINT(1).
         "BOOLEAN" => read!(bool).into(),
         "TINYINT" | "SMALLINT" | "MEDIUMINT" | "INT" | "BIGINT" => read!(i64).into(),
@@ -395,19 +539,20 @@ fn blasto_sql_mysql_cell(row: &sqlx::mysql::MySqlRow, index: usize) -> Option<se
         "DATETIME" => blasto_sql_moment(read!(NaiveDateTime)).into(),
         "TIMESTAMP" => (blasto_sql_moment(read!(DateTime<Utc>).naive_utc()) + "Z").into(),
         "DECIMAL" | "CHAR" | "VARCHAR" | "TINYTEXT" | "TEXT" | "MEDIUMTEXT" | "LONGTEXT"
-        | "ENUM" | "SET" | "JSON" => read!(String).into(),
+        | "ENUM" | "SET" | "JSON" => return Some(BlastoSqlCell::Text(read!(&str))),
         "BINARY" | "VARBINARY" | "TINYBLOB" | "BLOB" | "MEDIUMBLOB" | "LONGBLOB" => {
-            blasto_sql_base64(read!(&[u8]))
+            return Some(BlastoSqlCell::Bytes(read!(&[u8])))
         }
         _ => return None,
-    })
+    };
+    Some(BlastoSqlCell::Value(value))
 }
 
 // SQLite lets any column hold any value, so ask the value for its type.
 fn blasto_sql_sqlite_cell(
     row: &sqlx::sqlite::SqliteRow,
     index: usize,
-) -> Option<serde_json::Value> {
+) -> Option<BlastoSqlCell<'_>> {
     use sqlx::{Column, Row, TypeInfo, ValueRef};
 
     let raw = row.try_get_raw(index).ok()?;
@@ -416,7 +561,7 @@ fn blasto_sql_sqlite_cell(
             row.try_get_unchecked::<$kind, _>(index).ok()?
         };
     }
-    Some(match raw.type_info().name() {
+    let value = match raw.type_info().name() {
         "INTEGER" => {
             let value = read!(i64);
             let bool = row.column(index).type_info().name() == "BOOLEAN";
@@ -427,18 +572,11 @@ fn blasto_sql_sqlite_cell(
             }
         }
         "REAL" => blasto_sql_decimal(read!(f64)),
-        "TEXT" => read!(String).into(),
-        "BLOB" => blasto_sql_base64(read!(&[u8])),
+        "TEXT" => return Some(BlastoSqlCell::Text(read!(&str))),
+        "BLOB" => return Some(BlastoSqlCell::Bytes(read!(&[u8]))),
         _ => return None,
-    })
-}
-
-fn blasto_sql_base64(bytes: &[u8]) -> serde_json::Value {
-    use base64::Engine;
-
-    base64::engine::general_purpose::STANDARD
-        .encode(bytes)
-        .into()
+    };
+    Some(BlastoSqlCell::Value(value))
 }
 
 // JSON has no way to write these three as numbers.
