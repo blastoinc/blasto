@@ -154,27 +154,36 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `tally(words);`, where the helper returns a Map or a Set.
+    /// `tally(words);`, where the helper returns a list, Map or Set.
     fn at_collection_call(&self) -> bool {
-        let Some(name) = self.helper_call_name() else {
+        let Some((name, arguments)) = self.helper_call_start() else {
             return false;
         };
         self.signatures
             .and_then(|all| all.get(name))
             .is_some_and(|sig| sig.returns_collection)
-            && self
-                .rest
-                .strip_prefix(name)
-                .and_then(after_parentheses)
-                .is_some_and(|rest| rest.starts_with(';'))
+            && after_parentheses(arguments).is_some_and(|rest| rest.starts_with(';'))
     }
 
     /// A helper returns its own copy, never a view of a local collection.
-    pub(super) fn returned_value(&self, result: &str, value: String) -> String {
+    pub(super) fn return_expression(&mut self, result: &str) -> Parsed<String> {
+        if !self.numeric_only {
+            if result.ends_with("[]") {
+                // Use the same ownership and literal hints as a list stored in a record.
+                return self.item(0, Some(result));
+            }
+            if self.take("{") {
+                return self.object_literal(0, Some(result));
+            }
+        }
+        let value = self.expression(0)?;
         if is_collection(result) && self.owned {
-            format!("blasto_owned::<{}, _>({value})", rust_type(result, true))
+            Ok(format!(
+                "blasto_owned::<{}, _>({value})",
+                rust_type(result, true)
+            ))
         } else {
-            value
+            Ok(value)
         }
     }
 

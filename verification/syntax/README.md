@@ -10,6 +10,8 @@ Use the source build below for [sharing a public calculation](../../docs/languag
 
 Each accepted program must print the same answer on native Linux and WebAssembly (WASI). The checks cover typed inputs, functions, booleans, strings, arithmetic, namespaces, tests, interfaces, arrays, conditions, assignments and loops. They include early returns, string interpolation and array methods. In the greeting example a missing guest becomes `friend` because the program supplies that fallback. Mixing text and a number with `+` must fail. Rejected programs must fail `check` with the expected error category and source line. Diagnostic wording can improve.
 
+In the source preview after 0.8.0, [a helper returns a list of prices](../../docs/language/syntax.md#return-a-list-from-a-function). Adding a price to the result leaves the original list unchanged. Returning a list with the wrong item type must fail.
+
 The search cases cover empty lists, the first matching item and what happens when nothing matches. One case puts a zero after the answer. If the search keeps dividing after it knows the result, the program fails. Another checks that a matching `false` counts as a real value.
 
 The [guest list](../../examples/guest-names.blasto) in the source preview after 0.5.0 passes helpers by name. The cases check an empty list with a starting total and reject a local value, a library method, an immediate call and an anonymous function declaration in the callback position.

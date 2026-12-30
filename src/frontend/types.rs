@@ -98,7 +98,7 @@ pub(super) fn public_type(ty: &str) -> Cow<'_, str> {
     match ty {
         "str" => "string".into(),
         "bool" => "boolean".into(),
-        _ if !ty.contains(['<', '$']) => ty.into(),
+        _ if !ty.contains(['<', '$', '[']) => ty.into(),
         _ => map_names(ty, |word| match word {
             "str" => "string".into(),
             "bool" => "boolean".into(),
@@ -261,7 +261,7 @@ impl<'a> Parser<'a> {
     }
 
     /// `[]` after a type inside another type, once for each level.
-    fn nested_array(&mut self, mut ty: Cow<'a, str>) -> Parsed<Cow<'a, str>> {
+    pub(super) fn nested_array(&mut self, mut ty: Cow<'a, str>) -> Parsed<Cow<'a, str>> {
         let mut levels = 0;
         while self.take("[") {
             self.expect("]")?;

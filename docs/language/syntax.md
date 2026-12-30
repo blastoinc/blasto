@@ -585,6 +585,33 @@ function main(): void {
 - You can pass a list of strings, booleans or records. Write tests directly in the file. Automatic expression repair skips files with list parameters.
 - A helper can read a list internally even when your program starts in `main`, a web route or a JavaScript call. Those entry points still take individual values.
 
+### Return a list from a function
+
+**Source preview after 0.8.0.** Keep prices up to $4. Adding a new price to the result leaves the original three prices alone.
+
+```blasto
+function affordable(prices: u32[], limit: u32): u32[] {
+    return prices.filter(price => price <= limit);
+}
+
+test(affordable([2, 5, 4], 1).length === 0);
+
+function main(): void {
+    const prices = [2, 5, 4];
+    let offers = affordable(prices, 4);
+    offers.push(3);
+    console.log(JSON.stringify(offers));
+    console.log(JSON.stringify(prices));
+}
+```
+
+```output
+[2,4,3]
+[2,5,4]
+```
+
+Use `return [];` for an empty list. If a helper takes one item and returns a list, pass it to `flatMap` to combine the results in order. The result owns its items, even when a function returns a list parameter directly. The usual [list limits](#growable-list-limits) apply. A route or a browser function can call this helper and return `JSON.stringify(offers)` to share the list as text.
+
 ### Read the last shopping item
 
 **Source preview after 0.5.0.** Tea is last on the shopping list. For an empty list, show `Empty`.
@@ -922,7 +949,7 @@ true
 ### Growable list limits
 
 - `const values = [1, 2];` makes a fixed list. `let values = [1, 2];` makes a growable one. An explicit type such as `const values: u32[] = [];` allows changes to the list while keeping the variable bound to that list.
-- Use one item type per list. Choose an integer type, `string`, `boolean` or a record. A [helper can read a list](#pass-a-list-to-a-function). You cannot return a bare list from a function. In a source build after 0.6.0 you can [nest lists and store them in records](types.md#put-records-and-lists-inside-each-other).
+- Use one item type per list. Choose an integer type, `string`, `boolean` or a record. A [helper can read a list](#pass-a-list-to-a-function). In the source preview after 0.8.0, a helper can also [return a list](#return-a-list-from-a-function). In a source build after 0.6.0 you can [nest lists and store them in records](types.md#put-records-and-lists-inside-each-other).
 - Each growable list holds up to 1,024 items and 1 MiB of UTF-8 text in total, including text in record fields. Removing an item frees its place and its share of the text limit. A plain update stops the calculation when it exceeds either limit.
 - Read `cart.length` for the current count. Use `cart.includes("Milk")` to check whether a list of strings contains that exact item. Use `if (const item = cart[i])` when an item might be missing. It also works on a read-only view. Reading, assigning or removing at a missing position stops the calculation. To handle a missing value in one line, use `const first = names[0] ?? "No guests";`. Blasto only evaluates the fallback when the position is missing.
 - Use `for...of` or `JSON.stringify` with either kind of list. A list of strings also works with `.join("")` and template loops.
@@ -2089,7 +2116,7 @@ limits  = lower [ "&&" upper ] | upper [ "&&" lower ]
 lower   = name ">=" decimal
 upper   = name "<=" decimal
 helper  = [ route ] calculation | signature ":" "void" block
-calculation = [ "export" ] signature ":" (item | collection) block
+calculation = [ "export" ] signature ":" type block
 signature = "function" helper_name [ type_params ] "(" [ param { "," param } ] ")"
 helper_name = name [ "." name ]
 param   = name ":" type

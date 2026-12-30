@@ -49,6 +49,12 @@ Source preview. The compiled host opened and closed a MySQL connection for every
 
 `tests/mysql_worker.mjs` checks this on a real server: what a call can leave behind, twelve calls at once, closed and killed connections, and a program that ends by itself.
 
+## Return lists from helpers
+
+A helper can now return a list directly in the source preview. The caller owns the result. List arguments remain borrowed, and the existing item and text limits apply. Native and WASI checks include a filter that returns two prices, followed by a caller edit that leaves the source list unchanged. Tests cover early returns, typed empty lists, generic helpers and invalid result types. This does not change the HTTP route contract. Revision 89 of the language spec includes the new result type.
+
+On Rust 1.93.1, the deep match test overflowed the default debug test thread stack. It now runs with the same 16 MiB stack as the compiler and still requires the original nesting diagnostic. The compiler stack size and nesting limit are unchanged.
+
 ## Send a file of any size to S3
 
 Source preview. `link("PUT", bucket, key)` in `blasto:s3` returns a signed address that another program can use for that one file until it expires. A file passes through a Blasto program as text, so it could hold at most 16 MiB, or 4 MiB in a Worker. With a link, the file never enters the program. Blasto Pulse, Command Center and Blasto Core need this for large files.

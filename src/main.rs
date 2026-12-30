@@ -827,12 +827,14 @@ fn new_project(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+const COMPILER_STACK_BYTES: usize = 16 * 1024 * 1024;
+
 fn main() -> ExitCode {
     // Deep but limited nesting must report a diagnostic instead of overflowing
     // the smaller default main-thread stack on Windows debug builds.
     match std::thread::Builder::new()
         .name("blasto".into())
-        .stack_size(16 * 1024 * 1024)
+        .stack_size(COMPILER_STACK_BYTES)
         .spawn(run_cli)
     {
         Ok(worker) => worker.join().unwrap_or(ExitCode::FAILURE),

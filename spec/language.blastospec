@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 88,
+  "revision": 89,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -93,7 +93,7 @@
     },
     {
       "id": "decl.helper-lists",
-      "rule": "A helper can take a list or a record and can return a record. It cannot return a list. A list argument is a read-only view and is not copied. After 0.6.0, a helper can also take and return an enum, bytes, a map or a set.",
+      "rule": "A helper can take a list or a record and can return a record. After 0.8.0 it can also return an owned list. Editing the result leaves the input unchanged. A list argument is a read-only view and is not copied. After 0.6.0, a helper can also take and return an enum, bytes, a map or a set.",
       "severity": "must"
     },
     {
@@ -178,7 +178,7 @@
     },
     {
       "id": "type.lists",
-      "rule": "A list holds one item type, which is an integer type, string, boolean or a record. After 0.6.0, an item can also be a float, bytes, an enum, a list, a map or a set, and a list can be stored in a record, enum, map or list, as in u32[][]. A helper cannot return a list by itself.",
+      "rule": "A list holds one item type, which is an integer type, string, boolean or a record. After 0.6.0, an item can also be a float, bytes, an enum, a list, a map or a set, and a list can be stored in a record, enum, map or list, as in u32[][]. After 0.8.0 a helper may return a list, including from an early return, with the same limits as other growable lists.",
       "severity": "must"
     },
     {
