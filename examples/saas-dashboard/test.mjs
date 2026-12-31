@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { cli, rules, source } from './rules.mjs'
+import { openDashboard } from './server.mjs'
+
+const run = (bin, ...args) => execFileSync(bin, args, { encoding: 'utf8', timeout: 120000 })
+
+test('the same six overage rules pass on native, WASI and the loaded module', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage-check-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const spec = fileURLToPath(new URL('usage.blastospec', import.meta.url))
+  const { version, operation, revision, inputs, output, examples } = JSON.parse(readFileSync(spec))
+  const wasi = fileURLToPath(new URL('../../tests/wasi.mjs', import.meta.url))
+  run(cli, 'spec', 'check', spec)
+  for (const target of ['blasto-native', 'blasto-wasi']) {
+    const wasm = target === 'blasto-wasi'
+    const flags = wasm ? ['--target', 'wasm32-wasip1'] : []
+    const binary = join(dir, wasm ? 'usage.wasm' : process.platform === 'win32' ? 'usage.exe' : 'usage')
+    run(cli, 'test', source, ...flags)
+    run(cli, 'build', source, ...flags, '-o', binary)
+    const results = examples.map(({ id, inputs, expected }) => {
+      const { used, included } = inputs
+      const args = [String(used), String(included)]
+      const text = wasm ? run(process.execPath, '--no-warnings', wasi, binary, ...args) : run(binary, ...args)
+      assert.equal(text.trim(), String(expected), target + ' ' + id)
+      assert.equal(rules.overage(used, included), expected)
+      return { id, inputs, actual: Number(text) }
+    })
+    const report = join(dir, target + '.json')
+    writeFileSync(report, JSON.stringify({ version, operation, revision, target, inputs, output, results }))
+    run(cli, 'spec', 'check', spec, '--results', report, '--target', target)
+  }
+})
+
+function get(app, path, { headers, method, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const req = request(app.url, { path, method, headers, timeout: 5000 }, res => {
+      let text = ''
+      res.setEncoding('utf8')
+      res.on('data', part => { text += part })
+      res.on('error', reject)
+      res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, text }))
+    })
+    req.on('timeout', () => req.destroy(new Error('Local request timed out')))
+    req.on('error', reject)
+    req.end(body)
+  })
+}
+
+const latest = '/api/usage?workspace=harbor&week=latest'
+const previous = '/api/usage?workspace=harbor&week=previous'
+const spruce = '/api/usage?workspace=spruce&week=latest'
+
+test('all four reports use their own daily values and plan', async t => {
+  const app = await openDashboard()
+  t.after(app.close)
+  for (const [workspace, week, included, used, remaining, extra, cents, percent] of [
+    ['harbor', 'latest', 1000, 780, 220, 0, 0, 78],
+    ['harbor', 'previous', 1000, 1000, 0, 0, 0, 100],
+    ['spruce', 'latest', 600, 700, 0, 100, 800, 100],
+    ['spruce', 'previous', 600, 0, 600, 0, 0, 0],
+  ]) {
+    const response = await get(app, '/api/usage?workspace=' + workspace + '&week=' + week)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers['cache-control'], 'no-store')
+    assert.equal(response.headers['content-type'], 'application/json')
+    const { daily, ...rest } = JSON.parse(response.text)
+    assert.equal(daily.length, 7)
+    assert.equal(daily.reduce((a, b) => a + b), used)
+    assert.deepEqual(rest, { workspace, week, included, totals: { used, remaining, extra, cents, percent } })
+  }
+})
+
+test('only local GETs with one known workspace and week are served', async t => {
+  const app = await openDashboard()
+  t.after(app.close)
+  assert.equal(new URL(app.url).hostname, '127.0.0.1')
+  for (const path of ['/', '/style.css', '/client.js']) {
+    const page = await get(app, path)
+    assert.equal(page.status, 200)
+    assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/)
+  }
+  assert.equal((await get(app, '/usage.blasto')).status, 404)
+  assert.equal((await get(app, latest, { method: 'POST' })).status, 405)
+  assert.equal((await get(app, latest, { headers: { Host: 'example.test' } })).status, 403)
+  assert.equal((await get(app, latest, { headers: { Origin: 'https://example.test' } })).status, 403)
+  assert.equal((await get(app, latest, { headers: { 'Sec-Fetch-Site': 'cross-site' } })).status, 403)
+  assert.equal((await get(app, latest, { headers: { 'Content-Length': 1 }, body: 'x' })).status, 400)
+  for (const query of ['', '?workspace=harbor', '?workspace=__proto__&week=latest',
+    '?workspace=unknown&week=latest', '?workspace=%68arbor&week=latest',
+    '?workspace=harbor&week=next', '?workspace=harbor&week=latest&week=previous',
+    '?workspace=spruce&workspace=harbor&week=latest', '?workspace=harbor&week=latest&extra=1']) {
+    const reply = await get(app, '/api/usage' + query)
+    assert.equal(reply.status, 400)
+    assert.equal(reply.text, '')
+  }
+  assert.equal((await get(app, latest, { headers: { Origin: app.url } })).status, 200)
+})
+
+test('eight accepted reads in a rolling ten seconds, isolated by workspace', async t => {
+  let now = 0
+  const app = await openDashboard(() => now)
+  t.after(app.close)
+  assert.equal((await get(app, latest)).status, 200)
+  now = 1000
+  const burst = await Promise.all(Array.from({ length: 10 }, () => get(app, previous)))
+  assert.equal(burst.filter(r => r.status === 200).length, 7)
+  assert.equal(burst.filter(r => r.status === 429 && r.headers['retry-after'] === '9').length, 3)
+  assert.equal((await get(app, spruce)).status, 200)
+  assert.equal((await get(app, '/')).status, 200)
+  now = 9999
+  assert.equal((await get(app, latest)).headers['retry-after'], '1')
+  now = 10000
+  assert.equal((await get(app, latest)).status, 200)
+  assert.equal((await get(app, previous)).status, 429)
+  now = 11000
+  assert.equal((await get(app, previous)).status, 200)
+})
