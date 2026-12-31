@@ -73,6 +73,8 @@ The server shares the compiled module and starts a fresh Wasm instance for each 
 
 ## Check all four apps
 
+For keyboard, touch and recovery checks in Chromium, Firefox and WebKit, follow the [browser compatibility guide](compat/README.md). It also lists the checks that need Safari and physical devices.
+
 ```sh
 npx playwright install chromium
 npm test

@@ -14,6 +14,12 @@ The [application guide](docs/applications.md) connects 28 tasks to examples and 
 
 The combined checks passed 631 compiler tests and 126 CLI tests. Three helper processes in the compiler suite are ignored as standalone tests. The syntax suite ran 66 programs on native and WASI targets and checked 201 expected rejections. The four web starters ran in Chromium. See the sections below for host checks and remaining device and database work.
 
+## Check seating on desktop and touch screens
+
+The [browser checks](examples/frameworks/compat/README.md) passed 24 scenarios across React, Vue, Svelte and Next.js in Chromium, Firefox and WebKit. They verify keyboard and touch input, layout, a missing Wasm asset and recovery. Firefox restored an enabled slider after a failed reload in Next.js. The shared React input now disables that restoration.
+
+Touch checks use emulation. Verify Safari and physical phones separately.
+
 ## Build a library for a phone
 
 Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.
