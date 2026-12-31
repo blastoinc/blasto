@@ -849,7 +849,7 @@ impl<'a> Parser<'a> {
             let mut probe = self.look_ahead();
             probe.expect(".")?;
             let member = probe.ident()?;
-            if let Some(call) = self.trait_call(name, member)? {
+            if let Some(call) = self.trait_call(name, member, depth)? {
                 return Ok(call);
             }
             // A local can share a library name. Resolve html.charAt(i) as

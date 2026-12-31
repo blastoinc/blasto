@@ -1315,6 +1315,65 @@ function Pass.valid(p: Pass): boolean { return true; }"#,
 }
 
 #[test]
+fn trait_inputs_follow_the_declared_order_and_run_once() {
+    let source = include_str!("../examples/box-rates.blasto");
+    prints(source, &[], &["500", "800", "950"]);
+    tests_pass(source, 3);
+    let work = Work::new(
+        r#"trait Rate { price(count: u32, label: string, rush: boolean): u32; }
+interface Van implements Rate { fee: u32; }
+function Van.price(v: Van, n: u32, note: string, fast: boolean): u32 {
+    return fast && note === "today" ? v.fee * n : v.fee;
+}
+function count(index: u32): u32 {
+    const counts: u32[] = [2];
+    return counts[index];
+}
+function note(index: u32): string {
+    const notes: string[] = ["today"];
+    return notes[index];
+}
+function total<T extends Rate>(v: T, index: u32): u32 {
+    return v.price(count(index), note(index), true);
+}
+test(total({ fee: 5 }, 0) === 10);
+function main(): void {
+    const van: Van = { fee: 5 };
+    console.log(total(van, 1));
+}"#,
+    );
+    let output = work.command(&["test", "main.blasto", "--coverage", "--json"]);
+    assert!(output.status.success(), "{}", text(output.stderr));
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let calls = &report["coverage"]["calls"];
+    for name in ["count", "note", "Van.price", "total"] {
+        assert_eq!(calls[name], 1, "{report}");
+    }
+
+    // Both argument reads are out of bounds. Only the first should fail.
+    let output = work.command(&["run", "main.blasto"]);
+    assert!(!output.status.success());
+    let message = text(output.stderr);
+    assert!(
+        message.contains("list index out of bounds in count"),
+        "{message}"
+    );
+    assert!(!message.contains("out of bounds in note"), "{message}");
+}
+
+#[test]
+fn trait_errors_show_the_expected_signature_and_call_size() {
+    rejected(
+        "trait Rate { price(item: u32, rush: boolean): u32; }\ninterface Van implements Rate { fee: u32; }\nfunction Van.price(x: Van, rush: boolean, count: u32): u32 { return count; }\nfunction main(): void {}",
+        2, "parse", "define function Van.price(item_: Van, item: u32, rush: boolean): u32",
+    );
+    rejected(
+        "trait Rate { price(n: u32): u32; }\nfunction cost<T extends Rate>(v: T): u32 { return v.price(); }\nfunction main(): void {}",
+        2, "parse", "Rate.price expects 1 argument",
+    );
+}
+
+#[test]
 fn trait_requirements_are_checked_even_without_a_method_call() {
     for method in [
         "",

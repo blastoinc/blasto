@@ -628,6 +628,18 @@ mod tests {
     }
 
     #[test]
+    fn trait_docs_keep_method_inputs_and_targets() {
+        let docs = translate_docs(include_str!("../examples/box-rates.blasto")).unwrap();
+        let report: serde_json::Value = serde_json::from_str(&as_json(&docs)).unwrap();
+        assert_eq!(report["traits"][0]["methods"][0], "quote(boxes: u32): u32");
+        assert!(markdown(&docs).contains("trait Shipping { quote(boxes: u32): u32; }"));
+        assert_eq!(
+            docs.declarations[2].calls,
+            ["Pickup.quote", "Delivery.quote"]
+        );
+    }
+
+    #[test]
     fn exports_preserve_the_signature_description_and_route() {
         let docs = translate_docs(concat!(
             "export interface Room { seats: u32; }\n",

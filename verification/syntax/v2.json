@@ -1599,6 +1599,78 @@
       "tests": 2
     },
     {
+      "name": "trait-box-rates",
+      "source": [
+        "trait Shipping {",
+        "    quote(boxes: u32): u32;",
+        "}",
+        "",
+        "interface Pickup implements Shipping {",
+        "    fee: u32;",
+        "}",
+        "",
+        "interface Delivery implements Shipping {",
+        "    perBox: u32;",
+        "}",
+        "",
+        "function Pickup.quote(item: Pickup, boxes: u32): u32 {",
+        "    return item.fee;",
+        "}",
+        "",
+        "function Delivery.quote(item: Delivery, boxes: u32): u32 {",
+        "    return item.perBox * boxes;",
+        "}",
+        "",
+        "/// Add the charge for this shipment to the price in cents.",
+        "function total<T extends Shipping>(item: T, boxes: u32, price: u32): u32 {",
+        "    return price + item.quote(boxes);",
+        "}",
+        "",
+        "test(total({ fee: 0 }, 2, 500) === 500);",
+        "test(total({ perBox: 150 }, 2, 500) === 800);",
+        "test(total({ perBox: 150 }, 3, 500) === 950);",
+        "",
+        "function main(): void {",
+        "    const pickup: Pickup = { fee: 0 };",
+        "    const delivery: Delivery = { perBox: 150 };",
+        "    console.log(total(pickup, 2, 500));",
+        "    console.log(total(delivery, 2, 500));",
+        "    console.log(total(delivery, 3, 500));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "500\n800\n950\n",
+      "tests": 3
+    },
+    {
+      "name": "trait-nested-arguments",
+      "source": [
+        "trait Label {",
+        "    write(text: string, paid: boolean): string;",
+        "    ready(): boolean;",
+        "}",
+        "",
+        "function label<T extends Label>(order: T, word: string): string {",
+        "    return order.write(word, order.ready()) + \" / \" + word;",
+        "}",
+        "",
+        "interface Parcel implements Label { prefix: string; }",
+        "function Parcel.ready(p: Parcel): boolean { return true; }",
+        "function Parcel.write(p: Parcel, note: string, ok: boolean): string {",
+        "    return ok ? p.prefix + note : \"Wait\";",
+        "}",
+        "",
+        "test(label({ prefix: \"For \" }, \"Jo\") === \"For Jo / Jo\");",
+        "function main(): void {",
+        "    const parcel: Parcel = { prefix: \"For \" };",
+        "    console.log(label(parcel, \"Jo\"));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "For Jo / Jo\n",
+      "tests": 1
+    },
+    {
       "name": "shadowed-trait-receiver",
       "source": [
         "trait Ticket { label(): string; }",
@@ -4030,6 +4102,102 @@
       ],
       "code": "parse",
       "line": 2
+    },
+    {
+      "name": "reject-trait-duplicate-input",
+      "source": [
+        "trait Shipping { quote(n: u32, n: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "",
+        "",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "reject-trait-array-input",
+      "source": [
+        "trait Shipping { quote(counts: u32[]): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "",
+        "",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "reject-trait-wrong-input",
+      "source": [
+        "trait Shipping { quote(boxes: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, count: u16): u32 { return v.fee * u32(count); }",
+        "",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-list-implementation",
+      "source": [
+        "trait Shipping { quote(boxes: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, count: u32[]): u32 { return v.fee; }",
+        "",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-omitted-input",
+      "source": [
+        "trait Shipping { quote(boxes: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van): u32 { return v.fee; }",
+        "",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-missing-argument",
+      "source": [
+        "trait Shipping { quote(boxes: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, count: u32): u32 { return v.fee * count; }",
+        "function rate<T extends Shipping>(x: T): u32 { return x.quote(); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-trait-extra-argument",
+      "source": [
+        "trait Shipping { quote(boxes: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, count: u32): u32 { return v.fee * count; }",
+        "function rate<T extends Shipping>(x: T): u32 { return x.quote(1, 2); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-trait-argument-type",
+      "source": [
+        "trait Shipping { quote(boxes: u32): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, count: u32): u32 { return v.fee * count; }",
+        "function rate<T extends Shipping>(x: T): u32 { return x.quote(true); }",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 4
     },
     {
       "name": "reject-implicit-trait",

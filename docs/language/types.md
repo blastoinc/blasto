@@ -476,11 +476,29 @@ function main(): void {
 800
 ```
 
-The trait names a calculation. Each interface chooses it with `implements Shipping`. Write a helper named after each interface and method, such as `Pickup.quote`. Its only input is the record. Its result must match the trait. A helper with the right name alone does not opt a record in.
+The trait names a calculation. Each interface chooses it with `implements Shipping`. Write a helper named after each interface and method, such as `Pickup.quote`. The record comes first. Each following input and the result must match the types in the trait. A helper with the right name alone does not opt a record in.
 
 In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. A local variable with the same name hides the parameter. In that scope, a call such as `item.quote()` refers to the ordinary namespaced helper. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
 
-Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name, empty parentheses and a scalar result. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface, extra method arguments and async methods.
+Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name and a scalar result. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
+
+### Pass the number of boxes
+
+In [box rates](../../examples/box-rates.blasto), the courier keeps a price per box. One courier can quote two boxes or three. The pickup fee stays the same for either count.
+
+The trait declares `quote(boxes: u32): u32;`. The helper `Delivery.quote(item: Delivery, boxes: u32)` multiplies the rate by the count. Inside `total`, write `item.quote(boxes)`. The call supplies the record for you.
+
+Run `target/release/blasto run examples/box-rates.blasto` with a source build after 0.8.0. For a 500-cent order and delivery at 150 cents per box, the program prints pickup, delivery for two boxes and delivery for three.
+
+```output
+500
+800
+950
+```
+
+Each method can take zero or more integers, strings, booleans or floats. Give each input a different name. The implementation can use other names but must keep the types in order. Arguments run once, from left to right. Blasto checks every implementation even if the program never calls it.
+
+A Worker route handler can use these types when declared without `export`. That controls code visibility only. Anyone who can reach the route can still call it. Browser builds require an exported entry point, and exported helpers cannot use these private types.
 
 ## Work with bytes
 
