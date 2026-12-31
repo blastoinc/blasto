@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a timer from a tea label
+
+The [optional llama.cpp client](examples/streaming/README.md#read-a-tea-label-with-llamacpp) streams text through the compiled card rule. In a local CPU run with SmolLM2 135M, four direct questions reached the token limit. With two worked examples, all eight sample labels produced the expected time. The client rejects a finished answer that differs from the label.
+
+The [fixture checks](examples/streaming/llama.test.mjs) cover partial events, a split UTF-8 character, cancellation, invalid text, cut-off replies, redirects and mismatched times. A separate offline run stopped after one draft and completed the next request. The example uses a single local model with fixed inputs. No model runs in the tests.
+
 ## Format selected lines in the editor
 
 In [the ticket program](docs/language/cli.md#format-a-file-and-check-its-layout), select a word on the return line and choose **Format Selection**. The language server reads the whole open file for context and sends one edit for just the selected lines. The file on disk stays unchanged.

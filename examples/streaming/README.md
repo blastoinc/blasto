@@ -59,3 +59,71 @@ node examples/streaming/ollama.mjs my-model
 The default address is `http://127.0.0.1:11434/api/generate`. For a different local port, put its number after the model name. The client ignores `OLLAMA_HOST` and refuses redirects. It accepts simple names and tags such as `tea:small`, without slashes or the word `cloud`. Only the server controls where inference happens. Use an offline server.
 
 Press Ctrl+C to stop. The [stream helper](../../tools/async-js/README.md) closes the request on cancellation or rejection. The request asks for at most 48 tokens. The client stops after 60 seconds or 64 KiB of reply data. Each line must be a UTF-8 JSON record with a text response and a boolean `done`. Use a single line of plain answer text. Control and formatting characters are rejected. The final record must include `"done_reason":"stop"`. A cut-off reply, an invalid record or a length limit cannot finish the card.
+
+## Read a tea label with llama.cpp
+
+A tea label says to steep for three minutes. The [timer client](llama.mjs)
+asks a local model to copy the time. The last line of a successful run is
+`Card "Three minutes."`. A `Draft` line is a preview. Never use a draft
+to set a timer.
+
+Use Node.js 24.15 or newer and the compiler setup above. First run the
+[fixture tests](llama.test.mjs) from the repository root. These tests use
+a temporary loopback server and never contact a model.
+
+```sh
+node --test examples/streaming/llama.test.mjs
+```
+
+### Run with a model
+
+This optional step runs inference on your CPU. Use a trusted local
+[llama.cpp build](https://github.com/ggml-org/llama.cpp/releases/tag/b13858)
+and a compatible local GGUF file. Check their sources and licenses. The
+example does not download either one. Use a free loopback port and start
+the server with your own file path.
+
+```sh
+llama-server --offline --no-webui --no-agent --no-slots --host 127.0.0.1 --port 8999 \
+  -m /path/to/model.gguf -c 1024 -t 2 -np 1 -n 48 -ngl 0 --no-warmup
+```
+
+Wait for the model to load. In another terminal with `BLASTO` set,
+run the client from the project root.
+
+```sh
+node examples/streaming/llama.mjs 8999 three
+```
+
+One run printed the following lines.
+
+```text
+Draft "Three"
+Draft "Three minutes"
+Draft "Three minutes."
+Card "Three minutes."
+```
+
+Try `two`, `three`, `five`, `seven`, `eight`, `nine`, `ten` or `twelve`.
+Only these sample labels are allowed. The request gives the model two
+worked examples using four and six minutes. It sends the chosen label to
+`127.0.0.1` and asks for one short answer. The port must belong to your
+offline server. Press Ctrl+C to cancel. Stop the server separately.
+
+### What the checks cover
+
+The client reads one JSON data line per event from the chat completions
+endpoint. It passes complete text pieces to [streamTokens](../../tools/async-js/README.md#read-strings-from-an-npm-package).
+The compiled Blasto rule checks the growing card and its final punctuation.
+The host checks the exact time against the label. A wrong time, a reply
+cut short by the token limit or a missing end marker cannot finish a card.
+The client requests at most 48 tokens and stops after 60 seconds or
+64 KiB of reply data. It accepts plain text only and refuses redirects.
+
+On Linux x64 with llama.cpp b13858 and the
+[SmolLM2 135M Instruct Q4_K_M file](https://huggingface.co/unsloth/SmolLM2-135M-Instruct-GGUF/tree/9e6855bc4be717fca1ef21360a1db4b29d5c559a),
+all eight labels produced matching cards across 26 drafts. Cancelling
+after one draft left the server ready for another request. This checks
+streaming and copying a given time. Other models may split text differently
+or fail to follow the example. No model is needed to read a known timer
+value in a real app.
