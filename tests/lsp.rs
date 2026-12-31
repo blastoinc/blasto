@@ -583,6 +583,124 @@ impl Drop for PackageApp {
 }
 
 #[test]
+fn nested_load_errors_point_to_the_import_that_started_the_lookup() {
+    let app = PackageApp::new();
+    let dir = app.root.join("app");
+    let main = dir.join("main.blasto");
+    let bill = dir.join("bill.blasto");
+    fs::write(
+        dir.join("tea.blasto"),
+        "export function tea(): u32 { return 2; }",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("order.blasto"),
+        concat!(
+            "import { bill } from \"./bill.blasto\";\n",
+            "export function total(): u32 { return bill(); }",
+        ),
+    )
+    .unwrap();
+    let text = concat!(
+        "import { get } from \"blasto:env\";\r\n",
+        "import { tea } from \"./tea.blasto\";\r\n",
+        "  import { total } from \"./order.blasto\";\r\n",
+        "function main(): void { console.log(total() + tea()); }\r\n",
+    );
+    let broken = concat!(
+        "// Next delivery\n\n\n\n",
+        "    import { price } from \"pkg:acme/prices@v1\";\n",
+        "export function bill(): u32 { return price(); }\n",
+    );
+    fs::write(&bill, broken).unwrap();
+    let mut server = Server::start_with(&[
+        ("BLASTO_PKG_OFFLINE", Path::new("1")),
+        ("BLASTO_PKG_CACHE", &app.root.join("cache")),
+    ]);
+    server.request(1, "initialize", json!({}));
+    let open = |path: &Path, text: &str| {
+        json!({"textDocument":{
+            "uri":file_uri(path),"text":text,"version":1,"languageId":"blasto"
+        }})
+    };
+    let errors = server.diagnostics("textDocument/didOpen", open(&main, text));
+    let warning = &errors[0];
+    assert_eq!(
+        warning["range"]["start"],
+        json!({"line":2,"character":2}),
+        "{errors}"
+    );
+    let message = warning["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("bill.blasto:5:5: ") && message.contains("pkg:acme/prices@v1"),
+        "{message}"
+    );
+    let local = server.diagnostics("textDocument/didOpen", open(&bill, broken));
+    assert_eq!(local[0]["range"]["start"], json!({"line":4,"character":4}));
+    assert!(!local[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("bill.blasto"));
+
+    // Recheck the entry against an unsaved repair. Neither file has been saved by the server.
+    let change = |path: &Path, text: &str| {
+        json!({
+            "textDocument":{"uri":file_uri(path),"version":2},"contentChanges":[{"text":text}]
+        })
+    };
+    let fixed = "export function bill(): u32 { return 6; }";
+    assert_eq!(
+        server.diagnostics("textDocument/didChange", change(&bill, fixed)),
+        json!([])
+    );
+    assert_eq!(
+        server.diagnostics("textDocument/didChange", change(&main, text)),
+        json!([])
+    );
+    assert_eq!(fs::read_to_string(&bill).unwrap(), broken);
+    assert!(!dir.join("blasto.lock").exists());
+}
+
+#[test]
+fn an_unsaved_syntax_error_in_a_shared_file_marks_its_first_import() {
+    let app = PackageApp::new();
+    let dir = app.root.join("app");
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    for name in ["first", "second"] {
+        fs::write(dir.join(format!("{name}.blasto")), format!(
+            "import {{ price }} from \"./price.blasto\";\nexport function {name}(): u32 {{ return price(); }}\n"
+        )).unwrap();
+    }
+    let open = |name: &str, text: &str| {
+        json!({"textDocument":{
+            "uri":file_uri(&dir.join(name)),"text":text,"version":1,"languageId":"blasto"
+        }})
+    };
+    let broken = "export function price(): u32 {\n    const = 6;\n    return 6;\n}\n";
+    let local = server.diagnostics("textDocument/didOpen", open("price.blasto", broken));
+    assert_eq!(local[0]["range"]["start"]["line"], 1, "{local}");
+    let text = concat!(
+        "// Compare both prices\n",
+        "   import { first } from \"./first.blasto\";\n",
+        "import { second } from \"./second.blasto\";\n",
+        "function main(): void { console.log(first() + second()); }",
+    );
+    let errors = server.diagnostics("textDocument/didOpen", open("main.blasto", text));
+    assert_eq!(
+        errors[0]["range"]["start"],
+        json!({"line":1,"character":3}),
+        "{errors}"
+    );
+    let message = errors[0]["message"].as_str().unwrap();
+    assert!(message.starts_with("price.blasto:2:"), "{message}");
+    assert!(
+        message.ends_with(local[0]["message"].as_str().unwrap()),
+        "{message}"
+    );
+}
+
+#[test]
 fn editor_loads_a_package_imported_by_a_local_dependency() {
     let app = PackageApp::new();
     let main = app.root.join("app/main.blasto");

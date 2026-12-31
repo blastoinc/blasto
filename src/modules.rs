@@ -34,6 +34,8 @@ pub(crate) struct Unit {
     pub import_end: usize,
     /// One index into Project::files per import, in source order.
     pub targets: Vec<usize>,
+    /// First import in the entry file that led here, absent for the entry itself.
+    pub entry_import: Option<usize>,
 }
 
 impl Project {
@@ -48,7 +50,7 @@ impl Project {
     ) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
         let mut root = None;
-        Self::load_open(path, source, packages, |candidate| {
+        let read = |candidate: &Path| {
             // Resolve the entry directory only for a program that has imports.
             let root = match &root {
                 Some(root) => root,
@@ -72,7 +74,8 @@ impl Project {
                     format!("cannot load `{}`: {err}", relative.display()),
                 )
             })
-        })
+        };
+        Self::load_open(path, source, packages, read, |error, _| error)
     }
 
     /// Load packages for the whole graph, and read local files through `read`.
@@ -82,13 +85,14 @@ impl Project {
         source: String,
         packages: &mut crate::packages::Session,
         mut read: impl FnMut(&Path) -> Result<String, Failure>,
+        dependency_error: impl FnOnce(Failure, &Import) -> Failure,
     ) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
         let mut project = Project {
             source: String::new(),
             files: Vec::new(),
         };
-        project.visit(
+        let loaded = project.visit(
             path.into(),
             source,
             base.to_owned(),
@@ -100,9 +104,24 @@ impl Project {
                 crate::packages::read_package_module(unit_root, candidate)
             },
             Some(packages),
-        )?;
+        );
+        if let Err(error) = loaded {
+            // Only completed imports have targets. On a failed walk the next
+            // entry import is still active, even several files down the chain.
+            if error.file().is_some_and(|file| file != path) {
+                if let Some(import) = project.active_import() {
+                    return Err(dependency_error(error, import));
+                }
+            }
+            return Err(error);
+        }
         packages.finish()?;
         Ok(project)
+    }
+
+    fn active_import(&self) -> Option<&Import> {
+        let entry = self.files.first()?;
+        entry.imports.get(entry.targets.len())
     }
 
     /// Map supplies its own reader over approved files. Do not probe the
@@ -175,6 +194,7 @@ impl Project {
             (0, 1)
         };
         self.files.push(Unit {
+            entry_import: self.files.first().map(|entry| entry.targets.len()),
             path,
             start,
             end: self.source.len(),
@@ -404,6 +424,7 @@ mod tests {
         assert_eq!(project.files[3].targets, [2]);
         for (i, text) in [entry, parent, leaf, parent].iter().enumerate() {
             let unit = &project.files[i];
+            assert_eq!(unit.entry_import, [None, Some(0), Some(0), Some(1)][i]);
             assert_eq!(&project.source[unit.start..unit.end], *text);
             assert_eq!(unit.line, [1, 4, 6, 7][i]);
         }

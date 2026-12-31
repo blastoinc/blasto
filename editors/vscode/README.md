@@ -2,6 +2,8 @@
 
 Open a `.blasto` file to see highlighted code. Hover over a function, start typing its name for completions or press F12 on a call to find its definition. Open the Problems panel to see diagnostics. BlastoSpec files (`.blastospec`) get JSON highlighting and diagnostics only. The server checks specs up to 64 KiB. A server built after 0.8.0 also checks version 5 service specs up to 256 KiB. It marks syntax errors inline and reports schema errors at the start of the file.
 
+With a source build after 0.8.0, follow an error on an import to the file, line and column shown in **Problems**. If two imports reach the same broken helper, the editor marks the first one. After fixing the helper, edit or reopen the importing file to refresh its [diagnostics](../../docs/language/cli.md#see-errors-as-you-type).
+
 With a source build after 0.8.0, open [the market prices](../../examples/market/prices.blasto). Choose **Go to Symbol in Editor** and select `subtotal`. The Outline view also lists `Order` and `pickup`. Change the name of `pickup` and watch the list update before you save. The outline shows top-level declarations in the current file up to 1 MiB.
 
 ## Install the source preview

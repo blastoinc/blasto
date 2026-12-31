@@ -194,7 +194,7 @@ fn open_project(
         packages
     };
     let root = path.parent().unwrap_or(Path::new(""));
-    modules::Project::load_open(path, source.to_owned(), &mut packages, |candidate| {
+    let read = |candidate: &Path| {
         if let Some(text) = open_document(documents, candidate) {
             return Ok(text.clone());
         }
@@ -210,7 +210,41 @@ fn open_project(
                 format!("cannot load {}: {e}", relative.display()),
             )
         })
-    })
+    };
+    modules::Project::load_open(
+        path,
+        source.to_owned(),
+        &mut packages,
+        read,
+        |error, import| {
+            let Some(file) = error.file() else {
+                return error;
+            };
+            let message = dependency_message(
+                path,
+                file,
+                error.line().unwrap_or(1),
+                error.column().unwrap_or(1),
+                error.message(),
+            );
+            crate::backend::Failure::new("import", message)
+                .at_line(import.line)
+                .at_column(import.column)
+        },
+    )
+}
+
+fn dependency_message(
+    entry: &Path,
+    file: &Path,
+    line: usize,
+    column: usize,
+    message: &str,
+) -> String {
+    let relative = file
+        .strip_prefix(entry.parent().unwrap_or(Path::new("")))
+        .unwrap_or(file);
+    format!("{}:{line}:{column}: {message}", relative.display())
 }
 
 fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> Vec<Value> {
@@ -246,15 +280,17 @@ fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> 
                     .rev()
                     .find(|u| u.line <= e.line)
                     .unwrap();
-                if unit.path != path {
+                if let Some(index) = unit.entry_import {
+                    let import = &project.files[0].imports[index];
                     (
-                        1,
-                        1,
-                        format!(
-                            "{}:{}: {}",
-                            unit.path.display(),
+                        import.line,
+                        import.column,
+                        dependency_message(
+                            &path,
+                            &unit.path,
                             e.line - unit.line + 1,
-                            e.message
+                            e.column,
+                            &e.message,
                         ),
                     )
                 } else {
