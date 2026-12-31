@@ -1,0 +1,16 @@
+/// Count the guide when deciding how many rows to reserve.
+export function booking(name: string, guests: u8, guide: boolean, compact: boolean): string {
+    const people = guests + (guide ? 1 : 0);
+    if (compact) {
+        return people <= 4 ? "1 row" : "2 rows";
+    }
+    return name + (people <= 4 ? " needs one row" : " needs two rows");
+}
+
+test(booking("Mia", 4, false, false) === "Mia needs one row");
+test(booking("Mia", 4, true, false) === "Mia needs two rows");
+test(booking("Mia", 4, true, true) === "2 rows");
+
+function main(): void {
+    console.log(booking("Mia", 4, true, false));
+}

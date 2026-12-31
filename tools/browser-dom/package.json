@@ -1,0 +1,8 @@
+{
+  "name": "@blasto/browser-dom",
+  "private": true,
+  "type": "module",
+  "exports": "./index.mjs",
+  "scripts": { "test": "node --test test.mjs" },
+  "devDependencies": { "playwright": "1.66.1", "typescript": "5.9.3" }
+}
