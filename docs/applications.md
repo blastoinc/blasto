@@ -14,7 +14,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 | Task | What to try | Scope |
 | --- | --- | --- |
-| 1. Check TypeScript calls | [Generated declarations](language/cli.md#check-browser-calls-with-typescript) | Keep declarations beside the loader. Integer ranges still need runtime checks. |
+| 1. Check TypeScript calls | [Generated declarations](language/cli.md#check-browser-calls-with-typescript) and [typed form controls](../tools/browser-dom/README.md) | Keep declarations beside the loader. Integer ranges still need runtime checks. |
 | 2. Import a Blasto file | [Vite plugin](../tools/vite-plugin/README.md) | List the files and functions the browser can use. During development, [edit the calculation](../tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input) without losing form input. |
 | 3. Pass records and arrays | [Shopping list](language/cli.md#pass-a-shopping-list-from-javascript) | Use plain records and lists. Pass 64-bit integers separately as BigInt. |
 | 4. Share multiple calculations | [One module](language/cli.md#call-several-functions-from-one-module) | Select up to 64 functions. Use finite JavaScript numbers for floats. |
