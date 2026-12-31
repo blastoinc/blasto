@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Format selected lines in the editor
+
+In [the ticket program](docs/language/cli.md#format-a-file-and-check-its-layout), select a word on the return line and choose **Format Selection**. The language server reads the whole open file for context and sends one edit for just the selected lines. The file on disk stays unchanged.
+
+The [editor tests](tests/lsp.rs) cover tabs and spaces, a selection ending at column zero, UTF-16 offsets, CRLF, unsaved edits, multiline templates and incomplete code. The formatter still needs a complete document with supported delimiters.
+
 ## Give a bakery worker more time
 
 The [bakery example](examples/jobs/README.md#keep-a-slow-order) lets a worker renew its current attempt before expiry. The same Redis comparison used for a packing plan also protects the new deadline. Renewals cannot revive an expired attempt or shorten a lease.

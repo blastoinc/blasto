@@ -2398,3 +2398,77 @@ function show(cart: Box, rows: Row, next: Row): void {
     assert_eq!(items.as_array().unwrap().len(), 4);
     assert_eq!(items[0]["detail"], "rows: Row[]");
 }
+
+#[test]
+fn format_the_selected_lines_in_their_enclosing_block() {
+    let mut server = Server::start();
+    let init = server.request(1, "initialize", json!({}));
+    assert_eq!(
+        init["capabilities"]["documentRangeFormattingProvider"],
+        true
+    );
+    let uri = "file:///tmp/order.blasto";
+    let text = concat!(
+        "function main(): void {  \r\n",
+        "if (true) {\r\n",
+        "console.log(\"🍵\");  \r\n",
+        "console.log(2);  \r\n",
+        "}\r\n",
+        "}  "
+    );
+    open_program(&mut server, uri, text);
+    let request = |start: (usize, usize), end: (usize, usize)| {
+        json!({"textDocument":{"uri":uri},"options":{"insertSpaces":true,"tabSize":2},
+               "range":{"start":{"line":start.0,"character":start.1},
+                        "end":{"line":end.0,"character":end.1}}})
+    };
+    let method = "textDocument/rangeFormatting";
+    let edits = server.request(2, method, request((2, 3), (3, 0)));
+    let end = "console.log(\"🍵\");  ".encode_utf16().count();
+    assert_eq!(
+        edits,
+        json!([{"range":{"start":{"line":2,"character":0},"end":{"line":2,"character":end}},
+               "newText":"    console.log(\"🍵\");"}])
+    );
+    let mut params = request((2, 0), (4, 1));
+    params["options"]["insertSpaces"] = json!(false);
+    let edits = server.request(3, method, params);
+    assert_eq!(edits.as_array().unwrap().len(), 1);
+    assert_eq!(
+        edits[0]["newText"],
+        "\t\tconsole.log(\"🍵\");\r\n\t\tconsole.log(2);\r\n\t}"
+    );
+    assert_eq!(edits[0]["range"]["end"], json!({"line":4,"character":1}));
+    for (id, selection) in [
+        (4, request((3, 1), (3, 1))),
+        (5, request((4, 0), (2, 1))),
+        (6, request((0, 0), (99, 1))),
+    ] {
+        assert_eq!(server.request(id, method, selection), json!([]));
+    }
+}
+
+#[test]
+fn formatting_a_selection_keeps_template_lines_and_skips_incomplete_files() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///tmp/selection.blasto";
+    let method = "textDocument/rangeFormatting";
+    let params = json!({"textDocument":{"uri":uri},"range":{
+        "start":{"line":1,"character":0},"end":{"line":3,"character":0}}});
+    let text = "function main(): void {\nconsole.log(`Mia   \n  tea`);\nconsole.log(3);\n}";
+    open_program(&mut server, uri, text);
+    assert_eq!(server.request(2, method, params.clone()), json!([]));
+    for (version, expected) in [(2, true), (3, false)] {
+        let end = if expected { "}" } else { "" };
+        let updated = format!("function main(): void {{\nconsole.log(1);\n    \n{end}");
+        server.diagnostics("textDocument/didChange",json!({"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":updated}]}));
+        let edits = server.request(version + 1, method, params.clone());
+        if expected {
+            assert_eq!(edits[0]["newText"], "    console.log(1);\n");
+            assert_eq!(edits[0]["range"]["end"], json!({"line":2,"character":4}));
+        } else {
+            assert_eq!(edits, json!([]));
+        }
+    }
+}

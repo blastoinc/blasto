@@ -109,6 +109,8 @@ The first command after the build prints the ticket program. The two checks fini
 
 The CLI uses four spaces per level of braces, brackets and parentheses. It trims trailing spaces and tabs and keeps line endings. Lines touching a multiline template stay intact. The editor's **Format Document** command uses its tab setting or one to eight spaces. Review the edit before saving.
 
+To fix just one part, open [the ticket program](../../examples/tickets.blasto), move the `return` line to the left margin and select a word on that line. Choose **Format Selection**. The editor restores the indentation inside `seats` and leaves the other lines alone. It formats each line touched by the selection. Ending at the start of the next line leaves that line out. An empty selection makes no edit.
+
 Use regular files up to 1 MiB. The formatter skips inline Rust, block comments, unfinished strings and unmatched delimiters. The CLI reports unsupported input and the editor offers no edits. Use `blasto check` for type and syntax errors. Layout checks do not resolve imports or run the program.
 
 ## See errors as you type

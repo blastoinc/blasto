@@ -154,6 +154,33 @@ fn range(source: &str, start: usize, end: usize) -> Value {
     json!({"start":position(start),"end":position(end)})
 }
 
+// Use the whole document for delimiter and template context. Layout never
+// changes line breaks, so we can take the same lines from both versions.
+fn selected_edit(source: &str, formatted: &str, selection: &Value) -> Option<Value> {
+    let start = offset(source, &selection["start"])?;
+    let end = offset(source, &selection["end"])?;
+    if start >= end {
+        return None;
+    }
+    let first = selection["start"]["line"].as_u64()? as usize;
+    let mut last = selection["end"]["line"].as_u64()? as usize;
+    // An exclusive end at column zero leaves that line alone.
+    if source.as_bytes()[end - 1] == b'\n' {
+        last = last.checked_sub(1)?;
+    }
+    let lines = |text: &str| {
+        let (begin, _) = line_at(text, first)?;
+        let (finish, body) = line_at(text, last)?;
+        Some(begin..finish + body.len())
+    };
+    let original = lines(source)?;
+    let replacement = formatted.get(lines(formatted)?)?;
+    if source.get(original.clone())? == replacement {
+        return None;
+    }
+    Some(json!({"range":range(source, original.start, original.end),"newText":replacement}))
+}
+
 fn open_project(
     path: &Path,
     source: &str,
@@ -336,6 +363,7 @@ impl Server {
                 json!({"capabilities":{
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
                     "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
+                    "documentRangeFormattingProvider":true,
                     "referencesProvider":true,"renameProvider":rename,"documentSymbolProvider":true,
                     "completionProvider":{"triggerCharacters":[".",":","\"","{",","]}
                 }})
@@ -361,7 +389,7 @@ impl Server {
                     json!([])
                 }
             }
-            "textDocument/formatting" => {
+            "textDocument/formatting" | "textDocument/rangeFormatting" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
                 let Some(text) = self.documents.get(uri) else {
                     return Some(error(id, -32602, "Document is not open"));
@@ -378,7 +406,14 @@ impl Server {
                 };
                 match crate::style::format(text, &indent) {
                     Ok(updated) if uri.ends_with(".blasto") && &updated != text => {
-                        json!([{"range":range(text, 0, text.len()),"newText":updated}])
+                        if method == "textDocument/rangeFormatting" {
+                            match selected_edit(text, &updated, &params["range"]) {
+                                Some(edit) => json!([edit]),
+                                None => json!([]),
+                            }
+                        } else {
+                            json!([{"range":range(text, 0, text.len()),"newText":updated}])
+                        }
                     }
                     _ => json!([]),
                 }
