@@ -24,6 +24,10 @@ The [browser checks](examples/frameworks/compat/README.md) passed 24 scenarios a
 
 Touch checks use emulation. Verify Safari and physical phones separately.
 
+## Take the first or last item on a waiting list
+
+The [waiting list](examples/waiting-list.blasto) uses a checked branch to remove one guest. Tests cover stored false, empty lists, the text limit, existing helper names and read-only inputs. A queue uses the same 1,024-item limit as other growable lists. Removing the first item moves the rest forward.
+
 ## Build a library for a phone
 
 Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.

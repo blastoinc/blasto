@@ -28,6 +28,7 @@ Sam
 - Use `const names = ["Sam", "Jo"];` and `for (const name of names) { console.log(name); }`. To get positions, use `for (let i = 0; i < names.length; i++) { console.log(i); }`.
 - Handle a missing item with `if (const name = names[i]) { console.log(name); } else { console.log("None"); }`. Direct access stops on a missing item.
 - Source preview after 0.5.0 only. Check `doc --builtins` for `array.some`, `array.every`, `array.find`, `array.findLast`, `array.at`, `array.slice` and `scalar.toString`. Use `names.find(n => n.startsWith("J")) ?? "Guest"` or an `if` binding with `else`.
+- After 0.8.0, `if (const first = names.shift()) { console.log(first); } else {}` takes the first item from a growable list. Use `pop()` for the last.
 - In the source preview, `names.at(-1) ?? "Empty"` gives the last name or "Empty" for an empty list. Use an `i64` position and handle a miss with `??` or an `if` binding with `else`.
 - In the source preview, `names.slice(0, 2)` copies up to two names. Give two `u32` positions. Stop before the second position.
 - In the source preview, `names.findLast(n => n.startsWith("J")) ?? "Guest"` picks the last name starting with J. Handle a miss with `??` or an `if` binding with `else`.

@@ -26,6 +26,8 @@ The [cooperative promise](../../docs/language/syntax.md#wait-for-two-calculation
 
 The [background task](../../docs/language/syntax.md#start-a-background-calculation) cases reject invalid workers, hidden or reused handles and incorrect inputs. Ordinary helpers named `Task.spawn` and `Task.join` stay portable. The [native worker tests](../../tests/parallel_map.rs) run real tasks, check cleanup and shared limits, and reject unsupported hosts.
 
+The [waiting list](../../examples/waiting-list.blasto) checks first and last removal. Empty lists take the required fallback, while a stored false is returned.
+
 The search cases cover empty lists, the first matching item and what happens when nothing matches. One case puts a zero after the answer. If the search keeps dividing after it knows the result, the program fails. Another checks that a matching `false` counts as a real value.
 
 After 0.8.0 the [local arrow](../../docs/language/syntax.md#reuse-a-local-arrow) cases reuse a fee and a text label in direct calls and on lists. They check that the inputs and result are typed, and that an arrow cannot change a captured set. The [function parameter](../../docs/language/syntax.md#pass-a-function-to-a-helper) cases pass arrows and named helpers through other helpers and list methods. They reject private dependencies, void callbacks, mismatched inputs and results, changes to a borrowed value and callback inputs for `main` or a route.

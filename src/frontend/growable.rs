@@ -123,6 +123,32 @@ impl Parser<'_> {
         Ok(true)
     }
 
+    // Removing an item returns an owned value, and an empty list must
+    // take the else branch. Only recognize the complete local call here.
+    // A longer expression can start with a namespaced helper of the same name.
+    pub(super) fn take_list_end(&mut self) -> Parsed<Option<String>> {
+        let mut probe = self.look_ahead();
+        let Ok(name) = probe.name() else {
+            return Ok(None);
+        };
+        if !self.bindings.contains(&name) || !probe.take(".") {
+            return Ok(None);
+        }
+        let Ok(method @ ("shift" | "pop")) = probe.ident() else {
+            return Ok(None);
+        };
+        if !probe.take("(") || !probe.take(")") || !probe.rest.starts_with(')') {
+            return Ok(None);
+        }
+        self.expect(name)?;
+        self.expect(".")?;
+        self.expect(method)?;
+        self.expect("(")?;
+        self.expect(")")?;
+        self.mutates = true;
+        Ok(Some(format!("v_{name}.blasto_{method}()")))
+    }
+
     pub(super) fn starts_guarded_update(&self) -> bool {
         let mut probe = self.look_ahead();
         probe.name().is_ok_and(|name| self.bindings.contains(&name))
@@ -219,6 +245,23 @@ mod reader_limits {
         list.try_remove(0).unwrap();
         assert_eq!(list.blasto_read(), ["x", "y"]);
         assert_eq!(list.text_bytes, 2);
+    }
+
+    #[test]
+    fn taking_either_end_releases_only_that_items_byte_budget() {
+        let mut list = BlastoList::new();
+        list.try_push("茶".to_owned()).unwrap();
+        list.try_push("ab".to_owned()).unwrap();
+        list.try_push("é".to_owned()).unwrap();
+        assert_eq!(list.blasto_shift().as_deref(), Some("茶"));
+        assert_eq!(list.text_bytes, 4);
+        assert_eq!(list.blasto_pop().as_deref(), Some("é"));
+        assert_eq!(list.text_bytes, 2);
+        assert_eq!(list.blasto_pop().as_deref(), Some("ab"));
+        assert_eq!(list.blasto_pop(), None);
+        assert_eq!(list.blasto_shift(), None);
+        assert_eq!(list.text_bytes, 0);
+        list.try_push("a".repeat(BLASTO_LIST_TEXT_LIMIT)).unwrap();
     }
 
     #[test]

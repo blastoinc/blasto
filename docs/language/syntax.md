@@ -1164,6 +1164,43 @@ true
 - `remove(0)` takes out the first carton. The second carton moves to position `0`.
 - `cart.set(1, item);` also replaces the second item. To handle a missing position, use `if (cart.trySet(1, item))` with an `else` block.
 
+### Manage a waiting list
+
+**Source preview after 0.8.0.** In the [waiting list](https://github.com/blastoinc/blasto/blob/main/examples/waiting-list.blasto), Mia arrives first, followed by Jo and Lee. Mia gets a table. Lee cancels. Jo is still waiting.
+
+```blasto
+function main(): void {
+    const waiting: string[] = [];
+    waiting.push("Mia");
+    waiting.push("Jo");
+    waiting.push("Lee");
+
+    if (const guest = waiting.shift()) {
+        console.log("Welcome, " + guest);
+    } else {
+        console.log("No one is waiting");
+    }
+    if (const guest = waiting.pop()) {
+        console.log("Cancelled, " + guest);
+    } else {
+        console.log("No one is waiting");
+    }
+    for (const guest of waiting) {
+        console.log("Waiting, " + guest);
+    }
+}
+```
+
+```output
+Welcome, Mia
+Cancelled, Lee
+Waiting, Jo
+```
+
+Use `push` and `shift` for a queue. Use `push` and `pop` for a stack. Each removal gives the item to the first branch. The `else` block is required. It runs only when the list is empty. A stored `false`, zero or empty string is a real item.
+
+Only a local growable list can change this way. A shift moves the remaining items forward. A pop leaves them in place. Use `for...of` to visit every item without removing it.
+
 ### Growable list limits
 
 - `const values = [1, 2];` makes a fixed list. `let values = [1, 2];` makes a growable one. An explicit type such as `const values: u32[] = [];` allows changes to the list while keeping the variable bound to that list.
