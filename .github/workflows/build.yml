@@ -242,6 +242,7 @@ jobs:
         run: |
           npm ci --prefix tools/async-js --ignore-scripts --no-audit --no-fund
           BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" npm test --prefix tools/async-js
+          BLASTO="$PWD/$CLI" node --test examples/streaming/ollama.test.mjs
       - name: Test the browser worker adapter in Chrome
         if: runner.os == 'Linux'
         run: |
