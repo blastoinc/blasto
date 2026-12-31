@@ -2,6 +2,8 @@
 
 To measure a complete command and its WebAssembly builds, try the [market example](market/). It checks every answer and reports build time, process startup through exit, repeated calls, memory and file sizes.
 
+For a six-row worksheet, [compare JavaScript and the generated Blasto API](../examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers) in Chromium, Firefox and WebKit. Each timed result includes checking all six lines.
+
 For HTTP performance, [compare one and four native threads](../examples/observed-api/README.md) and check each reply before counting it.
 
 For allocation counts, requested bytes and peak live bytes, [profile a standalone CLI](allocations/README.md).
