@@ -15,7 +15,8 @@ export default function Seating() {
       <h1>Plan the seating</h1>
       <p>Each row seats four people.</p>
       <label htmlFor="guests">Guests: {guests}</label>
-      <input id="guests" type="range" min="1" max="8" disabled={!kit}
+      {/* Keep Firefox from restoring an enabled slider before Next.js hydration. */}
+      <input id="guests" type="range" min="1" max="8" autoComplete="off" disabled={!kit}
         value={guests} onChange={event => setGuests(event.target.valueAsNumber)} />
       <output htmlFor="guests">{kit ? kit.seating(guests) : message}</output>
     </main>
