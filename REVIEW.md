@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Jump to a calculation in an open file
+
+In [the market prices](examples/market/prices.blasto), choose **Go to Symbol in Editor** and select `subtotal`. The language server lists `Order`, `subtotal` and `pickup` from the open text, including unsaved changes. It reads top-level declarations in one Blasto file up to 1 MiB. An unfinished body can hide a later declaration until you close the brace.
+
+The [editor tests](tests/lsp.rs) check both flat and hierarchical responses, UTF-16 positions, nested blocks, unfinished code and names in comments or strings. A separate check matched the names and declaration ranges of 65 entries in 16 programs. The checks used the editor protocol over standard input and output.
+
 ## Check the dinner choices in Expo
 
 Open [the restaurant preview](examples/expo/README.md) and choose **Tomorrow**. The web buttons now tell assistive technology which dinner and link are active. Android and iOS still use the React Native selected state.

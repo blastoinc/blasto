@@ -320,6 +320,75 @@ fn declarations<'a>(source: &'a str, words: &[Token<'a>]) -> Vec<Declaration<'a>
     result
 }
 
+// Both protocol shapes use the same top-level names as completion. Walk
+// the source in order so UTF-16 positions do not rescan the file per item.
+pub(super) fn outline(uri: &str, source: &str, hierarchical: bool) -> Value {
+    if source.len() > modules::MAX_FILE as usize {
+        return json!([]);
+    }
+    let words = tokenize(source, true);
+    let decls: Vec<_> = declarations(source, &words)
+        .into_iter()
+        .map(|decl| {
+            let mut start = words.partition_point(|w| w.start < decl.start);
+            if start > 0 && words[start - 1].text == "async" {
+                start -= 1;
+                if start > 0 && words[start - 1].text == "export" {
+                    start -= 1;
+                }
+            }
+            (decl, start)
+        })
+        .collect();
+    let mut position = super::forward_position(source);
+    let mut items = Vec::new();
+    for (i, (decl, start)) in decls.iter().enumerate() {
+        // SymbolKind differs from CompletionItemKind. A union, like an
+        // enum, represents a choice between named alternatives.
+        let kind = match decl.kind {
+            3 => 12,       // function
+            8 => 11,       // interface or trait
+            13 | 25 => 10, // enum or union
+            _ => continue,
+        };
+        let limit = decls
+            .get(i + 1)
+            .map_or(source.len(), |(_, next)| words[*next].start);
+        // A half-typed declaration may have the next keyword as its name.
+        if decl.name.end() > limit {
+            continue;
+        }
+        let begin = position(words[*start].start);
+        let selection = json!({"start":position(decl.name.start),"end":position(decl.name.end())});
+        let name = decl.name.text;
+        if !hierarchical {
+            items.push(json!({"name":name,"kind":kind,"location":{"uri":uri,"range":selection}}));
+            continue;
+        }
+        // Include the complete body, stopping at the last available token
+        // when an edit leaves the declaration unfinished.
+        let mut depth = 0usize;
+        let mut end = decl.name.end();
+        for word in &words[*start..] {
+            if word.start >= limit {
+                break;
+            }
+            end = word.end();
+            match word.text {
+                "{" => depth += 1,
+                "}" => depth = depth.saturating_sub(1),
+                _ => {}
+            }
+            if depth == 0 && matches!(word.text, "}" | ";") {
+                break;
+            }
+        }
+        let span = json!({"start":begin,"end":position(end)});
+        items.push(json!({"name":name,"kind":kind,"range":span,"selectionRange":selection}));
+    }
+    Value::Array(items)
+}
+
 fn declaration_result(
     method: &str,
     uri: &str,

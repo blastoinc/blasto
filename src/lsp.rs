@@ -127,6 +127,23 @@ fn offset(source: &str, pos: &Value) -> Option<usize> {
     Some(start + line.len())
 }
 
+// Convert sorted source offsets to UTF-16 positions in one pass.
+fn forward_position(source: &str) -> impl FnMut(usize) -> Value + '_ {
+    let (mut previous, mut line, mut character) = (0, 0, 0);
+    move |at: usize| {
+        for c in source[previous..at].chars() {
+            if c == '\n' {
+                line += 1;
+                character = 0;
+            } else {
+                character += c.len_utf16();
+            }
+        }
+        previous = at;
+        json!({"line":line,"character":character})
+    }
+}
+
 fn range(source: &str, start: usize, end: usize) -> Value {
     let position = |i| {
         let prefix = &source[..i];
@@ -241,6 +258,7 @@ struct Server {
     documents: HashMap<String, String>,
     versions: HashMap<String, i64>,
     document_changes: bool,
+    hierarchical_symbols: bool,
     initialized: bool,
     shutdown: bool,
 }
@@ -306,6 +324,9 @@ impl Server {
                 self.initialized = true;
                 self.document_changes =
                     params["capabilities"]["workspace"]["workspaceEdit"]["documentChanges"] == true;
+                self.hierarchical_symbols = params["capabilities"]["textDocument"]
+                    ["documentSymbol"]["hierarchicalDocumentSymbolSupport"]
+                    == true;
                 let rename =
                     if params["capabilities"]["textDocument"]["rename"]["prepareSupport"] == true {
                         json!({"prepareProvider":true})
@@ -315,7 +336,7 @@ impl Server {
                 json!({"capabilities":{
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
                     "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
-                    "referencesProvider":true,"renameProvider":rename,
+                    "referencesProvider":true,"renameProvider":rename,"documentSymbolProvider":true,
                     "completionProvider":{"triggerCharacters":[".",":","\"","{",","]}
                 }})
             }
@@ -326,6 +347,19 @@ impl Server {
             "shutdown" => {
                 self.shutdown = true;
                 Value::Null
+            }
+            "textDocument/documentSymbol" => {
+                let Some(uri) = params["textDocument"]["uri"].as_str() else {
+                    return Some(error(id, -32602, "Missing document URI"));
+                };
+                let Some(text) = self.documents.get(uri) else {
+                    return Some(error(id, -32602, "Document is not open"));
+                };
+                if uri.ends_with(".blasto") {
+                    symbols::outline(uri, text, self.hierarchical_symbols)
+                } else {
+                    json!([])
+                }
             }
             "textDocument/formatting" => {
                 let uri = params["textDocument"]["uri"].as_str().unwrap_or("");

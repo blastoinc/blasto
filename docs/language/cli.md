@@ -115,6 +115,8 @@ Use regular files up to 1 MiB. The formatter skips inline Rust, block comments, 
 
 **Source preview.** The [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/main/editors/vscode) starts `blasto lsp` for you. It checks open Blasto programs and BlastoSpec files locally. In a Blasto file, hover over a function for help or jump to its definition, including a namespaced helper such as `cart.total`, an enum name such as `Light` in `Light.Red`, and a function imported from a local file or a `pkg:` package. A half-written line such as `function (` does not hide the functions below it. No program runs and no model is involved.
 
+**Source preview after 0.8.0.** Open [the market prices](../../examples/market/prices.blasto) and choose **Go to Symbol in Editor**. Pick `subtotal` to jump straight to the calculation. The outline lists top-level functions, interfaces, traits, enums and record unions in the current file. It follows unsaved changes and supports files up to 1 MiB. Finish a missing closing brace if a later helper is absent.
+
 **Source preview after 0.8.0.** In [the ticket example](../../examples/match-guards.blasto), place the cursor just after the dot in `Ticket.Group(5)` and request completions. Choose `Group` or `Cancelled`. The edit replaces the member name alone. Check any arguments after choosing a different variant.
 
 - Type a dot after a namespace such as `Math` or `cart` to see its available helpers. Try `Option.` and `Result.` for their cases. Enums and record unions can come from the current file or a named import. The server reads unsaved text first and uses only pinned, cached packages for completions.
