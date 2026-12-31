@@ -1,0 +1,10 @@
+{
+  "name": "@blasto/async-js",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./index.mjs",
+  "files": ["index.mjs", "index.d.mts"],
+  "scripts": { "test": "node --test test.mjs" },
+  "devDependencies": { "playwright": "1.66.1", "typescript": "5.9.3" }
+}

@@ -23,4 +23,6 @@ The sentence grows on one line, a few words at a time.
 Tea takes about three minutes.
 ```
 
+Try the [browser version](../../tools/async-js/README.md) to stop the simulated reply or check its length as it arrives. It runs entirely on your device.
+
 To use a real service, see [read a reply while it arrives](../../docs/language/http.md#read-a-reply-while-it-arrives).

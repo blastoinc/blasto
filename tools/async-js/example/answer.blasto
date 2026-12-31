@@ -1,0 +1,24 @@
+export interface Review {
+    text: string;
+    error: string;
+}
+
+/// A tea card has room for 40 characters. Only a finished card needs a period.
+export function review(draft: string, finished: boolean): Review {
+    if (draft.length > 40) {
+        return { text: "", error: "That answer is too long for a card." };
+    }
+    if (finished && !draft.trim().endsWith(".")) {
+        return { text: "", error: "The answer is incomplete." };
+    }
+    return { text: draft, error: "" };
+}
+
+test(review("Tea takes ", false).text === "Tea takes ");
+test(review("Tea takes ", true).error === "The answer is incomplete.");
+test(review("Tea takes about three minutes.", true).error === "");
+test(review("Tea takes about three minutes. Use a big pot.", false).text === "");
+
+function main(): void {
+    console.log(review("Tea takes about three minutes.", true).text);
+}

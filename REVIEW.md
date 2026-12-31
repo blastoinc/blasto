@@ -54,6 +54,10 @@ The [server example](examples/frameworks/README.md#calculate-the-rows-on-the-ser
 
 [Studio notes](examples/chat/README.md) uses Blasto to check short notes, a local WebSocket to accept them and an event stream to replay them. Five rule tests passed on native and WASI. Six host tests check limits, origin, replay and storage failures. Two Chromium tabs resumed after a restart with the draft intact. This demo has no account checks. Optional storage keeps up to 20 notes in plain text on one computer.
 
+## Check streamed text as it arrives
+
+The [tea card](tools/async-js/README.md) checks a simulated reply in Blasto. JavaScript handles promises, UTF-8 decoding, cancellation and display. Offline npm installation, strict TypeScript, Node.js and Chromium tests cover late results, failed callbacks, limits and recovery. No model or external service is involved.
+
 ## Check the price library on a JVM
 
 The [JNI example](examples/mobile/README.md) packages the host library and a Java class for Kotlin callers. Linux JVM tests exercise the same 606 prices, invalid arguments, status mapping and recovery. Swift also has a status adapter and host fixture.

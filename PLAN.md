@@ -687,7 +687,7 @@ The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use
 
 The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vite 7 to compile JSX and TSX and the Blasto compiler to build the calculation. Check props and function inputs against fresh declarations before writing the production files. Keep direct imports in the browser and use the prebuilt bridge for server rendering.
 
-A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host.
+A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host. A [JavaScript adapter](tools/async-js/README.md) can wait for an npm promise or read a UTF-8 stream. Abort pending work before reusing the page. Synchronous Wasm calls still run to completion.
 
 ### Mix languages at module boundaries
 

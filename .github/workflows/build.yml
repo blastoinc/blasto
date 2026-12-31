@@ -230,6 +230,11 @@ jobs:
         run: |
           npm ci --prefix tools/browser-dom --ignore-scripts --no-audit --no-fund
           BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" npm test --prefix tools/browser-dom
+      - name: Check promises and streamed text with Node and Chrome
+        if: runner.os == 'Linux'
+        run: |
+          npm ci --prefix tools/async-js --ignore-scripts --no-audit --no-fund
+          BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" npm test --prefix tools/async-js
       - name: Test the browser worker adapter in Chrome
         if: runner.os == 'Linux'
         run: |

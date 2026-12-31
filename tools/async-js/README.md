@@ -1,0 +1,70 @@
+# Stop a simulated reply halfway through
+
+Play the answer to **How long does tea take?** The first words appear, then the card fills in. Press **Stop** to keep the words so far. Play again to see **Tea takes about three minutes.** Include a second sentence and Blasto rejects the oversized card.
+
+**Source preview after 0.8.0.** The [page](example/main.mts) simulates an AI token stream with fixed text and a timer on this device. No model, credentials or external service are involved. JavaScript handles promises and cancellation. [Blasto](example/answer.blasto) checks the growing answer and the finished card in WebAssembly.
+
+## Play the example
+
+Use Node.js 22.12 or newer, npm, Rust and Python 3. From the repository root, start with a new `public` folder.
+
+```sh
+rustup target add wasm32-wasip1
+cargo build --release --locked
+export PATH="$PWD/target/release:$PATH"
+cd tools/async-js
+npm ci --ignore-scripts
+mkdir public
+cp index.mjs index.d.mts example/main.mts example/index.html public/
+blasto build example/answer.blasto --emit=browser --release --function review --npm-package @tea/answer -o public/kit
+npx tsc --strict --target es2022 --module nodenext public/main.mts
+python3 -m http.server 4173 --bind 127.0.0.1 --directory public
+```
+
+Open [the tea card](http://127.0.0.1:4173/). Each piece arrives after 600 milliseconds. The card holds up to 40 Unicode scalar values. A finished answer must end in a period. The page displays accepted drafts as plain text and clears the card on a rule violation.
+
+## Connect a JavaScript host
+
+Use a [private npm package](../../docs/language/cli.md#share-a-private-npm-package) in a Node.js ES module or a browser project with a bundler. From a separate project, install the two local folders with `npm install --ignore-scripts --install-links /path/to/tools/async-js /path/to/tools/async-js/public/kit`. The [TypeScript consumer](consumer.mts) uses both packages. For a single asynchronous result, pass a callback to `callHost`.
+
+```ts
+import { callHost } from '@blasto/async-js'
+import { Blasto } from '@tea/answer'
+
+const tea = await Blasto.load()
+const controller = new AbortController()
+const card = await callHost({
+  signal: controller.signal,
+  request: async () => 'Tea takes about three minutes.',
+  apply: text => tea.review(text, true),
+})
+console.log(card.text)
+```
+
+This prints **Tea takes about three minutes.** Replace `request` with a trusted JavaScript or npm function that accepts an `AbortSignal` and returns a promise. TypeScript checks the result against the argument to `apply`. The host calls synchronous Blasto exports. Direct npm imports and host callbacks inside a `.blasto` file remain unsupported.
+
+For a stream, call `streamText` with the following options.
+
+| Option | What to supply |
+| --- | --- |
+| `signal` | A fresh controller's signal for this reply. |
+| `open(signal)` | A promise for an unlocked `ReadableStream<Uint8Array>` containing UTF-8 text. |
+| `review(text, finished)` | A synchronous calculation returning a record with an `error` string. An empty string accepts the draft. |
+| `update(draft, signal)` | Display an accepted draft. Return a promise to delay the next read until this update completes. |
+
+The adapter handles split UTF-8 characters and reviews accumulated text after each decoded piece. It calls `review` with `finished` set to true at the end, even for empty input. The promise resolves to the final review or the first review with an error. Rejected drafts never reach `update`. Handle the returned result separately.
+
+The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and callback failures. The limits bound repeated calculations for short replies. The host must separately limit any upstream buffering. For server-sent events, decode the event format before handing plain text to the adapter. The [native streaming example](../../examples/streaming/README.md) reads events directly.
+
+Call `controller.abort()` to reject a pending operation with the signal's reason and cancel the stream reader. The adapter ignores late replies. Pass the signal through to the host and check it before applying delayed UI changes. Cancellation cannot undo side effects or interrupt a synchronous Wasm call.
+
+## Check the example
+
+With the source compiler on your path, run these commands in this folder.
+
+```sh
+npx playwright install chromium
+npm test
+```
+
+Set `CHROMIUM_PATH` to an installed Chromium executable to skip the download. Set `BLASTO` to an absolute compiler path if needed. The [tests](test.mjs) install both private packages offline in a temporary project, check TypeScript, run the actual Wasm in Node and exercise playback, cancellation, rejection and missing assets in Chromium.
