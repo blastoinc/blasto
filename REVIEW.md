@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Look up a book selected from a list
+
+In [the library report](examples/job_101.blasto), place the cursor after the dot in `loan.title`. The editor follows `const loan = loans[index];` back to `loans: Loan[]`. It offers the three fields of `Loan`, shows each type on hover and jumps to the declaration. A later list with the same name cannot change which fields belong to the selected book.
+
+The [editor checks](tests/lsp.rs) cover a named index, a number, shadowed names, a backtick message and a selection inside an `if` guard. Its fallback keeps the outer binding. A separate run checked completion, hover and exact declaration ranges at 62 locations across 18 programs. Native and WASI runs sorted two overdue loans, skipped a returned book, accepted an empty list and rejected an incomplete record. Use a named list with an explicit element type. The lookup skips nested lists, calls and fallbacks such as `rows[i] ?? other`.
+
 ## Change a seating rule in SolidJS
 
 Try [the SolidJS preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) to move from two rows to one without losing the five selected guests. The [Vite configuration](examples/web-more/solid/vite.live.mjs) resolves the refresh helper's dependency in the SolidJS project. The plugin changes the calculation in place, so the component updates its signal after a Vite update and removes the listener on cleanup. Without that update the old answer stayed visible until the slider moved.
