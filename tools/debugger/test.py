@@ -1,0 +1,113 @@
+"""Exercise the real native target and debugger command loop."""
+
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = Path(__file__).resolve().parent
+COMPILER = os.environ.get("BLASTO", "blasto")
+
+
+def session(path, commands, *args, options=()):
+    return subprocess.run(
+        [sys.executable, "-I", HERE / "debug.py", *options, path, "--", *args],
+        input=commands, capture_output=True, text=True, timeout=120,
+    )
+
+
+class Debugger(unittest.TestCase):
+    def setUp(self):
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.file = Path(scratch.name) / "daily tickets.blasto"
+
+    def test_pause_step_and_resume(self):
+        sample = HERE / "tickets.blasto"
+        subprocess.run([COMPILER, "test", sample], check=True)
+        normal = subprocess.check_output([COMPILER, "run", sample], text=True)
+        self.assertEqual(normal, "10\n15\n")
+        commands = ("break 6\nbreak 11\ncontinue\nprint guests\nprint total\n"
+                    "step\nlocals\nstep\nprint price\nstep\nprint total\n"
+                    "continue\nprint guests\nclear 11\ncontinue\n")
+        result = session(sample, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, normal)
+        self.assertEqual(result.stderr.count("11 | const total"), 2)
+        self.assertIn("No stop on line 6", result.stderr)
+        trace = result.stderr
+        for expected in ["9 | let guests", "11 | const total", "guests = 2\n",
+                         "No visible value named total", "2 | const price", "guests = 2\n",
+                         "3 | return guests", "price = 5\n", "12 | console.log(total)",
+                         "total = 10\n", "11 | const total", "guests = 3\n", "Cleared line 11"]:
+            self.assertIn(expected, trace)
+            trace = trace.split(expected, 1)[1]
+
+    def test_quit_before_output(self):
+        result = session(HERE / "tickets.blasto", "b 12\nc\nlist\np total\nquit\n",
+                         options=["--no-values"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(">* 12 | console.log(total)", result.stderr)
+        self.assertIn("No visible value named total", result.stderr)
+        self.assertEqual(result.stdout, "")
+
+    def test_arguments_and_loop_scope(self):
+        self.file.write_text("""function main(who: string, count: u32): void {
+    for (let i: u32 = 0; i < count; i++) {
+        if (i === 1) {
+            const message = "second";
+            console.log(message);
+        }
+        console.log(who);
+    }
+    console.log(count);
+}
+""")
+        result = session(self.file, "p who\nb 5\nb 9\nc\nlocals\nc\np i\np message\nc\n",
+                         "Eva", "2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Eva\nsecond\nEva\n2\n")
+        self.assertIn('who = "Eva"', result.stderr)
+        self.assertIn('message = "second"', result.stderr)
+        self.assertIn("i = 1", result.stderr)
+        self.assertIn("No visible value named i", result.stderr)
+        self.assertIn("No visible value named message", result.stderr)
+
+    def test_skip_unsafe_unbraced_insertion_and_keep_overflow_location(self):
+        source = """function main(): void {
+    if (false)
+        console.log("unreachable");
+    let n: u8 = 255;
+    n++;
+    console.log(n);
+}
+"""
+        self.file.write_text(source)
+        normal = subprocess.run([COMPILER, "run", self.file], capture_output=True, text=True)
+        self.assertNotEqual(normal.returncode, 0)
+        result = session(self.file, "b 3\nb 5\nc\np n\nc\n")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("No stop on line 3", result.stderr)
+        self.assertIn("n = 255", result.stderr)
+        self.assertIn("overflow in main at line 5", normal.stderr)
+        self.assertIn(normal.stderr.strip(), result.stderr)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(self.file.read_text(), source)
+
+    def test_reject_unsupported_and_invalid_programs(self):
+        for source in ['import { cost } from "./price.blasto";', 'rust { fn extra() {} }',
+                       'function main(@stdin request: string): void {}',
+                       'function main(): void { console.log(1); }',
+                       'function main(): void {\n    const n: u8 = "bad";\n}']:
+            with self.subTest(source=source):
+                self.file.write_text(source)
+                result = session(self.file, "c\n")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertNotIn("debug>", result.stderr)
+                self.assertEqual(result.stdout, "")
+
+
+if __name__ == "__main__":
+    unittest.main()
