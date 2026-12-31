@@ -1,0 +1,14 @@
+{
+  "name": "blasto-tauri-sheet",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.15.0" },
+  "scripts": {
+    "assets": "node assets.mjs",
+    "start": "tauri dev --no-dev-server --no-watch",
+    "build": "tauri build --no-bundle --no-sign",
+    "info": "tauri info",
+    "test": "npm run assets && node --test test.mjs"
+  },
+  "devDependencies": { "@tauri-apps/cli": "2.13.1", "playwright": "1.66.1" }
+}
