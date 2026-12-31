@@ -19,7 +19,7 @@ python3 -I target/sale-price/price.py
 
 The [packaging script](package.py) builds the helper with `--emit=native --function price --release` and checks the example price before copying the app. It refuses an existing output path. It installs nothing and uses no extra Python packages.
 
-Keep the folder together. It contains `price.py`, `native/blasto.h` and `native/libblasto.so`. You can move the folder on the same host and run the Python file from any working directory. Only Python, Tkinter and the compatible host libraries are needed at run time.
+Keep the folder together. It contains `price.py`, the [reusable Python binding](../managed/README.md), `native/blasto.h` and `native/libblasto.so`. You can move the folder on the same host and run the Python file from any working directory. Only Python, Tkinter and the compatible host libraries are needed at run time.
 
 ## Try the controls
 
@@ -37,6 +37,6 @@ python3 -I target/sale-price/price.py --check
 python3 -I examples/desktop/test.py --blasto target/release/blasto
 ```
 
-The host loads only the fixed library beside the app by its absolute path. It rejects a symlink for the kit or the library and checks the [versioned C interface](../native/README.md#check-each-call) status before displaying a value. Use only a trusted compiler and app folder. The library runs in the Python process and the small calculation runs on the UI thread.
+The host loads only the fixed library beside the app by its absolute path. It rejects a symlink for the Python binding, kit or library and checks the [versioned C interface](../native/README.md#check-each-call) status before displaying a value. Use only a trusted compiler and app folder. The library runs in the Python process and the small calculation runs on the UI thread.
 
 This example produces a local Linux folder. It does not bundle Python or Tk, create an installer, sign a release or publish an application. Rebuild on the destination host if its CPU or system libraries differ.

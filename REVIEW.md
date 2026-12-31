@@ -20,6 +20,10 @@ Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app)
 
 Linux checks built both Android archives, the iPhone archive and both simulator archives. Their headers match and the bridge objects have the expected CPU type and price symbol. The C caller passed with a host static library. Synthetic packaging tests check the assembly steps. Final platform linking, signing and device checks remain open.
 
+## Call a native helper from Python, Java and C#
+
+The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. These adapters cover the example signature. Other signatures and operating systems need separate checks.
+
 ## Start a calculation in a native worker
 
 A native CLI helper can start one calculation with `Task.spawn`, continue its own work and wait with `Task.join`. Leaving the block waits for any remaining workers. [Worker tests](tests/parallel_map.rs) check result ownership, launch and loop limits, early returns, failed calculations and target restrictions.
