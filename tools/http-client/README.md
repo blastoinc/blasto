@@ -1,6 +1,6 @@
 # Share a Blasto HTTP API with TypeScript
 
-Two lunches cost 1,000 cents. Version 1 of the [menu](menu.blasto) returns that total. Version 2 adds an extra charge and returns a named quote. Adding 50 cents gives **1,050 cents**. Both versions can run on one server while clients upgrade.
+Two lunches cost 1,000 cents. Version 1 of the [menu](menu.blasto) returns that total. Version 2 adds an extra charge and returns a named quote. Adding 50 cents gives **1,050 cents**. Both [API versions](../../spec/examples/menu-api.blastospec) can run on one server while clients upgrade.
 
 **Source preview after 0.8.0.** Use Node.js 22.12 or newer and TypeScript 5.4 or newer with the ES2022 and DOM libraries. Start in the repository root. Build the local CLI and set its path in Bash.
 
