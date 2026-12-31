@@ -9,6 +9,8 @@
     "kit": "node build-kit.mjs",
     "react": "npm run kit && vite react",
     "react:live": "vite --config react/vite.live.mjs",
+    "vue:live": "vite --config vue/vite.live.mjs",
+    "svelte:live": "vite --config svelte/vite.live.mjs",
     "vue": "npm run kit && vite vue",
     "svelte": "npm run kit && vite svelte",
     "next": "npm run kit && next dev next --webpack",
@@ -16,7 +18,7 @@
     "build:server": "node build-kit.mjs --server && next build next-server --webpack",
     "start:server": "next start next-server",
     "build": "npm run kit && vite build react && vite build vue && vite build svelte && next build next --webpack",
-    "test:live": "node --test react/live.test.mjs",
+    "test:live": "node --test live.test.mjs",
     "test:server": "npm run build:server && node --test next-server/test.mjs",
     "test": "npm run build && node test.mjs && npm run test:server && npm run test:live"
   },

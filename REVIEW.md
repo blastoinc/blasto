@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Edit a seating rule in Vue and Svelte
+
+Five guests can go from two rows to one while the slider stays at five. Try [the three live previews](examples/frameworks/README.md#keep-the-guest-count-while-editing). The Vite plugin updates the function in place. Vue refreshes the reference to the loaded module and Svelte assigns a new object so both update the answer. Each app removes its listener when the component closes. The production builds still use the shared Wasm kit.
+
+The [browser tests](examples/frameworks/live.test.mjs) start each app from this checkout in Chromium. That caught a dependency lookup error hidden by the temporary copies. The shared Vite root contains the rule and the apps, with npm packages one level down in the framework project. Vite resolves imports from each app and serves Svelte as ES modules to avoid invalidating URLs on first load in Firefox. On copies, Chromium, Firefox and Playwright WebKit checked all three sliders through a successful edit, a compile error and recovery. A change to the function signature can reset the page. Safari and physical phones still need separate checks.
+
 ## Create a React seating planner
 
 With the [React starter](docs/language/cli.md#start-a-react-project), five guests need two rows. A rule edit can change the answer to one row without resetting the slider. The compiler writes the same seating function as the browser starter, a TSX page, a lockfile and local copies of the Vite plugin and React preset. Creation does not invoke npm. An existing directory is left alone. The copies stay with the project when the compiler changes.
@@ -102,9 +108,9 @@ Five [protocol tests](examples/frameworks/safari/test.mjs) passed on Linux. A si
 
 ## Edit the React seating rule without losing the guest count
 
-The [React live preview](examples/frameworks/README.md#keep-the-guest-count-while-editing-in-react) uses the Vite plugin only for `npm run react:live`. It loads the shared rule directly and renders the same React component again after an update. The regular starters and production builds keep their existing Wasm loader. Changes to the function signature can still reload the page.
+The [React live preview](examples/frameworks/README.md#keep-the-guest-count-while-editing) uses the Vite plugin only for `npm run react:live`. It loads the shared rule directly and renders the same React component again after an update. The regular starters and production builds keep their existing Wasm loader. Changes to the function signature can still reload the page.
 
-The [live edit check](examples/frameworks/react/live.test.mjs) edited a temporary copy in Chromium, Firefox and Playwright WebKit. Five guests stayed selected as **Two rows** changed to **One row**. The keyboard still worked after a compile error. Restoring the rule showed **Two rows** without a reload. A separate run on the real starter checked a blocked Wasm load and recovery. Safari and physical devices still need a run. All four production starters passed the keyboard and simulated touch checks in Chromium, Firefox and Playwright WebKit.
+The [live edit check](examples/frameworks/live.test.mjs) edited a temporary copy in Chromium, Firefox and Playwright WebKit. Five guests stayed selected as **Two rows** changed to **One row**. The keyboard still worked after a compile error. Restoring the rule showed **Two rows** without a reload. A separate run on the real starter checked a blocked Wasm load and recovery. Safari and physical devices still need a run. All four production starters passed the keyboard and simulated touch checks in Chromium, Firefox and Playwright WebKit.
 
 ## Check seating on desktop and touch screens
 

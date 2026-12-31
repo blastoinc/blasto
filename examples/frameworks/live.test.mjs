@@ -6,27 +6,49 @@ import { chromium, firefox, webkit } from 'playwright'
 import { createServer } from 'vite'
 
 const engines = { chromium, firefox, webkit }
+const starters = {
+  vue: ['main.js', 'Seating.vue'],
+  svelte: ['main.js', 'Seating.svelte'],
+  react: ['main.jsx', 'Seating.jsx'],
+}
 const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
 for (const name of selected) {
   if (!Object.hasOwn(engines, name)) throw new Error('Choose chromium, firefox or webkit')
-  test(name + ' edits the rule without resetting the React slider', { timeout: 300000 }, t => edit(name, t))
+  for (const starter of Object.keys(starters)) {
+    // A nested copy can find npm packages above its root. Also start the
+    // real app, where node_modules is *below* the shared Vite root.
+    if (name === 'chromium') {
+      test('start ' + starter + ' from the checkout', { timeout: 180000 }, t => check(name, starter, t))
+    }
+    test(name + ' keeps the ' + starter + ' guest count', { timeout: 300000 }, async t => {
+      const root = await mkdtemp(resolve('.build-live-'))
+      try {
+        await check(name, starter, t, root)
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    })
+  }
 }
 
-async function edit(name, t) {
-  // Keep the real starter and its rule untouched. Resolve npm packages from this project.
-  const root = await mkdtemp(resolve('.build-live-'))
-  let server, browser
-  try {
-    await mkdir(join(root, 'frameworks/react'), { recursive: true })
+async function check(name, starter, t, root) {
+  const source = await readFile('../browser/client/rows.blasto', 'utf8')
+  let rule
+  if (root) {
+    await mkdir(join(root, 'frameworks', starter), { recursive: true })
     await mkdir(join(root, 'browser/client'), { recursive: true })
-    for (const file of ['react/index.html', 'react/main.jsx', 'react/Seating.jsx', 'react/live.js', 'style.css']) {
+    const files = ['index.html', ...starters[starter]].map(file => starter + '/' + file)
+    for (const file of [...files, 'live.js', 'style.css']) {
       await copyFile(file, join(root, 'frameworks', file))
     }
-    const rule = join(root, 'browser/client/rows.blasto')
-    const source = await readFile('../browser/client/rows.blasto', 'utf8')
+    rule = join(root, 'browser/client/rows.blasto')
     await writeFile(rule, source)
+  }
+
+  let server, browser
+  try {
     server = await createServer({
-      root, configFile: 'react/vite.live.mjs', server: { port: 0 }, logLevel: 'silent',
+      ...(root && { root }), configFile: starter + '/vite.live.mjs', server: { port: 0 }, logLevel: 'silent',
     })
     await server.listen()
     browser = await engines[name].launch({
@@ -48,6 +70,7 @@ async function edit(name, t) {
     await expect(4, 'One row')
     await slider.press('ArrowRight')
     await expect(5, 'Two rows')
+    if (!rule) return
     await page.evaluate(() => { globalThis.originalPage = true })
 
     const wider = source.replace('people <= 4', 'people <= 5')
@@ -70,6 +93,5 @@ async function edit(name, t) {
   } finally {
     await browser?.close()
     await server?.close()
-    await rm(root, { recursive: true, force: true })
   }
 }
