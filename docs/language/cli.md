@@ -72,7 +72,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 | `chat` | Print messages for two rooms. An empty room name selects the lobby. |
 | `cron` | Schedule the executable with your own scheduler. Each run logs the time and a heartbeat. Set `JOB_CONFIG` to `{"task":"report"}` to change the label. |
 
-From the repository root, run `node playground/server.mjs` to [try trusted examples locally](https://github.com/blastoinc/blasto/tree/main/playground). For a terminal session, run `node playground/repl.mjs` to [try an expression](https://github.com/blastoinc/blasto/tree/main/playground#try-an-expression-in-a-terminal). Programs run with your computer’s permissions. The terminal repeats saved statements on every run.
+From the repository root, run `node playground/server.mjs` to [try trusted examples locally](https://github.com/blastoinc/blasto/tree/main/playground). With a source build after 0.8.0, **Format** shows a copy and **Lint** reports layout issues. Both keep the draft unchanged. For a terminal session, run `node playground/repl.mjs` to [try an expression](https://github.com/blastoinc/blasto/tree/main/playground#try-an-expression-in-a-terminal). Programs run with your computer’s permissions. The terminal repeats saved statements on every run.
 
 ## Format a file and check its layout
 

@@ -26,6 +26,17 @@ try {
     const result = await response.json();
     assert(result.ok && result.stdout.includes(expected), JSON.stringify(result));
   }
+  const draft = 'function main(): void {\nconsole.log("🎉");  \n}\n';
+  const formatted = await (await submit('fmt', draft)).json();
+  assert.equal(formatted.ok, true);
+  assert.equal(formatted.stdout, 'function main(): void {\n    console.log("🎉");\n}\n');
+  assert.equal((await (await submit('lint', formatted.stdout)).json()).ok, true);
+  const lint = await (await submit('lint', draft)).json();
+  assert.equal(lint.ok, false);
+  assert.match(lint.stderr, /main.blasto:2:/);
+  assert.equal((await (await submit('fmt', 'function main(')).json()).ok, false);
+  assert.equal((await submit('fmt', Hello, { Origin: 'https://example.org' })).status, 403);
+  assert.equal((await submit('build', Hello)).status, 404);
   const stream = await submit('run', Hello, { Accept: 'application/x-ndjson' });
   const events = (await stream.text()).trim().split('\n').map(line => JSON.parse(line));
   assert(events.at(-1).ok);

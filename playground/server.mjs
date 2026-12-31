@@ -31,7 +31,7 @@ const server = createServer(async (req, res) => {
     return res.end(html);
   }
   if (req.method === 'GET' && req.url === '/examples') return send(200, examples);
-  if (req.method !== 'POST' || !['/api/check', '/api/test', '/api/run'].includes(req.url))
+  if (req.method !== 'POST' || !['/api/check', '/api/test', '/api/run', '/api/lint', '/api/fmt'].includes(req.url))
     return error(404, 'Unknown command.');
   if (req.headers['content-type']?.split(';')[0] !== 'application/json')
     return error(415, 'Send JSON with a source field.');
