@@ -174,7 +174,7 @@ The [local checks](examples/middleware/check.mjs) cover missing, duplicate and m
 
 The [Tauri host](examples/desktop-sheet/tauri/README.md) embeds five local files from the same worksheet as Electron. The window denies popups and restricts navigation to the local page. The host grants no native commands to the page.
 
-Rust navigation tests and Chromium checks passed. On Linux x86-64 the debug app ran offline in WebKitGTK under Xvfb. Changing B1 to 9 raised the total from $324.50 to $368.00. Entering 8.999 in C2 disabled Save. Escape restored the valid price. Saving and reopening the app kept the new total. Release builds, Windows and macOS remain unverified.
+Rust navigation tests and Chromium checks passed. The [Linux window check](examples/desktop-sheet/tauri/check-linux.py) ran offline on x86-64 with both debug and unsigned release builds. It uses WebKitGTK under Xvfb, a temporary profile and a private D-Bus session. It reads the worksheet through AT-SPI and checks the process ID again after restarting. Changing B1 to 9 raised the total from $324.50 to $368.00. Entering 8.999 in C2 disabled Save. Escape restored the valid price. Saving and reopening the app kept the new total. Windows and macOS remain unverified.
 
 ## Edit a flower worksheet in Electron
 

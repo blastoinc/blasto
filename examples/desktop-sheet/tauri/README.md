@@ -6,9 +6,9 @@ Choose **Save sheet** and reopen the app to continue.
 
 This is a source preview after Blasto 0.8.0. The Tauri configuration, Rust
 navigation rules and staged worksheet have automated checks. The Linux
-x86-64 debug build also ran offline with WebKitGTK 4.1 under Xvfb. It
-restored the edited sheet after a restart. Check release builds and
-repeat on Windows and macOS before shipping.
+x86-64 debug and unsigned release builds ran offline with WebKitGTK
+4.1 under Xvfb. Both restored the edited sheet after a restart. Repeat
+the native checks on Windows and macOS before shipping.
 
 ## Prepare the host
 
@@ -83,3 +83,27 @@ Press **Esc**, make the B1 edit above, save, quit and reopen. Confirm the
 **$368.00** total persists. Repeat with the executable from `npm run build`
 while offline. This also checks the system webview, custom URL scheme,
 packaged CSP and local storage.
+
+### Run the Linux window check
+
+On Linux x86-64, use a trusted executable from the build above. The
+[window check](check-linux.py) needs Python 3.10 or newer with PyGObject,
+AT-SPI 2, Xvfb, xauth, xdotool, a D-Bus session launcher and GNU timeout.
+On Debian, check for `python3-gi`, `gir1.2-atspi-2.0`, `at-spi2-core`,
+`xvfb`, `xauth`, `xdotool`, `dbus-daemon` and `coreutils`.
+
+```sh
+/usr/bin/python3 -I check-linux.py src-tauri/target/release/stemline-sheet
+```
+
+If you set `CARGO_TARGET_DIR`, use the executable in its `release`
+directory. You can also pass the path to a debug build.
+
+The check opens a virtual display and a private D-Bus session with a
+temporary home. It sends keyboard input to the window and reads cell
+values and the Save button through the accessibility interface. It edits
+B1, checks that a bad C2 price disables saving, presses Escape, saves
+and stops the process. A second process must show B1 at 9, C2 at 9.75,
+36 bunches and **$368.00**. Both runs share the same temporary profile.
+The check leaves your normal sheet alone. Use an offline host to verify
+that the window works without a network connection.
