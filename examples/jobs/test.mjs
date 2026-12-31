@@ -7,6 +7,44 @@ import { bakery } from './local.mjs'
 const start = 1_800_000_000_000
 const race = run => Promise.all(Array.from({ length: 6 }, run))
 
+test('an older waiting order goes before a retry even after restart', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  await call('add', 16, 13, start)
+  const first = await call('take', 0, 0, start)
+  const retry = await call('retry', 16, first.attempt, start + 1)
+  const waiting = await call('add', 1, 8, start + 2)
+  assert.equal(retry.due - waiting.due, 249)
+  await restart()
+  const next = await call('take', 0, 0, retry.due)
+  assert.equal(next.id, 1)
+  assert.deepEqual(await call('show', 16), retry)
+  const again = await call('take', 0, 0, retry.due)
+  assert.equal(again.id, 16)
+  assert.equal(again.attempt, 2)
+  assert.equal(await call('finish', 16, 1, retry.due), 'stale')
+  assert.equal((await call('finish', 16, 2, retry.due)).boxes, 3)
+})
+
+test('compare expiry, retry and arrival by due time and then numeric ID', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  await call('add', 2, 4, start)
+  const expired = await call('take', 0, 0, start)
+  await call('add', 10, 6, start + 1)
+  const active = await call('take', 0, 0, start + 1)
+  assert.equal(active.id, 10)
+  const retry = await call('retry', 10, active.attempt, start + 4750)
+  assert.equal(retry.due, expired.due)
+  await call('add', 16, 1, start + 4751)
+  await call('add', 1, 2, start + 5001)
+  for (const [id, attempt] of [[16, 1], [2, 2], [10, 2], [1, 1]]) {
+    const job = await call('take', 0, 0, start + 5001)
+    assert.deepEqual([job.id, job.attempt], [id, attempt])
+  }
+  assert.equal(await call('take', 0, 0, start + 5001), 'idle')
+})
+
 test('racing submissions, claims and replies have a single winner each', async t => {
   const { call, close } = await bakery()
   t.after(close)
@@ -181,12 +219,13 @@ test('reject unbounded work and keep all sixteen slots independent', async t => 
   assert.equal(await call('show', 1), 'missing')
   assert.equal(await call('take'), 'idle')
   const ids = new Set()
-  for (let i = 1; i <= 16; i++) {
+  for (let i = 16; i >= 1; i--) {
     assert.equal((await call('add', i, i, start)).state, 'waiting')
     ids.add(i)
   }
   for (let i = 1; i <= 16; i++) {
     const job = await call('take', 0, 0, start)
+    assert.equal(job.id, i)
     assert.ok(ids.delete(job.id))
     assert.equal(job.id, job.muffins)
     assert.equal((await call('finish', job.id, 1, start)).boxes, Math.ceil(job.id / 6))

@@ -1,0 +1,27 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "bakery-jobs",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Give a bakery worker the earliest due order and keep a single packing plan through retries.",
+  "runtime": ["Blasto Wasm Worker", "Node.js", "Private Redis over a Unix socket"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep saved order IDs, attempt numbers and due times valid across a restart."]
+  },
+  "invariants": [
+    { "id": "add", "rule": "Accept IDs 1 through 16 and counts of 1 through 60 muffins. Save each ID once. A repeat with the same count returns duplicate. A different count returns conflict.", "severity": "must" },
+    { "id": "ready", "rule": "A new order is due at arrival. A waiting order or expired claim is eligible when its due time in milliseconds is at or before the poll time. Skip done and dead orders.", "severity": "must" },
+    { "id": "order", "rule": "For take, select the earliest eligible due time in one read. Break ties by the smaller numeric ID. Return idle if none qualify. Given order 16 due at 251 ms and order 1 due at 2 ms, a poll at 251 ms selects order 1.", "severity": "must" },
+    { "id": "claim", "rule": "Compare the original saved record and replace it in one Redis operation. A changed record returns busy. Each successful claim increments the attempt and lasts 5000 ms.", "severity": "must" },
+    { "id": "renew", "rule": "Renew a current claim until at least 5000 ms from the call without shortening the lease or spending an attempt.", "severity": "must" },
+    { "id": "late", "rule": "An update to an existing order with no active claim, a different attempt or an expired lease returns stale. An expired third attempt becomes dead when selected.", "severity": "must" },
+    { "id": "retry", "rule": "After the first failure wait 250 ms. After the second wait 500 ms. A third failure sends the order to dead letters.", "severity": "must" },
+    { "id": "finish", "rule": "On success store the done state and the number of boxes together. Use one box per six muffins, rounded up. Retain the result across a restart of the private store.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

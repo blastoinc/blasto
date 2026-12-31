@@ -22,7 +22,7 @@ node demo.mjs
 
 The [demo](demo.mjs) prints each attempt. Look for `duplicate` when order
 1 is submitted twice, then `Order 1 needs 3 boxes.` and
-`Dead letters contain order 2`. Attempt order can vary. Rerun
+`Dead letters contain order 2`. Rerun
 `node build.mjs` after changing the Blasto file.
 
 The local runner starts its own `redis-server` executable. Set
@@ -42,7 +42,7 @@ any existing `REDIS_URL`.
 | Call | What happens |
 | --- | --- |
 | `add`, order ID and muffin count | Redis adds a record only if the ID is unused. The same count returns `duplicate`. A different count returns `conflict`. |
-| `take` | Claim a due order for five seconds. A successful claim has state `working` and a new attempt number. |
+| `take` | Claim the earliest due order for five seconds. A successful claim has state `working` and a new attempt number. |
 | `renew`, ID and attempt | Keep the same attempt for another five seconds from the time of the call. |
 | `finish`, ID and attempt | Save the packing plan and mark the order `done` in the same write. |
 | `retry`, ID and attempt | Wait 250 ms after the first failure and 500 ms after the second. The third failure ends the job. |
@@ -62,6 +62,25 @@ can poll again. Every order value travels as a separate command argument.
 The only durable effect here is the saved result. For an outside effect
 such as printing a real label, the receiving system must also recognize
 the order ID to prevent duplicates after a lost reply.
+
+## Choose the next order
+
+Order 16 needs another try. While it waits, order 1 arrives. If the
+worker restarts after both are ready, it picks **order 1** first.
+
+| Order | Ready at | Picked |
+| --- | --- | --- |
+| 1 | 2 ms after opening | First |
+| 16 | 251 ms after opening | Second |
+
+Each poll compares the times in one Redis read. Use the arrival time
+for a new order, the next try for a delayed order and the end of the
+lease for an abandoned order. If the times match, the smaller numeric
+order ID goes first, so 2 comes before 10. A future time must still wait.
+
+Another worker may claim the same order between the read and the write.
+The losing worker gets `busy` and must read again. Concurrent workers
+can finish in any order.
 
 ## Keep a slow order
 
@@ -86,9 +105,11 @@ number identifies a claim and provides no authentication.
 
 ## Check recovery
 
-Run the checks in this folder after building the Worker.
+Check the [queue rules](../../spec/examples/bakery-jobs.blastospec) and run
+the tests in this folder after building the Worker.
 
 ```sh
+blasto spec check ../../spec/examples/bakery-jobs.blastospec
 blasto check bakery.blasto
 blasto test bakery.blasto
 blasto test bakery.blasto --target wasm32-wasip1
@@ -105,5 +126,6 @@ log on every write and loads it again after an abrupt restart. Closing
 the example removes the directory and all jobs. The runner allows 16
 order IDs with 1 to 60 muffins each and retains terminal records for
 deduplication. Redis uses a 16 MiB memory limit with eviction disabled.
-Scanning the small hash gives no ordering guarantee. This exercise
-assumes a trusted clock and a single private Redis instance.
+Each poll reads up to 16 records. The dead letter list keeps Redis
+iteration order, which can vary. This exercise assumes a trusted clock
+and a single private Redis instance.

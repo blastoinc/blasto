@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Serve the earliest due bakery order
+
+The [bakery](examples/jobs/README.md#choose-the-next-order) used to take the first ready record Redis returned. In one run order 16 went first even though order 1 was ready 249 ms earlier. The new poll compares every eligible due time in one read. The smaller numeric ID breaks a tie. The worker keeps the original saved text for the atomic comparison. If another worker changed that order, the poll returns `busy`.
+
+The [queue rules](spec/examples/bakery-jobs.blastospec) cover the three attempts, lease and packing plan. Tests with private Redis 6.2.14 mixed a retry, an expired lease and new orders. Twelve batches of 16 orders ran with one or six workers and two restarts per batch. All 192 saved plans survived and every repeated finish returned `stale`. A poll reads at most 16 records. Workers can finish in a different order. A real printer would still need to recognize a repeated order ID.
+
 ## Read one departure time from a radio group
 
 The [tour](tools/browser-dom/README.md#choose-a-departure) now shows when to meet for the selected departure. Give the browser adapter one button ID. It reads the checked value from buttons with the same name and form owner, including choices added outside the form. Keep the name and form fixed while bound. When no time is selected, the adapter skips the calculation. A selected empty string still reaches the helper.
