@@ -235,6 +235,13 @@ impl Session {
         })
     }
 
+    /// Searching references must never fetch a package or create a lockfile.
+    /// Limit this session without changing global CLI or editor settings.
+    pub(crate) fn cached_only(mut self) -> Self {
+        self.offline = true;
+        self
+    }
+
     fn lock(&mut self) -> Result<&mut Lockfile, Failure> {
         if self.lock.is_none() {
             if self.cache.as_os_str().is_empty() || self.cache.to_string_lossy().starts_with('-') {

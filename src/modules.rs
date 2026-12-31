@@ -40,7 +40,8 @@ impl Project {
     pub fn load(path: &Path, source: String) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
         let mut root = None;
-        Self::load_open(path, source, |candidate| {
+        let packages = crate::packages::Session::open(path)?;
+        Self::load_open(path, source, packages, |candidate| {
             // Resolve the entry directory only for a program that has imports.
             let root = match &root {
                 Some(root) => root,
@@ -72,10 +73,10 @@ impl Project {
     pub fn load_open(
         path: &Path,
         source: String,
+        mut packages: crate::packages::Session,
         mut read: impl FnMut(&Path) -> Result<String, Failure>,
     ) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
-        let mut packages = crate::packages::Session::open(path)?;
         let mut project = Project {
             source: String::new(),
             files: Vec::new(),

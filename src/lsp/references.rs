@@ -3,6 +3,8 @@
 use super::{file_path, file_uri, open_project, range, symbols, Server};
 use crate::{builtins, frontend, modules};
 use serde_json::{json, Value};
+use std::collections::HashSet;
+use std::path::PathBuf;
 
 struct Index {
     project: modules::Project,
@@ -15,7 +17,7 @@ impl Index {
         if !uri.ends_with(".blasto") || text.len() > modules::MAX_FILE as usize {
             return None;
         }
-        let project = open_project(&path, text, &server.documents).ok()?;
+        let project = open_project(&path, text, &server.documents, true).ok()?;
         let code = frontend::translate_map(&project).ok()?;
         // Never offer an edit at a synthetic or stale source location.
         let spelled = |name: &str, at: usize| project.source.get(at..at + name.len()) == Some(name);
@@ -38,7 +40,13 @@ impl Index {
     // Successfully mapped modules have unique function names, with every
     // cross-file call checked against the importing file's explicit imports.
     fn sites(&self) -> impl Iterator<Item = (&str, usize)> {
-        let imports = self.project.files[0].imports.iter().flat_map(|import| {
+        self.sites_in(&self.project.files[0])
+    }
+
+    // Import offsets start at the file. Helper offsets start at the project.
+    // Return offsets relative to this file for UTF-16 conversion.
+    fn sites_in<'a>(&'a self, file: &'a modules::Unit) -> impl Iterator<Item = (&'a str, usize)> {
+        let imports = file.imports.iter().flat_map(|import| {
             import
                 .names
                 .iter()
@@ -49,8 +57,8 @@ impl Index {
             .code
             .helper_refs
             .iter()
-            .filter(|(_, at)| *at < self.project.files[0].end)
-            .map(|(name, at)| (name.as_str(), *at));
+            .filter(move |(_, at)| (file.start..file.end).contains(at))
+            .map(move |(name, at)| (name.as_str(), *at - file.start));
         imports.chain(calls)
     }
 
@@ -72,19 +80,38 @@ impl Index {
         Some((decl, start))
     }
 
-    fn locations(&self, uri: &str, name: &str, include: bool, result: &mut Vec<Value>) {
-        let Some(decl) = self.code.declarations.iter().find(|d| d.name == name) else {
-            return;
-        };
-        let mut sites: Vec<_> = self
-            .sites()
-            .filter_map(|(n, i)| (n == name).then_some(i))
-            .collect();
-        if include && self.code.in_entry(decl.line) {
-            sites.push(decl.name_offset);
-        }
-        for span in ranges(&self.project.source, sites, name.len()) {
-            result.push(json!({"uri":uri,"range":span}));
+    fn locations(
+        &self,
+        server: &Server,
+        decl: &frontend::Declaration,
+        include: bool,
+        seen: &mut HashSet<PathBuf>,
+        result: &mut Vec<Value>,
+    ) {
+        for file in &self.project.files {
+            if !seen.insert(file.path.clone()) {
+                continue;
+            }
+            let mut sites: Vec<_> = self
+                .sites_in(file)
+                .filter_map(|(name, at)| (name == decl.name).then_some(at))
+                .collect();
+            if include && (file.start..file.end).contains(&decl.name_offset) {
+                sites.push(decl.name_offset - file.start);
+            }
+            if sites.is_empty() {
+                continue;
+            }
+            let uri = server
+                .documents
+                .keys()
+                .find(|uri| file_path(uri).as_ref() == Some(&file.path))
+                .cloned()
+                .unwrap_or_else(|| file_uri(&file.path));
+            let text = &self.project.source[file.start..file.end];
+            for span in ranges(text, sites, decl.name.len()) {
+                result.push(json!({"uri":uri,"range":span}));
+            }
         }
     }
 
@@ -96,38 +123,26 @@ impl Index {
         include: bool,
     ) -> Value {
         let mut result = Vec::new();
-        let owner = self.owner(decl);
-        if include && owner.start != 0 {
-            let start = decl.name_offset - owner.start;
-            let text = &self.project.source[owner.start..owner.end];
-            let uri = server
-                .documents
-                .keys()
-                .find(|uri| file_path(uri).as_ref() == Some(&owner.path))
-                .cloned()
-                .unwrap_or_else(|| file_uri(&owner.path));
-            result.push(json!({"uri":uri,"range":range(text,start,start+decl.name.len())}));
-        }
-        self.locations(uri, &decl.name, include, &mut result);
+        let mut seen = HashSet::new();
+        self.locations(server, decl, include, &mut seen, &mut result);
         if decl.exported {
-            // Search only open callers of this exact export, never the entire
-            // workspace. Ignore a broken buffer instead of guessing by name.
+            let owner = self.owner(decl);
+            // An open entry can reach the export through another file even
+            // when its own source never mentions the name. Follow explicit
+            // imports only, and visit shared dependencies once per request.
             let mut open: Vec<_> = server.documents.iter().collect();
             open.sort_by_key(|(uri, _)| *uri);
             for (other, text) in open {
-                if other == uri || !text.contains(&decl.name) {
+                if other == uri || !text.contains("import") {
                     continue;
                 }
                 let Some(index) = Self::read(server, other, text) else {
                     continue;
                 };
-                if index
-                    .code
-                    .declarations
-                    .iter()
-                    .any(|d| d.exported && d.name == decl.name && index.owner(d).path == owner.path)
-                {
-                    index.locations(other, &decl.name, false, &mut result);
+                if let Some(target) = index.code.declarations.iter().find(|d| {
+                    d.exported && d.name == decl.name && index.owner(d).path == owner.path
+                }) {
+                    index.locations(server, target, include, &mut seen, &mut result);
                 }
             }
         }

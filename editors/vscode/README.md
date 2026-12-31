@@ -31,7 +31,7 @@ The default is `blasto` on the editor's PATH. Run **Developer: Reload Window** a
 
 With a server built from source after 0.8.0, open [the guest list](../../examples/guests.blasto). Put the cursor on `count` in `function count`. Press Shift+F12 to see where it is called. Press F2 and try `countGuests`. The three tests and the call in `main` change along with the declaration. The local variable named `count` in `guests` stays the same.
 
-Open other callers before looking for references to an exported function. Rename is limited to plain private helpers in entry files. Review the [editor limits](../../docs/language/cli.md#see-errors-as-you-type) and run your tests after applying an edit.
+Open each app’s entry file to find references to an exported function. The search follows its imports, including closed files. It uses unsaved edits and skips projects it cannot map. Rename is limited to plain private helpers in entry files. Review the [editor limits](../../docs/language/cli.md#see-errors-as-you-type) and run your tests after applying an edit.
 
 ## How it works
 

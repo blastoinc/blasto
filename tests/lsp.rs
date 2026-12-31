@@ -893,3 +893,85 @@ fn editor_formatting_uses_unsaved_text_and_utf16_end_position() {
         json!([])
     );
 }
+
+#[test]
+fn references_follow_unopened_imports_once_and_prefer_unsaved_text() {
+    let app = PackageApp::new();
+    let root = app.root.join("app");
+    let fee = root.join("fee.blasto");
+    let total = root.join("total.blasto");
+    let library = "export function fee(): u32 { return 2; }\nexport function more(): u32 { return fee() + 1; }";
+    let middle = concat!(
+        "import { fee } from \"./fee.blasto\";\r\n",
+        "export function total(): u32 { const s = \"🍵\"; return fee(); }"
+    );
+    let entry = "import { total } from \"./total.blasto\";\nfunction main(): void { console.log(total()); }";
+    fs::write(&fee, library).unwrap();
+    fs::write(&total, middle).unwrap();
+    fs::write(root.join("unused.blasto"), middle).unwrap();
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    for name in ["a.blasto", "b.blasto"] {
+        open_program(&mut server, &file_uri(&root.join(name)), entry);
+    }
+    let uri = file_uri(&fee);
+    open_program(&mut server, &uri, library);
+    let mut query = on(&uri, library, "fee()");
+    let sites = server.request(2, "textDocument/references", query.clone());
+    let sites = sites.as_array().unwrap();
+    assert_eq!(sites.len(), 4, "{sites:?}");
+    let expected = on(&file_uri(&total), middle, "fee()")["position"].clone();
+    assert!(sites
+        .iter()
+        .any(|site| site["uri"] == file_uri(&total) && site["range"]["start"] == expected));
+    assert!(sites
+        .iter()
+        .all(|s| s["uri"] == uri || s["uri"] == file_uri(&total)));
+
+    let edited = middle.replace("return fee();", "return fee() + fee();");
+    open_program(&mut server, &file_uri(&total), &edited);
+    query["context"]["includeDeclaration"] = json!(false);
+    let sites = server.request(3, "textDocument/references", query);
+    let sites = sites.as_array().unwrap();
+    assert_eq!(sites.len(), 4, "{sites:?}");
+    assert_eq!(
+        sites
+            .iter()
+            .filter(|s| s["uri"] == file_uri(&total))
+            .count(),
+        3
+    );
+
+    // The declaration and calls inside the imported file also work when closed.
+    server.diagnostics("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
+    let sites = server.request(
+        4,
+        "textDocument/references",
+        on(&file_uri(&total), &edited, "fee"),
+    );
+    let sites = sites.as_array().unwrap();
+    assert_eq!(sites.len(), 5, "{sites:?}");
+    assert_eq!(sites.iter().filter(|s| s["uri"] == uri).count(), 2);
+}
+
+#[test]
+fn searching_other_projects_does_not_fetch_a_missing_package_pin() {
+    let app = PackageApp::new();
+    let main = app.root.join("app/main.blasto");
+    let uri = file_uri(&main);
+    let source = "import { price } from \"pkg:acme/prices@v1\";\nfunction main(): void { console.log(price()); }";
+    fs::write(&main, source).unwrap();
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    open_program(&mut server, &uri, source);
+    let cached = server.request(2, "textDocument/references", on(&uri, source, "price()"));
+    assert_eq!(cached.as_array().unwrap().len(), 3, "{cached}");
+    let lock = app.root.join("app/blasto.lock");
+    fs::rename(&lock, lock.with_extension("saved")).unwrap();
+    let other = file_uri(&app.root.join("fee.blasto"));
+    let fee = "export function fee(): u32 { return 2; }";
+    open_program(&mut server, &other, fee);
+    let refs = server.request(3, "textDocument/references", on(&other, fee, "fee"));
+    assert_eq!(refs.as_array().unwrap().len(), 1, "{refs}");
+    assert!(!lock.exists(), "reference lookup wrote a package lockfile");
+}

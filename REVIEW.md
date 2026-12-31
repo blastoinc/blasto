@@ -1221,7 +1221,9 @@ Source preview. `blasto:crypto` gains `verifyJwt` and `signJwt` for RS256, ES256
 
 ## Find and rename helpers in the editor
 
-After 0.8.0 [Find All References](editors/vscode/README.md) follows calls and imports across open files. Rename checks the proposed changes to a plain private helper in an entry file. Tests cover callbacks, shadowing, UTF-16 positions, versioned documents and conflicting names. Closed files, public names and Rust projects still need manual review.
+After 0.8.0 [Find All References](editors/vscode/README.md) follows calls and imports across open files. Rename checks the proposed changes to a plain private helper in an entry file. Tests cover callbacks, shadowing, UTF-16 positions, versioned documents and conflicting names. Renaming public names and working with Rust projects still need manual review.
+
+The [pickup ticket](examples/calendar-money/README.md) calls `multiplyDecimal` in a file that can stay closed. Reference lookup now checks the resolved modules of open programs, including transitive imports. It reports each file once, keeps import and call offsets relative to that file and uses a cache-only package session. The [editor tests](tests/lsp.rs) cover two entry files, a shared dependency, edits in memory, UTF-16 positions after an emoji and a missing package pin. Unrelated files stay outside the search.
 
 ## Format a source file without overwriting it
 
