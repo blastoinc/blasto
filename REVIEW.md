@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the price and quantity in a market order
+
+In [the market calculation](examples/market/prices.blasto), completing `order.` offers `unitCents` and `quantity`. Both are `u16`. Hover shows the field declaration and **Go to Definition** selects its name in the interface. The editor uses the explicit type on a function input or a local variable. It reads local and directly imported interfaces, including unsaved text and cached package pins.
+
+The [editor tests](tests/lsp.rs) check both market fields, a partially typed name after an emoji, an unsaved import, optional and nullable fields, shadowed names and a helper with a matching prefix. The [shipping example](examples/shipping.blasto) checks that the editor finds `item.fee` in `Pickup.quote`. An inner binding hides outer fields only within its callback, guard, loop or match arm. The tests cover typed and untyped callbacks, braced and single-statement loops, nested conditions, a trailing comma in a match binding and restoration of the outer record. A generic helper call keeps its own definition. Commas in a helper call’s type arguments or a local arrow’s return type do not end the callback. The editor skips ambiguous bindings and does not infer types through calls, arrays or nested field access. References and rename still apply to functions.
+
 ## Complete a helper or a case after a dot
 
 The [editor](editors/vscode/README.md) offers `Ticket.Group` and `Ticket.Cancelled` in the [ticket example](examples/match-guards.blasto). It keeps the prefix and replaces only the member name, including the old suffix if the cursor is in the middle. It uses declarations from the current file and named imports, including unsaved edits. It leaves arguments alone and does not infer expression types.

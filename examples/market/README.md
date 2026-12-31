@@ -19,6 +19,8 @@ Expect `375`. Try `7` and the command asks you to choose 1 to 6 bags.
 - `subtotal` multiplies them. It converts both numbers to `u32` first so the result fits.
 - `apples` sets the price, fills in the number of bags and calls `subtotal`.
 
+**Editor preview after 0.8.0.** In [prices.blasto](prices.blasto), try completing `order.` inside `subtotal`. The [editor](../../editors/vscode/README.md#find-the-price-of-an-item) shows both fields and their types.
+
 Run the file with `main`. Blasto reads the named exports from the local file. You can reuse the same calculation for another product by giving it a different order.
 
 ## Add up saved orders

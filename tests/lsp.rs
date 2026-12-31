@@ -527,7 +527,7 @@ impl PackageApp {
         fs::create_dir_all(src.join("src")).unwrap();
         fs::write(
             src.join("src/lib.blasto"),
-            "export function price(): u32 { return 6; }\n",
+            "export function price(): u32 { return 6; }\nexport interface Quote { cents: u32; }\n",
         )
         .unwrap();
         let git = |args: &[&str]| {
@@ -1138,4 +1138,399 @@ function main(): void {
         );
     }
     assert_eq!(members(10), [json!("write")]);
+}
+
+#[test]
+fn editor_finds_both_market_order_fields() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///prices.blasto";
+    let text = include_str!("../examples/market/prices.blasto");
+    open_program(&mut server, uri, text);
+    for name in ["unitCents", "quantity"] {
+        let pos = on(uri, text, &format!("{name})"));
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 2);
+        let item = items
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["label"] == name)
+            .unwrap();
+        assert_eq!(item["textEdit"]["newText"], name);
+        assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
+        assert_eq!(item["kind"], 5);
+        let definition = server.request(3, "textDocument/definition", pos.clone());
+        assert_eq!(definition["uri"], uri);
+        assert_eq!(
+            definition["range"]["start"],
+            on(uri, text, name)["position"]
+        );
+        let help = server.request(4, "textDocument/hover", pos);
+        assert_eq!(
+            help["contents"],
+            json!({"kind":"plaintext","value":format!("{name}: u16")})
+        );
+    }
+}
+
+#[test]
+fn editor_prefers_the_unsaved_interface_for_a_typed_local() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/my%20shop/main.blasto";
+    let library = "file:///C:/my%20shop/orders.blasto";
+    let lib = "/// 🍏\r\nexport interface Order { note?: string; seat: u32 | null; }\r\n";
+    open_program(&mut server, library, lib);
+    let text = r#"import { Order } from "./orders.blasto";
+function note(): u32 { return 2; }
+function main(): void {
+    const order: Order = { seat: null };
+    console.log("🍐", order.nox);
+    console.log(order.note);
+    console.log(order.missing);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let items = server.request(2, "textDocument/completion", on(uri, text, "x);"));
+    assert_eq!(items[0]["detail"], "note?: string");
+    assert_eq!(items[1]["detail"], "seat: u32 | null");
+    assert_eq!(
+        items[0]["textEdit"],
+        json!({"newText":"note","range":{
+            "start":on(uri,text,"nox")["position"], "end":on(uri,text,");\n    console.log(order.note")["position"]
+        }})
+    );
+    let def = server.request(3, "textDocument/definition", on(uri, text, "note);"));
+    assert_eq!(def["uri"], library);
+    assert_eq!(def["range"]["start"], on(library, lib, "note")["position"]);
+    assert!(server
+        .request(4, "textDocument/hover", on(uri, text, "missing"))
+        .is_null());
+}
+
+#[test]
+fn editor_does_not_reuse_a_record_binding_outside_its_scope() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///scopes.blasto";
+    let text = r#"interface Order { units: u16; }
+interface Price { cents: u32; }
+function order.units(): u16 { return 3; }
+function print(order: Order): void {
+    if (true) { const order: Price = { cents: 10 }; order.inside; }
+    order.outside;
+    console.log(order.units());
+    [1, 2].map(order => order.arrow);
+}
+function later(): void { order.later; }
+function list(order: Order[]): void { order.array; }
+function generic<Order>(order: Order): void { order.generic; }
+function shadow(order: Order): void { const order = 2; order.local; }
+function loop(order: Order): void { for (const [i, order] of rows.entries()) { order.row; } }
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(
+            2,
+            "textDocument/completion",
+            on(uri, text, &format!("{suffix};")),
+        );
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["label"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(fields("inside"), [json!("cents")]);
+    assert_eq!(fields("outside"), [json!("units")]);
+    for name in ["arrow)", "later", "array", "generic", "local", "row"] {
+        assert!(fields(name).is_empty(), "{name}");
+    }
+    let help = server.request(3, "textDocument/hover", on(uri, text, "units());"));
+    assert_eq!(help["contents"]["value"], "function order.units(): u16");
+}
+
+#[test]
+fn editor_uses_only_cached_pins_for_imported_fields() {
+    let app = PackageApp::new();
+    let uri = file_uri(&app.root.join("app/main.blasto"));
+    let text = r#"import { Quote } from "pkg:acme/prices@v1";
+function show(quote: Quote): void { console.log(quote.cents); }
+function main(): void { show({ cents: 5 }); }"#;
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    open_program(&mut server, &uri, text);
+    let pos = on(&uri, text, "cents);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items[0]["detail"], "cents: u32");
+    let location = server.request(3, "textDocument/definition", pos.clone());
+    assert!(location["uri"]
+        .as_str()
+        .unwrap()
+        .ends_with("/src/lib.blasto"));
+    assert_eq!(location["range"]["start"]["line"], 1);
+    let lock = app.root.join("app/blasto.lock");
+    fs::rename(&lock, lock.with_extension("saved")).unwrap();
+    let items = server.request(4, "textDocument/completion", pos);
+    assert_eq!(items, json!([]));
+    assert!(!lock.exists());
+}
+
+#[test]
+fn editor_keeps_the_receiver_type_of_a_trait_method() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shipping.blasto";
+    let text = include_str!("../examples/shipping.blasto");
+    open_program(&mut server, uri, text);
+    for (name, suffix) in [("fee", "fee;"), ("boxes", "boxes *")] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items[0]["label"], name);
+        let help = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(help["contents"]["value"], format!("{name}: u32"));
+        let location = server.request(4, "textDocument/definition", pos);
+        assert_eq!(location["range"]["start"], on(uri, text, name)["position"]);
+    }
+}
+
+#[test]
+fn editor_skips_outer_fields_for_match_bindings_with_a_trailing_comma() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///reply.blasto";
+    let text = r#"interface Order { cents: u32; }
+interface Price { cents: u16; }
+enum Reply { Found(value: Price), Missing }
+function price(order: Order, reply: Reply): u32 {
+    return match (reply) {
+        Reply.Found(order,) => u32(order.cents),
+        Reply.Missing => 0,
+    };
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "cents)");
+    assert_eq!(
+        server.request(2, "textDocument/completion", pos.clone()),
+        json!([])
+    );
+    assert!(server
+        .request(3, "textDocument/hover", pos.clone())
+        .is_null());
+    assert!(server.request(4, "textDocument/definition", pos).is_null());
+}
+
+#[test]
+fn editor_restores_outer_fields_after_a_callback() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///callback.blasto";
+    let text = r#"interface Order { units: u32; }
+function show(order: Order): void {
+    const totals = [1].map(order => order + 1);
+    console.log(order.units);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "units);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items[0]["label"], "units");
+    let help = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(help["contents"]["value"], "units: u32");
+    let location = server.request(4, "textDocument/definition", pos);
+    assert_eq!(
+        location["range"]["start"],
+        on(uri, text, "units")["position"]
+    );
+}
+
+#[test]
+fn editor_limits_shadowing_to_the_current_expression_or_block() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shadow.blasto";
+    let text = r#"interface Order { units: u32; }
+interface Price { cents: u32; }
+function show(order: Order): void {
+    const prices = rows.map(order => tax(1, order.inMap)); order.afterMap;
+    const total = rows.reduce((order, row) => order.inReduce, order.seed);
+    const add = (order: u32): u32 => { return order.inClosure; }; order.afterClosure;
+    for (const order of rows) { order.inLoop; } order.afterLoop;
+    for (const [i, order] of rows.entries()) { order.inEntries; } order.afterEntries;
+    if (const order = find()) { order.inGuard; } order.afterGuard;
+    for (const order of rows) if (valid) log(order.inSingle); else log(order.inElse);
+    order.afterSingle;
+    for (const [i, order] of rows.entries()) log(order.inPair);
+    order.afterPair;
+    if (const order = find()) log(order.inShortGuard); else log(order.fallback);
+    const mixed = rows.reduce((order, row: Price) => order.inMixed, order.start);
+    const other = rows.reduce((value: u32, order: Price) => order.inTyped, 0);
+    order.afterTyped;
+    rows.map(order => choose<Map<string, u32>, Box<u8>> (order.inNested, 1));
+    rows.reduce((order, n) => order.inComparison < n, order.afterComparison);
+    if (true) { const order: Price = make(order.beforeBinding); order.inBlock; }
+    order.afterBlock;
+    return match (reply) {
+        Reply.Found(order,) if (order.inTest) => tax(1, order.inArm),
+        Reply.Missing => order.nextArm,
+    };
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    for suffix in [
+        "inMap",
+        "afterMap",
+        "inReduce",
+        "seed",
+        "inClosure",
+        "afterClosure",
+        "inLoop",
+        "afterLoop",
+        "inEntries",
+        "afterEntries",
+        "inGuard",
+        "afterGuard",
+        "inSingle",
+        "inElse",
+        "afterSingle",
+        "inPair",
+        "afterPair",
+        "inShortGuard",
+        "fallback",
+        "inMixed",
+        "start",
+        "inTyped",
+        "afterTyped",
+        "inNested",
+        "inComparison",
+        "afterComparison",
+        "beforeBinding",
+        "inBlock",
+        "afterBlock",
+        "inTest",
+        "inArm",
+        "nextArm",
+    ] {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        if suffix == "inBlock" {
+            assert_eq!(items[0]["label"], "cents");
+        } else if suffix.starts_with("in") {
+            assert_eq!(items, json!([]), "{suffix}");
+        } else {
+            assert_eq!(items[0]["label"], "units", "{suffix}");
+        }
+    }
+}
+
+#[test]
+fn editor_does_not_use_outer_fields_in_typed_callbacks_or_unbraced_loops() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shop.blasto";
+    let text = r#"interface Order { cents: u32; }
+interface Price { cents: u16; }
+function show(order: Order, prices: Price[]): void {
+    const amounts = prices.map((order: Price) => order.cents);
+    for (const order of prices) console.log("each", order.cents);
+    console.log("total", order.cents);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for line in [3, 4, 5] {
+        let source = text.lines().nth(line).unwrap();
+        let pos = json!({"textDocument":{"uri":uri},"position":{"line":line,"character":source.find("cents").unwrap()}});
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        let def = server.request(4, "textDocument/definition", pos);
+        if line == 5 {
+            assert_eq!(items[0]["detail"], "cents: u32");
+            assert_eq!(info["contents"]["value"], "cents: u32");
+            assert_eq!(def["range"]["start"]["line"], 0);
+        } else {
+            assert_eq!(items, json!([]), "{source}");
+            assert!(info.is_null() && def.is_null(), "{source}");
+        }
+    }
+}
+
+#[test]
+fn editor_distinguishes_generic_dotted_calls_from_field_comparisons() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///orders.blasto";
+    let text = r#"interface Order { units: u32; }
+function order.units<T>(count: T): T { return count; }
+function show(order: Order): void {
+    console.log(order.units<u32>(3));
+    console.log(order.units < 3);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for (suffix, detail, token) in [
+        (
+            "units<u32>",
+            "function order.units<T>(count: T): T",
+            "order.units<T>",
+        ),
+        ("units < 3", "units: u32", "units: u32"),
+    ] {
+        let pos = on(uri, text, suffix);
+        let help = server.request(2, "textDocument/hover", pos.clone());
+        assert_eq!(help["contents"]["value"], detail);
+        let def = server.request(3, "textDocument/definition", pos);
+        assert_eq!(def["range"]["start"], on(uri, text, token)["position"]);
+    }
+}
+
+#[test]
+fn editor_keeps_callback_scope_across_generic_arguments() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///items.blasto";
+    let text = r#"interface Order { cents: u32; }
+interface Price { cents: u16; }
+function choose<T, U>(a: T, b: U): T { return a; }
+function makeMap(cents: u16): Map<string, u32> {
+    const result = new Map<string, u32>();
+    result.set("total", u32(cents));
+    return result;
+}
+function show(order: Order, prices: Price[]): void {
+    const values = prices.map(order => choose<u16, u32>(order.cents, 1));
+    const toMap = (order: Price): Map<string, u32> => makeMap(order.cents);
+    console.log(order.cents);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for suffix in ["cents, 1", "cents);\n    console.log"] {
+        let pos = on(uri, text, suffix);
+        assert_eq!(
+            server.request(2, "textDocument/completion", pos.clone()),
+            json!([]),
+            "{suffix}"
+        );
+        assert!(server
+            .request(3, "textDocument/hover", pos.clone())
+            .is_null());
+        assert!(server.request(4, "textDocument/definition", pos).is_null());
+    }
+    let info = server.request(5, "textDocument/hover", on(uri, text, "cents);\n}"));
+    assert_eq!(info["contents"]["value"], "cents: u32");
 }

@@ -1,0 +1,289 @@
+//! Look up a named interface without requiring a complete helper body.
+use super::{declarations, hover, local_file, range, tokens, Declaration, Token};
+use crate::frontend;
+use serde_json::{json, Value};
+use std::{borrow::Cow, collections::HashMap};
+
+// Accept simple, explicit annotations only. Track braces so a local in a
+// closed block cannot supply a type in its parent or the next function.
+pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a str> {
+    let name = words[receiver].text;
+    let prior = &words[..receiver];
+    let start = prior.iter().rposition(|w| w.text == "function")?;
+    let function = &prior[start..];
+    let body = function.iter().position(|w| w.text == "{")?;
+    let open = function.iter().position(|w| w.text == "(")?;
+    let mut parameters = 0usize;
+    let mut ty = None;
+    let at = |i: usize| function.get(i).map_or("", |t| t.text);
+    for i in 0..body {
+        match at(i) {
+            "(" => parameters += 1,
+            ")" => {
+                parameters = parameters.checked_sub(1)?;
+                if parameters == 0 {
+                    break;
+                }
+            }
+            word if word == name && parameters == 1 && at(i + 1) == ":" => {
+                ty = matches!(at(i + 3), "," | ")").then(|| at(i + 2));
+            }
+            _ => {}
+        }
+    }
+    let mut scopes = Vec::new();
+    for i in body..function.len() {
+        match at(i) {
+            "{" => scopes.push(ty),
+            "}" => {
+                ty = scopes.pop()?;
+                if scopes.is_empty() {
+                    return None;
+                }
+            }
+            word if word == name && matches!(at(i - 1), "let" | "const") => {
+                if i >= 2 && at(i - 2) == "(" {
+                    if inside_body(&function[i + 1..]) {
+                        return None;
+                    }
+                    continue;
+                }
+                if i < 2 || !matches!(at(i - 2), ";" | "{" | "}") {
+                    return None;
+                }
+                // The initializer can still read the previous binding.
+                if boundary(&function[i + 1..], &[";"]).is_some() {
+                    ty = (at(i + 1) == ":" && at(i + 3) == "=").then(|| at(i + 2));
+                }
+            }
+            word if word == name && possible_binding(function, i) => return None,
+            _ => {}
+        }
+    }
+    // In a partial declaration only names after < or , declare type
+    // parameters. Pickup in Pickup.quote and Priced in T extends Priced
+    // still refer to their interfaces.
+    ty.filter(|t| {
+        !function[..open]
+            .windows(2)
+            .any(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == *t)
+    })
+}
+
+// Match the frontend's call syntax: a plain opening parenthesis or
+// balanced type arguments followed by one. A comparison has no such list.
+pub(super) fn call_parenthesis(words: &[Token<'_>]) -> Option<usize> {
+    match words.first()?.text {
+        "(" => return Some(0),
+        "<" => {}
+        _ => return None,
+    }
+    let mut depth = 0usize;
+    for (i, word) in words.iter().enumerate() {
+        match word.text {
+            "<" => depth += 1,
+            ">" => {
+                depth -= 1;
+                if depth == 0 {
+                    return (words.get(i + 1)?.text == "(").then_some(i + 1);
+                }
+            }
+            "," | "[" | "]" => {}
+            name if name.starts_with(super::identifier) => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
+// These slices stop at the receiver. A closing delimiter at depth zero
+// ends the containing group. Only a top-level comma or semicolon ends
+// an expression, so tax(1, order.units) stays inside its callback.
+fn boundary(words: &[Token<'_>], separators: &[&str]) -> Option<usize> {
+    let mut depth = 0usize;
+    let mut skip_to = 0;
+    for (i, token) in words.iter().enumerate() {
+        if i < skip_to {
+            continue;
+        }
+        match token.text {
+            "<" if depth == 0 && separators.contains(&",") => {
+                if let Some(paren) = call_parenthesis(&words[i..]) {
+                    skip_to = i + paren;
+                }
+            }
+            "(" | "[" | "{" => depth += 1,
+            ")" | "]" | "}" if depth == 0 => return Some(i),
+            ")" | "]" | "}" => depth -= 1,
+            word if depth == 0 && separators.contains(&word) => return Some(i),
+            _ => {}
+        }
+    }
+    None
+}
+
+// Return the index after a complete statement, or None when the cursor
+// is inside it. An unbraced loop can itself contain an if/else or a loop.
+fn statement_end(words: &[Token<'_>], depth: usize) -> Option<usize> {
+    if depth > 64 {
+        return None;
+    }
+    match words.first()?.text {
+        "{" => Some(boundary(&words[1..], &[])? + 2),
+        control @ ("if" | "while" | "for" | "match") => {
+            if words.get(1)?.text != "(" {
+                return None;
+            }
+            let body = boundary(&words[2..], &[])? + 3;
+            let end = body + statement_end(&words[body..], depth + 1)?;
+            if control == "if" && words.get(end).is_some_and(|t| t.text == "else") {
+                let mut next = end + 1;
+                if words.get(next)?.text == "(" {
+                    next += boundary(&words[next + 1..], &[])? + 2;
+                }
+                return Some(next + statement_end(&words[next..], depth + 1)?);
+            }
+            Some(end)
+        }
+        _ => Some(boundary(words, &[";"])? + 1),
+    }
+}
+
+fn inside_body(words: &[Token<'_>]) -> bool {
+    match boundary(words, &[]) {
+        Some(close) => words[close].text == ")" && statement_end(&words[close + 1..], 0).is_none(),
+        // A counted loop introduces its counter after the initializer.
+        None => boundary(words, &[";"]).is_some(),
+    }
+}
+
+fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
+    let at = |i: usize| words.get(i).map_or("", |t| t.text);
+    let active = |start| boundary(&words[start..], &[",", ";"]).is_none();
+    if at(i + 1) == "=" && at(i + 2) == ">" {
+        return active(i + 3);
+    }
+    if !matches!(at(i - 1), "(" | "," | "[") || !matches!(at(i + 1), ":" | "," | ")" | "]") {
+        return false;
+    }
+    // Callback arguments may mix typed and untyped names. Scan to the
+    // closing delimiter, including a final comma in a match payload.
+    let Some(close) = boundary(&words[i + 1..], &[]) else {
+        return false;
+    };
+    let end = i + 1 + close;
+    match at(end) {
+        "]" if at(end + 1) == "of" => inside_body(&words[end + 2..]),
+        ")" if at(end + 1) == "if" => active(end + 2),
+        ")" if at(end + 1) == "=" && at(end + 2) == ">" => active(end + 3),
+        ")" if at(i + 1) == ":" && at(end + 1) == ":" => {
+            // The result type can have its own commas, as in Map<string, u32>.
+            // Only check expression boundaries after the actual arrow.
+            let mut arrow = end + 2;
+            while at(arrow).starts_with(super::identifier)
+                || matches!(at(arrow), "<" | ">" | "," | "[" | "]")
+            {
+                arrow += 1;
+            }
+            at(arrow) == "=" && at(arrow + 1) == ">" && active(arrow + 2)
+        }
+        _ => false,
+    }
+}
+
+struct Field {
+    name: String,
+    detail: String,
+    start: usize,
+}
+
+pub(super) struct Record<'a> {
+    uri: String,
+    source: Cow<'a, str>,
+    fields: Vec<Field>,
+}
+
+impl<'a> Record<'a> {
+    pub(super) fn lookup(
+        ty: &str,
+        source: &'a str,
+        uri: &str,
+        documents: &HashMap<String, String>,
+        decls: &[Declaration<'_>],
+        imports: &[frontend::Import],
+    ) -> Option<Self> {
+        let matches =
+            |d: &&Declaration<'_>| d.name.text == ty && d.signature.starts_with("interface");
+        if let Some(decl) = decls.iter().find(matches) {
+            return Some(Self {
+                uri: uri.to_owned(),
+                source: source.into(),
+                fields: Self::read(decl)?,
+            });
+        }
+        let import = imports.iter().find(|i| {
+            i.rust.is_none() && !i.path.starts_with("blasto:") && i.names.iter().any(|n| n == ty)
+        })?;
+        let (target, other) = local_file(uri, &import.path, documents, true)?;
+        let decls = declarations(&other, &tokens(&other));
+        let decl = decls.iter().filter(|d| d.exported).find(matches)?;
+        let fields = Self::read(decl)?;
+        Some(Self {
+            uri: target,
+            source: other.into(),
+            fields,
+        })
+    }
+
+    fn read(decl: &Declaration<'_>) -> Option<Vec<Field>> {
+        let parts = tokens(decl.signature);
+        let base = decl.name.start - parts.get(1)?.start;
+        let mut start = parts.iter().position(|w| w.text == "{")? + 1;
+        let mut fields = Vec::new();
+        let mut depth = 0usize;
+        for (i, word) in parts.iter().enumerate().skip(start) {
+            match word.text {
+                "<" => depth += 1,
+                ">" => depth = depth.checked_sub(1)?,
+                "," | ";" | "}" if depth == 0 => {
+                    if i > start + 2
+                        && parts[start]
+                            .text
+                            .starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+                        && (parts[start + 1].text == ":"
+                            || (i > start + 3
+                                && parts[start + 1].text == "?"
+                                && parts[start + 2].text == ":"))
+                    {
+                        let name = parts[start];
+                        fields.push(Field {
+                            name: name.text.to_owned(),
+                            detail: decl.signature[name.start..parts[i - 1].end()].to_owned(),
+                            start: base + name.start,
+                        });
+                    }
+                    start = i + 1;
+                }
+                _ => {}
+            }
+        }
+        Some(fields)
+    }
+
+    pub(super) fn complete(&self, span: &Value, items: &mut Vec<Value>) {
+        for field in &self.fields {
+            items.push(json!({"label":field.name,"kind":5,"detail":field.detail,
+                "textEdit":{"range":span,"newText":field.name}}));
+        }
+    }
+
+    pub(super) fn resolve(&self, name: &str, span: Value, hovering: bool) -> Value {
+        let Some(field) = self.fields.iter().find(|f| f.name == name) else {
+            return Value::Null;
+        };
+        if hovering {
+            return hover(field.detail.clone(), span);
+        }
+        json!({"uri":self.uri, "range":range(&self.source,field.start,field.start+field.name.len())})
+    }
+}
