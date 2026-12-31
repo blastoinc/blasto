@@ -61,7 +61,9 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
           ? <p role="alert">{mode}: {state.error.message}</p> : null,
       })
       window.check = mode => root.render(<Check mode={mode} />)
-      window.addEventListener('unhandledrejection', () => { window.unhandled = true })
+      for (const target of [window, frame.contentWindow]) {
+        target.addEventListener('unhandledrejection', () => { window.unhandled = true })
+      }
     ` },
   })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })

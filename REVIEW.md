@@ -72,6 +72,12 @@ A native CLI helper can start one calculation with `Task.spawn`, continue its ow
 
 This preview needs a synchronous scalar calculation. Tasks cannot be cancelled, nested or detached. Host imports and web targets remain outside this preview.
 
+## Catch an async React calculation
+
+The [React component factory](tools/react/README.md#connect-one-module) expects an answer on each render. TypeScript checks that a calculation returns a synchronous value. The JavaScript bridge shows the calculation error fallback for promises and objects with callable `then`. A later render can recover.
+
+[Chromium checks](tools/react/test.mjs) exercise resolved and rejected promises, a rejection from another window, a custom thenable and a new prop. The bridge leaves asynchronous work to the host.
+
 ## Send a smaller calculation to the browser
 
 For the [tour example](tools/browser-size/README.md) the full release Wasm was 126,698 bytes. Selecting the price function alone gave 77,165 bytes. Removing name and producer metadata reduced this to 62,000 bytes, or 25,912 bytes with gzip. These measurements depend on the toolchain. Checks cover all 256 guest counts, the loader signature, unused imports and a size limit. Keep the full build for debugging.
