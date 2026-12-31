@@ -101,7 +101,7 @@ def instrument(code, locations, inspect):
         # Loop bindings and successful lookups start in the body. The header
         # still sees the outer variables and the fallback cannot see a hit.
         loop = re.match(r"^ +(?:\{ let mut |for (?:mut )?)v_(\w+)\b", original)
-        lookup = re.match(r"^ +if let Some\((?:mut )?v_(\w+)\) = ", original)
+        lookup = re.match(r"^ +if let Some\((?:mut |ref mut )?v_(\w+)\) = ", original)
         binding = loop or lookup
         if binding:
             scopes.setdefault(indent + 4, set()).add(binding[1])

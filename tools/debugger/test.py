@@ -229,6 +229,25 @@ function main(count: u32): void {
         self.assertEqual(result.stderr.count("4 | console.log"), 1)
         self.assertIn('index = 1\nname = "Jo"\nnames = ["Mia", "Jo", "Lee"]\n', result.stderr)
 
+    def test_inspect_a_borrowed_list_only_after_a_successful_split(self):
+        self.file.write_text("""function main(): void {
+    const saved = "Tea,Cake";
+    if (const parts: string[] = saved.split(",")) {
+        console.log(parts.length);
+    } else {
+        console.log(0);
+    }
+    console.log(saved);
+}
+""")
+        commands = "b 4\nb 6 if parts === 2\nb 8\nc\np parts\nc\np parts\nc\n"
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "2\nTea,Cake\n")
+        self.assertIn("No visible value named parts on line 6", result.stderr)
+        self.assertIn('4 | console.log(parts.length);\ndebug> parts = ["Tea", "Cake"]\n', result.stderr)
+        self.assertIn("8 | console.log(saved);\ndebug> No visible value named parts\n", result.stderr)
+
     def test_mutable_pairs_skipped_names_and_nested_lookup(self):
         self.file.write_text("""function main(): void {
     const orders = new Map<string, u32>();
