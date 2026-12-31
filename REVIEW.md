@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Create a React seating planner
+
+With the [React starter](docs/language/cli.md#start-a-react-project), five guests need two rows. A rule edit can change the answer to one row without resetting the slider. The compiler writes the same seating function as the browser starter, a TSX page, a lockfile and local copies of the Vite plugin and React preset. Creation does not invoke npm. An existing directory is left alone. The copies stay with the project when the compiler changes.
+
+The [CLI tests](tests/templates.rs) cover all eight starters. The [React test](examples/frameworks/react/starter.test.mjs) created a project outside the checkout in a path with spaces. It installed cached dependencies with scripts disabled, checked a rejected TypeScript call and exercised development and production builds in Chromium, Firefox and Playwright WebKit. Blocking Wasm disabled the slider. The Linux build workflow runs the Chromium case. Real Safari and mobile devices need separate checks.
+
+The Docker copy rules include the starter assets and previously omitted browser, native and editor sources. A local Docker build exported those inputs without a base image and Cargo checked the exported tree. The complete Rust container build still needs a run with the pinned image.
+
 ## Find the seat after reading a ticket
 
 In [the ticket reader](examples/read-ticket.blasto), the editor uses the declared `Ticket` type after the JSON read succeeds. The expression reading the data, the fallback and the next statement still see any outer variable. A list declared in the same way also supplies the type of each row in a loop.

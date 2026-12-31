@@ -20,3 +20,10 @@
 !src/stdlib/*.rs
 !src/stdlib/*.template
 !src/types/*.template
+!src/browser/**
+!src/lsp/symbols/*.rs
+!src/native/*.template
+!examples/frameworks/style.css
+!tools/react/vite.mjs
+!tools/vite-plugin/index.mjs
+!tools/vite-plugin/declarations.mjs

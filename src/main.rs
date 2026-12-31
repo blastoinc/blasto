@@ -875,6 +875,52 @@ const STARTERS: &[(&str, &str)] = &[
         "browser",
         include_str!("../templates/browser/src/main.blasto"),
     ),
+    (
+        "react",
+        include_str!("../templates/browser/src/main.blasto"),
+    ),
+];
+
+// Keep the Vite integration in sync with the source packages. The starter
+// can be created without fetching packages or locating a Blasto checkout.
+const REACT_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/react/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/react/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/react/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/react/tsconfig.json"),
+    ),
+    (
+        "vite.config.mjs",
+        include_str!("../templates/react/vite.config.mjs"),
+    ),
+    ("index.html", include_str!("../templates/react/index.html")),
+    ("src/App.tsx", include_str!("../templates/react/App.tsx")),
+    (
+        "src/style.css",
+        include_str!("../examples/frameworks/style.css"),
+    ),
+    (
+        "blasto/package.json",
+        include_str!("../templates/react/blasto/package.json"),
+    ),
+    (
+        "blasto/index.mjs",
+        include_str!("../tools/vite-plugin/index.mjs"),
+    ),
+    (
+        "blasto/declarations.mjs",
+        include_str!("../tools/vite-plugin/declarations.mjs"),
+    ),
+    ("blasto/react.mjs", include_str!("../tools/react/vite.mjs")),
+    ("blasto/LICENSE", include_str!("../LICENSE")),
 ];
 
 fn new_project(args: &[String]) -> Result<(), String> {
@@ -911,15 +957,24 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let path = Path::new(path);
     fs::create_dir(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
     let src = path.join("src");
-    let ignored = if template == Some("browser") {
-        "/target/\n/public/kit/\n"
-    } else {
-        "/target/\n"
+    let ignored = match template {
+        Some("browser") => "/target/\n/public/kit/\n",
+        Some("react") => "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n",
+        _ => "/target/\n",
     };
     fs::create_dir(&src)
         .and_then(|_| fs::write(src.join("main.blasto"), source))
         .and_then(|_| fs::write(path.join(".gitignore"), ignored))
         .map_err(|e| e.to_string())?;
+    if template == Some("react") {
+        fs::create_dir(path.join("blasto")).map_err(|e| e.to_string())?;
+        for (file, contents) in REACT_FILES {
+            fs::write(path.join(file), contents)
+                .map_err(|e| format!("cannot write {file}: {e}"))?;
+        }
+        println!("Created {}. Inside the project run blasto test, npm ci --ignore-scripts and npm run dev. See README.md for setup.", path.display());
+        return Ok(());
+    }
     if template == Some("browser") {
         let public = path.join("public");
         fs::create_dir(&public)

@@ -64,6 +64,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 
 | Starter | What to try inside the new folder |
 | --- | --- |
+| `react` | [Change a seating rule](#start-a-react-project) while keeping the slider at five. |
 | `browser` | Move the guest slider from four to five. The result changes from **One row** to **Two rows**. |
 | `api` | Change the price per cup and update the test. |
 | `worker` | Install the `wasm32-wasip1` Rust target. Follow the build command in `wrangler.toml` with a fresh output folder, then run `wrangler dev --local`. |
@@ -73,6 +74,25 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 | `cron` | Schedule the executable with your own scheduler. Each run logs the time and a heartbeat. Set `JOB_CONFIG` to `{"task":"report"}` to change the label. |
 
 From the repository root, run `node playground/server.mjs` to [try trusted examples locally](https://github.com/blastoinc/blasto/tree/main/playground). With a source build after 0.8.0, **Format** shows a copy and **Lint** reports layout issues. Both keep the draft unchanged. For a terminal session, run `node playground/repl.mjs` to [try an expression](https://github.com/blastoinc/blasto/tree/main/playground#try-an-expression-in-a-terminal). Programs run with your computer’s permissions. The terminal repeats saved statements on every run.
+
+### Start a React project
+
+**Source preview after 0.8.0.** Use Node.js 22.12 or newer and npm. Build the compiler with `cargo build --release --locked` and put the checkout’s `target/release` directory first on PATH.
+
+```sh
+rustup target add wasm32-wasip1
+blasto create planner --template react
+cd planner
+blasto test
+npm ci --ignore-scripts
+npm run dev
+```
+
+Expect four passing tests. Open the local address Vite prints. Move the slider to five guests and expect **Two rows**. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save the file. The result changes to **One row** with the guest count still at five. A change to the function signature can reload the page.
+
+Stop the server with Ctrl+C. Run `blasto test` and then `npm run build`. The build generates `src/main.d.blasto.ts`, checks the React component and writes the site to `dist`. Use `npm run preview` to try that build locally. Keep the Wasm file with the other assets.
+
+Creation writes local files only. The first npm install needs registry access or a populated cache. The project includes a copy of the [React preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite) and Vite plugin in `blasto/`. Keep that directory with the app. The installed CLI does not update those copies. To use a different compiler for Vite, set `BLASTO` to its absolute path.
 
 ## Format a file and check its layout
 

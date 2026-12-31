@@ -745,11 +745,12 @@
       "category": "project",
       "command": "blasto create <directory> [--template <name>]",
       "examples": [
-        "blasto create seating --template browser"
+        "blasto create seating --template browser",
+        "blasto create planner --template react"
       ],
       "flags": [
         {
-          "description": "Start from a named project, such as browser.",
+          "description": "Start from a named project, such as browser or react.",
           "name": "--template"
         },
         {
