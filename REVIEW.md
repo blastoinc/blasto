@@ -106,6 +106,10 @@ The [temperature example](examples/middleware/README.md) keeps a unit preference
 
 The [local checks](examples/middleware/check.mjs) cover missing, duplicate and malformed cookies, cache controls and unchanged errors and preflights. Run them with browser sharing off and with one allowed origin.
 
+## Edit a flower worksheet in Electron
+
+The [worksheet](examples/desktop-sheet/README.md) uses a sandboxed renderer and a fixed price formula. Five Blasto tests passed on native and WASI. Chromium and Electron on Linux checked keyboard edits, bad prices and saved data. The Electron tests also checked isolation and blocked file access. One sheet is kept locally without encryption. Other operating systems remain unverified.
+
 ## Package a Linux sale calculator
 
 The [desktop example](examples/desktop/README.md) places a Python window beside a checked native pricing library. The [tests](examples/desktop/test.py) compare 606 prices, verify package and input checks and exercise focus, keyboard controls and recovery after a mistake. Run with `--gui` for the window checks.
