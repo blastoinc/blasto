@@ -1,0 +1,67 @@
+import { CalendarDate, ClockTime, Moment, addMinutes, momentText } from "./calendar.blasto";
+import { Decimal, readDecimal } from "./decimal.blasto";
+import { Money, addMoney, lineTotal, moneyText } from "./money.blasto";
+
+/// Apples cost USD 2.50 per kilogram. Add USD 0.50 for packing.
+function price(weight: Decimal): Result<Money, string> {
+    if (weight.units <= 0) {
+        return Result.Err("Choose a positive weight.");
+    }
+    const apples: Money = { currency: "USD", amount: { units: 250 } };
+    const packing: Money = { currency: "USD", amount: { units: 50 } };
+    return match (lineTotal(apples, weight)) {
+        Result.Ok(subtotal) => addMoney(subtotal, packing),
+        Result.Err(reason) => Result.Err(reason),
+    };
+}
+
+function order(year: u16, month: u8, day: u8, hour: u8, minute: u8, kilograms: string): Result<string, string> {
+    const date: CalendarDate = { year: year, month: month, day: day };
+    const time: ClockTime = { hour: hour, minute: minute };
+    const start: Moment = { date: date, time: time };
+    match (addMinutes(start, 35)) {
+        Result.Err(reason) => { return Result.Err(reason); }
+        Result.Ok(ready) => {
+            const bill: Result<Money, string> = match (readDecimal(kilograms)) {
+                Result.Ok(weight) => price(weight),
+                Result.Err(reason) => Result.Err(reason),
+            };
+            return match (bill) {
+                Result.Ok(total) => Result.Ok(moneyText(total) + " | Pickup " + momentText(ready)),
+                Result.Err(reason) => Result.Err(reason),
+            };
+        }
+    }
+}
+
+function ticket(result: Result<string, string>): string {
+    return match (result) {
+        Result.Ok(text) => text,
+        Result.Err(reason) => reason,
+    };
+}
+
+test(ticket(order(2028, 2, 29, 23, 45, "1.25")) === "USD 3.63 | Pickup 2028-03-01 00:20");
+test(ticket(order(2026, 12, 31, 23, 25, "2")) === "USD 5.50 | Pickup 2027-01-01 00:00");
+test(ticket(order(2027, 2, 29, 10, 0, "2")) === "Invalid date or time.");
+test(ticket(order(2027, 2, 28, 10, 0, "-1")) === "Choose a positive weight.");
+test(ticket(order(2027, 2, 28, 10, 0, "1.025")) === "Invalid decimal.");
+test(ticket(order(2027, 2, 28, 10, 0, "21474836.47")) === "Decimal out of range.");
+test(ticket(order(2027, 2, 28, 10, 0, "8589934.38")) === "USD 21474836.45 | Pickup 2027-02-28 10:35");
+test(ticket(order(2027, 2, 28, 10, 0, "8589934.39")) === "Decimal out of range.");
+
+function main(year: u16, month: u8, day: u8, hour: u8, minute: u8, kilograms: string): void {
+    match (order(year, month, day, hour, minute, kilograms)) {
+        Result.Ok(text) => { console.log(text); }
+        Result.Err(reason) => {
+            match (reason) {
+                "Invalid date or time." => { fail("Invalid date or time."); }
+                "Date out of range." => { fail("Date out of range."); }
+                "Invalid decimal." => { fail("Invalid decimal."); }
+                "Decimal out of range." => { fail("Decimal out of range."); }
+                "Choose a positive weight." => { fail("Choose a positive weight."); }
+                _ => { fail("Cannot price this order."); }
+            }
+        }
+    }
+}

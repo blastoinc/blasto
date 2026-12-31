@@ -1,0 +1,94 @@
+export interface CalendarDate {
+    year: u16;
+    month: u8;
+    day: u8;
+}
+
+export interface ClockTime {
+    hour: u8;
+    minute: u8;
+}
+
+export interface Moment {
+    date: CalendarDate;
+    time: ClockTime;
+}
+
+/// Return zero for an invalid month or unsupported year.
+export function monthLength(year: u16, month: u8): u8 {
+    if (year < 1 || year > 9999 || month < 1 || month > 12) {
+        return 0;
+    }
+    if (month === 2) {
+        const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+        return leap ? 29 : 28;
+    }
+    return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
+}
+
+export function validDate(date: CalendarDate): boolean {
+    return date.day >= 1 && date.day <= monthLength(date.year, date.month);
+}
+
+export function validTime(time: ClockTime): boolean {
+    return time.hour < 24 && time.minute < 60;
+}
+
+/// Count all days from year 1 through this year. Zero whole years gives zero days.
+export function daysThroughYear(year: u16): u32 {
+    const years = u32(year);
+    return years * 365 + years / 4 - years / 100 + years / 400;
+}
+
+/// Move forward or back in a calendar with 1,440 minutes per day.
+export function addMinutes(start: Moment, offset: i32): Result<Moment, string> {
+    if (!validDate(start.date) || !validTime(start.time)) {
+        return Result.Err("Invalid date or time.");
+    }
+    const date = start.date;
+    let startDay = daysThroughYear(date.year - 1) + u32(date.day) - 1;
+    for (let m: u8 = 1; m < date.month; m++) {
+        startDay += u32(monthLength(date.year, m));
+    }
+    const clock = i64(start.time.hour) * 60 + i64(start.time.minute);
+    const end = i64(startDay) * 1440 + clock + i64(offset);
+    if (end < 0 || end >= i64(daysThroughYear(9999)) * 1440) {
+        return Result.Err("Date out of range.");
+    }
+
+    // Find the year by halving the search range, even for a long interval.
+    const index = u32(end / 1440);
+    let year: u16 = 1;
+    let upper: u16 = 10000;
+    while (year + 1 < upper) {
+        const middle = (year + upper) / 2;
+        if (daysThroughYear(middle - 1) <= index) {
+            year = middle;
+        } else {
+            upper = middle;
+        }
+    }
+    let month: u8 = 1;
+    let days = index - daysThroughYear(year - 1);
+    while (days >= u32(monthLength(year, month))) {
+        days -= u32(monthLength(year, month));
+        month++;
+    }
+    const endDate: CalendarDate = { year: year, month: month, day: u8(days + 1) };
+    const time: ClockTime = { hour: u8(end / 60 % 24), minute: u8(end % 60) };
+    const result: Moment = { date: endDate, time: time };
+    return Result.Ok(result);
+}
+
+/// Format a validated moment as YYYY-MM-DD HH:MM.
+export function momentText(value: Moment): string {
+    if (!validDate(value.date) || !validTime(value.time)) {
+        return "Invalid date or time.";
+    }
+    const year = value.date.year.toString().padStart(4, "0");
+    const month = value.date.month.toString().padStart(2, "0");
+    const day = value.date.day.toString().padStart(2, "0");
+    const hour = value.time.hour.toString().padStart(2, "0");
+    const minute = value.time.minute.toString().padStart(2, "0");
+    return `${year}-${month}-${day} ${hour}:${minute}`;
+}
