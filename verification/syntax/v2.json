@@ -1531,6 +1531,125 @@
       "tests": 0
     },
     {
+      "name": "first-in-line",
+      "source": [
+        "function main(): void {",
+        "    const waiting: string[] = [\"Jo\", \"Lee\"];",
+        "    waiting.unshift(\"Mia\");",
+        "    for (const guest of waiting) {",
+        "        console.log(guest);",
+        "    }",
+        "}"
+      ],
+      "stdout": "Mia\nJo\nLee\n",
+      "tests": 0
+    },
+    {
+      "name": "put-guest-back",
+      "source": [
+        "function main(): void {",
+        "    const line: string[] = [\"Jo\"];",
+        "    if (line.tryUnshift(\"Mia\")) {",
+        "        if (const guest = line.shift()) {",
+        "            line.unshift(guest);",
+        "        } else {}",
+        "    } else {",
+        "        console.log(\"Full\");",
+        "    }",
+        "    for (const guest of line) {",
+        "        console.log(guest);",
+        "    }",
+        "    const counts: u32[] = [];",
+        "    for (let i: u32 = 0; i < 1024; i++) {",
+        "        counts.push(i);",
+        "    }",
+        "    if (counts.tryUnshift(42)) {",
+        "        console.log(\"Unexpected\");",
+        "    } else {",
+        "        console.log(counts.length);",
+        "        console.log(counts[0]);",
+        "        console.log(counts[1023]);",
+        "    }",
+        "}"
+      ],
+      "stdout": "Mia\nJo\n1024\n0\n1023\n",
+      "tests": 0
+    },
+    {
+      "name": "queue-front-helpers",
+      "source": [
+        "trait Ready {",
+        "    tryUnshift(): boolean;",
+        "}",
+        "interface Order implements Ready {",
+        "    open: boolean;",
+        "}",
+        "function Order.tryUnshift(item: Order): boolean {",
+        "    return item.open;",
+        "}",
+        "function accepted<T extends Ready>(item: T): u32 {",
+        "    if (item.tryUnshift()) {",
+        "        return 7;",
+        "    }",
+        "    return 0;",
+        "}",
+        "function main(): void {",
+        "    const queue: u32[] = [];",
+        "    queue.unshift();",
+        "    if (queue.tryUnshift(1, 1)) {",
+        "        console.log(accepted({ open: true }));",
+        "    }",
+        "}",
+        "function queue.unshift(): void {",
+        "    console.log(\"First\");",
+        "}",
+        "function queue.tryUnshift(a: u32, b: u32): boolean {",
+        "    return a === b;",
+        "}"
+      ],
+      "stdout": "First\n7\n",
+      "tests": 0
+    },
+    {
+      "name": "queue-front-library-names",
+      "source": [
+        "function main(): void {",
+        "    const html: string[] = [];",
+        "    html.unshift(\"B\");",
+        "    if (html.tryUnshift(\"A\")) {",
+        "        console.log(html.join(\"\"));",
+        "    } else {",
+        "        console.log(\"Unexpected\");",
+        "    }",
+        "    const JSON: u32[] = [];",
+        "    if (JSON.tryUnshift(2)) {",
+        "        console.log(JSON[0]);",
+        "    } else {}",
+        "    let Math = [3];",
+        "    if (Math.tryUnshift(1)) {",
+        "        console.log(Math[0]);",
+        "    } else {}",
+        "}"
+      ],
+      "stdout": "AB\n2\n1\n",
+      "tests": 0
+    },
+    {
+      "name": "queue-front-nested",
+      "source": [
+        "function main(): void {",
+        "    const rows: u32[][] = [];",
+        "    rows.unshift([3, 4]);",
+        "    if (rows.tryUnshift([])) {",
+        "        console.log(rows[0].length);",
+        "        console.log(rows[1][0]);",
+        "    } else {}",
+        "}"
+      ],
+      "stdout": "0\n3\n",
+      "tests": 0
+    },
+    {
       "name": "waiting-list",
       "source": [
         "function main(): void {",
@@ -4205,6 +4324,50 @@
       ],
       "code": "parse",
       "line": 2
+    },
+    {
+      "name": "reject-unhandled-try-unshift",
+      "source": [
+        "function main(): void {",
+        "    const q: u32[] = [];",
+        "    if (q.tryUnshift(7)) {}",
+        "}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-fixed-unshift",
+      "source": [
+        "function main(): void {",
+        "    const q = [1, 2];",
+        "    q.unshift(0);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-unshift-two-items",
+      "source": [
+        "function main(): void {",
+        "    const q: u32[] = [];",
+        "    q.unshift(1, 2);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-try-unshift-value",
+      "source": [
+        "function main(): void {",
+        "    const q: u32[] = [];",
+        "    const ok = q.tryUnshift(3);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
     },
     {
       "name": "reject-unhandled-shift",

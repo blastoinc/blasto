@@ -104,8 +104,24 @@ impl Parser<'_> {
         if matches!(method, "add" | "delete" | "clear") && probe.rest.starts_with('(') {
             return self.collection_update(output, indent, name, method);
         }
-        if !matches!(method, "push" | "set" | "remove") || !probe.rest.starts_with('(') {
+        if !matches!(method, "push" | "unshift" | "set" | "remove") || !probe.rest.starts_with('(')
+        {
             return Ok(false);
+        }
+        // Existing dotted helpers keep their names and arities. Only the
+        // second pass knows whether a later declaration owns this call.
+        if method == "unshift" {
+            if self.helper_exists(path) {
+                return Ok(false);
+            }
+            if self.signatures.is_none() {
+                self.needs_text = true;
+                self.expect(path)?;
+                self.expect("(")?;
+                self.arguments_for(0, Some(path))?;
+                self.expect(";")?;
+                return Ok(true);
+            }
         }
         let line = self.line();
         // #[track_caller] points at the generated method, just after the dot.
@@ -153,10 +169,25 @@ impl Parser<'_> {
 
     pub(super) fn starts_guarded_update(&self) -> bool {
         let mut probe = self.look_ahead();
-        probe.name().is_ok_and(|name| self.bindings.contains(&name))
-            && probe.take(".")
-            && matches!(probe.ident(), Ok("tryPush" | "trySet" | "tryRemove"))
-            && probe.rest.starts_with('(')
+        let Ok(name) = probe.name() else {
+            return false;
+        };
+        if !self.bindings.contains(&name) || !probe.take(".") {
+            return false;
+        }
+        let guarded = match probe.ident() {
+            Ok("tryPush" | "trySet" | "tryRemove") => true,
+            Ok("tryUnshift") => {
+                // A local named html or Math must take precedence over a
+                // library lookup even on the first pass. Library namespaces
+                // cannot contain user-defined helpers.
+                (self.signatures.is_some() || crate::builtins::is_namespace(name))
+                    && self.trait_receiver(name).is_none()
+                    && !self.helper_exists(&format!("{name}.tryUnshift"))
+            }
+            _ => false,
+        };
+        guarded && probe.rest.starts_with('(')
     }
 
     pub(super) fn guarded_update(&mut self) -> Parsed<String> {
@@ -165,9 +196,10 @@ impl Parser<'_> {
         let spelling = self.ident()?;
         let method = match spelling {
             "tryPush" => "push",
+            "tryUnshift" => "unshift",
             "trySet" => "set",
             "tryRemove" => "remove",
-            _ => return self.error("use tryPush, trySet or tryRemove in a condition"),
+            _ => return self.error("use tryPush, tryUnshift, trySet or tryRemove in a condition"),
         };
         self.bindings.reference(name);
         let arguments = self.update_arguments(name, spelling)?;
@@ -177,7 +209,9 @@ impl Parser<'_> {
 
     fn update_arguments(&mut self, name: &str, method: &str) -> Parsed<String> {
         let usage = || match method {
-            "push" | "tryPush" => format!("use `{name}.{method}(value)` to add one item"),
+            "push" | "tryPush" | "unshift" | "tryUnshift" => {
+                format!("use `{name}.{method}(value)` to add one item")
+            }
             "set" | "trySet" => format!("use `{name}.{method}(index, value)` to replace one item"),
             "remove" | "tryRemove" => format!("use `{name}.{method}(index)` to remove one item"),
             _ => unreachable!(),
@@ -187,7 +221,7 @@ impl Parser<'_> {
         if self.rest.starts_with([',', ')']) {
             return self.error(usage());
         }
-        let mut arguments = if matches!(method, "push" | "tryPush") {
+        let mut arguments = if matches!(method, "push" | "tryPush" | "unshift" | "tryUnshift") {
             self.item(0, None)?
         } else {
             self.expression(0)?
@@ -248,6 +282,31 @@ mod reader_limits {
         list.try_remove(0).unwrap();
         assert_eq!(list.blasto_read(), ["x", "y"]);
         assert_eq!(list.text_bytes, 2);
+    }
+
+    #[test]
+    fn adding_at_the_front_checks_limits_before_moving_items() {
+        let mut list = BlastoList::new();
+        list.blasto_push("a".repeat(BLASTO_LIST_TEXT_LIMIT - 3));
+        list.blasto_unshift("茶".to_owned());
+        assert!(list.try_unshift("é".to_owned()).is_err());
+        assert_eq!(list.len(), 2);
+        assert_eq!(list.text_bytes, BLASTO_LIST_TEXT_LIMIT);
+        assert_eq!(list.blasto_shift().as_deref(), Some("茶"));
+        list.try_unshift("é".to_owned()).unwrap();
+        assert_eq!(list.text_bytes, BLASTO_LIST_TEXT_LIMIT - 1);
+        assert_eq!(list[0], "é");
+
+        let mut queue = BlastoList::new();
+        for n in 0..1024 {
+            queue.try_unshift(n).unwrap();
+        }
+        assert!(queue.try_unshift(1024).is_err());
+        assert_eq!(queue.blasto_read(), (0..1024).rev().collect::<Vec<u32>>());
+        assert_eq!(queue.blasto_pop(), Some(0));
+        queue.try_unshift(1024).unwrap();
+        assert_eq!(queue[0], 1024);
+        assert_eq!(queue[1023], 1);
     }
 
     #[test]
@@ -411,6 +470,38 @@ function main(): void {
         assert_eq!(program.declarations[2].calls, ["try", "shop.set"]);
         assert_eq!(program.lines.len(), program.rust.lines().count());
         assert_eq!(program.rust.matches("v_shop.try_set(").count(), 1);
+    }
+
+    #[test]
+    fn a_local_list_can_share_a_library_name_when_adding_at_the_front() {
+        let program = translate_docs(
+            r#"function main(): void {
+    const html: string[] = [];
+    html.unshift("B");
+    if (html.tryUnshift("A")) {} else {}
+}"#,
+        )
+        .unwrap();
+        assert!(program.rust.contains("v_html.blasto_unshift("));
+        assert!(program.rust.contains("v_html.try_unshift("));
+    }
+
+    #[test]
+    fn putting_an_item_first_tracks_the_receiver_and_argument_calls() {
+        let program = translate_docs(
+            r#"function guest(): string { return "Jo"; }
+function main(): void {
+    const waiting: string[] = [];
+    waiting.unshift(guest());
+    if (waiting.tryUnshift("Mia")) {} else {}
+}"#,
+        )
+        .unwrap();
+        assert!(program.has_mutation && program.handles_failure);
+        assert_eq!(program.declarations[1].calls, ["guest"]);
+        assert_eq!(program.rust.matches("v_waiting.blasto_unshift(").count(), 1);
+        assert_eq!(program.rust.matches("v_waiting.try_unshift(").count(), 1);
+        assert_eq!(program.lines.len(), program.rust.lines().count());
     }
 
     #[test]

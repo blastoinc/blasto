@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 151,
+  "revision": 152,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -343,12 +343,12 @@
     },
     {
       "id": "list.edits",
-      "rule": "push, set, remove and values[i] = item change a growable list in place. A plain edit that hits a limit or a missing position stops the program.",
+      "rule": "push, set, remove and values[i] = item change a growable list in place. After 0.8.0, list.unshift(item) puts one item at the front of a local growable list and preserves the order of the other items. Write it as a statement. A plain edit that hits a limit or a missing position stops the program.",
       "severity": "must"
     },
     {
       "id": "list.safe-edits",
-      "rule": "if (list.tryPush(item)), trySet(i, item) and tryRemove(i) attempt one edit and need an else block. On failure the list is unchanged. An error while working out the position or value still stops the program. After 0.8.0, if (const item = list.shift()) removes the first item of a local growable list. Use pop() for the last. An empty list takes the required else branch. A successful removal frees the place and its share of the text limit.",
+      "rule": "if (list.tryPush(item)), trySet(i, item) and tryRemove(i) attempt one edit and need an else block. On failure the list is unchanged. An error while working out the position or value still stops the program. After 0.8.0, if (list.tryUnshift(item)) tries to add one item at the front with the same limits and required fallback. Use if (const item = list.shift()) to remove the first item of a local growable list. Use pop() for the last. An empty list takes the required else branch. A successful removal frees the place and its share of the text limit.",
       "severity": "must"
     },
     {

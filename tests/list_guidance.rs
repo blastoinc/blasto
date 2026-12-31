@@ -32,6 +32,8 @@ fn wrong_arguments_show_the_list_operation_in_statements_and_guards() {
     for (call, usage) in [
         ("push(^)", "basket.push(value)"),
         ("push(1^, 2)", "basket.push(value)"),
+        ("unshift(^)", "basket.unshift(value)"),
+        ("unshift(1^, 2)", "basket.unshift(value)"),
         ("set(^)", "basket.set(index, value)"),
         ("set(^, 1)", "basket.set(index, value)"),
         ("set(0^)", "basket.set(index, value)"),
@@ -44,6 +46,7 @@ fn wrong_arguments_show_the_list_operation_in_statements_and_guards() {
         let guard = format!("try{}{}", call[..1].to_ascii_uppercase(), &call[1..]);
         let guarded_usage = usage
             .replace("basket.push", "basket.tryPush")
+            .replace("basket.unshift", "basket.tryUnshift")
             .replace("basket.set", "basket.trySet")
             .replace("basket.remove", "basket.tryRemove");
         for (statement, usage) in [
@@ -108,6 +111,22 @@ fn only_growable_list_owners_can_take_items_in_a_checked_branch() {
         "function main(): void { const q: u32[] = []; if (const item = q.shift(1)) {} else {} }",
         "function main(): void { const q: u32[] = []; const first = q.shift(); }",
         "function main(): void { const q: u32[] = [1]; for (const n of q) { if (const item = q.pop()) {} else {} } }",
+    ] {
+        assert_eq!(check(source, 1)["ok"], false, "{source}");
+    }
+}
+
+#[test]
+fn only_an_owner_can_put_an_item_first_as_a_statement_or_guard() {
+    for source in [
+        "function main(): void { const q = [1, 2]; q.unshift(0); }",
+        "function main(): void { const q: u32[] = []; q.unshift(false); }",
+        "function edit(q: u32[]): void { q.unshift(0); } function main(): void {}",
+        "function main(): void { let q = [1]; if (q.tryUnshift(0)) {} }",
+        "function main(): void { let q = [1]; const ok = q.tryUnshift(0); }",
+        "function main(): void { let q = [1]; const count = q.unshift(0); }",
+        "function main(): void { let q = [1]; for (const n of q) { q.unshift(n); } }",
+        "function main(): void { let q = [1]; for (const n of q) { if (q.tryUnshift(n)) {} else {} } }",
     ] {
         assert_eq!(check(source, 1)["ok"], false, "{source}");
     }

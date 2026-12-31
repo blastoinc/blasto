@@ -232,7 +232,7 @@ Keep the [native and WASI cases](verification/syntax/v2.json) aligned, including
 
 ### Keep a waiting list
 
-After 0.8.0 [shift and pop](docs/language/syntax.md#manage-a-waiting-list) take an item from a growable list and require an empty branch. This covers small queues and stacks. Benchmark larger queues separately before introducing another storage type.
+After 0.8.0 [shift and pop](docs/language/syntax.md#manage-a-waiting-list) take an item from a growable list and require an empty branch. [Put one guest back first](docs/language/syntax.md#put-a-guest-back-at-the-front) with `unshift`. Check that `tryUnshift` leaves a full queue unchanged. This covers small queues and stacks. Benchmark larger queues separately before introducing another storage type.
 
 ## Source preview after 0.6.0
 

@@ -889,7 +889,10 @@ impl<'a> Parser<'a> {
                 self.needs_text |= name != "Math";
                 self.expect("(")?;
                 (entry.name, Some(entry))
-            } else if matches!(member, "trySet" | "tryPush" | "tryRemove")
+            } else if (matches!(member, "trySet" | "tryPush" | "tryRemove")
+                || member == "tryUnshift"
+                    && self.signatures.is_some()
+                    && !self.helper_exists(&format!("{name}.{member}")))
                 && self.bindings.contains(&name)
             {
                 return self.error("use a guarded array update only in an if condition");
@@ -1072,7 +1075,7 @@ impl<'a> Parser<'a> {
         self.arguments_for(depth, None)
     }
 
-    fn arguments_for(
+    pub(super) fn arguments_for(
         &mut self,
         depth: usize,
         helper: Option<&str>,
@@ -1104,6 +1107,14 @@ impl<'a> Parser<'a> {
                     // A forward declaration may accept a local arrow. The second
                     // pass will require a callback parameter in this position.
                     self.name()?.to_owned()
+                } else if self.signatures.is_none()
+                    && helper.is_some_and(|name| {
+                        name.ends_with(".unshift") || name.ends_with(".tryUnshift")
+                    })
+                {
+                    // The second pass distinguishes an item (including [])
+                    // from the arguments of an existing dotted helper.
+                    self.item(depth + 1, None)?
                 } else {
                     self.expression(depth + 1)?
                 };
