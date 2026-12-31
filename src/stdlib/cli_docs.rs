@@ -232,7 +232,7 @@ pub(super) const CLI: &[CliDoc] = &[
         category: "build",
         flags: &[
             flag("--emit=native", "Build blasto.h and a shared host library or a target archive."),
-            flag("--target", "Build libblasto.a for Android, iOS or the Linux x64 GNU host."),
+            flag("--target", "Build libblasto.a for Android, iOS or Arm64 GNU/Linux (aarch64-unknown-linux-gnu). The x86-64 GNU/Linux archive requires that same host."),
             flag("--function", "Select one exported pure integer calculation."),
             flag("--release", "Build with release optimizations."),
             LOOP_LIMIT,

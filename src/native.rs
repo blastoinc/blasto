@@ -9,6 +9,7 @@ use std::path::PathBuf;
 // Restrict native bindings to known targets with unwinding support. Explicit
 // targets always produce an archive. The application does the final link.
 pub(crate) const STATIC_TARGETS: &[&str] = &[
+    "aarch64-unknown-linux-gnu",
     "aarch64-linux-android",
     "x86_64-linux-android",
     "aarch64-apple-ios",

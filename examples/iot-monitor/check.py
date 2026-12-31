@@ -57,6 +57,15 @@ def build(cli, kit):
     return monitor
 
 
+def build_arm64(cli, kit):
+    run(cli, "build", SOURCE, "--emit=native", "--function", "warning", "--release",
+        "--target", "aarch64-unknown-linux-gnu", "-o", kit)
+    monitor = kit / "monitor"
+    run("aarch64-linux-gnu-gcc", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2", "-static",
+        "-I", kit, HERE / "monitor.c", kit / "libblasto.a", "-ldl", "-lpthread", "-lm", "-o", monitor)
+    return monitor
+
+
 def check_rule_failure(work):
     # Simulate a library error and an unexpected result. Neither is warning-off.
     faulty = b"""
@@ -73,9 +82,9 @@ def check_rule_failure(work):
         assert not run(program, data=data, status=1)
 
 
-def check_stream(monitor):
+def check_stream(command):
     frames = b"".join(f"T={n}\n".encode() for n in range(-999, 1000))
-    lines = run(monitor, data=frames).splitlines()
+    lines = run(*command, data=frames).splitlines()
     assert len(lines) == 1999
     for n, line in enumerate(lines, -999):
         reading = json.loads(line)
@@ -87,11 +96,11 @@ def check_stream(monitor):
                b"T=30\x00", b"T=30\xff", b"T=1000", b"T=2\r9", b"T=1\r\r"]
     data = b"".join(frame + b"\n" for frame in invalid)
     data += b"x" * 1048576 + b"T=30\nT=29\r\nT=3"
-    assert list(map(json.loads, run(monitor, data=data).splitlines())) == (
+    assert list(map(json.loads, run(*command, data=data).splitlines())) == (
         [{"error": "syntax"}] * len(invalid)
         + [{"error": "too_long"}, {"celsius": 29, "warning": False}, {"error": "truncated"}]
     )
-    assert not run(monitor, "--device", SOURCE, status=1)
+    assert not run(*command, "--device", SOURCE, status=1)
     print("Stream passed 1,999 numbers, malformed data, a 1 MiB frame and recovery.")
 
 
@@ -110,11 +119,11 @@ def read_line(stream):
     raise ValueError("Unexpected monitor output")
 
 
-def check_serial(monitor, disconnect=False):
+def check_serial(command, disconnect=False):
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     try:
-        with subprocess.Popen([monitor, "--device", os.ttyname(slave)], bufsize=0,
+        with subprocess.Popen([*command, "--device", os.ttyname(slave)], bufsize=0,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
             try:
                 assert read_line(child.stderr) == b"Serial input ready."
@@ -151,10 +160,18 @@ def check_serial(monitor, disconnect=False):
     print("Pseudo-terminal passed 9600 8N1, split and combined frames, recovery and settings restore.")
 
 
+def check_monitor(*command):
+    check_stream(command)
+    check_serial(command)
+    check_serial(command, disconnect=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blasto", type=Path, required=True)
     parser.add_argument("--output", type=Path, help="copy the tested monitor and library to a new folder")
+    parser.add_argument("--arm64", action="store_true",
+                        help="also cross-compile the Linux monitor and run it under qemu-aarch64")
     args = parser.parse_args()
     if args.output and (args.output.exists() or args.output.is_symlink()):
         parser.error("--output must be a new directory")
@@ -163,10 +180,13 @@ def main():
         cli = args.blasto.resolve()
         check_targets(cli, work)
         monitor = build(cli, work / "kit")
-        check_stream(monitor)
+        check_monitor(monitor)
         check_rule_failure(work)
-        check_serial(monitor)
-        check_serial(monitor, disconnect=True)
+        if args.arm64:
+            print("Checking the Arm64 Linux monitor under QEMU.")
+            arm = build_arm64(cli, work / "arm64")
+            check_monitor("qemu-aarch64", arm)
+            shutil.copy2(arm, monitor.parent / "monitor-arm64")
         if args.output:
             shutil.copytree(monitor.parent, args.output)
             print("Built", args.output / "monitor")

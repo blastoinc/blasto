@@ -96,13 +96,36 @@ fn reject_invalid_build_options_and_unsafe_or_private_entries() {
     }
 }
 
+#[test]
+fn native_help_and_reference_name_the_arm64_linux_target() {
+    let work = Work::new("function main(): void {}");
+    let target = "aarch64-unknown-linux-gnu";
+    let help = work.command(&["--help"]);
+    assert!(help.status.success());
+    assert!(program::text(help.stdout).contains(target));
+
+    let output = work.command(&["doc", "--reference", "--json"]);
+    assert!(output.status.success());
+    let docs: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let native = docs["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["command"] == "blasto build [file] --emit=native --function name")
+        .unwrap();
+    assert!(native["flags"].as_array().unwrap().iter().any(|flag| {
+        flag["name"] == "--target" && flag["description"].as_str().unwrap().contains(target)
+    }));
+}
+
 // Try each real target. A toolchain without that target must report the
 // missing Rust standard library, never silently fall back to the host.
 #[cfg(not(feature = "bundled-sdk"))]
 #[test]
-fn mobile_archives_require_the_requested_rust_target() {
+fn cross_archives_require_the_requested_rust_target() {
     let work = Work::new(include_str!("../examples/native/price.blasto"));
     for target in [
+        "aarch64-unknown-linux-gnu",
         "aarch64-linux-android",
         "x86_64-linux-android",
         "aarch64-apple-ios",
@@ -110,7 +133,7 @@ fn mobile_archives_require_the_requested_rust_target() {
         "x86_64-apple-ios",
     ] {
         let kit =
-            std::env::temp_dir().join(format!("blasto mobile {} {target}", std::process::id()));
+            std::env::temp_dir().join(format!("blasto cross {} {target}", std::process::id()));
         assert!(!kit.exists());
         let output = work.command(&[
             "build",
@@ -221,6 +244,8 @@ mod linux {
         check_price(&[]);
         #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
         check_price(&["--target", "x86_64-unknown-linux-gnu"]);
+        #[cfg(all(target_arch = "aarch64", target_env = "gnu"))]
+        check_price(&["--target", "aarch64-unknown-linux-gnu"]);
     }
 
     fn check_price(options: &[&str]) {
@@ -268,6 +293,11 @@ int main(void) {
         check_release(&[], "kit/libblasto.so");
         #[cfg(all(target_arch = "x86_64", target_env = "gnu"))]
         check_release(&["--target", "x86_64-unknown-linux-gnu"], "kit/libblasto.a");
+        #[cfg(all(target_arch = "aarch64", target_env = "gnu"))]
+        check_release(
+            &["--target", "aarch64-unknown-linux-gnu"],
+            "kit/libblasto.a",
+        );
     }
 
     fn check_release(extra: &[&str], library: &str) {

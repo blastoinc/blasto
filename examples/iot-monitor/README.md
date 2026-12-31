@@ -27,6 +27,31 @@ Expect these five lines from the monitor.
 
 Keep `monitor` and `libblasto.so` together in a trusted directory. The executable looks for the [native library](../native/README.md) beside itself. Only the matching Linux runtime libraries are needed to read samples. The tests and build tools can stay on the build machine.
 
+## Try Arm64 Linux under QEMU
+
+Check the same warning on a second CPU architecture without connecting a
+board. On x86-64 Linux, use the tools above plus `aarch64-linux-gnu-gcc`,
+Arm64 GNU libc headers and static libraries, and `qemu-aarch64` from
+QEMU user mode. The local run used Rust 1.88, GCC 14.2 and QEMU 10.0.13.
+
+```sh
+rustup target add aarch64-unknown-linux-gnu
+python3 -I examples/iot-monitor/check.py --blasto target/release/blasto --arm64 --output target/temperature-check
+printf 'T=29\nT=30\r\nnoise\nT=126\nT=31\n' | qemu-aarch64 target/temperature-check/monitor-arm64
+```
+
+Expect the same five lines as above. The check first tests the usual
+host build. It then builds a Blasto archive for `aarch64-unknown-linux-gnu`,
+links it into a static Arm64 executable and runs it with QEMU. Both
+monitors must handle 1,999 numeric inputs, malformed data, a long line,
+a split reading and a simulated disconnect. The serial checks use a
+Linux pseudo-terminal. A real board, its drivers and a physical sensor
+still need a separate run.
+
+The output folder contains the host kit plus `monitor-arm64`. Only the
+latter is the Arm64 test program. Without `--arm64`, the check needs no
+cross-compiler or emulator.
+
 ## Connect a serial source
 
 Use a dedicated serial device you already have permission to read. For a Linux single-board computer such as a Raspberry Pi running 64-bit Raspberry Pi OS, build from source on the board or on a matching Linux machine. An x86-64 executable cannot run directly on ARM. The board workflow remains untested.
