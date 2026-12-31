@@ -45,6 +45,23 @@ Keep a copy of the client in the app. In CI, run the generator with the same ver
 node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 --check menu.mts
 ```
 
+## Use the API limits in a form
+
+A menu can accept up to 200 extra cents. Read both ends of that range from the generated module. After regenerating it, the same form picks up a new limit.
+
+```ts
+import { integerLimits } from './menu.mjs'
+
+const extra = integerLimits('quote', 'query', 'extra')
+console.log(extra.min, extra.max) // 0 200
+const guests = integerLimits('quote', 'body', 'guests')
+console.log(guests.min, guests.max) // 0 255
+```
+
+Pass the operation name, `query` or `body`, and a direct integer field. TypeScript checks the names. JavaScript gets a `TypeError` for an unknown operation, a missing field or a non-integer schema. Nested paths, lists and nullable fields are outside this helper.
+
+Each call returns a fresh pair. In [the React form](../../examples/react-quote/app.tsx), the guest count starts at one even though a `u8` allows zero. Changing the form limits leaves the client’s request checks in place. Always enforce the API rules on the server too.
+
 ## Handle limits and failures
 
 - Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.

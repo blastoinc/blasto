@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Use the lunch menu’s limits in React
+
+The [quote form](examples/react-quote/README.md) reads numeric input limits from the [generated client](tools/http-client/README.md#use-the-api-limits-in-a-form). Lowering the extra charge limit to 100 cents in a copy of the menu used to leave the field at 200 after rebuilding. The browser check now expects 100, enters 101 and verifies the updated message and absence of a request.
+
+The [client tests](tools/http-client/test.mjs) cover TypeScript and JavaScript callers, including invalid keys and changes to a returned range. The helper reads direct integer fields in a query or JSON body. Regenerate the client after changing the API.
+
 ## Keep one chat tab open while the other server restarts
 
 Start [two copies of the studio](examples/chat/README.md#keep-the-room-open-during-a-restart) on one computer with `--shared`. Stop Maya’s server. Owen can still post a reply. After a restart on the same port, Maya sees the reply once and keeps her draft. The default room still lives in memory. The single-server `--save` option keeps its own file.
