@@ -30,6 +30,10 @@ Use a whole number from 1 to 1000000. The default is 1000000. [Loops and helper 
 
 The limit counts loop iterations. Set separate host limits for time and memory. Recursion and work inside external libraries can still run for a long time.
 
+## Pause a local program
+
+**Source preview after 0.8.0.** In a trusted checkout, [pause a ticket sale](https://github.com/blastoinc/blasto/tree/main/tools/debugger). Try a breakpoint on a statement, inspect the guest count and step into a helper. The debugger uses a temporary native build. It supports small synchronous CLI files without imports or standard input.
+
 ## Choose a starter
 
 **Source preview.** Build with `cargo build --release --locked` and put the checkout’s `target/release` directory first on your PATH. Make a cafe API and check that two cups cost 500 cents.
