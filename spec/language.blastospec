@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 118,
+  "revision": 119,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -838,6 +838,11 @@
     {
       "id": "cli.test-explore",
       "rule": "blasto test runs tests, with options for coverage, JSON, WASI, comment tests, extra tests and Docker isolation. Coverage counts helpers called, not branches. blasto explore looks for a small counterexample to a boolean rule or between two helpers and leaves the right answer to a person.",
+      "severity": "must"
+    },
+    {
+      "id": "cli.layout",
+      "rule": "After 0.8.0 fmt prints a copy of one Blasto file with four spaces per delimiter level and trimmed line endings. fmt --check and lint report layout differences with a failing status. These commands never write the source or resolve imports. The language server formats an open Blasto document using its editor indentation options. Lines touching multiline templates retain their whitespace.",
       "severity": "must"
     },
     {

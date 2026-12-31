@@ -858,3 +858,38 @@ fn rename_checks_scope_before_returning_any_edits() {
         on(uri, text, "show();")["position"]
     );
 }
+
+#[test]
+fn editor_formatting_uses_unsaved_text_and_utf16_end_position() {
+    let mut server = Server::start();
+    let init = server.request(1, "initialize", json!({"capabilities":{}}));
+    assert_eq!(init["capabilities"]["documentFormattingProvider"], true);
+    let uri = "file:///tmp/seating.blasto";
+    let text = "function main(): void {\nconsole.log(3);   \n} // 🎉";
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    for (id, spaces, expected) in [(2, true, "  "), (3, false, "\t")] {
+        let edits = server.request(
+            id,
+            "textDocument/formatting",
+            json!({"textDocument":{"uri":uri},"options":{"insertSpaces":spaces,"tabSize":2}}),
+        );
+        assert_eq!(edits.as_array().unwrap().len(), 1);
+        assert_eq!(edits[0]["range"]["end"], json!({"line":2,"character":7}));
+        assert_eq!(
+            edits[0]["newText"],
+            format!("function main(): void {{\n{expected}console.log(3);\n}} // 🎉")
+        );
+    }
+    server.diagnostics("textDocument/didChange",json!({"textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":"function main(): void {\n"}]}));
+    assert_eq!(
+        server.request(
+            4,
+            "textDocument/formatting",
+            json!({"textDocument":{"uri":uri}})
+        ),
+        json!([])
+    );
+}

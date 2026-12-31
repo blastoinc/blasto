@@ -32,6 +32,7 @@ mod replay;
 mod save;
 mod spec;
 mod stdlib;
+mod style;
 mod suggest;
 mod template;
 mod template_tag;
@@ -70,6 +71,8 @@ Usage:
     Add --pkg-locked to require a pin for every package without changing blasto.lock.
     Add --pkg-cache <dir> to store packages, or --pkg-offline to use only the cache.
   blasto diff <before.blasto> <after.blasto> [--only-body name] [--json]
+  blasto fmt <file.blasto> [--check]      Print a formatted copy or check its layout
+  blasto lint <file.blasto>               Report indentation and trailing spaces
   blasto new <directory> [--template <name>]  Create a project with src/main.blasto
   blasto create <directory> [--template <name>]  Same as blasto new
   blasto new --list-templates              List starter names
@@ -1031,6 +1034,7 @@ fn cli() -> Result<ExitCode, String> {
             backend::doctor()?;
         }
         "watch" => return watch_build::run(args.collect()),
+        "fmt" | "lint" => return style::run(&command, args.collect()),
         "import" => return import::execute(args.collect()),
         "new" | "create" => new_project(&args.collect::<Vec<_>>())?,
         "check" | "doc" | "build" | "run" | "test" | "replay" | "generate" | "fix" | "serve"

@@ -307,7 +307,7 @@ impl Server {
                     };
                 json!({"capabilities":{
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
-                    "hoverProvider":true,"definitionProvider":true,
+                    "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
                     "referencesProvider":true,"renameProvider":rename,
                     "completionProvider":{"triggerCharacters":[":","\"","{",","]}
                 }})
@@ -319,6 +319,28 @@ impl Server {
             "shutdown" => {
                 self.shutdown = true;
                 Value::Null
+            }
+            "textDocument/formatting" => {
+                let uri = params["textDocument"]["uri"].as_str().unwrap_or("");
+                let Some(text) = self.documents.get(uri) else {
+                    return Some(error(id, -32602, "Document is not open"));
+                };
+                let indent = if params["options"]["insertSpaces"] == false {
+                    "\t".to_owned()
+                } else {
+                    " ".repeat(
+                        params["options"]["tabSize"]
+                            .as_u64()
+                            .unwrap_or(4)
+                            .clamp(1, 8) as usize,
+                    )
+                };
+                match crate::style::format(text, &indent) {
+                    Ok(updated) if uri.ends_with(".blasto") && &updated != text => {
+                        json!([{"range":range(text, 0, text.len()),"newText":updated}])
+                    }
+                    _ => json!([]),
+                }
             }
             "textDocument/completion"
             | "textDocument/hover"
