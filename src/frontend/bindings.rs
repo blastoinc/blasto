@@ -4,7 +4,16 @@ use std::collections::HashMap;
 use std::ops::Deref;
 
 #[derive(Debug)]
+pub(crate) enum LocalRole {
+    Variable,
+    OtherBinding,
+    Shorthand,
+    Reference,
+}
+
+#[derive(Debug)]
 pub(crate) struct LocalSite {
+    pub role: LocalRole,
     pub declaration: usize,
     pub at: usize,
     pub len: usize,
@@ -53,12 +62,21 @@ impl<'a> Bindings<'a> {
     }
 
     pub(super) fn push(&mut self, name: &'a str) {
+        self.declare(name, LocalRole::OtherBinding);
+    }
+
+    pub(super) fn push_variable(&mut self, name: &'a str) {
+        self.declare(name, LocalRole::Variable);
+    }
+
+    fn declare(&mut self, name: &'a str, role: LocalRole) {
         self.names.push(name);
         if let Some(index) = &mut self.index {
             if let Some(at) = index.offset(name) {
                 index.active.entry(name).or_default().push(at);
                 if name != "_" {
                     index.sites.push(LocalSite {
+                        role,
                         declaration: at,
                         at,
                         len: name.len(),
@@ -90,6 +108,14 @@ impl<'a> Bindings<'a> {
     }
 
     pub(super) fn reference(&mut self, name: &str) {
+        self.record(name, LocalRole::Reference);
+    }
+
+    pub(super) fn shorthand(&mut self, name: &str) {
+        self.record(name, LocalRole::Shorthand);
+    }
+
+    fn record(&mut self, name: &str, role: LocalRole) {
         let Some(index) = &mut self.index else { return };
         if name == "_" {
             return;
@@ -97,6 +123,7 @@ impl<'a> Bindings<'a> {
         if let Some(&declaration) = index.active.get(name).and_then(|stack| stack.last()) {
             if let Some(at) = index.offset(name) {
                 index.sites.push(LocalSite {
+                    role,
                     declaration,
                     at,
                     len: name.len(),

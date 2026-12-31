@@ -2475,7 +2475,14 @@ fn formatting_a_selection_keeps_template_lines_and_skips_incomplete_files() {
 
 // Each marker begins with the name and ends with enough context to be unique.
 // Ask from every use, including both sides of an update.
-fn check_local(server: &mut Server, uri: &str, text: &str, name: &str, markers: &[&str]) {
+fn check_local(
+    server: &mut Server,
+    uri: &str,
+    text: &str,
+    name: &str,
+    markers: &[&str],
+    editable: bool,
+) {
     let locations: Vec<_> = markers
         .iter()
         .map(|marker| {
@@ -2487,7 +2494,7 @@ fn check_local(server: &mut Server, uri: &str, text: &str, name: &str, markers: 
             json!({"uri":uri, "range":{"start":start, "end":end}})
         })
         .collect();
-    for marker in markers {
+    for (marker, location) in markers.iter().zip(&locations) {
         let mut query = on(uri, text, marker);
         assert_eq!(
             server.request(2, "textDocument/definition", query.clone()),
@@ -2506,9 +2513,34 @@ fn check_local(server: &mut Server, uri: &str, text: &str, name: &str, markers: 
             "{marker}"
         );
         assert_eq!(
-            server.request(5, "textDocument/prepareRename", query),
-            Value::Null
+            server.request(5, "textDocument/prepareRename", query.clone()),
+            if editable {
+                json!({"range":location["range"],"placeholder":name})
+            } else {
+                Value::Null
+            },
+            "{marker}"
         );
+        query["newName"] = json!("newValue");
+        let edits = server.request(7, "textDocument/rename", query);
+        if !editable {
+            assert_eq!(edits, Value::Null, "{marker}");
+            continue;
+        }
+        let expected: Vec<_> = locations
+            .iter()
+            .zip(markers)
+            .map(|(site, marker)| {
+                // These fixtures use a trailing space and brace for a shorthand field.
+                let replacement = if marker.strip_prefix(name) == Some(" }") {
+                    format!("{name}: newValue")
+                } else {
+                    "newValue".to_owned()
+                };
+                json!({"range":site["range"],"newText":replacement})
+            })
+            .collect();
+        assert_eq!(edits, json!({"changes":{(uri):expected}}), "{marker}");
     }
 }
 
@@ -2544,10 +2576,18 @@ fn local_counter_and_helper_keep_separate_definitions_and_references() {
         text,
         "count",
         &["count = 0", "count = count", "count +", "count}"],
+        true,
     );
-    check_local(&mut server, uri, text, "n", &["n: u32", "n; }"]);
-    check_local(&mut server, uri, text, "n", &["n =>", "n) ===", "n);"]);
-    check_local(&mut server, uri, text, "unused", &["unused ="]);
+    check_local(&mut server, uri, text, "n", &["n: u32", "n; }"], false);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "n",
+        &["n =>", "n) ===", "n);"],
+        false,
+    );
+    check_local(&mut server, uri, text, "unused", &["unused ="], true);
     let calls = server.request(6, "textDocument/references", on(uri, text, "count(2)"));
     assert_eq!(calls.as_array().unwrap().len(), 3);
     assert_eq!(
@@ -2577,18 +2617,48 @@ fn local_shadowing_is_limited_to_the_selected_scope() {
         text,
         "item",
         &["item = 4", "item);", "item + 4", "item++"],
+        true,
     );
-    check_local(&mut server, uri, text, "item", &["item =>", "item + 1"]);
-    check_local(&mut server, uri, text, "item", &["item] of", "item + 2"]);
-    check_local(&mut server, uri, text, "item", &["item = line", "item + 3"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item =>", "item + 1"],
+        false,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item] of", "item + 2"],
+        false,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item = line", "item + 3"],
+        false,
+    );
     check_local(
         &mut server,
         uri,
         text,
         "line",
         &["line:", "line.push", "line.map", "line.pop"],
+        true,
     );
-    check_local(&mut server, uri, text, "next", &["next =", "next.entries"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "next",
+        &["next =", "next.entries"],
+        true,
+    );
 }
 
 #[test]
@@ -2612,8 +2682,16 @@ function main(): void {
         text,
         "price",
         &["price = menu", "price }", "price +"],
+        true,
     );
-    check_local(&mut server, uri, text, "menu", &["menu =", "menu.at(0)"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "menu",
+        &["menu =", "menu.at(0)"],
+        true,
+    );
     let calls = server.request(6, "textDocument/references", on(uri, text, "menu.at(9)"));
     assert_eq!(calls.as_array().unwrap().len(), 2);
     assert_eq!(
@@ -2649,15 +2727,31 @@ function main(): void {
         text,
         "size",
         &["size) if", "size >", "size),"],
+        false,
     );
-    check_local(&mut server, uri, text, "size", &["size) =>", "size,"]);
-    check_local(&mut server, uri, text, "rate", &["rate:", "rate(size"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "size",
+        &["size) =>", "size,"],
+        false,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "rate",
+        &["rate:", "rate(size"],
+        false,
+    );
     check_local(
         &mut server,
         uri,
         text,
         "seen",
         &["seen =", "seen.add", "seen.delete"],
+        true,
     );
     check_local(
         &mut server,
@@ -2665,6 +2759,7 @@ function main(): void {
         text,
         "totals",
         &["totals:", "totals.tryPush", "totals.length"],
+        true,
     );
 }
 
@@ -2687,13 +2782,113 @@ async function main(): Promise<void> {
     console.log(total);
 }"#;
     open_program(&mut server, uri, text);
-    check_local(&mut server, uri, text, "job", &["job =", "job);"]);
+    check_local(&mut server, uri, text, "job", &["job =", "job);"], true);
     check_local(
         &mut server,
         uri,
         text,
         "coffee",
         &["coffee =", "coffee.cancel"],
+        true,
     );
-    check_local(&mut server, uri, text, "tea", &["tea =", "tea;"]);
+    check_local(&mut server, uri, text, "tea", &["tea =", "tea;"], true);
+}
+
+#[test]
+fn local_rename_versions_unsaved_edits_and_keeps_record_keys() {
+    let mut server = Server::start();
+    server.request(
+        1,
+        "initialize",
+        json!({"capabilities":{"workspace":{"workspaceEdit":{"documentChanges":true}}}}),
+    );
+    let uri = "file:///C:/shop/total.blasto";
+    open_program(&mut server, uri, "function main(): void {}");
+    let text = concat!(
+        "interface Row { cost: u32; }\r\n",
+        "function main(): void {\r\n",
+        "    const cost = 3; // cost\r\n",
+        "    const row: Row = { cost, // key\r\n    };\r\n",
+        "    console.log(`🍎 cost ${cost}`, row.cost);\r\n",
+        "}"
+    );
+    assert_eq!(
+        server.diagnostics(
+            "textDocument/didChange",
+            json!({"textDocument":{"uri":uri,"version":14},"contentChanges":[{"text":text}]})
+        ),
+        json!([])
+    );
+    let mut query = on(uri, text, "cost}");
+    query["newName"] = json!("amount");
+    let edits = server.request(2, "textDocument/rename", query);
+    let change = &edits["documentChanges"][0];
+    assert_eq!(change["textDocument"], json!({"uri":uri,"version":14}));
+    let edits = change["edits"].as_array().unwrap();
+    assert_eq!(edits.len(), 3);
+    for (edit, (token, replacement)) in edits.iter().zip([
+        ("cost =", "amount"),
+        ("cost,", "cost: amount"),
+        ("cost}", "amount"),
+    ]) {
+        assert_eq!(edit["range"]["start"], on(uri, text, token)["position"]);
+        assert_eq!(edit["newText"], replacement);
+    }
+}
+
+#[test]
+fn local_rename_refuses_invalid_names_conflicts_and_html_templates() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/price.blasto";
+    let text = "function main(): void { let fee = 2; const tax = 3; console.log(fee, tax); }";
+    open_program(&mut server, uri, text);
+    let mut query = on(uri, text, "fee,");
+    query["newName"] = json!("fee");
+    assert_eq!(
+        server.request(2, "textDocument/rename", query.clone()),
+        json!({"changes":{}})
+    );
+    for name in [
+        "",
+        "_",
+        "if",
+        "tax",
+        "1price",
+        "a.b",
+        "💵",
+        "html",
+        &"n".repeat(129),
+    ] {
+        query["newName"] = json!(name);
+        server.send(json!({"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":query}));
+        let reply = server.receive();
+        assert_eq!(reply["error"]["code"], -32803, "{name}: {reply}");
+        assert!(reply.get("result").is_none());
+    }
+    for (i, call) in [
+        "html.template",
+        "html . template",
+        "html // page\n . template",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let uri = &format!("file:///C:/shop/page{i}.blasto");
+        let text =
+            &r#"function main(): void { const fee = 3; console.log(CALL("<p>{{ fee }}</p>")); }"#
+                .replace("CALL", call);
+        open_program(&mut server, uri, text);
+        let mut query = on(uri, text, "fee =");
+        assert_eq!(
+            server.request(4, "textDocument/prepareRename", query.clone()),
+            Value::Null
+        );
+        query["newName"] = json!("price");
+        assert_eq!(server.request(5, "textDocument/rename", query), Value::Null);
+    }
+    let uri = "file:///C:/shop/receipt.blasto";
+    let text = r#"function main(): void { const fee = 3; console.log("html.template", fee); }"#;
+    open_program(&mut server, uri, text);
+    check_local(&mut server, uri, text, "fee", &["fee =", "fee);"], true);
 }
