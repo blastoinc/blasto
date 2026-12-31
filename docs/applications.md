@@ -86,6 +86,6 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 
 ## Check the target you plan to ship
 
-The [syntax tests](../verification/syntax/README.md) check both native and WASI behavior. The [development review](../REVIEW.md) records the checks for individual hosts. All eight starters ran in Chromium. The React, Vue, Svelte and Next.js starters also ran in Firefox and Playwright WebKit. Check Safari and physical devices separately. SQL integration checks cover SQLite and a local D1 substitute. Check PostgreSQL and MySQL with running services.
+The [syntax tests](../verification/syntax/README.md) check both native and WASI behavior. The [development review](../REVIEW.md) records the checks for individual hosts. All eight starters passed keyboard and simulated touch tests in Chromium, Firefox and Playwright WebKit. See the [first four starters](../examples/frameworks/compat/README.md) and [four more](../examples/web-more/README.md#check-production-builds). Check Safari and physical devices separately. SQL integration checks cover SQLite and a local D1 substitute. Check PostgreSQL and MySQL with running services.
 
 Swift and Kotlin/JVM ran on Linux. Cross-compilation produced static archives for two Android targets, one iOS device target and two simulator targets. Packaging tests used synthetic fixtures. Verify final linking, package loading and the same pricing cases on the devices you support before release.

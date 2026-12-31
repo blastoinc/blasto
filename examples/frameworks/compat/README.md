@@ -21,7 +21,9 @@ The [check](check.mjs) starts local servers for the production output only. Reru
 
 To check just one engine, use `node compat/check.mjs firefox`, `node compat/check.mjs webkit` or `node compat/check.mjs chromium`. To reuse a compatible Chromium executable, set `CHROMIUM_PATH` to its path. The optional `FIREFOX_PATH` and `WEBKIT_PATH` overrides require matching Playwright builds. The regular Firefox and Safari executables do not have the required Playwright interfaces.
 
-For React, Vue, Svelte and Next.js, each engine runs a desktop keyboard check and a touch check at 390 × 844 CSS pixels. Firefox uses a narrow viewport with touch enabled. Chromium and WebKit also use Playwright's mobile layout setting. Each check covers the guest counts 4, 5, 8 and 1, horizontal overflow, a single same-origin Wasm response, an intercepted 404 and recovery on reload.
+For React, Vue, Svelte and Next.js, each engine runs a desktop keyboard check and a touch check at 390 × 844 CSS pixels. Firefox uses a narrow viewport with touch enabled. Chromium and WebKit also use Playwright's mobile layout setting. Each check covers the guest counts 4, 5, 8 and 1, horizontal overflow, a single same-origin Wasm response, an interrupted request, an intercepted 404 and recovery on reload.
+
+The [same checks](seating.mjs) run against [Angular, Astro, SolidJS and Nuxt](../../web-more/README.md#include-firefox-and-webkit) from their own folder. Use the production output paths listed there when checking those apps manually.
 
 ## Check Safari and physical devices
 
