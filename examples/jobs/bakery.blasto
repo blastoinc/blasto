@@ -27,6 +27,11 @@ function ready(job: Job, now: u64): boolean {
     return (job.state === "waiting" || job.state === "working") && now >= job.due;
 }
 
+/// When two orders are due together, serve the smaller order number first.
+function earlier(job: Job, first: Job): boolean {
+    return job.due < first.due || (job.due === first.due && job.id < first.id);
+}
+
 function dead(job: Job, reason: string): Job {
     return { id: job.id, muffins: job.muffins, state: "dead", attempt: job.attempt, due: 0, boxes: 0, reason: reason };
 }
@@ -38,7 +43,7 @@ function renew(job: Job, now: u64): Job {
         return job;
     }
     return { id: job.id, muffins: job.muffins, state: job.state, attempt: job.attempt,
-             due: due, boxes: job.boxes, reason: job.reason };
+        due: due, boxes: job.boxes, reason: job.reason };
 }
 
 /// A lease lets another worker recover an abandoned order.
@@ -47,19 +52,19 @@ function claim(job: Job, now: u64): Job {
         return dead(job, "lease expired");
     }
     return { id: job.id, muffins: job.muffins, state: "working", attempt: job.attempt + 1,
-             due: now + 5000, boxes: 0, reason: "" };
+        due: now + 5000, boxes: 0, reason: "" };
 }
 
 function finish(job: Job, success: boolean, now: u64): Job {
     if (success) {
         return { id: job.id, muffins: job.muffins, state: "done", attempt: job.attempt,
-                 due: 0, boxes: boxes(job.muffins), reason: "" };
+            due: 0, boxes: boxes(job.muffins), reason: "" };
     }
     if (job.attempt >= 3) {
         return dead(job, "failed three times");
     }
     return { id: job.id, muffins: job.muffins, state: "waiting", attempt: job.attempt,
-             due: now + delay(job.attempt), boxes: 0, reason: "" };
+        due: now + delay(job.attempt), boxes: 0, reason: "" };
 }
 
 /// One Redis operation replaces the record only if no one else changed it.
@@ -77,14 +82,22 @@ function scan(action: string, now: u64): string {
     if (const reply = command("HVALS", ["bakery"])) {
         const rows: string[] = JSON.parse(reply);
         let failed: u8[] = [];
+        let first = waiting(0, 0, 0);
+        let original = "";
         for (const saved of rows) {
             const job: Job = JSON.parse(saved);
             if (job.state === "dead") {
                 failed.push(job.id);
             }
             if (action === "take" && ready(job, now)) {
-                return replace(saved, claim(job, now));
+                if (original === "" || earlier(job, first)) {
+                    first = job;
+                    original = saved;
+                }
             }
+        }
+        if (original !== "") {
+            return replace(original, claim(first, now));
         }
         return action === "dead" ? JSON.stringify(failed) : "idle";
     } else (const reason) {
@@ -146,6 +159,10 @@ test(delay(1) === 250);
 test(delay(2) === 500);
 test(ready(waiting(1, 13, 100), 99) === false);
 test(ready(waiting(1, 13, 100), 100) === true);
+test(earlier(waiting(10, 8, 99), waiting(2, 13, 100)) === true);
+test(earlier(waiting(2, 13, 100), waiting(10, 8, 99)) === false);
+test(earlier(waiting(2, 13, 100), waiting(10, 8, 100)) === true);
+test(earlier(waiting(10, 8, 100), waiting(2, 13, 100)) === false);
 test(ready(claim(waiting(1, 13, 0), 1), 5000) === false);
 test(ready(claim(waiting(1, 13, 0), 1), 5001) === true);
 
