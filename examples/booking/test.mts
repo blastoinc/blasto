@@ -8,6 +8,7 @@ import { setTimeout } from 'node:timers/promises'
 import { table } from '../../tools/sql-builder/index.mts'
 import { changes, migrate } from './migrate.mts'
 import { openPool } from './pool.mts'
+import { assertBookingSchema } from './schema.mts'
 import { openStudio } from './server.mts'
 
 async function temporary(run: (path: string) => Promise<void>) {
@@ -236,6 +237,68 @@ test('a column mismatch rolls back new steps, their versions and changes to rows
   }
 }))
 
+test('an unchanged history cannot hide a missing slot key at startup', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('ALTER TABLE bookings RENAME TO original')
+    db.exec(changes[0].replace('PRIMARY KEY', 'NOT NULL'))
+    db.exec(changes[1])
+    await assert.rejects(openPool(path), /bookings\.slot as the sole primary key/)
+    db.exec('DROP TABLE bookings')
+    db.exec('ALTER TABLE original RENAME TO bookings')
+    migrate(path)
+  } finally {
+    db.close()
+  }
+}))
+
+test('receipt numbers, separate unique keys and the slot reference are required', () => {
+  const db = new DatabaseSync(':memory:')
+  const receipt = changes[2]
+  try {
+    db.exec(changes[0])
+    db.exec(changes[1])
+    for (const [sql, message] of [
+      [receipt.replace('PRIMARY KEY', 'NOT NULL'), /receipts\.confirmation as the sole primary key/],
+      [receipt.replace('PRIMARY KEY', 'PRIMARY KEY DESC'), /SQLite rowid/],
+      [receipt + ', WITHOUT ROWID', /SQLite rowid/],
+      [receipt.replace('TEXT NOT NULL UNIQUE', 'TEXT NOT NULL COLLATE NOCASE UNIQUE'), /receipts\.requestId/],
+      [receipt.replace('INTEGER NOT NULL UNIQUE', 'INTEGER NOT NULL'), /unique key on receipts\.slot/],
+      [receipt.replace(' REFERENCES bookings(slot)', ''), /reference bookings\.slot/],
+      [receipt.replace('bookings(slot)', 'bookings(people)'), /reference bookings\.slot/],
+    ] as const) {
+      db.exec(sql)
+      assert.throws(() => assertBookingSchema(db), message)
+      db.exec('DROP TABLE receipts')
+    }
+    db.exec(receipt.replace('TEXT NOT NULL UNIQUE', 'TEXT NOT NULL').replace('bookings(slot)', 'bookings'))
+    db.exec('CREATE UNIQUE INDEX pair ON receipts(requestId, slot)')
+    db.exec('CREATE UNIQUE INDEX morning ON receipts(requestId) WHERE slot = 1')
+    assert.throws(() => assertBookingSchema(db), /unique key on receipts\.requestId/)
+    db.exec('CREATE UNIQUE INDEX requests ON receipts(requestId)')
+    assertBookingSchema(db)
+  } finally {
+    db.close()
+  }
+})
+
+test('a lost receipt key rolls back the batch and preserves the original confirmation', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    db.exec("INSERT INTO receipts (requestId, slot) VALUES ('first', 1)")
+    const replacement = changes[2].replace('TEXT NOT NULL UNIQUE', 'TEXT NOT NULL')
+    assert.throws(() => migrate(path, [...changes, 'DROP TABLE receipts', replacement]), /receipts\.requestId/)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM versions').get()?.n, changes.length)
+    assert.equal(db.prepare("SELECT confirmation FROM receipts WHERE requestId = 'first'").get()?.confirmation, 1)
+    migrate(path)
+  } finally {
+    db.close()
+  }
+}))
+
 test('the booking pool lists the morning in time order', () => temporary(async path => {
   const pool = await openPool(path)
   try {
@@ -325,6 +388,33 @@ test('an exact retry recovers one receipt across workers, servers and restarts',
     const next = await submit(app.url, 'x'.repeat(64), { ...sample, slot: 3 })
     assert.equal(next.status, 201)
     assert.equal((await next.json()).confirmation, 2)
+  } finally {
+    await app.close()
+  }
+}))
+
+test('receipt lookup follows the binary index even with a case-insensitive column', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec('DROP TABLE receipts')
+    db.exec(changes[2].replace('TEXT NOT NULL UNIQUE', 'TEXT COLLATE NOCASE NOT NULL'))
+    db.exec('CREATE UNIQUE INDEX requests ON receipts(requestId COLLATE BINARY)')
+    db.exec('CREATE UNIQUE INDEX folded ON receipts(requestId)')
+    assert.throws(() => migrate(path), /binary comparison for receipts\.requestId/)
+    db.exec('DROP INDEX folded')
+  } finally {
+    db.close()
+  }
+  const app = await openStudio(path)
+  try {
+    for (const status of [201, 200]) {
+      for (const [key, slot] of [['Maya', 1], ['maya', 2]] as const) {
+        const response = await submit(app.url, key, { ...sample, slot })
+        assert.equal(response.status, status)
+        assert.equal((await response.json()).confirmation, slot)
+      }
+    }
   } finally {
     await app.close()
   }

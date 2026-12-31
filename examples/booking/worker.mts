@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite'
 import { parentPort, workerData } from 'node:worker_threads'
-import { bookings, receipts } from './schema.mts'
+import { bookings, isRequestId, receipts } from './schema.mts'
 import type { BlastoExports } from './kit/blasto.mjs'
 
 type Plan = BlastoExports['plan']
@@ -15,6 +15,8 @@ const port = parentPort!
 const db = new DatabaseSync(workerData, { timeout: 2000 })
 const select = bookings.select({}, 3, { orderBy: 'slot' })
 const list = db.prepare(select.sql)
+// Match the unique index even when the column has a different default collation.
+const lookup = db.prepare('SELECT confirmation, requestId, slot FROM receipts WHERE requestId COLLATE BINARY = ?')
 const issue = db.prepare('INSERT INTO receipts (requestId, slot) VALUES (?, ?)')
 
 function claim(row: Booking) {
@@ -23,8 +25,8 @@ function claim(row: Booking) {
 }
 
 function bookOnce(row: Booking, requestId: string): Reply {
-  const query = receipts.select({ requestId }, 1)
-  const previous = db.prepare(query.sql).get(...query.params)
+  if (!isRequestId(requestId)) throw new TypeError('Invalid request ID')
+  const previous = lookup.get(requestId)
   if (previous) {
     const { slot, confirmation } = receipts.decode(previous)
     const saved = bookings.select({ slot }, 1)

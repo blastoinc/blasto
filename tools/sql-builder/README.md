@@ -79,6 +79,8 @@ rows or changing the database.
   `NOT NULL`. An `INTEGER PRIMARY KEY` also qualifies. Extra, missing
   and generated columns fail the check.
 - Check keys, indexes, defaults, constraints and existing data separately.
+  The [studio](../../examples/booking/schema.mts) checks the keys needed
+  to reserve each slot once and look up a receipt by its request ID.
   Keep `decode` when reading rows to enforce the builder's value limits.
 
 ## Limits
