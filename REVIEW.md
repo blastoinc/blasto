@@ -36,6 +36,10 @@ A native CLI helper can start one calculation with `Task.spawn`, continue its ow
 
 This preview needs a synchronous scalar calculation. Tasks cannot be cancelled, nested or detached. Host imports and web targets remain outside this preview.
 
+## Send a smaller calculation to the browser
+
+For the [tour example](tools/browser-size/README.md) the full release Wasm was 126,698 bytes. Selecting the price function alone gave 77,165 bytes. Removing name and producer metadata reduced this to 62,000 bytes, or 25,912 bytes with gzip. These measurements depend on the toolchain. Checks cover all 256 guest counts, the loader signature, unused imports and a size limit. Keep the full build for debugging.
+
 ## Render the seating rule in a Next.js Server Component
 
 The [server example](examples/frameworks/README.md#calculate-the-rows-on-the-server) calculates the rows on each request with the Blasto Node.js loader. Keep the private package on the server. Use the existing static starter when the calculation belongs in the browser.
