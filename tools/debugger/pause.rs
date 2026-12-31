@@ -5,8 +5,48 @@ use std::fmt::Debug;
 use std::io::{self, Write};
 
 const SOURCE: &str = include_str!("snapshot.blasto");
+struct Frame {
+    id: u64,
+    name: &'static str,
+    line: Option<usize>,
+}
+
+struct Session {
+    calls: Vec<Frame>,
+    serial: u64,
+    through: u64,
+    points: BTreeSet<usize>,
+}
+
 thread_local! {
-    static SESSION: RefCell<(bool, BTreeSet<usize>)> = RefCell::new((true, BTreeSet::new()));
+    static SESSION: RefCell<Session> = const { RefCell::new(Session {
+        calls: Vec::new(),
+        serial: 0,
+        through: u64::MAX,
+        points: BTreeSet::new(),
+    }) };
+}
+
+pub struct Guard;
+
+pub fn enter(name: &'static str) -> Guard {
+    SESSION.with_borrow_mut(|session| {
+        session.serial += 1;
+        session.calls.push(Frame {
+            id: session.serial,
+            name,
+            line: None,
+        });
+    });
+    Guard
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        SESSION.with_borrow_mut(|session| {
+            session.calls.pop();
+        });
+    }
 }
 
 fn show(line: usize) {
@@ -17,9 +57,14 @@ fn show(line: usize) {
 }
 
 pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
-    SESSION.with(|session| {
-        let (step, points) = &mut *session.borrow_mut();
-        if !*step && !points.contains(&line) {
+    SESSION.with_borrow_mut(|session| {
+        let Session { calls, through, points, .. } = session;
+        let frame = calls.last_mut().expect("stop inside a function");
+        frame.line = Some(line);
+        let id = frame.id;
+        // A second call on the same source line can reuse the stack depth.
+        // Only the original call and its callers have IDs at or below its ID.
+        if id > *through && !points.contains(&line) {
             return;
         }
         let _ = io::stdout().flush();
@@ -33,11 +78,19 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
             let words: Vec<_> = input.split_whitespace().collect();
             match words.as_slice() {
                 ["s" | "step"] => {
-                    *step = true;
+                    *through = u64::MAX;
+                    return;
+                }
+                ["n" | "next"] => {
+                    *through = id;
+                    return;
+                }
+                ["f" | "finish"] => {
+                    *through = id - 1;
                     return;
                 }
                 ["c" | "continue"] => {
-                    *step = false;
+                    *through = 0;
                     return;
                 }
                 ["b" | "break" | "clear", at] => {
@@ -53,6 +106,14 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                     } else {
                         points.insert(n);
                         eprintln!("Breakpoint on line {n}");
+                    }
+                }
+                ["stack"] => {
+                    for (index, call) in calls.iter().rev().enumerate() {
+                        match call.line {
+                            Some(n) => eprintln!("#{index} {} at line {n}", call.name),
+                            None => eprintln!("#{index} {} (no stop yet)", call.name),
+                        }
                     }
                 }
                 ["list"] => {
@@ -79,7 +140,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                 }
                 ["q" | "quit"] => std::process::exit(0),
                 _ => eprintln!(
-                    "step | continue | break N | clear N | list | print NAME | locals | quit"
+                    "step | next | finish | stack | continue | break N | clear N | list | print NAME | locals | quit"
                 ),
             }
         }

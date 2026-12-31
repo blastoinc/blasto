@@ -45,6 +45,52 @@ class Debugger(unittest.TestCase):
             self.assertIn(expected, trace)
             trace = trace.split(expected, 1)[1]
 
+    def test_next_and_finish_respect_breakpoints(self):
+        # First call runs in full. The second hits an explicit breakpoint even
+        # though we asked to step over the call. Finish stops in the caller.
+        commands = ("b 11\nc\nnext\np total\nc\nb 2\nn\nstack\n"
+                    "b 3\nf\np price\nfinish\nstack\np total\nf\n")
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertEqual(result.stderr.count("2 | const price"), 1)
+        self.assertEqual(result.stderr.count("12 | console.log"), 2)
+        self.assertIn("total = 10\n", result.stderr)
+        self.assertIn("#0 cost at line 2\n#1 main at line 11\n", result.stderr)
+        self.assertIn("price = 5\n", result.stderr)
+        self.assertIn("#0 main at line 12\ndebug> total = 15\n", result.stderr)
+
+    def test_return_skips_sibling_call_and_recursive_frames(self):
+        self.file.write_text("""function sum(n: u32): u32 {
+    if (n === 0) {
+        return 0;
+    }
+    return n + sum(n - 1);
+}
+function main(count: u32): void {
+    const total = sum(count) + sum(1);
+    console.log(total);
+}
+""")
+        for command in ("next", "finish"):
+            with self.subTest(command=command):
+                commands = "b 3\nc\nstack\nclear 3\n" + command + "\nstack\np total\nc\n"
+                result = session(self.file, commands, "2")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "4\n")
+                self.assertIn("#0 sum at line 3\n#1 sum at line 5\n"
+                              "#2 sum at line 5\n#3 main at line 8\n", result.stderr)
+                self.assertIn("#0 main at line 9\ndebug> total = 4\n", result.stderr)
+
+    def test_stack_in_generic_and_dotted_helpers_without_values(self):
+        sample = HERE.parents[1] / "examples" / "shipping.blasto"
+        result = session(sample, "b 14\nc\nstack\nfinish\nstack\nc\n", options=["--no-values"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "500\n800\n")
+        self.assertIn("#0 Pickup.quote at line 14\n#1 total at line 23\n"
+                      "#2 main at line 32\n", result.stderr)
+        self.assertIn("#0 main at line 33\n", result.stderr)
+
     def test_quit_before_output(self):
         result = session(HERE / "tickets.blasto", "b 12\nc\nlist\np total\nquit\n",
                          options=["--no-values"])

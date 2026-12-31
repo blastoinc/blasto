@@ -53,13 +53,32 @@ def map_lines(compiler, directory, source, code):
     return locations
 
 
+# The compiler emits helper headers on one line, including the optional
+# allowance for generic names. Namespace prefixes carry their byte length.
+HEADER = re.compile(r"^(?:#\[allow\(non_camel_case_types\)\] )?fn (main|f_\w+|ns_\d+_\w+)[(<]")
+
+
+def frame_name(symbol):
+    if symbol.startswith("ns_"):
+        _, length, name = symbol.split("_", 2)
+        prefix = name.encode()[:int(length)].decode()
+        return prefix + "." + name[len(prefix) + 1:]
+    return symbol.removeprefix("f_")
+
+
 def instrument(code, locations, inspect):
     # Only inspect the compiler's ordinary parameter, local and loop bindings.
     # Rust checks the scope and Debug implementation of every borrow.
     lines = code.split("\n")
     scopes = {}
     for index, original in enumerate(lines):
-        if original.startswith("fn "):
+        header = HEADER.match(original)
+        if header:
+            name = frame_name(header[1])
+            # Keep the guard in scope through every return, including early exits.
+            guard = f' let _blasto_frame = blasto_debug::enter("{name}");'
+            lines[index] = original.replace("{", "{" + guard, 1)
+        if header or original.startswith("fn "):
             scopes = {0: set(re.findall(r"\bv_(\w+):", original))}
         indent = len(original) - len(original.lstrip(" "))
         if original.strip().startswith("}"):

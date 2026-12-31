@@ -33,12 +33,43 @@ continue
 
 Line 11 calls `cost`. The first stop shows `guests = 2`. Stepping into the helper takes you to lines 2 and 3, where you can inspect `price = 5`. One more step returns to line 12 with `total = 10`. Continue to see `10` and stop at line 11 again with `guests = 3`. Clear the breakpoint and continue to print `15` and finish.
 
+## Step over a call
+
+Start the same session again. This time, skip the calculation for the first sale and inspect it for the second.
+
+```text
+break 11
+continue
+next
+print total
+continue
+step
+stack
+finish
+print total
+continue
+```
+
+The first `next` runs the calculation and stops on line 12 with `total = 10`. On the second sale, `step` enters the helper. The stack shows the current call first.
+
+```text
+#0 cost at line 2
+#1 main at line 11
+```
+
+Use `finish` to return to line 12 with `total = 15`. A breakpoint inside a helper still stops the program during `next` or `finish`. If there is no later stop in the requested call or its callers, the program runs to the end unless it hits a breakpoint.
+
+## Commands
+
 | Command | Action |
 | --- | --- |
 | `list` | Show available lines. `>` marks the current line and `*` marks breakpoints. |
 | `break N` or `b N` | Stop every time execution reaches line N. |
 | `clear N` | Remove that breakpoint. |
 | `step` or `s` | Run to the next available line, including inside called helpers. |
+| `next` or `n` | Run to the next stop in this call or one of its callers. |
+| `finish` or `f` | Leave this call and pause at the next stop in a caller. |
+| `stack` | Show active named calls and the last available line reached in each. |
 | `continue` or `c` | Run to the next breakpoint or the end. |
 | `locals` or `print NAME` | Read visible values in the current function. |
 | `quit` or `q` | Exit immediately. Closing standard input also ends the session. |
@@ -51,10 +82,12 @@ Write one statement per line inside braces. A breakpoint at a loop header runs o
 
 The [driver](debug.py) checks a snapshot with Blasto and uses [Rust emission](../../docs/language/cli.md) to locate statement boundaries. It asks the compiler to translate a temporary copy with a unique marker before one candidate line at a time. A location qualifies only if removing the emitted marker gives the original output, apart from arithmetic error coordinates. The driver discards each probe. It adds [pause calls](pause.rs) to the original generated Rust without adding lines inside the program. The native build keeps overflow checks and the original arithmetic error locations. The input file stays untouched.
 
-The driver recognizes ordinary parameters, local declarations and loop variables from the compiler's current output. Rust checks each read-only borrow. Values use Rust's debug display. If a type cannot be displayed or a binding cannot be borrowed, run with `--no-values` before the filename. There is no expression evaluator, variable editing or caller stack view.
+The driver recognizes ordinary parameters, local declarations and loop variables from the compiler's current output. Rust checks each read-only borrow. Values use Rust's debug display. If a type cannot be displayed or a binding cannot be borrowed, run with `--no-values` before the filename. You can inspect values only in the current call. The debugger cannot evaluate expressions or edit variables.
+
+The stack follows `main` and named Blasto helpers, including recursive calls. A caller shows its last available stop, which can precede a multiline call. A caller with no previous stop shows its name alone with a note. Inline callbacks share the enclosing frame. The driver uses a fresh number for each call, so returning into a second helper on the same line does not confuse it with the first.
 
 Each candidate needs another compiler invocation. Use files of up to 256 lines and 65,536 characters. The preview conservatively rejects `@` and the words `import`, `rust`, `stdin`, `async`, `Task`, `parallelMap` and `debugProbeLine` anywhere in the file, including comments and strings. Keep imports, attributes, asynchronous work, background threads, standard input and Rust blocks out of this example. The debugger runs trusted code with your permissions.
 
 ## Run the checks
 
-With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes and repeated stops, quit before printing, and reject unsupported programs.
+With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes, repeated stops, recursive calls and breakpoints during stepping, quit before printing, and reject unsupported programs.

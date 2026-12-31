@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Step over a ticket calculation
+
+[Pause on line 11](tools/debugger/README.md#step-over-a-call) and use `next` to see the first total of 10. For the second sale, `step` enters `cost`. Use `stack` to see who called it and `finish` to reach the total of 15.
+
+The [debugger checks](tools/debugger/test.py) cover breakpoints during both commands, repeated and recursive calls, generic helpers and unchanged overflow locations. Each named call gets a new number, so a second helper on the same line cannot take the place of the first. The stack shows each caller’s last available stop. Only the current call exposes values. This still needs a small trusted native program.
+
 ## Split a ticket or a refund in whole cents
 
 [Share a USD 3.63 lunch](examples/calendar-money/README.md#split-the-ticket) between two guests. They pay USD 1.82 and USD 1.81 in order. The [helper](examples/calendar-money/shares.blasto) also puts any leftover refund cents on the first shares. It supports 1 to 255 guests and the shop’s two-decimal currencies.
