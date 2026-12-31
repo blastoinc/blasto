@@ -43,6 +43,16 @@ export function createBlasto(module) {
       let value
       try {
         value = calculate(current.api, props)
+        if (typeof value?.then === 'function') {
+          // Observe rejected promises, including promises from an iframe.
+          // Never run a custom thenable supplied by the calculation.
+          try {
+            Promise.prototype.then.call(value, undefined, () => {})
+          } catch {
+            // A thenable can have a then method without being a Promise.
+          }
+          throw new TypeError('calculate must return a synchronous result')
+        }
       } catch (error) {
         return fallback({ status: 'calculation-error', error }, props)
       }
