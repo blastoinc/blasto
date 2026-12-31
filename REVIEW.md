@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Refresh the React quote after a save
+
+The [lunch preview](examples/react-quote/README.md#reload-after-a-save) can now pick up a change to an imported price without restarting. With `npm run dev -- --watch`, the [watcher](examples/react-quote/dev.mjs) generates a client, checks the form and builds the API from the same snapshot. The [host](examples/react-quote/server.mjs) keeps serving the previous pair until the new API listens. A delayed script request for an old page triggers a reload.
+
+The [browser test](examples/react-quote/watch.test.mjs) changes a helper, saves an incompatible reply during compilation and checks recovery with a smaller charge limit. The checked-in client stays unchanged. This local preview reloads the page, so unsent edits and pending requests can be lost. The first build must succeed. Keep the Blasto files together and restart for changes outside the watched files.
+
 ## Inspect one order inside a loop
 
 The [native debugger](tools/debugger/README.md#find-the-order-for-two-teas) could show a map while missing both names in its entry loop. A list could also prevent the temporary program from compiling. The driver now recognizes both loop bindings, skips ignored positions and tracks successful optional reads inside their branch. The temporary build reuses the nested list display when present and adds one when needed. The compiler and ordinary program stay unchanged.

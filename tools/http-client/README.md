@@ -16,6 +16,8 @@ The generator writes one TypeScript module to standard output. Choose a new file
 
 To try a changed menu in React, [start a temporary preview](../../examples/react-quote/README.md#preview-a-menu-change). It generates a fresh client on startup and checks the form without writing to the checked-in client.
 
+Use [watch mode](../../examples/react-quote/README.md#reload-after-a-save) to rebuild after saving the menu, an imported price or the form. If the form no longer matches the generated response type, the last working preview stays open while you correct the edit.
+
 With the server running, save this as `lunch.mts` beside `menu.mts`.
 
 ```ts

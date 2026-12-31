@@ -30,7 +30,23 @@ Open the printed address. **Extra cents** now starts at 25. Choose **Get quote**
 
 On each start the [preview](dev.mjs) copies the menu and its sibling `.blasto` files into a temporary folder. It generates the v2 client there, type-checks the form, then bundles React and builds the local API from those copies. A change that breaks the form, such as renaming `quote.cents`, stops the preview with a TypeScript error. The checked-in client stays untouched.
 
-Use this with the example's single form and same-folder Blasto imports. Stop with Ctrl+C and restart after edits. Restore the 200-cent limit after this exercise. To keep an intentional change, regenerate and review the client as described below. The usual start and test commands still check the checked-in client.
+Use this with the example's single form and same-folder Blasto imports. Stop with Ctrl+C and restart after edits, or use watch mode below. Restore the 200-cent limit after this exercise. To keep an intentional change, regenerate and review the client as described below. The usual start and test commands still check the checked-in client.
+
+## Reload after a save
+
+Start with the original menu and run this command in `examples/react-quote`.
+
+```sh
+npm run dev -- --watch
+```
+
+1. Open the printed address. Choose **Get quote** to see **$10.50**.
+2. Change `extra <= 200` to `extra <= 25` in [the menu](../../tools/http-client/menu.blasto) and save. The previous form still works while the new API compiles.
+3. When the page reloads, choose **Get quote** again. Two lunches now cost **$10.25**. Restore the original limit and save to go back to **$10.50**.
+
+The [watcher](dev.mjs) checks `app.tsx`, `tsconfig.json` and the menu folder's regular `.blasto` files twice a second between builds. Saving an imported price alone also rebuilds the preview. A save during a build gets picked up on the next check. The terminal shows errors. After the first successful start, a failed build keeps the working page and API available. Fix the file and save again.
+
+The address stays the same. A [page reload](reload.js) resets the form and can interrupt requests to the retired API. Restart for changes to styles, the HTML page, installed packages or tooling. Stop with Ctrl+C. A build in progress may need to finish before cleanup.
 
 ## Find a drink
 
@@ -74,3 +90,5 @@ BLASTO_QUOTE_BROWSER=webkit npm test
 ```
 
 If you already have compatible builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download.
+
+Run `npm run test:watch` for the [watch checks](watch.test.mjs) in Chromium. With all three engines installed, use `BLASTO_QUOTE_BROWSER=chromium,firefox,webkit npm run test:watch`. The test saves a new price, breaks the form's response type during the rebuild, and restores it with a 25-cent limit. Two lunches at the new price of 600 cents then cost **$12.25**.
