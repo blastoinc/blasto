@@ -6,6 +6,26 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+// A shorthand field stands for both the field key and its local value.
+// Keep the key when a rename gives the value a different spelling.
+struct Target<'a> {
+    name: &'a str,
+    selected: usize,
+    local: bool,
+    sites: Vec<usize>,
+    shorthand: HashSet<usize>,
+}
+
+impl Target<'_> {
+    fn replacement(&self, at: usize, new: &str) -> String {
+        if self.shorthand.contains(&at) {
+            format!("{}: {new}", self.name)
+        } else {
+            new.to_owned()
+        }
+    }
+}
+
 struct Index {
     project: modules::Project,
     code: frontend::Translation,
@@ -188,72 +208,128 @@ impl Index {
             && self.code.interop.block_at.is_none()
     }
 
+    fn target(&self, at: usize) -> Option<Target<'_>> {
+        let text = &self.project.source[..self.project.files[0].end];
+        let mut target = if let Some(selected) = self
+            .code
+            .local_sites
+            .iter()
+            .find(|site| (site.at..site.at + site.len).contains(&at))
+        {
+            // HTML template names are resolved by a separate parser.
+            if symbols::uses_html_template(text)
+                || self.code.interop.shares_top_level()
+                || self.code.interop.block_at.is_some()
+            {
+                return None;
+            }
+            let mut variable = false;
+            let mut sites = Vec::new();
+            let mut shorthand = HashSet::new();
+            for site in self
+                .code
+                .local_sites
+                .iter()
+                .filter(|site| site.declaration == selected.declaration)
+            {
+                match site.role {
+                    frontend::LocalRole::Variable => variable = true,
+                    frontend::LocalRole::Shorthand => {
+                        shorthand.insert(site.at);
+                    }
+                    _ => {}
+                }
+                sites.push(site.at);
+            }
+            if !variable {
+                return None;
+            }
+            Target {
+                name: text.get(selected.at..selected.at + selected.len)?,
+                selected: selected.at,
+                local: true,
+                sites,
+                shorthand,
+            }
+        } else {
+            let (decl, selected) = self.select(at)?;
+            if !self.may_rename(decl) {
+                return None;
+            }
+            let mut sites = vec![decl.name_offset];
+            sites.extend(
+                self.sites()
+                    .filter_map(|(n, at)| (n == decl.name).then_some(at)),
+            );
+            Target {
+                name: &decl.name,
+                selected,
+                local: false,
+                sites,
+                shorthand: HashSet::new(),
+            }
+        };
+        target.sites.sort_unstable();
+        target.sites.dedup();
+        Some(target)
+    }
+
     fn rename(
         &self,
         server: &Server,
         uri: &str,
-        decl: &frontend::Declaration,
+        target: Target<'_>,
         new: &str,
     ) -> Result<Value, &'static str> {
         if new.len() > 128
+            || new == "_"
             || !new.starts_with(|c: char| c == '_' || c.is_ascii_alphabetic())
             || !new.bytes().all(|c| c == b'_' || c.is_ascii_alphanumeric())
             || frontend::reserved(new)
             || builtins::is_namespace(new)
             || builtins::static_function(new).is_some()
         {
-            return Err("Choose a plain Blasto function name");
+            return Err("Choose a plain Blasto name");
         }
         let text = &self.project.source[..self.project.files[0].end];
-        if new == decl.name {
+        if new == target.name {
             return Ok(json!({ "changes": {} }));
         }
         if symbols::name_taken(text, new) {
             return Err("That name already occurs in this file");
         }
 
-        let mut sites = vec![decl.name_offset];
-        sites.extend(
-            self.sites()
-                .filter_map(|(n, at)| (n == decl.name).then_some(at)),
-        );
-        sites.sort_unstable();
-        sites.dedup();
         let mut edited = String::new();
-        let mut expected = Vec::with_capacity(sites.len());
+        let mut expected = Vec::with_capacity(target.sites.len());
         let mut cursor = 0;
-        for &at in &sites {
+        for &at in &target.sites {
             edited.push_str(&text[cursor..at]);
-            expected.push(edited.len());
-            edited.push_str(new);
-            cursor = at + decl.name.len();
+            edited.push_str(&target.replacement(at, new));
+            if edited.len() > modules::MAX_FILE as usize {
+                return Err("This edit would exceed the file size limit");
+            }
+            expected.push(edited.len() - new.len());
+            cursor = at + target.name.len();
         }
         edited.push_str(&text[cursor..]);
         // Check every changed site again. A contextual name can turn a call
         // into a statement or change how a callback argument is parsed.
         let valid = Self::read(server, uri, &edited).is_some_and(|index| {
-            let Some(target) = index
-                .code
-                .declarations
-                .iter()
-                .find(|d| d.name == new && index.may_rename(d))
-            else {
-                return false;
-            };
-            let mut actual = vec![target.name_offset];
-            actual.extend(
-                index
-                    .sites()
-                    .filter_map(|(name, at)| (name == new).then_some(at)),
-            );
-            actual.sort_unstable();
-            actual == expected
+            index.target(expected[0]).is_some_and(|actual| {
+                actual.name == new && actual.local == target.local && actual.sites == expected
+            })
         });
         if !valid {
             return Err("This rename would change how the program is parsed");
         }
-        let edits: Vec<_> = ranges(text, sites, decl.name.len())
-            .map(|span| json!({"range":span,"newText":new}))
+        let mut position = super::forward_position(text);
+        let edits: Vec<_> = target
+            .sites
+            .iter()
+            .map(|&at| {
+                let span = json!({"start":position(at),"end":position(at + target.name.len())});
+                json!({"range":span,"newText":target.replacement(at,new)})
+            })
             .collect();
         if server.document_changes {
             Ok(
@@ -298,21 +374,25 @@ impl Server {
         if definition {
             return Ok(Value::Null);
         }
-        let Some((decl, start)) = index.select(at) else {
+        if method == "textDocument/references" {
+            return Ok(index.select(at).map_or(Value::Null, |(decl, _)| {
+                index.references(self, uri, decl, include)
+            }));
+        }
+        let Some(target) = index.target(at) else {
             return Ok(Value::Null);
         };
-        match method {
-            "textDocument/references" => Ok(index.references(self, uri, decl, include)),
-            _ if !index.may_rename(decl) => Ok(Value::Null),
-            "textDocument/prepareRename" => {
-                Ok(json!({"range":range(text,start,start+decl.name.len()),"placeholder":decl.name}))
-            }
-            _ => index.rename(
-                self,
-                uri,
-                decl,
-                params["newName"].as_str().ok_or("Missing new name")?,
-            ),
+        if method == "textDocument/prepareRename" {
+            let start = target.selected;
+            return Ok(
+                json!({"range":range(text,start,start+target.name.len()),"placeholder":target.name}),
+            );
         }
+        index.rename(
+            self,
+            uri,
+            target,
+            params["newName"].as_str().ok_or("Missing new name")?,
+        )
     }
 }

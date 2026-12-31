@@ -4,6 +4,7 @@
 //! Only void functions may print or call other void functions. Rust checks value types.
 
 mod bindings;
+pub(crate) use bindings::LocalRole;
 mod closures;
 mod collections;
 mod edits;

@@ -45,13 +45,13 @@ In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup i
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
 
-## Find calls and rename a helper
+## Find calls and rename a helper or a variable
 
 With a server built from source after 0.8.0, open [the guest list](../../examples/guests.blasto). Put the cursor on `count` in `function count`. Press Shift+F12 to see where it is called. Press F2 and try `countGuests`. The three tests and the call in `main` change along with the declaration. The local variable named `count` in `guests` stays the same.
 
-Now place the cursor on the second `count` in `count = count + 1;`. Press F12 to jump to `let count = 0;`. Shift+F12 finds the local counter's reads and writes. The helper has its own list. In [the waiting list](../../examples/waiting-list.blasto), try the same commands on each `guest`. The two successful reads and the loop each introduce a different guest.
+Now place the cursor on the second `count` in `count = count + 1;`. Press F12 to jump to `let count = 0;`. Shift+F12 finds the local counter's reads and writes. Press F2 and change the counter to `total`. You should see four edits. The helper and its calls keep their names. In [the waiting list](../../examples/waiting-list.blasto), try the same commands on each `guest`. The two successful reads and the loop each introduce a different guest.
 
-Open each app’s entry file to find references to an exported function. The search follows its imports, including closed files. It uses unsaved edits and skips projects it cannot map. Rename is limited to plain private helpers in entry files. Review the [editor limits](../../docs/language/cli.md#see-errors-as-you-type) and run your tests after applying an edit.
+Open each app’s entry file to find references to an exported function. The search follows its imports, including closed files. It uses unsaved edits and skips projects it cannot map. Rename works on local `let` and `const` statements and plain private helpers in entry files. Review the [editor limits](../../docs/language/cli.md#see-errors-as-you-type) and run your tests after applying an edit.
 
 ## How it works
 

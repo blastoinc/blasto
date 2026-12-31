@@ -321,7 +321,7 @@ impl<'a> Parser<'a> {
                 };
                 let borrow = if mutable { "" } else { "&mut " };
                 self.finish_binding(block)?;
-                self.bindings.push(name);
+                self.bindings.push_variable(name);
                 output.emit(
                     line,
                     &format!("{indent}let {modifier}v_{name} = {borrow}{value};"),
@@ -341,7 +341,7 @@ impl<'a> Parser<'a> {
             format!("let {modifier}v_{name}{annotation} = {value};")
         };
         self.finish_binding(block)?;
-        self.bindings.push(name);
+        self.bindings.push_variable(name);
         output.emit(line, &format!("{indent}{binding}"));
         Ok(())
     }

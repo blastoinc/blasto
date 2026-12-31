@@ -652,6 +652,10 @@ impl<'a> Parser<'a> {
     // array reference to a slice. Both strict and guarded reads use this path.
     pub(super) fn variable(&mut self, name: &str) -> String {
         self.bindings.reference(name);
+        self.read_variable(name)
+    }
+
+    pub(super) fn read_variable(&self, name: &str) -> String {
         if self.owned {
             format!("v_{name}.blasto_read()")
         } else {

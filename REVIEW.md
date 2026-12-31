@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename a counter without changing a helper
+
+In [the guest list](examples/guests.blasto), rename the local `count` to `total`. Four places change. The helper named `count` and its callers keep their names. The source map marks ordinary `let` and `const` declarations and shorthand fields. A rename preserves each field key and checks the changed locations by mapping the proposed text again. The editor sends ranges for the open document, including unsaved changes.
+
+An independent editor run applied eight renames with 25 edits across six example programs. All six kept the same native output. A separate check compared 4,002 edits from four positions for both a shorter name and a longer one. [Editor tests](tests/lsp.rs) cover versioned edits, shadowing, record keys, invalid names and conflicts. Local rename skips parameters, loop items, callback inputs, guard and pattern bindings, files containing `html.template` and projects with Rust code. Mapping does not check all value types. Review the edits and run the program’s tests.
+
 ## Follow the counter in the guest list
 
 In [the guest list](examples/guests.blasto), Go to Definition used to jump from the counter to a function with the same name. The source map now records local declarations, reads and writes while the parser enters and leaves scopes. The editor uses this information for navigation and references. The counter has four locations including its declaration. The helper has five.
