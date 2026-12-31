@@ -1,4 +1,4 @@
-"""Check the Dart price binding and optionally build a Flutter Linux app."""
+"""Check the Dart price binding or build the Flutter app for Linux or the web."""
 import argparse
 from pathlib import Path
 import shutil
@@ -57,11 +57,38 @@ def check_dart(compiler, work):
     return kit
 
 
-def check_flutter(kit, work, output):
+def prepare_app(work):
     app = work / "app"
     app.mkdir()
     copy_package(HERE / "app", app)
     shutil.copyfile(HERE / "app/pubspec.lock", app / "pubspec.lock")
+    return app
+
+
+def build_web(compiler, work, output):
+    copy_package(HERE, work)
+    app = prepare_app(work)
+    shutil.copytree(HERE / "app/web", app / "web")
+    # Keep both the renderer and text local, even on a fresh browser profile.
+    sdk = Path(shutil.which("flutter")).resolve().parents[1]
+    fonts = sdk / "bin/cache/artifacts/material_fonts"
+    shutil.copyfile(fonts / "Roboto-Regular.ttf", app / "Roboto-Regular.ttf")
+    with (app / "pubspec.yaml").open("a", encoding="utf-8") as manifest:
+        manifest.write("\n  fonts:\n    - family: Roboto\n      fonts:\n        - asset: Roboto-Regular.ttf\n")
+    run("flutter", "pub", "get", "--enforce-lockfile", cwd=app)
+    run("flutter", "analyze", "--no-pub", cwd=app)
+    run("flutter", "build", "web", "--release", "--no-pub", "--no-web-resources-cdn",
+        "--no-wasm-dry-run", cwd=app)
+    bundle = app / "build/web"
+    shutil.copyfile(fonts / "Roboto_LICENSE.txt", bundle / "Roboto_LICENSE.txt")
+    run(compiler, "build", HERE.parent / "native/price.blasto", "--emit=browser",
+        "--function", "price", "--release", "-o", bundle / "kit", cwd=work)
+    shutil.copytree(bundle, output)
+    print(f"Serve {output} on loopback to try the web app.")
+
+
+def check_flutter(kit, work, output):
+    app = prepare_app(work)
     if output:
         # Use the installed SDK's Linux runner without changing the example.
         run("flutter", "create", "--platforms=linux", "--empty", "--no-pub",
@@ -83,13 +110,20 @@ def main():
     parser.add_argument("--blasto", type=Path, required=True, help="source-built Blasto CLI")
     parser.add_argument("--flutter", action="store_true", help="also run the Flutter widget tests")
     parser.add_argument("--output", type=Path, help="test Flutter and build a Linux app in a new folder")
+    parser.add_argument("--web", type=Path, help="build the Flutter web app in a new folder")
     args = parser.parse_args()
-    if sys.platform != "linux":
-        parser.error("the example targets Linux")
-    if args.output and (args.output.exists() or args.output.is_symlink()):
-        parser.error("--output must name a new folder")
+    if args.web and (args.output or args.flutter):
+        parser.error("run the web build separately from the Linux checks")
+    if not args.web and sys.platform != "linux":
+        parser.error("the native example targets Linux")
+    destination = args.web or args.output
+    if destination and (destination.exists() or destination.is_symlink()):
+        parser.error("choose a new output folder")
     with TemporaryDirectory(prefix="blasto-dart-") as temp:
         work = Path(temp).resolve()
+        if args.web:
+            build_web(args.blasto.resolve(), work, args.web)
+            return
         kit = check_dart(args.blasto.resolve(), work)
         if args.flutter or args.output:
             check_flutter(kit, work, args.output)

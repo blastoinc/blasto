@@ -2,10 +2,49 @@
 
 The [Flutter app](app/lib/main.dart) shows **400 cents** for a 500-cent item at 20% off. Move the slider to 100% and the price becomes **0 cents**. The [Blasto function](../native/price.blasto) calculates the price locally and rounds down to a whole cent. If the library fails, the app shows **Price unavailable** and disables the slider.
 
-**Source preview after 0.8.0.** This example targets Linux x86-64 with Flutter 3.50.4 and Dart 3.14.4. The app uses a lockfile for that SDK. Use Rust 1.88 or newer, Cargo, a C compiler, Python 3.10 or newer and the [Flutter Linux desktop toolchain](https://docs.flutter.dev/platform-integration/linux/setup). Put Flutter's `bin` directory on your path for both `dart` and `flutter`. Flutter may download packages on the first build.
+**Source preview after 0.8.0.** The same screen works in a browser or on Linux x86-64. The app uses a lockfile for Flutter 3.50.4 and Dart 3.14.4. Use Rust 1.88 or newer, Cargo and Python 3.10 or newer. Put the Flutter SDK's `bin` directory on your path for both `dart` and `flutter`. Flutter may download packages on the first build.
 
-## Build a local app
+## Try the web app
 
+From the repository root, choose a new output folder. Use a Flutter SDK
+with web support and the standard bundled Roboto fonts.
+
+```sh
+cargo build --release --locked
+rustup target add wasm32-wasip1
+python3 -I examples/flutter/check.py --blasto target/release/blasto --web target/sale-web
+python3 -m http.server 4173 --bind 127.0.0.1 --directory target/sale-web
+```
+
+Open [the sale](http://127.0.0.1:4173/). Try 21% off for **395 cents**.
+The [page](app/web/index.html) loads the browser version of the price rule
+before starting Flutter. The [Dart binding](lib/web_price.dart) calls
+that module synchronously through JavaScript. Flutter compiles to
+JavaScript and uses the local CanvasKit renderer. The price rule runs in
+WebAssembly. Keep the whole output folder together, including the font
+license. If the module fails to load, restore the files and refresh.
+
+### Check the browser build
+
+Use Node.js 22.12 or newer. Run these commands from the repository root.
+The tests read the build directly, so you can stop the local server.
+
+```sh
+cd examples/flutter
+npm ci --ignore-scripts
+npx playwright install chromium firefox webkit
+node browser.mjs ../../target/sale-web
+```
+
+The [browser checks](browser.mjs) run the [same 606 prices](test/cases.dart)
+as native Dart, change the discount, interrupt a Wasm load and reload the
+page. Set `CHROMIUM_PATH`, `FIREFOX_PATH` or `WEBKIT_PATH` to use a matching
+installed browser. The narrow viewport checks the web layout. Test phone
+hardware and native mobile packages separately.
+
+## Build a local app on Linux
+
+Use a C compiler and the [Flutter Linux desktop toolchain](https://docs.flutter.dev/platform-integration/linux/setup).
 Run these commands from the repository root. Choose a new output folder. A graphical session and the OpenGL ES runtime (`libGLESv2.so.2` on Linux) are required to open the window. Debian supplies this library in `libgles2`.
 
 ```sh
@@ -53,4 +92,4 @@ void main(List<String> args) {
 
 Use a trusted kit. Its native code runs synchronously in your process. The [versioned C interface](../native/README.md#check-each-call) receives signed 64-bit input values and validates them before narrowing. Cents outside 0 through 4294967295 or discounts outside 0 through 100 produce a `RangeError`. A failed calculation throws `PriceCalculationFailed`. An incompatible ABI, unexpected reply or call after close throws `StateError`.
 
-This binding covers the price example on Linux. Other platforms require their own native libraries and packaging. Dart compiled for the web cannot use `dart:ffi`.
+This native binding covers the price example on Linux. Other native platforms require their own libraries and packaging. The [Flutter screen](app/lib/main.dart) selects the JavaScript binding at compile time for web builds.
