@@ -1,0 +1,80 @@
+import 'dart:ffi';
+import 'dart:io';
+
+final class _Result extends Struct {
+  @Int64()
+  external int status;
+
+  @Int64()
+  external int value;
+}
+
+typedef _NativePrice = _Result Function(Uint32, Int64, Int64);
+typedef _Calculate = _Result Function(int, int, int);
+
+/// The library accepted the input but could not calculate the price.
+final class PriceCalculationFailed implements Exception {
+  const PriceCalculationFailed();
+}
+
+/// A synchronous binding for the version 1 price helper on Linux.
+final class BlastoPrice {
+  final DynamicLibrary _library;
+  final _Calculate _calculate;
+  bool _closed = false;
+
+  BlastoPrice._(this._library, this._calculate);
+
+  /// Use only a trusted kit built for the current host.
+  factory BlastoPrice.open(Directory kit) {
+    if (!Platform.isLinux) {
+      throw UnsupportedError('The price example requires Linux.');
+    }
+    final folder = kit.absolute.path.replaceFirst(RegExp(r'/+$'), '');
+    final path = '$folder/libblasto.so';
+    if (FileSystemEntity.typeSync(folder, followLinks: false) !=
+            FileSystemEntityType.directory ||
+        FileSystemEntity.typeSync(path, followLinks: false) !=
+            FileSystemEntityType.file) {
+      throw const FileSystemException('Expected a regular price library.');
+    }
+    final library = DynamicLibrary.open(path);
+    try {
+      final call = library.lookupFunction<_NativePrice, _Calculate>(
+        'blasto_v1_u32_u8_to_u32_price',
+      );
+      return BlastoPrice._(library, call);
+    } catch (_) {
+      library.close();
+      rethrow;
+    }
+  }
+
+  /// Load lib/libblasto.so beside a Flutter Linux runner or Dart executable.
+  factory BlastoPrice.bundled() {
+    final base = File(Platform.resolvedExecutable).parent;
+    return BlastoPrice.open(Directory('${base.path}/lib'));
+  }
+
+  /// Return the sale price in whole cents. A valid result can be zero.
+  int cents(int original, int discount) {
+    if (_closed) throw StateError('The price library is closed.');
+    // Pass both signed inputs intact. Blasto validates them before narrowing.
+    final reply = _calculate(1, original, discount);
+    return switch (reply.status) {
+      0 when reply.value >= 0 && reply.value <= original => reply.value,
+      1 => throw StateError('Incompatible price ABI.'),
+      2 => throw RangeError(
+        'Expected cents in 0..4294967295 and discount in 0..100.',
+      ),
+      3 => throw const PriceCalculationFailed(),
+      _ => throw StateError('Unexpected price reply.'),
+    };
+  }
+
+  void close() {
+    if (_closed) return;
+    _closed = true;
+    _library.close();
+  }
+}

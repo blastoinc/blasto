@@ -26,9 +26,13 @@ Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app)
 
 Linux checks built both Android archives, the iPhone archive and both simulator archives. Their headers match and the bridge objects have the expected CPU type and price symbol. The C caller passed with a host static library. Synthetic packaging tests check the assembly steps. Final platform linking, signing and device checks remain open.
 
+## Show a price in Flutter on Linux
+
+The [Flutter example](examples/flutter/README.md) passed 606 prices in the Dart VM and again in a compiled program. Widget tests checked zero cents, disposal and a failed load. The Linux x86-64 release app ran under Xvfb with keyboard and pointer input. Removing the library disabled the control. Verify screen reader support and other systems separately.
+
 ## Call a native helper from Python, Java and C#
 
-The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. These adapters cover the example signature. Other signatures and operating systems need separate checks.
+The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. The desktop package also passed all five tests under Xvfb, including keyboard input. These adapters cover the example signature. Other signatures and operating systems need separate checks.
 
 ## Check the dependencies of the additional web starters
 
