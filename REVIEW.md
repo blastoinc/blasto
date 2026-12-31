@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a field inside a record
+
+Try `items.book.` in [the shop](examples/local-shop/shop.blasto). The editor follows `book` from `Catalog` to `Product`. In [the receipt](examples/calendar-money/shares.blasto), it follows `amount` from `Money` to the imported `Decimal`. Every step uses the declaring file and prefers unsaved changes.
+
+The [checks](tests/lsp.rs) cover the three products, a conflicting local type, UTF-16 edits and incomplete code. The editor follows up to eight required record fields on a named value. It stops at optional or nullable fields, lists and method calls.
+
 ## Complete a helper’s result in the editor
 
 Find `order.cents` in [the worksheet](examples/desktop-sheet/order.blasto). The editor now offers all four fields and jumps to the price in `Order` even though `Item` also has a field named `cents`. The local variable gets its type from the declared result of `quote`.

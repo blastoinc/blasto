@@ -394,6 +394,43 @@ impl<'a> Record<'a> {
         })
     }
 
+    // Resolve a field in the file that declared it. A caller may have
+    // a different interface with the same name as an imported field type.
+    pub(super) fn child(self, name: &str, documents: &HashMap<String, String>) -> Option<Self> {
+        let field = self.fields.iter().find(|field| field.name == name)?;
+        let parts = tokens(&field.detail);
+        // Only a required, named interface can be followed directly.
+        let [_, colon, ty] = parts.as_slice() else {
+            return None;
+        };
+        if colon.text != ":" {
+            return None;
+        }
+        let decls = declarations(&self.source, &tokens(&self.source));
+        let imports = frontend::imports(&self.source).unwrap_or_default();
+        let Record {
+            uri,
+            source,
+            fields,
+        } = Record::lookup(
+            ty.text,
+            &self.source,
+            &self.uri,
+            documents,
+            &decls,
+            &imports,
+        )?;
+        let source = match source {
+            Cow::Borrowed(_) => self.source,
+            Cow::Owned(imported) => Cow::Owned(imported),
+        };
+        Some(Self {
+            uri,
+            source,
+            fields,
+        })
+    }
+
     fn read(decl: &Declaration<'_>) -> Option<Vec<Field>> {
         let parts = tokens(decl.signature);
         let base = decl.name.start - parts.get(1)?.start;

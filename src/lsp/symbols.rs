@@ -568,9 +568,13 @@ pub(super) fn request(
     let decls = declarations(source, &words);
     let imports = frontend::imports(source).unwrap_or_default();
     let dot = members::after_dot(source, &words, offset);
-    let record = dot.as_ref().and_then(|(receiver, _, _)| {
+    let record = dot.as_ref().and_then(|(receiver, path, _)| {
         let ty = fields::annotation(&words, *receiver, &decls)?;
-        fields::Record::lookup(ty, source, uri, documents, &decls, &imports)
+        let mut record = fields::Record::lookup(ty, source, uri, documents, &decls, &imports)?;
+        for field in path.split('.').skip(1) {
+            record = record.child(field, documents)?;
+        }
+        Some(record)
     });
     if completing {
         items.extend(
