@@ -44,7 +44,11 @@ Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), chan
 
 The [development configuration](react/vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. [React](react/main.jsx) draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep this development server local and use trusted source files.
 
-Run `npm run test:live` with Chromium to [check the edit and error recovery](react/live.test.mjs) on a temporary copy. This check also runs in `npm test`.
+Run `npm run test:live` with Chromium to [check the edit and error recovery](react/live.test.mjs) on a temporary copy. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
+
+```sh
+node react/live.test.mjs chromium firefox webkit
+```
 
 ### Rebuild the shared kit
 

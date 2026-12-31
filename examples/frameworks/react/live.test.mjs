@@ -2,10 +2,17 @@ import assert from 'node:assert/strict'
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { createServer } from 'vite'
 
-test('edit the seating rule without resetting the React slider', { timeout: 300000 }, async () => {
+const engines = { chromium, firefox, webkit }
+const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
+for (const name of selected) {
+  if (!Object.hasOwn(engines, name)) throw new Error('Choose chromium, firefox or webkit')
+  test(name + ' edits the rule without resetting the React slider', { timeout: 300000 }, t => edit(name, t))
+}
+
+async function edit(name, t) {
   // Keep the real starter and its rule untouched. Resolve npm packages from this project.
   const root = await mkdtemp(resolve('.build-live-'))
   let server, browser
@@ -22,7 +29,11 @@ test('edit the seating rule without resetting the React slider', { timeout: 3000
       root, configFile: 'react/vite.live.mjs', server: { port: 0 }, logLevel: 'silent',
     })
     await server.listen()
-    browser = await chromium.launch({ chromiumSandbox: true, executablePath: process.env.CHROMIUM_PATH })
+    browser = await engines[name].launch({
+      executablePath: process.env[name.toUpperCase() + '_PATH'],
+      ...(name === 'chromium' && { chromiumSandbox: true }),
+    })
+    t.diagnostic(name + ' ' + browser.version())
     const page = await browser.newPage()
     page.setDefaultTimeout(60000)
     const slider = page.getByRole('slider', { name: /Guests/ })
@@ -53,6 +64,7 @@ test('edit the seating rule without resetting the React slider', { timeout: 3000
     await slider.press('ArrowLeft')
     await expect(5, 'One row')
     await writeFile(rule, source)
+    await page.locator('vite-error-overlay').waitFor({ state: 'detached' })
     await expect(5, 'Two rows')
     assert.equal(await page.evaluate(() => globalThis.originalPage), true)
   } finally {
@@ -60,4 +72,4 @@ test('edit the seating rule without resetting the React slider', { timeout: 3000
     await server?.close()
     await rm(root, { recursive: true, force: true })
   }
-})
+}

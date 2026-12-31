@@ -54,7 +54,7 @@ Five [protocol tests](examples/frameworks/safari/test.mjs) passed on Linux. A si
 
 The [React live preview](examples/frameworks/README.md#keep-the-guest-count-while-editing-in-react) uses the Vite plugin only for `npm run react:live`. It loads the shared rule directly and renders the same React component again after an update. The regular starters and production builds keep their existing Wasm loader. Changes to the function signature can still reload the page.
 
-The [Chromium check](examples/frameworks/react/live.test.mjs) edited a temporary copy. Five guests stayed selected as **Two rows** changed to **One row**. The keyboard still worked after a compile error. Restoring the rule showed **Two rows** without a reload. A separate run on the real starter checked a blocked Wasm load and recovery. The live edit check covers Chromium only. All four production starters passed the keyboard and simulated touch checks in Chromium, Firefox and Playwright WebKit.
+The [live edit check](examples/frameworks/react/live.test.mjs) edited a temporary copy in Chromium, Firefox and Playwright WebKit. Five guests stayed selected as **Two rows** changed to **One row**. The keyboard still worked after a compile error. Restoring the rule showed **Two rows** without a reload. A separate run on the real starter checked a blocked Wasm load and recovery. Safari and physical devices still need a run. All four production starters passed the keyboard and simulated touch checks in Chromium, Firefox and Playwright WebKit.
 
 ## Check seating on desktop and touch screens
 
