@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start over on the tour form
+
+On the [tour form](tools/browser-dom/README.md), check **Include a guide** and choose **Start over**. The controls return to Mia and four guests. The answer returns to one row. Previously a native reset could leave the old answer visible until the next edit.
+
+The [browser tests](tools/browser-dom/test.mjs) exercise the compiled booking rule in Chromium, Firefox and Playwright WebKit. They also check cancelled resets, controls linked to a form by ID, a separate output form, late replies and disposal. The adapter attaches listeners to the forms present at binding time. Bind again if controls change forms.
+
 ## Look up a book selected from a list
 
 In [the library report](examples/job_101.blasto), place the cursor after the dot in `loan.title`. The editor follows `const loan = loans[index];` back to `loans: Loan[]`. It offers the three fields of `Loan`, shows each type on hover and jumps to the declaration. A later list with the same name cannot change which fields belong to the selected book.

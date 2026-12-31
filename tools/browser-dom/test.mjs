@@ -6,7 +6,7 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 
 test('bind browser calls to typed controls and a media query', { timeout: 180000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'blasto-dom-'))
@@ -36,7 +36,14 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  const engine = process.env.BLASTO_DOM_BROWSER || 'chromium'
+  const engines = { chromium, firefox, webkit }
+  assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
+  const browser = await engines[engine].launch({
+    executablePath: process.env[engine.toUpperCase() + '_PATH'],
+    ...(engine === 'chromium' && { chromiumSandbox: true }),
+  })
+  t.diagnostic(engine + ' ' + browser.version())
   t.after(() => browser.close())
   const page = await browser.newPage()
   const errors = []
@@ -69,6 +76,63 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   await expect('1 row')
   await page.setViewportSize({ width: 800, height: 600 })
   await expect(markup + ' needs one row')
+
+  await page.getByRole('button', { name: 'Start over' }).click()
+  assert.equal(await guests.inputValue(), '4')
+  assert.equal(await page.getByLabel('Organizer').inputValue(), 'Mia')
+  assert.equal(await page.getByLabel('Include a guide').isChecked(), false)
+  await expect('Mia needs one row')
+
+  // The input belongs to a different form than the output. A reset on
+  // either form should refresh once, even with multiple controls.
+  const resets = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const box = document.createElement('div')
+    box.innerHTML = `<form id="options"></form>
+      <input id="first" form="options" value="One">
+      <input id="last" form="options" value="Two">
+      <form><output id="total">Starting</output></form>`
+    document.body.append(box)
+    const first = box.querySelector('#first')
+    const total = box.querySelector('#total')
+    const calls = []
+    let finish
+    const binding = bindOutput({
+      output: 'total', invalid: 'Invalid',
+      inputs: [{ kind: 'text', id: 'first' }, { kind: 'text', id: 'last' }],
+      calculate(a, b) {
+        calls.push(a)
+        if (a === 'Wait') return new Promise(resolve => { finish = resolve })
+        return a + b
+      },
+    })
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+    const results = []
+    first.value = 'Wait'
+    binding.refresh()
+    first.form.addEventListener('reset', e => e.preventDefault(), { once: true })
+    first.form.reset()
+    await tick()
+    results.push(total.value)
+    first.form.reset()
+    await tick()
+    finish('Too late')
+    await tick()
+    results.push(total.value)
+    total.form.reset()
+    await tick()
+    results.push(total.value)
+    first.form.reset()
+    binding.dispose()
+    await tick()
+    first.form.reset()
+    await tick()
+    return { calls, results }
+  })
+  assert.deepEqual(resets, {
+    calls: ['One', 'Wait', 'One', 'One'],
+    results: ['Loading…', 'OneTwo', 'OneTwo'],
+  })
 
   const checks = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')

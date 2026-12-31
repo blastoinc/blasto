@@ -21,7 +21,7 @@ npx tsc --strict --target es2022 --module nodenext public/main.mts
 python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 ```
 
-Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Enter a number again to resume. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
+Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Choose **Start over** to restore Mia, four guests and no guide. The answer returns to **Mia needs one row** or **1 row** on a narrow screen. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
 
 ## Bind another calculation
 
@@ -49,7 +49,9 @@ const binding = bindOutput({
 | `checked` | Checkbox | Boolean |
 | `media` | `matchMedia(query)` | Boolean |
 
-TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs and queries. It reads controls immediately, then watches input events for text and numbers, and change events for menus, checkboxes and media queries. Call `binding.refresh()` after changing a value in code or resetting a form. Call `binding.dispose()` when removing the controls.
+TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs and queries. It reads controls immediately, then watches input events for text and numbers, and change events for menus, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
+
+The adapter also listens to the forms that own the controls and output when you bind them. A reset button or `form.reset()` schedules one new calculation after the browser restores the defaults. Cancelling the reset with `preventDefault()` skips that calculation. Call `binding.dispose()` before removing controls or moving them to another form. Bind again after a move.
 
 The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records, lists or bigint inputs, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
 
@@ -64,4 +66,14 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover plain text rendering, input validation, viewport changes, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+
+To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
+
+```sh
+npx playwright install firefox webkit
+BLASTO_DOM_BROWSER=firefox npm test
+BLASTO_DOM_BROWSER=webkit npm test
+```
+
+Set `FIREFOX_PATH` or `WEBKIT_PATH` to use a compatible local browser. Run Safari and physical phone checks separately.
