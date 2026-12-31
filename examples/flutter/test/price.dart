@@ -2,34 +2,7 @@ import 'dart:io';
 
 import 'package:blasto_price/blasto_price.dart';
 
-void expect<T extends Object>(void Function() action) {
-  try {
-    action();
-  } on T {
-    return;
-  }
-  throw StateError('Expected $T.');
-}
-
-void check(BlastoPrice price) {
-  for (final original in [0, 1, 99, 100, 101, 4294967295]) {
-    for (var pct = 0; pct <= 100; pct++) {
-      final expected = original - (original * pct + 99) ~/ 100;
-      if (price.cents(original, pct) != expected) {
-        throw StateError('Wrong price for $original cents at $pct%.');
-      }
-    }
-  }
-  const minInt = -9223372036854775807 - 1;
-  const maxInt = 9223372036854775807;
-  for (final amount in [-1, 4294967296, minInt, maxInt]) {
-    expect<RangeError>(() => price.cents(amount, 0));
-  }
-  for (final pct in [-1, 101, 256, minInt, maxInt]) {
-    expect<RangeError>(() => price.cents(500, pct));
-  }
-  if (price.cents(500, 20) != 400) throw StateError('Recovery failed.');
-}
+import 'cases.dart';
 
 void main(List<String> args) {
   if (args.first == 'missing') {
@@ -40,7 +13,11 @@ void main(List<String> args) {
       ? BlastoPrice.bundled()
       : BlastoPrice.open(Directory(args.first));
   try {
-    check(price);
+    checkPrices(price.cents);
+    for (final bound in [-9223372036854775807 - 1, 9223372036854775807]) {
+      expect<RangeError>(() => price.cents(bound, 0));
+      expect<RangeError>(() => price.cents(500, bound));
+    }
   } finally {
     price.close();
   }

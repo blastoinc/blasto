@@ -1,4 +1,5 @@
-import 'package:blasto_price/blasto_price.dart';
+import 'package:blasto_price/blasto_price.dart'
+    if (dart.library.js_interop) 'package:blasto_price/web_price.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() => runApp(const SaleApp());

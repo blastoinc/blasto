@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the Flutter sale in a browser
+
+At 20% off, a 500-cent item costs 400 cents. The [Flutter app](examples/flutter/README.md#try-the-web-app) used to import the Linux FFI binding on every target, so a web build stopped at `dart:ffi`. The same screen now selects a [Dart browser binding](examples/flutter/lib/web_price.dart) for the web. The page loads the Blasto price module once. The web build includes CanvasKit, Roboto and the font license.
+
+The Dart VM, a Linux executable and the [browser checks](examples/flutter/browser.mjs) ran the same 606 prices. Chromium, Firefox and Playwright WebKit showed 395 cents after one keyboard adjustment and zero after dragging the slider to 100%. With the Wasm file missing, the page showed **Price unavailable**. Reloading with the file restored brought back 400 cents. The narrow browser check still leaves physical phones and native mobile packages to test.
+
 ## Pause only for three guests
 
 At the first [ticket sale](tools/debugger/README.md#stop-only-for-three-guests) prompt, set `break 11 if guests === 3` and continue. The sale for two prints 10. The debugger pauses on the sale for three. Step over the calculation to see 15.

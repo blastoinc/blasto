@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sale price</title>
+</head>
+<body>
+  <script type="module">
+    try {
+      const { Blasto } = await import('./kit/blasto.mjs')
+      globalThis.blastoSale = await Blasto.load()
+    } catch {
+      // Start the same app so it can show the unavailable price.
+    }
+    const script = document.createElement('script')
+    script.src = 'flutter_bootstrap.js'
+    document.body.append(script)
+  </script>
+</body>
+</html>
