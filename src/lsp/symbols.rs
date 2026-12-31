@@ -102,9 +102,58 @@ impl Token<'_> {
 // Keep byte spans for navigation, skipping comments and grouping literals so
 // that names inside them cannot become declarations or references.
 fn tokens(source: &str) -> Vec<Token<'_>> {
+    tokenize(source, false)
+}
+
+// For a lookup, expose code between ${ and its matching brace. Keep
+// literal spans opaque, even if they contain comment markers or dots.
+// Diagnostics still need the entire string as one token.
+fn tokenize(source: &str, lookup: bool) -> Vec<Token<'_>> {
+    let mut braces = Vec::<usize>::new();
+    let mut resume = false;
     let mut result = Vec::new();
     let mut rest = source;
     while !rest.is_empty() {
+        if lookup && (resume || rest.starts_with('`')) {
+            // Resume immediately after a closing brace. Only the start
+            // of a new template has an opening backtick to skip.
+            let mut chars = rest.char_indices().skip(usize::from(!resume));
+            resume = false;
+            let mut len = rest.len();
+            let mut expression = false;
+            while let Some((i, ch)) = chars.next() {
+                match ch {
+                    '\\' => {
+                        chars.next();
+                    }
+                    '`' => {
+                        len = i + 1;
+                        break;
+                    }
+                    '$' if rest[i..].starts_with("${") => {
+                        len = i + 1;
+                        expression = true;
+                        break;
+                    }
+                    _ => {}
+                }
+            }
+            let start = source.len() - rest.len();
+            result.push(Token {
+                text: &rest[..len],
+                start,
+            });
+            if expression {
+                result.push(Token {
+                    text: "{",
+                    start: start + len,
+                });
+                braces.push(0);
+                len += 1;
+            }
+            rest = &rest[len..];
+            continue;
+        }
         if rest.starts_with("//") {
             rest = rest.split_once('\n').map_or("", |(_, r)| r);
             continue;
@@ -114,6 +163,17 @@ fn tokens(source: &str) -> Vec<Token<'_>> {
             continue;
         }
         let first = rest.chars().next().unwrap();
+        if let Some(depth) = braces.last_mut() {
+            match first {
+                '{' => *depth += 1,
+                '}' if *depth == 0 => {
+                    braces.pop();
+                    resume = true;
+                }
+                '}' => *depth -= 1,
+                _ => {}
+            }
+        }
         let len = if matches!(first, '"' | '\'' | '`') {
             let mut chars = rest.char_indices().skip(1);
             let mut len = rest.len();
@@ -336,7 +396,7 @@ pub(super) fn request(
     offset: usize,
     documents: &HashMap<String, String>,
 ) -> Value {
-    let words = tokens(source);
+    let words = tokenize(source, true);
     let completing = method == "textDocument/completion";
     let hovering = method == "textDocument/hover";
     let index = words.partition_point(|t| t.start <= offset);
