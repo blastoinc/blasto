@@ -10,8 +10,12 @@ import test from 'node:test'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const compiler = process.env.BLASTO || 'blasto'
-const tsc = resolve(process.argv[2])
 const menu = join(here, 'menu.blasto')
+const browsers = process.argv[3] === '--browsers'
+if (process.argv.length !== (browsers ? 4 : 3)) {
+  throw new Error('Usage: node tools/http-client/test.mjs path/to/tsc [--browsers]')
+}
+const tsc = resolve(process.argv[2])
 
 test('generate and call two versions of a Blasto service', { timeout: 180000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'blasto client '))
@@ -104,6 +108,10 @@ console.log(response.total)
   const local = await Blasto.load(await WebAssembly.compile(readFileSync(join(browser, 'program.wasm'))))
   const saved = await call('store', { body: local.pack(bag) })
   assert.deepEqual(local.pack(saved.result), bag)
+  if (browsers) {
+    const { checkBrowserClient } = await import('../../examples/frameworks/compat/http.mjs')
+    await checkBrowserClient(t, dir, url, bag)
+  }
   await assert.rejects(call('quote', order, AbortSignal.abort()), { name: 'AbortError' })
   await assert.rejects(call('price', {}), /Unknown operation/)
   await assert.rejects(call('constructor', {}), /Unknown operation/)

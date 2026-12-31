@@ -22,6 +22,10 @@ After 0.8.0 the [ticket example](examples/match-guards.blasto) puts groups of fi
 
 After 0.8.0 [blasto create](docs/language/cli.md#choose-a-starter) shares the template list and file creation rules of blasto new. The browser starter embeds a seating rule and a local page. Use a fresh directory, build the kit and serve only the public folder. The starter needs no JavaScript packages. All seven project templates passed and Chromium checked the slider with working and missing Wasm.
 
+## Check an application before shipping it
+
+The [application checks](docs/application-checks.md) connect the examples to their tests and list remaining platform and service checks. The results distinguish local runs, simulated inputs, cross-compilation and work that requires physical hardware. The [optional client check](tools/http-client/README.md#repeat-the-request-in-three-browsers) sent a nested record through Wasm and a native server in Chromium, Firefox and WebKit. Each returned the same bag.
+
 ## Build an application from source
 
 The [application guide](docs/applications.md) connects 28 tasks to examples and lists the limits for each host. It separates the language features from code supplied by a framework or a host. These changes are source previews after 0.8.0.
