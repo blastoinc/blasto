@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Change a seating rule in Nuxt
+
+[Start the Nuxt preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-nuxt) and choose five guests. Edit the rule and see the answer change without moving the slider. A bad edit leaves the last working calculation available until the next successful save.
+
+The [checks](examples/web-more/live.test.mjs) read the server response before opening the page. The slider starts disabled. The browser loads Wasm, handles an edit and a compiler error, and recovers on the original page. Only Nuxt’s client build gets the Blasto plugin. The static build keeps the ordinary loader. Changing a signature can reload the page.
+
 ## Keep five guests selected while editing an Astro page
 
 Run [the Astro preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-astro) and change how many people fit in a row. A typo shows a warning beside the last working result. Correct the rule and the warning disappears.

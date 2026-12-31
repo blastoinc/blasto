@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict'
 import { dev } from 'astro'
 import live from './astro/live.mjs'
 import { chromium, firefox, webkit } from 'playwright'
@@ -8,8 +9,29 @@ liveChecks({
   project: 'web-more',
   createServer,
   engines: { chromium, firefox, webkit },
-  starters: { solid: ['src/main.jsx'], astro: [] },
+  starters: { solid: ['src/main.jsx'], astro: [], nuxt: ['nuxt.config.ts'] },
   servers: {
+    nuxt: {
+      entry: 'app/app.vue',
+      notice: '#rule-error',
+      async start(root) {
+        const { start } = await import('./nuxt/live.mjs')
+        const server = await start(root, 0)
+        const url = server.listener.url
+        try {
+          // Verify server output before the browser loads Blasto.
+          const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(60000) })
+          assert.equal(response.status, 200)
+          const html = await response.text()
+          assert.match(html, /<input [^>]*id="guests"[^>]* disabled[ >]/)
+          assert.match(html, /<output for="guests">Loading…<\/output>/)
+          return { resolvedUrls: { local: [url] }, close: () => server.close() }
+        } catch (error) {
+          await server.close()
+          throw error
+        }
+      },
+    },
     astro: {
       entry: 'src/pages/index.astro',
       notice: '#rule-error:not([hidden])',
