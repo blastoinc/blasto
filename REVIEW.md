@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Time a six-row order in three browsers
+
+The [worksheet comparison](examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers) checks 64 six-row orders per batch, including the original $324.50 sheet and the $368.00 edit. The JavaScript calculation took less time in all three local browser runs. The persistent Blasto API does extra work to validate and transfer record data. Both measurements include checking every line and both totals. No fixed performance threshold is assumed.
+
+Chromium, Firefox and Playwright WebKit ran 12 alternating pairs each. The [tests](examples/desktop-sheet/benchmark.test.mjs) catch incorrect lines even if the total stays the same. Use these results for the cost of a loaded call. Page load, editing, rendering and desktop hosts need separate measurements.
+
 ## Find the price and quantity in a market order
 
 In [the market calculation](examples/market/prices.blasto), completing `order.` offers `unitCents` and `quantity`. Both are `u16`. Hover shows the field declaration and **Go to Definition** selects its name in the interface. The editor uses the explicit type on a function input or a local variable. It reads local and directly imported interfaces, including unsaved text and cached package pins.

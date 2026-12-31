@@ -82,3 +82,43 @@ errors and recovery after a missing Wasm response. The
 [Electron test](electron.test.mjs) checks the window's security settings,
 runs the [same edits](exercise.mjs) and reopens the app to verify the
 saved sheet survived a process restart.
+
+## Compare JavaScript and Blasto in three browsers
+
+How long does one total take when the sheet is already open? The
+[comparison](benchmark.mjs) rebuilds the same persistent Wasm module as
+the app. It runs the [six-row calculation](workload.mjs) in Chromium,
+Firefox and WebKit. Each engine runs the plain JavaScript function and
+the generated Blasto API on the same orders.
+
+Use the toolchain and npm setup above. Electron is optional for this
+comparison. In this directory install the Playwright browsers and save
+the output to a new file. The comparison runs locally without opening
+your saved sheet.
+
+```sh
+npx playwright install chromium firefox webkit
+node benchmark.mjs > order-times.json
+```
+
+You can set `CHROMIUM_PATH`, `FIREFOX_PATH` or `WEBKIT_PATH` to a compatible
+executable. Chromium needs its sandbox. Expect a JSON report with browser
+versions, a Wasm digest, raw samples and median microseconds per order.
+
+- Each batch covers 64 orders. It starts with the sample and its first
+  edit. Every calculation must return the expected validity, line amounts,
+  bunch count and total. Five extra cases cover empty, maximum and invalid
+  orders before timing.
+- After one warm-up sample per implementation, each of 12 pairs alternates
+  which implementation runs first. A sample repeats whole batches for at
+  least 30 milliseconds, so a faster version completes more orders.
+- The times include checking the results. The Blasto API also validates
+  and transfers records across the JavaScript and Wasm boundary. Both
+  functions start with numeric cells. Timing excludes page load, compilation,
+  parsing user input, painting and saving. This measures the cost of using
+  these two implementations in a page. It cannot isolate arithmetic speed.
+
+Compare results on the same idle machine and record the checkout revision.
+Use [the tests](benchmark.test.mjs) to see how an incorrect total or a
+misplaced line stops a run. The browser results do not establish native
+Electron, Tauri or Safari performance.
