@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
+import test from 'node:test'
+import { stripVTControlCharacters } from 'node:util'
+import { chromium, firefox, webkit } from 'playwright'
+
+const engines = { chromium, firefox, webkit }
+const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
+for (const name of selected) assert.ok(Object.hasOwn(engines, name), 'Choose chromium, firefox or webkit')
+
+async function start(cwd) {
+  const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }
+  if (env.BLASTO) env.BLASTO = resolve(env.BLASTO)
+  execFileSync(process.execPath, ['build-kit.mjs'], { cwd, env })
+  const server = spawn(process.execPath, [
+    resolve('node_modules/next/dist/bin/next'), 'dev', 'next', '--webpack',
+    '--hostname', '127.0.0.1', '--port', '0',
+  ], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] })
+  const exit = once(server, 'exit')
+  const close = async () => {
+    server.kill('SIGTERM')
+    await exit
+  }
+  try {
+    const url = await new Promise((accept, reject) => {
+      const timer = setTimeout(() => reject(new Error('Next.js did not start')), 90000)
+      exit.then(() => {
+        clearTimeout(timer)
+        reject(new Error('Next.js stopped during startup'))
+      }, reject)
+      let log = ' '
+      server.stdout.on('data', chunk => {
+        if (!log) return
+        log += stripVTControlCharacters(chunk.toString())
+        const address = log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
+        if (address && log.includes('Ready')) {
+          clearTimeout(timer)
+          log = ''
+          accept(address)
+        }
+      })
+    })
+    return { url, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
+test('Next.js updates the rule without resetting the slider', { timeout: 480000 }, async t => {
+  const root = await mkdtemp(resolve('.build-next-'))
+  const cwd = join(root, 'frameworks')
+  const browsers = []
+  let server
+  try {
+    for (const file of ['build-kit.mjs', 'package.json', 'next/app', 'next/next.config.mjs',
+      'next/seating.cjs', 'react/Seating.jsx', 'seating.js', 'style.css']) {
+      await cp(file, join(cwd, file), { recursive: true })
+    }
+    const rule = join(root, 'browser/client/rows.blasto')
+    const source = await readFile('../browser/client/rows.blasto', 'utf8')
+    await mkdir(dirname(rule), { recursive: true })
+    await writeFile(rule, source)
+    server = await start(cwd)
+    const pages = []
+    for (const name of selected) {
+      const browser = await engines[name].launch({
+        executablePath: process.env[name.toUpperCase() + '_PATH'],
+        ...(name === 'chromium' && { chromiumSandbox: true }),
+      })
+      browsers.push(browser)
+      t.diagnostic(name + ' ' + browser.version())
+      const page = await browser.newPage()
+      page.setDefaultTimeout(120000)
+      await page.goto(server.url)
+      await page.locator('main output').filter({ hasText: 'One row' }).waitFor()
+      await page.locator('#guests').press('ArrowRight')
+      await page.evaluate(() => { globalThis.originalPage = true })
+      pages.push(page)
+    }
+    async function expect(rows) {
+      for (const page of pages) {
+        const output = page.locator('main output')
+        await output.filter({ hasText: rows }).waitFor({ state: 'attached' })
+        assert.equal(await output.innerText(), rows)
+        assert.equal(await page.locator('#guests').inputValue(), '5')
+        assert.equal(await page.evaluate(() => globalThis.originalPage), true)
+      }
+    }
+    await expect('Two rows')
+    const wider = source.replace('people <= 4', 'people <= 5')
+      .replace('seating(5) === "Two rows"', 'seating(5) === "One row"')
+    await writeFile(rule, wider)
+    await expect('One row')
+    for (const [bad, message] of [
+      [source.replace('people <= 4', 'people <= missing'), 'E0425'],
+      [source.replace('people: u8', 'people: u16'), 'Restart npm run next'],
+    ]) {
+      const notices = pages.map(page => page.waitForEvent('console', msg => msg.text().includes(message)))
+      await Promise.all([...notices, writeFile(rule, bad)])
+      await expect('One row')
+    }
+    await writeFile(rule, source)
+    await expect('Two rows')
+  } finally {
+    await Promise.all(browsers.map(browser => browser.close()))
+    await server?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
