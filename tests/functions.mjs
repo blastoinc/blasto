@@ -1487,7 +1487,13 @@ function main(): void {}`)
   ])), 'Sam, Zoë')
   assert.equal(guests.guestList('[]'), '')
   assert.equal(guests.guestList('[{"name":"Sam"}]'), 'Check the guest list')
-  run(['build', sample, '--emit=browser', '--function', 'price', '-o', 'bad'], false)
+  run(['build', sample, '--emit=browser', '--function', 'price', '-o', 'price-kit'])
+  const priceKit = await import(pathToFileURL(join(cwd, 'price-kit/blasto.mjs')).href)
+  const shop = await priceKit.Blasto.load(new WebAssembly.Module(readFileSync(join(cwd, 'price-kit/program.wasm'))))
+  assert.equal(shop.price([{ name: 'Tea', price: 4 }, { name: '🍎', price: 2 }]), 6)
+  assert.throws(() => shop.price([{ name: 'Tea' }]), TypeError)
+  assert.throws(() => shop.price([{ name: 'Tea', price: -1 }]), RangeError)
+  assert.equal(shop.price([]), 0)
   for (const statement of [
     'let names: string[] = "a".split("");',
     'let names: string[] = ",".repeat(1024).split(",");',

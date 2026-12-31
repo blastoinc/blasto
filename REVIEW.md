@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 For the first six-row [worksheet order](examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers), the generated adapter now calls `TextEncoder.encode` four times instead of 53 in Node. ASCII text has one byte per code unit. The adapter counts that length directly, then uses a UTF-8 encoder for any fragment containing other characters. The Wasm module and the 1 MiB limit stay the same.
 
-The [browser record tests](tests/browser_records.mjs) compare encoder calls for one and 64 ASCII records. They check the last allowed byte, one byte over and the next small order with ASCII, accented letters, emoji and JSON escapes in both fresh and persistent calls. The worksheet comparison still favors JavaScript in Chromium, Firefox and WebKit. Costs depend on the order and host.
+The [browser record tests](tests/browser_records.mjs) compare encoder calls for one and 64 ASCII records. They check the last allowed byte, one byte over and the next small order with ASCII, accented letters, emoji and JSON escapes in both fresh and persistent calls. The [product example in the function tests](tests/functions.mjs) now checks a list with a Unicode name, a missing field, a negative price and a subsequent empty cart. Its previous expectation that browser builds reject all product lists predates record support. The worksheet comparison still favors JavaScript in Chromium, Firefox and WebKit. Costs depend on the order and host.
 
 ## Time a six-row order in three browsers
 
