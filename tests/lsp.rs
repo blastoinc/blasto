@@ -2585,7 +2585,7 @@ fn local_counter_and_helper_keep_separate_definitions_and_references() {
         text,
         "n",
         &["n =>", "n) ===", "n);"],
-        false,
+        true,
     );
     check_local(&mut server, uri, text, "unused", &["unused ="], true);
     let calls = server.request(6, "textDocument/references", on(uri, text, "count(2)"));
@@ -2625,7 +2625,7 @@ fn local_shadowing_is_limited_to_the_selected_scope() {
         text,
         "item",
         &["item =>", "item + 1"],
-        false,
+        true,
     );
     check_local(
         &mut server,
@@ -2956,16 +2956,9 @@ function main(): void {
         text,
         "size",
         &["size) if", "size >", "size),"],
-        false,
+        true,
     );
-    check_local(
-        &mut server,
-        uri,
-        text,
-        "size",
-        &["size) =>", "size,"],
-        false,
-    );
+    check_local(&mut server, uri, text, "size", &["size) =>", "size,"], true);
     check_local(
         &mut server,
         uri,
@@ -2990,6 +2983,181 @@ function main(): void {
         &["totals:", "totals.tryPush", "totals.length"],
         true,
     );
+}
+
+#[test]
+fn match_rename_keeps_guard_and_body_together_and_preserves_record_keys() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/guests.blasto";
+    let text = r#"enum Ticket { Group(size: u32, paid: boolean), Empty }
+interface Row { size: u32; }
+function main(): void {
+    const size = 3;
+    const booking = Ticket.Group(size, true);
+    match (booking) {
+        Ticket.Group(size, paid) if (paid && size > 1) => {
+            const row: Row = { size };
+            console.log(row.size);
+        },
+        Ticket.Group(size, _) => { console.log(size + 1); },
+        Ticket.Empty => { console.log(size + 2); },
+    }
+    console.log(size);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "size",
+        &["size = 3", "size, true", "size + 2", "size);\n}"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "size",
+        &["size, paid", "size >", "size }"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "paid",
+        &["paid) if", "paid &&"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "size",
+        &["size, _", "size + 1"],
+        true,
+    );
+    for marker in ["_) =>", "size: u32, paid"] {
+        assert_eq!(
+            server.request(8, "textDocument/prepareRename", on(uri, text, marker)),
+            Value::Null
+        );
+    }
+}
+
+#[test]
+fn arrow_rename_keeps_captures_and_function_type_labels_separate() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/price.blasto";
+    let text = r#"function fee(extra: u32): (price: u32) => u32 {
+    return (price: u32): u32 => price + extra;
+}
+function main(): void {
+    const price = 4;
+    const add = (price: u32): u32 => { return price + 2; };
+    const apply = fee(price);
+    console.log(add(price), apply(1));
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price: u32): u32 => price", "price + extra"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price = 4", "price);", "price),"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price: u32): u32 => {", "price + 2"],
+        true,
+    );
+    assert_eq!(
+        server.request(
+            8,
+            "textDocument/prepareRename",
+            on(uri, text, "price: u32) =>")
+        ),
+        Value::Null
+    );
+}
+
+#[test]
+fn reduce_rename_excludes_the_starting_value_and_rejects_a_collision() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/sum.blasto";
+    let text = r#"function main(): void {
+    const sum = 3;
+    const prices = [1, 2];
+    const cost = prices.reduce((sum, price) => sum + price, sum);
+    console.log(cost);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(&mut server, uri, text, "sum", &["sum = 3", "sum);"], true);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "sum",
+        &["sum, price", "sum +"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price) =>", "price, sum"],
+        true,
+    );
+    let mut clash = on(uri, text, "price) =>");
+    clash["newName"] = json!("sum");
+    server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":clash}));
+    assert_eq!(server.receive()["error"]["code"], -32803);
+}
+
+#[test]
+fn range_rename_checks_the_edited_comparison_length() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/range.blasto";
+    let text = format!(
+        r#"function price(text: string, amount: u32): u32 {{ return amount; }}
+test.eachInclusive(1, 2, cost => price("{}", cost) === cost);
+function main(): void {{}}"#,
+        "x".repeat(420)
+    );
+    open_program(&mut server, uri, &text);
+    check_local(
+        &mut server,
+        uri,
+        &text,
+        "cost",
+        &["cost =>", "cost) ===", "cost);"],
+        true,
+    );
+    // Two uses of a 38-byte name put this comparison exactly at 512 bytes.
+    let mut query = on(uri, &text, "cost =>");
+    query["newName"] = json!("y".repeat(38));
+    let edited = server.request(8, "textDocument/rename", query.clone());
+    assert_eq!(edited["changes"][uri].as_array().unwrap().len(), 3);
+    query["newName"] = json!("y".repeat(39));
+    server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":query}));
+    assert_eq!(server.receive()["error"]["code"], -32803);
 }
 
 #[test]

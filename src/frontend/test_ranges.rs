@@ -80,7 +80,7 @@ impl<'a> Parser<'a> {
         self.expect(",")?;
         let variable = self.name()?;
         let outer = self.bindings.len();
-        self.bindings.push(variable);
+        self.bindings.push_variable(variable);
         self.expect("=>")?;
         if end <= start {
             return self.error(

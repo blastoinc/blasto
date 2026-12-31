@@ -92,6 +92,12 @@ impl<'a> Bindings<'a> {
         }
     }
 
+    pub(super) fn extend_variables(&mut self, names: impl IntoIterator<Item = &'a str>) {
+        for name in names {
+            self.push_variable(name);
+        }
+    }
+
     pub(super) fn truncate(&mut self, len: usize) {
         if let Some(index) = &mut self.index {
             for name in self.names.iter().skip(len).rev() {
