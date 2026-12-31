@@ -2,17 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
-## Check the worksheet’s Wasm memory
-
-The [memory comparison](examples/desktop-sheet/README.md#check-wasm-memory-while-editing) checked 1,088 orders per build in Chromium, Firefox and WebKit. The app used one instance. The ordinary build created 1,088. In this run both started at 1,114,112 bytes per instance and neither grew. This measures linear memory on a private browser page. It cannot show whether the allocator reused space inside that memory.
-
-[Tests](examples/desktop-sheet/benchmark.test.mjs) force a buffer change before and after warm-up, check totals across fresh instances and restore the constructor after failures. Run the timing benchmark separately.
-
 ## Refresh a seating signal in Angular
 
 Choose five guests in the [Angular preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-angular). Widen a row to five and see the new answer without moving the slider. The [live checks](examples/web-more/live.test.mjs) also exercise a compiler error, the last working rule and a correction on the same page.
 
 The preview uses Vite and Angular’s runtime compiler on loopback. The Angular CLI still builds the production page with the generated Wasm loader. Changes to a function signature can reload the preview.
+
+## Check the worksheet’s Wasm memory
+
+The [memory comparison](examples/desktop-sheet/README.md#check-wasm-memory-while-editing) checked 1,088 orders per build in Chromium, Firefox and WebKit. The app used one instance. The ordinary build created 1,088. In this run both started at 1,114,112 bytes per instance and neither grew. This measures linear memory on a private browser page. It cannot show whether the allocator reused space inside that memory.
+
+[Tests](examples/desktop-sheet/benchmark.test.mjs) force a buffer change before and after warm-up, check totals across fresh instances and restore the constructor after failures. Run the timing benchmark separately.
 
 ## Change a seating rule in Nuxt
 
