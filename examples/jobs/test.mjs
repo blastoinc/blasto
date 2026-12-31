@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { bakery } from './local.mjs'
+
+// Each call runs a fresh Wasm instance. Pass exact times so that tests can
+// straddle a deadline without depending on how busy this computer is.
+const start = 1_800_000_000_000
+const race = run => Promise.all(Array.from({ length: 6 }, run))
+
+test('racing submissions, claims and replies have a single winner each', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  const adds = await race(() => call('add', 1, 13, start))
+  assert.equal(adds.filter(r => r.state === 'waiting').length, 1)
+  assert.equal(adds.filter(r => r === 'duplicate').length, 5)
+  assert.equal(await call('add', 1, 7, start), 'conflict')
+  const claims = await race(() => call('take', 0, 0, start))
+  assert.equal(claims.filter(r => r.state === 'working').length, 1)
+  assert.equal(claims.filter(r => r === 'busy' || r === 'idle').length, 5)
+  const replies = await race(() => call('finish', 1, 1, start + 1))
+  assert.equal(replies.filter(r => r.state === 'done').length, 1)
+  assert.equal(replies.filter(r => r === 'busy' || r === 'stale').length, 5)
+  assert.equal(await call('add', 1, 13, start + 2), 'duplicate')
+  assert.equal(await call('take', 0, 0, start + 3), 'idle')
+  assert.deepEqual(await call('show', 1), {
+    id: 1, muffins: 13, state: 'done', attempt: 1, due: 0, boxes: 3, reason: '',
+  })
+})
+
+test('delayed retries survive restart and the third failure goes to dead letters', async t => {
+  const { call, close, restart } = await bakery()
+  t.after(close)
+  await call('add', 1, 4, start)
+  let now = start
+  for (const [attempt, delay] of [[1, 250], [2, 500]]) {
+    assert.equal((await call('take', 0, 0, now)).attempt, attempt)
+    const failed = await call('retry', 1, attempt, now + 2)
+    assert.equal(failed.state, 'waiting')
+    now += delay + 2
+    assert.equal(failed.due, now)
+    if (attempt === 1) await restart()
+    assert.equal(await call('take', 0, 0, now - 1), 'idle')
+  }
+  assert.equal((await call('take', 0, 0, now)).attempt, 3)
+  const dead = await call('retry', 1, 3, now + 10)
+  assert.equal(dead.state, 'dead')
+  assert.equal(dead.reason, 'failed three times')
+  assert.equal(dead.boxes, 0)
+  await restart()
+  assert.deepEqual(await call('dead'), [1])
+  assert.deepEqual(await call('show', 1), dead)
+  assert.equal(await call('add', 1, 4), 'duplicate')
+  assert.equal(await call('take', 0, 0, now + 10000), 'idle')
+  await call('add', 2, 12, now)
+  assert.equal((await call('take', 0, 0, now)).id, 2)
+  assert.equal((await call('finish', 2, 1, now)).boxes, 2)
+})
+
+test('a crashed worker loses its lease and cannot overwrite a later result', async t => {
+  const { call, close, restart } = await bakery()
+  t.after(close)
+  await call('add', 5, 60, start)
+  const abandoned = await call('take', 0, 0, start)
+  assert.equal(abandoned.due, start + 5000)
+  await restart()
+  assert.deepEqual(await call('show', 5), abandoned)
+  assert.equal(await call('take', 0, 0, abandoned.due - 1), 'idle')
+  assert.equal(await call('finish', 5, 1, abandoned.due), 'stale')
+  const next = await call('take', 0, 0, abandoned.due)
+  assert.equal(next.attempt, 2)
+  assert.equal(await call('retry', 5, 1, abandoned.due + 1), 'stale')
+  assert.equal(await call('finish', 5, 1, abandoned.due + 1), 'stale')
+  const receipt = await call('finish', 5, 2, abandoned.due + 2)
+  assert.equal(receipt.boxes, 10)
+  await restart()
+  assert.deepEqual(await call('show', 5), receipt)
+  assert.equal(await call('finish', 5, 2, abandoned.due + 3), 'stale')
+  assert.deepEqual(await call('dead'), [])
+})
+
+test('abandoning all three attempts also reaches a terminal state', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  await call('add', 7, 2, start)
+  for (let i = 0; i < 3; i++) {
+    const job = await call('take', 0, 0, start + i * 5000)
+    assert.equal(job.attempt, i + 1)
+  }
+  const dead = await call('take', 0, 0, start + 15000)
+  assert.equal(dead.state, 'dead')
+  assert.equal(dead.reason, 'lease expired')
+  assert.deepEqual(await call('dead'), [7])
+  assert.equal(await call('take', 0, 0, start + 15001), 'idle')
+})
+
+test('reject unbounded work and keep all sixteen slots independent', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  for (const [id, count] of [[0, 4], [17, 4], [1, 0], [1, 61]]) {
+    assert.equal(await call('add', id, count), 'invalid')
+  }
+  assert.equal(await call('show', 1), 'missing')
+  assert.equal(await call('take'), 'idle')
+  const ids = new Set()
+  for (let i = 1; i <= 16; i++) {
+    assert.equal((await call('add', i, i, start)).state, 'waiting')
+    ids.add(i)
+  }
+  for (let i = 1; i <= 16; i++) {
+    const job = await call('take', 0, 0, start)
+    assert.ok(ids.delete(job.id))
+    assert.equal(job.id, job.muffins)
+    assert.equal((await call('finish', job.id, 1, start)).boxes, Math.ceil(job.id / 6))
+  }
+  assert.equal(await call('take', 0, 0, start), 'idle')
+})
