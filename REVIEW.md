@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Compare one market order in four hosts
+
+The [market benchmark](benchmarks/market/README.md#compare-the-same-wasm-in-three-browsers-and-node) can now load the same release browser bundle in Node, Chromium, Firefox and Playwright WebKit. The optional `--browsers` flag uses Playwright from the framework examples. The ordinary command keeps its existing four targets. The new loop checks each answer and times batches of 600 calls so browsers can use their own clocks. It also checks that the route rejects zero and seven bags.
+
+On a shared Linux x86-64 host, each of two runs checked 15,000 calls per host. The Wasm digest matched. Chromium and Firefox traded places between runs. The measurements cover adapter calls after loading, including Wasm instantiation. They exclude page startup and rendering. No Safari device or deployed Worker was involved. The [loop tests](benchmarks/market/orders.test.mjs) check the median, warm-up, errors in the first and last order, range checks and an unusable clock.
+
 ## Find a drink without losing a lunch quote
 
 In [the React menu](examples/react-quote/README.md#find-a-drink), search for `café` to see **Café latte**. A separate form reads `queryByteLimit('drink', 'term')` from the generated v2 client. It counts UTF-8 bytes before submission. An edit cancels the last request and clears the answer. The lunch quote keeps its own state. The v1 routes stay available.
