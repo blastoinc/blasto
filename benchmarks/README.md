@@ -2,6 +2,8 @@
 
 To measure a complete command and its WebAssembly builds, try the [market example](market/). It checks every answer and reports build time, process startup through exit, repeated calls, memory and file sizes.
 
+For HTTP performance, [compare one and four native threads](../examples/observed-api/README.md) and check each reply before counting it.
+
 For allocation counts, requested bytes and peak live bytes, [profile a standalone CLI](allocations/README.md).
 
 For AI-generated programs see the [small-model comparison](open-model/).

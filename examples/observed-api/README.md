@@ -1,0 +1,113 @@
+# Watch a market order
+
+Three bags of apples cost 375 cents. Ask the [market server](../market/README.md)
+for three bags and follow the request from a JSON log into a local trace.
+Then time the same API with one and four Blasto worker threads.
+
+## Build once
+
+Use Node 24.15 or later, Rust 1.88 or later, Cargo and a native linker.
+This is a source preview after 0.8.0. From the repository root run the
+following commands. Cargo may need to download build dependencies.
+
+```sh
+cargo build --locked --release
+target/release/blasto test examples/market/main.blasto
+target/release/blasto build examples/market/main.blasto --emit=server --release -o examples/observed-api/market
+cd examples/observed-api
+node observe.mjs --once
+```
+
+Expect HTTP 200 with `{"cents":375}`, then HTTP 400 for seven bags.
+Each request prints one JSON log line on standard output. Standard error
+shows replies and counts. Two accepted traces and zero drops mean both
+reached the local recorder. No npm packages, API keys, AI calls or
+remote services are needed to run this example.
+
+For a hands-on run, start `node observe.mjs` and open the local URL it
+prints. Change the number of bags and watch the logs. Press Ctrl+C to
+stop. A browser may also request an icon.
+
+## Follow a request
+
+The [gateway](observe.mjs) starts a native Blasto process and a small
+[trace recorder](traces.mjs). All three listen on temporary ports on
+`127.0.0.1`. The gateway accepts the single query form
+`GET /apples?bags=N` with one or two digits. Blasto checks the allowed
+range of one to six and calculates the price. The gateway forwards only
+those digits and creates fresh IDs. It ignores incoming trace context.
+
+- The JSON log has a fixed event name, service, trace and span IDs, method,
+  route when known, status, start time and elapsed milliseconds. No raw
+  URL, query, address of the caller, cookies, headers or body are logged.
+- The log's `trace_id` matches the OTLP `traceId`. Its `span_id` identifies
+  the gateway's server span. A child client span covers the call to Blasto.
+  Its ID is sent in `traceparent`. Instrumentation ends at the HTTP boundary.
+  Timing ends when the gateway queues its reply. Rejected requests that
+  never reach Blasto have only a server span.
+- The exporter sends uncompressed OTLP/HTTP JSON to `POST /v1/traces`.
+  The recorder keeps the last 32 envelopes in memory, each at most 8 KiB.
+  It checks the basic envelope shape for this example. It provides no
+  public read endpoint or permanent storage. The [tests](test.mjs) show
+  how to read the captured spans in process.
+- Up to 16 exports can be in flight. Overflow, timeout after 1.5 seconds,
+  rejected spans and failed delivery count as dropped traces. There are
+  no redirects or retries. Log lines skipped under backpressure are
+  counted separately. The market response is independent of delivery.
+  Use the [alert example](../alerts/README.md) for incoming OTLP logs.
+
+## Compare the native servers
+
+Run from this folder after rebuilding the executable above. Use the same
+checkout and machine for comparisons. The first command runs regression
+tests, including wrong answers, collector failures and a short benchmark.
+
+```sh
+node --test test.mjs
+node benchmark.mjs 1000 16 4 > ../../target/market-http.json
+```
+
+The [runner](benchmark.mjs) takes requests per trial, concurrent clients
+and pairs of trials. The shown values are the defaults. It starts two copies
+of the same release executable. Only the thread count differs. Each server
+must pass all six valid quantities and both out-of-range cases before
+timing starts. Every timed request checks the status, JSON content type and
+exact response bytes against an independent calculation. A mismatch,
+timeout or connection failure stops the run without a report.
+
+Each pair runs one trial per server. The first server alternates. Each
+trial warms up with twice the client count, then cycles through one to six
+bags. A client starts the next request after receiving the previous reply.
+Each request opens a fresh loopback HTTP/1 connection because the native
+server closes the connection after its reply. Both trials bypass the
+gateway and trace recorder.
+
+The JSON report includes the host, executable digest, settings, trial
+results and combined totals. Throughput divides completed requests by
+elapsed wall time. Latency uses nearest-rank p50, p95 and p99 from the
+start of each client call through reading and checking its response.
+Build time, startup, preflight and warm-up are excluded. The client and
+server share the host. Local connection setup, Node scheduling and other
+jobs can dominate a tiny calculation. Results cannot predict capacity
+for a public service, a database workload or a traced deployment.
+
+Choose 6 to 20,000 requests per trial, 1 to 64 clients up to the request
+count and 2 to 20 pairs in even steps. The limit per server is 100,000
+timed requests. Record the source revision and Rust version with the report.
+
+### One run on a shared host
+
+All 8,000 timed replies matched. This run used the defaults above on
+Linux 6.18.64 x64, Intel Xeon Platinum 8573C, Node 24.22.3 and Rust
+1.93.1. The market source at `d2edb4b` used a source-built compiler
+from `9385e87`. The market and HTTP templates were unchanged. The release
+server's SHA-256 digest began with `71e28eaabe3b`.
+
+| Threads | Requests | Requests/s | p50 ms | p95 ms | p99 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 4,000 | 288.3 | 28.5 | 209.0 | 379.8 |
+| 4 | 4,000 | 320.9 | 33.5 | 146.4 | 241.7 |
+
+Individual trials ranged from 113 to 774 requests/s across both servers.
+Each thread count led in two pairs. Other builds shared the machine.
+Repeat on an idle host before choosing a thread count.
