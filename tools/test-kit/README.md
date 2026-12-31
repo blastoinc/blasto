@@ -1,0 +1,57 @@
+# Check receipts with a pretend menu
+
+A tea and a coffee usually cost **550 cents**. On a half-price day they should cost **275 cents**. The [order function](example/tea.blasto) asks for each drink's price. Give it a [fake price lookup](example/tea.cases.json) to check the special offer without changing the menu.
+
+**Source preview after 0.8.0.** Use Node.js 22.12 or newer, Rust and Blasto built from this checkout. The kit uses built-in Node modules. No npm install, network service, credentials or model is needed to run the example.
+
+## Run the checks
+
+From the repository root, build the compiler and add the WebAssembly target.
+
+```sh
+cargo build --release --locked
+rustup target add wasm32-wasip1
+export BLASTO="$PWD/target/release/blasto"
+cd tools/test-kit
+node run.mjs example/tea.blasto
+```
+
+Expect this result.
+
+```text
+2 tests passed. Called 2 of 2 helpers.
+order × 2, menu × 3
+3 snapshots matched.
+```
+
+The two ordinary Blasto tests use the real menu. [Compiler coverage](../../docs/language/cli.md#see-which-helpers-ran) counts calls during those tests, including indirect calls. The kit then loads a fresh browser build in Node and checks three receipts against the [reviewed snapshot](example/tea.snap.json). These extra calls do not inflate the coverage report.
+
+## Write a case
+
+For a trusted local app named `shop.blasto`, add `shop.cases.json` next to it. Keep ordinary `test(...)` assertions in the Blasto source. Pass dependencies explicitly as [callback arguments](../../docs/language/cli.md#supply-a-javascript-callback).
+
+```json
+{
+  "requireCoverage": ["order", "menu"],
+  "cases": [
+    {
+      "name": "Two half-price drinks",
+      "call": "order",
+      "args": [[1, 2], {"$mock": [[1, 125], [2, 150]]}]
+    }
+  ]
+}
+```
+
+- `requireCoverage` lists helpers the ordinary tests must call at least once. An unknown or uncalled name fails the check. Use an empty list to report coverage without a minimum. Helper counts do not measure branches or lines.
+- Each case has a unique name, the name of an exported browser calculation and its arguments in order. Use JSON values. Expose 64-bit integers through a string wrapper because their JavaScript type is `bigint`.
+- `$mock` stands for one synchronous `(drink: u32) => u32` callback. Each pair gives the expected input and the value to return. The first lookup must request drink 1 and gets 125. The second must request drink 2 and gets 150. Use `[]` for a callback that must never run. Each callback has its own sequence, reset for every case. Missing, extra or out-of-order calls fail.
+- Use fixed, synthetic data. Cases contain data only. Run reviewed sources on a trusted machine. The kit invokes the compiler with offline package resolution and loads the generated JavaScript and Wasm locally.
+
+## Review a change
+
+Run `node run.mjs shop.blasto`. A missing or changed snapshot exits with an error and prints the proposed results. A minus sign marks a saved result and a plus sign marks its replacement. Check the names and values against the requirements. Case order matters.
+
+Only after reviewing the results, run `node run.mjs shop.blasto --update`. This creates or replaces `shop.snap.json` after the ordinary tests, coverage requirements and all fake calls pass. Review the file in version control alongside the cases and app. Use the default command again to verify it. Keep `--update` out of CI.
+
+To test the kit itself, run `node --test test.mjs` here with the same compiler. The [regression suite](test.mjs) uses temporary project copies to check failures and snapshot updates without changing the example.
