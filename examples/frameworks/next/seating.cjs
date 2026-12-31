@@ -9,6 +9,7 @@ const run = promisify(execFile)
 module.exports = async function seating() {
   const kit = dirname(this.resourcePath)
   const rule = resolve(kit, '../../browser/client/rows.blasto')
+  // Watch the fixed rule and leave the shared production kit untouched.
   this.addDependency(rule)
   this.addDependency(join(kit, 'blasto.mjs'))
   const work = await mkdtemp(join(tmpdir(), 'blasto-next-'))

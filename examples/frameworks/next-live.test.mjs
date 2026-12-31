@@ -26,19 +26,19 @@ async function start(cwd) {
   }
   try {
     const url = await new Promise((accept, reject) => {
-      const timer = setTimeout(() => reject(new Error('Next.js did not start')), 90000)
+      const timer = setTimeout(() => reject(new Error('Next.js did not start')), 90000).unref()
       exit.then(() => {
         clearTimeout(timer)
         reject(new Error('Next.js stopped during startup'))
       }, reject)
-      let log = ' '
+      let log = ''
       server.stdout.on('data', chunk => {
-        if (!log) return
+        if (log === null) return
         log += stripVTControlCharacters(chunk.toString())
         const address = log.match(/http:\/\/127\.0\.0\.1:\d+/)?.[0]
         if (address && log.includes('Ready')) {
           clearTimeout(timer)
-          log = ''
+          log = null
           accept(address)
         }
       })
@@ -81,12 +81,14 @@ test('Next.js updates the rule without resetting the slider', { timeout: 480000 
       await page.evaluate(() => { globalThis.originalPage = true })
       pages.push(page)
     }
-    async function expect(rows) {
+    async function expect(rows, enabled = true) {
       for (const page of pages) {
         const output = page.locator('main output')
         await output.filter({ hasText: rows }).waitFor({ state: 'attached' })
         assert.equal(await output.innerText(), rows)
-        assert.equal(await page.locator('#guests').inputValue(), '5')
+        const slider = page.locator('#guests')
+        assert.equal(await slider.inputValue(), '5')
+        assert.equal(await slider.isEnabled(), enabled)
         assert.equal(await page.evaluate(() => globalThis.originalPage), true)
       }
     }
@@ -105,6 +107,15 @@ test('Next.js updates the rule without resetting the slider', { timeout: 480000 
     }
     await writeFile(rule, source)
     await expect('Two rows')
+
+    // If a valid edit fails to download, stop showing the old answer.
+    for (const page of pages) {
+      await page.route('**/*.wasm', route => route.abort(), { times: 1 })
+    }
+    await writeFile(rule, wider.replace('people <= 5', 'people <= 6'))
+    await expect('Could not load seating.', false)
+    await writeFile(rule, wider)
+    await expect('One row')
   } finally {
     await Promise.all(browsers.map(browser => browser.close()))
     await server?.close()

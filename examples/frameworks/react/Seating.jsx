@@ -10,7 +10,11 @@ export default function Seating({ load = loadSeating }) {
     let current = true
     load().then(
       kit => { if (current) setKit(kit) },
-      () => { if (current) setMessage('Could not load seating.') },
+      () => {
+        if (!current) return
+        setKit(null)
+        setMessage('Could not load seating.')
+      },
     )
     return () => { current = false }
   }, [load])

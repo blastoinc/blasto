@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep five guests selected in Next.js
+
+Change the [seating rule](examples/frameworks/README.md#keep-the-guest-count-while-editing) while the client page is open. Fast Refresh alone could leave the previous answer on screen. The page now passes React the loader for the current Wasm file. A late reply from an older load cannot replace it.
+
+The [browser check](examples/frameworks/next-live.test.mjs) edits a temporary copy, rejects a bad name and an incompatible signature, then restores the rule on the same page. The development loader watches one trusted file in webpack. It leaves the static export and the separate Server Component build alone. Restart the client after a type change.
+
 ## Refresh a seating signal in Angular
 
 Choose five guests in the [Angular preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-angular). Widen a row to five and see the new answer without moving the slider. The [live checks](examples/web-more/live.test.mjs) also exercise a compiler error, the last working rule and a correction on the same page.
