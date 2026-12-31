@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Complete a helper’s result in the editor
+
+Find `order.cents` in [the worksheet](examples/desktop-sheet/order.blasto). The editor now offers all four fields and jumps to the price in `Order` even though `Item` also has a field named `cents`. The local variable gets its type from the declared result of `quote`.
+
+The [editor checks](tests/lsp.rs) cover a list result, selection, a loop and a callback as well as hidden and duplicate helpers. Separate completion, hover and definition requests covered 17 field uses in six examples. Use a direct call in a local declaration. The editor skips imported helpers, generic calls and chained results.
+
 ## Keep five guests selected in Next.js
 
 Change the [seating rule](examples/frameworks/README.md#keep-the-guest-count-while-editing) while the client page is open. Fast Refresh alone could leave the previous answer on screen. The page now passes React the loader for the current Wasm file. A late reply from an older load cannot replace it.

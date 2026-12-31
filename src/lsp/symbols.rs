@@ -569,7 +569,7 @@ pub(super) fn request(
     let imports = frontend::imports(source).unwrap_or_default();
     let dot = members::after_dot(source, &words, offset);
     let record = dot.as_ref().and_then(|(receiver, _, _)| {
-        let ty = fields::annotation(&words, *receiver)?;
+        let ty = fields::annotation(&words, *receiver, &decls)?;
         fields::Record::lookup(ty, source, uri, documents, &decls, &imports)
     });
     if completing {
