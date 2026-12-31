@@ -3089,6 +3089,7 @@ function main(): void {
     const seen = new Set<u32>();
     seen.add(1);
     seen.delete(2);
+    seen.clear();
     let totals: u32[] = [];
     if (totals.tryPush(2)) { console.log(totals.length); } else { console.log("Full"); }
 }"#;
@@ -3115,7 +3116,7 @@ function main(): void {
         uri,
         text,
         "seen",
-        &["seen =", "seen.add", "seen.delete"],
+        &["seen =", "seen.add", "seen.delete", "seen.clear"],
         true,
     );
     check_local(

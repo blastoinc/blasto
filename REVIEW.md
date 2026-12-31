@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start the next shift with empty orders and guests
+
+The [next shift](examples/next-shift.blasto) prints `Soup for Mia`. Previously, the compiler looked for functions named `orders.clear` and `guests.clear`. In the source preview after 0.8.0, a standalone `.clear();` on a named local map or set drops the entries and resets the text count. Keep a copy with `let saved = orders;`. A declared dotted helper or a method on a trait parameter still works.
+
+A separate comparison tried 48 sizes from zero to 1,024. Each program copied both collections, cleared them twice and checked the new entry and saved counts. The native command, WASI command, CGI, local Worker and browser Wasm under Node agreed. Chromium, Firefox and Playwright WebKit each ran all 48 sizes forward and backward on one Wasm instance. The [type tests](tests/phase0_types.rs) refill the full text allowance with a four-byte character, check nested values and keep earlier copies. The [syntax examples](verification/syntax/README.md) reject arguments, using the result, lists and changes to helper inputs. The [editor check](tests/lsp.rs) follows the receiver through a rename.
+
+These are local checks. No live site or package was updated.
+
 ## Explain a drink search before sending it
 
 Paste a tab between `mint` and `tea` in [the React menu](examples/react-quote/README.md#find-a-drink). The form used to say “Menu unavailable” even though the client had stopped the request locally. It now asks you to remove the tab, marks the field invalid and disables Search. Replacing the tab with a space lets you try again. A dropped request still lets you retry the same valid search.

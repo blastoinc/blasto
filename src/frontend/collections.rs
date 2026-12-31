@@ -13,7 +13,7 @@ const MISSING_VALUE: &str =
 pub(super) fn is_collection_method(name: &str) -> bool {
     matches!(
         name,
-        "get" | "has" | "keys" | "values" | "delete" | "set" | "add"
+        "get" | "has" | "keys" | "values" | "delete" | "set" | "add" | "clear"
     )
 }
 
@@ -211,6 +211,10 @@ impl<'a> Parser<'a> {
         self.needs_text = true;
         let args = self.call_arguments(depth)?;
         let known = self.signatures.is_some();
+        if known && method == "clear" {
+            self.rest = start;
+            return self.error("write `.clear()` as its own statement on a named Map or Set");
+        }
         if known && matches!(method, "set" | "add") {
             self.rest = start;
             return self.error(format!(
@@ -264,7 +268,7 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// `set.add(value);` and `map.delete(key);`. Lists already own `set`.
+    /// Standalone add, delete and clear calls. Lists already own `set`.
     pub(super) fn collection_update(
         &mut self,
         output: &mut Translation,
@@ -287,11 +291,14 @@ impl<'a> Parser<'a> {
         self.ident()?;
         self.expect("(")?;
         let args = self.call_arguments(0)?;
-        if self.signatures.is_some() && args.len() != 1 {
+        let wanted = usize::from(method != "clear");
+        if self.signatures.is_some() && args.len() != wanted {
             self.rest = start;
-            return self.error(format!(
-                "use `{name}.{method}(value);` with one key or value"
-            ));
+            return self.error(if method == "clear" {
+                format!("use `{name}.clear();` without arguments")
+            } else {
+                format!("use `{name}.{method}(value);` with one key or value")
+            });
         }
         self.expect(";")?;
         output.has_mutation = true;

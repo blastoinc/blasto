@@ -1,0 +1,19 @@
+function nextShift(): string {
+    const orders = new Map<string, u32>();
+    const guests = new Set<string>();
+    orders.set("Tea", 2);
+    guests.add("Jo");
+
+    orders.clear();
+    guests.clear();
+
+    orders.set("Soup", 1);
+    guests.add("Mia");
+    return orders.keys().join(", ") + " for " + guests.values().join(", ");
+}
+
+test(nextShift() === "Soup for Mia");
+
+function main(): void {
+    console.log(nextShift());
+}

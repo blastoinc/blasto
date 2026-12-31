@@ -876,6 +876,32 @@
       "tests": 1
     },
     {
+      "name": "new-shift",
+      "source": [
+        "function nextShift(): string {",
+        "    const orders = new Map<string, u32>();",
+        "    const guests = new Set<string>();",
+        "    orders.set(\"Tea\", 2);",
+        "    guests.add(\"Jo\");",
+        "",
+        "    orders.clear();",
+        "    guests.clear();",
+        "",
+        "    orders.set(\"Soup\", 1);",
+        "    guests.add(\"Mia\");",
+        "    return orders.keys().join(\", \") + \" for \" + guests.values().join(\", \");",
+        "}",
+        "",
+        "test(nextShift() === \"Soup for Mia\");",
+        "",
+        "function main(): void {",
+        "    console.log(nextShift());",
+        "}"
+      ],
+      "stdout": "Soup for Mia\n",
+      "tests": 1
+    },
+    {
       "name": "enums-and-match",
       "source": [
         "enum Shape { Circle(radius: float), Rect(width: float, height: float), Point }",
@@ -3108,6 +3134,51 @@
       ],
       "code": "parse",
       "line": 3
+    },
+    {
+      "name": "reject-clear-key",
+      "source": [
+        "function main(): void {",
+        "    const counts = new Map<string, u32>();",
+        "    counts.clear(\"tea\");",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-clear-value",
+      "source": [
+        "function main(): void {",
+        "    const seen = new Set<u32>();",
+        "    console.log(seen.clear());",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-clear-list",
+      "source": [
+        "function main(): void {",
+        "    const items = [1];",
+        "    items.clear();",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-clear-input",
+      "source": [
+        "function reset(all: Set<u8>): u32 {",
+        "    all.clear();",
+        "    return all.size;",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 2
     },
     {
       "name": "reject-map-value-type",
