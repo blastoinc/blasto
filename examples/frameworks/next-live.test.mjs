@@ -4,6 +4,7 @@ import { once } from 'node:events'
 import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { stripVTControlCharacters } from 'node:util'
 import { chromium, firefox, webkit } from 'playwright'
 
@@ -11,12 +12,13 @@ const engines = { chromium, firefox, webkit }
 const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
 for (const name of selected) assert.ok(Object.hasOwn(engines, name), 'Choose chromium, firefox or webkit')
 
-async function start(cwd) {
+async function start(cwd, app = 'next') {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }
   if (env.BLASTO) env.BLASTO = resolve(env.BLASTO)
-  execFileSync(process.execPath, ['build-kit.mjs'], { cwd, env })
+  const flags = app === 'next-server' ? ['--server'] : []
+  execFileSync(process.execPath, ['build-kit.mjs', ...flags], { cwd, env })
   const server = spawn(process.execPath, [
-    resolve('node_modules/next/dist/bin/next'), 'dev', 'next', '--webpack',
+    resolve('node_modules/next/dist/bin/next'), 'dev', app, '--webpack',
     '--hostname', '127.0.0.1', '--port', '0',
   ], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] })
   const exit = once(server, 'exit')
@@ -118,6 +120,67 @@ test('Next.js updates the rule without resetting the slider', { timeout: 480000 
     await expect('One row')
   } finally {
     await Promise.all(browsers.map(browser => browser.close()))
+    await server?.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test('Next.js updates HTML and Server Component replies after a rule edit', { timeout: 480000 }, async () => {
+  const root = await mkdtemp(resolve('.build-next-server-'))
+  const cwd = join(root, 'frameworks')
+  let server
+  try {
+    for (const file of ['build-kit.mjs', 'package.json', 'next-server/app', 'next-server/next.config.mjs',
+      'next/seating.cjs', 'style.css']) {
+      await cp(file, join(cwd, file), { recursive: true })
+    }
+    const rule = join(root, 'browser/client/rows.blasto')
+    const source = await readFile('../browser/client/rows.blasto', 'utf8')
+    await mkdir(dirname(rule), { recursive: true })
+    await writeFile(rule, source)
+    server = await start(cwd, 'next-server')
+    const url = server.url + '/?guests=5'
+    const wasm = join(cwd, 'next-server/node_modules/@tour/seating/program.wasm')
+    const original = await readFile(wasm)
+
+    // The previous build may answer until webpack finishes the edit.
+    async function expect(rows, problem) {
+      const deadline = Date.now() + 90000
+      while (true) {
+        const response = await fetch(url)
+        const html = await response.text()
+        const result = html.match(/<output[^>]*>([^<]+)<\/output>/)?.[1]
+        if (problem ? response.status === 500 && html.includes(problem)
+          : response.status === 200 && result === rows) break
+        if (Date.now() >= deadline) {
+          assert.fail(`Expected ${problem || rows}, got HTTP ${response.status} with ${result}`)
+        }
+        await delay(250)
+      }
+      if (problem) return
+      const flight = await fetch(url, { headers: { RSC: '1' } })
+      assert.equal(flight.status, 200)
+      assert.match(flight.headers.get('content-type'), /^text\/x-component/)
+      const body = await flight.text()
+      assert.ok(body.includes(rows))
+      assert.doesNotMatch(body, /program\.wasm|@tour\/seating|AGFzbQEAAAA/)
+    }
+
+    await expect('Two rows')
+    const wider = source.replace('people <= 4', 'people <= 5')
+      .replace('seating(5) === "Two rows"', 'seating(5) === "One row"')
+    await writeFile(rule, wider)
+    await expect('One row')
+    await writeFile(rule, source.replace('people <= 4', 'people <= missing'))
+    await expect(null, 'E0425')
+    await writeFile(rule, source)
+    await expect('Two rows')
+    await writeFile(rule, source.replace('people: u8', 'people: u16'))
+    await expect(null, 'Restart npm run next-server')
+    await writeFile(rule, wider)
+    await expect('One row')
+    assert.deepEqual(await readFile(wasm), original)
+  } finally {
     await server?.close()
     await rm(root, { recursive: true, force: true })
   }

@@ -55,7 +55,7 @@ Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), chan
 
 For React, Vue and Svelte, the [shared development configuration](vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. Each app draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep development servers local and use trusted source files.
 
-The Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches this one rule. A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The separate Server Component example still needs a rebuild after edits.
+The Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches this one rule. A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The [Server Component starter](#calculate-the-rows-on-the-server) also watches the rule during development.
 
 Run `npm run test:live` with Chromium to start each app and check edits and recovery in [Vite](live.test.mjs) and [Next.js](next-live.test.mjs) on temporary copies. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
 
@@ -92,6 +92,14 @@ npm run next-server
 
 Open the local address printed in the terminal. Try `/?guests=4` and `/?guests=5`. The page reads the guest count on each request. It defaults to four when the parameter is missing. It accepts one digit from 1 to 8. A repeated or invalid value shows **Enter one number from 1 to 8.**
 
+### Edit the server rule
+
+Leave the server running with `/?guests=5` open. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected answer for `seating(5)` to `"One row"`. Save and refresh. Five guests now need **One row**. Undo both changes and refresh to see **Two rows** again. This also works with JavaScript turned off.
+
+The development server listens on `127.0.0.1`. [Webpack](next-server/next.config.mjs) watches this single file and compiles the edited rule on the server. A broken edit shows a compile error. Fix it and save again. If you change the input or result type, restart `npm run next-server` to regenerate the matching package. The [live test](next-live.test.mjs) checks HTML and React Server Component responses as the rule changes.
+
+### Build the server app
+
 For a production build, stop the development server and run these commands.
 
 ```sh
@@ -99,7 +107,7 @@ npm run build:server
 npm run start:server
 ```
 
-The [build script](build-kit.mjs) compiles the rule into a [private npm package](../../docs/language/cli.md#share-a-private-npm-package) in `next-server/node_modules/@tour/seating`. Nothing is published. The [server helper](next-server/app/seating.js) imports `server-only` so a Client Component cannot import it by mistake. Next.js [leaves the package for Node to load](next-server/next.config.mjs). Keep the package and its Wasm file together with the app. Rebuild after changing the rule.
+The [build script](build-kit.mjs) compiles the rule into a [private npm package](../../docs/language/cli.md#share-a-private-npm-package) in `next-server/node_modules/@tour/seating`. Nothing is published. The [server helper](next-server/app/seating.js) imports `server-only` so a Client Component cannot import it by mistake. Next.js [leaves the package for Node to load](next-server/next.config.mjs). Keep the package and its Wasm file together with the app. Production uses this package until you rebuild.
 
 The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime and webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app with a static export.
 

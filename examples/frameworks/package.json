@@ -14,7 +14,7 @@
     "vue": "npm run kit && vite vue",
     "svelte": "npm run kit && vite svelte",
     "next": "npm run kit && next dev next --webpack --hostname 127.0.0.1",
-    "next-server": "node build-kit.mjs --server && next dev next-server --webpack",
+    "next-server": "node build-kit.mjs --server && next dev next-server --webpack --hostname 127.0.0.1",
     "build:server": "node build-kit.mjs --server && next build next-server --webpack",
     "start:server": "next start next-server",
     "build": "npm run kit && vite build react && vite build vue && vite build svelte && next build next --webpack",
