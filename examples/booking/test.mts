@@ -53,6 +53,35 @@ test('typed queries bind all values and check every returned field', () => {
   assert.throws(() => orders.insert(row, 'other'))
 })
 
+test('the SQLite schema check accepts different column order and rejects incompatible empty tables', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    assert.throws(() => pots.assertSchema(db), /STRICT table named pots/)
+    db.exec('CREATE TABLE pots (label TEXT NOT NULL, id INTEGER PRIMARY KEY) STRICT')
+    pots.assertSchema(db)
+    db.exec('CREATE TEMP TABLE pots (label TEXT NOT NULL, id INTEGER PRIMARY KEY) STRICT')
+    assert.throws(() => pots.assertSchema(db), /STRICT table named pots/)
+    db.exec('DROP TABLE temp.pots')
+    pots.assertSchema(db)
+    db.exec('DROP TABLE pots')
+    for (const [definition, message] of [
+      ['(id INTEGER PRIMARY KEY, label TEXT NOT NULL)', /STRICT table named pots/],
+      ['(id INTEGER PRIMARY KEY, label INTEGER NOT NULL) STRICT', /pots.label/],
+      ['(id INTEGER PRIMARY KEY, label TEXT) STRICT', /pots.label/],
+      ['(id INTEGER PRIMARY KEY, Label TEXT NOT NULL) STRICT', /pots.label/],
+      ['(id INTEGER PRIMARY KEY, label TEXT AS (id) STORED NOT NULL) STRICT', /pots.label/],
+      ['(id INTEGER PRIMARY KEY, label TEXT NOT NULL, extra TEXT) STRICT', /Unexpected columns/],
+    ] as const) {
+      db.exec('CREATE TABLE pots ' + definition)
+      assert.throws(() => pots.assertSchema(db), message)
+      db.exec('DROP TABLE pots')
+    }
+  } finally {
+    db.close()
+  }
+})
+
 test('ordered pages filter before sorting and bind limits and offsets', () => {
   const pots = table('pots', { id: 'integer', label: 'text' })
   const db = new DatabaseSync(':memory:')
@@ -172,6 +201,38 @@ test('migrations upgrade once, detect drift and roll back an entire failed batch
     assert.equal(check.prepare("SELECT name FROM sqlite_master WHERE name = 'extra'").get(), undefined)
   } finally {
     check.close()
+  }
+}))
+
+test('startup checks actual columns even when the migration history matches', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    db.exec('ALTER TABLE bookings RENAME COLUMN guest TO visitor')
+    await assert.rejects(openPool(path), /bookings\.guest/)
+    assert.equal(db.prepare('SELECT visitor FROM bookings').get()?.visitor, 'Maya')
+    db.exec('ALTER TABLE bookings RENAME COLUMN visitor TO guest')
+    migrate(path)
+    assert.equal(db.prepare('SELECT guest FROM bookings').get()?.guest, 'Maya')
+  } finally {
+    db.close()
+  }
+}))
+
+test('a column mismatch rolls back new steps, their versions and changes to rows', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    const pending = [...changes, 'DELETE FROM bookings', 'ALTER TABLE receipts RENAME COLUMN requestId TO key']
+    assert.throws(() => migrate(path, pending), /receipts\.requestId/)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM versions').get()?.n, changes.length)
+    assert.equal(db.prepare('SELECT guest FROM bookings').get()?.guest, 'Maya')
+    db.prepare('SELECT requestId FROM receipts')
+    migrate(path)
+  } finally {
+    db.close()
   }
 }))
 

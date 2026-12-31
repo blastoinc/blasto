@@ -52,6 +52,35 @@ two rows. The offset is a nonnegative safe integer and defaults to zero.
 Inserts or deletions can shift the next page. Use either `offset` or
 `after` in a query. Both are bound as parameters.
 
+## Check a table after a migration
+
+Suppose a migration changes `label` to `title`. Check the actual columns
+before the first order, even when the table is empty. Try this with the
+`pots` definition above and a fresh Node SQLite database.
+
+```ts
+db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT NOT NULL) STRICT')
+pots.assertSchema(db)
+```
+
+The check finishes quietly. Rename the column with
+`db.exec('ALTER TABLE pots RENAME COLUMN label TO title')` and repeat
+`pots.assertSchema(db)`. It throws
+`Expected a writable non-null TEXT column at pots.label`.
+
+Call the check on the connection that applied the migration, before
+`COMMIT`. That lets the [booking runner](../../examples/booking/migrate.mts)
+roll back pending changes. The check reads SQLite metadata without reading
+rows or changing the database.
+
+- Use a single `STRICT` table of that name in the main database. A second
+  table of the same name on the connection makes the lookup ambiguous.
+- Match column names exactly in any order. Use `INTEGER` or `TEXT` with
+  `NOT NULL`. An `INTEGER PRIMARY KEY` also qualifies. Extra, missing
+  and generated columns fail the check.
+- Check keys, indexes, defaults, constraints and existing data separately.
+  Keep `decode` when reading rows to enforce the builder's value limits.
+
 ## Limits
 
 Declare schemas in trusted code. Each has 1 to 32 distinct column names.
@@ -59,8 +88,8 @@ Names start with an ASCII letter and contain up to 63 letters, digits and
 underscores. The two supported types are safe integers and well-formed
 text up to 4,096 UTF-16 code units without NUL. Filters combine equalities
 with `AND`. Select limits range from 1 to 100. A query without `orderBy`
-has no guaranteed order. Decode checks a complete row at runtime. Keep the schema in sync
-with migrations by hand.
+has no guaranteed order. Decode checks a complete row at runtime. Update
+the table definition alongside each migration that changes its columns.
 
 Run `npm test` in `examples/booking` after following its setup steps.
 The [tests](../../examples/booking/test.mts) exercise compile-time checks

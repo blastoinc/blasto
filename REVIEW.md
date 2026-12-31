@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check booking columns before opening the pool
+
+A local SQLite database with `guest` renamed to `visitor` passed the migration history check. The first read then failed. Now the [migration runner](examples/booking/migrate.mts) and worker share [two table definitions](examples/booking/schema.mts). On each startup the runner checks the columns on the same connection before committing. A mismatch names the expected column and stops startup before the workers open.
+
+Tests cover an older booking, a renamed column with unchanged migration history, a successful restart after repair and an incompatible receipt change that rolls back an earlier deletion and both pending version records. The [SQLite builder](tools/sql-builder/README.md#check-a-table-after-a-migration) checks writable columns and nullability on strict tables. Keys, constraints and the contents of existing rows need their own checks.
+
 ## Call each guest once
 
 The [guest roll](examples/guest-roll.blasto) prints Jo and Sam in that order, even though Sam arrived first and signed in twice. A one-name loop now accepts a Set directly. It copies the starting values in sorted order, so removing or adding a guest during the loop affects the next roll call. List and array loops still borrow their items and copy each one as needed.

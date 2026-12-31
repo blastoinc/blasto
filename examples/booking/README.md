@@ -77,8 +77,14 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
    upgrades the schema before opening the pool. Append trusted SQL strings
    to `changes`. Keep old entries unchanged. The runner checks their SHA-256
    digests and applies pending steps together under `BEGIN IMMEDIATE`.
-   A failure rolls back the batch and stops startup. Back up the database
-   before schema changes. This example has no downgrade command.
+   Before committing, it checks the actual columns against the
+   [tables used by the worker](schema.mts), even on a restart with no new
+   steps. For example, renaming `guest` to `visitor` stops startup with
+   an error naming `bookings.guest`. A failure rolls back pending steps.
+   Changes made outside this transaction need a separate repair.
+   [Column checks](../../tools/sql-builder/README.md#check-a-table-after-a-migration)
+   leave keys and other constraints to the migration author. Back up the
+   database before schema changes. This example has no downgrade command.
 
 The pool admits eight waiting jobs and waits up to two seconds for a locked
 database per operation. A full queue or database failure returns 503.
