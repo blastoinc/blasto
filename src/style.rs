@@ -134,7 +134,9 @@ pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> 
     if !check {
         print!("{formatted}");
     } else if source != formatted {
-        for (i, (before, after)) in source.lines().zip(formatted.lines()).enumerate() {
+        let mut lines = formatted.lines();
+        for (i, before) in source.lines().enumerate() {
+            let after = lines.next().unwrap_or_default();
             if before != after {
                 let reason = if before.ends_with([' ', '\t']) {
                     "remove trailing whitespace"

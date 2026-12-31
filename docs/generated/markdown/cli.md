@@ -282,11 +282,11 @@
   - `--listen`: Listen on this loopback port. Needs BLASTO_ALERT_TOKEN.
   - `--stdin`: Read alerts from standard input.
   Example: `blasto alerts --service shop --handler price --revision HEAD --queue /tmp/alerts --stdin`
-- `blasto fmt <file.blasto> [--check]` — Print a formatted copy without changing the file.
+- `blasto fmt <file.blasto> [--check]` — Source preview after 0.8.0. Print a formatted copy without changing the file.
   Category: project
   - `--check`: Report lines that need formatting and fail if any differ.
   Example: `blasto fmt examples/tickets.blasto`
-- `blasto lint <file.blasto>` — Check indentation and trailing whitespace.
+- `blasto lint <file.blasto>` — Source preview after 0.8.0. Check indentation and trailing whitespace.
   Category: project
   Example: `blasto lint examples/tickets.blasto`
 - `blasto lsp` — Start the editor language server on standard input and output.

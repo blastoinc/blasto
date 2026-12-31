@@ -34,5 +34,15 @@ fn layout_checks_never_overwrite_the_input() {
     assert!(run(&["fmt", "main.blasto", "--check"]).status.success());
     assert!(run(&["lint", "main.blasto"]).status.success());
     assert!(run(&["check", "main.blasto"]).status.success());
+    fs::write(&file, "function main(): void {}\n   ").unwrap();
+    for args in [
+        &["lint", "main.blasto"][..],
+        &["fmt", "main.blasto", "--check"],
+    ] {
+        let check = run(args);
+        assert_eq!(check.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&check.stderr)
+            .contains("main.blasto:2: remove trailing whitespace"));
+    }
     fs::remove_dir_all(root).unwrap();
 }

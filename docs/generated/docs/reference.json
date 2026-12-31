@@ -1852,7 +1852,7 @@
           "name": "--check"
         }
       ],
-      "summary": "Print a formatted copy without changing the file."
+      "summary": "Source preview after 0.8.0. Print a formatted copy without changing the file."
     },
     {
       "category": "project",
@@ -1861,7 +1861,7 @@
         "blasto lint examples/tickets.blasto"
       ],
       "flags": [],
-      "summary": "Check indentation and trailing whitespace."
+      "summary": "Source preview after 0.8.0. Check indentation and trailing whitespace."
     },
     {
       "category": "editor",
