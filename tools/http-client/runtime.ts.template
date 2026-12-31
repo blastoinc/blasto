@@ -1,0 +1,82 @@
+
+type Schema =
+  | { type: 'object'; properties: Record<string, Schema>; required: string[] }
+  | { type: 'array'; items: Schema; maxItems: number }
+  | { type: 'integer'; minimum: number; maximum: number }
+  | { type: 'string' | 'boolean' | 'null' }
+  | { anyOf: Schema[] }
+type Route = { method: string; path: string; input: Schema; output: Schema | null }
+export type RequestFor<K extends keyof Operations> = Operations[K]['input']
+export type ResponseFor<K extends keyof Operations> = Operations[K]['output']
+
+// Validate the actual wire value, including integer widths absent from number.
+function valid(s: Schema, value: unknown): boolean {
+  if ('anyOf' in s) return s.anyOf.some(option => valid(option, value))
+  switch (s.type) {
+    case 'integer': return typeof value === 'number' && Number.isInteger(value) &&
+      value >= s.minimum && value <= s.maximum
+    case 'string': return typeof value === 'string'
+    case 'boolean': return typeof value === 'boolean'
+    case 'null': return value === null
+    case 'array':
+      if (!Array.isArray(value) || value.length > s.maxItems) return false
+      for (let i = 0; i < value.length; i++) {
+        if (!Object.hasOwn(value, i) || !valid(s.items, value[i])) return false
+      }
+      return true
+    case 'object':
+      if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+      return s.required.every(key => Object.hasOwn(value, key)) &&
+        Object.entries(value).every(([key, field]) => Object.hasOwn(s.properties, key) &&
+          valid(s.properties[key]!, field))
+  }
+}
+
+export class HttpError extends Error {
+  readonly status: number
+  constructor(status: number) {
+    super('HTTP ' + status)
+    this.status = status
+  }
+}
+
+export function createClient(origin: string) {
+  const base = new URL(origin)
+  if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password ||
+      base.pathname !== '/' || base.search || base.hash) throw new TypeError('Expected an HTTP(S) origin')
+  function call<K extends keyof Operations>(
+    name: K, request: RequestFor<NoInfer<K>>, signal?: AbortSignal,
+  ): Promise<ResponseFor<K>>
+  async function call(name: keyof Operations, request: unknown, signal?: AbortSignal): Promise<unknown> {
+    if (!Object.hasOwn(routes, name)) throw new TypeError('Unknown operation')
+    const route = routes[name]!
+    if (!valid(route.input, request)) throw new TypeError('Invalid request')
+    // Snapshot once and validate again so custom JSON conversion cannot
+    // substitute a different shape between validation and transmission.
+    const data = JSON.parse(JSON.stringify(request))
+    if (!valid(route.input, data)) throw new TypeError('Invalid request')
+    const url = new URL(route.path, base)
+    if (url.origin !== base.origin) throw new TypeError('Invalid route')
+    if (data.query) {
+      for (const [key, value] of Object.entries(data.query)) url.searchParams.set(key, String(value))
+    }
+    const init: RequestInit = { method: route.method, redirect: 'error', credentials: 'omit' }
+    if (signal) init.signal = signal
+    if (data.body) {
+      const body = JSON.stringify(data.body)
+      if (new TextEncoder().encode(body).length > 1048576) throw new RangeError('Request body exceeds 1 MiB')
+      init.headers = { 'Content-Type': 'application/json' }
+      init.body = body
+    }
+    const reply = await fetch(url, init)
+    if (reply.status !== 200) {
+      await reply.body?.cancel()
+      throw new HttpError(reply.status)
+    }
+    if (!route.output) return
+    const result: unknown = await reply.json()
+    if (!valid(route.output, result)) throw new TypeError('Invalid response')
+    return result
+  }
+  return call
+}

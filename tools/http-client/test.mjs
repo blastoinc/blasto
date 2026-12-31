@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import test from 'node:test'
+
+const here = fileURLToPath(new URL('.', import.meta.url))
+const compiler = process.env.BLASTO || 'blasto'
+const tsc = resolve(process.argv[2])
+const menu = join(here, 'menu.blasto')
+
+test('generate and call two versions of a Blasto service', { timeout: 180000 }, async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'blasto client '))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const src = join(dir, 'menu.blasto')
+  const source = readFileSync(menu, 'utf8') + `
+interface Bag { names: string[]; open: boolean | null; }
+@PUT("/v2/bag")
+function store(bag: Bag): Bag { return bag; }
+@HEAD("/v2/menu")
+function check(): u8 { return 1; }
+@GET("/v20/other")
+function other(): u8 { return 1; }
+`
+  writeFileSync(src, source)
+  const generate = (...args) => execFileSync(process.execPath, [join(here, 'generate.mjs'), src, ...args],
+    { encoding: 'utf8', stdio: 'pipe' })
+  for (const version of ['v1', 'v2', 'all']) {
+    const file = join(dir, version + '.mts')
+    writeFileSync(file, generate(version))
+    assert.equal(generate(version, '--check', file), '')
+  }
+  assert.throws(() => generate('v3'), /No public HTTP routes/)
+  writeFileSync(src, source.replace('extra <= 200', 'extra <= 100'))
+  assert.throws(() => generate('v2', '--check', join(dir, 'v2.mts')), /stale/)
+  assert.equal(generate('v1', '--check', join(dir, 'v1.mts')), '')
+  writeFileSync(src, source)
+  writeFileSync(join(dir, 'consumer.mts'), `
+import { createClient, type RequestFor, type ResponseFor } from './v2.mjs'
+const call = createClient('https://example.com')
+const order: RequestFor<'quote'> = { query: { extra: 50 }, body: { guests: 2 } }
+const response: ResponseFor<'quote'> = await call('quote', order)
+const cents: number = response.quote.cents
+const none: void = await call('check', {})
+await call('store', { body: { names: ['Ann'], open: null } })
+// @ts-expect-error no v1 route on this client
+await call('price', {})
+// @ts-expect-error v20 is a separate version
+await call('other', {})
+// @ts-expect-error missing required query
+await call('quote', { body: { guests: 2 } })
+// @ts-expect-error wrong body type
+await call('quote', { query: { extra: 50 }, body: { guests: '2' } })
+// @ts-expect-error required nullable field
+await call('store', { body: { names: [] } })
+// @ts-expect-error response changed from the old endpoint
+console.log(response.total)
+`)
+  execFileSync(process.execPath, [tsc, '--strict', '--target', 'ES2022', '--module', 'NodeNext',
+    '--exactOptionalPropertyTypes', '--noUncheckedIndexedAccess', 'v1.mts', 'v2.mts', 'all.mts', 'consumer.mts'],
+    { cwd: dir, stdio: 'inherit' })
+
+  const load = version => import(pathToFileURL(join(dir, version + '.mjs')))
+  const v1 = await load('v1')
+  const v2 = await load('v2')
+  const exe = join(dir, process.platform === 'win32' ? 'server.exe' : 'server')
+  execFileSync(compiler, ['build', src, '--emit=server', '-o', exe], { stdio: 'inherit' })
+  const child = spawn(exe, ['--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] })
+  const closed = once(child, 'close')
+  t.after(async () => { child.kill(); await closed })
+  const [origin] = await Promise.race([
+    once(createInterface({ input: child.stdout }), 'line', { signal: AbortSignal.timeout(30000) }),
+    closed.then(() => { throw new Error('Server exited before listening') }),
+  ])
+  assert.match(origin, /^Listening on http:\/\/127\.0\.0\.1:\d+$/)
+  const url = origin.split(' ').at(-1)
+  const old = v1.createClient(url)
+  const call = v2.createClient(url)
+  assert.deepEqual(await old('price', {}), { cents: 500 })
+  assert.deepEqual(await old('estimate', { body: { guests: 2 } }), { total: 1000 })
+  const body = { guests: 2, note: 'Ann' }
+  const order = { query: { extra: 50 }, body }
+  assert.deepEqual(await call('quote', order), { quote: { name: 'Ann', cents: 1050 } })
+  assert.equal(await call('check', {}), undefined)
+  const bag = { names: ['Ann', 'Jo'], open: null }
+  assert.deepEqual(await call('store', { body: bag }), { result: bag })
+  await assert.rejects(call('quote', order, AbortSignal.abort()), { name: 'AbortError' })
+  await assert.rejects(call('price', {}), /Unknown operation/)
+  await assert.rejects(call('constructor', {}), /Unknown operation/)
+  for (const bad of [{ guests: -1 }, { guests: 256 }, { guests: 1.5 }, { ...body, other: true },
+    { guests: 1, note: null }, { guests: 1, note: undefined }]) {
+    await assert.rejects(call('quote', { ...order, body: bad }), /Invalid request/)
+  }
+  await assert.rejects(call('quote', { ...order, query: { extra: 201 } }), /Invalid request/)
+  await assert.rejects(call('quote', { ...order, body: { guests: 1, note: 'é'.repeat(524288) } }), /1 MiB/)
+  await assert.rejects(call('store', { body: { ...bag, names: Array(1025).fill('A') } }), /Invalid request/)
+  await assert.rejects(call('store', { body: { ...bag, names: Array(1) } }), /Invalid request/)
+  assert.throws(() => v2.createClient('file:///'), /origin/)
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ quote: { cents: '1' } }))
+  await assert.rejects(call('quote', order), /Invalid response/)
+  globalThis.fetch.mock.mockImplementation(async () => new Response('private', { status: 503 }))
+  await assert.rejects(call('quote', order), e => e instanceof v2.HttpError && e.status === 503 && !e.message.includes('private'))
+})

@@ -1,0 +1,76 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "menu-api",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Keep the original menu total available while new clients request a named quote.",
+  "runtime": ["Blasto HTTP server"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the price and total on v1. Serve the quote object on v2."]
+  },
+  "invariants": [
+    { "id": "price", "rule": "Each lunch costs 500 cents. Two lunches cost 1000 cents.", "severity": "must" },
+    { "id": "quote", "rule": "Add extra once, from 0 through 200 cents. Use Guest when note is missing. Two lunches with 50 extra cost 1050 cents.", "severity": "must" }
+  ],
+  "provides": [
+    {
+      "id": "menu.price",
+      "api_version": "v1",
+      "capabilities": ["price.read"],
+      "envelope": { "success_fields": ["cents"], "error_fields": ["error"], "content_type": "application/json" },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/v1/menu",
+          "auth": "none",
+          "response_fields": { "cents": { "type": "integer" } }
+        }
+      ]
+    },
+    {
+      "id": "menu.estimate",
+      "api_version": "v1",
+      "capabilities": ["total.read"],
+      "envelope": { "success_fields": ["total"], "error_fields": ["error"], "content_type": "application/json" },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/v1/menu",
+          "auth": "none",
+          "request_fields": {
+            "guests": { "type": "integer", "required": true },
+            "note": { "type": "string", "required": false }
+          },
+          "response_fields": { "total": { "type": "integer" } }
+        }
+      ]
+    },
+    {
+      "id": "menu.quote",
+      "api_version": "v2",
+      "capabilities": ["quote.read"],
+      "envelope": { "success_fields": ["quote"], "error_fields": ["error"], "content_type": "application/json" },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "POST",
+          "path": "/v2/menu",
+          "auth": "none",
+          "request_fields": {
+            "guests": { "type": "integer", "required": true },
+            "note": { "type": "string", "required": false },
+            "extra": { "type": "integer", "required": true, "description": "Query parameter in cents" }
+          },
+          "response_fields": { "quote": { "type": "object", "description": "The name and total cents" } }
+        }
+      ]
+    }
+  ],
+  "consumes": []
+}

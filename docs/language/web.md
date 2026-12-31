@@ -137,6 +137,10 @@ In another terminal, run `curl -X POST 'http://127.0.0.1:3000/cart?n=3'` to get 
 
 All methods use the same numeric query rules. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto keeps [cross-origin response sharing](#allow-a-browser-origin) off by default. It does not authenticate callers. Keep private operations behind access checks in the host app.
 
+## Share a versioned API with TypeScript
+
+**Source preview after 0.8.0.** Keep an existing route at `/v1/menu` and add a new response at `/v2/menu`. The [client generator](../../tools/http-client/README.md) reads the compiler's OpenAPI document and generates one typed Fetch client for the selected version. Check for stale types in CI and keep testing the server rules independently.
+
 ## Send a JSON object
 
 **Source preview after 0.8.0.** Give a POST, PUT or PATCH handler one final interface parameter. The server reads it from the request body. Earlier parameters come from the query string. Save this as `orders.blasto`.

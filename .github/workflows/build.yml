@@ -274,6 +274,7 @@ jobs:
         run: |
           node tests/browser.mjs "$CLI" benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
           node tests/browser_records.mjs "$CLI" benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
+          BLASTO="$PWD/$CLI" node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
           cargo test --locked --offline --test find_last -- --ignored
           cargo test --locked --offline --test stdlib_mock_server -- --ignored
           cargo test --locked --offline --test stdlib_sdk_mock -- --ignored

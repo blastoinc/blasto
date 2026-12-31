@@ -68,6 +68,12 @@ A [browser helper](docs/language/cli.md#supply-a-javascript-callback) can call a
 
 [Browser checks](tests/browser_records.mjs) cover fresh and persistent instances, large unsigned values, multiple callbacks, invalid results, rejected promises from another JavaScript realm, exceptions, recovery and strict TypeScript. The [worker test](tools/browser-worker/test.mjs) checks the main thread in Chromium and the worker type boundary. General npm imports in Blasto source remain open.
 
+## Check TypeScript calls against a versioned HTTP service
+
+The [menu example](tools/http-client/README.md) keeps the original price response on v1 and offers a named quote on v2. Generate a standalone TypeScript client for one version or every HTTP route. The generator uses the compiler's existing OpenAPI output. It leaves authentication, WebSockets and non-HTTP calls outside this preview.
+
+The [integration test](tools/http-client/test.mjs) checks static types, request and response shapes, stale client detection, cancellation and live requests to a loopback Blasto server. Version selection filters paths. It cannot detect changes to the calculation itself.
+
 ## Limit native SQL replies while reading rows
 
 Source preview. Native `blasto:sql` consumes one result row at a time and checks the encoded size as it writes JSON. A reply can use up to 1 MiB. Any excess discards the entire reply. Keep using SQL limits for large queries. Drivers can allocate an entire row and D1 still buffers query results.
