@@ -12,7 +12,10 @@ module.exports = async function seating() {
     ? resolve(__dirname, '../next-server/node_modules/@tour/seating')
     : dirname(this.resourcePath)
   const rule = resolve(__dirname, '../../browser/client/rows.blasto')
-  // Watch the fixed rule and leave the shared production kit untouched.
+  // Blasto resolves local imports beside this entry or in child folders.
+  // Register the small source folder before building so a broken or
+  // missing helper can be fixed without touching the entry again.
+  this.addContextDependency(dirname(rule))
   this.addDependency(rule)
   this.addDependency(join(kit, 'blasto.mjs'))
   const work = await mkdtemp(join(tmpdir(), 'blasto-next-'))

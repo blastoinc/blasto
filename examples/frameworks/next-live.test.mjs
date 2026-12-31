@@ -52,6 +52,20 @@ async function start(cwd, app = 'next') {
   }
 }
 
+// Move the row size into a helper. After the first build, edit only that file.
+async function useHelper(rule) {
+  const helper = join(dirname(rule), 'rules/space.blasto')
+  await mkdir(dirname(helper), { recursive: true })
+  const change = seats => writeFile(helper,
+    `export function space(people: u8): string { return people <= ${seats} ? "One row" : "Two rows"; }\n`)
+  await change(4)
+  await writeFile(rule, `import { space } from "./rules/space.blasto";
+export function seating(people: u8): string { return space(people); }
+function main(): void { console.log(seating(5)); }
+`)
+  return change
+}
+
 test('Next.js updates the rule without resetting the slider', { timeout: 480000 }, async t => {
   const root = await mkdtemp(resolve('.build-next-'))
   const cwd = join(root, 'frameworks')
@@ -118,6 +132,10 @@ test('Next.js updates the rule without resetting the slider', { timeout: 480000 
     await expect('Could not load seating.', false)
     await writeFile(rule, wider)
     await expect('One row')
+    const change = await useHelper(rule)
+    await expect('Two rows')
+    await change(5)
+    await expect('One row')
   } finally {
     await Promise.all(browsers.map(browser => browser.close()))
     await server?.close()
@@ -179,6 +197,14 @@ test('Next.js updates HTML and Server Component replies after a rule edit', { ti
     await expect(null, 'Restart npm run next-server')
     await writeFile(rule, wider)
     await expect('One row')
+    const change = await useHelper(rule)
+    await expect('Two rows')
+    await change(5)
+    await expect('One row')
+    await change('missing')
+    await expect(null, 'E0425')
+    await change(4)
+    await expect('Two rows')
     assert.deepEqual(await readFile(wasm), original)
   } finally {
     await server?.close()

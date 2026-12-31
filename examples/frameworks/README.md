@@ -55,7 +55,7 @@ Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), chan
 
 For React, Vue and Svelte, the [shared development configuration](vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. Each app draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep development servers local and use trusted source files.
 
-The Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches this one rule. A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The [Server Component starter](#calculate-the-rows-on-the-server) also watches the rule during development.
+The Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches the seating rule and [local helpers](#edit-a-local-helper). A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The [Server Component starter](#calculate-the-rows-on-the-server) also watches the rule during development.
 
 Run `npm run test:live` with Chromium to start each app and check edits and recovery in [Vite](live.test.mjs) and [Next.js](next-live.test.mjs) on temporary copies. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
 
@@ -96,7 +96,13 @@ Open the local address printed in the terminal. Try `/?guests=4` and `/?guests=5
 
 Leave the server running with `/?guests=5` open. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected answer for `seating(5)` to `"One row"`. Save and refresh. Five guests now need **One row**. Undo both changes and refresh to see **Two rows** again. This also works with JavaScript turned off.
 
-The development server listens on `127.0.0.1`. [Webpack](next-server/next.config.mjs) watches this single file and compiles the edited rule on the server. A broken edit shows a compile error. Fix it and save again. If you change the input or result type, restart `npm run next-server` to regenerate the matching package. The [live test](next-live.test.mjs) checks HTML and React Server Component responses as the rule changes.
+The development server listens on `127.0.0.1`. [Webpack](next-server/next.config.mjs) compiles the edited rule and its local helpers on the server. A broken edit shows a compile error. Fix it and save again. If you change the input or result type, restart `npm run next-server` to regenerate the matching package. The [live test](next-live.test.mjs) checks HTML and React Server Component responses as the rule changes.
+
+### Edit a local helper
+
+Both Next.js starters watch the [rule folder](../browser/client/) and its subfolders in development. If you [split the calculation across files](../../docs/language/syntax.md#import-a-local-calculation), export `seating` from `rows.blasto` and import the helper there. Keep the public signature the same.
+
+The [test](next-live.test.mjs) moves the comparison into `rules/space.blasto`. Changing four seats to five in that file alone gives five guests **One row**. The client keeps the slider at five. Refresh the server page to see the new answer. A save anywhere in the rule folder can trigger a rebuild, so keep generated files outside it.
 
 ### Build the server app
 
