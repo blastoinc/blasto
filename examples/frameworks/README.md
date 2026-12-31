@@ -4,6 +4,8 @@ Four guests fit in one row. Move the slider to five and the page shows **Two row
 All four apps call the same [Blasto function](../browser/client/rows.blasto) on your device.
 The framework draws the controls and keeps track of the guest count. No AI or API server is involved.
 
+To calculate the rows on a Node.js server, try the [Next.js Server Component](#calculate-the-rows-on-the-server).
+
 For typed props, server rendering and retry after a failed load, try the [React 19 hook and component factory](../../tools/react/README.md) with the same seating rule.
 
 To build JSX and TSX components that import a calculation directly, try the [React Vite preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite). Its production build checks props against the latest Blasto types.
@@ -46,6 +48,29 @@ This also lets Next.js render the initial page without fetching a browser asset 
 Keep the Wasm file on the same origin as the page. The rule is public.
 Keep secrets and final booking decisions on the server.
 
+## Calculate the rows on the server
+
+**Source preview after 0.8.0.** Enter five guests and choose **Check rows**. The [Next.js page](next-server/app/page.jsx) returns **Two rows** in the HTML, even with JavaScript turned off in the browser. This separate starter uses the same [seating rule](../browser/client/rows.blasto).
+
+After the setup above, run the following command in `examples/frameworks`.
+
+```sh
+npm run next-server
+```
+
+Open the local address printed in the terminal. Try `/?guests=4` and `/?guests=5`. The page reads the guest count on each request. It defaults to four when the parameter is missing. It accepts one digit from 1 to 8. A repeated or invalid value shows **Enter one number from 1 to 8.**
+
+For a production build, stop the development server and run these commands.
+
+```sh
+npm run build:server
+npm run start:server
+```
+
+The [build script](build-kit.mjs) compiles the rule into a [private npm package](../../docs/language/cli.md#share-a-private-npm-package) in `next-server/node_modules/@tour/seating`. Nothing is published. The [server helper](next-server/app/seating.js) imports `server-only` so a Client Component cannot import it by mistake. Next.js [leaves the package for Node to load](next-server/next.config.mjs). Keep the package and its Wasm file together with the app. Rebuild after changing the rule.
+
+The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime and webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app with a static export.
+
 ## Check all four apps
 
 ```sh
@@ -58,3 +83,5 @@ The test builds each app, serves its production files on the local machine and
 checks one, four, five and eight guests in a headless browser. It also blocks
 the Wasm request and checks that the page reports the problem and disables the slider.
 Use `npm run build` to produce the three Vite `dist/` folders and the Next.js static export in `next/out/` without running Chromium.
+
+The same test also builds the server starter and [checks the production responses](next-server/test.mjs) for concurrent requests, invalid inputs and React Server Component navigation. It checks that the server includes the Wasm package and the client assets omit it. To run just these checks without Chromium, use `npm run test:server`.
