@@ -14,6 +14,8 @@ node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 > menu.mts
 
 The generator writes one TypeScript module to standard output. Choose a new file or an existing generated file you intend to replace. It asks the compiler for its OpenAPI description. Route names, integer ranges, query byte limits, body fields and reply types come from that description. The generated module works with the built-in Fetch API in a browser or Node.js.
 
+To try a changed menu in React, [start a temporary preview](../../examples/react-quote/README.md#preview-a-menu-change). It generates a fresh client on startup and checks the form without writing to the checked-in client.
+
 With the server running, save this as `lunch.mts` beside `menu.mts`.
 
 ```ts

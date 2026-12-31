@@ -7,12 +7,11 @@ import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { build } from 'esbuild'
 
-const source = '../../tools/http-client/menu.blasto'
 const compiler = process.env.BLASTO || 'blasto'
 
-export async function start() {
+export async function start({ entry = 'app.tsx', source = '../../tools/http-client/menu.blasto' } = {}) {
   const { outputFiles } = await build({
-    entryPoints: ['app.tsx'], bundle: true, write: false, minify: true, jsx: 'automatic',
+    entryPoints: [entry], bundle: true, write: false, minify: true, jsx: 'automatic',
   })
   const files = new Map([
     ['/app.js', ['text/javascript', outputFiles[0].contents]],
@@ -67,8 +66,7 @@ export async function start() {
   }
 }
 
-if (import.meta.main) {
-  const app = await start()
+export async function run(app) {
   console.log('Open ' + app.origin + ' for a lunch quote. Press Ctrl+C to stop.')
   const stop = new Promise(resolve => {
     process.once('SIGINT', resolve)
@@ -77,3 +75,5 @@ if (import.meta.main) {
   await Promise.race([app.closed, stop])
   await app.close()
 }
+
+if (import.meta.main) await run(await start())

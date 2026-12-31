@@ -18,6 +18,20 @@ Open the printed loopback address. Stop both servers with Ctrl+C. The first buil
 
 The [local host](server.mjs) serves the bundled page and starts the native menu API on a second loopback port. The compiler checks all four expected routes. The server allows the page’s exact origin for [cross-origin requests](../../docs/language/web.md#allow-a-browser-origin). Anyone with access to those local ports can call these public routes. Use fictional names on a trusted machine.
 
+## Preview a menu change
+
+Try a smaller limit without replacing [menu.ts](menu.ts). After setup, change `extra <= 200` to `extra <= 25` in [menu.blasto](../../tools/http-client/menu.blasto). From `examples/react-quote`, run this command.
+
+```sh
+npm run dev
+```
+
+Open the printed address. **Extra cents** now starts at 25. Choose **Get quote** for two lunches to see **$10.25**. Enter 26 and the form asks for a value from 0 to 25 before sending a request.
+
+On each start the [preview](dev.mjs) copies the menu and its sibling `.blasto` files into a temporary folder. It generates the v2 client there, type-checks the form, then bundles React and builds the local API from those copies. A change that breaks the form, such as renaming `quote.cents`, stops the preview with a TypeScript error. The checked-in client stays untouched.
+
+Use this with the example's single form and same-folder Blasto imports. Stop with Ctrl+C and restart after edits. Restore the 200-cent limit after this exercise. To keep an intentional change, regenerate and review the client as described below. The usual start and test commands still check the checked-in client.
+
 ## Find a drink
 
 Type `café` under **Find a drink** and press Enter. The menu returns **Café latte**. Try `tea` for **Mint tea** or `soda` for **No match**. Editing the term clears the answer and cancels any pending search. A search leaves the lunch quote alone.
@@ -45,7 +59,9 @@ npx playwright install chromium
 npm test
 ```
 
-To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) lower the extra charge limit to 100 cents in a temporary copy. They detect the stale client, rebuild the form with the new client and check that 101 cents shows the updated message without sending a request. A second copy caps the extra charge at 25 cents. The initial value drops from 50 to 25 to fit. Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
+To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) detect a stale client and a renamed response field. Two temporary menus import a price of 600 cents and cap extra charges at 100 and 25 cents. The preview rejects an extra cent over each limit locally. At the limit two lunches cost $13.00 and $12.25 respectively. Both previews leave `menu.ts` alone.
+
+Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
 
 The tests check that a pasted tab and a control character leave Search disabled and that a valid edit works again. The search checks also regenerate a menu with a four-byte limit. One 🍵 fits. Adding a letter disables the button. One check drops a request and retries the same search. Another holds a request while a second search finishes and checks that the older reply cannot replace the answer.
 
