@@ -8,8 +8,8 @@ import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
-import { chromium } from 'playwright'
-import { callHost, streamText } from './index.mjs'
+import { chromium, firefox, webkit } from 'playwright'
+import { callHost, streamText, streamTokens } from './index.mjs'
 
 const encode = text => new TextEncoder().encode(text)
 const review = (text, done) => ({ text, done, error: '' })
@@ -123,7 +123,11 @@ test('stop the source on late open, blocked read, blocked update and failed revi
   }
 })
 
-test('load the private packages in Node and play a simulated reply in Chromium', async t => {
+const engines = { chromium, firefox, webkit }
+const name = process.env.BLASTO_BROWSER || 'chromium'
+if (!Object.hasOwn(engines, name)) throw new Error('Choose chromium, firefox or webkit')
+
+test('load the private packages in Node and play a simulated reply in ' + name, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'blasto-async-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const run = (cmd, args) => execFileSync(cmd, args, { stdio: 'inherit' })
@@ -142,7 +146,8 @@ test('load the private packages in Node and play a simulated reply in Chromium',
   const consumer = await import(pathToFileURL(join(dir, 'consumer.mjs')))
   const expected = 'Tea takes about three minutes.'
   assert.deepEqual(consumer.card, { text: expected, error: '' })
-  assert.deepEqual(consumer.drafts, ['Hot ', 'Hot tea.'])
+  assert.deepEqual(consumer.drafts, ['Hot ', 'Hot tea.', 'Tea takes ', expected])
+  assert.deepEqual(consumer.tokens, consumer.card)
   assert.deepEqual(consumer.final, { text: 'Hot tea.', error: '' })
 
   const files = new Map([['/', readFileSync('example/index.html')]])
@@ -157,7 +162,11 @@ test('load the private packages in Node and play a simulated reply in Chromium',
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  const browser = await engines[name].launch({
+    executablePath: process.env[name.toUpperCase() + '_PATH'],
+    ...(name === 'chromium' && { chromiumSandbox: true }),
+  })
+  t.diagnostic(name + ' ' + browser.version())
   t.after(() => browser.close())
   const page = await browser.newPage()
   const errors = []
@@ -165,6 +174,20 @@ test('load the private packages in Node and play a simulated reply in Chromium',
   await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') })
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
   await page.goto('http://127.0.0.1:' + server.address().port)
+  const tokens = await page.evaluate(async () => {
+    const { streamTokens } = await import('/index.mjs')
+    const { Blasto } = await import('/kit/blasto.mjs')
+    const tea = await Blasto.load()
+    const drafts = []
+    const answer = await streamTokens({
+      signal: new AbortController().signal,
+      async *open() { yield '🍵 '; yield 'Tea.' },
+      review: tea.review,
+      update(card) { drafts.push(card.text) },
+    })
+    return { drafts, answer }
+  })
+  assert.deepEqual(tokens, { drafts: ['🍵 ', '🍵 Tea.'], answer: { text: '🍵 Tea.', error: '' } })
   const answer = page.locator('#answer')
   const play = page.locator('#play')
   const status = page.locator('#status')
@@ -190,5 +213,109 @@ test('load the private packages in Node and play a simulated reply in Chromium',
   await page.reload()
   await status.filter({ hasText: 'Cannot load the card rules.' }).waitFor()
   assert.ok(await play.isDisabled())
+  assert.ok(await page.locator('#stop').isDisabled())
   assert.deepEqual(errors, [])
+})
+
+test('read string tokens on demand and close an early reply', async () => {
+  const signal = new AbortController().signal
+  const drafts = []
+  const events = []
+  async function* open(actual) {
+    assert.equal(actual, signal)
+    try {
+      events.push('first')
+      yield '🍵'
+      events.push('next')
+      yield ' tea'
+      yield '!'
+      assert.fail('pulled another token after a rejected draft')
+    } finally {
+      events.push('closed')
+    }
+  }
+  const answer = await streamTokens({
+    signal, open,
+    review: text => ({ text, error: text.endsWith('!') ? 'unexpected' : '' }),
+    async update(card) {
+      await setImmediate()
+      events.push('shown')
+      drafts.push(card.text)
+    },
+  })
+  assert.equal(answer.error, 'unexpected')
+  assert.deepEqual(drafts, ['🍵', '🍵 tea'])
+  assert.deepEqual(events, ['first', 'shown', 'next', 'shown', 'closed'])
+  assert.equal(getEventListeners(signal, 'abort').length, 0)
+})
+
+test('bound string streams by UTF-8 bytes and token count', async () => {
+  const signal = new AbortController().signal
+  const run = (...values) => streamTokens({
+    signal, review, update,
+    async *open() { yield* values },
+  })
+  const full = '🍵'.repeat(2048)
+  assert.deepEqual(await run(full), review(full, true))
+  assert.deepEqual(await run(...Array(256).fill('')), review('', true))
+  for (const invalid of [42, null, { text: 'tea' }, '\ud800', '\udc00']) {
+    await assert.rejects(run(invalid), TypeError)
+  }
+  for (const values of [[full, 'x'], ['🍵'.repeat(2049)], Array(257).fill('')]) {
+    await assert.rejects(run(...values), RangeError)
+  }
+})
+
+test('abort a late iterator, pending read or update without waiting for cleanup', async () => {
+  for (const phase of ['open', 'read', 'update', 'nextError', 'sinkError']) {
+    const controller = new AbortController()
+    const { signal } = controller
+    const late = Promise.withResolvers()
+    const entered = Promise.withResolvers()
+    let closed = 0
+    let reviewed = 0
+    const failure = new Error(phase)
+    const iterator = {
+      [Symbol.asyncIterator]() { return this },
+      async next() {
+        if (phase === 'nextError') throw failure
+        if (phase === 'read') {
+          entered.resolve()
+          await late.promise
+        }
+        return { value: 'Tea' }
+      },
+      return() {
+        closed++
+        if (phase === 'read') return new Promise(() => {})
+        throw new Error('cleanup failed')
+      },
+    }
+    const job = streamTokens({
+      signal,
+      async open() {
+        if (phase === 'open') {
+          entered.resolve()
+          await late.promise
+        }
+        return iterator
+      },
+      review(text, done) { reviewed++; return review(text, done) },
+      async update() {
+        if (phase === 'sinkError') throw failure
+        entered.resolve()
+        await late.promise
+      },
+    })
+    if (!phase.endsWith('Error')) {
+      await entered.promise
+      controller.abort(failure)
+    }
+    await assert.rejects(job, error => error === failure)
+    late.resolve()
+    await setImmediate()
+    assert.equal(closed, 1, phase)
+    assert.equal(reviewed, ['update', 'sinkError'].includes(phase) ? 1 : 0)
+    assert.equal(getEventListeners(signal, 'abort').length, 0)
+  }
 })

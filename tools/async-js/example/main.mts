@@ -57,5 +57,8 @@ try {
     }
   }
 } catch {
+  // Firefox can restore the previous button state on reload.
+  play.disabled = true
+  stop.disabled = true
   status.textContent = 'Cannot load the card rules.'
 }

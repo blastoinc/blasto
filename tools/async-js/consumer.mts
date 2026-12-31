@@ -1,4 +1,4 @@
-import { callHost, streamText } from '@blasto/async-js'
+import { callHost, streamText, streamTokens } from '@blasto/async-js'
 import { Blasto } from '@tea/answer'
 
 const tea = await Blasto.load()
@@ -24,7 +24,24 @@ export const final = await streamText({
   update(draft) { drafts.push(draft.text) },
 })
 
+export const tokens = await streamTokens({
+  signal,
+  async *open() {
+    yield 'Tea takes '
+    yield 'about three minutes.'
+  },
+  review: tea.review,
+  update(draft) { drafts.push(draft.text) },
+})
+
 function typeChecks() {
+  streamTokens({
+    signal,
+    // @ts-expect-error Convert events to text before sending them to Blasto.
+    async *open() { yield { delta: 'Tea' } },
+    review: tea.review,
+    update(draft) { console.log(draft.text) },
+  })
   callHost({
     signal,
     request: async () => 12,

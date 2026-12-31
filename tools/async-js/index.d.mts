@@ -5,10 +5,18 @@ export function callHost<Input, Output>(options: {
   apply: (value: NoInfer<Input>) => Output
 }): Promise<Awaited<Output>>
 
-/** Review each growing UTF-8 draft and return the final or first rejected review. */
-export function streamText<T extends { error: string }>(options: {
+interface StreamOptions<T extends { error: string }> {
   signal: AbortSignal
-  open: (signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>
   review: (text: string, finished: boolean) => T
   update: (draft: NoInfer<T>, signal: AbortSignal) => void | Promise<void>
+}
+
+/** Review each growing UTF-8 draft and return the final or first rejected review. */
+export function streamText<T extends { error: string }>(options: StreamOptions<T> & {
+  open: (signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>
+}): Promise<T>
+
+/** Read complete Unicode strings from an async generator or a JavaScript package. */
+export function streamTokens<T extends { error: string }>(options: StreamOptions<T> & {
+  open: (signal: AbortSignal) => AsyncIterable<string> | Promise<AsyncIterable<string>>
 }): Promise<T>
