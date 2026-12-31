@@ -24,6 +24,17 @@ export const final = await streamText({
   update(draft) { drafts.push(draft.text) },
 })
 
+export const bytes = await streamText({
+  signal,
+  async *open() {
+    const cup = new TextEncoder().encode('🍵 Tea.')
+    yield cup.subarray(0, 2)
+    yield cup.subarray(2)
+  },
+  review: tea.review,
+  update(draft) { drafts.push(draft.text) },
+})
+
 export const tokens = await streamTokens({
   signal,
   async *open() {
@@ -35,6 +46,13 @@ export const tokens = await streamTokens({
 })
 
 function typeChecks() {
+  streamText({
+    signal,
+    // @ts-expect-error String iterators belong to streamTokens.
+    async *open() { yield 'Tea' },
+    review: tea.review,
+    update(draft) { console.log(draft.text) },
+  })
   streamTokens({
     signal,
     // @ts-expect-error Convert events to text before sending them to Blasto.
