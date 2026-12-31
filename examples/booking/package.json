@@ -1,0 +1,17 @@
+{
+  "name": "blasto-studio-bookings",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24.15.0" },
+  "scripts": {
+    "build": "node build.mjs && tsc",
+    "start": "npm run build && node server.mts",
+    "test": "npm run build && node --test --test-timeout=90000 test.mts",
+    "test:browser": "npm run build && node --test browser.mts"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1",
+    "playwright": "1.66.1",
+    "typescript": "6.0.3"
+  }
+}

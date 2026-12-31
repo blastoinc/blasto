@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Clay House | Saturday studio</title>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/client.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <strong>Clay House</strong>
+      <span>Local demo</span>
+    </header>
+    <section class="cover">
+      <div>
+        <small>Saturday workshop</small>
+        <h1>Handbuild a vase</h1>
+        <p>One private table for your group. Clay, tools and firing included.</p>
+      </div>
+      <svg viewBox="0 0 240 165" aria-hidden="true">
+        <circle fill="#eeaa5b" cx="158" cy="67" r="60"/>
+        <path fill="#edc3a3" d="M87 15H145Q127 61 158 76Q190 98 151 147H79Q44 103 76 77Q104 62 87 15"/>
+        <ellipse fill="#925338" cx="116" cy="15" rx="29" ry="5"/>
+        <g fill="none" stroke="#b96547" stroke-width="5">
+          <path d="M75 82Q113 105 157 81M68 94Q113 117 165 93"/>
+        </g>
+        <path fill="#aecdbe" d="M25 93H106L94 148H37Z"/>
+        <path fill="none" stroke="#aecdbe" stroke-width="10" d="M29 102Q-5 104 34 132"/>
+        <ellipse fill="#58776c" cx="65" cy="93" rx="41" ry="5"/>
+        <path fill="#ed815f" d="M169 70H201Q192 86 217 107Q229 133 205 149H165Q141 133 153 107Q178 86 169 70"/>
+        <ellipse fill="#904533" cx="185" cy="70" rx="16" ry="4"/>
+      </svg>
+    </section>
+    <form>
+      <div class="row">
+        <h2>Choose a time</h2>
+        <button id="refresh" type="button">Refresh</button>
+      </div>
+      <div id="times" role="group" aria-label="Workshop times"></div>
+      <div class="details">
+        <label>Demo guest
+          <select id="guest"><option>Maya</option><option>Owen</option></select>
+        </label>
+        <label>Group size
+          <select id="people" disabled></select>
+        </label>
+        <button id="reserve" disabled>Reserve table</button>
+      </div>
+      <p role="status">Checking availability…</p>
+    </form>
+    <footer>Practice with sample guests. Reservations stay on this computer.</footer>
+  </main>
+</body>
+</html>
