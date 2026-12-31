@@ -22,6 +22,8 @@ target/release/blasto test examples/browser/client/rows.blasto
 | 6. Choose a web framework | [React, Vue, Svelte and Next.js](../examples/frameworks/README.md) or [Angular, Astro, SolidJS and Nuxt](../examples/web-more/README.md) | Try the [Next.js Server Component](../examples/frameworks/README.md#calculate-the-rows-on-the-server) for request-time rendering. Keep private data and booking decisions on the server. |
 | 7. Check compatibility | [Starter checks](../examples/frameworks/README.md#check-all-four-apps) | Check input changes, missing Wasm and recovery with a [keyboard or touch](../examples/frameworks/compat/README.md). |
 
+[Get a lunch quote in React](../examples/react-quote/README.md). Send a group size to a native Blasto server, cancel a request and check that the TypeScript client still matches the API.
+
 [Try a stationery shop](../examples/local-shop/README.md). Add an item, check stock and save a sample receipt. Retrying the same order retrieves the saved result. No payment is taken.
 
 ## Express application rules
