@@ -238,7 +238,8 @@ function main(): void {
 
 - Use a named list or array. Save a calculation in a local binding first. The position is a `u32`. An empty list takes no turns.
 - Use `_` to skip either name. With `let`, changes to the loop variables affect only local copies. The loop counts against the same limit as `for (const name of names)`.
-- This form works directly in a two-name loop. It does not create a list of pairs you can save. A helper declared with the same dotted name still takes precedence. For a map, write `for (const [key, value] of prices)`.
+- This form works directly in a two-name loop. It does not create a list of pairs you can save. A helper declared with the same dotted name still takes precedence.
+- For a named map, `for (const [key, value] of prices.entries())` visits the same pairs as `for (const [key, value] of prices)`. The first name holds the key. The loop takes a copy of the pairs in sorted key order before the first pass. See the [tea orders](../../examples/tea-orders.blasto).
 
 ### Repeat while a condition is true
 

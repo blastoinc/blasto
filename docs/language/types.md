@@ -189,6 +189,12 @@ function main(): void {
 Jo, Sam
 ```
 
+**Source preview after 0.8.0.** The [tea orders](../../examples/tea-orders.blasto)
+use `for (const [name, count] of orders.entries())`. This also works as
+`for (const [name, count] of orders)`. Both print Cake before Tea and
+visit the pairs saved at the start, even if the loop changes the map.
+Use `entries()` directly in the loop with a named map.
+
 | Call | What it does |
 | --- | --- |
 | `map.set(key, value)` or `set.add(value)` | Add an entry. Setting an existing key replaces its value. |

@@ -43,23 +43,19 @@ impl Parser<'_> {
             if self.rest.starts_with('[') {
                 let names = self.entry_names()?;
                 self.expect("of")?;
-                let (items, iterator) = if self.at_list_entries() {
+                let (items, iterator) = if self.at_named_entries() {
                     let name = self.name()?;
                     self.expect(".")?;
                     self.expect("entries")?;
                     self.expect("(")?;
                     self.expect(")")?;
-                    // Preserve the ordinary list loop's borrow and work budget.
-                    // Blasto lists and fixed arrays have lengths that fit in u32.
-                    (
-                        self.variable(name),
-                        ".enumerate().map(|(i, v)| (i as u32, v))",
-                    )
+                    // Let the receiver type select numbered items or sorted map pairs.
+                    (self.variable(name), "blasto_loop_entries()")
                 } else {
                     self.uses.collections = true;
                     self.needs_text = true;
                     let map = self.expression(0)?;
-                    (format!("blasto_entries(&({map}))"), "")
+                    (format!("blasto_entries(&({map}))"), "into_iter()")
                 };
                 self.expect(")")?;
                 let modifier = if mutable { "mut " } else { "" };
@@ -76,10 +72,16 @@ impl Parser<'_> {
                 output.emit(line, &format!("{indent}{{ let blasto_values = {items};"));
                 output.emit(
                     line,
-                    &format!(
-                        "{indent}for ({}) in blasto_items(&blasto_values[..]).cloned(){iterator} {{",
-                        pattern.join(", ")
-                    ),
+                    &format!("{indent}let blasto_pairs = blasto_values.{iterator};"),
+                );
+                // Reserve the whole loop, including pairs skipped by an early break.
+                output.emit(
+                    line,
+                    &format!("{indent}blasto_charge(blasto_pairs.len() as i128);"),
+                );
+                output.emit(
+                    line,
+                    &format!("{indent}for ({}) in blasto_pairs {{", pattern.join(", ")),
                 );
                 return self.loop_body(output, block, indent, "} }", outer);
             }
@@ -137,9 +139,9 @@ impl Parser<'_> {
         self.loop_body(output, block, indent, closing, outer)
     }
 
-    // Only recognize a named list in this loop header. An existing dotted
+    // Only recognize a named receiver in this loop header. An existing dotted
     // helper such as cart.entries() can still return a Map for the same loop.
-    fn at_list_entries(&self) -> bool {
+    fn at_named_entries(&self) -> bool {
         let mut probe = self.look_ahead();
         let Ok(name) = probe.name() else {
             return false;

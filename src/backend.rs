@@ -486,6 +486,7 @@ fn compiler_message(message: &str) -> String {
             ("delete", "`.delete()` requires a Map or a Set"),
             ("clear", "`.clear()` requires a Map or a Set"),
             ("keys", "`.keys()` requires a Map"),
+            ("loop_entries", "`.entries()` requires a list, array or Map"),
             ("values", "`.values()` requires a Map or a Set"),
             ("add", "`.add()` requires a Set"),
             (

@@ -1507,6 +1507,60 @@ fn list_entries_pair_u32_positions_with_local_copies() {
 }
 
 #[test]
+fn map_entries_use_sorted_snapshot_and_keep_local_bindings() {
+    main_prints(
+        r#"interface Drink { name: string; }
+        function printMenu(menu: Map<u32, Drink>): void {
+            for (const [id, drink] of menu.entries()) {
+                console.log(id, " ", drink.name);
+            }
+        }"#,
+        r#"const menu = new Map<u32, Drink>();
+        printMenu(menu);
+        menu.set(9, {name: "Tea"});
+        menu.set(3, {name: "Milk"});
+        printMenu(menu);
+        for (let [id, drink] of menu.entries()) {
+            menu.clear();
+            id++;
+            console.log(id, " ", drink.name);
+        }
+        console.log(menu.size);
+        const orders = new Map<string, u32>();
+        orders.set("Milk", 7);
+        for (let [_, count] of orders.entries()) { count++; console.log(count); }
+        console.log(orders.get("Milk") ?? 0);"#,
+        &["3 Milk", "9 Tea", "4 Milk", "10 Tea", "0", "8", "7"],
+    );
+    rejected(
+        "function main(): void {\nconst names = new Set<string>();\nfor (const [i, name] of names.entries()) {}\n}",
+        3,
+        "compile",
+        "`.entries()` requires a list, array or Map",
+    );
+}
+
+#[test]
+fn map_entries_charge_the_whole_snapshot_even_on_break() {
+    let source = include_str!("../examples/tea-orders.blasto").replace(
+        "console.log(name, \" \", count);",
+        "console.log(name, \" \", count); break;",
+    );
+    for program in [&source, &source.replace("orders.entries()", "orders")] {
+        let work = Work::new(program);
+        let ok = work.command(&["run", "main.blasto", "--loop-limit", "2"]);
+        assert!(ok.status.success(), "{ok:?}");
+        assert_eq!(text(ok.stdout), "Cake 1\n");
+        let short = work.command(&["run", "main.blasto", "--loop-limit", "1"]);
+        assert!(
+            !short.status.success() && short.stdout.is_empty(),
+            "{short:?}"
+        );
+        assert!(text(short.stderr).contains("loop limit exceeded (1 iteration)"));
+    }
+}
+
+#[test]
 fn dotted_map_helper_keeps_precedence_over_indexed_iteration() {
     main_prints(
         r#"function cart.entries(): Map<string, u32> {
