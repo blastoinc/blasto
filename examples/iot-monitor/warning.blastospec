@@ -1,0 +1,16 @@
+{
+  "version": 2,
+  "operation": "monitor.warning.v1",
+  "revision": 1,
+  "purpose": "Check nonnegative Celsius readings for a warning starting at 30 degrees. Report an invalid reading separately from off.",
+  "inputs": { "celsius": { "min": 0, "max": 999, "unit": "degrees_celsius" } },
+  "output": { "min": 0, "max": 2, "unit": "warning_state" },
+  "examples": [
+    { "id": "zero", "rule": "Zero is a valid temperature.", "inputs": { "celsius": 0 }, "expected": 0 },
+    { "id": "below", "rule": "Keep the warning off at 29 degrees.", "inputs": { "celsius": 29 }, "expected": 0 },
+    { "id": "limit", "rule": "Turn it on at 30 degrees.", "inputs": { "celsius": 30 }, "expected": 1 },
+    { "id": "above", "rule": "Keep it on at 31 degrees.", "inputs": { "celsius": 31 }, "expected": 1 },
+    { "id": "warm", "rule": "The warmest supported reading is valid.", "inputs": { "celsius": 125 }, "expected": 1 },
+    { "id": "warm_fault", "rule": "Above the sensor range is invalid.", "inputs": { "celsius": 126 }, "expected": 2 }
+  ]
+}

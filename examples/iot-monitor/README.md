@@ -1,0 +1,62 @@
+# Read a temperature sensor on Linux
+
+At **29°C** the warning is off. At **30°C and 31°C** it is on. A reading outside the sensor range produces an error, so that reading cannot be mistaken for an all-clear.
+
+The [Blasto rule](warning.blasto) checks each signed temperature. The [Linux reader](monitor.c) accepts standard input or a serial port and emits one JSON object per line. Try it with synthetic readings first. There is no network service or hardware requirement for the tests.
+
+## Build and run the simulator
+
+**Source preview after 0.8.0.** Use Linux, Rust 1.88 or newer with rustup, Cargo, a C11 compiler named `cc`, Python 3.10 or newer and Node 22 or newer. The serial test uses a Linux pseudo-terminal. From the repository root choose a new output folder.
+
+```sh
+rustup target add wasm32-wasip1
+cargo build --release --locked
+python3 -I examples/iot-monitor/check.py --blasto target/release/blasto --output target/temperature
+printf 'T=29\nT=30\r\nnoise\nT=126\nT=31\n' | target/temperature/monitor
+```
+
+Expect these five lines from the monitor.
+
+```jsonl
+{"celsius":29,"warning":false}
+{"celsius":30,"warning":true}
+{"error":"syntax"}
+{"error":"range"}
+{"celsius":31,"warning":true}
+```
+
+Keep `monitor` and `libblasto.so` together in a trusted directory. The executable looks for the [native library](../native/README.md) beside itself. Only the matching Linux runtime libraries are needed to read samples. The tests and build tools can stay on the build machine.
+
+## Connect a serial source
+
+Use a dedicated serial device you already have permission to read. For a Linux single-board computer such as a Raspberry Pi running 64-bit Raspberry Pi OS, build from source on the board or on a matching Linux machine. An x86-64 executable cannot run directly on ARM. The board workflow remains untested.
+
+1. Configure your sensor or USB adapter to send ASCII lines such as `T=29` at 9600 baud, eight data bits, no parity, one stop bit and no flow control. Use a device that speaks this format. A sensor sending binary data needs a different reader.
+2. Substitute your dedicated port for `/dev/ttyUSB0` in the command below. The reader temporarily changes serial settings and discards buffered input at startup. Wait for `Serial input ready.` on standard error.
+3. Compare the events at 29, 30 and 31°C with the sample output. Send a bad line followed by a valid reading. Press **Ctrl+C** to stop and restore the saved serial settings.
+
+```sh
+target/temperature/monitor --device /dev/ttyUSB0
+```
+
+## Input and error handling
+
+Each line starts with `T=` followed by a whole number with one to three digits. Use a leading minus for negative readings. End the line with LF or CRLF. Spaces, extra leading zeros, a plus sign, negative zero and fractions are invalid.
+
+| Event | Meaning |
+| --- | --- |
+| `warning` | A valid reading from −40 through 125°C. The warning starts at 30°C. |
+| `syntax` | The line does not match the format. |
+| `range` | A parsed temperature falls outside the sensor range. |
+| `too_long` | More than seven bytes before LF, counting an optional CR. The reader discards the entire line. |
+| `truncated` | Standard input ended partway through a line. |
+
+The reader uses a 256-byte input block and at most seven bytes of pending line data. It retains no sample history. Each result is flushed before reading more data. A slow consumer can cause the serial driver to drop bytes. An invalid line produces one error and the reader continues at the next line. A serial disconnect or failed library call stops the program with a nonzero status. Silence alone produces no event. This example provides no heartbeat or safety interlock.
+
+## What the checks cover
+
+Omit `--output` to run the [checks](check.py) in a temporary directory. The same eight inline tests run on native Linux and WASI. Each target also produces a report for the [six nonnegative examples](warning.blastospec). BlastoSpec uses unsigned inputs, so the checks run −41 and −40°C separately.
+
+The C reader is exercised over all 1,999 integers from −999 through 999, malformed bytes, a 1 MiB line, a partial final line and simulated library failures. A real pseudo-terminal tests split and combined readings, serial settings, recovery, disconnect and clean shutdown.
+
+Only Linux x86-64 was tested here. WASI runs the rule, while Linux handles the port. A bare-metal microcontroller would still need a freestanding runtime, startup code, a memory layout and board-specific I/O. No firmware, `no_std` support, physical warning pin, boot test, flash usage or board RAM measurement is claimed.
