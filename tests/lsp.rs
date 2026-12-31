@@ -2633,7 +2633,7 @@ fn local_shadowing_is_limited_to_the_selected_scope() {
         text,
         "item",
         &["item] of", "item + 2"],
-        false,
+        true,
     );
     check_local(
         &mut server,
@@ -2659,6 +2659,126 @@ fn local_shadowing_is_limited_to_the_selected_scope() {
         &["next =", "next.entries"],
         true,
     );
+}
+
+#[test]
+fn loop_rename_distinguishes_the_counter_from_its_start_value() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/counter.blasto";
+    let text = r#"function main(): void {
+    const seat: u32 = 1;
+    for (let seat: u32 = seat; seat < 4; ++seat) {
+        console.log(`🍵 seat ${seat}`);
+    }
+    console.log(seat);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "seat",
+        &["seat: u32 = 1", "seat; seat", "seat);"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "seat",
+        &["seat: u32 = seat", "seat <", "seat) {", "seat}"],
+        true,
+    );
+}
+
+#[test]
+fn loop_rename_preserves_shorthand_and_nested_scopes() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/order.blasto";
+    let text = r#"interface Row { cost: u32; }
+function main(): void {
+    const cost: u32[] = [3, 5];
+    for (let cost of cost) {
+        cost++;
+        for (const cost of [7]) { console.log(cost + 1); }
+        const row: Row = { cost };
+        console.log(row.cost);
+    }
+    console.log(cost.length);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "cost",
+        &["cost: u32[]", "cost) {", "cost.length"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "cost",
+        &["cost of cost", "cost++", "cost }"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "cost",
+        &["cost of [", "cost +"],
+        true,
+    );
+}
+
+#[test]
+fn loop_rename_keeps_map_keys_values_and_discards_separate() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/prices.blasto";
+    let text = r#"function main(): void {
+    const prices = new Map<string, u32>();
+    prices.set("Tea", 125);
+    for (const [name, price] of prices) { console.log(name, price); }
+    for (const [_, cents] of prices) { console.log(cents); }
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "name",
+        &["name, price]", "name, price)"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price]", "price);"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "cents",
+        &["cents]", "cents);"],
+        true,
+    );
+    assert_eq!(
+        server.request(8, "textDocument/prepareRename", on(uri, text, "_,")),
+        Value::Null
+    );
+    let mut clash = on(uri, text, "price]");
+    clash["newName"] = json!("name");
+    server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":clash}));
+    assert_eq!(server.receive()["error"]["code"], -32803);
 }
 
 #[test]
