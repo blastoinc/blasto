@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Open two React planners
+
+In the [React checks](tools/react/README.md#run-the-checks), one planner retries a missing Wasm file and moves to five guests. A second copy of the server markup waits until the module is ready. React keeps that slider in place and enables it. Moving it to six leaves the first at five. The page makes two Wasm requests in total, including the failed request.
+
+Chromium, Firefox and Playwright WebKit passed the hydration and production Vite checks on Linux. Each used the same compiled examples. A temporary copy used the ready client state during hydration. All three engines reported that the state disagreed with the loading screen from the server. The package runtime is unchanged. Safari and physical device checks remain open.
+
 ## Rename a value in one branch
 
 In [the waiting list](examples/waiting-list.blasto), rename the first `guest` to `firstGuest`. The welcome line changes. The cancellation and the final loop still use `guest`. The editor records a name after reading its input and drops it before entering the other branch. An `else` name such as [the backup error](examples/job_050.blasto) has its own set of references.
