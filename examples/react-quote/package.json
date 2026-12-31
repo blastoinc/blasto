@@ -1,0 +1,22 @@
+{
+  "name": "blasto-react-quote",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node ../../tools/http-client/generate.mjs ../../tools/http-client/menu.blasto v2 --check menu.ts && tsc --noEmit",
+    "start": "npm run check && node server.mjs",
+    "test": "npm run check && node --test test.mjs"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
+  },
+  "version": "0.0.0"
+}

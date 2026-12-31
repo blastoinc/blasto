@@ -1,0 +1,40 @@
+# Get a lunch quote in React
+
+Choose **Get quote** for two lunches with 50 extra cents. The page shows **Lunch for Guest** and **$10.50**. Enter the sample name Ann, three lunches and 200 extra cents to see **$17.00**. The [Blasto menu](../../tools/http-client/menu.blasto) sets the prices. The [React form](app.tsx) displays the reply. No order or payment is placed.
+
+## Run locally
+
+**Source preview after 0.8.0.** Use Node.js 24.15 or newer, npm, Rust 1.88 or newer, Cargo and a native linker. From the repository root, run these commands in Bash.
+
+```sh
+cargo build --release --locked
+export BLASTO="$PWD/target/release/blasto"
+cd examples/react-quote
+npm ci --ignore-scripts
+npm start
+```
+
+Open the printed loopback address. Stop both servers with Ctrl+C. The first build may need to download Rust dependencies for the HTTP server. Once the dependencies are cached, set `CARGO_NET_OFFLINE=true` to run offline.
+
+The [local host](server.mjs) serves the bundled page and starts the native menu API on a second loopback port. The compiler checks all three expected routes. The server allows the page’s exact origin for [cross-origin requests](../../docs/language/web.md#allow-a-browser-origin). Anyone with access to those local ports can call these public routes. Use fictional names on a trusted machine.
+
+## Follow a quote
+
+[Version 2](../../spec/examples/menu-api.blastospec) takes the extra cents in the query string and a JSON body with the lunch count and an optional note. A blank name omits the note so Blasto supplies “Guest”. The form asks for 1 through 255 lunches and 0 through 200 extra cents. Editing a field clears the previous quote. **Cancel** stops waiting for a pending quote. The server may have already finished calculating it.
+
+The [generated client](menu.ts) supplies `RequestFor<'quote'>` and `ResponseFor<'quote'>` to TypeScript. It also validates the request and the shape of the reply at runtime. Both `npm start` and `npm test` check for a stale client before compiling the form. After an intentional API change, [regenerate the client](../../tools/http-client/README.md), inspect the diff and retest.
+
+```sh
+node ../../tools/http-client/generate.mjs ../../tools/http-client/menu.blasto v2 > menu.ts
+git diff -- menu.ts
+npm run check
+```
+
+## Run the checks
+
+```sh
+npx playwright install chromium
+npm test
+```
+
+To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) change a query limit in a temporary copy and check for a stale client. Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
