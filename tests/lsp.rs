@@ -2249,14 +2249,14 @@ function callback(make: (price: u32) => Other) {
 }
 
 #[test]
-fn editor_does_not_follow_the_outer_helper_inside_a_shadowing_arrow() {
+fn editor_distinguishes_callback_type_labels_from_shadowing_arrow_parameters() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
     let uri = "file:///arrow.blasto";
     let text = r#"interface Row { price: u32; }
 interface Other { title: string; }
 function make(): Row { return { price: 1 }; }
-function show(): void {
+function show(transform: (make: u32) => u32): void {
     const read = (make: () => Other): Other => {
         const row = make();
         console.log(row.price);

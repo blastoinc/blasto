@@ -66,6 +66,26 @@ fn binding<'a>(
         };
         (at(i + 1) == ":" && ends.contains(&at(end))).then(|| at(i + 2))
     };
+    let mut inputs = Vec::new();
+    for i in 0..body {
+        match at(i) {
+            "(" => parameters += 1,
+            ")" => {
+                parameters = parameters.checked_sub(1)?;
+                if parameters == 0 {
+                    break;
+                }
+            }
+            word if parameters == 1 && at(i + 1) == ":" => {
+                // A label inside a callback type does not bind a local.
+                inputs.push(word);
+                if word == name {
+                    ty = annotated(i, &[",", ")"]);
+                }
+            }
+            _ => {}
+        }
+    }
     let local = |i: usize, end: &str| {
         if end == ";" && at(i + 1) == "=" && at(i + 3) == "(" {
             let helper = at(i + 2);
@@ -74,13 +94,14 @@ fn binding<'a>(
                 return None;
             }
             // A callback parameter or local arrow can hide the helper.
-            if (1..i).any(|j| {
-                at(j) == helper
-                    && ((j < body && at(j + 1) == ":")
-                        || (j >= body && possible_binding(&function[..i], j))
-                        || (matches!(at(j - 1), "let" | "const")
-                            && boundary(&function[j..i], &[]).is_none()))
-            }) {
+            if inputs.contains(&helper)
+                || (body..i).any(|j| {
+                    at(j) == helper
+                        && (possible_binding(&function[..i], j)
+                            || (matches!(at(j - 1), "let" | "const")
+                                && boundary(&function[j..i], &[]).is_none()))
+                })
+            {
                 return None;
             }
             return helper_result(decls, helper, list);
@@ -111,21 +132,6 @@ fn binding<'a>(
         };
         binding(&function[..i - 1], rows, true, decls)
     };
-    for i in 0..body {
-        match at(i) {
-            "(" => parameters += 1,
-            ")" => {
-                parameters = parameters.checked_sub(1)?;
-                if parameters == 0 {
-                    break;
-                }
-            }
-            word if word == name && parameters == 1 && at(i + 1) == ":" => {
-                ty = annotated(i, &[",", ")"]);
-            }
-            _ => {}
-        }
-    }
     let mut scopes = Vec::new();
     for i in body..function.len() {
         match at(i) {
