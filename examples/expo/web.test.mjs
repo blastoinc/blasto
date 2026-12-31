@@ -41,48 +41,63 @@ try {
     const button = name => page.getByRole('button', { name, exact: true })
     const choose = name => touch ? button(name).tap() : button(name).press('Enter')
     const visible = text => page.getByText(text, { exact: true }).waitFor()
-    async function checkChoices(day, link) {
+    const party = count => count === 1 ? '1 guest' : count + ' guests'
+    async function checkChoices(day, guests, link) {
       const active = page.getByRole('button', { pressed: true })
       const inactive = page.locator('[aria-pressed="false"]')
-      assert.deepEqual(await active.allTextContents(), [day, link])
-      assert.equal(await inactive.count(), 4)
+      const price = day === 'Tonight' ? 98 : 100
+      await visible('Food subtotal $' + price * guests)
+      assert.deepEqual(await active.allTextContents(), [day, party(guests), link])
+      assert.equal(await inactive.count(), 9)
     }
     await page.goto(origin)
     await visible('Alder & Ember')
     await visible('Charred asparagus')
     await visible('$16')
-    await checkChoices('Tonight', 'Verified')
+    await checkChoices('Tonight', 2, 'Verified')
     await page.context().setOffline(true)
     await choose('Reserve')
     await visible('OpenTable would confirm your reservation. This preview makes no booking.')
+    await choose('6 guests')
+    await checkChoices('Tonight', 6, 'Verified')
+    await button('Reserve').waitFor()
+    await choose('Reserve')
+    await button('Close preview').waitFor()
     await choose('Tomorrow')
     await visible('Wild mushrooms')
     await visible('$18')
     await visible('Dinner · 5 – 10 pm')
-    await checkChoices('Tomorrow', 'Verified')
+    await checkChoices('Tomorrow', 6, 'Verified')
     assert.equal(await button('Close preview').count(), 0)
     for (const label of ['Changed', 'Removed', 'Missing']) {
       await choose('Verified')
       await choose('Reserve')
       await choose(label)
       await visible('Booking link unavailable')
-      await checkChoices('Tomorrow', label)
+      await checkChoices('Tomorrow', 6, label)
       assert.equal(await button('Reserve').count(), 0)
       assert.equal(await button('Close preview').count(), 0)
       await visible('Wild mushrooms')
     }
-    await choose('Tonight')
+    for (const day of ['Tomorrow', 'Tonight']) {
+      await choose(day)
+      for (let count = 1; count <= 6; count++) {
+        await choose(party(count))
+        await checkChoices(day, count, 'Missing')
+        assert.equal(await button('Reserve').count(), 0)
+      }
+    }
     await choose('Verified')
     await visible('Charred asparagus')
     await visible('$16')
     await choose('Reserve')
     await choose('Close preview')
     await button('Reserve').waitFor()
-    await checkChoices('Tonight', 'Verified')
+    await checkChoices('Tonight', 6, 'Verified')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])
     await page.close()
-    console.log('Expo Web passed at ' + width + 'px with ' + (touch ? 'touch' : 'keyboard'))
+    console.log('Expo Web checked all 12 subtotals at ' + width + 'px with ' + (touch ? 'touch' : 'keyboard'))
   }
 } finally {
   await browser.close()

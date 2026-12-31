@@ -1,6 +1,8 @@
 # Preview a restaurant menu in Expo
 
-[Alder & Ember](../../docs/showcases/steakhouse.md) serves **charred asparagus for $16 tonight** and **wild mushrooms for $18 tomorrow**. Switch between dinner menus and try a changed booking link. **Reserve** disappears until you choose the verified example again.
+[Dinner for two at Alder & Ember](../../docs/showcases/steakhouse.md) comes to **$196 tonight** or **$200 tomorrow** before tax and tip. Each guest has an $82 ribeye and one side. Switch from tonight’s $16 asparagus to tomorrow’s $18 mushrooms. The food subtotal changes and the guest count stays the same.
+
+Choose **6 guests** to see tomorrow’s $600 subtotal. Try a changed booking link. **Reserve** disappears until you choose the verified example again. You can still compare prices offline.
 
 This is a local preview for a fictional restaurant. It includes sample hours, prices and an address. Pressing **Reserve** explains the OpenTable handoff without opening a site, saving guest data or booking a table.
 
@@ -21,9 +23,9 @@ Press **w** for a local browser preview. Expo also supports an Android emulator 
 
 ## How Blasto and React Native share the work
 
-The [Blasto program](menu.blasto) supplies both dinners and evaluates all four combinations of link presence and verification. The [build script](build.mjs) runs its tests and writes the results to a local `menu.json` before Expo starts or exports the app.
+The [Blasto program](menu.blasto) prepares six food subtotals for each dinner, from one guest to six. It also evaluates all four combinations of link presence and verification. The [build script](build.mjs) runs its tests and writes the results to a local `menu.json` before Expo starts or exports the app.
 
-The [React Native screen](index.js) reads that same file on web, iOS and Android. Changing the day or link dismisses any open booking explanation. On the web, each choice button exposes its state with `aria-pressed`. For example, choosing **Tomorrow** from the initial menu leaves **Tomorrow** and **Verified** pressed. On Android and iOS the buttons use React Native’s selected state. The sample link controls let you try these situations.
+The [React Native screen](index.js) reads that same file on web, iOS and Android. Changing the day, guest count or link dismisses any open booking explanation. On the web, each choice button exposes its state with `aria-pressed`. For example, choosing **Tomorrow** from the initial menu leaves **Tomorrow**, **2 guests** and **Verified** pressed. On Android and iOS the buttons use React Native’s selected state. The sample link controls let you try these situations.
 
 | Link preview | What guests see |
 | --- | --- |
@@ -38,14 +40,14 @@ This approach works for a small, fixed set of inputs. Blasto runs on the build c
 
 ## Check all three exports
 
-From `examples/expo` with `BLASTO` set, run the host checks alone using `npm test`. They compare each link state against the [restaurant rule](../../spec/website/growth-reserve.blastospec) on both days. The build below runs those checks before exporting to `dist/`. It [checks each Hermes bundle](bundles.mjs) for the restaurant name, both menus, hours and link labels.
+From `examples/expo` with `BLASTO` set, run the host checks alone using `npm test`. They check the [dinner examples](../../spec/examples/dinner.blastospec) and compare all 12 prices with each of the four [link states](../../spec/website/growth-reserve.blastospec). The build below runs those checks before exporting to `dist/`. It [checks each Hermes bundle](bundles.mjs) for the restaurant name, both menus, subtotals, hours and link labels.
 
 ```sh
 npm run build
 CHROMIUM_PATH=/usr/bin/chromium npm run test:web
 ```
 
-Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries simulated touch at 320 pixels and keyboard controls at 1024 pixels. It checks the two pressed choices, the menu prices and whether the booking button is available.
+Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries simulated touch at 320 pixels and keyboard controls at 1024 pixels. It checks the three pressed choices, every food subtotal and whether the booking button is available.
 
 To check the same export in Firefox and Playwright WebKit, use these commands in the same folder.
 

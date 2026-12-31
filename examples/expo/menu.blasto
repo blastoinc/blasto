@@ -3,14 +3,29 @@ interface Dinner {
     hours: string;
     side: string;
     dollars: u8;
+    subtotals: string[];
+}
+
+/// Each guest has one ribeye and one side. Leave out tax and tip.
+function subtotals(mainDollars: u8, sideDollars: u8): string[] {
+    const perGuest = u32(mainDollars) + u32(sideDollars);
+    const prices: string[] = [];
+    for (let guests = 1; guests <= 6; guests++) {
+        prices.push(`$${guests * perGuest}`);
+    }
+    return prices;
 }
 
 /// Change tomorrow's side without changing tonight's menu.
-function dinner(tomorrow: boolean): Dinner {
-    if (tomorrow) {
-        return { day: "Tomorrow", hours: "5 – 10 pm", side: "Wild mushrooms", dollars: 18 };
-    }
-    return { day: "Tonight", hours: "5 – 10 pm", side: "Charred asparagus", dollars: 16 };
+function dinner(tomorrow: boolean, mainDollars: u8): Dinner {
+    const sideDollars: u8 = tomorrow ? 18 : 16;
+    return {
+        day: tomorrow ? "Tomorrow" : "Tonight",
+        hours: "5 – 10 pm",
+        side: tomorrow ? "Wild mushrooms" : "Charred asparagus",
+        dollars: sideDollars,
+        subtotals: subtotals(mainDollars, sideDollars)
+    };
 }
 
 /// A removed link stays hidden even if its old verification is still on file.
@@ -33,8 +48,13 @@ function link(id: string, label: string, has_link: u8, verified: u8): Link {
     };
 }
 
-test(dinner(false).dollars === 16);
-test(dinner(true).dollars === 18);
+test(dinner(false, 82).dollars === 16);
+test(dinner(true, 82).dollars === 18);
+test(dinner(false, 82).subtotals[0] === "$98");
+test(dinner(false, 82).subtotals[1] === "$196");
+test(dinner(true, 82).subtotals[1] === "$200");
+test(dinner(true, 82).subtotals[5] === "$600");
+test(subtotals(255, 255)[5] === "$3060");
 test(reserve(0, 0) === false);
 test(reserve(0, 1) === false);
 test(reserve(1, 0) === false);
@@ -50,7 +70,8 @@ interface Preview {
 }
 
 function main(): void {
-    const days: Dinner[] = [dinner(false), dinner(true)];
+    const mainDollars: u8 = 82;
+    const days: Dinner[] = [dinner(false, mainDollars), dinner(true, mainDollars)];
     const links: Link[] = [
         link("ready", "Verified", 1, 1),
         link("unchecked", "Changed", 1, 0),
@@ -61,7 +82,7 @@ function main(): void {
         name: "Alder & Ember",
         address: "12 Alder Lane · North Wharf",
         mainCourse: "Wagyu ribeye",
-        mainDollars: 82,
+        mainDollars: mainDollars,
         days: days,
         links: links
     };

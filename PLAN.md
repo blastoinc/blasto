@@ -150,6 +150,8 @@ The [design notebook](BRAINSTORM.md) collects language proposals, the [Restless 
 
 The [offline source preview](spec/README.md#include-the-restaurant) tests eight combinations of yes or no inputs across two rules. We plan to test the full steps below.
 
+In the [Expo menu](examples/expo/README.md), switch dinner for two from tonight to tomorrow. The food subtotal goes from $196 to $200. Check all six party sizes on both days with each booking link state. Run the exported apps on devices separately.
+
 | What the owners want | What to check before release |
 | --- | --- |
 | A website | Guide the owner through choosing a hosting service. Check the menu, hours and directions on a phone. Check that a guest cannot open the private preview and that only an approved version goes live. |
