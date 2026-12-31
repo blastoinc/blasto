@@ -167,7 +167,8 @@ test('migrations upgrade once, detect drift and roll back an entire failed batch
   const check = new DatabaseSync(path, { readOnly: true })
   try {
     assert.equal(check.prepare('SELECT createdAt FROM bookings WHERE slot = 1').get()?.createdAt, '')
-    assert.equal(check.prepare('SELECT count(*) AS n FROM versions').get()?.n, 2)
+    assert.equal(check.prepare('SELECT count(*) AS n FROM versions').get()?.n, changes.length)
+    assert.equal(check.prepare('SELECT count(*) AS n FROM receipts').get()?.n, 0)
     assert.equal(check.prepare("SELECT name FROM sqlite_master WHERE name = 'extra'").get(), undefined)
   } finally {
     check.close()
@@ -220,6 +221,81 @@ function post(url: string, body: unknown, origin = url, type = 'application/json
 }
 
 const sample = { slot: 1, guest: 'Maya', people: 2 }
+
+function submit(url: string, key: string, body = sample) {
+  return fetch(url + '/api/book', {
+    method: 'POST', headers: { Origin: url, 'Content-Type': 'application/json', 'Idempotency-Key': key },
+    body: JSON.stringify(body),
+  })
+}
+
+test('an exact retry recovers one receipt across workers, servers and restarts', () => temporary(async path => {
+  const first = await openStudio(path)
+  const second = await openStudio(path)
+  const key = 'Saturday-1'
+  let original
+  try {
+    for (const invalid of ['', 'a b', 'a,b', 'x'.repeat(65)]) {
+      assert.equal((await submit(first.url, invalid)).status, 400)
+    }
+    const attempts = await Promise.all([submit(first.url, key), submit(second.url, key)])
+    assert.deepEqual(attempts.map(r => r.status).sort(), [200, 201])
+    original = await attempts[0].json()
+    assert.equal(original.confirmation, 1)
+    assert.equal(original.blocks, 4)
+    assert.equal(typeof original.createdAt, 'string')
+    assert.deepEqual(await attempts[1].json(), original)
+    assert.equal((await submit(second.url, 'another-request')).status, 409)
+  } finally {
+    await Promise.all([first.close(), second.close()])
+  }
+  const app = await openStudio(path)
+  try {
+    for (const change of [{ slot: 3 }, { people: 1 }, { guest: 'Owen' }]) {
+      assert.equal((await submit(app.url, key, { ...sample, ...change })).status, 409)
+    }
+    const again = await submit(app.url, key, { people: 2, guest: 'Maya', slot: 1 })
+    assert.equal(again.status, 200)
+    assert.deepEqual(await again.json(), original)
+    const sessions = await (await fetch(app.url + '/api/sessions')).json()
+    assert.deepEqual(sessions.map((s: { booking: unknown }) => s.booking), [
+      { ...sample, blocks: 4, createdAt: original.createdAt }, null, null,
+    ])
+    const next = await submit(app.url, 'x'.repeat(64), { ...sample, slot: 3 })
+    assert.equal(next.status, 201)
+    assert.equal((await next.json()).confirmation, 2)
+  } finally {
+    await app.close()
+  }
+}))
+
+test('racing different times under one request ID saves only one table', () => temporary(async path => {
+  const app = await openStudio(path)
+  try {
+    const attempts = await Promise.all([1, 2].map(slot => submit(app.url, 'shared', { ...sample, slot })))
+    assert.deepEqual(attempts.map(r => r.status).sort(), [201, 409])
+    const sessions = await (await fetch(app.url + '/api/sessions')).json()
+    assert.equal(sessions.filter((s: { booking: unknown }) => s.booking).length, 1)
+  } finally {
+    await app.close()
+  }
+}))
+
+test('a failed receipt write rolls back the claim and leaves the request reusable', () => temporary(async path => {
+  const app = await openStudio(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("CREATE TRIGGER fail BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'failed'); END")
+    assert.equal((await submit(app.url, 'again')).status, 503)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM bookings').get()?.n, 0)
+    db.exec('DROP TRIGGER fail')
+    assert.equal((await submit(app.url, 'again')).status, 201)
+    assert.equal((await post(app.url, sample)).status, 409)
+  } finally {
+    db.close()
+    await app.close()
+  }
+}))
 
 test('bad input and oversized requests never reserve a table', () => temporary(async path => {
   const app = await openStudio(path)

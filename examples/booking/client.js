@@ -3,9 +3,16 @@ const guest = document.querySelector('#guest')
 const people = document.querySelector('#people')
 const reserve = document.querySelector('#reserve')
 const refresh = document.querySelector('#refresh')
+const retry = document.querySelector('#retry')
 const status = document.querySelector('[role=status]')
 const form = document.querySelector('form')
 let selected
+let pending
+
+function forget() {
+  pending = undefined
+  retry.disabled = retry.hidden = true
+}
 
 function show(message, tone = '') {
   status.textContent = message
@@ -28,6 +35,12 @@ function choose(session) {
 }
 
 function display(sessions) {
+  // Offer a receipt only for a saved table that could be ours. The server
+  // checks the request ID. Matching the guest's name alone proves nothing.
+  const saved = sessions.find(s => s.slot === pending?.request.slot)?.booking
+  retry.disabled = retry.hidden = !(pending && saved &&
+    saved.guest === pending.request.guest && saved.people === pending.request.people)
+  if (!retry.hidden) retry.textContent = 'Retry confirmation for ' + pending.time
   times.replaceChildren()
   for (const session of sessions) {
     const { slot, time, capacity, booking } = session
@@ -40,6 +53,7 @@ function display(sessions) {
     button.append(detail)
     button.disabled = Boolean(booking)
     button.onclick = () => {
+      forget()
       choose(session)
       show('Ready to reserve ' + session.time + '.')
     }
@@ -71,7 +85,12 @@ form.onsubmit = async event => {
   event.preventDefault()
   if (reserve.disabled || !selected) return
   const { slot, time } = selected
-  const body = JSON.stringify({ slot, guest: guest.value, people: Number(people.value) })
+  const request = { slot, guest: guest.value, people: Number(people.value) }
+  await submit({ id: crypto.randomUUID(), time, request })
+}
+
+async function submit(attempt) {
+  const { id, time, request } = attempt
   for (const field of form.elements) field.disabled = true
   // Even a lost response can mean the table was saved. Require a fresh
   // choice before another submission, including after an interrupted read.
@@ -79,16 +98,27 @@ form.onsubmit = async event => {
   show('Reserving…')
   try {
     const response = await fetch('/api/book', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body,
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': id },
+      body: JSON.stringify(request),
     })
-    if (response.status === 409) return load(time + ' was just booked by another guest.', 'error')
-    if (response.status !== 201) throw new Error()
+    if (response.status === 409) {
+      forget()
+      return load(time + ' was just booked by another guest.', 'error')
+    }
+    if (response.status !== 201 && response.status !== 200) throw new Error()
     const booking = await response.json()
-    return load('Confirmed for ' + booking.guest + ' at ' + time + '. ' + booking.blocks + ' clay blocks set aside.', 'success')
+    forget()
+    return load('Confirmed for ' + booking.guest + ' at ' + time + '. ' + booking.blocks +
+      ' clay blocks set aside. Confirmation #' + booking.confirmation + '.', 'success')
   } catch {
+    pending = attempt
     return load('Could not confirm. Check the schedule before trying again.', 'error')
   }
 }
 
+retry.onclick = () => {
+  if (!retry.disabled && pending) return submit(pending)
+}
+guest.onchange = forget
 refresh.onclick = () => load()
 load()

@@ -60,6 +60,10 @@ export async function openStudio(path: string, port = 0) {
     if (req.method !== 'POST' || req.url !== '/api/book') return res.writeHead(404).end()
     if (req.headers.origin !== 'http://' + host) return res.writeHead(403).end()
     if (req.headers['content-type'] !== 'application/json') return res.writeHead(415).end()
+    const requestId = req.headers['idempotency-key']
+    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(requestId))) {
+      return res.writeHead(400).end()
+    }
     let request
     let plan
     try {
@@ -74,8 +78,10 @@ export async function openStudio(path: string, port = 0) {
       return res.writeHead(400).end()
     }
     if (!plan.blocks) return res.writeHead(422).end()
-    const row = { ...request, blocks: plan.blocks, createdAt: new Date().toISOString() }
-    const result = await pool.run({ type: 'book', row })
+    const { slot, guest, people } = request
+    const row = { slot, guest, people, blocks: plan.blocks, createdAt: new Date().toISOString() }
+    const result = await pool.run({ type: 'book', row, requestId })
+    if ('receipt' in result) return json(res, result.created ? 201 : 200, result.receipt)
     if (!('booked' in result)) return res.writeHead(503).end()
     if (!result.booked) return res.writeHead(409).end()
     return json(res, 201, row)

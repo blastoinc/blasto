@@ -86,15 +86,21 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
     // Save the table, then interrupt only the response.
     let saved: number | undefined
     let submitted: unknown
+    let key: string | undefined
+    let receipt: unknown
     await page.route('**/api/book', async route => {
       submitted = route.request().postDataJSON()
-      saved = (await route.fetch()).status()
+      key = route.request().headers()['idempotency-key']
+      const response = await route.fetch()
+      saved = response.status()
+      receipt = await response.json()
       await route.abort()
     }, { times: 1 })
     await page.getByRole('button', { name: 'Reserve table' }).tap()
     await page.getByRole('status').filter({ hasText: 'Could not confirm' }).waitFor()
     assert.deepEqual(submitted, { slot: 3, guest: 'Owen', people: 5 })
     assert.equal(saved, 201)
+    assert.ok(key)
     await assertNoChoice(page)
     const other = pages[0]
     await other.getByRole('button', { name: 'Refresh' }).click()
@@ -104,16 +110,54 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
       assert.ok(await tab.getByRole('button', { name: /9:00 AM/ }).isEnabled())
     }
 
+    // A guest in another tab has no request ID, even with the same details.
+    const retry = page.getByRole('button', { name: 'Retry confirmation for 2:00 PM' })
+    assert.ok(await other.locator('#retry').isHidden())
+    assert.ok(await retry.isEnabled())
+    assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+    await page.route('**/api/sessions', route => route.abort(), { times: 1 })
+    await refresh.tap()
+    await page.getByRole('status').filter({ hasText: 'Could not load times' }).waitFor()
+    assert.ok(await page.locator('#retry').isHidden())
+    await refresh.tap()
+    await retry.waitFor()
+    const response = page.waitForResponse(r => r.url().endsWith('/api/book'))
+    await retry.tap()
+    const replay = await response
+    assert.equal(replay.status(), 200)
+    assert.equal(replay.request().headers()['idempotency-key'], key)
+    assert.deepEqual(replay.request().postDataJSON(), submitted)
+    assert.deepEqual(await replay.json(), receipt)
+    await page.getByRole('status').filter({ hasText: 'Confirmation #2.' }).waitFor()
+    await assertNoChoice(page)
+    assert.ok(await page.locator('#retry').isHidden())
+
+    // Another tab submits the same name and group size, but never reaches the server.
+    await other.getByRole('button', { name: /9:00 AM/ }).click()
+    await other.getByLabel('Demo guest').selectOption('Owen')
+    await other.route('**/api/book', route => route.abort(), { times: 1 })
+    await other.getByRole('button', { name: 'Reserve table' }).click()
+    await other.getByRole('status').filter({ hasText: 'Could not confirm' }).waitFor()
+    assert.ok(await other.locator('#retry').isHidden())
+
     // An interrupted request may also leave the table open. Recheck before retrying.
     await morning.tap()
     await page.route('**/api/book', route => route.abort(), { times: 1 })
     await page.getByRole('button', { name: 'Reserve table' }).tap()
     await page.getByRole('status').filter({ hasText: 'Could not confirm' }).waitFor()
     await assertNoChoice(page)
+    assert.ok(await page.locator('#retry').isHidden())
     assert.ok(await morning.isEnabled())
     await morning.tap()
     assert.equal(await reserve(page), 201)
     await page.getByRole('status').filter({ hasText: 'Confirmed for' }).waitFor()
+    await other.getByRole('button', { name: 'Refresh' }).click()
+    const conflict = other.waitForResponse(r => r.url().endsWith('/api/book'))
+    await other.getByRole('button', { name: 'Retry confirmation for 9:00 AM' }).click()
+    assert.equal((await conflict).status(), 409)
+    await other.getByRole('status').filter({ hasText: 'just booked by another guest' }).waitFor()
+    await assertNoChoice(other)
+    assert.ok(await other.locator('#retry').isHidden())
     await refresh.tap()
     await page.getByRole('status').filter({ hasText: 'All tables are booked.' }).waitFor()
     await assertNoChoice(page)

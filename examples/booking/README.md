@@ -9,8 +9,20 @@ another time.
 
 Choose a time to enable **Group size** and **Reserve table**. Refresh
 keeps your group size if the time is still open. After a booking attempt
-or a failed refresh, choose a time again. If the confirmation is lost,
-check the schedule first. The table may already be yours.
+or a failed refresh, choose a time again for a new reservation.
+
+## Recover a lost confirmation
+
+Suppose the studio saved your 2:00 PM table but the reply never arrived.
+Stay on the page. If the app finds a matching guest and group size at that
+time, choose **Retry confirmation for 2:00 PM**. The studio checks the
+request ID and returns the original confirmation number. Another guest
+with the same name and group size still needs their own confirmation.
+
+If the schedule failed to load, use **Refresh** in the app. An open table
+requires a new choice. The page keeps the pending request in memory.
+Changing the guest, choosing a time or reloading the whole page clears
+the retry. The saved reservation stays in the database.
 
 ## Run locally
 
@@ -41,7 +53,8 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
 1. [Blasto](studio.blasto) sets table sizes, checks the group and assigns
    two blocks of clay per guest. The [build](build.mjs) generates WebAssembly,
    its loader and TypeScript declarations in `kit`. The server loads that
-   module locally. The browser sends only the slot, sample guest and group size.
+   module locally. The browser sends the slot, sample guest and group size
+   as JSON and a fresh request ID in the `Idempotency-Key` header.
 2. The [server](server.mts) checks the request against the generated types
    and runs the rule. It passes a valid booking to a [pool](pool.mts) with
    two worker threads. Each [worker](worker.mts) reuses one SQLite connection.
@@ -51,7 +64,8 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
    even when guests reserve the last table first.
 3. A single insert claims the slot. SQLite's primary key prevents two winners
    even across separate servers. The winner gets HTTP 201 and the other
-   request gets 409. If a response is lost, refresh to check the table.
+   request gets 409. For a request with an ID, the worker saves the booking
+   and its numbered receipt in one transaction.
 4. On startup the [migration runner](migrate.mts) enables WAL mode and
    upgrades the schema before opening the pool. Append trusted SQL strings
    to `changes`. Keep old entries unchanged. The runner checks their SHA-256
@@ -64,6 +78,26 @@ database per operation. A full queue or database failure returns 503.
 The server limits connections to 32 and booking bodies to 512 bytes.
 These limits suit a local exercise. The sample has no access control,
 multi-day schedule or cancellation flow.
+
+### Retry from a client
+
+Keep the same `Idempotency-Key` and send the same three values to
+`POST /api/book`. The key is case-sensitive and accepts 1 to 64 ASCII
+letters, digits, underscores or hyphens. Use a different ID for each
+new reservation. The browser uses `crypto.randomUUID()` on loopback.
+
+| Request | Result |
+| --- | --- |
+| First successful reservation with a key | 201 with the booking and its `confirmation` number |
+| Same saved key and details, including after restart | 200 with the original confirmation and `createdAt` |
+| Same saved key with another valid time, guest or group size | 409 with all tables unchanged |
+| Different key for a taken table | 409 |
+| Invalid key | 400 |
+
+Only successful claims save a key. The schedule omits keys and confirmation
+numbers. Older clients can still omit the header. They get the original
+201 response without a confirmation number and 409 if they repeat the claim.
+Keep using sample data. A request ID does not establish identity.
 
 ## Check the example
 
@@ -94,8 +128,8 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 The Node tests [read the next page of cups](../../tools/sql-builder/README.md#read-the-next-page)
 after earlier rows change. They also check type errors, bound values,
 upgrades, rollback, queue limits, invalid requests and competing servers.
-Each browser checks
-two guests at desktop and phone widths. It interrupts a schedule read,
-drops a confirmation after a real local save and interrupts a second request
-before it reaches the server. Each time the guest has to choose again.
+Each browser checks two guests at desktop and phone widths. It interrupts
+a schedule read, drops a confirmation after a real local save and recovers
+the same receipt. It also interrupts a second request before it reaches
+the server and checks that the table stays open.
 The small screen uses simulated touch. Check physical devices separately.

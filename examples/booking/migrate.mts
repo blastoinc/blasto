@@ -10,6 +10,11 @@ export const changes = [
     blocks INTEGER NOT NULL CHECK (blocks BETWEEN 1 AND 12)
   ) STRICT`,
   "ALTER TABLE bookings ADD COLUMN createdAt TEXT NOT NULL DEFAULT ''",
+  `CREATE TABLE receipts (
+    confirmation INTEGER PRIMARY KEY,
+    requestId TEXT NOT NULL UNIQUE,
+    slot INTEGER NOT NULL UNIQUE REFERENCES bookings(slot)
+  ) STRICT`,
 ] as const
 
 export function migrate(path: string, steps: readonly string[] = changes) {
