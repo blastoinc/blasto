@@ -1,0 +1,23 @@
+interface Drink {
+    name: string;
+    cents: u32;
+}
+
+function price(menu: Map<u32, Drink>, number: u32): string {
+    if (const drink = menu.get(number)) {
+        return `${drink.name} costs ${drink.cents} cents.`;
+    } else {
+        return "Choose a number on the menu.";
+    }
+}
+
+function main(): void {
+    const menu = new Map<u32, Drink>();
+    menu.set(2, { name: "Milk", cents: 125 });
+    menu.set(1, { name: "Tea", cents: 150 });
+    for (const [number, item] of menu.entries()) {
+        console.log(number, ". ", item.name);
+    }
+    console.log(price(menu, 1));
+    console.log(price(menu, 3));
+}
