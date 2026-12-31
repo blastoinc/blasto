@@ -139,6 +139,10 @@ Write a decimal point for a `float`, as in `3.0`. A plain `3` is a whole number,
 
 A float works in `main` inputs, helpers, lists, interfaces, tests and JSON. In the source preview, a [browser function](cli.md#pass-values-between-javascript-and-blasto) can take and return one. A route cannot.
 
+## Work with pickup times and prices
+
+The [pickup ticket](../../examples/calendar-money/README.md) uses three local libraries from the source preview after 0.8.0. Add 35 minutes to a Gregorian date and time, multiply prices in hundredths and check the currency before adding a fee. Prices round ties away from zero. The calendar uses fixed 24-hour days.
+
 ## Count by name with a Map
 
 A `Map` stores a value for each key. This program counts the votes for each snack.
