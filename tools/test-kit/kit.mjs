@@ -14,6 +14,19 @@ function shape(item, keys) {
 const u32 = n => Number.isInteger(n) && n >= 0 && n <= 4294967295
 const label = name => typeof name === 'string' && name.trim().length > 0
 
+// A single decimal spelling per value keeps snapshots stable. The browser
+// adapter also checks signedness and the exact range of the chosen parameter.
+function integer(arg, name) {
+  const digits = arg.$bigint
+  requireThat(shape(arg, ['$bigint']) && typeof digits === 'string' &&
+    /^(0|-?[1-9][0-9]{0,19})$/.test(digits),
+  `${name}: expected $bigint to contain a decimal integer string`)
+  const value = BigInt(digits)
+  requireThat(value >= -9223372036854775808n && value <= 18446744073709551615n,
+    `${name}: $bigint is outside the 64-bit range`)
+  return value
+}
+
 export function validate(suite) {
   requireThat(shape(suite, ['requireCoverage', 'cases']) &&
     Array.isArray(suite.requireCoverage) && suite.requireCoverage.every(label) &&
@@ -26,6 +39,7 @@ export function validate(suite) {
     requireThat(!seen.has(item.name), `Duplicate case: ${item.name}`)
     seen.add(item.name)
     for (const arg of item.args) {
+      if (Object.hasOwn(arg ?? {}, '$bigint')) integer(arg, item.name)
       if (!Object.hasOwn(arg ?? {}, '$mock')) continue
       requireThat(shape(arg, ['$mock']) && Array.isArray(arg.$mock) &&
         arg.$mock.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(u32)),
@@ -49,6 +63,7 @@ export function checkCoverage(report, required) {
 export function capture(api, { name, call, args }) {
   const pending = []
   const inputs = args.map((arg, index) => {
+    if (Object.hasOwn(arg ?? {}, '$bigint')) return integer(arg, name)
     if (!Object.hasOwn(arg ?? {}, '$mock')) return arg
     let next = 0
     const expected = arg.$mock
@@ -77,8 +92,9 @@ function readSnapshot(path) {
 
 export function compare(path, results, update) {
   const schema = 'blasto.snapshot.v1'
-  // Serialize before touching disk. A bigint result needs a string wrapper in Blasto.
-  const text = JSON.stringify({ schema, results }, null, 2) + '\n'
+  // A tagged result stays distinct from a string or a rounded JSON number.
+  const encode = (_, value) => typeof value === 'bigint' ? { $bigint: String(value) } : value
+  const text = JSON.stringify({ schema, results }, encode, 2) + '\n'
   const previous = readSnapshot(path)
   if (previous !== undefined) {
     const saved = JSON.parse(previous)

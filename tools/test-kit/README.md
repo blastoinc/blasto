@@ -44,9 +44,39 @@ For a trusted local app named `shop.blasto`, add `shop.cases.json` next to it. K
 ```
 
 - `requireCoverage` lists helpers the ordinary tests must call at least once. An unknown or uncalled name fails the check. Use an empty list to report coverage without a minimum. Helper counts do not measure branches or lines.
-- Each case has a unique name, the name of an exported browser calculation and its arguments in order. Use JSON values. Expose 64-bit integers through a string wrapper because their JavaScript type is `bigint`.
+- Each case has a unique name, the name of an exported browser calculation and its arguments in order. Use JSON values. For a single 64-bit integer, use the tag below.
 - `$mock` stands for one synchronous `(drink: u32) => u32` callback. Each pair gives the expected input and the value to return. The first lookup must request drink 1 and gets 125. The second must request drink 2 and gets 150. Use `[]` for a callback that must never run. Each callback has its own sequence, reset for every case. Missing, extra or out-of-order calls fail.
 - Use fixed, synthetic data. Cases contain data only. Run reviewed sources on a trusted machine. The kit invokes the compiler with offline package resolution and loads the generated JavaScript and Wasm locally.
+
+## Check ticket numbers and refunds
+
+The [ticket desk](example/tickets.blasto) gives out ticket 42 after 41.
+If the desk takes in 100 cents and refunds 125, the day's total is −25 cents.
+Run the [two cases](example/tickets.cases.json) from this folder.
+
+```sh
+node run.mjs example/tickets.blasto
+```
+
+Expect this result.
+
+```text
+2 tests passed. Called 2 of 2 helpers.
+nextTicket × 1, refund × 1
+2 snapshots matched.
+```
+
+Write a `u64` or `i64` argument as `{"$bigint": "41"}`. This keeps every
+digit when a ticket number grows too large for an ordinary JavaScript number.
+The [snapshot](example/tickets.snap.json) uses the same tag for the answer.
+A change to plain text or an ordinary number will fail the comparison.
+
+Use decimal digits in quotes, with a minus sign for negative values. Write
+zero as `"0"`. Leave out spaces, a plus sign and leading zeros. The browser
+adapter checks the range for each parameter. Use these tags only for
+individual arguments and results. The browser adapter still requires a
+different representation for 64-bit fields inside records or lists.
+The ticket example assumes the result of each calculation fits its type.
 
 ## Review a change
 

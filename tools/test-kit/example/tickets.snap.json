@@ -1,0 +1,17 @@
+{
+  "schema": "blasto.snapshot.v1",
+  "results": [
+    {
+      "name": "Ticket after 41",
+      "value": {
+        "$bigint": "42"
+      }
+    },
+    {
+      "name": "Refund exceeds today's sales",
+      "value": {
+        "$bigint": "-25"
+      }
+    }
+  ]
+}

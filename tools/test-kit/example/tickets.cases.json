@@ -1,0 +1,15 @@
+{
+  "requireCoverage": ["nextTicket", "refund"],
+  "cases": [
+    {
+      "name": "Ticket after 41",
+      "call": "nextTicket",
+      "args": [{"$bigint": "41"}]
+    },
+    {
+      "name": "Refund exceeds today's sales",
+      "call": "refund",
+      "args": [{"$bigint": "100"}, {"$bigint": "125"}]
+    }
+  ]
+}
