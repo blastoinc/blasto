@@ -16,11 +16,13 @@ The combined checks passed 631 compiler tests and 126 CLI tests. Three helper pr
 
 ## Build a library for a phone
 
-The [price callers](examples/managed/README.md) also work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. These adapters cover the example signature. Other signatures and operating systems need separate checks.
-
 Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.
 
 Linux checks built both Android archives, the iPhone archive and both simulator archives. Their headers match and the bridge objects have the expected CPU type and price symbol. The C caller passed with a host static library. Synthetic packaging tests check the assembly steps. Final platform linking, signing and device checks remain open.
+
+## Call a native helper from Python, Java and C#
+
+The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. These adapters cover the example signature. Other signatures and operating systems need separate checks.
 
 ## Start a calculation in a native worker
 
