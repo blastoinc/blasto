@@ -403,11 +403,14 @@ pub(super) const CLI: &[CliDoc] = &[
         examples: &["blasto new --list-templates"],
     },
     CliDoc {
-        command: "blasto watch <file.blasto>",
-        summary: "Rebuild a local native program after a save. Press Enter to stop.",
+        command: "blasto watch <file.blasto> [--target wasm32-wasip1]",
+        summary: "Rebuild a local program on save without running it. Press Enter to stop.",
         category: "project",
-        flags: &[],
-        examples: &["blasto watch src/main.blasto"],
+        flags: &[flag("--target", "Build a WASI command with wasm32-wasip1. Omit for native code.")],
+        examples: &[
+            "blasto watch examples/tickets.blasto",
+            "blasto watch examples/market/main.blasto --target wasm32-wasip1",
+        ],
     },
     CliDoc {
         command: "blasto doctor",

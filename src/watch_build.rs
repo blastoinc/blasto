@@ -45,9 +45,16 @@ fn build(program: &Project, scratch: &Scratch, options: &Options) -> Result<Path
 }
 
 pub(crate) fn run(args: Vec<String>) -> Result<ExitCode, String> {
-    let usage = "usage: blasto watch <file.blasto>";
-    let [file] = args.as_slice() else {
-        return Err(usage.into());
+    let usage = "usage: blasto watch <file.blasto> [--target wasm32-wasip1]";
+    let (file, target) = match args.as_slice() {
+        [file] => (file, None),
+        [file, flag, target] if flag == "--target" && target == "wasm32-wasip1" => {
+            (file, Some(target.clone()))
+        }
+        [flag, target, file] if flag == "--target" && target == "wasm32-wasip1" => {
+            (file, Some(target.clone()))
+        }
+        _ => return Err(usage.into()),
     };
     let file = Path::new(file);
     if file.extension().is_none_or(|ext| ext != "blasto") || file.to_string_lossy().starts_with('-')
@@ -63,6 +70,7 @@ pub(crate) fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let entry = root.join(file.file_name().unwrap());
     let options = Options {
         source: entry.clone(),
+        target,
         incremental: true,
         ..Options::default()
     };
