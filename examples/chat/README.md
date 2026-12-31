@@ -29,7 +29,7 @@ By default, stopping the server clears the room. To keep up to 20 recent notes b
 3. With saving on, a local file replacement finishes before the server shares the note. The host sends a server-sent event to each tab at `/events` and returns the note ID to the sender over the socket. Only that acknowledgment clears the draft. After a lost acknowledgment, check the room before sending again.
 4. The browser reconnects the WebSocket and the event stream independently. If the stream resumes with a known `Last-Event-ID`, the host sends just the notes after that ID. A new reader or an expired ID gets a snapshot of the last 20 notes. Older messages are gone.
 
-Each connection may send eight messages per one-second window. The server limits a WebSocket message to 2,048 bytes and accepts up to eight sockets and eight event streams. A browser can impose a lower connection limit. This single-process example uses synchronous local writes and has no account checks, cross-process coordination or crash recovery guarantee.
+The [chat rules](../../spec/examples/chat.blastospec) describe the expected behavior. Each connection may send eight messages per one-second window. The server limits a WebSocket message to 2,048 bytes and accepts up to eight sockets and eight event streams. A browser can impose a lower connection limit. This single-process example uses synchronous local writes and has no account checks, cross-process coordination or crash recovery guarantee.
 
 ## Run the host and browser checks
 
