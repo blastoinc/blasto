@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pause only for three guests
+
+At the first [ticket sale](tools/debugger/README.md#stop-only-for-three-guests) prompt, set `break 11 if guests === 3` and continue. The sale for two prints 10. The debugger pauses on the sale for three. Step over the calculation to see 15.
+
+The native debugger checks names against the values available before the chosen line. It compares the same display used by `print` to an integer or Boolean. It runs no expressions from the prompt. A rejected edit keeps the previous breakpoint. Use ordinary breakpoints with `--no-values`.
+
+The [command tests](tools/debugger/test.py) checked both 64-bit limits, repeated visits, missing names, replacement, clearing and stops inside helpers. A separate loop stopped at 64 selected values in 512 visits. Stepping through 27 examples preserved their normal output. This preview still requires small, trusted, synchronous CLI programs.
+
 ## Resume after the last cup on a page
 
 Read cups 1 and 3, then add cup 2. Skipping two rows now shows cup 3 again. The [SQLite builder](tools/sql-builder/README.md#read-the-next-page) can take `after: 3` to show cups 4 and 5. The cursor must match the sort column. It uses the same checks and bound parameters as row values. Offsets still work for jumping ahead in a stable list.

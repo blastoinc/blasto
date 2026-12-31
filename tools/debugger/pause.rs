@@ -1,6 +1,6 @@
 // Compiled directly into the temporary native program by debug.py.
 use std::cell::RefCell;
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::fmt::Debug;
 use std::io::{self, Write};
 
@@ -15,7 +15,31 @@ struct Session {
     calls: Vec<Frame>,
     serial: u64,
     through: u64,
-    points: BTreeSet<usize>,
+    points: BTreeMap<usize, Breakpoint>,
+}
+
+enum Breakpoint {
+    Always,
+    When { name: String, expected: String },
+}
+
+impl Breakpoint {
+    fn matches(&self, locals: &[(&str, &dyn Debug)]) -> bool {
+        match self {
+            Self::Always => true,
+            // Compare exactly what print would show. Never evaluate a command as code.
+            Self::When { name, expected } => locals
+                .iter()
+                .any(|(key, value)| key == name && format!("{value:?}") == *expected),
+        }
+    }
+}
+
+fn literal(text: &str) -> bool {
+    matches!(text, "true" | "false")
+        || text.parse::<i128>().is_ok_and(|n| {
+            (i64::MIN as i128..=u64::MAX as i128).contains(&n) && n.to_string() == text
+        })
 }
 
 thread_local! {
@@ -23,7 +47,7 @@ thread_local! {
         calls: Vec::new(),
         serial: 0,
         through: u64::MAX,
-        points: BTreeSet::new(),
+        points: BTreeMap::new(),
     }) };
 }
 
@@ -56,6 +80,48 @@ fn show(line: usize) {
     );
 }
 
+fn edit_breakpoint(
+    points: &mut BTreeMap<usize, Breakpoint>,
+    command: &str,
+    at: &str,
+    condition: &[&str],
+) {
+    let Ok(n) = at.parse::<usize>() else {
+        eprintln!("Use a line number.");
+        return;
+    };
+    let Some((_, names)) = STOPS.iter().find(|(number, _)| *number == n) else {
+        eprintln!("No stop on line {n}. Use list to see available lines.");
+        return;
+    };
+    match (command, condition) {
+        ("clear", []) => {
+            points.remove(&n);
+            eprintln!("Cleared line {n}");
+        }
+        ("clear", _) => eprintln!("Use clear N."),
+        (_, []) => {
+            points.insert(n, Breakpoint::Always);
+            eprintln!("Breakpoint on line {n}");
+        }
+        (_, ["if", name, "===", expected]) if literal(expected) => {
+            if !names.contains(name) {
+                eprintln!("No visible value named {name} on line {n}");
+                return;
+            }
+            points.insert(
+                n,
+                Breakpoint::When {
+                    name: (*name).into(),
+                    expected: (*expected).into(),
+                },
+            );
+            eprintln!("Breakpoint on line {n} if {name} === {expected}");
+        }
+        _ => eprintln!("Use break N if NAME === VALUE with an integer, true or false."),
+    }
+}
+
 pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
     SESSION.with_borrow_mut(|session| {
         let Session { calls, through, points, .. } = session;
@@ -64,7 +130,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
         let id = frame.id;
         // A second call on the same source line can reuse the stack depth.
         // Only the original call and its callers have IDs at or below its ID.
-        if id > *through && !points.contains(&line) {
+        if id > *through && !points.get(&line).is_some_and(|point| point.matches(locals)) {
             return;
         }
         let _ = io::stdout().flush();
@@ -93,20 +159,8 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                     *through = 0;
                     return;
                 }
-                ["b" | "break" | "clear", at] => {
-                    let Ok(n) = at.parse::<usize>() else {
-                        eprintln!("Use a line number.");
-                        continue;
-                    };
-                    if !STOPS.contains(&n) {
-                        eprintln!("No stop on line {n}. Use list to see available lines.");
-                    } else if words[0] == "clear" {
-                        points.remove(&n);
-                        eprintln!("Cleared line {n}");
-                    } else {
-                        points.insert(n);
-                        eprintln!("Breakpoint on line {n}");
-                    }
+                [cmd @ ("b" | "break" | "clear"), at, condition @ ..] => {
+                    edit_breakpoint(points, cmd, at, condition);
                 }
                 ["stack"] => {
                     for (index, call) in calls.iter().rev().enumerate() {
@@ -117,13 +171,16 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                     }
                 }
                 ["list"] => {
-                    for n in STOPS {
+                    for (n, _) in STOPS {
                         eprint!(
                             "{}{}",
                             if *n == line { ">" } else { " " },
-                            if points.contains(n) { "*" } else { " " }
+                            if points.contains_key(n) { "*" } else { " " }
                         );
                         show(*n);
+                        if let Some(Breakpoint::When { name, expected }) = points.get(n) {
+                            eprintln!("        if {name} === {expected}");
+                        }
                     }
                 }
                 ["p" | "print", name] => {
@@ -140,7 +197,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                 }
                 ["q" | "quit"] => std::process::exit(0),
                 _ => eprintln!(
-                    "step | next | finish | stack | continue | break N | clear N | list | print NAME | locals | quit"
+                    "step | next | finish | stack | continue | break N [if NAME === VALUE] | clear N | list | print NAME | locals | quit"
                 ),
             }
         }

@@ -45,6 +45,91 @@ class Debugger(unittest.TestCase):
             self.assertIn(expected, trace)
             trace = trace.split(expected, 1)[1]
 
+    def test_skip_the_first_sale_and_stop_on_three_guests(self):
+        commands = ("break 11\nbreak 11 if guests === 3\nlist\ncontinue\nprint guests\n"
+                    "next\nprint total\nclear 11\nlist\ncontinue\n")
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        listed, cleared = result.stderr.split("Cleared line 11")
+        self.assertIn(" * 11 | const total = cost(guests);\n        if guests === 3\n", listed)
+        self.assertEqual(listed.count("debug>  11 | const total"), 1)
+        self.assertIn("guests = 3\n", listed)
+        self.assertIn("total = 15\n", listed)
+        self.assertNotIn("if guests", cleared)
+        self.assertNotIn("* 11", cleared)
+
+    def test_invalid_edits_preserve_the_condition_at_the_target_line(self):
+        bad = ["== 2", "=== +2", "=== 02", "=== -0", "=== 2.0", "=== 1 + 1",
+               "=== -9223372036854775809", "=== 18446744073709551616"]
+        commands = ("b 11 if guests === 3\nb 11 if total === 10\nclear 11 if guests === 3\n"
+                    + "".join(f"b 11 if guests {expr}\n" for expr in bad)
+                    + "c\np guests\nc\n")
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn("No visible value named total on line 11", result.stderr)
+        self.assertIn("Use clear N.", result.stderr)
+        self.assertEqual(result.stderr.count("Use break N if"), len(bad))
+        self.assertIn("guests = 3\n", result.stderr)
+        self.assertEqual(result.stderr.count("11 | const total"), 1)
+
+    def test_condition_inside_next_and_finish(self):
+        commands = ("b 11\nb 2 if guests === 3\nb 3 if guests === 3\nc\nn\np total\n"
+                    "c\nn\nstack\nfinish\np price\nfinish\np total\nc\n")
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertEqual(result.stderr.count("2 | const price"), 1)
+        self.assertIn("#0 cost at line 2\n#1 main at line 11", result.stderr)
+        self.assertIn("total = 10\n", result.stderr)
+        self.assertIn("price = 5\n", result.stderr)
+        self.assertIn("total = 15\n", result.stderr)
+
+    def test_compare_large_integers_and_keep_text_distinct(self):
+        self.file.write_text("""function main(): void {
+    const ticket: u64 = 18446744073709551615;
+    const refund: i64 = -9223372036854775808;
+    const label = "3";
+    console.log(label);
+}
+""")
+        commands = ("b 3 if ticket === 18446744073709551615\n"
+                    "b 4 if refund === -9223372036854775808\n"
+                    "b 5 if label === 3\nc\np ticket\nc\np refund\nc\n")
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "3\n")
+        self.assertIn("debug> ticket = 18446744073709551615\n", result.stderr)
+        self.assertIn("debug> refund = -9223372036854775808\n", result.stderr)
+        self.assertNotIn("5 | console.log", result.stderr)
+
+    def test_signed_boolean_and_repeated_conditions(self):
+        self.file.write_text("""function main(): void {
+    let n: i32 = -2;
+    while (n < 2) {
+        const free = n < 0;
+        console.log(free);
+        n++;
+    }
+}
+""")
+        result = session(self.file, "b 4 if n === -1\nb 5 if free === false\nc\np n\nc\np n\nc\np n\nc\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "true\ntrue\nfalse\nfalse\n")
+        self.assertEqual(result.stderr.count("4 | const free"), 1)
+        self.assertEqual(result.stderr.count("5 | console.log"), 2)
+        for n in [-1, 0, 1]:
+            self.assertIn(f"debug> n = {n}\n", result.stderr)
+
+    def test_no_values_keeps_plain_breakpoints(self):
+        result = session(HERE / "tickets.blasto", "b 11\nb 11 if guests === 3\nc\nc\nc\n",
+                         options=["--no-values"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn("No visible value named guests on line 11", result.stderr)
+        self.assertEqual(result.stderr.count("11 | const total"), 2)
+
     def test_next_and_finish_respect_breakpoints(self):
         # First call runs in full. The second hits an explicit breakpoint even
         # though we asked to step over the call. Finish stops in the caller.

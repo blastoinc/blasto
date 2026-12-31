@@ -33,6 +33,34 @@ continue
 
 Line 11 calls `cost`. The first stop shows `guests = 2`. Stepping into the helper takes you to lines 2 and 3, where you can inspect `price = 5`. One more step returns to line 12 with `total = 10`. Continue to see `10` and stop at line 11 again with `guests = 3`. Clear the breakpoint and continue to print `15` and finish.
 
+## Stop only for three guests
+
+Start a fresh session with the same ticket program. The first sale prints
+`10` without a pause on line 11. The second sale stops there with
+`guests = 3`. Step over the calculation to see `total = 15`.
+
+```text
+break 11 if guests === 3
+continue
+print guests
+next
+print total
+continue
+```
+
+The debugger checks which names are visible **before the chosen line runs**.
+On line 11 you can use `guests`. To check `total`, choose line 12.
+Write spaces around `===`. The comparison uses the exact text shown by
+`print` for a whole number, `true` or `false`. For example, a string shown
+as `"3"` does not match `3`. Use decimal digits with a minus sign for
+negative numbers, without extra leading zeros. Values range from the
+smallest `i64` to the largest `u64`. Conditions require value inspection.
+
+Use `list` to see each condition. A new breakpoint on the same line
+replaces the old one. A rejected change leaves it in place. While running
+with `continue`, a matching condition pauses on every visit. Stepping still
+stops at its usual lines, even if a condition there is false.
+
 ## Step over a call
 
 Start the same session again. This time, skip the calculation for the first sale and inspect it for the second.
@@ -65,6 +93,7 @@ Use `finish` to return to line 12 with `total = 15`. A breakpoint inside a helpe
 | --- | --- |
 | `list` | Show available lines. `>` marks the current line and `*` marks breakpoints. |
 | `break N` or `b N` | Stop every time execution reaches line N. |
+| `break N if NAME === VALUE` | Stop when the displayed value matches. The short form starts with `b`. |
 | `clear N` | Remove that breakpoint. |
 | `step` or `s` | Run to the next available line, including inside called helpers. |
 | `next` or `n` | Run to the next stop in this call or one of its callers. |
@@ -90,4 +119,4 @@ Each candidate needs another compiler invocation. Use files of up to 256 lines a
 
 ## Run the checks
 
-With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes, repeated stops, recursive calls and breakpoints during stepping, quit before printing, and reject unsupported programs.
+With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes, repeated stops, recursive calls and conditional breakpoints during stepping, quit before printing, and reject unsupported programs.

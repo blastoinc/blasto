@@ -71,6 +71,7 @@ def instrument(code, locations, inspect):
     # Rust checks the scope and Debug implementation of every borrow.
     lines = code.split("\n")
     scopes = {}
+    stops = {}
     for index, original in enumerate(lines):
         header = HEADER.match(original)
         if header:
@@ -90,7 +91,8 @@ def instrument(code, locations, inspect):
                 for level, bindings in scopes.items():
                     if level <= depth:
                         names.update(bindings)
-            refs = ", ".join(f'("{name}", &v_{name})' for name in sorted(names))
+            stops[number] = sorted(names)
+            refs = ", ".join(f'("{name}", &v_{name})' for name in stops[number])
             # Keep each generated line in place for the compiler's panic hook.
             lines[index] = f"blasto_debug::stop({number}, &[{refs}]); " + original
         local = re.match(r"^ +let (?:mut )?v_(\w+)\b", original)
@@ -99,9 +101,14 @@ def instrument(code, locations, inspect):
         loop = re.match(r"^ +(?:\{ let mut |for (?:mut )?)v_(\w+)\b", original)
         if loop:
             scopes.setdefault(indent + 4, set()).add(loop[1])
-    stops = sorted(line for line, _ in locations.values())
+    # Validate conditions against the target line, even from a different call.
+    entries = []
+    for number, names in sorted(stops.items()):
+        labels = ", ".join(f'"{name}"' for name in names)
+        entries.append(f"({number}, &[{labels}])")
+    table = "const STOPS: &[(usize, &[&str])] = &[" + ", ".join(entries) + "];"
     runtime = Path(__file__).with_name("pause.rs").read_text(encoding="utf-8")
-    return "\n".join(lines) + f"\nmod blasto_debug {{ const STOPS: &[usize] = &{stops};\n" + runtime + "}\n"
+    return "\n".join(lines) + "\nmod blasto_debug { " + table + "\n" + runtime + "}\n"
 
 
 def debug(args):

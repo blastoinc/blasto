@@ -32,7 +32,7 @@ The limit counts loop iterations. Set separate host limits for time and memory. 
 
 ## Pause a local program
 
-**Source preview after 0.8.0.** In a trusted checkout, [pause a ticket sale](https://github.com/blastoinc/blasto/tree/main/tools/debugger). Try a breakpoint, inspect the guest count and use `next` to step over a helper. Inside a helper, `stack` shows the callers and `finish` runs to a stop in a caller. The debugger uses a temporary native build. It supports small synchronous CLI files without imports or standard input.
+**Source preview after 0.8.0.** In a trusted checkout, [pause a ticket sale](https://github.com/blastoinc/blasto/tree/main/tools/debugger). At the first prompt, enter `break 11 if guests === 3` and then `continue` to skip the two-ticket sale. Use `next` to step over the price calculation and `print total` to see 15. Inside a helper, `stack` shows the callers and `finish` runs to a stop in a caller. The debugger uses a temporary native build. It supports small synchronous CLI files without imports or standard input.
 
 ## Choose a starter
 
