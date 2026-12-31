@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 2,
+  "revision": 3,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -17,6 +17,7 @@
     { "id": "list", "rule": "A worker lists saved bookings in ascending slot order, regardless of when each booking arrived.", "severity": "must" },
     { "id": "read", "rule": "GET /api/sessions returns three sessions with their saved bookings or null.", "severity": "must" },
     { "id": "claim", "rule": "POST /api/book accepts a same-origin JSON request with slot, guest and people. Return 201 to the winner and 409 on conflict. Competing servers must agree on a single saved winner.", "severity": "must" },
+    { "id": "choice", "rule": "The page starts with no selected time. Enable Reserve table and Group size only after the guest chooses an open time. A refresh keeps a choice and group size if the time is still open. After a submission, a failed schedule read or a refresh that finds the chosen time taken, require a new choice. Never select another time automatically.", "severity": "must" },
     { "id": "pool", "rule": "Use two worker connections and at most eight waiting operations. Reject excess work with 503.", "severity": "must" },
     { "id": "rollback", "rule": "Apply all pending migrations in one transaction or leave the previous schema and rows unchanged.", "severity": "must" }
   ],

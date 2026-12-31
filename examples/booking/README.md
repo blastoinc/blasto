@@ -4,7 +4,13 @@ Open the Saturday workshop in two tabs. Choose **11:00 AM** and **3 people**
 in both. Leave Maya in the first tab and choose Owen in the second. Select
 **Reserve table** in each tab without refreshing. One group gets the table
 and six blocks of clay. The other learns that someone just booked it.
-Refreshing shows the same guest in both tabs.
+Refreshing shows the same guest in both tabs. Neither tab switches to
+another time.
+
+Choose a time to enable **Group size** and **Reserve table**. Refresh
+keeps your group size if the time is still open. After a booking attempt
+or a failed refresh, choose a time again. If the confirmation is lost,
+check the schedule first. The table may already be yours.
 
 ## Run locally
 
@@ -76,7 +82,18 @@ If Chromium is already installed, skip the download and set
 `CHROMIUM_PATH` to its executable. Set `BLASTO` to a compiler path to
 override `blasto` for npm scripts.
 
+The browser check uses Chromium with its sandbox enabled. To include
+Firefox and Playwright WebKit, run these commands in Bash. You can set
+`FIREFOX_PATH` and `WEBKIT_PATH` to matching Playwright builds.
+
+```sh
+npx playwright install chromium firefox webkit
+BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
+```
+
 The Node tests check ordered pages, type errors, bound values, upgrades, rollback,
-queue limits, invalid requests and competing servers. Chromium checks two
-guests on desktop and mobile widths, reloads the winning booking and tries
-Refresh after an interrupted request.
+queue limits, invalid requests and competing servers. Each browser checks
+two guests at desktop and phone widths. It interrupts a schedule read,
+drops a confirmation after a real local save and interrupts a second request
+before it reaches the server. Each time the guest has to choose again.
+The small screen uses simulated touch. Check physical devices separately.

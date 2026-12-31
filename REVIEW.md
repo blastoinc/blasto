@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Choose the next workshop time
+
+The [booking page](examples/booking/README.md) used to select the first free table if a chosen time disappeared. In a local test, the server saved 11 AM for four people. When the confirmation was lost, the page enabled a second reservation for 9 AM and two people. Chromium, Firefox and Playwright WebKit all reproduced the change.
+
+The page now starts with no time selected. A refresh keeps an available time and its group size. A submission, a failed schedule read or a refresh that finds the time taken clears the choice. The [browser tests](examples/booking/browser.mts) checked competing guests, a lost reply after a save, a request interrupted before the save and booking the last table. A separate run of the original example left the other times unselected in all three engines. The host still uses local SQLite and sample names. Guests should check the schedule after a lost reply. Real accounts, physical devices and production databases remain outside these checks.
+
 ## Rename a variable inside one match arm or callback
 
 In [the seat count](examples/outcomes.blasto), rename `left` in `Result.Ok(left)` to `remaining`. The editor updates the value inside the message. The printed words “seats left” stay the same. The parser records one declaration for the guard and the body of a match arm. List callbacks, typed arrows and test ranges use the same local rename checks.
