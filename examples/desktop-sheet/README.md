@@ -122,3 +122,37 @@ Compare results on the same idle machine and record the checkout revision.
 Use [the tests](benchmark.test.mjs) to see how an incorrect total or a
 misplaced line stops a run. The browser results do not establish native
 Electron, Tauri or Safari performance.
+
+## Check Wasm memory while editing
+
+Does the same worksheet keep asking for more memory? Use the browser
+setup above. Run this separate check from `examples/desktop-sheet`.
+
+```sh
+node benchmark.mjs --memory > order-memory.json
+```
+
+The [memory check](memory.mjs) builds the worksheet two ways. The app
+reuses one Wasm instance. The other build creates a fresh instance for
+each calculation. Each browser checks 64 orders, then repeats the batch
+16 times. A wrong amount or an unexpected number of instances stops the
+run. Look under `results` for `persistent` and `fresh` in each browser.
+
+| Field | What it measures |
+| --- | --- |
+| `orders`, `warmupOrders` | Total orders and the first batch included in that total |
+| `instances` | Wasm instances created during those calls |
+| `initialBytes` | Size of the first instance’s linear memory at construction |
+| `largestBytes` | Largest linear memory seen in any one instance after a call |
+| `growthBytes` | Sum of increases across all calls, excluding the starting size of each instance |
+| `growthAfterWarmupBytes` | Growth during the 1,024 orders after the first batch |
+
+The test page counts instances by temporarily wrapping the WebAssembly
+constructor. It reads the current memory buffer after each calculation.
+A fresh instance starts its own count. Adding growth across many short
+calls does not tell you how many bytes are live at once.
+
+An unchanged buffer can still hold new allocations. This check cannot
+establish a leak or measure the JavaScript heap, browser process or
+desktop window. Use the [native allocation driver](../../benchmarks/allocations/README.md)
+for individual heap requests in a command line program.

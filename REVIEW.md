@@ -14,6 +14,12 @@ Choose five guests in the [Angular preview](examples/web-more/README.md#keep-the
 
 The preview uses Vite and Angular’s runtime compiler on loopback. The Angular CLI still builds the production page with the generated Wasm loader. Changes to a function signature can reload the preview.
 
+## Check the worksheet’s Wasm memory
+
+The [memory comparison](examples/desktop-sheet/README.md#check-wasm-memory-while-editing) checked 1,088 orders per build in Chromium, Firefox and WebKit. The app used one instance. The ordinary build created 1,088. In this run both started at 1,114,112 bytes per instance and neither grew. This measures linear memory on a private browser page. It cannot show whether the allocator reused space inside that memory.
+
+[Tests](examples/desktop-sheet/benchmark.test.mjs) force a buffer change before and after warm-up, check totals across fresh instances and restore the constructor after failures. Run the timing benchmark separately.
+
 ## Change a seating rule in Nuxt
 
 [Start the Nuxt preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-nuxt) and choose five guests. Edit the rule and see the answer change without moving the slider. A bad edit leaves the last working calculation available until the next successful save.

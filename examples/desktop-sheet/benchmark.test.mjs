@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { profile } from './memory.mjs'
 import { check, compare, javascript } from './workload.mjs'
 
 test('the worksheet starts at $324.50 and the first edit adds $43.50', () => {
@@ -50,4 +51,44 @@ test('the two candidates alternate first position and keep raw batch data', () =
     const times = result.samples.map(pair => pair[key].usPerOrder).sort((a, b) => a - b)
     assert.equal(result.medianUsPerOrder[key], (times[5] + times[6]) / 2)
   }
+})
+
+test('the memory report follows buffer replacements and counts growth once', () => {
+  class Instance {
+    exports = { memory: new WebAssembly.Memory({initial: 1}) }
+  }
+  const wasm = {Instance}
+  let current, calls = 0
+  const report = profile(items => {
+    current ??= new wasm.Instance()
+    calls++
+    if (calls === 1 || calls === 65) current.exports.memory.grow(1)
+    return javascript(items)
+  }, true, wasm)
+  assert.equal(wasm.Instance, Instance)
+  assert.deepEqual(report, {
+    orders: 1088, warmupOrders: 64, instances: 1, initialBytes: 65536,
+    largestBytes: 196608, growthBytes: 131072, growthAfterWarmupBytes: 65536,
+  })
+})
+
+test('fresh instances count only their own growth and failures restore the constructor', () => {
+  class Instance {
+    exports = { memory: { buffer: { byteLength: 65536 } } }
+  }
+  const wasm = {Instance}
+  const fresh = items => {
+    const current = new wasm.Instance()
+    current.exports.memory.buffer.byteLength += 65536
+    return javascript(items)
+  }
+  const report = profile(fresh, false, wasm)
+  assert.equal(report.instances, 1088)
+  assert.equal(report.growthBytes, 1088 * 65536)
+  assert.equal(report.growthAfterWarmupBytes, 1024 * 65536)
+  assert.equal(report.largestBytes, 131072)
+  assert.throws(() => profile(fresh, true, wasm), /instance count/)
+  assert.equal(wasm.Instance, Instance)
+  assert.throws(() => profile(() => fresh([]), false, wasm), /Wrong worksheet result/)
+  assert.equal(wasm.Instance, Instance)
 })
