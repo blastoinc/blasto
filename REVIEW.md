@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Number items in a list
+
+The [guest list](examples/numbered-items.blasto) uses `for (const [index, name] of names.entries())` to print names with row numbers. A named array or list uses the same work limit and local item copies as a value loop. Enumerating the iterator adds a zero-based `u32` position without building an intermediate list of pairs. A declared helper with the same dotted name keeps precedence.
+
+The syntax cases check the numbered names and reject duplicate bindings. Type tests cover fixed arrays, empty lists, records, skipped items, local edits, loop limits and existing map helpers. The [shopping list tests](tests/growable.mjs) checked numbered rows on native, WASI and browser Wasm. All 76 syntax programs passed on native and WASI, with 215 expected rejections. The preview is limited to a named input in a two-name loop.
+
 ## Distinguish a missing reply from a group that needs another table
 
 The [seating example](examples/outcomes.blasto) combines `Option<u32>` and `Result<u32, string>`. The compiler reuses the enum checks for exhaustive matches, storage size and tagged JSON. Source declarations keep their existing names.

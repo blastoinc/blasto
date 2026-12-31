@@ -23,6 +23,19 @@
       "tests": 2
     },
     {
+      "name": "list-entries",
+      "source": [
+        "function main(): void {",
+        "    const names: string[] = [\"Mia\", \"Jo\", \"Lee\"];",
+        "    for (const [index, name] of names.entries()) {",
+        "        console.log(index + 1, \". \", name);",
+        "    }",
+        "}"
+      ],
+      "stdout": "1. Mia\n2. Jo\n3. Lee\n",
+      "tests": 0
+    },
+    {
       "name": "record-union",
       "source": [
         "type Payment = Cash | Card;",
@@ -1580,6 +1593,17 @@
     }
   ],
   "reject": [
+    {
+      "name": "duplicate-entry-binding",
+      "source": [
+        "function main(): void {",
+        "    const values: u32[] = [42];",
+        "    for (const [n, n] of values.entries()) {}",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
     {
       "name": "reject-union-missing-arm",
       "source": [

@@ -53,6 +53,15 @@ function update(name: string, count: u32, position: u32, remove: u32): string {
 }
 
 function shop(mode: string, name: string, count: u32, position: i64, remove: u32): string {
+    if (mode === "number") {
+        const names: string[] = [];
+        for (let i = 0; i < count; i++) { names.push(name); }
+        const rows: string[] = [];
+        for (const [index, item] of names.entries()) {
+            rows.push((index + 1).toString() + ". " + item);
+        }
+        return JSON.stringify(rows);
+    }
     if (mode === "edit") { return edit(name, count, u32(position), remove); }
     else {
         return mode === "update" ? update(name, count, u32(position), remove) : lookup(count, position, mode === "strict");
@@ -100,6 +109,13 @@ try {
   ]) {
     checkCommands(args, failure)
     assert.throws(() => cart.shop(...args))
+  }
+
+  for (const count of [0, 1, 12]) {
+    const args = ['number', 'Café', count, 0n, 0]
+    const rows = cart.shop(...args)
+    assert.deepEqual(JSON.parse(rows), Array.from({ length: count }, (_, i) => (i + 1) + '. Café'))
+    checkCommands(args, rows)
   }
 
   // Distinguish a missing item from a number that cannot be a position.

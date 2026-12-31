@@ -305,7 +305,7 @@ impl<'a> Parser<'a> {
         Ok(true)
     }
 
-    /// `[key, value]` in a for...of loop over a map.
+    /// A key and value or an index and item in a for...of loop.
     pub(super) fn entry_names(&mut self) -> Parsed<Vec<&'a str>> {
         let usage = "name the key and the value, as in `for (const [name, count] of counts)`";
         let mut names = Vec::new();
@@ -322,8 +322,6 @@ impl<'a> Parser<'a> {
                 return self.error(usage);
             }
         }
-        self.uses.collections = true;
-        self.needs_text = true;
         Ok(names)
     }
 
