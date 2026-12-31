@@ -783,6 +783,9 @@ pub fn compile(
         "-o",
         file,
     ]);
+    if opt.incremental {
+        cmd.args(["-C", "incremental=cache"]);
+    }
     if code.browser_callbacks {
         cmd.args(["--extern", "blasto_callback=libblasto_callback.rlib"]);
     }

@@ -402,6 +402,13 @@ pub(super) const CLI: &[CliDoc] = &[
         examples: &["blasto new --list-templates"],
     },
     CliDoc {
+        command: "blasto watch <file.blasto>",
+        summary: "Rebuild a local native program after a save. Press Enter to stop.",
+        category: "project",
+        flags: &[],
+        examples: &["blasto watch src/main.blasto"],
+    },
+    CliDoc {
         command: "blasto doctor",
         summary: "Check the native compiler and linker.",
         category: "project",

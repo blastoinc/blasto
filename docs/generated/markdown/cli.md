@@ -219,6 +219,9 @@
   Category: project
   - `--list-templates`: Print the starter names.
   Example: `blasto new --list-templates`
+- `blasto watch <file.blasto>` — Rebuild a local native program after a save. Press Enter to stop.
+  Category: project
+  Example: `blasto watch src/main.blasto`
 - `blasto doctor` — Check the native compiler and linker.
   Category: project
   - `--target=cloudflare-workers`: Check a Worker build of one file.

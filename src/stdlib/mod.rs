@@ -891,7 +891,8 @@ pub(crate) fn compile(
     }
     require_crates(&modules)?;
     let dir = &scratch.0;
-    std::fs::create_dir(dir.join("src"))?;
+    // A watch session reuses its private Cargo project after a save.
+    std::fs::create_dir_all(dir.join("src"))?;
     std::fs::write(dir.join("src/main.rs"), &code.rust)?;
     let text = interop::manifest(&manifest(MANIFEST, &modules), &code.interop.crates);
     std::fs::write(dir.join("Cargo.toml"), text)?;
