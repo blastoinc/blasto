@@ -70,10 +70,32 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   assert.equal(await find.isDisabled(), true)
   await search.press('Enter')
   assert.equal(searches.length, 2)
+  for (const term of ['mint\ttea', 'te\u0085a']) {
+    await search.fill(term)
+    await shows('Remove tabs')
+    assert.equal(await search.getAttribute('aria-invalid'), 'true')
+    assert.equal(await search.getAttribute('aria-describedby'), 'size search-message')
+    assert.equal(await find.isDisabled(), true)
+    await search.press('Enter')
+    assert.equal(searches.length, 2)
+    await shows('Remove tabs')
+  }
   await search.fill('🍵'.repeat(15))
+  assert.equal(await search.getAttribute('aria-invalid'), 'false')
   await find.tap()
   await shows('No match')
   assert.equal(searches.length, 3)
+  assert.equal(await search.getAttribute('aria-describedby'), 'size')
+
+  // A real request can still fail. Retry without editing the valid search.
+  await page.route(app.api + '/v2/drinks?term=mint', route => route.abort(), { times: 1 })
+  await search.fill('mint')
+  await search.press('Enter')
+  await shows('Menu unavailable')
+  assert.equal(await search.getAttribute('aria-invalid'), 'false')
+  await find.tap()
+  await shows('Mint tea')
+  assert.equal(searches.length, 5)
   const slow = Promise.withResolvers()
   const old = app.api + '/v2/drinks?term=tea'
   await page.route(old, route => slow.resolve(route), { times: 1 })

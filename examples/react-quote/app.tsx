@@ -1,6 +1,6 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createClient, integerLimits, queryByteLimit, type RequestFor, type ResponseFor } from './menu'
+import { createClient, integerLimits, checkQueryText, type RequestFor, type ResponseFor } from './menu'
 
 const root = document.getElementById('app')!
 const call = createClient(root.dataset.menu!)
@@ -16,15 +16,12 @@ type State =
   | { status: 'error', message: string }
   | { status: 'ready', result: ResponseFor<'quote'> }
 
-// Use the byte limit declared at the GET entry point for the search form.
-const termLimit = queryByteLimit('drink', 'term')
-
 function FindDrink() {
   const [term, setTerm] = useState('')
   const [reply, setReply] = useState('')
   const active = useRef<AbortController | null>(null)
-  const bytes = new TextEncoder().encode(term).length
-  const tooLong = bytes > termLimit
+  const { bytes, maxBytes, problem } = checkQueryText('drink', 'term', term)
+  const blocked = problem !== null || !term.trim()
 
   function edit(value: string) {
     active.current?.abort()
@@ -35,7 +32,7 @@ function FindDrink() {
 
   async function search(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (tooLong || !term.trim()) return
+    if (blocked) return
     active.current?.abort()
     const controller = new AbortController()
     active.current = controller
@@ -55,11 +52,15 @@ function FindDrink() {
       <label htmlFor="drink">Find a drink</label>
       <div>
         <input id="drink" type="search" value={term} placeholder="Tea or café"
-          aria-describedby="size" aria-invalid={tooLong} onChange={e => edit(e.currentTarget.value)} />
-        <button disabled={tooLong || !term.trim()} type="submit">Search</button>
+          aria-describedby={problem ? 'size search-message' : 'size'} aria-invalid={problem !== null}
+          onChange={e => edit(e.currentTarget.value)} />
+        <button disabled={blocked} type="submit">Search</button>
       </div>
-      <small id="size">{bytes} of {termLimit} UTF-8 bytes</small>
-      <p aria-live="polite">{tooLong ? 'Shorten the search.' : reply}</p>
+      <small id="size">{bytes} of {maxBytes} UTF-8 bytes</small>
+      <p id="search-message" aria-live="polite">{
+        problem === 'too-long' ? 'Shorten the search.'
+          : problem === 'characters' ? 'Remove tabs or other control characters.' : reply
+      }</p>
     </form>
   )
 }

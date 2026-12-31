@@ -40,18 +40,20 @@ node lunch.mjs
 The [React example](../../examples/react-quote/README.md#find-a-drink) shows a byte count beside the search field. The same v2 client can read the declared maximum before it sends the request. Save this as `drink.mts` beside `menu.mts`.
 
 ```ts
-import { createClient, queryByteLimit } from './menu.mjs'
+import { checkQueryText, createClient } from './menu.mjs'
 
 const call = createClient('http://127.0.0.1:3000')
-const max = queryByteLimit('drink', 'term')
 const term = 'café'
-if (new TextEncoder().encode(term).length <= max) {
+const check = checkQueryText('drink', 'term', term)
+if (check.problem === null) {
   const reply = await call('drink', { query: { term } })
   console.log(reply.drink)
 }
 ```
 
-With the menu server running, use `tsc --strict --target ES2022 --module NodeNext drink.mts` and `node drink.mjs`. This prints `Café latte`. Pass the operation and a text query field. An integer input, a body field or an unknown name fails the TypeScript check. JavaScript callers get a `TypeError`. The client still validates the complete request.
+With the menu server running, use `tsc --strict --target ES2022 --module NodeNext drink.mts` and `node drink.mjs`. This prints `Café latte`. In the source preview after 0.8.0, `checkQueryText` returns `bytes`, `maxBytes` and `problem` without making a request. The problem is `too-long` for text over the UTF-8 byte limit, `characters` for a control character or an unpaired surrogate, and `null` for valid text. The byte limit takes precedence. The API accepts an empty term. The example form also asks for at least one non-whitespace character.
+
+Use `queryByteLimit('drink', 'term')` if you only need the maximum. Pass the operation and a text query field. An integer input, a body field or an unknown name fails the TypeScript check. JavaScript callers get a `TypeError`. The client still validates the complete request.
 
 ## Keep an older app working
 
