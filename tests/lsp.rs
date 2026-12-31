@@ -527,7 +527,7 @@ impl PackageApp {
         fs::create_dir_all(src.join("src")).unwrap();
         fs::write(
             src.join("src/lib.blasto"),
-            "export function price(): u32 { return 6; }\n",
+            "export function price(): u32 { return 6; }\nexport interface Quote { cents: u32; }\n",
         )
         .unwrap();
         let git = |args: &[&str]| {
@@ -1138,4 +1138,152 @@ function main(): void {
         );
     }
     assert_eq!(members(10), [json!("write")]);
+}
+
+#[test]
+fn editor_finds_both_market_order_fields() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///prices.blasto";
+    let text = include_str!("../examples/market/prices.blasto");
+    open_program(&mut server, uri, text);
+    for name in ["unitCents", "quantity"] {
+        let pos = on(uri, text, &format!("{name})"));
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 2);
+        let item = items
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|f| f["label"] == name)
+            .unwrap();
+        assert_eq!(item["textEdit"]["newText"], name);
+        assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
+        assert_eq!(item["kind"], 5);
+        let definition = server.request(3, "textDocument/definition", pos.clone());
+        assert_eq!(definition["uri"], uri);
+        assert_eq!(
+            definition["range"]["start"],
+            on(uri, text, name)["position"]
+        );
+        let help = server.request(4, "textDocument/hover", pos);
+        assert_eq!(
+            help["contents"],
+            json!({"kind":"plaintext","value":format!("{name}: u16")})
+        );
+    }
+}
+
+#[test]
+fn editor_prefers_the_unsaved_interface_for_a_typed_local() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/my%20shop/main.blasto";
+    let library = "file:///C:/my%20shop/orders.blasto";
+    let lib = "/// 🍏\r\nexport interface Order { note?: string; seat: u32 | null; }\r\n";
+    open_program(&mut server, library, lib);
+    let text = r#"import { Order } from "./orders.blasto";
+function note(): u32 { return 2; }
+function main(): void {
+    const order: Order = { seat: null };
+    console.log("🍐", order.nox);
+    console.log(order.note);
+    console.log(order.missing);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let items = server.request(2, "textDocument/completion", on(uri, text, "x);"));
+    assert_eq!(items[0]["detail"], "note?: string");
+    assert_eq!(items[1]["detail"], "seat: u32 | null");
+    assert_eq!(
+        items[0]["textEdit"],
+        json!({"newText":"note","range":{
+            "start":on(uri,text,"nox")["position"], "end":on(uri,text,");\n    console.log(order.note")["position"]
+        }})
+    );
+    let def = server.request(3, "textDocument/definition", on(uri, text, "note);"));
+    assert_eq!(def["uri"], library);
+    assert_eq!(def["range"]["start"], on(library, lib, "note")["position"]);
+    assert!(server
+        .request(4, "textDocument/hover", on(uri, text, "missing"))
+        .is_null());
+}
+
+#[test]
+fn editor_does_not_reuse_a_record_binding_outside_its_scope() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///scopes.blasto";
+    let text = r#"interface Order { units: u16; }
+interface Price { cents: u32; }
+function order.units(): u16 { return 3; }
+function print(order: Order): void {
+    if (true) { const order: Price = { cents: 10 }; order.inside; }
+    order.outside;
+    console.log(order.units());
+    [1, 2].map(order => order.arrow);
+}
+function later(): void { order.later; }
+function list(order: Order[]): void { order.array; }
+function generic<Order>(order: Order): void { order.generic; }
+function shadow(order: Order): void { const order = 2; order.local; }
+function loop(order: Order): void { for (const [i, order] of rows.entries()) { order.row; } }
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(
+            2,
+            "textDocument/completion",
+            on(uri, text, &format!("{suffix};")),
+        );
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["label"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(fields("inside"), [json!("cents")]);
+    assert_eq!(fields("outside"), [json!("units")]);
+    for name in ["arrow)", "later", "array", "generic", "local", "row"] {
+        assert!(fields(name).is_empty(), "{name}");
+    }
+    let help = server.request(3, "textDocument/hover", on(uri, text, "units());"));
+    assert_eq!(help["contents"]["value"], "function order.units(): u16");
+}
+
+#[test]
+fn editor_uses_only_cached_pins_for_imported_fields() {
+    let app = PackageApp::new();
+    let uri = file_uri(&app.root.join("app/main.blasto"));
+    let text = r#"import { Quote } from "pkg:acme/prices@v1";
+function show(quote: Quote): void { console.log(quote.cents); }
+function main(): void { show({ cents: 5 }); }"#;
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    open_program(&mut server, &uri, text);
+    let pos = on(&uri, text, "cents);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items[0]["detail"], "cents: u32");
+    let location = server.request(3, "textDocument/definition", pos.clone());
+    assert!(location["uri"]
+        .as_str()
+        .unwrap()
+        .ends_with("/src/lib.blasto"));
+    assert_eq!(location["range"]["start"]["line"], 1);
+    let lock = app.root.join("app/blasto.lock");
+    fs::rename(&lock, lock.with_extension("saved")).unwrap();
+    let items = server.request(4, "textDocument/completion", pos);
+    assert_eq!(items, json!([]));
+    assert!(!lock.exists());
 }

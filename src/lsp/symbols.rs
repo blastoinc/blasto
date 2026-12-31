@@ -1,4 +1,5 @@
 //! Editor lookups also need to work with a half-written declaration or import.
+mod fields;
 mod members;
 
 use super::{file_path, file_uri, range};
@@ -436,6 +437,12 @@ pub(super) fn request(
     };
     let mut items = Vec::new();
     let decls = declarations(source, &words);
+    let imports = frontend::imports(source).unwrap_or_default();
+    let dot = members::after_dot(source, &words, offset);
+    let record = dot.as_ref().and_then(|(receiver, _, _)| {
+        let ty = fields::annotation(&words, *receiver)?;
+        fields::Record::lookup(ty, source, uri, documents, &decls, &imports)
+    });
     if completing {
         items.extend(
             decls
@@ -443,6 +450,12 @@ pub(super) fn request(
                 .map(|d| json!({"label":d.name.text,"kind":d.kind,"detail":d.signature})),
         );
     } else {
+        // A dotted helper call can share its prefix and name with a field.
+        if let Some(record) = &record {
+            if words.get(index).is_none_or(|word| word.text != "(") {
+                return record.resolve(token_name, token_span, hovering);
+            }
+        }
         for candidate in candidates {
             if candidate.is_empty() {
                 continue;
@@ -457,7 +470,6 @@ pub(super) fn request(
             }
         }
     }
-    let imports = frontend::imports(source).unwrap_or_default();
     for import in &imports {
         if let Some(m) = module(&import.path) {
             for alias in &import.names {
@@ -522,8 +534,11 @@ pub(super) fn request(
         // These are statements in the grammar, outside the builtin catalog.
         items.push(json!({"label":"console.log","kind":3,"detail":"console.log(value): void"}));
         items.push(json!({"label":"process.stdout.write","kind":3,"detail":"process.stdout.write(text: string): void"}));
-        if let Some((name, span)) = members::after_dot(source, &words, offset) {
-            members::complete(name, span, uri, documents, &decls, &imports, &mut items);
+        if let Some((_, name, span)) = dot {
+            members::complete(name, &span, uri, documents, &decls, &imports, &mut items);
+            if let Some(record) = record {
+                record.complete(&span, &mut items);
+            }
             return Value::Array(items);
         }
         if source[..offset].ends_with('.') {

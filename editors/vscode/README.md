@@ -27,6 +27,10 @@ In User Settings, set `blasto.executablePath` to the absolute path of the execut
 
 The default is `blasto` on the editor's PATH. Run **Developer: Reload Window** after changing the setting. Open `examples/market/main.blasto` and try F12 on a call to `apples`.
 
+## Find the price of an item
+
+With a server built after 0.8.0, open [the market calculation](../../examples/market/prices.blasto). Place the cursor just after the dot in `order.unitCents` and request completions. The editor offers `unitCents` and `quantity`. Hover over either field to see its type. **Go to Definition** takes you to that field inside `Order`.
+
 ## Complete a name after a dot
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).

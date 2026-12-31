@@ -8,7 +8,7 @@ pub(super) fn after_dot<'a>(
     source: &'a str,
     words: &[Token<'a>],
     at: usize,
-) -> Option<(&'a str, Value)> {
+) -> Option<(usize, &'a str, Value)> {
     // At the start of an existing name the dot is the preceding token.
     let before = words.partition_point(|t| t.start < at);
     let last = before.checked_sub(1)?;
@@ -41,7 +41,7 @@ pub(super) fn after_dot<'a>(
         }
         name = "process.stdout";
     }
-    Some((name, range(source, start, end)))
+    Some((dot - 1, name, range(source, start, end)))
 }
 
 fn variants(decl: &Declaration<'_>, items: &mut Vec<Value>) {
@@ -74,7 +74,7 @@ fn variants(decl: &Declaration<'_>, items: &mut Vec<Value>) {
 
 pub(super) fn complete(
     name: &str,
-    span: Value,
+    span: &Value,
     uri: &str,
     documents: &HashMap<String, String>,
     decls: &[Declaration<'_>],
