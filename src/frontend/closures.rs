@@ -51,15 +51,16 @@ impl<'a> Parser<'a> {
             .find(|f| std::ptr::eq(f.name, *binding))
     }
 
-    fn arrow_parameters(&mut self) -> Parsed<(Vec<&'a str>, Vec<String>)> {
+    pub(super) fn named_parameters(&mut self, kind: &str) -> Parsed<(Vec<&'a str>, Vec<String>)> {
         self.needs_text = true;
         self.expect("(")?;
         let mut names = Vec::new();
+        let mut seen = std::collections::HashSet::new();
         let mut params = Vec::new();
         while !self.take(")") {
             let param = self.name()?;
-            if names.contains(&param) {
-                return self.error("give each callback parameter a different name");
+            if !seen.insert(param) {
+                return self.error(format!("give each {kind} parameter a different name"));
             }
             names.push(param);
             self.expect(":")?;
@@ -76,7 +77,7 @@ impl<'a> Parser<'a> {
         &mut self,
         name: &'a str,
     ) -> Parsed<(String, LocalFunction<'a>)> {
-        let (names, params) = self.arrow_parameters()?;
+        let (names, params) = self.named_parameters("callback")?;
         self.expect("=>")?;
         if self.at_word("void") {
             return self.error("a callback must return a value");
@@ -113,7 +114,7 @@ impl<'a> Parser<'a> {
     }
 
     fn typed_arrow(&mut self, name: &'a str) -> Parsed<(String, LocalFunction<'a>)> {
-        let (names, params) = self.arrow_parameters()?;
+        let (names, params) = self.named_parameters("callback")?;
         if !self.take(":") {
             return self
                 .error("give the arrow a result type, as in `(price: u32): u32 => price + fee`");

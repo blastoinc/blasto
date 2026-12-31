@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pass the box count to a shipping method
+
+In [box rates](examples/box-rates.blasto), two boxes cost 800 cents with delivery and three cost 950. Pickup stays at 500. Previously the compiler expected a closing parenthesis before the first method input. The parser now reads typed names like those in callbacks. It checks the receiver, the scalar inputs in order and the scalar result against each implementation. The helper can choose its own parameter names. A call uses the same argument parser as other expressions.
+
+The [syntax cases](verification/syntax/v2.json) cover the example, nested method calls, repeated text and invalid declarations and calls. One local comparison passed all eight integer widths and signs, a boolean, a float and a string together on native and WASI. Changing any one input type failed at the implementing interface. A separate check compared 22 pickup and delivery quotes on native, WASI and a local Worker.
+
+The trait and its implementations stay private in the entry file. The browser build rejected the private entry point. Marking it public failed because it used the private pickup type. No public trait exports, collection inputs or async methods were added.
+
 ## Show when a workspace can retry
 
 The [usage dashboard](examples/saas-dashboard/README.md) used to show ten seconds even after the limit expired. In a 320-pixel touch simulation, Chromium, Firefox and Playwright WebKit all enabled the button too soon. A reply without a delay displayed “null seconds”.

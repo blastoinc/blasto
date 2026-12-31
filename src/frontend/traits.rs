@@ -8,14 +8,67 @@ use super::{
 pub(crate) struct Trait {
     pub name: String,
     pub line: usize,
-    methods: Vec<(String, String)>,
+    methods: Vec<Method>,
+}
+
+#[derive(Debug)]
+struct Method {
+    name: String,
+    inputs: Vec<(String, String)>,
+    result: String,
+}
+
+impl Method {
+    fn parameters(&self) -> Vec<String> {
+        self.inputs
+            .iter()
+            .map(|(name, ty)| format!("{name}: {}", public_type(ty)))
+            .collect()
+    }
+
+    fn implementation(&self, record: &str) -> String {
+        let mut receiver = "item".to_owned();
+        while self.inputs.iter().any(|(name, _)| name == &receiver) {
+            receiver.push('_');
+        }
+        let mut params = vec![format!("{receiver}: {record}")];
+        params.extend(self.parameters());
+        format!(
+            "function {record}.{}({}): {}",
+            self.name,
+            params.join(", "),
+            public_type(&self.result)
+        )
+    }
+
+    fn rust_signature(&self) -> String {
+        let mut params = vec!["&self".to_owned()];
+        params.extend(
+            self.inputs
+                .iter()
+                .map(|(name, ty)| format!("v_{name}: {}", rust_type(ty, true))),
+        );
+        format!(
+            "fn method_{}({}) -> {}",
+            self.name,
+            params.join(", "),
+            rust_type(&self.result, true)
+        )
+    }
 }
 
 impl Trait {
     pub fn signatures(&self) -> Vec<String> {
         self.methods
             .iter()
-            .map(|(method, result)| format!("{method}(): {}", public_type(result)))
+            .map(|m| {
+                format!(
+                    "{}({}): {}",
+                    m.name,
+                    m.parameters().join(", "),
+                    public_type(&m.result)
+                )
+            })
             .collect()
     }
 }
@@ -58,7 +111,7 @@ impl<'a> Parser<'a> {
         self.needs_text = true;
         self.type_params.clear();
         self.expect("{")?;
-        let mut methods = Vec::new();
+        let mut methods = Vec::<Method>::new();
         output.emit(line, "#[allow(non_camel_case_types)]");
         output.emit(line, &format!(r#"#[diagnostic::on_unimplemented(message = "expected an interface that implements {name}")]"#));
         output.emit(line, &format!("trait BlastoTrait_{name} {{"));
@@ -74,22 +127,26 @@ impl<'a> Parser<'a> {
                     "choose a method name other than the built-in `{method}`"
                 ));
             }
-            if methods.iter().any(|(m, _)| *m == method) {
+            if methods.iter().any(|m| m.name == method) {
                 return self.error(format!("duplicate method `{method}` in `{name}`"));
             }
-            self.expect("(")?;
-            self.expect(")")?;
+            let (names, types) = self.named_parameters("trait method")?;
+            if !types.iter().all(|ty| scalar_type(ty)) {
+                return self.error("a trait method takes only scalar inputs");
+            }
             self.expect(":")?;
             let ty = self.ty(Place::Input)?;
             if !scalar_type(&ty) {
                 return self.error("a trait method must return a scalar value");
             }
             self.expect(";")?;
-            output.emit(
-                line,
-                &format!("    fn method_{method}(&self) -> {};", rust_type(&ty, true)),
-            );
-            methods.push((method.to_owned(), ty.into_owned()));
+            let method = Method {
+                name: method.to_owned(),
+                inputs: names.into_iter().map(str::to_owned).zip(types).collect(),
+                result: ty.into_owned(),
+            };
+            output.emit(line, &format!("    {};", method.rust_signature()));
+            methods.push(method);
             if self.take("}") {
                 break;
             }
@@ -125,23 +182,30 @@ impl<'a> Parser<'a> {
             line,
             &format!("impl BlastoTrait_{name} for Record_{record} {{"),
         );
-        for (method, ty) in &contract.methods {
-            let helper = format!("{record}.{method}");
+        for method in &contract.methods {
+            let helper = format!("{record}.{}", method.name);
             if let Some(all) = self.signatures {
                 let signature = all.get(&helper).and_then(|s| s.method.as_ref());
-                if !signature.is_some_and(|(param, result)| param == record && result == ty) {
+                let expected =
+                    std::iter::once(record).chain(method.inputs.iter().map(|(_, ty)| ty.as_str()));
+                if !signature.is_some_and(|(params, result)| {
+                    result == &method.result && expected.eq(params.iter().map(String::as_str))
+                }) {
                     return self.error(format!(
-                        "to implement {name}, define function {helper}(item: {record}): {}",
-                        public_type(ty)
+                        "to implement {name}, define {}",
+                        method.implementation(record)
                     ));
                 }
             }
+            let mut args = vec!["self".to_owned()];
+            args.extend(method.inputs.iter().map(|(name, _)| format!("v_{name}")));
             output.emit(
                 line,
                 &format!(
-                    "    fn method_{method}(&self) -> {} {{ {}(self) }}",
-                    rust_type(ty, true),
-                    rust_helper(&helper)
+                    "    {} {{ {}({}) }}",
+                    method.rust_signature(),
+                    rust_helper(&helper),
+                    args.join(", ")
                 ),
             );
         }
@@ -151,7 +215,12 @@ impl<'a> Parser<'a> {
 
     // Only a parameter with a written trait bound has instance methods.
     // A dotted namespace elsewhere keeps its ordinary meaning.
-    pub(super) fn trait_call(&mut self, receiver: &str, method: &str) -> Parsed<Option<String>> {
+    pub(super) fn trait_call(
+        &mut self,
+        receiver: &str,
+        method: &str,
+        depth: usize,
+    ) -> Parsed<Option<String>> {
         if self.receivers.is_empty() {
             return Ok(None);
         }
@@ -167,17 +236,25 @@ impl<'a> Parser<'a> {
         else {
             return Ok(None);
         };
-        if !self
+        let Some(arity) = self
             .traits
             .iter()
-            .any(|t| t.name == name && t.methods.iter().any(|(m, _)| *m == method))
-        {
+            .find(|t| t.name == name)
+            .and_then(|t| t.methods.iter().find(|m| m.name == method))
+            .map(|m| m.inputs.len())
+        else {
             return Ok(None);
-        }
+        };
         self.expect(".")?;
+        let start = self.rest;
         self.name()?;
         self.expect("(")?;
-        self.expect(")")?;
+        let inputs = self.call_arguments(depth)?;
+        if inputs.len() != arity {
+            self.rest = start;
+            let noun = if arity == 1 { "argument" } else { "arguments" };
+            return self.error(format!("{name}.{method} expects {arity} {noun}"));
+        }
         self.bindings.reference(receiver);
         if self.mode == Mode::Documentation {
             // The static graph includes every possible target. Test coverage
@@ -188,8 +265,11 @@ impl<'a> Parser<'a> {
                 }
             }
         }
+        let mut args = vec![format!("&v_{receiver}")];
+        args.extend(inputs.into_iter().map(|(value, _)| value));
         Ok(Some(format!(
-            "BlastoTrait_{name}::method_{method}(&v_{receiver})"
+            "BlastoTrait_{name}::method_{method}({})",
+            args.join(", ")
         )))
     }
 }

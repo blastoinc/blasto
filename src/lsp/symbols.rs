@@ -789,6 +789,22 @@ mod tests {
     }
 
     #[test]
+    fn trait_hover_includes_method_inputs() {
+        let source = include_str!("../../examples/box-rates.blasto");
+        let hover = request(
+            "textDocument/hover",
+            "file:///box-rates.blasto",
+            source,
+            source.rfind("Shipping").unwrap(),
+            &HashMap::new(),
+        );
+        assert!(
+            hover_text(&hover).contains("quote(boxes: u32): u32;"),
+            "{hover}"
+        );
+    }
+
+    #[test]
     fn enum_name_in_a_variant_still_resolves() {
         let source = concat!(
             "/// Traffic light.\n",
