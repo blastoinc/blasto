@@ -99,7 +99,7 @@ Each successful build prints the path to a temporary native command. Run it in a
 
 Blasto reads the entry file and its local imports every quarter second between builds. A save with identical contents or a change to an unrelated file skips compilation. When the inputs change, Blasto translates the program and Rust reuses an incremental cache for this session. Correct a mistake and save again to resume. Wait for a new **Built** line before using the result. An old binary can remain after an error.
 
-Use regular files without links and at most 1 MiB of source in total. Use `blasto build` for packages, inline Rust, Rust imports, permanent output or other targets.
+Standard library calls use the same native implementations as a normal build. Some modules need Cargo to download dependencies. Use regular files without links and at most 1 MiB of source in total. Use `blasto build` for packages, inline Rust, Rust imports, permanent output or other targets.
 
 ## Check a spec offline
 

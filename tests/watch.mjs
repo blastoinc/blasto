@@ -52,6 +52,15 @@ try {
   assert.match(await next(errors), /price\.blasto/)
   save('price.blasto', helper(5))
   assert.equal(await next(lines), first)
+  // Watched builds use the native filesystem, including after another save.
+  for (const flavor of ['Mint', 'Lemon']) {
+    save('main.blasto', 'import { readText, writeText } from "blasto:fs";\n' +
+      'function main(): void { writeText("menu.txt", "' + flavor + ' tea"); console.log(readText("menu.txt")); }')
+    const built = await next(lines)
+    assert.match(built, /^Built /)
+    const tea = execFileSync(built.slice(6), [], { cwd, encoding: 'utf8' }).trim()
+    assert.equal(tea, flavor + ' tea')
+  }
   child.stdin.end('\n')
   assert.deepEqual(await done, [0, null])
   assert(!existsSync(dirname(binary)))

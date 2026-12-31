@@ -1245,7 +1245,7 @@ The [standalone allocation driver](benchmarks/allocations/README.md) wraps the s
 
 ## Watch a local program
 
-The [watch command](docs/language/cli.md#rebuild-after-a-save) compares local module contents and keeps a Rust incremental cache in a private temporary folder. The [save test](tests/watch.mjs) ran each new binary, recovered after deletion and type errors, skipped unchanged inputs and confirmed cleanup on Enter. This first version excludes package and Rust imports. Forced termination can leave the temporary directory behind.
+The [watch command](docs/language/cli.md#rebuild-after-a-save) compares local module contents and keeps a Rust incremental cache in a private temporary folder. The [save test](tests/watch.mjs) ran each new binary, recovered after deletion and type errors, skipped unchanged inputs and confirmed cleanup on Enter. A filesystem regression repeats a write and read across saves to check native library linking. This first version excludes package and Rust imports. Forced termination can leave the temporary directory behind.
 
 ## Editor preview
 

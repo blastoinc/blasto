@@ -34,9 +34,12 @@ fn build(program: &Project, scratch: &Scratch, options: &Options) -> Result<Path
     {
         return Err(Failure::new("watch", "use blasto build for Rust imports").at_file(&file.path));
     }
-    let code = frontend::translate_project(program, frontend::Mode::Program, false)?;
+    let mut code = frontend::translate_project(program, frontend::Mode::Program, false)?;
     if code.interop.block_at.is_some() {
         return Err(Failure::new("watch", "use blasto build for inline Rust"));
+    }
+    if code.stdlib.is_some() {
+        return crate::stdlib::compile(scratch, &mut code, options);
     }
     compile(scratch, &code, options, false)
 }
