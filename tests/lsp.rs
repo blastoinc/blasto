@@ -1141,6 +1141,84 @@ function main(): void {
 }
 
 #[test]
+fn editor_looks_up_members_inside_interpolation_only() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///receipt.blasto";
+    let text = r#"interface Order { cents: u32; }
+function receipt(order: Order): string {
+    return `🍎 order.cents plain. \${order.cents} literal ${order.cents}¢
+        // ${order.cents} per apple ${choose("}", // }
+            order.cents)} end`;
+}
+function nested(order: Order): string {
+    return `One ${`nested ${order.cents} here`} two ${order.cents} there`;
+}
+function choose(label: string, cents: u32): u32 { return cents; }
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for suffix in [
+        "cents}¢",
+        "cents} per",
+        "cents)}",
+        "cents} here",
+        "cents} there",
+    ] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items[0]["detail"], "cents: u32", "{suffix}");
+        assert_eq!(items[0]["textEdit"]["range"]["start"], pos["position"]);
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], "cents: u32", "{suffix}");
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(
+            def["range"]["start"],
+            on(uri, text, "cents: u32")["position"]
+        );
+    }
+    for suffix in ["cents plain", "cents} literal"] {
+        let pos = on(uri, text, suffix);
+        assert_eq!(
+            server.request(5, "textDocument/completion", pos.clone()),
+            json!([])
+        );
+        assert!(server
+            .request(6, "textDocument/hover", pos.clone())
+            .is_null());
+        assert!(server.request(7, "textDocument/definition", pos).is_null());
+    }
+}
+
+#[test]
+fn editor_completes_a_partial_member_before_the_closing_brace() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///label.blasto";
+    let text = r#"interface Order { cents: u32; }
+function show(order: Order): string {
+    return `Total ${order.} each ${order.ce} and ${order.`;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    for suffix in ["} each", "ce} and", "`;"] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items[0]["textEdit"]["newText"], "cents");
+        let range = &items[0]["textEdit"]["range"];
+        assert_eq!(range["start"], pos["position"]);
+        let width = if suffix == "ce} and" { 2 } else { 0 };
+        assert_eq!(
+            range["end"]["character"],
+            pos["position"]["character"].as_u64().unwrap() + width
+        );
+    }
+}
+
+#[test]
 fn editor_finds_both_market_order_fields() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
