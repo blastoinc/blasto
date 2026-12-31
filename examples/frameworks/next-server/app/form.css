@@ -1,0 +1,6 @@
+form { display: grid; grid-template-columns: 1fr auto; gap: .5rem; margin-bottom: 1rem; }
+label { grid-column: 1 / -1; font-weight: 600; }
+input, button { box-sizing: border-box; margin: 0; border-radius: .4rem; padding: .6rem .9rem; font: inherit; }
+input { min-width: 0; border: 1px solid #527573; color: inherit; }
+button { background: #173634; color: white; cursor: pointer; border: 0; }
+button:hover { background: #255653; }

@@ -11,8 +11,12 @@
     "vue": "npm run kit && vite vue",
     "svelte": "npm run kit && vite svelte",
     "next": "npm run kit && next dev next --webpack",
+    "next-server": "node build-kit.mjs --server && next dev next-server --webpack",
+    "build:server": "node build-kit.mjs --server && next build next-server --webpack",
+    "start:server": "next start next-server",
     "build": "npm run kit && vite build react && vite build vue && vite build svelte && next build next --webpack",
-    "test": "npm run build && node test.mjs"
+    "test:server": "npm run build:server && node --test next-server/test.mjs",
+    "test": "npm run build && node test.mjs && npm run test:server"
   },
   "dependencies": {
     "@sveltejs/vite-plugin-svelte": "6.2.4",
