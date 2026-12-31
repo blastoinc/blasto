@@ -49,8 +49,26 @@ Copy this folder into your project as `tools/vite-plugin`. The plugin uses Node'
    })
    ```
 
-3. Paste the import and call from the top of this page into `src/main.js`. Run `npm run dev` and open the browser console. Change the multiplier to 5 and save. The page should print 15.
+3. Save the following as `src/main.js`. Run `npm run dev` and open the browser console. You should see `12`. Change the multiplier to 5 in `price.blasto` and save. You should see `15`.
+
+   ```js
+   import { price } from './price.blasto'
+
+   function showPrice() {
+     console.log(price(3))
+   }
+
+   showPrice()
+   if (import.meta.hot) import.meta.hot.on('vite:afterUpdate', showPrice)
+   ```
+
 4. Run `npm run build`. Vite places a hashed WebAssembly file beside the compiled JavaScript assets. Serve them from the same origin.
+
+## Edit a calculation without losing form input
+
+With Vite's hot module replacement enabled, editing a calculation or a local Blasto dependency updates the imported functions in place. Existing click handlers use the new calculation on their next call. A value you already displayed stays the same until you calculate it again. The example above calls `showPrice` after every Vite update. In a component, use your framework's usual state update to refresh a displayed result.
+
+If an edit fails to compile, fix the error and save again. The last working calculation remains available in the meantime. If a successful edit changes the generated JavaScript adapter, the plugin reloads the page. This includes changes to the selected functions' input or result types, even a change from `u8` to `u16` where both use JavaScript numbers. Production builds call the generated functions directly.
 
 ## Check imports in TypeScript
 
@@ -79,5 +97,7 @@ Generation is off by default. You can keep your own declaration with that settin
 ## Run the tests
 
 From this directory with `blasto` on your path, run `npm ci` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset. They also check direct imports in strict TypeScript, change a function signature and check that handwritten files are preserved.
+
+Run `npx playwright install chromium` followed by `npm run test:hmr` for the browser check. If you already have a compatible Chromium installation, set `CHROMIUM_PATH` to the executable and skip the download. The test changes an imported helper and its entry, checks that form input survives, recovers from a compile error and checks that a type change causes a page reload.
 
 Run `npm run test:standalone` with the current source compiler to check a plain Vite project that imports the generated `blasto.mjs` directly. This separate regression test verifies that Vite copies the Wasm file and that `Blasto.load()` finds the hashed asset without the plugin.

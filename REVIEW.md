@@ -44,6 +44,12 @@ Source preview. Generate a header and a shared library for the host. The ABI pas
 
 [Native tests](tests/native.rs) cover the C caller, checked arithmetic, loop budgets, repeated calls and unsupported signatures. The [sample](examples/native/README.md) includes the Swift adapter and an untested Kotlin/Native sketch. The [host checks](examples/mobile/README.md) cover Swift and Kotlin/JVM on Linux. Device validation remains open.
 
+## Keep form input when a calculation changes
+
+The [Vite plugin](tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input) updates previously imported functions after a successful development build. Recalculate a displayed result on the next event or after a Vite update. A changed adapter reloads the page. Production builds still call the generated functions directly.
+
+The [Chromium test](tools/vite-plugin/hmr.test.mjs) checks changes to a local dependency and the entry, preserves input through a compile error and reloads for a change from u8 to u16. Run it with the Vite and TypeScript tests on Linux.
+
 ## Supply a calculation from JavaScript
 
 A [browser helper](docs/language/cli.md#supply-a-javascript-callback) can call a synchronous JavaScript function supplied for one call. A fixed Wasm import carries two integers and returns one integer. The application still forbids unsafe code. The host guards against reentry and checks every result. A Web Worker message cannot carry a function.

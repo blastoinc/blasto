@@ -6,12 +6,14 @@
   "exports": "./index.mjs",
   "scripts": {
     "test": "node --test test.mjs types.test.mjs",
+    "test:hmr": "node --test hmr.test.mjs",
     "test:standalone": "node --test standalone.mjs"
   },
   "peerDependencies": {
     "vite": "^7.0.0"
   },
   "devDependencies": {
+    "playwright": "1.66.1",
     "typescript": "^5.9.3"
   }
 }
