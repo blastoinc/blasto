@@ -1,5 +1,7 @@
 // A deliberately small SQLite vocabulary. Only schema names enter the SQL.
 // Every value, including a page limit, is a separate positional parameter.
+import type { DatabaseSync } from 'node:sqlite'
+
 type Values = { integer: number, text: string }
 type Schema = Record<string, keyof Values>
 type Column<S> = keyof S & string
@@ -55,6 +57,29 @@ export function table<const S extends Schema>(name: string, schema: S) {
   }
 
   return {
+    // Inspect the schema on the caller's connection, including uncommitted DDL.
+    assertSchema(db: DatabaseSync) {
+      const tables = db.prepare('SELECT schema, name, type, strict FROM pragma_table_list(?) LIMIT 2').all(name)
+      const [actual] = tables
+      if (tables.length !== 1 || actual.schema !== 'main' || actual.name !== name ||
+          actual.type !== 'table' || actual.strict !== 1) {
+        throw new Error(`Expected one STRICT table named ${name} in the main database`)
+      }
+      const columns = db.prepare(
+        "SELECT name, type, [notnull], pk, hidden FROM pragma_table_xinfo(?, 'main') LIMIT 33"
+      ).all(name)
+      const singleKey = columns.filter(c => c.pk !== 0).length === 1
+      for (const key of names) {
+        const field = columns.find(c => c.name === key)
+        const type = fields[key].toUpperCase()
+        // SQLite can report notnull=0 for an INTEGER PRIMARY KEY (the rowid).
+        const rowid = singleKey && field?.pk === 1 && field.type === 'INTEGER'
+        if (!field || field.hidden !== 0 || field.type !== type || (!rowid && field.notnull !== 1)) {
+          throw new Error(`Expected a writable non-null ${type} column at ${name}.${key}`)
+        }
+      }
+      if (columns.length !== names.length) throw new Error(`Unexpected columns in ${name}`)
+    },
     insert(row: Row<S>, ignoreConflict?: Column<S>) {
       const { values } = bind(row, true)
       const conflict = ignoreConflict === undefined ? '' : ' ON CONFLICT (' + column(ignoreConflict) + ') DO NOTHING'

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { constants, DatabaseSync } from 'node:sqlite'
+import { bookings, receipts } from './schema.mts'
 
 // Keep applied steps unchanged. Append new steps in order.
 export const changes = [
@@ -47,6 +48,13 @@ export function migrate(path: string, steps: readonly string[] = changes) {
           db.setAuthorizer(null)
         }
         record.run(i + 1, digests[i])
+      }
+      // A shorter, unchanged prefix creates an old database for upgrade tests.
+      // On every current startup, also check the tables when no step ran.
+      const historical = steps.length < changes.length && steps.every((sql, i) => sql === changes[i])
+      if (!historical) {
+        bookings.assertSchema(db)
+        receipts.assertSchema(db)
       }
       db.exec('COMMIT')
     } catch (error) {

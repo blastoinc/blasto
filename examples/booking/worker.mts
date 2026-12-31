@@ -1,12 +1,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { parentPort, workerData } from 'node:worker_threads'
-import { table } from '../../tools/sql-builder/index.mts'
+import { bookings, receipts } from './schema.mts'
 import type { BlastoExports } from './kit/blasto.mjs'
-
-const bookings = table('bookings', {
-  slot: 'integer', guest: 'text', people: 'integer', blocks: 'integer', createdAt: 'text',
-})
-const receipts = table('receipts', { confirmation: 'integer', requestId: 'text', slot: 'integer' })
 
 type Plan = BlastoExports['plan']
 export type Request = Parameters<Plan>[0]
