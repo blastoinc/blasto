@@ -11,6 +11,14 @@ test(booking("Mia", 4, false, false) === "Mia needs one row");
 test(booking("Mia", 4, true, false) === "Mia needs two rows");
 test(booking("Mia", 4, true, true) === "2 rows");
 
+/// Show the chosen stops in tour order.
+export function itinerary(stops: string[]): string {
+    return stops.length === 0 ? "No stops" : stops.join(" → ");
+}
+
+test(itinerary(["Market"]) === "Market");
+test(itinerary(["Market", "Pier"]) === "Market → Pier");
+
 function main(): void {
     console.log(booking("Mia", 4, true, false));
 }

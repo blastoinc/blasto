@@ -16,12 +16,27 @@ cd tools/browser-dom
 npm ci --ignore-scripts
 mkdir public
 cp index.mjs index.d.mts example/main.mts example/index.html public/
-blasto build example/booking.blasto --emit=browser --release --function booking -o public/kit
+blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary -o public/kit
 npx tsc --strict --target es2022 --module nodenext public/main.mts
 python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 ```
 
 Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Choose **Start over** to restore Mia, four guests and no guide. The answer returns to **Mia needs one row** or **1 row** on a narrow screen. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
+
+## Choose tour stops
+
+Select **Market** and **Pier** to see **Market → Pier**. The stops follow the order of the options, even when you choose the pier first. Clear the selection to see **No stops**. **Start over** restores **Market**.
+
+A menu with `multiple` supplies a list of strings to the [itinerary helper](example/booking.blasto). Each change makes a fresh list of selected option values, including repeated values. An empty list is allowed unless the control is required.
+
+```ts
+bindOutput({
+  calculate: tour.itinerary,
+  inputs: [{ kind: 'selected', id: 'stops' }],
+  output: 'route',
+  invalid: 'Check your stops.',
+})
+```
 
 ## Bind another calculation
 
@@ -45,6 +60,7 @@ const binding = bindOutput({
 | --- | --- | --- |
 | `text` | Text input or textarea | String |
 | `select` | Single selection menu | String |
+| `selected` | Multiple selection menu | List of strings |
 | `number` | Number or range input | Number |
 | `checked` | Checkbox | Boolean |
 | `media` | `matchMedia(query)` | Boolean |
@@ -53,7 +69,7 @@ TypeScript checks the number and kinds of inputs against the function signature.
 
 The adapter also listens to the forms that own the controls and output when you bind them. A reset button or `form.reset()` schedules one new calculation after the browser restores the defaults. Cancelling the reset with `preventDefault()` skips that calculation. Call `binding.dispose()` before removing controls or moving them to another form. Bind again after a move.
 
-The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records, lists or bigint inputs, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
+The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records, other list types or bigint inputs, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
 
 A short calculation can run directly on the page. For slow work, use a [worker method](../browser-worker/README.md#typescript) that returns a promise. Set `pending` to replace the default **Loading…**. Only the latest request may update the output. Disposal ignores later replies and removes listeners. Work already started continues until the worker finishes or its owner stops it.
 
@@ -66,7 +82,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 

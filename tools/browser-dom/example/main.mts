@@ -14,7 +14,15 @@ try {
     output: 'rows',
     invalid: 'Enter a name and 1 to 7 guests.',
   })
+  bindOutput({
+    calculate: tour.itinerary,
+    inputs: [{ kind: 'selected', id: 'stops' }],
+    output: 'route',
+    invalid: 'Check your stops.',
+  })
 } catch {
-  const rows = document.querySelector('output')
+  const rows = document.querySelector<HTMLOutputElement>('#rows')
+  const route = document.querySelector<HTMLOutputElement>('#route')
+  if (route) route.value = 'Could not load stops.'
   if (rows) rows.value = 'Could not load seating.'
 }

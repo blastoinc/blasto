@@ -10,9 +10,17 @@
     <p><label>Organizer <input id="name" value="Mia" required></label></p>
     <p><label>Guests <input id="guests" type="number" min="1" max="7" value="4" required></label></p>
     <p><label><input id="guide" type="checkbox"> Include a guide</label></p>
+    <p><label>Tour stops
+      <select id="stops" multiple size="3">
+        <option selected>Market</option>
+        <option>Garden</option>
+        <option>Pier</option>
+      </select>
+    </label></p>
     <button type="reset">Start over</button>
   </form>
   <output id="rows" for="name guests guide">Loading…</output>
+  <p>Route: <output id="route" for="stops">Loading…</output></p>
 </main>
 <script type="module" src="./main.mjs"></script>
 </html>
