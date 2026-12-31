@@ -1,9 +1,14 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createClient, type RequestFor, type ResponseFor } from './menu'
+import { createClient, integerLimits, type RequestFor, type ResponseFor } from './menu'
 
 const root = document.getElementById('app')!
 const call = createClient(root.dataset.menu!)
+const extraLimits = integerLimits('quote', 'query', 'extra')
+const initialExtra = Math.max(extraLimits.min, Math.min(50, extraLimits.max))
+const guestLimits = integerLimits('quote', 'body', 'guests')
+// The menu accepts zero. This form starts with one lunch.
+guestLimits.min = Math.max(1, guestLimits.min)
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
 type State =
@@ -29,12 +34,12 @@ function Lunch() {
     const guests = Number(data.get('guests'))
     const extra = Number(data.get('extra'))
     const name = String(data.get('name')).trim()
-    if (!Number.isInteger(guests) || guests < 1 || guests > 255) {
-      setState({ status: 'error', message: 'Enter a whole number of lunches from 1 to 255.' })
+    if (!Number.isInteger(guests) || guests < guestLimits.min || guests > guestLimits.max) {
+      setState({ status: 'error', message: `Enter a whole number of lunches from ${guestLimits.min} to ${guestLimits.max}.` })
       return
     }
-    if (!data.get('extra') || !Number.isInteger(extra) || extra < 0 || extra > 200) {
-      setState({ status: 'error', message: 'Enter a whole number of cents from 0 to 200.' })
+    if (!data.get('extra') || !Number.isInteger(extra) || extra < extraLimits.min || extra > extraLimits.max) {
+      setState({ status: 'error', message: `Enter a whole number of cents from ${extraLimits.min} to ${extraLimits.max}.` })
       return
     }
     const request: RequestFor<'quote'> = {
@@ -64,10 +69,10 @@ function Lunch() {
       <form noValidate onSubmit={submit} onChange={() => setState({ status: 'idle' })}>
         <fieldset disabled={pending}>
           <label>Lunches
-            <input name="guests" type="number" inputMode="numeric" min="1" max="255" required defaultValue="2" />
+            <input name="guests" type="number" inputMode="numeric" {...guestLimits} required defaultValue="2" />
           </label>
           <label>Extra cents
-            <input name="extra" type="number" inputMode="numeric" min="0" max="200" required defaultValue="50" />
+            <input name="extra" type="number" inputMode="numeric" {...extraLimits} required defaultValue={initialExtra} />
           </label>
           <label>Sample name <small>(optional)</small>
             <input name="name" placeholder="Guest" maxLength={40} autoComplete="off" />

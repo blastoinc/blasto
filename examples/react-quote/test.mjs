@@ -4,7 +4,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
+import { build } from 'esbuild'
 import { start } from './server.mjs'
 
 test('changing a query limit makes the checked-in client stale', t => {
@@ -21,7 +22,14 @@ test('changing a query limit makes the checked-in client stale', t => {
 test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t => {
   const app = await start()
   t.after(app.close)
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  const engine = process.env.BLASTO_QUOTE_BROWSER || 'chromium'
+  const engines = { chromium, firefox, webkit }
+  assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
+  const browser = await engines[engine].launch({
+    executablePath: process.env[engine.toUpperCase() + '_PATH'],
+    ...(engine === 'chromium' && { chromiumSandbox: true }),
+  })
+  t.diagnostic(engine + ' ' + browser.version())
   t.after(() => browser.close())
   const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true })
   const errors = []
@@ -93,5 +101,35 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   await get.click()
   await expect('Lunch for Ann')
   await expect('$17.00')
+
+  // Rebuild the form with stricter menus, including one that rules out
+  // the initial 50 cents. Reject excess charges before sending a request.
+  const dir = mkdtempSync(join(tmpdir(), 'quote-limits-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const src = join(dir, 'menu.blasto')
+  const menu = readFileSync('../../tools/http-client/menu.blasto', 'utf8')
+  writeFileSync(join(dir, 'app.tsx'), readFileSync('app.tsx'))
+  for (const max of [100, 25]) {
+    writeFileSync(src, menu.replace('extra <= 200', 'extra <= ' + max))
+    const client = execFileSync(process.execPath, ['../../tools/http-client/generate.mjs', src, 'v2'])
+    writeFileSync(join(dir, 'menu.ts'), client)
+    const rebuilt = await build({
+      entryPoints: [join(dir, 'app.tsx')], bundle: true, write: false, minify: true,
+      jsx: 'automatic', nodePaths: [join(process.cwd(), 'node_modules')],
+    })
+    await page.route(app.origin + '/app.js', route => route.fulfill({
+      contentType: 'text/javascript', body: Buffer.from(rebuilt.outputFiles[0].contents),
+    }), { times: 1 })
+    await page.reload()
+    assert.equal(await extra.getAttribute('max'), String(max))
+    assert.equal(await extra.inputValue(), String(Math.min(max, 50)))
+    assert.equal(await lunches.getAttribute('min'), '1')
+    assert.equal(await lunches.getAttribute('max'), '255')
+    const previous = posts.length
+    await extra.fill(String(max + 1))
+    await get.click()
+    await expect('0 to ' + max)
+    assert.equal(posts.length, previous)
+  }
   assert.deepEqual(errors, [])
 })

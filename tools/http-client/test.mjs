@@ -50,7 +50,21 @@ function other(): u8 { return 1; }
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
-import { createClient, type RequestFor, type ResponseFor } from './v2.mjs'
+import { createClient, integerLimits, type RequestFor, type ResponseFor } from './v2.mjs'
+const extra: number = integerLimits('quote', 'query', 'extra').max
+const guests: number = integerLimits('quote', 'body', 'guests').min
+// @ts-expect-error this field belongs to the body
+integerLimits('quote', 'query', 'guests')
+// @ts-expect-error note is a string
+integerLimits('quote', 'body', 'note')
+// @ts-expect-error nested records are not integer controls
+integerLimits('store', 'body', 'snacks')
+// @ts-expect-error this operation has no query
+integerLimits('store', 'query', 'extra')
+// @ts-expect-error a route with no inputs has no integer fields
+integerLimits('check', 'body', 'guests')
+// @ts-expect-error there is no v1 operation in this client
+integerLimits('estimate', 'body', 'guests')
 const call = createClient('https://example.com')
 const order: RequestFor<'quote'> = { query: { extra: 50 }, body: { guests: 2 } }
 const response: ResponseFor<'quote'> = await call('quote', order)
@@ -81,6 +95,15 @@ console.log(response.total)
   const load = version => import(pathToFileURL(join(dir, version + '.mjs')))
   const v1 = await load('v1')
   const v2 = await load('v2')
+  const guests = v1.integerLimits('estimate', 'body', 'guests')
+  assert.deepEqual(guests, { min: 0, max: 255 })
+  guests.max = 1
+  assert.equal(v1.integerLimits('estimate', 'body', 'guests').max, 255)
+  assert.deepEqual(v2.integerLimits('quote', 'query', 'extra'), { min: 0, max: 200 })
+  assert.throws(() => v2.integerLimits('quote', 'body', 'note'), /integer input/)
+  assert.throws(() => v2.integerLimits('quote', 'query', 'guests'), /integer input/)
+  assert.throws(() => v2.integerLimits('quote', 'body', 'constructor'), /integer input/)
+  assert.throws(() => v2.integerLimits('toString', 'body', 'guests'), /Unknown operation/)
   const exe = join(dir, process.platform === 'win32' ? 'server.exe' : 'server')
   execFileSync(compiler, ['build', src, '--emit=server', '-o', exe], { stdio: 'inherit' })
   const child = spawn(exe, ['--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] })

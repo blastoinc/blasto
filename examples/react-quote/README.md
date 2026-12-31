@@ -30,6 +30,8 @@ git diff -- menu.ts
 npm run check
 ```
 
+The form uses `integerLimits('quote', 'query', 'extra')` for the input’s minimum, maximum and validation message. The generated body limit for `guests` comes from `u8`. The form also requires at least one lunch.
+
 ## Run the checks
 
 ```sh
@@ -37,4 +39,14 @@ npx playwright install chromium
 npm test
 ```
 
-To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) change a query limit in a temporary copy and check for a stale client. Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
+To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) lower the extra charge limit to 100 cents in a temporary copy. They detect the stale client, rebuild the form with the new client and check that 101 cents shows the updated message without sending a request. A second copy caps the extra charge at 25 cents. The initial value drops from 50 to 25 to fit. Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
+
+To repeat the quote and limit checks in Firefox and Playwright WebKit, run these commands from the same folder.
+
+```sh
+npx playwright install firefox webkit
+BLASTO_QUOTE_BROWSER=firefox npm test
+BLASTO_QUOTE_BROWSER=webkit npm test
+```
+
+If you already have compatible builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download.
