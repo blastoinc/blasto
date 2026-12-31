@@ -32,7 +32,8 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
   })
   t.diagnostic(engine.name() + ' ' + browser.version())
   try {
-    const pages = [await browser.newPage(), await browser.newPage({ viewport: { width: 360, height: 800 }, hasTouch: true })]
+    const phone = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true })
+    const pages = [await browser.newPage(), await phone.newPage()]
     const errors: string[] = []
     await Promise.all(pages.map(async (page, i) => {
       page.on('pageerror', e => errors.push(e.message))
@@ -115,12 +116,26 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
     assert.ok(await other.locator('#retry').isHidden())
     assert.ok(await retry.isEnabled())
     assert.equal(await page.evaluate(() => document.body.scrollWidth <= innerWidth), true)
+    let posts = 0
+    page.on('request', request => {
+      if (request.method() === 'POST') posts++
+    })
     await page.route('**/api/sessions', route => route.abort(), { times: 1 })
-    await refresh.tap()
+    await page.reload()
     await page.getByRole('status').filter({ hasText: 'Could not load times' }).waitFor()
     assert.ok(await page.locator('#retry').isHidden())
+    await assertNoChoice(page)
     await refresh.tap()
-    await retry.waitFor()
+    await morning.waitFor()
+    assert.ok(await retry.isVisible())
+    assert.equal(await page.getByLabel('Demo guest').inputValue(), 'Owen')
+    await assertNoChoice(page)
+    const fresh = await phone.newPage()
+    await fresh.goto(app.url)
+    await fresh.getByRole('button', { name: '2:00 PM Booked by Owen' }).waitFor()
+    assert.ok(await fresh.locator('#retry').isHidden())
+    await fresh.close()
+    assert.equal(posts, 0)
     const response = page.waitForResponse(r => r.url().endsWith('/api/book'))
     await retry.tap()
     const replay = await response
@@ -129,6 +144,9 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
     assert.deepEqual(replay.request().postDataJSON(), submitted)
     assert.deepEqual(await replay.json(), receipt)
     await page.getByRole('status').filter({ hasText: 'Confirmation #2.' }).waitFor()
+    assert.equal(posts, 1)
+    await page.reload()
+    await morning.waitFor()
     await assertNoChoice(page)
     assert.ok(await page.locator('#retry').isHidden())
 
@@ -141,6 +159,7 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
     assert.ok(await other.locator('#retry').isHidden())
 
     // An interrupted request may also leave the table open. Recheck before retrying.
+    await page.getByLabel('Demo guest').selectOption('Owen')
     await morning.tap()
     await page.route('**/api/book', route => route.abort(), { times: 1 })
     await page.getByRole('button', { name: 'Reserve table' }).tap()
@@ -151,11 +170,13 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
     await morning.tap()
     assert.equal(await reserve(page), 201)
     await page.getByRole('status').filter({ hasText: 'Confirmed for' }).waitFor()
-    await other.getByRole('button', { name: 'Refresh' }).click()
+    await other.reload()
     const conflict = other.waitForResponse(r => r.url().endsWith('/api/book'))
     await other.getByRole('button', { name: 'Retry confirmation for 9:00 AM' }).click()
     assert.equal((await conflict).status(), 409)
     await other.getByRole('status').filter({ hasText: 'just booked by another guest' }).waitFor()
+    await other.reload()
+    await other.getByRole('status').filter({ hasText: 'All tables are booked.' }).waitFor()
     await assertNoChoice(other)
     assert.ok(await other.locator('#retry').isHidden())
     await refresh.tap()

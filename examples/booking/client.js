@@ -7,10 +7,33 @@ const retry = document.querySelector('#retry')
 const status = document.querySelector('[role=status]')
 const form = document.querySelector('form')
 let selected
-let pending
+let pending = restore()
+if (pending) guest.value = pending.request.guest
+
+// Keep the demo request on this history entry. A fresh visit to the same
+// URL starts without it. Get the time label from the current schedule.
+function restore() {
+  const { id, request } = history.state?.studioAttempt ?? {}
+  if (typeof id !== 'string' || !request) return
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) return
+  const { slot, guest, people } = request
+  if (!Number.isInteger(slot) || !Number.isInteger(people)) return
+  if (guest !== 'Maya' && guest !== 'Owen') return
+  return { id, request: { slot, guest, people } }
+}
+
+function remember(attempt) {
+  pending = attempt
+  try {
+    const state = attempt ? { studioAttempt: { id: attempt.id, request: attempt.request } } : null
+    history.replaceState(state, '')
+  } catch {
+    // If history writes are unavailable, retry still works on this page.
+  }
+}
 
 function forget() {
-  pending = undefined
+  if (pending) remember(undefined)
   retry.disabled = retry.hidden = true
 }
 
@@ -37,10 +60,14 @@ function choose(session) {
 function display(sessions) {
   // Offer a receipt only for a saved table that could be ours. The server
   // checks the request ID. Matching the guest's name alone proves nothing.
-  const saved = sessions.find(s => s.slot === pending?.request.slot)?.booking
+  const match = sessions.find(s => s.slot === pending?.request.slot)
+  const saved = match?.booking
   retry.disabled = retry.hidden = !(pending && saved &&
     saved.guest === pending.request.guest && saved.people === pending.request.people)
-  if (!retry.hidden) retry.textContent = 'Retry confirmation for ' + pending.time
+  if (!retry.hidden) {
+    pending.time = match.time
+    retry.textContent = 'Retry confirmation for ' + match.time
+  }
   times.replaceChildren()
   for (const session of sessions) {
     const { slot, time, capacity, booking } = session
@@ -62,6 +89,7 @@ function display(sessions) {
   const available = sessions.filter(s => !s.booking)
   // A refresh can keep the same time, but must never choose another one.
   choose(available.find(s => s.slot === selected?.slot))
+  if (!retry.hidden) return 'Check your confirmation for ' + pending.time + '.'
   if (!available.length) return 'All tables are booked.'
   return selected ? 'Ready to reserve ' + selected.time + '.' : 'Choose a time for your group.'
 }
@@ -95,6 +123,7 @@ async function submit(attempt) {
   // Even a lost response can mean the table was saved. Require a fresh
   // choice before another submission, including after an interrupted read.
   selected = undefined
+  if (pending !== attempt) remember(attempt)
   show('Reserving…')
   try {
     const response = await fetch('/api/book', {
@@ -111,7 +140,6 @@ async function submit(attempt) {
     return load('Confirmed for ' + booking.guest + ' at ' + time + '. ' + booking.blocks +
       ' clay blocks set aside. Confirmation #' + booking.confirmation + '.', 'success')
   } catch {
-    pending = attempt
     return load('Could not confirm. Check the schedule before trying again.', 'error')
   }
 }

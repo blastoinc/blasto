@@ -14,15 +14,22 @@ or a failed refresh, choose a time again for a new reservation.
 ## Recover a lost confirmation
 
 Suppose the studio saved your 2:00 PM table but the reply never arrived.
-Stay on the page. If the app finds a matching guest and group size at that
-time, choose **Retry confirmation for 2:00 PM**. The studio checks the
+You can reload the same page. If the schedule shows the same guest and
+group size at that time, choose **Retry confirmation for 2:00 PM**. The studio checks the
 request ID and returns the original confirmation number. Another guest
 with the same name and group size still needs their own confirmation.
 
 If the schedule failed to load, use **Refresh** in the app. An open table
-requires a new choice. The page keeps the pending request in memory.
-Changing the guest, choosing a time or reloading the whole page clears
-the retry. The saved reservation stays in the database.
+requires a new choice. Reloading never sends a booking. Changing the
+guest, choosing a time, getting the confirmation or learning someone
+else took the table clears the retry. The saved reservation stays in
+the database.
+
+This local demo saves the request ID, fictional guest, slot and group
+size in the current browser history entry. Opening the address in a
+fresh tab starts without them. Duplicating or restoring a tab can copy
+its history. Keep real customer data out of this demo. If the browser
+blocks history updates, stay on the page to retry.
 
 ## Run locally
 
@@ -129,7 +136,8 @@ The Node tests [read the next page of cups](../../tools/sql-builder/README.md#re
 after earlier rows change. They also check type errors, bound values,
 upgrades, rollback, queue limits, invalid requests and competing servers.
 Each browser checks two guests at desktop and phone widths. It interrupts
-a schedule read, drops a confirmation after a real local save and recovers
-the same receipt. It also interrupts a second request before it reaches
+a schedule read after a lost confirmation and a full page reload. A
+fresh tab in the same browser starts without a retry. The original page
+recovers the same receipt on request. The test also interrupts a second request before it reaches
 the server and checks that the table stays open.
 The small screen uses simulated touch. Check physical devices separately.
