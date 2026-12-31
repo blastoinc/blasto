@@ -35,9 +35,22 @@ npx playwright install chromium
 npm test
 ```
 
-With an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. The [test](test.mjs) serves each production build on a local port and checks the displayed results for one, four, five and eight guests. It also blocks the Wasm request and checks the failure message.
+With an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. The [test](test.mjs) serves each production build on a temporary loopback port. It checks keyboard and touch interaction in Chromium.
 
-Use `npm run build` to build without launching Chromium. The static sites are in `angular/dist/browser/`, `astro/dist/`, `solid/dist/` and `nuxt/.output/public/`. Serve each folder at the root of its own site.
+### Include Firefox and WebKit
+
+Run these commands from `examples/web-more` after installing this folder's npm dependencies. The [shared checks](../frameworks/compat/seating.mjs) use the Playwright and Vite versions pinned here. You do not need to install the other starters.
+
+```sh
+npx playwright install chromium firefox webkit
+npm run test:compat
+```
+
+With a current build, run `node test.mjs firefox webkit` to check only those engines. A missing browser fails the run. See the [browser requirements and manual checks](../frameworks/compat/README.md) for compatible executables, Safari and physical devices.
+
+Each engine tries a desktop keyboard and a 390 × 844 touch viewport. The checks start with four guests and move to five, eight and one. They verify the label, slider value, row count, page width and same-origin Wasm load. Both an interrupted request and a 404 must show **Could not load seating.** and disable the slider. Restoring the file and reloading must show **One row** with four guests and a working slider.
+
+Use `npm run build` to build without launching browsers. The static sites are in `angular/dist/browser/`, `astro/dist/`, `solid/dist/` and `nuxt/.output/public/`. Serve each folder at the root of its own site.
 
 ## Update the build tools
 
