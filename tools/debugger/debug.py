@@ -1,0 +1,135 @@
+"""Find safe statement boundaries with the Blasto compiler and pause native code there."""
+
+import argparse
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+
+
+# Blasto writes original and generated positions into its arithmetic error table.
+# Compare everything except the coordinates, including the number of entries.
+SITES = re.compile(
+    r"^static BLASTO_OPERATOR_SITES: .*? = &\[\n"
+    r"((?:    \(\d+, \d+, \d+, \d+\),\n)+)\];$", re.M
+)
+PROBE = re.compile(
+    r"^( +)if false \{\n\1    let v_debugProbeLine = 0;\n\1\}\n", re.M
+)
+
+
+def without_positions(code):
+    return SITES.sub(lambda match: "#" * match[1].count("\n"), code)
+
+
+def map_lines(compiler, directory, source, code):
+    # Try a harmless marker on each line separately. A probe can fail to parse
+    # (e.g. inside a multiline call), disappear into a comment, or change which
+    # statement belongs to an unbraced if. Never execute the probe translation.
+    baseline = without_positions(code)
+    path = directory / "probe.blasto"
+    output = directory / "probe.rs"
+    locations = {}
+    offset = 0
+    for number, line in enumerate(source.split("\n"), 1):
+        start = offset
+        offset += len(line) + 1
+        if not line.lstrip()[:1].isalpha():
+            continue
+        path.write_text(source[:start] + "if (false) { const debugProbeLine = 0; } " +
+                        source[start:], encoding="utf-8")
+        probe = subprocess.run([compiler, "build", path, "--emit=rust", "--pkg-offline",
+                                "-o", output], capture_output=True)
+        if probe.returncode:
+            continue
+        lowered = output.read_text(encoding="utf-8")
+        match = PROBE.search(lowered)
+        if not match or without_positions(lowered[:match.start()] + lowered[match.end():]) != baseline:
+            continue
+        generated = lowered.count("\n", 0, match.start())
+        locations[generated] = (number, len(match[1]))
+    return locations
+
+
+def instrument(code, locations, inspect):
+    # Only inspect the compiler's ordinary parameter, local and loop bindings.
+    # Rust checks the scope and Debug implementation of every borrow.
+    lines = code.split("\n")
+    scopes = {}
+    for index, original in enumerate(lines):
+        if original.startswith("fn "):
+            scopes = {0: set(re.findall(r"\bv_(\w+):", original))}
+        indent = len(original) - len(original.lstrip(" "))
+        if original.strip().startswith("}"):
+            scopes = {depth: names for depth, names in scopes.items() if depth <= indent}
+        if index in locations:
+            number, depth = locations[index]
+            names = set()
+            if inspect:
+                for level, bindings in scopes.items():
+                    if level <= depth:
+                        names.update(bindings)
+            refs = ", ".join(f'("{name}", &v_{name})' for name in sorted(names))
+            # Keep each generated line in place for the compiler's panic hook.
+            lines[index] = f"blasto_debug::stop({number}, &[{refs}]); " + original
+        local = re.match(r"^ +let (?:mut )?v_(\w+)\b", original)
+        if local:
+            scopes.setdefault(indent, set()).add(local[1])
+        loop = re.match(r"^ +(?:\{ let mut |for (?:mut )?)v_(\w+)\b", original)
+        if loop:
+            scopes.setdefault(indent + 4, set()).add(loop[1])
+    stops = sorted(line for line, _ in locations.values())
+    runtime = Path(__file__).with_name("pause.rs").read_text(encoding="utf-8")
+    return "\n".join(lines) + f"\nmod blasto_debug {{ const STOPS: &[usize] = &{stops};\n" + runtime + "}\n"
+
+
+def debug(args):
+    source = args.file.read_text(encoding="utf-8")
+    if args.file.suffix != ".blasto" or len(source) > 65536 or len(source.splitlines()) > 256:
+        raise ValueError("choose a .blasto file with up to 256 lines and 65,536 characters")
+    if re.search(r"\b(import|rust|stdin|async|Task|parallelMap|debugProbeLine)\b|@", source):
+        raise ValueError("use a single synchronous CLI file without imports, Rust, stdin or attributes")
+    compiler = os.environ.get("BLASTO", "blasto")
+    with tempfile.TemporaryDirectory(prefix="blasto-debug-") as temp:
+        directory = Path(temp)
+        snapshot = directory / "snapshot.blasto"
+        snapshot.write_text(source, encoding="utf-8")
+        generated = directory / "input.rs"
+        for options in [["check", snapshot], ["build", snapshot, "--emit=rust", "-o", generated]]:
+            subprocess.run([compiler, *options, "--pkg-offline"], stdout=subprocess.DEVNULL, check=True)
+        code = generated.read_text(encoding="utf-8")
+        locations = map_lines(compiler, directory, source, code)
+        if not locations:
+            raise ValueError("no safe stop found. Put each statement on its own line inside braces")
+        generated.write_text(instrument(code, locations, not args.no_values), encoding="utf-8")
+        binary = directory / ("program.exe" if os.name == "nt" else "program")
+        subprocess.run(["rustc", "input.rs", "--crate-name", "blasto_main", "--edition=2021",
+                        "-C", "overflow-checks=yes", "-o", binary], cwd=directory, check=True)
+        print(f"Debugging {args.file} (help for commands)", file=sys.stderr)
+        return subprocess.run([binary, *args.arguments]).returncode
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--no-values", action="store_true", help="skip local value inspection")
+    parser.add_argument("file", type=Path)
+    parser.add_argument("arguments", nargs="*")
+    args = parser.parse_args()
+    for key in ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GEMINI_API_KEY", "BLASTO_REMOTE_KEY",
+                "BLASTO_ALERT_TOKEN", "GH_TOKEN", "GITHUB_TOKEN"):
+        os.environ.pop(key, None)
+    os.environ["RUSTUP_AUTO_INSTALL"] = "0"
+    os.environ["CARGO_NET_OFFLINE"] = "true"
+    try:
+        return debug(args)
+    except subprocess.CalledProcessError as error:
+        return error.returncode
+    except (OSError, ValueError) as error:
+        print(f"debug: {error}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

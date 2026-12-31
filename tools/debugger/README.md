@@ -1,0 +1,60 @@
+# Pause a ticket sale
+
+Two tickets cost **10**. Three cost **15**. Stop [the program](tickets.blasto) before each sale, step into the price calculation and check what changes.
+
+**Source preview after 0.8.0.** This local debugger runs a temporary native build of one small, trusted Blasto command. It uses Python 3.10 or newer, Rust and a compiler built from this checkout. No debugger service or extra Python package is required.
+
+## Try a breakpoint
+
+From the repository root, run the following commands.
+
+```sh
+cargo build --release --locked
+export BLASTO="$PWD/target/release/blasto"
+python3 -I tools/debugger/debug.py tools/debugger/tickets.blasto
+```
+
+The debugger pauses **before** line 9 sets the guest count. At the `debug>` prompt, type each command on its own line.
+
+```text
+break 11
+continue
+print guests
+step
+step
+print price
+step
+print total
+continue
+print guests
+clear 11
+continue
+```
+
+Line 11 calls `cost`. The first stop shows `guests = 2`. Stepping into the helper takes you to lines 2 and 3, where you can inspect `price = 5`. One more step returns to line 12 with `total = 10`. Continue to see `10` and stop at line 11 again with `guests = 3`. Clear the breakpoint and continue to print `15` and finish.
+
+| Command | Action |
+| --- | --- |
+| `list` | Show available lines. `>` marks the current line and `*` marks breakpoints. |
+| `break N` or `b N` | Stop every time execution reaches line N. |
+| `clear N` | Remove that breakpoint. |
+| `step` or `s` | Run to the next available line, including inside called helpers. |
+| `continue` or `c` | Run to the next breakpoint or the end. |
+| `locals` or `print NAME` | Read visible values in the current function. |
+| `quit` or `q` | Exit immediately. Closing standard input also ends the session. |
+
+Use `python3 -I tools/debugger/debug.py path/to/main.blasto -- Eva 2` to pass two arguments to your program. The debugger uses standard input for commands and standard error for prompts. Your program keeps standard output. Treat the source, arguments and displayed values as private.
+
+## Which lines can stop?
+
+Write one statement per line inside braces. A breakpoint at a loop header runs once as the loop starts. Choose a line in its body to stop on each pass. Use `list` to see exact locations. Comments, tests, continuations and some unbraced statements have no stop. Put the body of a one-line function on separate lines before debugging.
+
+The [driver](debug.py) checks a snapshot with Blasto and uses [Rust emission](../../docs/language/cli.md) to locate statement boundaries. It asks the compiler to translate a temporary copy with a unique marker before one candidate line at a time. A location qualifies only if removing the emitted marker gives the original output, apart from arithmetic error coordinates. The driver discards each probe. It adds [pause calls](pause.rs) to the original generated Rust without adding lines inside the program. The native build keeps overflow checks and the original arithmetic error locations. The input file stays untouched.
+
+The driver recognizes ordinary parameters, local declarations and loop variables from the compiler's current output. Rust checks each read-only borrow. Values use Rust's debug display. If a type cannot be displayed or a binding cannot be borrowed, run with `--no-values` before the filename. There is no expression evaluator, variable editing or caller stack view.
+
+Each candidate needs another compiler invocation. Use files of up to 256 lines and 65,536 characters. The preview conservatively rejects `@` and the words `import`, `rust`, `stdin`, `async`, `Task`, `parallelMap` and `debugProbeLine` anywhere in the file, including comments and strings. Keep imports, attributes, asynchronous work, background threads, standard input and Rust blocks out of this example. The debugger runs trusted code with your permissions.
+
+## Run the checks
+
+With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes and repeated stops, quit before printing, and reject unsupported programs.

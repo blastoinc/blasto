@@ -1199,6 +1199,10 @@ The Windows debug build overflowed its 1 MiB main-thread stack on 4,096 nested p
 Reviewed the handoffs at 4048ebd and checked the file lists of open PRs 326 and 327 for handoff changes. The [Worker](examples/apps/cloudflare-worker-api/) makes dated cafe labels. Local Wrangler returned HTTP 500 until the shared WASI host supplied the clock import required by the generated module. The [guestbook](examples/apps/cgi-guestbook/) uses a new native `blasto:cgi` form reader. A route-free CGI program that calls it can use environment variables and files and print its own HTML. Existing JSON routes keep their GET and body checks.
 
 [Integration tests](tests/example_apps_phase1a.rs) check both programs, run their inline tests, build both hosts, decode a label and exercise escaped, persistent and rejected submissions. Worker doctor, local Wrangler and its deploy dry run, Python CGI, the native and WASI syntax suite, server and CGI tests, compiler and catalog tests, generated reference and local BlastoSpec checks passed. The coverage script skipped the sibling repository check. This checkout lacks the website directory. Apache, nginx and lighttpd setup remains untested. Use a small trusted guestbook until writes are serialized and abuse controls are in place. No deployment or publication.
+## Pause a small native program
+
+The [debugger](tools/debugger/README.md) checks each stop against Rust emitted by the compiler. It adds pauses only in a temporary native build. Five checks cover repeated breakpoints, stepping, values, program output, checked arithmetic and unsupported inputs. The debugger relies on the current output format. Stack views and imported modules remain open.
+
 ## Count native allocations
 
 The [standalone allocation driver](benchmarks/allocations/README.md) wraps the system allocator in a separate benchmark executable. Three instrumented runs matched the release output and three failures produced no report. On Linux x86-64, the guest example requested 9,605 bytes for three names and 127,992 bytes for 601 names. These toolchain-specific samples include I/O. Per-expression attribution remains open.
