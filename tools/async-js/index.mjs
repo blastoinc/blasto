@@ -38,9 +38,9 @@ export function streamTokens(options) {
   return consume(options, true)
 }
 
-// Pull exactly one token per read. Even a synchronous throw from return()
+// Pull exactly one chunk per read. Even a synchronous throw from return()
 // becomes a rejected promise, so cancellation cannot replace an earlier error.
-function tokenReader(source) {
+function iteratorReader(source) {
   const iterator = source[Symbol.asyncIterator]()
   return {
     read: () => iterator.next(),
@@ -54,9 +54,12 @@ async function consume({ signal, open, review, update }, tokens) {
   try {
     await wait(signal, async signal => {
       const source = await open(signal)
-      const stream = tokens ? tokenReader(source) : source
+      // Web streams can also be async iterables. Keep their reader lock and
+      // cancellation behavior, including when a pending read never finishes.
+      const web = !tokens && typeof source.getReader === 'function'
+      const stream = web ? source : iteratorReader(source)
       if (signal.aborted) cancel(stream)
-      else reader = tokens ? stream : stream.getReader()
+      else reader = web ? stream.getReader() : stream
     })
     const decoder = tokens ? null : new TextDecoder('utf-8', { fatal: true })
     const encoder = tokens ? new TextEncoder() : null
@@ -95,7 +98,7 @@ async function consume({ signal, open, review, update }, tokens) {
   } finally {
     if (reader) {
       if (!closed) cancel(reader)
-      if (!tokens) reader.releaseLock()
+      reader.releaseLock?.()
     }
   }
 }

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a reply one byte at a time
+
+The [tea card](tools/async-js/README.md#read-bytes-from-an-npm-package) used to ask a Node stream for a web reader. The [adapter](tools/async-js/index.mjs) now accepts async byte iterators directly. It uses one UTF-8 decoder for the reply, waits for complete characters and keeps the reader lock on web streams. The host still handles imports and cancellation of its own pending work.
+
+The [tests](tools/async-js/test.mjs) split a cup character across Node buffers and feed the browser one byte at a time. They check the [same limits](spec/examples/stream-reply.blastospec) on both kinds of byte source, wait for a slow update and stop reading after a rejected draft. A late iterator is asked to close even when the caller has already cancelled.
+
 ## Compare dinner for two offline
 
 The [Expo menu](examples/expo/README.md) keeps the party size when guests compare two dinners. [Blasto](examples/expo/menu.blasto) adds one side to each ribeye, multiplies by the number of guests and saves the 12 food subtotals as dollar amounts in the preview. The phone needs no calculator service. The estimate leaves out tax and tip.

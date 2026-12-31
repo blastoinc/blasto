@@ -11,9 +11,11 @@ interface StreamOptions<T extends { error: string }> {
   update: (draft: NoInfer<T>, signal: AbortSignal) => void | Promise<void>
 }
 
-/** Review each growing UTF-8 draft and return the final or first rejected review. */
+type ByteSource = ReadableStream<Uint8Array> | AsyncIterable<Uint8Array>
+
+/** Decode UTF-8 across chunks and return the final or first rejected review. */
 export function streamText<T extends { error: string }>(options: StreamOptions<T> & {
-  open: (signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>
+  open: (signal: AbortSignal) => ByteSource | Promise<ByteSource>
 }): Promise<T>
 
 /** Read complete Unicode strings from an async generator or a JavaScript package. */

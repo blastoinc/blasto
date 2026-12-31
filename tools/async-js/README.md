@@ -50,7 +50,7 @@ For a stream, call `streamText` with the following options.
 | Option | What to supply |
 | --- | --- |
 | `signal` | A fresh controller's signal for this reply. |
-| `open(signal)` | A promise for an unlocked `ReadableStream<Uint8Array>` containing UTF-8 text. |
+| `open(signal)` | An unlocked `ReadableStream<Uint8Array>`, an `AsyncIterable<Uint8Array>` or a promise for either. |
 | `review(text, finished)` | A synchronous calculation returning a record with an `error` string. An empty string accepts the draft. |
 | `update(draft, signal)` | Display an accepted draft. Return a promise to delay the next read until this update completes. |
 
@@ -59,6 +59,37 @@ The adapter handles split UTF-8 characters and reviews accumulated text after ea
 The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and callback failures. The limits bound repeated calculations for short replies. The host must separately limit any upstream buffering. For server-sent events, decode the event format before handing plain text to the adapter. The [native streaming example](../../examples/streaming/README.md) reads events directly.
 
 Call `controller.abort()` to reject a pending operation with the signal's reason and cancel the stream reader. The adapter ignores late replies. Pass the signal through to the host and check it before applying delayed UI changes. Cancellation cannot undo side effects or interrupt a synchronous Wasm call.
+
+## Read bytes from an npm package
+
+A package can deliver a single character in two pieces. Pass the bytes
+straight to `streamText`. Try this after loading `tea` above.
+
+```ts
+const { streamText } = await import('@blasto/async-js')
+const cup = new TextEncoder().encode('🍵 Tea.')
+const answer = await streamText({
+  signal: new AbortController().signal,
+  async *open() {
+    yield cup.subarray(0, 2)
+    yield cup.subarray(2)
+  },
+  review: tea.review,
+  update(draft) { console.log(draft.text) },
+})
+console.log(answer.error || answer.text)
+```
+
+The first piece contains half the cup character. The card waits for the
+rest, then prints **🍵 Tea.** once for the draft and once for the final answer.
+An incomplete character at the end rejects the reply.
+
+In Node.js, `open` can also return a readable stream of `Buffer` chunks.
+Leave the stream in byte mode. The adapter waits for each update before
+requesting the next piece. Even an empty piece counts toward the
+[chunk limit](../../spec/examples/stream-reply.blastospec). On an early stop
+it asks the iterator to close with `return()` when available. Pass the signal
+to the source too, since an outstanding read can delay cleanup.
 
 ## Read strings from an npm package
 
