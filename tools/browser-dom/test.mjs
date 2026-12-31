@@ -14,7 +14,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   const compiler = process.env.BLASTO || 'blasto'
   execFileSync(compiler, ['test', 'example/booking.blasto'], { stdio: 'inherit' })
   execFileSync(compiler, ['build', 'example/booking.blasto', '--emit=browser', '--release',
-    '--function', 'booking', '-o', join(dir, 'kit')], { stdio: 'inherit' })
+    '--function', 'booking', '--function', 'itinerary', '-o', join(dir, 'kit')], { stdio: 'inherit' })
   for (const file of ['index.mjs', 'index.d.mts', 'typecheck.mts']) {
     copyFileSync(file, join(dir, file))
   }
@@ -56,6 +56,20 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
 
   await page.goto('http://127.0.0.1:' + server.address().port)
   await expect('Mia needs one row')
+  const stops = page.getByLabel('Tour stops')
+  const route = page.locator('#route')
+  assert.equal(await route.textContent(), 'Market')
+  await stops.selectOption(['Pier', 'Market'])
+  assert.equal(await route.textContent(), 'Market → Pier')
+  await stops.selectOption([])
+  assert.equal(await route.textContent(), 'No stops')
+  await stops.evaluate(menu => {
+    menu.required = true
+    menu.dispatchEvent(new Event('change'))
+  })
+  assert.equal(await route.textContent(), 'Check your stops.')
+  await stops.selectOption('Garden')
+  assert.equal(await route.textContent(), 'Garden')
   await page.getByLabel('Include a guide').check()
   await expect('Mia needs two rows')
   const guests = page.getByLabel('Guests')
@@ -82,6 +96,31 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await page.getByLabel('Organizer').inputValue(), 'Mia')
   assert.equal(await page.getByLabel('Include a guide').isChecked(), false)
   await expect('Mia needs one row')
+
+  assert.equal(await route.textContent(), 'Market')
+  const chosen = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const snapshots = []
+    const menu = document.createElement('select')
+    menu.id = 'drinks'
+    menu.multiple = true
+    menu.add(new Option('Tea', '🍵', true, true))
+    menu.add(new Option('More tea', '🍵', true, true))
+    const output = document.createElement('output')
+    output.id = 'list'
+    document.body.append(menu, output)
+    const binding = bindOutput({
+      inputs: [{ kind: 'selected', id: 'drinks' }], output: 'list', invalid: 'Invalid',
+      calculate(values) { snapshots.push(values); return values.length },
+    })
+    menu.options[0].selected = false
+    binding.refresh()
+    binding.dispose()
+    menu.selectedIndex = -1
+    menu.dispatchEvent(new Event('change'))
+    return [snapshots, output.value]
+  })
+  assert.deepEqual(chosen, [[['🍵', '🍵'], ['🍵']], '1'])
 
   // The input belongs to a different form than the output. A reset on
   // either form should refresh once, even with multiple controls.
@@ -174,6 +213,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     for (const bad of [
       { output: 'name' },
       { output: 'missing' },
+      { inputs: [{ kind: 'selected', id: 'city' }] },
+      { inputs: [{ kind: 'select', id: 'stops' }] },
       { inputs: [{ kind: 'checked', id: 'guests' }] },
       { inputs: [{ kind: 'number', id: 'missing' }] },
     ]) {
@@ -188,10 +229,11 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    'TypeError', 'TypeError', 'TypeError', 'TypeError',
+    'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError',
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
   await expect('Could not load seating.')
+  assert.equal(await route.textContent(), 'Could not load stops.')
   assert.deepEqual(errors, [])
 })

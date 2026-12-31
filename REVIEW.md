@@ -44,6 +44,12 @@ The [optional market check](examples/observed-api/README.md#check-a-real-collect
 
 The default tests still use the small local recorder. The extra check needs an installed Collector and a built market server. It covers OTLP over HTTP with JSON and a temporary file. Production storage and dashboards remain unverified.
 
+## Choose several stops on a tour
+
+The [tour form](tools/browser-dom/README.md#choose-tour-stops) passes selected option values to a Blasto string list. Choose two stops to see a route. Resetting the form restores the original stop. The adapter takes a fresh copy on every change so a later selection cannot change an earlier request.
+
+The [browser checks](tools/browser-dom/test.mjs) cover document order, empty and required menus, repeated values, reset, disposal and a missing Wasm file. The input supplies strings. Convert numeric option values separately.
+
 ## Check the worksheet’s Wasm memory
 
 The [memory comparison](examples/desktop-sheet/README.md#check-wasm-memory-while-editing) checked 1,088 orders per build in Chromium, Firefox and WebKit. The app used one instance. The ordinary build created 1,088. In this run both started at 1,114,112 bytes per instance and neither grew. This measures linear memory on a private browser page. It cannot show whether the allocator reused space inside that memory.

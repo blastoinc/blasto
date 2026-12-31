@@ -19,6 +19,10 @@ function source({ kind, id, query }) {
   if (kind === 'select' && target instanceof HTMLSelectElement && !target.multiple) {
     return { target, event: 'change', read: () => target.value }
   }
+  if (kind === 'selected' && target instanceof HTMLSelectElement && target.multiple) {
+    // selectedOptions is live. Give each call its own list in document order.
+    return { target, event: 'change', read: () => Array.from(target.selectedOptions, option => option.value) }
+  }
   throw new TypeError(`Expected a ${kind} control with id "${id}"`)
 }
 

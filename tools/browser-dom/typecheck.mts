@@ -24,3 +24,12 @@ bindOutput({ ...options, calculate: api.booking, inputs: [name, guests, guide] }
 bindOutput({ ...options, calculate: (n: bigint) => n, inputs: [guests] })
 // @ts-expect-error choose a scalar to display before returning from the calculation
 bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
+
+const stops = { kind: 'selected', id: 'stops' } as const
+bindOutput({ ...options, calculate: api.itinerary, inputs: [stops] })
+// @ts-expect-error a single selection supplies one string
+bindOutput({ ...options, calculate: api.itinerary, inputs: [{ kind: 'select', id: 'city' }] })
+// @ts-expect-error a string list cannot supply the organizer name
+bindOutput({ ...options, calculate: api.booking, inputs: [stops, guests, guide, narrow] })
+// @ts-expect-error option values are strings
+bindOutput({ ...options, calculate: (counts: number[]) => counts.length, inputs: [stops] })
