@@ -28,6 +28,14 @@ Each start runs the [kit builder](../frameworks/build-kit.mjs) in this folder. I
 
 [Angular CLI](angular.json) copies `program.wasm` to the site root. The component resolves it against the page's base URL. Astro, SolidJS and Nuxt use Vite to bundle the Wasm file referenced by the loader. Serve the file on the same origin as the app. If the module cannot load, the slider stays disabled and the page shows **Could not load seating.**
 
+## Keep the guest count while editing in Angular
+
+From `examples/web-more`, run `npm run angular:live`. Move the slider to five. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and update the test for five guests to expect `"One row"`. Save and check that the answer changes to **One row** with five guests still selected.
+
+A typo displays an error. Correct the rule and save again to continue on the same page. Undo your edits when you finish. Changing the function signature can reload the page.
+
+The [Vite preview](angular/vite.live.mjs) uses Angular’s runtime compiler for local development. It runs the [same component](angular/src/main.ts) as the Angular CLI. The [live entry](angular/src/live.js) updates the signal after a rule change. `npm run angular` and the production build still use the CLI and the [generated kit](angular/seating.ts). Use the preview only with trusted local code.
+
 ## Keep the guest count while editing in SolidJS
 
 Stop the app and run `npm run solid:live` from `examples/web-more`. Focus the slider and press Right Arrow once. Five guests need **Two rows**.
@@ -54,7 +62,7 @@ The [local server](nuxt/live.mjs) adds the [Blasto plugin](../../tools/vite-plug
 
 ## Test the live previews
 
-Use `npm run test:live` with Chromium to start SolidJS, Astro and Nuxt and [test edits on a temporary copy](../frameworks/compat/live.mjs). With the other browsers installed, use `node live.test.mjs chromium firefox webkit`. The [React, Vue and Svelte previews](../frameworks/README.md#keep-the-guest-count-while-editing) have their own npm project.
+Use `npm run test:live` with Chromium to start Angular, SolidJS, Astro and Nuxt and [test edits on a temporary copy](../frameworks/compat/live.mjs). With the other browsers installed, use `node live.test.mjs chromium firefox webkit`. The [React, Vue and Svelte previews](../frameworks/README.md#keep-the-guest-count-while-editing) have their own npm project.
 
 ## Check production builds
 

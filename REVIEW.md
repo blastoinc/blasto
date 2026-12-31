@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Refresh a seating signal in Angular
+
+Choose five guests in the [Angular preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-angular). Widen a row to five and see the new answer without moving the slider. The [live checks](examples/web-more/live.test.mjs) also exercise a compiler error, the last working rule and a correction on the same page.
+
+The preview uses Vite and Angular’s runtime compiler on loopback. The Angular CLI still builds the production page with the generated Wasm loader. Changes to a function signature can reload the preview.
+
 ## Change a seating rule in Nuxt
 
 [Start the Nuxt preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-nuxt) and choose five guests. Edit the rule and see the answer change without moving the slider. A bad edit leaves the last working calculation available until the next successful save.

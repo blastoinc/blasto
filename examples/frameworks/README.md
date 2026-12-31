@@ -60,7 +60,7 @@ Run `npm run test:live` with Chromium to start each app and [check the edit and 
 node live.test.mjs chromium firefox webkit
 ```
 
-Try the same edit in [Nuxt](../web-more/README.md#keep-the-guest-count-while-editing-in-nuxt), [SolidJS](../web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) or [Astro](../web-more/README.md#keep-the-guest-count-while-editing-in-astro) from their shared npm project.
+Try the same edit in [Angular](../web-more/README.md#keep-the-guest-count-while-editing-in-angular), [Nuxt](../web-more/README.md#keep-the-guest-count-while-editing-in-nuxt), [SolidJS](../web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) or [Astro](../web-more/README.md#keep-the-guest-count-while-editing-in-astro) from their shared npm project.
 
 ### Rebuild the shared kit
 

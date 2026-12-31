@@ -8,6 +8,7 @@
   "scripts": {
     "kit": "node ../frameworks/build-kit.mjs",
     "angular": "npm run kit && ng serve",
+    "angular:live": "vite --config angular/vite.live.mjs",
     "astro": "npm run kit && astro dev --root astro",
     "astro:live": "node astro/start.mjs",
     "solid": "npm run kit && vite solid",
