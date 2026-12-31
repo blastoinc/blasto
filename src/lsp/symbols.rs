@@ -1,4 +1,6 @@
 //! Editor lookups also need to work with a half-written declaration or import.
+mod members;
+
 use super::{file_path, file_uri, range};
 use crate::{frontend, modules, packages};
 use serde_json::{json, Value};
@@ -300,10 +302,14 @@ fn local_file(
     uri: &str,
     path: &str,
     documents: &HashMap<String, String>,
+    cached_only: bool,
 ) -> Option<(String, String)> {
     let owner = file_path(uri)?;
     if path.starts_with(packages::PREFIX) {
         let mut session = packages::Session::open(&owner).ok()?;
+        if cached_only {
+            session = session.cached_only();
+        }
         let resolved = session.resolve(path).ok()?;
         let _ = session.finish();
         let uri = file_uri(&resolved.entry);
@@ -396,7 +402,7 @@ pub(super) fn request(
                         .collect(),
                 );
             }
-            if let Some((_, other)) = local_file(uri, path, documents) {
+            if let Some((_, other)) = local_file(uri, path, documents, true) {
                 return Value::Array(
                     declarations(&other, &tokens(&other))
                         .iter()
@@ -451,7 +457,8 @@ pub(super) fn request(
             }
         }
     }
-    for import in frontend::imports(source).unwrap_or_default() {
+    let imports = frontend::imports(source).unwrap_or_default();
+    for import in &imports {
         if let Some(m) = module(&import.path) {
             for alias in &import.names {
                 let original = import.aliases.get(alias).unwrap_or(alias);
@@ -494,7 +501,7 @@ pub(super) fn request(
                     if candidate.is_empty() || !import.names.iter().any(|n| n == candidate) {
                         continue;
                     }
-                    if let Some((target, other)) = local_file(uri, &import.path, documents) {
+                    if let Some((target, other)) = local_file(uri, &import.path, documents, false) {
                         for d in declarations(&other, &tokens(&other)) {
                             if d.exported && d.name.text == candidate {
                                 let span = if candidate == token_name {
@@ -515,6 +522,14 @@ pub(super) fn request(
         // These are statements in the grammar, outside the builtin catalog.
         items.push(json!({"label":"console.log","kind":3,"detail":"console.log(value): void"}));
         items.push(json!({"label":"process.stdout.write","kind":3,"detail":"process.stdout.write(text: string): void"}));
+        if let Some((name, span)) = members::after_dot(source, &words, offset) {
+            members::complete(name, span, uri, documents, &decls, &imports, &mut items);
+            return Value::Array(items);
+        }
+        if source[..offset].ends_with('.') {
+            // A decimal point or a dot in a comment or literal isn't a member lookup.
+            return json!([]);
+        }
         for word in [
             "function",
             "interface",

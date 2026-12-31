@@ -316,7 +316,7 @@ impl Server {
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
                     "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
                     "referencesProvider":true,"renameProvider":rename,
-                    "completionProvider":{"triggerCharacters":[":","\"","{",","]}
+                    "completionProvider":{"triggerCharacters":[".",":","\"","{",","]}
                 }})
             }
             _ if !self.initialized => return Some(error(id, -32002, "Server not initialized")),

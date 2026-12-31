@@ -27,6 +27,10 @@ In User Settings, set `blasto.executablePath` to the absolute path of the execut
 
 The default is `blasto` on the editor's PATH. Run **Developer: Reload Window** after changing the setting. Open `examples/market/main.blasto` and try F12 on a call to `apples`.
 
+## Complete a name after a dot
+
+With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
+
 ## Find calls and rename a helper
 
 With a server built from source after 0.8.0, open [the guest list](../../examples/guests.blasto). Put the cursor on `count` in `function count`. Press Shift+F12 to see where it is called. Press F2 and try `countGuests`. The three tests and the call in `main` change along with the declaration. The local variable named `count` in `guests` stays the same.

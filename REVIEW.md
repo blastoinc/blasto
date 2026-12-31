@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Complete a helper or a case after a dot
+
+The [editor](editors/vscode/README.md) offers `Ticket.Group` and `Ticket.Cancelled` in the [ticket example](examples/match-guards.blasto). It keeps the prefix and replaces only the member name, including the old suffix if the cursor is in the middle. It uses declarations from the current file and named imports, including unsaved edits. It leaves arguments alone and does not infer expression types.
+
+The [stdio tests](tests/lsp.rs) cover CRLF and UTF-16 offsets, local helpers, builtins, enum payloads, unions, shadowed outcome names, closed and unsaved imports, comments, decimals and a missing package pin. Completion uses the package cache. Diagnostics can still fetch a dependency when opening a program.
+
 ## Number items in a list
 
 The [guest list](examples/numbered-items.blasto) uses `for (const [index, name] of names.entries())` to print names with row numbers. A named array or list uses the same work limit and local item copies as a value loop. Enumerating the iterator adds a zero-based `u32` position without building an intermediate list of pairs. A declared helper with the same dotted name keeps precedence.
