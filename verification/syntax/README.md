@@ -8,6 +8,8 @@ Use the source build below for [sharing a public calculation](../../docs/languag
 
 ## What the examples protect
 
+The [next shift](../../examples/next-shift.blasto) starts with fresh orders and guests in the source preview after 0.8.0. Reject a key passed to `.clear()`, using its result, clearing a list or changing a helper input.
+
 The [box order](../../examples/box-quote.blasto) limits two inputs on one route. Reject duplicate or unknown inputs, mismatched names joined by `&&`, excessive or inverted ranges and two text inputs.
 
 The [numbered list](../../examples/numbered-items.blasto) checks `entries()` with zero-based positions. Repeating a binding name in the pair must fail.

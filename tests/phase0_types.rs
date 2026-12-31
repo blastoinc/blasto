@@ -406,6 +406,80 @@ fn sets_keep_one_of_each_value() {
 }
 
 #[test]
+fn clear_empties_only_the_named_collection() {
+    main_prints(
+        "",
+        r#"const orders = new Map<string, u32[]>();
+        const guests = new Set<string>();
+        orders.set("Tea", [1, 2]);
+        guests.add("Jo");
+        let saved = orders;
+        let names = guests;
+        orders.clear();
+        guests.clear();
+        orders.clear();
+        guests.clear();
+        console.log(orders.size, guests.length, " ", orders.has("Tea"), " ", guests.delete("Jo"));
+        console.log(JSON.stringify(orders), " ", JSON.stringify(guests));
+        orders.set("Tea", [3]);
+        guests.add("Mia");
+        console.log(JSON.stringify(orders), " ", JSON.stringify(guests));
+        console.log(JSON.stringify(saved), " ", JSON.stringify(names));"#,
+        &[
+            "00 false false",
+            "{} []",
+            r#"{"Tea":[3]} ["Mia"]"#,
+            r#"{"Tea":[1,2]} ["Jo"]"#,
+        ],
+    );
+}
+
+#[test]
+fn clear_restores_the_entry_and_utf8_limits() {
+    main_prints(
+        "",
+        r#"const orders = new Map<u32, string>();
+        const guests = new Set<string>();
+        const full = "🍵".repeat(262144);
+        orders.set(1, full);
+        guests.add(full);
+        orders.clear();
+        guests.clear();
+        for (let i: u32 = 0; i < 1024; i++) {
+            orders.set(i, i.toString());
+            guests.add(i.toString());
+        }
+        console.log(orders.size, " ", guests.size);
+        orders.clear();
+        guests.clear();
+        orders.set(2, full);
+        guests.add(full);
+        console.log(orders.size, " ", guests.size);"#,
+        &["1024 1024", "1 1"],
+    );
+}
+
+#[test]
+fn clear_keeps_dotted_helpers_and_bound_trait_calls() {
+    prints(
+        r#"trait Balance { clear(): u32; }
+        interface Bill implements Balance { due: u32; }
+        function Bill.clear(item: Bill): u32 { return item.due; }
+        function price<T extends Balance>(item: T): u32 { return item.clear(); }
+        function main(): void {
+            const bill: Bill = { due: 7 };
+            const items = new Set<u32>();
+            items.add(1);
+            items.clear(price(bill));
+            console.log(items.size);
+        }
+        function items.clear(x: u32): void { console.log(x); }"#,
+        &[],
+        &["7", "1"],
+    );
+}
+
+#[test]
 fn a_full_map_or_set_stops_the_program() {
     stops(
         "const all = new Map<u32, u32>();\nfor (let i: u32 = 0; i < 1025; i++) {\nall.set(i, i);\n}",
@@ -421,6 +495,19 @@ fn a_full_map_or_set_stops_the_program() {
 fn map_and_set_mistakes_are_explained() {
     let map = "const counts = new Map<string, u32>();\n";
     for (body, line, code, problem) in [
+        ("counts.clear(1);", 4, "parse", "without arguments"),
+        (
+            "console.log(counts.clear());",
+            4,
+            "parse",
+            "as its own statement",
+        ),
+        (
+            "const items = [1];\nitems.clear();",
+            5,
+            "compile",
+            "`.clear()` requires a Map or a Set",
+        ),
         ("counts.get(\"a\");", 4, "parse", ".get()"),
         ("console.log(counts.get(\"a\"));", 4, "parse", ".get()"),
         ("counts.set(1, 2);", 4, "compile", "expected `string`"),

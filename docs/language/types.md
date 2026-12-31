@@ -195,6 +195,7 @@ Jo, Sam
 | `map.get(key) ?? fallback` | Read a value. |
 | `.has(key)` | Check whether it is there. |
 | `.delete(key)` | Remove it. The answer is `true` if it was there. |
+| `map.clear();` or `set.clear();` | Remove every entry. Source preview after 0.8.0. |
 | `.size` or `.length` | Count the entries. |
 | `map.keys()`, `map.values()` or `set.values()` | Copy them into a list. |
 
@@ -204,6 +205,10 @@ Jo, Sam
 - A helper can take a map or a set and return one. It cannot change its input. Copy it first with `let copy = totals;`.
 - `new Set<string>(names)` starts a set from a list. A map starts empty.
 - `JSON.stringify` writes a map as an object and a set as a list. `JSON.parse` reads them back when you name the type, as in `const totals: Map<string, u32> = JSON.parse(text);`.
+
+**Source preview after 0.8.0.** The [next shift](../../examples/next-shift.blasto) starts with empty orders and an empty guest list. After `orders.clear();` and `guests.clear();`, adding one order prints `Soup for Mia`. Both collections have room for the full 1,024 entries and 1 MiB of text again.
+
+Write `.clear()` on a named local map or set as a statement with no arguments. It gives no value. Clearing an empty collection is fine. To keep the old entries, make an independent copy with `let saved = orders;` before clearing.
 
 ## Choose between records with a union
 

@@ -79,6 +79,10 @@ impl<K: BlastoKey, V: BlastoItem> BlastoMap<K, V> {
         blasto_require(self.try_set(key, value));
     }
 
+    fn blasto_clear(&mut self) {
+        *self = Self::new();
+    }
+
     fn blasto_delete(&mut self, key: K) -> bool {
         let Some(value) = self.items.remove(&key) else {
             return false;
@@ -161,6 +165,10 @@ impl<T: BlastoKey> BlastoSet<T> {
     #[track_caller]
     fn blasto_add(&mut self, value: T) {
         blasto_require(self.try_add(value));
+    }
+
+    fn blasto_clear(&mut self) {
+        *self = Self::new();
     }
 
     fn blasto_delete(&mut self, value: T) -> bool {
