@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep five guests selected while editing an Astro page
+
+Run [the Astro preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-astro) and change how many people fit in a row. A typo shows a warning beside the last working result. Correct the rule and the warning disappears.
+
+Astro sent a full reload on the save after a compiler error. That reset the slider to four. The [Vite plugin](tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input) now offers browser events for this preview. The [live checks](examples/web-more/live.test.mjs) keep the page and guest count through a correction. The default overlay remains available to other starters. The [plugin checks](tools/vite-plugin/test.mjs) reject an invalid first import and production build. Signature changes can still reload a live page.
+
 ## Step over a ticket calculation
 
 [Pause on line 11](tools/debugger/README.md#step-over-a-call) and use `next` to see the first total of 10. For the second sale, `step` enters `cost`. Use `stack` to see who called it and `finish` to reach the total of 15.

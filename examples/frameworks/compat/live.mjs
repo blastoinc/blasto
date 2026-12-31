@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path'
 import test from 'node:test'
 
 // Each starter group supplies its own Vite and Playwright installation.
-export function liveChecks({ project, starters, createServer, engines }) {
+export function liveChecks({ project, starters, createServer, engines, servers = {} }) {
   const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
   for (const name of selected) {
     if (!Object.hasOwn(engines, name)) throw new Error('Choose chromium, firefox or webkit')
@@ -30,7 +30,8 @@ export function liveChecks({ project, starters, createServer, engines }) {
     let rule
     if (root) {
       await mkdir(join(root, 'browser/client'), { recursive: true })
-      const files = ['index.html', ...starters[starter]].map(file => project + '/' + starter + '/' + file)
+      const entry = servers[starter]?.entry ?? 'index.html'
+      const files = [entry, ...starters[starter]].map(file => project + '/' + starter + '/' + file)
       for (const file of [...files, 'frameworks/live.js', project + '/style.css']) {
         const target = join(root, file)
         await mkdir(dirname(target), { recursive: true })
@@ -42,10 +43,14 @@ export function liveChecks({ project, starters, createServer, engines }) {
 
     let server, browser
     try {
-      server = await createServer({
-        ...(root && { root }), configFile: starter + '/vite.live.mjs', server: { port: 0 }, logLevel: 'silent',
-      })
-      await server.listen()
+      if (servers[starter]) {
+        server = await servers[starter].start(root)
+      } else {
+        server = await createServer({
+          ...(root && { root }), configFile: starter + '/vite.live.mjs', server: { port: 0 }, logLevel: 'silent',
+        })
+        await server.listen()
+      }
       browser = await engines[name].launch({
         executablePath: process.env[name.toUpperCase() + '_PATH'],
         ...(name === 'chromium' && { chromiumSandbox: true }),
@@ -76,13 +81,14 @@ export function liveChecks({ project, starters, createServer, engines }) {
 
       // A rejected edit leaves the last working calculation in place.
       await writeFile(rule, source.replace('people <= 4', 'people <= missing'))
-      await page.locator('vite-error-overlay').waitFor({ state: 'attached' })
+      const notice = page.locator(servers[starter]?.notice ?? 'vite-error-overlay')
+      await notice.waitFor({ state: 'attached' })
       await slider.press('ArrowRight')
       await expect(6, 'Two rows')
       await slider.press('ArrowLeft')
       await expect(5, 'One row')
       await writeFile(rule, source)
-      await page.locator('vite-error-overlay').waitFor({ state: 'detached' })
+      await notice.waitFor({ state: 'detached' })
       await expect(5, 'Two rows')
       assert.equal(await page.evaluate(() => globalThis.originalPage), true)
     } finally {
