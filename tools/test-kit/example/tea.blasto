@@ -1,0 +1,24 @@
+export interface Receipt {
+    cups: u32;
+    cents: u32;
+}
+
+/// Look up each drink once, in the order it was requested.
+export function order(drinks: u32[], price: (drink: u32) => u32): Receipt {
+    let total: u32 = 0;
+    for (const drink of drinks) {
+        total += price(drink);
+    }
+    return { cups: drinks.length, cents: total };
+}
+
+function menu(drink: u32): u32 {
+    return drink === 1 ? 250 : 300;
+}
+
+test(order([1, 2], menu).cents === 550);
+test(order([1], menu).cups === 1);
+
+function main(): void {
+    console.log(JSON.stringify(order([1, 2], menu)));
+}

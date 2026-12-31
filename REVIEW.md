@@ -2354,6 +2354,10 @@ In the latest source after 0.4.0, run `target/release/blasto doc examples/migrat
 
 The [CLI checks](tests/cli.rs) cover cycles, duplicate calls, unrelated routes and a route on the selected function itself. The JSON keeps earlier caller and test entries and adds `direct_callers` and `routes`. A missing field in an older compiler means unknown.
 
+## Compare receipts with a pretend menu
+
+The [local test kit](tools/test-kit/README.md) checks named helpers with compiler coverage and supplies ordered price lookups to a browser build. Two Blasto tests covered both helpers and three receipts matched. Four regression tests passed, including blocked snapshot changes after a failure. Mocks currently accept one unsigned 32-bit input and return the same type. Coverage measures helper calls in ordinary tests.
+
 ## Finding missing tests
 
 Use Blasto 0.4.0 or later. [Coverage checks](tests/repair.mjs) counted direct and indirect calls on native and WASI builds, including a call on the expected side of a failed test. The skipped branch and `main` added no calls. The [CLI tests](tests/cli.rs) also check that plain tests keep their existing JSON format.

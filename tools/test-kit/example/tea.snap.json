@@ -1,0 +1,26 @@
+{
+  "schema": "blasto.snapshot.v1",
+  "results": [
+    {
+      "name": "Two half-price drinks",
+      "value": {
+        "cups": 2,
+        "cents": 275
+      }
+    },
+    {
+      "name": "Second tea is free",
+      "value": {
+        "cups": 2,
+        "cents": 250
+      }
+    },
+    {
+      "name": "No drinks, no price lookup",
+      "value": {
+        "cups": 0,
+        "cents": 0
+      }
+    }
+  ]
+}

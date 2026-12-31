@@ -1,0 +1,20 @@
+{
+  "requireCoverage": ["order", "menu"],
+  "cases": [
+    {
+      "name": "Two half-price drinks",
+      "call": "order",
+      "args": [[1, 2], {"$mock": [[1, 125], [2, 150]]}]
+    },
+    {
+      "name": "Second tea is free",
+      "call": "order",
+      "args": [[1, 1], {"$mock": [[1, 250], [1, 0]]}]
+    },
+    {
+      "name": "No drinks, no price lookup",
+      "call": "order",
+      "args": [[], {"$mock": []}]
+    }
+  ]
+}
