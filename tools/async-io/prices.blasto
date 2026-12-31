@@ -1,0 +1,50 @@
+export interface Progress {
+    items: u32;
+    cents: u32;
+    error: string;
+}
+
+/// Count complete rows only. The final newline distinguishes a price from a fragment.
+export function review(text: string, finished: boolean): Progress {
+    if (finished && !text.endsWith("\n")) {
+        return { items: 0, cents: 0, error: "Expected a complete price list." };
+    }
+    if (const rows: string[] = text.split("\n")) {
+        if (rows.length > 33) {
+            return { items: 0, cents: 0, error: "At most 32 prices." };
+        }
+        let total: u32 = 0;
+        for (let i: u32 = 0; i + 1 < rows.length; i++) {
+            const price = rows[i] ?? "";
+            if (const amount = u32(price)) {
+                if (amount > 100000) {
+                    return { items: 0, cents: 0, error: "Price over 100000 cents." };
+                }
+                total += amount;
+            } else {
+                return { items: 0, cents: 0, error: "Expected whole cents." };
+            }
+        }
+        return { items: rows.length - 1, cents: total, error: "" };
+    } else {
+        return { items: 0, cents: 0, error: "At most 32 prices." };
+    }
+}
+
+test(review("12", false).items === 0);
+test(review("125\n25", false).cents === 125);
+test(review("125\n250\n", true).cents === 375);
+test(review("0\n", true).items === 1);
+test(review("100000\n", true).cents === 100000);
+test(review("100001\n", false).error === "Price over 100000 cents.");
+test(review("12\n\n", true).error === "Expected whole cents.");
+test(review("-25\n", true).error === "Expected whole cents.");
+test(review("2.50\n", true).error === "Expected whole cents.");
+test(review("025", true).error === "Expected a complete price list.");
+test(review("", true).error === "Expected a complete price list.");
+test(review("100000\n".repeat(32), true).cents === 3200000);
+test(review("1\n".repeat(33), true).error === "At most 32 prices.");
+
+function main(): void {
+    console.log(review("125\n250\n", true).cents);
+}
