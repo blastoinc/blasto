@@ -254,6 +254,7 @@ jobs:
         run: |
           npm ci --prefix examples/frameworks --ignore-scripts --no-audit --no-fund
           BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" npm test --prefix examples/frameworks
+          BLASTO="$PWD/$CLI" CHROMIUM_PATH="$(command -v google-chrome)" node --test examples/frameworks/react/starter.test.mjs
       - name: Compare signed S3, R2, SQS and AWS calls from a native program and a Worker
         if: runner.os == 'Linux'
         run: node tests/signed_worker.mjs "$CLI"

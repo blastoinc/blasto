@@ -7,6 +7,9 @@ COPY Cargo.toml Cargo.lock LICENSE THIRD_PARTY_NOTICES.txt ./
 COPY src/ src/
 COPY templates/ templates/
 COPY examples/hello.blasto examples/
+COPY examples/frameworks/style.css examples/frameworks/
+COPY tools/react/vite.mjs tools/react/
+COPY tools/vite-plugin/index.mjs tools/vite-plugin/declarations.mjs tools/vite-plugin/
 RUN cargo fetch --locked
 RUN cargo build --release --locked --offline
 
