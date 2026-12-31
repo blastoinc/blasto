@@ -36,6 +36,21 @@
       "tests": 0
     },
     {
+      "name": "set-loop",
+      "source": [
+        "function main(): void {",
+        "    const guests = new Set([\"Sam\", \"Jo\", \"Sam\"]);",
+        "    for (const name of guests) {",
+        "        guests.clear();",
+        "        console.log(name);",
+        "    }",
+        "    console.log(guests.size);",
+        "}"
+      ],
+      "stdout": "Jo\nSam\n0\n",
+      "tests": 0
+    },
+    {
       "name": "map-entries",
       "source": [
         "function main(): void {",

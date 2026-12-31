@@ -188,6 +188,11 @@ impl<T: BlastoKey> BlastoSet<T> {
         let values: Vec<_> = self.items.iter().cloned().collect();
         BlastoList::from_items(&values)
     }
+
+    // Own the sorted snapshot so the loop body can change the original set.
+    fn blasto_loop_values(&self) -> std::vec::IntoIter<T> {
+        self.items.iter().cloned().collect::<Vec<_>>().into_iter()
+    }
 }
 
 // A typed binding or a helper's result owns its contents. Copy a borrowed

@@ -1,4 +1,4 @@
-//! TypeScript-style array iteration and checked, bounded loops.
+//! TypeScript-style collection iteration and checked, bounded loops.
 use super::{
     statements::Block, Hint, Parsed, Parser, Place, Translation, INTEGERS, MAX_BLOCK_DEPTH,
 };
@@ -92,13 +92,13 @@ impl Parser<'_> {
                 self.expect(")")?;
                 let modifier = if mutable { "mut " } else { "" };
                 output.has_mutation |= mutable;
-                // Explicitly bind the array so a temporary selected by a
-                // ternary lives until the end of this loop and no longer.
+                // Hold temporary arrays through the loop. Lists stay borrowed
+                // and a Set supplies an owned snapshot in sorted order.
                 output.emit(line, &format!("{indent}{{ let blasto_values = {items};"));
                 output.emit(
                     line,
                     &format!(
-                        "{indent}for {modifier}v_{item} in blasto_items(&blasto_values[..]).cloned() {{"
+                        "{indent}for {modifier}v_{item} in blasto_reserve(blasto_values.blasto_loop_values()) {{"
                     ),
                 );
                 closing = "} }";

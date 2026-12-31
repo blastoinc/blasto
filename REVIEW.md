@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Call each guest once
+
+The [guest roll](examples/guest-roll.blasto) prints Jo and Sam in that order, even though Sam arrived first and signed in twice. A one-name loop now accepts a Set directly. It copies the starting values in sorted order, so removing or adding a guest during the loop affects the next roll call. List and array loops still borrow their items and copy each one as needed.
+
+Tests cover an empty set, a helper input, strings, numbers, booleans, changing a local copy and clearing the set during the first turn. A loop that breaks after printing Jo still needs two iterations in its budget, just like a loop over `guests.values()`. Use a single name for a set. The two-name `entries()` form remains limited to lists, arrays and maps.
+
+An early implementation added two lines to every single-name loop in the generated Rust. The source mapping test caught the change. Reserving the visits in a helper keeps the existing mapping between the loop header and the return statement.
+
+On Linux x86-64 with Rust 1.88.0, the [allocation probe](benchmarks/allocations/README.md) measured a command that split a comma-separated line, made a set and added up the name lengths. With Guest1024 through Guest1 in descending order, both versions printed 8109. The whole command requested 259,626 bytes with the direct loop and 324,900 bytes with `guests.values()`. These counts include the input and output. They describe this program on one host.
+
 ## Check the local files behind a receipt
 
 [Project lint](docs/language/cli.md#find-a-missed-cent-in-a-helper) follows the compiler's imports. It tracks bindings across the full source and reports each unused name in its own file. Editor requests still track locals only in the open document. Plain lint and `--unused` still read one file. Package declarations come from cached pins. Missing pins or cached files stop the check without fetching or writing a lockfile.

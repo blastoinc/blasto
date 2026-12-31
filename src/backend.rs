@@ -487,6 +487,10 @@ fn compiler_message(message: &str) -> String {
             ("clear", "`.clear()` requires a Map or a Set"),
             ("keys", "`.keys()` requires a Map"),
             ("loop_entries", "`.entries()` requires a list, array or Map"),
+            (
+                "loop_values",
+                "loop over a list, array, bytes or Set. For a Map use `const [key, value] of map`",
+            ),
             ("values", "`.values()` requires a Map or a Set"),
             ("add", "`.add()` requires a Set"),
             (

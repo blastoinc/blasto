@@ -189,6 +189,27 @@ function main(): void {
 Jo, Sam
 ```
 
+**Source preview after 0.8.0.** To [call each guest once](../../examples/guest-roll.blasto), loop over the set directly.
+
+```blasto
+function main(): void {
+    const guests = new Set<string>();
+    guests.add("Sam");
+    guests.add("Jo");
+    guests.add("Sam");
+    for (const name of guests) {
+        console.log(name);
+    }
+}
+```
+
+```output
+Jo
+Sam
+```
+
+The loop saves the starting values in sorted order. Adding or removing a guest during the loop affects the next roll call. An empty set takes no turns. The loop counts every distinct starting value against the [loop limit](cli.md#lower-the-loop-limit), even if you use `break` on the first turn.
+
 **Source preview after 0.8.0.** The [tea orders](../../examples/tea-orders.blasto)
 use `for (const [name, count] of orders.entries())`. This also works as
 `for (const [name, count] of orders)`. Both print Cake before Tea and
