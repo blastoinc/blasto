@@ -71,7 +71,10 @@ impl Parser<'_> {
                         _ => format!("{modifier}v_{name}"),
                     })
                     .collect();
-                self.bindings.extend(names);
+                // The collection expression still sees the enclosing scope.
+                for name in names {
+                    self.bindings.push_variable(name);
+                }
                 output.emit(line, &format!("{indent}{{ let blasto_values = {items};"));
                 output.emit(
                     line,
@@ -85,7 +88,7 @@ impl Parser<'_> {
             let item = self.name()?;
             if self.take("of") {
                 let items = self.initializer(0)?;
-                self.bindings.push(item);
+                self.bindings.push_variable(item);
                 self.expect(")")?;
                 let modifier = if mutable { "mut " } else { "" };
                 output.has_mutation |= mutable;
@@ -117,7 +120,7 @@ impl Parser<'_> {
                 };
                 self.expect("=")?;
                 let start = self.expression(0)?;
-                self.bindings.push(item);
+                self.bindings.push_variable(item);
                 self.expect(";")?;
                 let condition = self.expression(0)?;
                 self.expect(";")?;

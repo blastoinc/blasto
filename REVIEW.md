@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename a loop variable
+
+In [the numbered list](examples/numbered-items.blasto), change `name` to `guest`. Only the loop item and its use in the printed line change. The editor now treats loop variables like other local declarations. It records a counter after reading its starting value and a loop item after reading its collection. An outer variable with the same spelling keeps its own references. A discarded `_` stays out of the edit.
+
+All 60 [editor tests](tests/lsp.rs) passed, including nested loops, shorthand fields, map entries, name collisions and a counter that starts from an outer value. An independent run applied ten renames with 33 edits to eight example programs. Each kept its original output. A second check verified 4,004 edits from four cursor positions for both a shorter and a longer name. Parameter, callback, conditional and match bindings still have references only. The editor skips local renames in files with HTML templates or projects with Rust code.
+
 ## Compare one market order in four hosts
 
 The [market benchmark](benchmarks/market/README.md#compare-the-same-wasm-in-three-browsers-and-node) can now load the same release browser bundle in Node, Chromium, Firefox and Playwright WebKit. The optional `--browsers` flag uses Playwright from the framework examples. The ordinary command keeps its existing four targets. The new loop checks each answer and times batches of 600 calls so browsers can use their own clocks. It also checks that the route rejects zero and seven bags.
