@@ -27,6 +27,8 @@ The [same checks](seating.mjs) run against [Angular, Astro, SolidJS and Nuxt](..
 
 ## Check Safari and physical devices
 
+For a Mac already set up for Safari automation, try the [desktop Safari runner](../safari/README.md). It checks the production builds of either group of four starters.
+
 Playwright WebKit exercises an engine build. Safari and physical devices need separate checks. Record the commit, device, OS, browser version and result for each app.
 
 1. Serve the static build from a trusted test host. Use `react/dist`, `vue/dist`, `svelte/dist` or `next/out` as the web root. Serve Wasm on the same origin with the `application/wasm` content type. Keep source files and other project files private.
