@@ -45,13 +45,22 @@ class Desktop(unittest.TestCase):
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertEqual(check.stdout, "$4.00\n")
         # Keep the original package intact. Test a separate incomplete copy.
-        for issue in ("missing", "directory", "library", "damaged"):
+        for issue in ("binding", "linked-binding", "missing", "directory", "library", "damaged"):
             incomplete = self.folder / issue
             incomplete.mkdir()
             script = incomplete / "price.py"
             script.write_bytes(self.script.read_bytes())
+            binding = incomplete / "blasto_price.py"
+            if issue == "linked-binding":
+                binding.symlink_to(self.output / binding.name)
+            elif issue != "binding":
+                binding.write_bytes((self.output / binding.name).read_bytes())
             kit = incomplete / "native"
-            if issue == "directory":
+            if issue in ("binding", "linked-binding"):
+                kit.mkdir()
+                library = kit / "libblasto.so"
+                library.write_bytes((self.output / "native" / library.name).read_bytes())
+            elif issue == "directory":
                 kit.symlink_to(self.output / "native")
             elif issue in ("library", "damaged"):
                 kit.mkdir()

@@ -1,8 +1,8 @@
 """A small Linux desktop host for the generated Blasto price library."""
 import argparse
-import ctypes
 from pathlib import Path
 import re
+import runpy
 import sys
 
 try:
@@ -12,28 +12,22 @@ except ImportError:
     sys.exit("This app needs Python 3 with Tkinter. Check that python3 -m tkinter works.")
 
 
-ABI = 1
-MAX_CENTS = 2**32 - 1
 REBUILD = "The price library is missing or incompatible. Rebuild the app folder."
-
-
-class Result(ctypes.Structure):
-    _fields_ = [("status", ctypes.c_int64), ("value", ctypes.c_int64)]
+APP = Path(__file__).resolve().parent
+# Isolated Python omits the app folder from sys.path. Load only the bundled file.
+binding = APP / "blasto_price.py"
+if binding.is_symlink() or not binding.is_file():
+    sys.exit(REBUILD)
+api = runpy.run_path(str(binding))
+MAX_CENTS = api["MAX_CENTS"]
+Result = api["Result"]
 
 
 def load_price():
-    # Always use this package's kit, even when launched from another directory.
-    kit = Path(__file__).resolve().parent / "native"
-    library = kit / "libblasto.so"
-    if kit.is_symlink() or library.is_symlink() or not library.is_file():
-        raise RuntimeError(REBUILD)
     try:
-        price = ctypes.CDLL(str(library)).blasto_v1_u32_u8_to_u32_price
-    except (OSError, AttributeError):
+        return api["load_price"](APP / "native")
+    except RuntimeError:
         raise RuntimeError(REBUILD) from None
-    price.argtypes = [ctypes.c_uint32, ctypes.c_int64, ctypes.c_int64]
-    price.restype = Result
-    return price
 
 
 class InvalidInput(ValueError):
@@ -53,15 +47,15 @@ def quote(price, amount, discount):
         raise InvalidInput(0, "Enter a price up to $42,949,672.95.")
     if not re.fullmatch(r"[0-9]{1,3}", discount) or int(discount) > 100:
         raise InvalidInput(1, "Enter a whole discount from 0 to 100.")
-    percent = int(discount)
-    result = price(ABI, cents, percent)
-    if result.status == 1:
-        raise RuntimeError(REBUILD)
-    if result.status == 2:
-        raise RuntimeError("The library rejected these numbers. Check both fields.")
-    if result.status != 0 or not 0 <= result.value <= cents:
-        raise RuntimeError("Could not calculate the price. Reset and try again.")
-    return result.value, cents - result.value
+    try:
+        due = api["checked_cents"](price, cents, int(discount))
+    except ValueError:
+        raise RuntimeError("The library rejected these numbers. Check both fields.") from None
+    except ArithmeticError:
+        raise RuntimeError("Could not calculate the price. Reset and try again.") from None
+    except RuntimeError:
+        raise RuntimeError(REBUILD) from None
+    return due, cents - due
 
 
 def money(cents):

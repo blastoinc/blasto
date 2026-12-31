@@ -14,7 +14,7 @@ target/price
 
 The last command prints `400`. The kit contains `blasto.h` and `libblasto.so` on Linux. Keep the two files together. The exported symbol includes the ABI version, input types, output type and function name. A change to the signature requires relinking the caller.
 
-See the [Linux desktop example](../desktop/README.md) to call the same helper from a Python window.
+Try the [Python, Java and C# callers](../managed/README.md) or open the [Linux desktop calculator](../desktop/README.md) to use the same helper.
 
 ## Check each call
 

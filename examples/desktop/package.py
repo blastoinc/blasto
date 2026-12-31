@@ -26,7 +26,8 @@ def main():
     try:
         with TemporaryDirectory(dir=args.output.parent) as temp:
             app = Path(temp).resolve()
-            shutil.copyfile(here / "price.py", app / "price.py")
+            for name in ("price.py", "blasto_price.py"):
+                shutil.copyfile(here / name, app / name)
             subprocess.run([compiler, "build", source, "--emit=native", "--release",
                             "--function", "price", "-o", app / "native"], check=True)
             subprocess.run([sys.executable, "-I", app / "price.py", "--check"], check=True)
