@@ -95,7 +95,12 @@ Use regular files up to 1 MiB. The formatter skips inline Rust, block comments, 
 
 **Source preview.** The [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/main/editors/vscode) starts `blasto lsp` for you. It checks open Blasto programs and BlastoSpec files locally. In a Blasto file, hover over a function for help or jump to its definition, including a namespaced helper such as `cart.total`, an enum name such as `Light` in `Light.Red`, and a function imported from a local file or a `pkg:` package. A half-written line such as `function (` does not hide the functions below it. No program runs and no model is involved.
 
-**Source preview after 0.8.0.** In [the guest list](https://github.com/blastoinc/blasto/blob/main/examples/guests.blasto), use **Find All References** on the function named `count`. Its three tests and its call in `main` use the helper. The local counter in `guests` has the same name and stays separate. Try **Rename Symbol** to change the function to `countGuests`.
+**Source preview after 0.8.0.** In [the ticket example](../../examples/match-guards.blasto), place the cursor just after the dot in `Ticket.Group(5)` and request completions. Choose `Group` or `Cancelled`. The edit replaces the member name alone. Check any arguments after choosing a different variant.
+
+- Type a dot after a namespace such as `Math` or `cart` to see its available helpers. Try `Option.` and `Result.` for their cases. Enums and record unions can come from the current file or a named import. The server reads unsaved text first and uses only pinned, cached packages for completions.
+- These suggestions use declarations. They do not infer the type of an expression or add missing arguments.
+
+In [the guest list](https://github.com/blastoinc/blasto/blob/main/examples/guests.blasto), use **Find All References** on the function named `count`. Its three tests and its call in `main` use the helper. The local counter in `guests` has the same name and stays separate. Try **Rename Symbol** to change the function to `countGuests`.
 
 - References cover functions in open `.blasto` files and the files they import, including indirect imports. The editor lists each call, callback and named import once. It uses unsaved edits first. It skips programs it cannot map and leaves unrelated folders alone. For a separate app, open its entry file too. Reference and rename requests use only cached, pinned packages.
 - Try the [pickup ticket](../../examples/calendar-money/README.md). Open `main.blasto` and `decimal.blasto`. Find references to `multiplyDecimal` in `decimal.blasto`. You should see the import and the call in `money.blasto` even when that file is closed.

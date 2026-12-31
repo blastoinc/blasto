@@ -425,6 +425,22 @@ fn editor_resolves_an_imported_enum_name_in_a_variant() {
             .ends_with("/lights.blasto"),
         "{location}"
     );
+    let members = on(&file_uri(&main), text, "Red);");
+    server.diagnostics(
+        "textDocument/didChange",
+        json!({
+            "textDocument":{"uri":file_uri(&lights),"version":2},
+            "contentChanges":[{"text":"export enum Light { Red, Amber }"}]
+        }),
+    );
+    let items = server.request(4, "textDocument/completion", members.clone());
+    assert_eq!(items[1]["label"], "Light.Amber");
+    server.diagnostics(
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":file_uri(&lights)}}),
+    );
+    let items = server.request(5, "textDocument/completion", members);
+    assert_eq!(items[1]["label"], "Light.Green");
     let _ = fs::remove_dir_all(&root);
 }
 
@@ -974,4 +990,152 @@ fn searching_other_projects_does_not_fetch_a_missing_package_pin() {
     let refs = server.request(3, "textDocument/references", on(&other, fee, "fee"));
     assert_eq!(refs.as_array().unwrap().len(), 1, "{refs}");
     assert!(!lock.exists(), "reference lookup wrote a package lockfile");
+}
+
+#[test]
+fn editor_completes_after_a_dot_without_repeating_the_receiver() {
+    let mut server = Server::start();
+    let init = server.request(1, "initialize", json!({}));
+    let uri = "file:///numbered.blasto";
+    let text = concat!(
+        "enum Ticket { Group(size: u32, cents: u32), Cancelled }\r\n",
+        "function cart.tax(n: u32): u32 { return n; }\r\n",
+        "function main(): void {\r\n",
+        "    console.log(\"🍵\", Ticket.Grxx);\r\n",
+        "    console.log(Math.);\r\n",
+        "    console.log(cart.ta);\r\n",
+        "    console.log(Result.);\r\n",
+        "}\r\n"
+    );
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut complete = |line: usize, typed: &str| {
+        let segment = text.lines().nth(line).unwrap();
+        let before = &segment[..segment.find(typed).unwrap() + typed.len()];
+        let character = before.encode_utf16().count();
+        let reply = server.request(
+            2,
+            "textDocument/completion",
+            json!({
+                "textDocument":{"uri":uri},"position":{"line":line,"character":character}
+            }),
+        );
+        reply.as_array().unwrap().clone()
+    };
+    let variants = complete(3, "Ticket.Gr");
+    let group = variants
+        .iter()
+        .find(|item| item["label"] == "Ticket.Group")
+        .expect("offer the payload variant after an emoji");
+    let start = "    console.log(\"🍵\", Ticket.".encode_utf16().count();
+    assert_eq!(group["filterText"], "Group");
+    assert_eq!(group["kind"], 20);
+    assert_eq!(
+        group["textEdit"],
+        json!({"newText":"Group","range":{
+            "start":{"line":3,"character":start},"end":{"line":3,"character":start + 4}
+        }})
+    );
+    assert!(group["detail"]
+        .as_str()
+        .unwrap()
+        .contains("size: u32, cents: u32"));
+    assert_eq!(variants.len(), 2, "{variants:?}");
+    assert!(variants.iter().any(|v| v["label"] == "Ticket.Cancelled"));
+    let math = complete(4, "Math.");
+    assert!(math
+        .iter()
+        .all(|m| m["label"].as_str().unwrap().starts_with("Math.")));
+    assert!(math
+        .iter()
+        .any(|m| m["label"] == "Math.max" && m["textEdit"]["newText"] == "max"));
+    let cart = complete(5, "cart.ta");
+    assert_eq!(cart.len(), 1);
+    assert_eq!(cart[0]["textEdit"]["newText"], "tax");
+    let result = complete(6, "Result.");
+    assert_eq!(result.len(), 2);
+    assert!(result.iter().any(|r| r["label"] == "Result.Err"));
+    assert!(
+        init["capabilities"]["completionProvider"]["triggerCharacters"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|v| v == ".")
+    );
+}
+
+#[test]
+fn member_completion_does_not_restore_a_missing_package_pin() {
+    let app = PackageApp::new();
+    let uri = file_uri(&app.root.join("app/main.blasto"));
+    let text = r#"import { price } from "pkg:acme/prices@v1";
+function main(): void { console.log(price.); }"#;
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let lock = app.root.join("app/blasto.lock");
+    fs::rename(&lock, lock.with_extension("saved")).unwrap();
+    let items = server.request(2, "textDocument/completion", on(&uri, text, ");"));
+    assert_eq!(items, json!([]));
+    assert!(!lock.exists(), "completion wrote a package lockfile");
+}
+
+#[test]
+fn editor_distinguishes_choice_names_from_values_and_literals() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///choices.blasto";
+    let text = r#"type Payment = Cash | Card;
+enum Result { Approved, Declined }
+interface Option { price: u32; }
+function main(): void {
+    Payment.
+    Result.
+    Option.
+    // Math.
+    console.log(1.
+    console.log("Math.
+    process.stdout.
+}
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut members = |line: usize| {
+        let col = text.lines().nth(line).unwrap().len();
+        let items = server.request(
+            2,
+            "textDocument/completion",
+            json!({
+                "textDocument":{"uri":uri},"position":{"line":line,"character":col}
+            }),
+        );
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["textEdit"]["newText"].clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(members(4), [json!("Cash"), json!("Card")]);
+    assert_eq!(members(5), [json!("Approved"), json!("Declined")]);
+    for line in 6..=9 {
+        assert!(
+            members(line).is_empty(),
+            "unexpected suggestion at line {line}"
+        );
+    }
+    assert_eq!(members(10), [json!("write")]);
 }
