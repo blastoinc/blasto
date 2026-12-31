@@ -10,7 +10,7 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
     binding(&words[..receiver], words[receiver].text, false)
 }
 
-// For a loop value or an indexed item, look up the list at the binding.
+// For each item, look up the named list where the item is bound.
 // Follow just one step, from an explicit Item[] annotation to Item.
 fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
@@ -35,16 +35,27 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
         if list || at(i + 1) == ":" {
             return annotated(i, &["="]);
         }
-        // const loan = loans[index]; or if (const loan = loans[0]).
-        // Require the entire initializer so a fallback or a call cannot
-        // accidentally acquire the type of the first list in the expression.
+        // Require the entire initializer so a fallback or a chained call
+        // cannot acquire the type of the first list in the expression.
         let rhs = std::array::from_fn(|n| at(i + 1 + n));
-        let ["=", rows, "[", index, "]", terminator] = rhs else {
-            return None;
+        let rows = match rhs {
+            ["=", rows, "[", index, "]", terminator]
+                if terminator == end && index.starts_with(super::identifier) =>
+            {
+                rows
+            }
+            ["=", rows, ".", "find" | "findLast", "(", _] if end == ")" => {
+                // Only the success arm has a record. Skip nested calls
+                // inside the predicate before checking the guard ends.
+                let args = i + 6;
+                let close = args + boundary(&function[args..], &[])?;
+                if at(close) != ")" || at(close + 1) != end {
+                    return None;
+                }
+                rows
+            }
+            _ => return None,
         };
-        if terminator != end || !index.starts_with(super::identifier) {
-            return None;
-        }
         binding(&function[..i - 1], rows, true)
     };
     for i in 0..body {
@@ -102,10 +113,14 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
                 }
             }
             word if word == name && possible_binding(function, i) => {
-                // Only the second binding of [index, item] is a record.
                 if list {
                     return None;
                 }
+                if at(i - 1) == "(" {
+                    ty = callback_item(function, i);
+                    continue;
+                }
+                // Only the second binding of [index, item] is a record.
                 let start = i.checked_sub(6)?;
                 let header = std::array::from_fn(|n| at(start + n));
                 let ["for", "(", "const" | "let", "[", _, ",", _, "]", "of", rows, ".", "entries", "(", ")", ")"] =
@@ -126,6 +141,33 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
             .windows(2)
             .any(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == *t)
     })
+}
+
+// A single callback parameter gets its type from the named list in
+// rows.map(row => ...). Parentheses and a matching annotation are optional.
+// Look back only as far as the method receiver. Never follow a call chain.
+fn callback_item<'a>(words: &[Token<'a>], i: usize) -> Option<&'a str> {
+    let at = |n: usize| words.get(n).map_or("", |t| t.text);
+    let (call, annotation) = match at(i + 1) {
+        "=" if at(i + 2) == ">" => (i - 1, None),
+        ")" if at(i + 2) == "=" && at(i + 3) == ">" => (i.checked_sub(2)?, None),
+        ":" if at(i + 3) == ")" && at(i + 4) == "=" && at(i + 5) == ">" => {
+            (i.checked_sub(2)?, Some(at(i + 2)))
+        }
+        _ => return None,
+    };
+    let start = call.checked_sub(3)?;
+    let method = at(start + 2);
+    if at(call) != "("
+        || at(start + 1) != "."
+        || (start > 0 && at(start - 1) == ".")
+        || method == "reduce"
+        || !crate::builtins::is_array_callback(method)
+    {
+        return None;
+    }
+    let item = binding(&words[..start], at(start), true)?;
+    annotation.is_none_or(|ty| ty == item).then_some(item)
 }
 
 // Match the frontend's call syntax: a plain opening parenthesis or

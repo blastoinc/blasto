@@ -14,6 +14,12 @@ In [the library report](examples/job_101.blasto), place the cursor after the dot
 
 The [editor checks](tests/lsp.rs) cover a named index, a number, shadowed names, a backtick message and a selection inside an `if` guard. Its fallback keeps the outer binding. A separate run checked completion, hover and exact declaration ranges at 62 locations across 18 programs. Native and WASI runs sorted two overdue loans, skipped a returned book, accepted an empty list and rejected an incomplete record. Use a named list with an explicit element type. The lookup skips nested lists, calls and fallbacks such as `rows[i] ?? other`.
 
+## Find fields while searching a list
+
+In [the price lookup](examples/job_010.blasto), the editor offers `item` and `cents` on both the row being checked and the price that `findLast` returns. The match is in scope only when the search succeeds. In [the library report](examples/job_101.blasto), hover over `loan.dueDay` inside `map` or `filter` to see `u32`.
+
+The [editor tests](tests/lsp.rs) cover nested callbacks, shadowed names, matching and conflicting types and a missing result. The editor follows one named list with a declared item type. It skips chained calls and `reduce`. A separate check covered 69 field uses across 20 programs. The six price history cases and the [price edits](examples/job_041.blasto) ran on native and WASI.
+
 ## Change a seating rule in SolidJS
 
 Try [the SolidJS preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) to move from two rows to one without losing the five selected guests. The [Vite configuration](examples/web-more/solid/vite.live.mjs) resolves the refresh helper's dependency in the SolidJS project. The plugin changes the calculation in place, so the component updates its signal after a Vite update and removes the listener on cleanup. Without that update the old answer stayed visible until the slider moved.

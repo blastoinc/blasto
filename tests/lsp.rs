@@ -1537,17 +1537,14 @@ function main(): void {}"#;
         let items = server.request(2, "textDocument/completion", pos.clone());
         let info = server.request(3, "textDocument/hover", pos.clone());
         let def = server.request(4, "textDocument/definition", pos);
-        if line == 4 {
+        if line == 3 || line == 4 {
             assert_eq!(items[0]["detail"], "cents: u16");
             assert_eq!(info["contents"]["value"], "cents: u16");
             assert_eq!(def["range"]["start"]["line"], 1);
-        } else if line == 5 {
+        } else {
             assert_eq!(items[0]["detail"], "cents: u32");
             assert_eq!(info["contents"]["value"], "cents: u32");
             assert_eq!(def["range"]["start"]["line"], 0);
-        } else {
-            assert_eq!(items, json!([]), "{source}");
-            assert!(info.is_null() && def.is_null(), "{source}");
         }
     }
 }
@@ -1601,18 +1598,24 @@ function show(order: Order, prices: Price[]): void {
 }
 function main(): void {}"#;
     open_program(&mut server, uri, text);
-    for suffix in ["cents, 1", "cents);\n    console.log"] {
-        let pos = on(uri, text, suffix);
-        assert_eq!(
-            server.request(2, "textDocument/completion", pos.clone()),
-            json!([]),
-            "{suffix}"
-        );
-        assert!(server
-            .request(3, "textDocument/hover", pos.clone())
-            .is_null());
-        assert!(server.request(4, "textDocument/definition", pos).is_null());
-    }
+    let pos = on(uri, text, "cents, 1");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items[0]["detail"], "cents: u16");
+    let info = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(info["contents"]["value"], "cents: u16");
+    let def = server.request(4, "textDocument/definition", pos);
+    assert_eq!(def["range"]["start"]["line"], 1);
+
+    // The separate arrow has no list receiver. Keep the outer Order hidden.
+    let pos = on(uri, text, "cents);\n    console.log");
+    assert_eq!(
+        server.request(2, "textDocument/completion", pos.clone()),
+        json!([])
+    );
+    assert!(server
+        .request(3, "textDocument/hover", pos.clone())
+        .is_null());
+    assert!(server.request(4, "textDocument/definition", pos).is_null());
     let info = server.request(5, "textDocument/hover", on(uri, text, "cents);\n}"));
     assert_eq!(info["contents"]["value"], "cents: u32");
 }
@@ -1698,6 +1701,131 @@ function generic<Price>(rows: Price[]): void {
         assert_eq!(fields(suffix), [json!("units: u16")], "{suffix}");
     }
     for suffix in ["noIndex;", "unknown;", "list;", "call;", "generic;"] {
+        assert!(fields(suffix).is_empty(), "{suffix}");
+    }
+}
+
+#[test]
+fn editor_resolves_the_library_map_and_filter_parameters() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///job_101.blasto";
+    let text = include_str!("../examples/job_101.blasto");
+    open_program(&mut server, uri, text);
+    for (suffix, field) in [
+        ("dueDay);", "dueDay: u32"),
+        ("returned &&", "returned: boolean"),
+        ("dueDay <", "dueDay: u32"),
+    ] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 3, "{suffix}");
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field);
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_finds_the_latest_price_in_a_checked_search() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///job_010.blasto";
+    let text = include_str!("../examples/job_010.blasto");
+    open_program(&mut server, uri, text);
+    for (suffix, field) in [("item ===", "item: u32"), ("cents);", "cents: u32")] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 2, "{suffix}");
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field);
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_scopes_a_callback_item_to_the_list_that_supplies_it() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///callback-lists.blasto";
+    let text = r#"interface Loan { due: u32; }
+interface Order { cents: u16; }
+function show(row: Order, rows: Loan[], orders: Order[], nested: Loan[][]): void {
+    rows.map(row => row.mapped);
+    rows.filter((row) => row.filtered);
+    rows.findLast(row => row.latest);
+    rows.find(row => { return row.found; });
+    rows.some(row => orders.every(row => row.inner) && row.restored);
+    rows.map(rows => rows.sameName);
+    rows.map(row => `Book ${row.template}`);
+    row.after;
+    if (const row = rows.find(book => test(book.due))) {
+        row.selected;
+    } else {
+        row.fallback;
+    }
+    if (const row = rows.find(book => true).next()) { row.chained; }
+    if (const row = rows.filter(book => true)) { row.multiple; }
+    other.map(row => row.unknown);
+    container.rows.map(row => row.chain);
+    rows.map(row => row.due).map(row => row.next);
+    nested.map(row => row.nested);
+    rows.map((row: Order) => row.conflict);
+    rows.reduce((row, item) => row.total, row.initial);
+    unrelated(row => row.argument);
+    if (true) { const rows: Order[] = []; rows.map(row => row.local); }
+    rows.map(row => row.again);
+}
+function generic<Loan>(rows: Loan[]): void {
+    rows.map(row => row.parameter);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for suffix in [
+        "mapped)",
+        "filtered)",
+        "latest)",
+        "found;",
+        "selected;",
+        "restored)",
+        "sameName)",
+        "template}",
+        "again)",
+    ] {
+        assert_eq!(fields(suffix), [json!("due: u32")], "{suffix}");
+    }
+    for suffix in ["inner)", "after;", "fallback;", "initial)", "local)"] {
+        assert_eq!(fields(suffix), [json!("cents: u16")], "{suffix}");
+    }
+    for suffix in [
+        "unknown)",
+        "chain)",
+        "next)",
+        "nested)",
+        "chained;",
+        "multiple;",
+        "conflict)",
+        "total,",
+        "argument)",
+        "parameter)",
+    ] {
         assert!(fields(suffix).is_empty(), "{suffix}");
     }
 }
