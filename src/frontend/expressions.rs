@@ -1006,7 +1006,10 @@ impl<'a> Parser<'a> {
                 "math.floor" | "math.ceil" | "math.round" | "math.trunc" | "math.sqrt"
             );
             self.needs_text |= self.uses.float;
-            if matches!(entry.name, "math.abs" | "math.clamp" | "math.sqrt") {
+            if matches!(
+                entry.name,
+                "math.abs" | "math.clamp" | "math.sqrt" | "html.escape"
+            ) {
                 return Ok(self.mark_operator(self.source.len() - start.len(), call));
             }
             return Ok(call);

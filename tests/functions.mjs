@@ -1075,6 +1075,36 @@ function main(count: i64, tail: string): void {
     [['-1', '-1', '-1', ''], 1, 'repeat needs a nonnegative count in main at line 2, column 21'],
   ])
 
+  // An ampersand grows from one byte to five. Count unchanged UTF-8 too.
+  source('private-label.blasto', `export function label(piece: string, count: i64, tail: string): i64 {
+    return html.escape(piece.repeat(count) + tail).bytes();
+}`.replaceAll('\n', '\r\n'))
+  source('escaped-label.blasto', `import { label } from "./private-label.blasto";
+function main(piece: string, count: i64, tail: string): void {
+    console.log(label(piece, count, tail));
+}`)
+  checkCalculation('escaped-label', [
+    [['&', '1', '🍵'], 0, '9'],
+    [['&', '209715', ''], 0, '1048575'],
+    [['&', '209715', 'x'], 0, '1048576'],
+    [['&', '209715', 'é'], 1, 'text result exceeds 1 MiB in label at line 2, column 12'],
+    [['&', '209716', ''], 1, 'text result exceeds 1 MiB in label at line 2, column 12'],
+    [['"', '174763', ''], 1, 'text result exceeds 1 MiB in label at line 2, column 12'],
+    [['x', '1048576', '!'], 1, 'text result exceeds 1 MiB in label at line 2, column 44'],
+    [['&', '1048577', ''], 1, 'text result exceeds 1 MiB in label at line 2, column 30'],
+    [['&', '-1', ''], 1, 'repeat needs a nonnegative count in label at line 2, column 30'],
+  ])
+
+  // Each call has its own location, even on the same line.
+  source('escaped-pair.blasto', `function main(first: i64, second: i64): void {
+    console.log(html.escape("&".repeat(first)).bytes(), html.escape("<".repeat(second)).bytes());
+}`)
+  checkCalculation('escaped-pair', [
+    [['1', '1'], 0, '54'],
+    [['209716', '262145'], 1, 'text result exceeds 1 MiB in main at line 2, column 17'],
+    [['1', '262145'], 1, 'text result exceeds 1 MiB in main at line 2, column 57'],
+  ])
+
   // A missing item can take a fallback. A checked subtraction fails first.
   source('private-shelf.blasto', `export function last(names: string[]): string {
     return names[names.length // - 10

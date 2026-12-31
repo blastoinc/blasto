@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 141,
+  "revision": 142,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -398,7 +398,7 @@
     },
     {
       "id": "builtin.text-limit",
-      "rule": "One string addition, join, slice, repeat, replace, replaceAll, padStart, padEnd, JSON.stringify, html.escape or html.template result can hold up to 1 MiB of UTF-8 text. A larger result stops the program.",
+      "rule": "One string addition, join, slice, repeat, replace, replaceAll, padStart, padEnd, JSON.stringify, html.escape or html.template result can hold up to 1 MiB of UTF-8 text. A larger result stops the program. After 0.8.0 native and WASI command-line programs report an oversized html.escape result at the start of that call, with the function name and one-based line and column in the defining file. Preserve an earlier failure while calculating its input.",
       "severity": "must"
     },
     {

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find an oversized escaped label
+
+[The label example](docs/language/syntax.md#join-text-and-write-fixed-html) counts 14 bytes in `Tea &amp; cake`. An ampersand takes five bytes after escaping. When the result exceeds 1 MiB, native and WASI programs now report the Blasto function and the start of the failing `html.escape` call. The compiler marks each call and forwards its location through both escape helpers. [Regression cases](tests/functions.mjs) check imported code, two calls on one line and an error while calculating the input. This covers direct calls. Rendering a full HTML template uses a separate path.
+
+Compared with `90e54bb`, both tested browser bundles were byte-identical. One accepted a string and one repeated a short input before escaping it. A local Worker route returned the expected sizes for six counts. A standalone Worker module running the example printed 14 on both builds. It uses the WASI command-line entry point. This was its first checked call needing a source location, so the module grew from 69,696 to 76,121 bytes in a release build with Rust 1.88.0. The JavaScript host and its types were unchanged.
+
 ## Rename a counter without changing a helper
 
 In [the guest list](examples/guests.blasto), rename the local `count` to `total`. Four places change. The helper named `count` and its callers keep their names. The source map marks ordinary `let` and `const` declarations and shorthand fields. A rename preserves each field key and checks the changed locations by mapping the proposed text again. The editor sends ranges for the open document, including unsaved changes.

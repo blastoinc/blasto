@@ -2254,6 +2254,24 @@ function main(): void {
 
 Use `sections.join("")` to combine complete sections. For quoted attributes outside a template, `html.escape` handles special characters. Check link destinations separately. Keep untrusted values out of scripts, styles and raw markup.
 
+How much space does an escaped label need? In `Tea & cake`, the ampersand becomes `&amp;`. The label grows from 10 bytes to 14.
+
+```blasto
+function label(text: string): i64 {
+    return html.escape(text).bytes();
+}
+
+function main(): void {
+    console.log(label("Tea & cake"));
+}
+```
+
+```output
+14
+```
+
+**Source preview after 0.8.0.** Try `label("&".repeat(209715))`. The escaped text takes 1,048,575 bytes. One more ampersand takes it over 1 MiB. Native and WASI command-line programs report `text result exceeds 1 MiB in label at line 2, column 12`. The column points to the start of `html.escape`.
+
 Use backticks to write fixed HTML across multiple lines. For dynamic HTML, use `html.template` with `{{ name }}`. Ordinary string interpolation does no HTML escaping.
 
 ```blasto
