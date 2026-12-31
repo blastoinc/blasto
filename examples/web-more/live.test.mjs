@@ -9,8 +9,14 @@ liveChecks({
   project: 'web-more',
   createServer,
   engines: { chromium, firefox, webkit },
-  starters: { solid: ['src/main.jsx'], astro: [], nuxt: ['nuxt.config.ts'] },
+  starters: {
+    angular: ['src/main.ts', 'src/live.js', 'tsconfig.json'],
+    solid: ['src/main.jsx'],
+    astro: [],
+    nuxt: ['nuxt.config.ts'],
+  },
   servers: {
+    angular: { entry: 'src/index.html' },
     nuxt: {
       entry: 'app/app.vue',
       notice: '#rule-error',

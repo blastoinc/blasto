@@ -43,7 +43,7 @@ export function liveChecks({ project, starters, createServer, engines, servers =
 
     let server, browser
     try {
-      if (servers[starter]) {
+      if (servers[starter]?.start) {
         server = await servers[starter].start(root)
       } else {
         server = await createServer({

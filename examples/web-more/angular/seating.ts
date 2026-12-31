@@ -1,0 +1,5 @@
+import { Blasto } from '../kit/blasto.mjs'
+
+export function loadSeating() {
+  return Blasto.load(new URL('program.wasm', document.baseURI))
+}

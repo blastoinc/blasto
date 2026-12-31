@@ -1,13 +1,14 @@
 import { Component, computed, signal } from '@angular/core'
 import { bootstrapApplication } from '@angular/platform-browser'
-import { Blasto, type BlastoExports } from '../../kit/blasto.mjs'
+import { loadSeating } from '../seating.js'
+import type { BlastoExports } from '../../kit/blasto.mjs'
 
 @Component({
   selector: 'app-seating',
   template: `
     <main>
       <h1>Plan the seating</h1>
-      <p>Four guests fit in each row.</p>
+      <p>Move the slider to see how many rows you need.</p>
       <label for="guests">Guests: {{ guests() }}</label>
       <input #slider id="guests" type="range" min="1" max="8" [value]="guests()"
              [disabled]="!rule()" (input)="guests.set(slider.valueAsNumber)">
@@ -23,11 +24,11 @@ class Seating {
 
   async ngOnInit() {
     try {
-      this.rule.set(await Blasto.load(new URL('program.wasm', document.baseURI)))
+      this.rule.set(await loadSeating())
     } catch {
       this.message.set('Could not load seating.')
     }
   }
 }
 
-bootstrapApplication(Seating)
+export const application = bootstrapApplication(Seating)
