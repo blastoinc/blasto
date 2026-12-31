@@ -771,6 +771,15 @@
     },
     {
       "category": "project",
+      "command": "blasto watch <file.blasto>",
+      "examples": [
+        "blasto watch src/main.blasto"
+      ],
+      "flags": [],
+      "summary": "Rebuild a local native program after a save. Press Enter to stop."
+    },
+    {
+      "category": "project",
       "command": "blasto doctor",
       "examples": [
         "blasto doctor",

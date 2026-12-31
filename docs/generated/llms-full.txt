@@ -1921,6 +1921,8 @@ Example: `parse("name = \"Tea\"")`
   Example: `blasto create seating --template browser`
 - `blasto new --list-templates`: List the embedded starter templates.
   Example: `blasto new --list-templates`
+- `blasto watch <file.blasto>`: Rebuild a local native program after a save. Press Enter to stop.
+  Example: `blasto watch src/main.blasto`
 - `blasto doctor`: Check the native compiler and linker.
   Example: `blasto doctor`
   Example: `blasto doctor --target=cloudflare-workers examples/hello.blasto --json`

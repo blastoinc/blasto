@@ -39,6 +39,7 @@ mod testing;
 // The CLI shares server option checks. The rest runs inside generated servers.
 #[allow(dead_code)]
 mod watch;
+mod watch_build;
 mod web;
 mod worker;
 
@@ -123,6 +124,7 @@ Usage:
   blasto serve [file] --live-hotfix --function name --reply file.json --hidden-tests file [--port 3000] [--watch-ms 500] [--release]
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
+  blasto watch <file.blasto>             Rebuild a local program on save until Enter
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
   blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--npm-package name] [--release] [-o directory]
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
@@ -206,6 +208,7 @@ impl Hosted {
 #[derive(Default)]
 struct Options {
     source: PathBuf,
+    incremental: bool,
     output: Option<PathBuf>,
     save_as: Option<PathBuf>,
     target: Option<String>,
@@ -1019,6 +1022,7 @@ fn cli() -> Result<ExitCode, String> {
             );
             backend::doctor()?;
         }
+        "watch" => return watch_build::run(args.collect()),
         "import" => return import::execute(args.collect()),
         "new" | "create" => new_project(&args.collect::<Vec<_>>())?,
         "check" | "doc" | "build" | "run" | "test" | "replay" | "generate" | "fix" | "serve"

@@ -1243,6 +1243,10 @@ The [market gateway](examples/observed-api/README.md) logs a route and trace ID,
 
 The [standalone allocation driver](benchmarks/allocations/README.md) wraps the system allocator in a separate benchmark executable. Three instrumented runs matched the release output and three failures produced no report. On Linux x86-64, the guest example requested 9,605 bytes for three names and 127,992 bytes for 601 names. These toolchain-specific samples include I/O. Per-expression attribution remains open.
 
+## Watch a local program
+
+The [watch command](docs/language/cli.md#rebuild-after-a-save) compares local module contents and keeps a Rust incremental cache in a private temporary folder. The [save test](tests/watch.mjs) ran each new binary, recovered after deletion and type errors, skipped unchanged inputs and confirmed cleanup on Enter. This first version excludes package and Rust imports. Forced termination can leave the temporary directory behind.
+
 ## Editor preview
 
 Based on main at `889bb2b`. Checked the Blasto, Spec and AI handoffs and open PR heads. The [VS Code and Cursor extension](editors/vscode/) starts `blasto lsp` over stdio. It sends full documents. The server checks buffers with the project map frontend and strict spec reader, uses UTF-16 positions and reads all 110 modules from the compiler catalog. It never runs the program. A small scanner handles navigation while code is incomplete and catches simple literal type mismatches. Use `blasto check` for type errors that require Rust. Spec syntax errors point to the JSON error location. Schema errors appear at the start of the document.
