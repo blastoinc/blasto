@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Compare dinner for two offline
+
+The [Expo menu](examples/expo/README.md) keeps the party size when guests compare two dinners. [Blasto](examples/expo/menu.blasto) adds one side to each ribeye, multiplies by the number of guests and saves the 12 food subtotals as dollar amounts in the preview. The phone needs no calculator service. The estimate leaves out tax and tip.
+
+The [host checks](examples/expo/test.mjs) cover both days, one to six guests and four booking link states. The [web test](examples/expo/web.test.mjs) checks prices offline, keeps six guests selected through a day change and dismisses the booking explanation after a guest count change. Inspecting the two Hermes bundles checks for the saved amounts. Running the native screen on Android and iOS remains open.
+
 ## Start a new session with an empty queue
 
 In [the afternoon session](examples/new-session.blasto), Lee is first after two morning guests leave. Previously the compiler reported a read-only interface field at `waiting.length = 0;`. The [assignment rule](docs/language/syntax.md#start-a-fresh-waiting-list) now accepts literal zero on a local growable list. It drops the items and resets the text count. A live read prevents the edit and the diagnostic names the list.

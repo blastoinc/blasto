@@ -31,7 +31,7 @@ function Dish({ name, dollars }) {
 }
 
 function Restaurant() {
-  const [{ day, link, details }, dispatch] = useReducer(change, menu, initial)
+  const [{ day, guests, link, details }, dispatch] = useReducer(change, menu, initial)
   return (
     <SafeAreaProvider>
       <SafeAreaView style={styles.screen}>
@@ -51,6 +51,18 @@ function Restaurant() {
                 <Text style={styles.heading}>Dinner · {day.hours}</Text>
                 <Dish name={menu.mainCourse} dollars={menu.mainDollars} />
                 <Dish name={day.side} dollars={day.dollars} />
+              </View>
+              <Text style={styles.address}>One ribeye and one side per guest</Text>
+              <View style={styles.choices}>
+                {day.subtotals.map((_, index) => (
+                  <Choice key={index} label={index === 0 ? '1 guest' : `${index + 1} guests`}
+                    selected={guests === index + 1}
+                    onPress={() => dispatch({ type: 'guests', guests: index + 1 })} />
+                ))}
+              </View>
+              <View style={styles.section} accessibilityLiveRegion="polite">
+                <Text style={styles.subtotal}>Food subtotal {day.subtotals[guests - 1]}</Text>
+                <Text style={styles.heading}>Before tax and tip</Text>
               </View>
               <Text style={styles.address}>{menu.address}</Text>
               {link.showReserve === true ? (
@@ -110,6 +122,7 @@ const styles = StyleSheet.create({
   dish: { flexDirection: 'row', gap: 8, paddingTop: 12, borderTopWidth: 1, borderTopColor: '#d9c6ae' },
   dishName: { flex: 1, fontFamily: serif, color: wine, fontSize: 22 },
   price: { color: wine, fontSize: 18, fontVariant: ['tabular-nums'] },
+  subtotal: { color: wine, fontSize: 21, fontWeight: '600', fontVariant: ['tabular-nums'] },
   address: { fontSize: 15, color: '#635346', marginBottom: 18 },
   reserve: { alignItems: 'center', padding: 14, borderRadius: 6, backgroundColor: wine },
   reserveText: { fontSize: 18, fontWeight: '600', color: cream },

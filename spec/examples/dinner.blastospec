@@ -1,0 +1,17 @@
+{
+  "version": 2,
+  "operation": "expo.dinner.subtotal.v1",
+  "revision": 1,
+  "purpose": "Show the food subtotal for one ribeye and one side per guest before tax and tip.",
+  "inputs": {
+    "tomorrow": { "min": 0, "max": 1, "unit": "next_day" },
+    "guests": { "min": 1, "max": 6, "unit": "guests" }
+  },
+  "output": { "min": 98, "max": 600, "unit": "dollars" },
+  "examples": [
+    { "id": "solo", "rule": "One guest tonight pays for a ribeye and asparagus.", "inputs": { "tomorrow": 0, "guests": 1 }, "expected": 98 },
+    { "id": "pair", "rule": "Two guests tonight each have the same dinner.", "inputs": { "tomorrow": 0, "guests": 2 }, "expected": 196 },
+    { "id": "switch", "rule": "Tomorrow the mushrooms add two dollars per guest.", "inputs": { "tomorrow": 1, "guests": 2 }, "expected": 200 },
+    { "id": "six", "rule": "A table of six tomorrow gets six dinners.", "inputs": { "tomorrow": 1, "guests": 6 }, "expected": 600 }
+  ]
+}
