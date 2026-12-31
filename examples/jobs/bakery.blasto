@@ -31,6 +31,16 @@ function dead(job: Job, reason: string): Job {
     return { id: job.id, muffins: job.muffins, state: "dead", attempt: job.attempt, due: 0, boxes: 0, reason: reason };
 }
 
+/// Duplicate or delayed updates must not shorten the current lease.
+function renew(job: Job, now: u64): Job {
+    const due = now + 5000;
+    if (due <= job.due) {
+        return job;
+    }
+    return { id: job.id, muffins: job.muffins, state: job.state, attempt: job.attempt,
+             due: due, boxes: job.boxes, reason: job.reason };
+}
+
 /// A lease lets another worker recover an abandoned order.
 function claim(job: Job, now: u64): Job {
     if (job.attempt >= 3) {
@@ -110,11 +120,14 @@ function order(action: string, id: u8, value: u8, now: u64): string {
         if (action === "show") {
             return saved;
         }
-        if (action !== "finish" && action !== "retry") {
+        if (action !== "finish" && action !== "retry" && action !== "renew") {
             return "invalid";
         }
         if (job.state !== "working" || job.attempt !== value || now >= job.due) {
             return "stale";
+        }
+        if (action === "renew") {
+            return replace(saved, renew(job, now));
         }
         return replace(saved, finish(job, action === "finish", now));
     } else (const reason) {
@@ -135,6 +148,9 @@ test(ready(waiting(1, 13, 100), 99) === false);
 test(ready(waiting(1, 13, 100), 100) === true);
 test(ready(claim(waiting(1, 13, 0), 1), 5000) === false);
 test(ready(claim(waiting(1, 13, 0), 1), 5001) === true);
+
+test(ready(renew(claim(waiting(1, 13, 0), 1), 4000), 5001) === false);
+test(ready(renew(claim(waiting(1, 13, 0), 1), 4000), 9000) === true);
 
 function main(action: string, id: u8, value: u8, now: u64): void {
     console.log(order(action, id, value, now));
