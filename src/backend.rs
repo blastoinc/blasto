@@ -485,6 +485,7 @@ fn compiler_message(message: &str) -> String {
             ("has", "`.has()` requires a Map or a Set"),
             ("delete", "`.delete()` requires a Map or a Set"),
             ("clear", "`.clear()` requires a Map or a Set"),
+            ("reset_list", "`.length = 0` requires a local growable list"),
             ("keys", "`.keys()` requires a Map"),
             ("loop_entries", "`.entries()` requires a list, array or Map"),
             (
@@ -538,6 +539,14 @@ fn compiler_message(message: &str) -> String {
         }
         if message.contains("cannot add `") {
             return "use + with two strings or two integers of the same type".into();
+        }
+    }
+    if let Some((receiver, _)) = message
+        .strip_prefix("error[E0502]: cannot borrow `")
+        .and_then(|rest| rest.split_once("` as mutable because it is also borrowed as immutable"))
+    {
+        if let Some(name) = receiver.trim_start_matches('*').strip_prefix("v_") {
+            return format!("cannot change `{name}` while it is still being read. Finish reading it before the edit");
         }
     }
     if let Some((name, _)) = message

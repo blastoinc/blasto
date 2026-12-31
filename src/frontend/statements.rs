@@ -377,7 +377,20 @@ impl<'a> Parser<'a> {
             let value = self.item(0, None)?;
             return Ok(format!("v_{name}.{marker}blasto_set({index}, {value});"));
         }
-        if self.is_field_assignment() {
+        if let Some(field) = self.assigned_field() {
+            if field == "length" && prefix.is_none() && counter.is_none() {
+                self.expect(".")?;
+                self.expect("length")?;
+                self.expect("=")?;
+                // Only a literal zero can reset a list. Never grow a list
+                // implicitly or discard part of an expression such as 0 + n.
+                if !self.take("0") || !self.rest.starts_with(';') {
+                    return self.error(format!(
+                        "write `{name}.length = 0;` to empty a local growable list"
+                    ));
+                }
+                return Ok(format!("v_{name}.blasto_reset_list();"));
+            }
             return self.error("interface fields are read-only");
         }
         let mut field = self.look_ahead();

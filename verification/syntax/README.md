@@ -8,7 +8,9 @@ Use the source build below for [sharing a public calculation](../../docs/languag
 
 ## What the examples protect
 
-The [next shift](../../examples/next-shift.blasto) starts with fresh orders and guests in the source preview after 0.8.0. Reject a key passed to `.clear()`, using its result, clearing a list or changing a helper input.
+The [next shift](../../examples/next-shift.blasto) starts with fresh orders and guests in the source preview after 0.8.0. Reject a key passed to `.clear()`, using its result, calling it on a list or changing a helper input.
+
+The [afternoon session](../../examples/new-session.blasto) empties a local growable list with `waiting.length = 0;`. Check an empty reset, an independent copy and a nested list. Reject other lengths, expressions, fixed arrays, helper inputs and a reset during iteration.
 
 The [box order](../../examples/box-quote.blasto) limits two inputs on one route. Reject duplicate or unknown inputs, mismatched names joined by `&&`, excessive or inverted ranges and two text inputs.
 

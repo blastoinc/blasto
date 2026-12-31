@@ -310,6 +310,23 @@ mod reader_limits {
     }
 
     #[test]
+    fn resetting_a_full_list_restores_both_budgets() {
+        let mut list = BlastoList::new();
+        for _ in 0..1024 {
+            list.try_push("é".repeat(512)).unwrap();
+        }
+        assert_eq!(list.text_bytes, BLASTO_LIST_TEXT_LIMIT);
+        assert!(list.try_push(String::new()).is_err());
+        list.blasto_reset_list();
+        assert_eq!(list.blasto_pop(), None);
+        assert_eq!(list.text_bytes, 0);
+        list.blasto_reset_list();
+        list.try_push("a".repeat(BLASTO_LIST_TEXT_LIMIT)).unwrap();
+        assert!(list.try_push("b".to_owned()).is_err());
+        assert_eq!(list.len(), 1);
+    }
+
+    #[test]
     fn taking_either_end_releases_only_that_items_byte_budget() {
         let mut list = BlastoList::new();
         list.try_push("茶".to_owned()).unwrap();

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start a new session with an empty queue
+
+In [the afternoon session](examples/new-session.blasto), Lee is first after two morning guests leave. Previously the compiler reported a read-only interface field at `waiting.length = 0;`. The [assignment rule](docs/language/syntax.md#start-a-fresh-waiting-list) now accepts literal zero on a local growable list. It drops the items and resets the text count. A live read prevents the edit and the diagnostic names the list.
+
+The [syntax cases](verification/syntax/README.md) cover repeated resets, a saved copy, a nested list and invalid edits. The [shopping checks](tests/growable.mjs) refill a cart after all 1,024 places and 1 MiB of text have been used. The reset preserves the list's allocation for reuse. It cannot resize to a different length or change a fixed array, helper input or interface field.
+
 ## Refresh the React quote after a save
 
 The [lunch preview](examples/react-quote/README.md#reload-after-a-save) can now pick up a change to an imported price without restarting. With `npm run dev -- --watch`, the [watcher](examples/react-quote/dev.mjs) generates a client, checks the form and builds the API from the same snapshot. The [host](examples/react-quote/server.mjs) keeps serving the previous pair until the new API listens. A delayed script request for an old page triggers a reload.
