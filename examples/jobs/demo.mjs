@@ -1,0 +1,40 @@
+import { setTimeout } from 'node:timers/promises'
+import { bakery } from './local.mjs'
+
+const shop = await bakery()
+try {
+  await shop.call('add', 1, 13)
+  console.log('Submitting order 1 again returned', await shop.call('add', 1, 13))
+  await shop.call('add', 2, 8)
+
+  // Simulate a label printer that recovers for order 1 and stays offline
+  // for order 2. Only a successful attempt should save a packing plan.
+  for (let poll = 0; poll < 16; poll++) {
+    const job = await shop.call('take')
+    if (job === 'idle') {
+      const orders = await Promise.all([shop.call('show', 1), shop.call('show', 2)])
+      const pending = orders.filter(row => row.state === 'waiting' || row.state === 'working')
+      if (!pending.length) break
+      const due = Math.min(...pending.map(row => row.due))
+      await setTimeout(Math.max(1, due - Date.now()))
+      continue
+    }
+    if (job === 'busy' || job.state === 'dead') continue
+    const action = job.id === 1 && job.attempt > 1 ? 'finish' : 'retry'
+    const result = await shop.call(action, job.id, job.attempt)
+    console.log('Order', job.id, 'attempt', job.attempt, '→', result.state)
+    if (job.id === 1 && job.attempt === 1) {
+      console.log('Restarting the local store after a failed attempt.')
+      await shop.restart()
+    }
+  }
+  const packed = await shop.call('show', 1)
+  const failed = await shop.call('dead')
+  if (packed.state !== 'done' || failed.length !== 1 || failed[0] !== 2) {
+    throw new Error('The example did not finish within its poll limit')
+  }
+  console.log('Order 1 needs', packed.boxes, 'boxes.')
+  console.log('Dead letters contain order', failed[0])
+} finally {
+  await shop.close()
+}

@@ -66,6 +66,10 @@ The [server example](examples/frameworks/README.md#calculate-the-rows-on-the-ser
 
 [Production tests](examples/frameworks/next-server/test.mjs) cover concurrent requests, invalid counts, HTML and React Server Component responses, server file tracing and browser asset separation. The form also worked in Chromium with JavaScript disabled. This preview uses the Node.js runtime and webpack.
 
+## Retry an order after a worker stops
+
+The [bakery](examples/jobs/README.md) uses Blasto and a private Redis process on a Unix socket. Ten tests passed on native and WASI. Five integration tests covered six competing workers, stale claims, delayed retries, dead letters and recovery after abrupt restarts on Redis 6.2.14. The stored packing plan is the only durable effect. External effects need their own duplicate checks.
+
 ## Reserve a workshop table once
 
 The [workshop](examples/booking/README.md) uses generated types, two SQLite workers and bound query parameters. Native and WASI checks passed seven cases each. Six Node tests cover migration rollback, a locked writer, queue limits and competing servers. Chromium confirmed one booking and one conflict in two tabs. SQLite and the typed builder live in the Node host. Other databases need their own tests.
