@@ -9,7 +9,8 @@
     "kit": "node ../frameworks/build-kit.mjs",
     "angular": "npm run kit && ng serve",
     "astro": "npm run kit && astro dev --root astro",
-    "build": "npm run kit && ng build && astro build --root astro",
+    "solid": "npm run kit && vite solid",
+    "build": "npm run kit && ng build && astro build --root astro && vite build solid",
     "test": "npm run build && node test.mjs"
   },
   "dependencies": {
@@ -17,6 +18,7 @@
     "@angular/core": "22.3.4",
     "@angular/platform-browser": "22.3.4",
     "rxjs": "7.8.2",
+    "solid-js": "1.9.21",
     "tslib": "2.8.1"
   },
   "devDependencies": {
@@ -27,6 +29,7 @@
     "astro": "7.5.5",
     "playwright": "1.66.1",
     "typescript": "6.0.3",
-    "vite": "7.3.8"
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17"
   }
 }

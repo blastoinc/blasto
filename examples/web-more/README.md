@@ -1,6 +1,6 @@
-# Plan the seating with Angular or Astro
+# Plan the seating with Angular, Astro or SolidJS
 
-Move the slider from four guests to five. The page changes from **One row** to **Two rows**. Both apps call the same [Blasto rule](../browser/client/rows.blasto) in the browser.
+Move the slider from four guests to five. The page changes from **One row** to **Two rows**. All three apps call the same [Blasto rule](../browser/client/rows.blasto) in the browser.
 
 ## Start an app
 
@@ -21,10 +21,11 @@ Open the address printed by the development server. Stop it with Ctrl+C before s
 | --- | --- | --- |
 | [Angular](angular/src/main.ts) | `npm run angular` | A computed signal reads the guest count and calls the typed helper. |
 | [Astro](astro/src/pages/index.astro) | `npm run astro` | A browser script listens for slider changes on the static page. |
+| [SolidJS](solid/src/main.jsx) | `npm run solid` | Signals hold the loaded module and the guest count. |
 
 Each start runs the [kit builder](../frameworks/build-kit.mjs) in this folder. It compiles the seating rule to WebAssembly and writes the JavaScript loader and TypeScript declarations to `kit/`. Restart the app after editing the rule. Treat everything in the browser build as public.
 
-[Angular CLI](angular.json) copies `program.wasm` to the site root. The component resolves it against the page's base URL. Astro uses Vite to bundle the Wasm file referenced by the loader. Serve the file on the same origin as the app. If the module cannot load, the slider stays disabled and the page shows **Could not load seating.**
+[Angular CLI](angular.json) copies `program.wasm` to the site root. The component resolves it against the page's base URL. Astro and SolidJS use Vite to bundle the Wasm file referenced by the loader. Serve the file on the same origin as the app. If the module cannot load, the slider stays disabled and the page shows **Could not load seating.**
 
 ## Check production builds
 
@@ -35,4 +36,4 @@ npm test
 
 With an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. The [test](test.mjs) serves each production build on a local port and checks the displayed results for one, four, five and eight guests. It also blocks the Wasm request and checks the failure message.
 
-Use `npm run build` to build without launching Chromium. The static sites are in `angular/dist/browser/` and `astro/dist/`. Serve each folder at the root of its own site.
+Use `npm run build` to build without launching Chromium. The static sites are in `angular/dist/browser/`, `astro/dist/` and `solid/dist/`. Serve each folder at the root of its own site.

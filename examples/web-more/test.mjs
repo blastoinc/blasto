@@ -5,6 +5,7 @@ import { preview } from 'vite'
 const outputs = {
   angular: 'dist/browser',
   astro: 'dist',
+  solid: 'dist',
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
