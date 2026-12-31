@@ -71,7 +71,7 @@ impl Parser<'_> {
                 self.guarded_lookup(depth)?
             }
         };
-        self.bindings.push(name);
+        self.bindings.push_variable(name);
         self.handles_failure = true;
         let modifier = if mutable {
             "mut "
@@ -122,7 +122,7 @@ impl Parser<'_> {
         if !self.rest.starts_with('{') {
             return self.error("start the failure block with `{` after the name");
         }
-        self.bindings.push(name);
+        self.bindings.push_variable(name);
         if *json && !detailed {
             // Preserve the original boolean binding for existing programs.
             Ok(format!("Err(BlastoJsonIssue {{ limit: v_{name}, .. }}) =>"))
