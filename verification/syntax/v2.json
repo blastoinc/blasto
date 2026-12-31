@@ -1333,6 +1333,21 @@
       "tests": 0
     },
     {
+      "name": "http-json-nested",
+      "source": [
+        "interface Line { count: u8; }",
+        "interface Box { items: Line[]; }",
+        "@PUT(\"/box\") function save(box: Box): Box { return box; }",
+        "function main(): void {",
+        "    const box: Box = { items: [{ count: 3 }] };",
+        "    const copy: Box = save(box);",
+        "    console.log(copy.items[0].count);",
+        "}"
+      ],
+      "stdout": "3\n",
+      "tests": 0
+    },
+    {
       "name": "task-legacy-namespace",
       "source": [
         "function main(): void {",
@@ -3558,9 +3573,9 @@
       "code": "parse"
     },
     {
-      "name": "reject-http-json-nested-result",
+      "name": "reject-http-json-nested-wide-result",
       "source": [
-        "interface Item { n: u8; } interface Order { count: Item; }",
+        "interface Item { n: u64; } interface Order { count: Item; }",
         "@GET(\"/orders\") function buy(): Order { return { count: { n: 1 } }; }",
         "function main(): void {}"
       ],

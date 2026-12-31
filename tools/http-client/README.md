@@ -54,11 +54,12 @@ node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 --check men
 
 ## Test the generator
 
-After the compiler setup above, use the repository's pinned TypeScript package and a loopback server.
+After the compiler setup above, use the repository's pinned TypeScript package and a loopback server. The browser test needs the WASI target.
 
 ```sh
+rustup target add wasm32-wasip1
 npm ci --prefix benchmarks/open-model/typescript --ignore-scripts
 node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
 ```
 
-The test builds both clients, checks valid and invalid TypeScript calls, changes one version, checks the older client and calls the compiled menu server. It also checks oversized and malformed inputs, cancellation, HEAD replies and unexpected server responses.
+The test passes a bag of snacks from a browser Wasm module to a server and back. Both use the same exported Blasto interfaces for the bag and its contents. It builds both clients, checks valid and invalid TypeScript calls, changes one version, checks the older client and calls the compiled menu server. It also checks oversized and malformed inputs, cancellation, HEAD replies and unexpected server responses.

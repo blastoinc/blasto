@@ -18,7 +18,9 @@ test('generate and call two versions of a Blasto service', { timeout: 180000 }, 
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const src = join(dir, 'menu.blasto')
   const source = readFileSync(menu, 'utf8') + `
-interface Bag { names: string[]; open: boolean | null; }
+export interface Snack { name: string; count: u8; }
+export interface Bag { names: string[]; open: boolean | null; snacks?: Snack[]; }
+export function pack(bag: Bag): Bag { return bag; }
 @PUT("/v2/bag")
 function store(bag: Bag): Bag { return bag; }
 @HEAD("/v2/menu")
@@ -39,14 +41,22 @@ function other(): u8 { return 1; }
   assert.throws(() => generate('v2', '--check', join(dir, 'v2.mts')), /stale/)
   assert.equal(generate('v1', '--check', join(dir, 'v1.mts')), '')
   writeFileSync(src, source)
+  const browser = join(dir, 'browser')
+  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '-o', browser], { stdio: 'inherit' })
   writeFileSync(join(dir, 'consumer.mts'), `
+import { Blasto } from './browser/blasto.mjs'
+const local = await Blasto.load()
 import { createClient, type RequestFor, type ResponseFor } from './v2.mjs'
 const call = createClient('https://example.com')
 const order: RequestFor<'quote'> = { query: { extra: 50 }, body: { guests: 2 } }
 const response: ResponseFor<'quote'> = await call('quote', order)
 const cents: number = response.quote.cents
 const none: void = await call('check', {})
-await call('store', { body: { names: ['Ann'], open: null } })
+const basket = await call('store', { body: { names: ['Ann'], open: null, snacks: [{ name: 'Tea', count: 2 }] } })
+const count: number | undefined = local.pack(basket.result).snacks?.[0]?.count
+await call('store', { body: local.pack(basket.result) })
+// @ts-expect-error a snack count is numeric
+await call('store', { body: { names: [], open: null, snacks: [{ name: 'Tea', count: '2' }] } })
 // @ts-expect-error no v1 route on this client
 await call('price', {})
 // @ts-expect-error v20 is a separate version
@@ -86,8 +96,14 @@ console.log(response.total)
   const order = { query: { extra: 50 }, body }
   assert.deepEqual(await call('quote', order), { quote: { name: 'Ann', cents: 1050 } })
   assert.equal(await call('check', {}), undefined)
-  const bag = { names: ['Ann', 'Jo'], open: null }
-  assert.deepEqual(await call('store', { body: bag }), { result: bag })
+  const bag = { names: ['Ann', 'Jo'], open: null, snacks: [{ name: 'Tea', count: 2 }] }
+  for (const snack of [{ name: 'Tea' }, { name: 'Tea', count: 256 }, { ...bag.snacks[0], extra: 1 }]) {
+    await assert.rejects(call('store', { body: { ...bag, snacks: [snack] } }), /Invalid request/)
+  }
+  const { Blasto } = await import(pathToFileURL(join(browser, 'blasto.mjs')))
+  const local = await Blasto.load(await WebAssembly.compile(readFileSync(join(browser, 'program.wasm'))))
+  const saved = await call('store', { body: local.pack(bag) })
+  assert.deepEqual(local.pack(saved.result), bag)
   await assert.rejects(call('quote', order, AbortSignal.abort()), { name: 'AbortError' })
   await assert.rejects(call('price', {}), /Unknown operation/)
   await assert.rejects(call('constructor', {}), /Unknown operation/)

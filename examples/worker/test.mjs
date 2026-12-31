@@ -66,7 +66,7 @@ if (!local) {
     assert.equal(split.status, 0, split.stderr)
     const service = await loadWorker(pathToFileURL(join(cwd, 'split', 'worker.mjs')))
     const manifest = JSON.parse(readFileSync(join(cwd, 'split', 'routes.json'), 'utf8'))
-    assert.deepEqual(manifest.map(r => r.method), ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'GET', 'GET'])
+    assert.deepEqual(manifest.map(r => r.method), ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PUT', 'PATCH', 'GET', 'GET'])
     const buy = manifest.find(r => r.method === 'POST' && r.path === '/orders')
     assert.equal(buy.body.type, 'Order')
     assert.equal(buy.body.maxBytes, 1048576)
