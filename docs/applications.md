@@ -82,7 +82,7 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 
 [Follow a market order](../examples/observed-api/README.md) through structured JSON logs and a local OpenTelemetry recorder. Run the benchmark separately to compare one and four native threads. It checks each answer. Report the host, client count and variation between runs.
 
-[Edit a flower order](../examples/desktop-sheet/README.md) in Electron. Blasto calculates line totals and the final price in cents. Save a sample sheet locally and reopen it from the same profile.
+[Edit a flower order](../examples/desktop-sheet/README.md) in Electron or [Tauri](../examples/desktop-sheet/tauri/README.md). Blasto calculates line totals and the final price in cents. Save a sample sheet locally and reopen it from the same profile.
 
 ## Check the target you plan to ship
 

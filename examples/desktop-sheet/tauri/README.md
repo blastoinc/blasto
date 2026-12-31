@@ -5,8 +5,10 @@ should change from 33 bunches at **$324.50** to 36 at **$368.00**.
 Choose **Save sheet** and reopen the app to continue.
 
 This is a source preview after Blasto 0.8.0. The Tauri configuration, Rust
-navigation rules and staged worksheet have automated checks. Native builds
-and window behavior still need verification on each target platform.
+navigation rules and staged worksheet have automated checks. The Linux
+x86-64 debug build also ran offline with WebKitGTK 4.1 under Xvfb. It
+restored the edited sheet after a restart. Check release builds and
+repeat on Windows and macOS before shipping.
 
 ## Prepare the host
 

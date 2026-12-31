@@ -5,6 +5,8 @@ The sample costs **$324.50** for 33 bunches. In the first row, change
 36 bunches. Save the sheet, close the window and open it again to keep
 working.
 
+Try the same worksheet in [Tauri 2](tauri/README.md) with a current source build after 0.8.0. Electron and Tauri each save their own copy.
+
 ## Open the desktop app
 
 This source preview after 0.8.0 uses Rust 1.88 or newer with Cargo,
