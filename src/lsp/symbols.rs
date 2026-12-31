@@ -452,7 +452,7 @@ pub(super) fn request(
     } else {
         // A dotted helper call can share its prefix and name with a field.
         if let Some(record) = &record {
-            if words.get(index).is_none_or(|word| word.text != "(") {
+            if fields::call_parenthesis(&words[index..]).is_none() {
                 return record.resolve(token_name, token_span, hovering);
             }
         }

@@ -1379,6 +1379,8 @@ function show(order: Order): void {
     const mixed = rows.reduce((order, row: Price) => order.inMixed, order.start);
     const other = rows.reduce((value: u32, order: Price) => order.inTyped, 0);
     order.afterTyped;
+    rows.map(order => choose<Map<string, u32>, Box<u8>> (order.inNested, 1));
+    rows.reduce((order, n) => order.inComparison < n, order.afterComparison);
     if (true) { const order: Price = make(order.beforeBinding); order.inBlock; }
     order.afterBlock;
     return match (reply) {
@@ -1416,6 +1418,9 @@ function show(order: Order): void {
         "start",
         "inTyped",
         "afterTyped",
+        "inNested",
+        "inComparison",
+        "afterComparison",
         "beforeBinding",
         "inBlock",
         "afterBlock",
@@ -1463,4 +1468,60 @@ function main(): void {}"#;
             assert!(info.is_null() && def.is_null(), "{source}");
         }
     }
+}
+
+#[test]
+fn editor_distinguishes_generic_dotted_calls_from_field_comparisons() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///orders.blasto";
+    let text = r#"interface Order { units: u32; }
+function order.units<T>(count: T): T { return count; }
+function show(order: Order): void {
+    console.log(order.units<u32>(3));
+    console.log(order.units < 3);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for (suffix, detail, token) in [
+        (
+            "units<u32>",
+            "function order.units<T>(count: T): T",
+            "order.units<T>",
+        ),
+        ("units < 3", "units: u32", "units: u32"),
+    ] {
+        let pos = on(uri, text, suffix);
+        let help = server.request(2, "textDocument/hover", pos.clone());
+        assert_eq!(help["contents"]["value"], detail);
+        let def = server.request(3, "textDocument/definition", pos);
+        assert_eq!(def["range"]["start"], on(uri, text, token)["position"]);
+    }
+}
+
+#[test]
+fn editor_keeps_callback_scope_across_generic_arguments() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///items.blasto";
+    let text = r#"interface Order { cents: u32; }
+interface Price { cents: u16; }
+function choose<T, U>(a: T, b: U): T { return a; }
+function show(order: Order, prices: Price[]): void {
+    const values = prices.map(order => choose<u16, u32>(order.cents, 1));
+    console.log(order.cents);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "cents, 1");
+    assert_eq!(
+        server.request(2, "textDocument/completion", pos.clone()),
+        json!([])
+    );
+    assert!(server
+        .request(3, "textDocument/hover", pos.clone())
+        .is_null());
+    assert!(server.request(4, "textDocument/definition", pos).is_null());
+    let info = server.request(5, "textDocument/hover", on(uri, text, "cents);"));
+    assert_eq!(info["contents"]["value"], "cents: u32");
 }

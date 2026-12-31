@@ -70,13 +70,48 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
     })
 }
 
+// Match the frontend's call syntax: a plain opening parenthesis or
+// balanced type arguments followed by one. A comparison has no such list.
+pub(super) fn call_parenthesis(words: &[Token<'_>]) -> Option<usize> {
+    match words.first()?.text {
+        "(" => return Some(0),
+        "<" => {}
+        _ => return None,
+    }
+    let mut depth = 0usize;
+    for (i, word) in words.iter().enumerate() {
+        match word.text {
+            "<" => depth += 1,
+            ">" => {
+                depth -= 1;
+                if depth == 0 {
+                    return (words.get(i + 1)?.text == "(").then_some(i + 1);
+                }
+            }
+            "," | "[" | "]" => {}
+            name if name.starts_with(super::identifier) => {}
+            _ => return None,
+        }
+    }
+    None
+}
+
 // These slices stop at the receiver. A closing delimiter at depth zero
 // ends the containing group. Only a top-level comma or semicolon ends
 // an expression, so tax(1, order.units) stays inside its callback.
 fn boundary(words: &[Token<'_>], separators: &[&str]) -> Option<usize> {
     let mut depth = 0usize;
+    let mut skip_to = 0;
     for (i, token) in words.iter().enumerate() {
+        if i < skip_to {
+            continue;
+        }
         match token.text {
+            "<" if depth == 0 && separators.contains(&",") => {
+                if let Some(paren) = call_parenthesis(&words[i..]) {
+                    skip_to = i + paren;
+                }
+            }
             "(" | "[" | "{" => depth += 1,
             ")" | "]" | "}" if depth == 0 => return Some(i),
             ")" | "]" | "}" => depth -= 1,
