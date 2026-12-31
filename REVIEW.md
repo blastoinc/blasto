@@ -158,6 +158,12 @@ The [temperature example](examples/middleware/README.md) keeps a unit preference
 
 The [local checks](examples/middleware/check.mjs) cover missing, duplicate and malformed cookies, cache controls and unchanged errors and preflights. Run them with browser sharing off and with one allowed origin.
 
+## Reopen a saved worksheet in Tauri
+
+The [Tauri host](examples/desktop-sheet/tauri/README.md) embeds five local files from the same worksheet as Electron. The window denies popups and restricts navigation to the local page. The host grants no native commands to the page.
+
+Rust navigation tests and Chromium checks passed. On Linux x86-64 the debug app ran offline in WebKitGTK under Xvfb. Changing B1 to 9 raised the total from $324.50 to $368.00. Entering 8.999 in C2 disabled Save. Escape restored the valid price. Saving and reopening the app kept the new total. Release builds, Windows and macOS remain unverified.
+
 ## Edit a flower worksheet in Electron
 
 The [worksheet](examples/desktop-sheet/README.md) uses a sandboxed renderer and a fixed price formula. Five Blasto tests passed on native and WASI. Chromium and Electron on Linux checked keyboard edits, bad prices and saved data. The Electron tests also checked isolation and blocked file access. One sheet is kept locally without encryption. Other operating systems remain unverified.
