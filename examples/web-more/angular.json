@@ -1,0 +1,32 @@
+{
+  "$schema": "./node_modules/@angular/cli/lib/config/schema.json",
+  "version": 1,
+  "cli": { "analytics": false },
+  "projects": {
+    "seating": {
+      "projectType": "application",
+      "root": "angular",
+      "sourceRoot": "angular/src",
+      "architect": {
+        "build": {
+          "builder": "@angular/build:application",
+          "options": {
+            "browser": "angular/src/main.ts",
+            "index": "angular/src/index.html",
+            "tsConfig": "angular/tsconfig.json",
+            "styles": ["style.css"],
+            "assets": [{ "glob": "program.wasm", "input": "kit", "output": "/" }],
+            "outputPath": "angular/dist"
+          },
+          "configurations": {
+            "development": { "optimization": false, "sourceMap": true }
+          }
+        },
+        "serve": {
+          "builder": "@angular/build:dev-server",
+          "options": { "buildTarget": "seating:build:development" }
+        }
+      }
+    }
+  }
+}

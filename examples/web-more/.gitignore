@@ -1,0 +1,5 @@
+/kit/
+/.build-*/
+/*/dist/
+/.angular/
+/astro/.astro/
