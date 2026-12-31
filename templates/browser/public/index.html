@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guest seating</title>
+<style>
+  body { margin: 12vh auto; width: min(86%, 24rem); color: #153835; font: 1.125rem system-ui; }
+  input { display: block; width: 100%; accent-color: #127368; margin: 1rem 0; }
+  output { font-size: 1.5rem; font-weight: 600; }
+</style>
+<main>
+  <h1>Guest seating</h1>
+  <label for="guests">Guests: <span id="count">4</span></label>
+  <input id="guests" type="range" min="1" max="8" value="4" disabled>
+  <output id="rows" for="guests">Loading…</output>
+</main>
+<script type="module">
+  const guests = document.getElementById('guests');
+  const count = document.getElementById('count');
+  const rows = document.getElementById('rows');
+  try {
+    const { Blasto } = await import('./kit/blasto.mjs');
+    const room = await Blasto.load();
+    function update() {
+      count.textContent = guests.value;
+      rows.value = room.seating(guests.valueAsNumber);
+    }
+    update();
+    guests.oninput = update;
+    guests.disabled = false;
+  } catch {
+    guests.disabled = true;
+    rows.value = 'Could not load seating.';
+  }
+</script>
+</html>

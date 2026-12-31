@@ -210,6 +210,11 @@
   - `--template`: Start from a named starter such as api or worker.
   Example: `blasto new hello`
   Example: `blasto new my-app --template api`
+- `blasto create <directory> [--template <name>]` — Create the same project as blasto new.
+  Category: project
+  - `--template`: Start from a named project, such as browser.
+  - `--list-templates`: Print the starter names.
+  Example: `blasto create seating --template browser`
 - `blasto new --list-templates` — List the embedded starter templates.
   Category: project
   - `--list-templates`: Print the starter names.

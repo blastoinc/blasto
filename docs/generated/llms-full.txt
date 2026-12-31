@@ -1917,6 +1917,8 @@ Example: `parse("name = \"Tea\"")`
 - `blasto new <directory> [--template <name>]`: Create a project with src/main.blasto.
   Example: `blasto new hello`
   Example: `blasto new my-app --template api`
+- `blasto create <directory> [--template <name>]`: Create the same project as blasto new.
+  Example: `blasto create seating --template browser`
 - `blasto new --list-templates`: List the embedded starter templates.
   Example: `blasto new --list-templates`
 - `blasto doctor`: Check the native compiler and linker.

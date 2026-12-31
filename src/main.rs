@@ -69,6 +69,7 @@ Usage:
     Add --pkg-cache <dir> to store packages, or --pkg-offline to use only the cache.
   blasto diff <before.blasto> <after.blasto> [--only-body name] [--json]
   blasto new <directory> [--template <name>]  Create a project with src/main.blasto
+  blasto create <directory> [--template <name>]  Same as blasto new
   blasto new --list-templates              List starter names
   blasto connect github                   Sign in with GitHub CLI in your browser
   blasto connect ai <provider> <model>    Save a model name without calling it
@@ -856,6 +857,10 @@ const STARTERS: &[(&str, &str)] = &[
     ("cgi", include_str!("../templates/cgi/src/main.blasto")),
     ("chat", include_str!("../templates/chat/src/main.blasto")),
     ("cron", include_str!("../templates/cron/src/main.blasto")),
+    (
+        "browser",
+        include_str!("../templates/browser/src/main.blasto"),
+    ),
 ];
 
 fn new_project(args: &[String]) -> Result<(), String> {
@@ -892,10 +897,28 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let path = Path::new(path);
     fs::create_dir(path).map_err(|e| format!("cannot create {}: {e}", path.display()))?;
     let src = path.join("src");
+    let ignored = if template == Some("browser") {
+        "/target/\n/public/kit/\n"
+    } else {
+        "/target/\n"
+    };
     fs::create_dir(&src)
         .and_then(|_| fs::write(src.join("main.blasto"), source))
-        .and_then(|_| fs::write(path.join(".gitignore"), "/target/\n"))
+        .and_then(|_| fs::write(path.join(".gitignore"), ignored))
         .map_err(|e| e.to_string())?;
+    if template == Some("browser") {
+        let public = path.join("public");
+        fs::create_dir(&public)
+            .and_then(|_| {
+                fs::write(
+                    public.join("index.html"),
+                    include_str!("../templates/browser/public/index.html"),
+                )
+            })
+            .map_err(|e| e.to_string())?;
+        println!("Created {}. Inside the project run blasto build src/main.blasto --emit=browser --function seating --release -o public/kit and serve the public folder.", path.display());
+        return Ok(());
+    }
     if template == Some("worker") {
         fs::write(
             path.join("wrangler.toml"),
@@ -997,7 +1020,7 @@ fn cli() -> Result<ExitCode, String> {
             backend::doctor()?;
         }
         "import" => return import::execute(args.collect()),
-        "new" => new_project(&args.collect::<Vec<_>>())?,
+        "new" | "create" => new_project(&args.collect::<Vec<_>>())?,
         "check" | "doc" | "build" | "run" | "test" | "replay" | "generate" | "fix" | "serve"
         | "suggest-tests" | "doctor" | "explore" | "propose" => {
             let args: Vec<_> = args.collect();

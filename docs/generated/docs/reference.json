@@ -1591,6 +1591,24 @@
     },
     {
       "category": "project",
+      "command": "blasto create <directory> [--template <name>]",
+      "examples": [
+        "blasto create seating --template browser"
+      ],
+      "flags": [
+        {
+          "description": "Start from a named project, such as browser.",
+          "name": "--template"
+        },
+        {
+          "description": "Print the starter names.",
+          "name": "--list-templates"
+        }
+      ],
+      "summary": "Create the same project as blasto new."
+    },
+    {
+      "category": "project",
       "command": "blasto new --list-templates",
       "examples": [
         "blasto new --list-templates"
