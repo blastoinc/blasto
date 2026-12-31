@@ -6,6 +6,7 @@ const outputs = {
   angular: 'dist/browser',
   astro: 'dist',
   solid: 'dist',
+  nuxt: '.output/public',
 }
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
