@@ -53,7 +53,7 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 
 | Task | What to try | Scope |
 | --- | --- | --- |
-| 23. Reuse npm code | [Private package](language/cli.md#share-a-private-npm-package) and [JavaScript callback](language/cli.md#supply-a-javascript-callback) | The host resolves npm dependencies. Synchronous callbacks take and return one u32. |
+| 23. Reuse npm code | [Private package](language/cli.md#share-a-private-npm-package) and [JavaScript callback](language/cli.md#supply-a-javascript-callback), or [wait for a promise or text stream](../tools/async-js/README.md) | The host resolves npm dependencies. Synchronous callbacks take and return one u32. |
 | 24. Compile JSX and TSX | [React Vite preset](../tools/react/README.md#build-jsx-and-tsx-with-vite) | Vite compiles components. Blasto builds Wasm and declarations. Direct Blasto imports require a client build. |
 | 25. Author React components | [Hook and component factory](../tools/react/README.md#connect-one-module) | Use the prebuilt bridge for server rendering and hydration. |
 | 26. Share a price rule | [Swift and Kotlin](../examples/mobile/README.md) or [Python, Java and C#](../examples/managed/README.md) | Host tests use the versioned C interface and JNI on Linux. Kotlin/Native has a separate unverified sketch. |
