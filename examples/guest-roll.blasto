@@ -1,0 +1,9 @@
+function main(): void {
+    const guests = new Set<string>();
+    guests.add("Sam");
+    guests.add("Jo");
+    guests.add("Sam");
+    for (const name of guests) {
+        console.log(name);
+    }
+}

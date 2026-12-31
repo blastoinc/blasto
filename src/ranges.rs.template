@@ -4,20 +4,32 @@ fn blasto_counter<T: Copy + std::ops::AddAssign>(value: T) -> T {
     value
 }
 
-// A template borrows each item. A regular loop takes its own copy.
+// Reserve all visits before the first turn, including those skipped by break.
 #[track_caller]
-fn blasto_items<T>(items: &[T]) -> std::slice::Iter<'_, T> {
+fn blasto_reserve<I: ExactSizeIterator>(items: I) -> I {
     blasto_charge(items.len() as i128);
-    items.iter()
+    items
 }
 
-trait BlastoNumberedItems<T> {
+#[track_caller]
+fn blasto_items<T>(items: &[T]) -> std::slice::Iter<'_, T> {
+    blasto_reserve(items.iter())
+}
+
+trait BlastoLoopItems<T> {
+    fn blasto_loop_values(&self) -> impl ExactSizeIterator<Item = T> + '_;
     fn blasto_loop_entries(&self) -> impl ExactSizeIterator<Item = (u32, T)> + '_;
 }
 
-impl<T: Clone> BlastoNumberedItems<T> for [T] {
+impl<T: Clone> BlastoLoopItems<T> for [T] {
+    fn blasto_loop_values(&self) -> impl ExactSizeIterator<Item = T> + '_ {
+        self.iter().cloned()
+    }
+
     fn blasto_loop_entries(&self) -> impl ExactSizeIterator<Item = (u32, T)> + '_ {
         // Blasto lists and fixed arrays have lengths that fit in u32.
-        self.iter().cloned().enumerate().map(|(i, v)| (i as u32, v))
+        self.blasto_loop_values()
+            .enumerate()
+            .map(|(i, v)| (i as u32, v))
     }
 }

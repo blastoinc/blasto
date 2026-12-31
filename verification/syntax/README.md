@@ -12,7 +12,9 @@ The [next shift](../../examples/next-shift.blasto) starts with fresh orders and 
 
 The [box order](../../examples/box-quote.blasto) limits two inputs on one route. Reject duplicate or unknown inputs, mismatched names joined by `&&`, excessive or inverted ranges and two text inputs.
 
-The [numbered list](../../examples/numbered-items.blasto) checks `entries()` with zero-based positions. The [tea orders](../../examples/tea-orders.blasto) use map keys instead. The map case checks key order and a snapshot across a change. Repeating a binding name, using a set or saving the pairs outside the loop must fail.
+The [numbered list](../../examples/numbered-items.blasto) checks `entries()` with zero-based positions. The [tea orders](../../examples/tea-orders.blasto) use map keys instead. The map case checks key order and a snapshot across a change. Repeating a binding name, using `entries()` on a set or saving the pairs outside the loop must fail.
+
+The [guest roll](../../examples/guest-roll.blasto) visits a set with one name. The set case clears the guests on the first turn. Jo and Sam each print once and the set ends empty.
 
 Each accepted program must print the same answer on native Linux and WebAssembly (WASI). The checks cover typed inputs, functions, booleans, strings, arithmetic, namespaces, tests, interfaces, arrays, conditions, assignments and loops. They include early returns, string interpolation and array methods. In the greeting example a missing guest becomes `friend` because the program supplies that fallback. Mixing text and a number with `+` must fail. Rejected programs must fail `check` with the expected error category and source line. Diagnostic wording can improve.
 

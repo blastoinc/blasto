@@ -1507,6 +1507,60 @@ fn list_entries_pair_u32_positions_with_local_copies() {
 }
 
 #[test]
+fn set_loops_visit_a_sorted_snapshot_and_bind_independent_values() {
+    main_prints(
+        r#"function show(names: Set<string>): void {
+            for (const name of names) { console.log(name); }
+        }"#,
+        r#"const names = new Set<string>();
+        show(names);
+        names.add("Zoë");
+        names.add("Sam");
+        names.add("Zoë");
+        show(names);
+        for (const name of names) {
+            names.clear();
+            names.add("Jo");
+            console.log(name);
+        }
+        show(names);
+        const seats = new Set([9, 3, 3]);
+        for (let seat of seats) {
+            seat++;
+            console.log(seat);
+        }
+        console.log(JSON.stringify(seats));
+        for (const flag of new Set([true, false, true])) {
+            console.log(flag);
+        }"#,
+        &[
+            "Sam", "Zoë", "Sam", "Zoë", "Jo", "4", "10", "[3,9]", "false", "true",
+        ],
+    );
+}
+
+#[test]
+fn set_loops_count_each_distinct_value_even_on_break() {
+    let source = include_str!("../examples/guest-roll.blasto")
+        .replace("console.log(name);", "console.log(name); break;");
+    for program in [
+        &source,
+        &source.replace("of guests)", "of guests.values())"),
+    ] {
+        let work = Work::new(program);
+        let ok = work.command(&["run", "main.blasto", "--loop-limit", "2"]);
+        assert!(ok.status.success(), "{ok:?}");
+        assert_eq!(text(ok.stdout), "Jo\n");
+        let short = work.command(&["run", "main.blasto", "--loop-limit", "1"]);
+        assert!(
+            !short.status.success() && short.stdout.is_empty(),
+            "{short:?}"
+        );
+        assert!(text(short.stderr).contains("loop limit exceeded (1 iteration)"));
+    }
+}
+
+#[test]
 fn map_entries_use_sorted_snapshot_and_keep_local_bindings() {
     main_prints(
         r#"interface Drink { name: string; }

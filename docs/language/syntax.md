@@ -213,6 +213,7 @@ function main(): void {
 ```
 
 - `for (const price of prices)` gives you each price in order. You can also write `for (const price of [4, 5, 6])`. To skip positions or start in the middle, use a [counted loop](https://github.com/blastoinc/blasto/blob/main/examples/order.blasto).
+- **Source preview after 0.8.0.** For a [Set](types.md#count-by-name-with-a-map), `for (const name of guests)` visits each starting value once in sorted order. Use one name. To keep a list of the values, use `guests.values()`.
 - Use parentheses for the condition. Braces group statements. In `main`, `for (let seat = 1; seat < 4; seat++) { console.log(seat); }` prints 1, 2 and 3 on separate lines.
 - The `if` block adds one to the count only when the price is within your limit. A block can contain several statements. Use `else if` to try another condition and `else` for everything left over. Both are optional here.
 - Leave off the semicolon after a block. A single statement such as `if (ready) return 1;` can omit braces. Use braces for declarations and for multiple statements.
