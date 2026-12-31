@@ -2472,3 +2472,228 @@ fn formatting_a_selection_keeps_template_lines_and_skips_incomplete_files() {
         }
     }
 }
+
+// Each marker begins with the name and ends with enough context to be unique.
+// Ask from every use, including both sides of an update.
+fn check_local(server: &mut Server, uri: &str, text: &str, name: &str, markers: &[&str]) {
+    let locations: Vec<_> = markers
+        .iter()
+        .map(|marker| {
+            assert!(marker.starts_with(name));
+            assert_eq!(text.matches(marker).count(), 1, "{marker}");
+            let start = on(uri, text, marker)["position"].clone();
+            let mut end = start.clone();
+            end["character"] = json!(start["character"].as_u64().unwrap() + name.len() as u64);
+            json!({"uri":uri, "range":{"start":start, "end":end}})
+        })
+        .collect();
+    for marker in markers {
+        let mut query = on(uri, text, marker);
+        assert_eq!(
+            server.request(2, "textDocument/definition", query.clone()),
+            locations[0],
+            "{marker}"
+        );
+        assert_eq!(
+            server.request(3, "textDocument/references", query.clone()),
+            json!(locations),
+            "{marker}"
+        );
+        query["context"]["includeDeclaration"] = json!(false);
+        assert_eq!(
+            server.request(4, "textDocument/references", query.clone()),
+            json!(locations[1..]),
+            "{marker}"
+        );
+        assert_eq!(
+            server.request(5, "textDocument/prepareRename", query),
+            Value::Null
+        );
+    }
+}
+
+#[test]
+fn local_counter_and_helper_keep_separate_definitions_and_references() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/pottery/guests.blasto";
+    open_program(&mut server, uri, "function main(): void {}");
+    let text = concat!(
+        "function count(n: u32): u32 { return n; }\r\n",
+        "test.each(0, 2, n => count(n) === n);\r\n",
+        "function main(): void {\r\n",
+        "    let count = 0; // count\r\n",
+        "    const unused = 2;\r\n",
+        "    count = count + 1;\r\n",
+        "    console.log(`🍵 count ${count}`);\r\n",
+        "    console.log(count(2));\r\n",
+        "}"
+    );
+    assert_eq!(
+        server.diagnostics(
+            "textDocument/didChange",
+            json!({
+                "textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":text}]
+            })
+        ),
+        json!([])
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "count",
+        &["count = 0", "count = count", "count +", "count}"],
+    );
+    check_local(&mut server, uri, text, "n", &["n: u32", "n; }"]);
+    check_local(&mut server, uri, text, "n", &["n =>", "n) ===", "n);"]);
+    check_local(&mut server, uri, text, "unused", &["unused ="]);
+    let calls = server.request(6, "textDocument/references", on(uri, text, "count(2)"));
+    assert_eq!(calls.as_array().unwrap().len(), 3);
+    assert_eq!(
+        calls[0]["range"]["start"],
+        on(uri, text, "count(n:")["position"]
+    );
+}
+
+#[test]
+fn local_shadowing_is_limited_to_the_selected_scope() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/queue.blasto";
+    let text = r#"function main(): void {
+    let item = 4;
+    const line: u32[] = [];
+    line.push(item);
+    const next = line.map(item => item + 1);
+    for (const [i, item] of next.entries()) { console.log(i, item + 2); }
+    if (const item = line.pop()) { console.log(item + 3); } else { console.log(item + 4); }
+    item++;
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item = 4", "item);", "item + 4", "item++"],
+    );
+    check_local(&mut server, uri, text, "item", &["item =>", "item + 1"]);
+    check_local(&mut server, uri, text, "item", &["item] of", "item + 2"]);
+    check_local(&mut server, uri, text, "item", &["item = line", "item + 3"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "line",
+        &["line:", "line.push", "line.map", "line.pop"],
+    );
+    check_local(&mut server, uri, text, "next", &["next =", "next.entries"]);
+}
+
+#[test]
+fn local_reads_exclude_field_names_and_dotted_helpers() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/menu.blasto";
+    let text = r#"interface Order { price: u32; }
+function menu.at(n: u32): u32 { return n; }
+function main(): void {
+    const menu = [5, 7];
+    const price = menu.at(0) ?? 0;
+    const a: Order = { price };
+    const b: Order = { price: price + 1 };
+    console.log(a.price, b.price, menu.at(9));
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price = menu", "price }", "price +"],
+    );
+    check_local(&mut server, uri, text, "menu", &["menu =", "menu.at(0)"]);
+    let calls = server.request(6, "textDocument/references", on(uri, text, "menu.at(9)"));
+    assert_eq!(calls.as_array().unwrap().len(), 2);
+    assert_eq!(
+        calls[0]["range"]["start"],
+        on(uri, text, "menu.at(n")["position"]
+    );
+}
+
+#[test]
+fn local_references_follow_callbacks_collections_and_pattern_guards() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/class.blasto";
+    let text = r#"enum Booking { Group(size: u32), Empty }
+function guests(b: Booking, rate: (n: u32) => u32): u32 {
+    return match (b) {
+        Booking.Group(size) if (size > 2) => rate(size),
+        Booking.Group(size) => size,
+        Booking.Empty => 0,
+    };
+}
+function main(): void {
+    const seen = new Set<u32>();
+    seen.add(1);
+    seen.delete(2);
+    let totals: u32[] = [];
+    if (totals.tryPush(2)) { console.log(totals.length); } else { console.log("Full"); }
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "size",
+        &["size) if", "size >", "size),"],
+    );
+    check_local(&mut server, uri, text, "size", &["size) =>", "size,"]);
+    check_local(&mut server, uri, text, "rate", &["rate:", "rate(size"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "seen",
+        &["seen =", "seen.add", "seen.delete"],
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "totals",
+        &["totals:", "totals.tryPush", "totals.length"],
+    );
+}
+
+#[test]
+fn local_references_include_cancellation_await_and_task_join() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/price.blasto";
+    let text = r#"function twice(n: u32): u32 { return n * 2; }
+function pair(n: u32): u32 {
+    const job = Task.spawn(twice, n);
+    return Task.join(job);
+}
+async function price(n: u32): Promise<u32> { return n + 2; }
+async function main(): Promise<void> {
+    const coffee = price(4);
+    const tea = price(3);
+    coffee.cancel();
+    const total = await tea;
+    console.log(total);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(&mut server, uri, text, "job", &["job =", "job);"]);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "coffee",
+        &["coffee =", "coffee.cancel"],
+    );
+    check_local(&mut server, uri, text, "tea", &["tea =", "tea;"]);
+}

@@ -362,6 +362,7 @@ impl<'a> Parser<'a> {
         if counter.is_some_and(|counter| counter != name) {
             return self.error("update the loop counter in the last part of a counted for loop");
         }
+        self.bindings.reference(name);
         let bracket = self.offset();
         if prefix.is_none() && counter.is_none() && self.take("[") {
             let marker = self.operator_marker(bracket).unwrap_or_default();

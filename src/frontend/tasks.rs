@@ -57,6 +57,7 @@ impl<'a> Parser<'a> {
         }
         self.take(",");
         self.expect(")")?;
+        self.bindings.reference(name);
         Ok(format!("v_{name}.join()"))
     }
 }

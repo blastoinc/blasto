@@ -37,10 +37,11 @@ impl<'a> Parser<'a> {
     }
 
     fn test_value(&mut self, variable: &str) -> Parsed<TestValue<'a>> {
+        let start = self.offset();
         if self.take(variable) {
+            self.bindings.reference(&self.source[start..self.token_end]);
             return Ok(TestValue::Variable);
         }
-        let start = self.offset();
         if self.rest.starts_with(['"', '\'']) {
             if self.rest.starts_with("\"\"\"") {
                 return self.error("use quoted text instead of a block string in a test range");
@@ -78,6 +79,8 @@ impl<'a> Parser<'a> {
         let end = u128::from(self.test_number()?) + u128::from(inclusive);
         self.expect(",")?;
         let variable = self.name()?;
+        let outer = self.bindings.len();
+        self.bindings.push(variable);
         self.expect("=>")?;
         if end <= start {
             return self.error(
@@ -114,6 +117,7 @@ impl<'a> Parser<'a> {
         }
         self.expect("===")?;
         let answer = self.test_value(variable)?;
+        self.bindings.truncate(outer);
         if self.token_end - body_start > MAX_BODY_BYTES {
             return self.error("keep the test range comparison within 512 bytes");
         }

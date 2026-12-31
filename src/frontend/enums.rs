@@ -560,7 +560,7 @@ impl<'a> Parser<'a> {
             coverage.other = false;
             self.expect("(")?;
             let outer = self.bindings.len();
-            self.bindings.extend(&names);
+            self.bindings.extend(names.iter().copied());
             let guard = self.expression(depth + 1)?;
             self.bindings.truncate(outer);
             self.expect(")")?;
@@ -768,7 +768,7 @@ impl<'a> Parser<'a> {
         loop {
             let arm = self.match_arm(&mut coverage, depth)?;
             let outer = self.bindings.len();
-            self.bindings.extend(&arm.names);
+            self.bindings.extend(arm.names.iter().copied());
             let from = self.offset();
             let result = self.initializer(depth + 1)?;
             let list = self
@@ -828,7 +828,7 @@ impl<'a> Parser<'a> {
         while !self.rest.starts_with('}') {
             let arm = self.match_arm(&mut coverage, 0)?;
             let outer = self.bindings.len();
-            self.bindings.extend(&arm.names);
+            self.bindings.extend(arm.names.iter().copied());
             output.emit(arm.line, &format!("{indent}{} => {{", arm.rust));
             let inner = Block {
                 depth: block.depth + 1,

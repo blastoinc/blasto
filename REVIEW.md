@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Follow the counter in the guest list
+
+In [the guest list](examples/guests.blasto), Go to Definition used to jump from the counter to a function with the same name. The source map now records local declarations, reads and writes while the parser enters and leaves scopes. The editor uses this information for navigation and references. The counter has four locations including its declaration. The helper has five.
+
+A separate editor run checked 258 lookups at 86 locations for 37 bindings across eight programs. [Regression tests](tests/lsp.rs) include unsaved changes, shadowing, UTF-16 positions, updates, object shorthand, list reads and a dotted helper with the same spelling. Local lookup needs a program the parser can map. It does not cover embedded Rust, route annotations or names inside HTML template text. Rename still covers plain private helpers only.
+
 ## Check a sensor program on Arm64 Linux
 
 A source build now accepts `--target aarch64-unknown-linux-gnu` for a native archive. The [monitor check](examples/iot-monitor/README.md#try-arm64-linux-under-qemu) links the Blasto archive and C reader into one Arm64 program. It uses QEMU user mode on x86-64 Linux. The default host build still produces a shared library. A regression test checks that both CLI help and the command reference name the Arm64 Linux target.

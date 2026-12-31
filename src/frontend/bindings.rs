@@ -1,0 +1,107 @@
+//! Record local sites only when building a source map. The parser already
+//! enters and leaves these scopes when resolving callbacks and dotted calls.
+use std::collections::HashMap;
+use std::ops::Deref;
+
+#[derive(Debug)]
+pub(crate) struct LocalSite {
+    pub declaration: usize,
+    pub at: usize,
+    pub len: usize,
+}
+
+struct Index<'a> {
+    source: &'a str,
+    active: HashMap<&'a str, Vec<usize>>,
+    sites: Vec<LocalSite>,
+}
+
+impl Index<'_> {
+    // Bindings and their uses are slices of the original text, even when
+    // the parser consumed more tokens before deciding what the name meant.
+    fn offset(&self, name: &str) -> Option<usize> {
+        let at = (name.as_ptr() as usize).checked_sub(self.source.as_ptr() as usize)?;
+        (self.source.get(at..at.checked_add(name.len())?) == Some(name)).then_some(at)
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Bindings<'a> {
+    names: Vec<&'a str>,
+    index: Option<Index<'a>>,
+}
+
+impl<'a> Deref for Bindings<'a> {
+    type Target = [&'a str];
+
+    fn deref(&self) -> &Self::Target {
+        &self.names
+    }
+}
+
+impl<'a> Bindings<'a> {
+    pub(super) fn track(&mut self, source: &'a str) {
+        self.index = Some(Index {
+            source,
+            active: HashMap::new(),
+            sites: Vec::new(),
+        });
+    }
+
+    pub(super) fn sites(self) -> Vec<LocalSite> {
+        self.index.map(|index| index.sites).unwrap_or_default()
+    }
+
+    pub(super) fn push(&mut self, name: &'a str) {
+        self.names.push(name);
+        if let Some(index) = &mut self.index {
+            if let Some(at) = index.offset(name) {
+                index.active.entry(name).or_default().push(at);
+                if name != "_" {
+                    index.sites.push(LocalSite {
+                        declaration: at,
+                        at,
+                        len: name.len(),
+                    });
+                }
+            }
+        }
+    }
+
+    pub(super) fn extend(&mut self, names: impl IntoIterator<Item = &'a str>) {
+        for name in names {
+            self.push(name);
+        }
+    }
+
+    pub(super) fn truncate(&mut self, len: usize) {
+        if let Some(index) = &mut self.index {
+            for name in self.names.iter().skip(len).rev() {
+                if let Some(stack) = index.active.get_mut(name) {
+                    stack.pop();
+                }
+            }
+        }
+        self.names.truncate(len);
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.truncate(0);
+    }
+
+    pub(super) fn reference(&mut self, name: &str) {
+        let Some(index) = &mut self.index else { return };
+        if name == "_" {
+            return;
+        }
+        if let Some(&declaration) = index.active.get(name).and_then(|stack| stack.last()) {
+            if let Some(at) = index.offset(name) {
+                index.sites.push(LocalSite {
+                    declaration,
+                    at,
+                    len: name.len(),
+                });
+            }
+        }
+    }
+}

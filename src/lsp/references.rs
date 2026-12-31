@@ -32,6 +32,34 @@ impl Index {
         Some(Self { project, code })
     }
 
+    // A binding cannot cross a file boundary. The open buffer is the
+    // first unit of the project and starts at byte zero.
+    fn local(
+        &self,
+        uri: &str,
+        text: &str,
+        at: usize,
+        definition: bool,
+        include: bool,
+    ) -> Option<Value> {
+        let sites = &self.code.local_sites;
+        let selected = sites
+            .iter()
+            .find(|site| (site.at..site.at + site.len).contains(&at))?;
+        let start = selected.declaration;
+        let len = selected.len;
+        if definition {
+            return Some(json!({"uri":uri,"range":range(text, start, start + len)}));
+        }
+        let offsets = sites
+            .iter()
+            .filter(|site| site.declaration == start && (include || site.at != start))
+            .map(|site| site.at)
+            .collect();
+        let locations = ranges(text, offsets, len).map(|span| json!({"uri":uri,"range":span}));
+        Some(Value::Array(locations.collect()))
+    }
+
     fn owner(&self, decl: &frontend::Declaration) -> &modules::Unit {
         let files = &self.project.files;
         &files[files.partition_point(|file| file.start <= decl.name_offset) - 1]
@@ -249,7 +277,7 @@ fn ranges(text: &str, mut sites: Vec<usize>, len: usize) -> impl Iterator<Item =
 }
 
 impl Server {
-    pub(super) fn helper_request(
+    pub(super) fn binding_request(
         &self,
         method: &str,
         uri: &str,
@@ -260,16 +288,21 @@ impl Server {
         let Some(index) = Index::read(self, uri, text) else {
             return Ok(Value::Null);
         };
+        let definition = method == "textDocument/definition";
+        let include = params["context"]["includeDeclaration"] == true;
+        if definition || method == "textDocument/references" {
+            if let Some(local) = index.local(uri, text, at, definition, include) {
+                return Ok(local);
+            }
+        }
+        if definition {
+            return Ok(Value::Null);
+        }
         let Some((decl, start)) = index.select(at) else {
             return Ok(Value::Null);
         };
         match method {
-            "textDocument/references" => Ok(index.references(
-                self,
-                uri,
-                decl,
-                params["context"]["includeDeclaration"] == true,
-            )),
+            "textDocument/references" => Ok(index.references(self, uri, decl, include)),
             _ if !index.may_rename(decl) => Ok(Value::Null),
             "textDocument/prepareRename" => {
                 Ok(json!({"range":range(text,start,start+decl.name.len()),"placeholder":decl.name}))

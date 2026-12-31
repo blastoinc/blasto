@@ -276,6 +276,7 @@ impl<'a> Parser<'a> {
             return Ok(false);
         }
         let line = self.line();
+        self.bindings.reference(name);
         let marker = self
             .operator_marker(self.offset() + name.len() + 1)
             .unwrap_or_default();

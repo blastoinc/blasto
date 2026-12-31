@@ -152,6 +152,7 @@ impl<'a> Parser<'a> {
                 self.rest = start;
                 return self.error("await an async helper call or a saved promise");
             }
+            self.bindings.reference(name);
             Ok(format!("v_{name}"))
         }
     }
@@ -180,6 +181,7 @@ impl<'a> Parser<'a> {
         self.expect("(")?;
         self.expect(")")?;
         self.expect(";")?;
+        self.bindings.reference(name);
         Ok(Some(format!("std::mem::drop(v_{name});")))
     }
 }
