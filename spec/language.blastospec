@@ -842,7 +842,7 @@
     },
     {
       "id": "cli.layout",
-      "rule": "After 0.8.0 fmt prints a copy of one Blasto file with four spaces per delimiter level and trimmed line endings. fmt --check and lint report layout differences with a failing status. These commands never write the source or resolve imports. The language server formats an open Blasto document using its editor indentation options. Lines touching multiline templates retain their whitespace.",
+      "rule": "After 0.8.0 blasto fmt prints a copy of one Blasto file with four spaces per delimiter level and trimmed trailing spaces. blasto fmt --check and blasto lint report layout differences with a failing status. These commands never write the source or resolve imports. The language server formats an open Blasto document using its editor indentation options. Lines touching multiline templates retain their whitespace.",
       "severity": "must"
     },
     {
