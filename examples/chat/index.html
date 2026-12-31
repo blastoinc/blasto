@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Studio notes · Kiln Club</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/client.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <div class="brand">
+        <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+          <rect width="36" height="36" rx="10" fill="#b44429"/>
+          <path d="M13 8h10l-1 5q8 6 0 15h-8q-8-9 0-15Z" fill="#fff2d9"/>
+          <path d="M10 19q4-3 8 0t8 0M10 23q4-3 8 0t8 0" fill="none" stroke="#b44429" stroke-width="1.6"/>
+        </svg>
+        Kiln Club
+      </div>
+      <span role="status" id="status">Connecting…</span>
+    </header>
+    <section>
+      <h1>Studio notes</h1>
+      <p>A local demo for two tabs. Use made-up notes only.</p>
+      <p id="empty">Ask Owen which glaze to use. Open a second tab to reply.</p>
+      <ol role="log" aria-label="Recent notes"></ol>
+      <form>
+        <div class="author">
+          <label for="guest">Posting as</label>
+          <select id="guest"><option>Maya</option><option>Owen</option></select>
+          <span id="count">0 / 120</span>
+        </div>
+        <div class="line">
+          <input id="draft" aria-label="Note" aria-describedby="count error" placeholder="Write a studio note…" autocomplete="off" maxlength="240">
+          <button disabled>Send</button>
+        </div>
+        <p id="error" role="alert"></p>
+      </form>
+    </section>
+  </main>
+</body>
+</html>

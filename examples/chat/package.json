@@ -1,0 +1,14 @@
+{
+  "name": "blasto-local-chat",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "npm run build && node server.mjs",
+    "test": "npm run build && node --test --test-timeout=60000 test.mjs",
+    "test:browser": "npm run build && node --test browser.mjs"
+  },
+  "dependencies": { "ws": "8.23.4" },
+  "devDependencies": { "playwright": "1.66.1" }
+}

@@ -1,0 +1,32 @@
+export interface Decision {
+    text: string;
+    error: string;
+}
+
+/// Accept one short note from a demo guest. Ignore an accidental second send.
+export function review(author: string, draft: string, lastAuthor: string, lastText: string): Decision {
+    const text = draft.trim();
+    if (author !== "Maya" && author !== "Owen") {
+        return { text: "", error: "Choose a demo guest." };
+    }
+    if (text === "") {
+        return { text: "", error: "Write a note first." };
+    }
+    if (text.length > 120) {
+        return { text: "", error: "Use up to 120 characters." };
+    }
+    if (author === lastAuthor && text === lastText) {
+        return { text: "", error: "You just sent that note." };
+    }
+    return { text: text, error: "" };
+}
+
+test(review("Maya", "  Try blue  ", "", "").text === "Try blue");
+test(review("Owen", "   ", "", "").error === "Write a note first.");
+test(review("Sam", "Hi", "", "").error === "Choose a demo guest.");
+test(review("Maya", "Hi ", "Maya", "Hi").error === "You just sent that note.");
+test(review("Maya", "Hi", "Owen", "Hi").text === "Hi");
+
+function main(): void {
+    console.log(review("Maya", "  Try blue  ", "", "").text);
+}
