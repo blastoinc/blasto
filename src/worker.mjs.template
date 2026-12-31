@@ -5,21 +5,29 @@ const corsOrigins = __BLASTO_CORS__
 
 __BLASTO_WASI__
 
-// Match the native server's raw ASCII decimal query format. URLSearchParams
-// would decode percent escapes that the native server rejects.
+// Keep keys and numeric fields raw. WASI decodes each text value once.
 function argumentsFor(query, params) {
   const fields = new Map()
   for (const pair of query ? query.split('&') : []) {
-    const match = /^([A-Za-z_]\w*)=([0-9]+)$/.exec(pair)
-    if (!match || fields.has(match[1])) return null
-    fields.set(match[1], Number(match[2]))
+    const at = pair.indexOf('=')
+    const name = pair.slice(0, at)
+    if (at < 1 || fields.has(name)) return null
+    fields.set(name, pair.slice(at + 1))
   }
   if (fields.size !== params.length) return null
   const values = []
-  for (const { name, min = 0, max } of params) {
-    const value = fields.get(name)
-    if (value === undefined || value < min || value > max) return null
-    values.push(String(value))
+  for (const { name, min = 0, max, maxBytes } of params) {
+    const raw = fields.get(name)
+    if (raw === undefined) return null
+    if (maxBytes !== undefined) {
+      if (raw.length > 3 * maxBytes || /[^\x21-\x7e]/.test(raw)) return null
+      values.push('?' + raw)
+    } else {
+      if (!raw || /[^0-9]/.test(raw)) return null
+      const value = Number(raw)
+      if (value < min || value > max) return null
+      values.push(String(value))
+    }
   }
   return values
 }
@@ -96,8 +104,9 @@ __BLASTO_VISITS__export __BLASTO_HANDLER__ {
   try {
     __BLASTO_READ_BODY__
     const value = __BLASTO_CALL__
-    if (routes[index].body && value === '0') return reply(400, { error: 'invalid_request' })
-    const text = routes[index].body ? value.slice(1) : value
+    const tagged = routes[index].body || params.some(p => p.maxBytes !== undefined)
+    if (tagged && value === '0') return reply(400, { error: 'invalid_request' })
+    const text = tagged ? value.slice(1) : value
     if (routes[index].result_schema) return reply(200, { [field]: JSON.parse(text) })
     if (result !== 'string' && !/^[0-9]+$/.test(text)) throw new Error('Invalid result')
     return reply(200, { [field]: result === 'string' ? text : Number(text) })

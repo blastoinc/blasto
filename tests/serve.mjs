@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { checkCors, corsFlags } from './http-cors.mjs'
 import { jsonRoutes, checkJson, checkJsonSchema } from './http-json.mjs'
 import { methodRoutes, checkMethods } from './http-methods.mjs'
+import { searchRoute, checkSearch } from './http-query.mjs'
 import { menuCases } from './menu-cases.mjs'
 
 const cli = resolve(process.argv[2])
@@ -23,6 +24,16 @@ function openapi(file) {
   assert.equal(doc.openapi, '3.1.0')
   assert.ok(doc.info.title && doc.info.version)
   for (const [path, item] of Object.entries(doc.paths)) {
+    if (path === '/search') {
+      assert.match(doc.info.description, /form encoding/)
+      const [page, term] = item.get.parameters
+      assert.equal(page.schema.maximum, 255)
+      assert.equal(term.name, 'term')
+      assert.equal(term.required, true)
+      assert.equal(term.schema.type, 'string')
+      assert.equal(term.schema['x-maxBytes'], 8)
+      continue
+    }
     if (path === '/basket') continue
     if (path === '/orders') {
       checkJsonSchema(doc.paths)
@@ -217,6 +228,7 @@ function price(item: u8): u32 { return [12, 0, 9][u32(item) - 1]; }
 function share(total: u16, item: u8): u16 { return total / u16(item); }
 ${methodRoutes}
 ${jsonRoutes}
+${searchRoute}
 ${menu}
 `)
   // Values 0 and 4 would trap if they reached the /price handler. The same
@@ -277,6 +289,7 @@ ${menu}
   }
   await checkMethods(sendCGI)
   await checkJson(sendCGI)
+  await checkSearch(sendCGI)
   await checkCors(sendCGI)
   assert.equal(sendCGI('/cart?n=2', { method: 'post' }).status, 405)
   buildServer('custom.blasto')
@@ -287,6 +300,7 @@ ${menu}
         { ...init, signal: AbortSignal.timeout(5000) })
       await checkMethods(send)
       await checkJson(send)
+      await checkSearch(send)
       await checkCors(send)
       const slow = connect(port, '127.0.0.1')
       try {

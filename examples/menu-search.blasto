@@ -1,0 +1,24 @@
+/// Find a drink by part of its name.
+@GET("/search", "drink", term.bytes() <= 60)
+export function search(term: string): string {
+    const word = term.trim().toLowerCase();
+    if (word === "") {
+        return "Enter a name";
+    }
+    if ("mint tea".includes(word)) {
+        return "Mint tea";
+    }
+    if ("café latte".includes(word)) {
+        return "Café latte";
+    }
+    return "No match";
+}
+
+test(search("TEA") === "Mint tea");
+test(search("café") === "Café latte");
+test(search("") === "Enter a name");
+test(search("soda") === "No match");
+
+function main(): void {
+    console.log(search("tea"));
+}

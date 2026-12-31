@@ -377,8 +377,20 @@ pub fn openapi(functions: &[Declaration]) -> String {
     // 404 and 405 describe requests outside the documented HTTP operations.
     let mut out = String::from(concat!(
         r#"{"openapi":"3.1.0","info":{"title":"Blasto API","version":"unversioned","#,
-        r#""description":"These HTTP routes are public. Blasto does not check who calls them. "#,
-        r#"Send each listed query field once as decimal digits with no extra fields or escapes. Send a body only where declared, as application/json up to 1 MiB. "#,
+        r#""description":"These HTTP routes are public. Blasto does not check who calls them. "#
+    ));
+    if functions
+        .iter()
+        .any(|f| f.route.as_ref().is_some_and(|r| r.has_text_query()))
+    {
+        out.push_str("Send each listed query field once with no extra fields. Use raw decimal digits for integers. For strings use form encoding and respect x-maxBytes after UTF-8 decoding. ");
+    } else {
+        out.push_str(
+            "Send each listed query field once as decimal digits with no extra fields or escapes. ",
+        );
+    }
+    out.push_str(concat!(
+        r#"Send a body only where declared, as application/json up to 1 MiB. "#,
         r#"Unknown paths return 404. Other methods return 405."#
     ));
     let websocket = |f: &Declaration| f.route.as_ref().is_some_and(|route| route.websocket);
@@ -436,7 +448,11 @@ pub fn openapi(functions: &[Declaration]) -> String {
                     out,
                     r#"{{"name":{},"in":"query","required":true,"schema":{}}}"#,
                     quoted(&param.name),
-                    integer(param.min, param.max)
+                    if param.text {
+                        format!(r#"{{"type":"string","x-maxBytes":{},"description":"UTF-8 text without control characters, up to {} bytes"}}"#, param.max, param.max)
+                    } else {
+                        integer(param.min, param.max)
+                    }
                 )
                 .unwrap();
             }
@@ -566,6 +582,15 @@ fn markdown(code: &Translation) -> String {
                 .unwrap();
             }
             for param in &route.params {
+                if param.text {
+                    writeln!(
+                        out,
+                        "\n- `{}` accepts UTF-8 text without control characters, up to {} bytes.",
+                        param.name, param.max
+                    )
+                    .unwrap();
+                    continue;
+                }
                 writeln!(
                     out,
                     "\n- `{}` accepts {} through {}.",

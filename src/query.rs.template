@@ -9,37 +9,36 @@ pub fn valid_path(path: &str) -> bool {
         })
 }
 
-// Accept exactly the declared set of raw, ASCII decimal fields. Bounds are
-// checked here, before any user code receives a value.
-fn parse_query<const N: usize>(
-    query: &str,
-    fields: [(&str, u32, u32); N],
-) -> Result<[u32; N], u16> {
+// Match raw field names once, before decoding any value.
+fn parse_query<'a, const N: usize>(query: &'a str, fields: [&str; N]) -> Result<[&'a str; N], u16> {
     let mut seen = [false; N];
-    let mut values = [0; N];
+    let mut values = [""; N];
     if !query.is_empty() {
         for part in query.split('&') {
             let (key, text) = part.split_once('=').ok_or(400u16)?;
-            let index = fields
-                .iter()
-                .position(|(name, ..)| *name == key)
-                .ok_or(400u16)?;
-            if seen[index] || !text.bytes().all(|b| b.is_ascii_digit()) {
-                return Err(400);
-            }
-            let value = text.parse::<u32>().map_err(|_| 400u16)?;
-            let (_, min, max) = fields[index];
-            if !(min..=max).contains(&value) {
+            let index = fields.iter().position(|name| *name == key).ok_or(400u16)?;
+            if seen[index] {
                 return Err(400);
             }
             seen[index] = true;
-            values[index] = value;
+            values[index] = text;
         }
     }
     if seen.contains(&false) {
         return Err(400);
     }
     Ok(values)
+}
+
+fn query_number(text: &str, min: u32, max: u32) -> Result<u32, u16> {
+    if !text.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(400);
+    }
+    let value = text.parse::<u32>().map_err(|_| 400u16)?;
+    if !(min..=max).contains(&value) {
+        return Err(400);
+    }
+    Ok(value)
 }
 
 // Never treat a method as a prefix of another or fold its case.
@@ -81,8 +80,16 @@ fn web_response(result: Result<String, u16>) -> (u16, &'static str, String) {
             "Method Not Allowed",
             r#"{"error":"method_not_allowed"}"#.into(),
         ),
-        Err(413) => (413, "Content Too Large", r#"{"error":"body_too_large"}"#.into()),
-        Err(415) => (415, "Unsupported Media Type", r#"{"error":"unsupported_media_type"}"#.into()),
+        Err(413) => (
+            413,
+            "Content Too Large",
+            r#"{"error":"body_too_large"}"#.into(),
+        ),
+        Err(415) => (
+            415,
+            "Unsupported Media Type",
+            r#"{"error":"unsupported_media_type"}"#.into(),
+        ),
         Err(426) => (
             426,
             "Upgrade Required",

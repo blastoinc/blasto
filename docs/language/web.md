@@ -135,7 +135,7 @@ target/release/blasto serve cart.blasto --expect-get /cart --expect-route POST /
 
 In another terminal, run `curl -X POST 'http://127.0.0.1:3000/cart?n=3'` to get `{"size":4}`. The same path with GET and no query returns `{"result":1}`. The check needs both routes. Listing only `--expect-get /cart` fails as soon as the POST route appears. Use `--expect-route GET /cart` in place of `--expect-get /cart` if you prefer. The browser flag `--public-get` still requires a GET handler.
 
-All methods use the same numeric query rules. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto keeps [cross-origin response sharing](#allow-a-browser-origin) off by default. It does not authenticate callers. Keep private operations behind access checks in the host app.
+All methods use the same numeric query rules. GET also accepts [a short search term](#search-by-name) in the source preview. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto keeps [cross-origin response sharing](#allow-a-browser-origin) off by default. It does not authenticate callers. Keep private operations behind access checks in the host app.
 
 ## Share a versioned API with TypeScript
 
@@ -209,6 +209,23 @@ target/release/blasto build orders.blasto --emit=worker --expect-route POST /ord
 - By default the adapters send no CORS sharing headers. With a list, a supported request from a listed origin gets `Access-Control-Allow-Origin` even on input errors. Responses vary by origin. OPTIONS also varies by the requested method and headers. A preflight can request `Content-Type` only for a typed JSON body. Other requested headers, credentials and private network access are outside this preview.
 - CORS controls which browser pages can read a reply. It cannot stop callers from sending ordinary requests. Protect sensitive operations in your host app. Blasto never adds `Access-Control-Allow-Credentials` and omits sharing headers when the request carries a cookie or authorization header.
 - The flag applies to HTTP routes only. WebSocket origin checks stay in place. Classic CGI forms and live hotfix trials cannot use the flag.
+
+## Search by name
+
+**Source preview after 0.8.0.** A customer types `tea` in a menu search. The [menu](../../examples/menu-search.blasto) answers with `{"drink":"Mint tea"}`. Try `café` for `Café latte`, `soda` for `No match` or an empty value for `Enter a name`.
+
+Build from source and run these commands in the repository root.
+
+```sh
+target/release/blasto test examples/menu-search.blasto
+target/release/blasto serve examples/menu-search.blasto --expect-get /search
+```
+
+In another terminal, run `curl -G --data-urlencode 'term=café' http://127.0.0.1:3000/search`. In a browser, use `new URLSearchParams({ term })` to encode the search. A space can travel as `+` or `%20`. A literal plus sign travels as `%2B`.
+
+The annotation `@GET("/search", "drink", term.bytes() <= 60)` gives one `string` input a limit of 60 UTF-8 bytes. The limit counts the decoded text. A single 🍵 takes four bytes. A missing field, a second copy, malformed UTF-8, a control character or a value over the limit gets a 400 response. The key must be spelled exactly as declared. Numeric fields still require raw decimal digits.
+
+Keep terms public. A URL can be stored in history or logs. Check the complete request size too. A percent-encoded byte takes three characters and the server or gateway can limit the whole URL. CGI checks each environment value, including the raw query and request URI, against an 8192-byte limit.
 
 ## Limit a GET input
 
@@ -363,7 +380,8 @@ In the source preview, a positive minimum adds `min`. For example, `target/relea
 route = method "(" path [ "," field [ "," limits ] ] ")"
       | "@WEBSOCKET" "(" path [ "," protocol ] [ "," limits ] ")"
 method = "@GET" | "@POST" | "@PUT" | "@PATCH" | "@DELETE" | "@HEAD" | "@OPTIONS"
-limits = lower [ "&&" upper ] | upper [ "&&" lower ]
+limits = lower [ "&&" upper ] | upper [ "&&" lower ] | text-limit
+text-limit = parameter "." "bytes" "(" ")" "<=" decimal
 lower = parameter ">=" decimal
 upper = parameter "<=" decimal
 ```
@@ -371,7 +389,8 @@ upper = parameter "<=" decimal
 - Put `///` comments above the HTTP annotation. Place the annotation immediately before a helper that returns a value. In the [source preview](syntax.md#share-a-public-calculation), you can put `export` between the annotation and `function` to share that calculation with a browser. Keep one `main`. Serving skips `main` and the tests.
 - Use a double-quoted path that is unique for the method. Start with `/` and separate segments with slashes. Each segment must match `[A-Za-z0-9_-]+`. Only the root path can end in a slash.
 - Accept zero or more `u8`, `u16` or `u32` parameters. Pass each name once in the query string with unsigned decimal digits. Use raw ASCII without percent encoding.
-- Limit one named parameter. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
+- A GET route may also take one `string` input. Use the route’s one limit for `term.bytes() <= 60` with a maximum from 1 through 4096. The route metadata includes `"type":"string"` and `"maxBytes":60`. OpenAPI uses `x-maxBytes`.
+- For a numeric limit, choose one named parameter. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
 - In the source preview, `@WEBSOCKET` [keeps a visitor's connection open](websocket.md#let-visitors-in). Its function returns `void`, and its first input is a `string` that stands for the visitor. The other rules are the same.
 - Return `u8`, `u16`, `u32` or `string`. A handler other than HEAD can also return a [JSON record](#send-a-json-object) in the source preview. Write the return type after `):`. The second argument to the annotation names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
 

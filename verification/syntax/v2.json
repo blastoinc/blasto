@@ -686,6 +686,37 @@
       "tests": 0
     },
     {
+      "name": "get-text-query",
+      "source": [
+        "/// Find a drink by part of its name.",
+        "@GET(\"/search\", \"drink\", term.bytes() <= 60)",
+        "export function search(term: string): string {",
+        "    const word = term.trim().toLowerCase();",
+        "    if (word === \"\") {",
+        "        return \"Enter a name\";",
+        "    }",
+        "    if (\"mint tea\".includes(word)) {",
+        "        return \"Mint tea\";",
+        "    }",
+        "    if (\"café latte\".includes(word)) {",
+        "        return \"Café latte\";",
+        "    }",
+        "    return \"No match\";",
+        "}",
+        "",
+        "test(search(\"TEA\") === \"Mint tea\");",
+        "test(search(\"café\") === \"Café latte\");",
+        "test(search(\"\") === \"Enter a name\");",
+        "test(search(\"soda\") === \"No match\");",
+        "",
+        "function main(): void {",
+        "    console.log(search(\"tea\"));",
+        "}"
+      ],
+      "stdout": "Mint tea\n",
+      "tests": 4
+    },
+    {
       "name": "get-input-limits",
       "source": [
         "@GET(\"/price\", \"price\", item >= 1 && item <= 3)",
@@ -1593,6 +1624,51 @@
     }
   ],
   "reject": [
+    {
+      "name": "get-text-unbounded",
+      "source": [
+        "@GET(\"/search\", \"term\") function search(term: string): string { return term; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "get-text-over-limit",
+      "source": [
+        "@GET(\"/search\", \"term\", term.bytes() <= 4097) function search(term: string): string { return term; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "get-text-zero",
+      "source": [
+        "@GET(\"/search\", \"term\", term.bytes() <= 0) function search(term: string): string { return term; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "get-text-wrong-method",
+      "source": [
+        "@POST(\"/search\", \"term\", term.bytes() <= 12) function search(term: string): string { return term; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
+    {
+      "name": "get-text-wrong-type",
+      "source": [
+        "@GET(\"/search\", \"term\", term.bytes() <= 12) function search(term: u8): u8 { return term; }",
+        "function main(): void {}"
+      ],
+      "line": 1,
+      "code": "parse"
+    },
     {
       "name": "duplicate-entry-binding",
       "source": [

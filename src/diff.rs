@@ -106,7 +106,9 @@ fn describe(f: &Declaration, json: bool) -> String {
             text.push_str(&format!(" -> {}", r.field));
         }
         for param in &r.params {
-            if param.min > 0 {
+            if param.text {
+                text.push_str(&format!("  {}.bytes() <= {}", param.name, param.max));
+            } else if param.min > 0 {
                 text.push_str(&format!(
                     "  {0} >= {1} && {0} <= {2}",
                     param.name, param.min, param.max

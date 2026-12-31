@@ -7,6 +7,7 @@ use std::path::PathBuf;
 /// Source limits are read before the parameter type determines the default maximum.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bound {
+    pub text: bool,
     pub name: String,
     pub min: u32,
     pub max: Option<u32>,
@@ -14,15 +15,28 @@ pub struct Bound {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryParam {
+    pub text: bool,
     pub name: String,
     pub min: u32,
     pub max: u32,
 }
 
 impl QueryParam {
-    // Keep existing route metadata and browser signatures byte-for-byte stable.
+    fn decode(&self, index: usize) -> String {
+        if self.text {
+            format!("blasto_query_text(values[{index}], {})?", self.max)
+        } else {
+            format!(
+                "crate::query_number(values[{index}], {}, {})?.try_into().map_err(|_| 400u16)?",
+                self.min, self.max
+            )
+        }
+    }
+
     pub fn limits_json(&self) -> String {
-        if self.min == 0 {
+        if self.text {
+            format!(r#""type":"string","maxBytes":{}"#, self.max)
+        } else if self.min == 0 {
             format!(r#""max":{}"#, self.max)
         } else {
             format!(r#""min":{},"max":{}"#, self.min, self.max)
@@ -237,12 +251,30 @@ impl Route {
             });
             return Ok(());
         }
-        let max = Self::integer_max(ty)
-            .ok_or_else(|| format!("{} query parameters must be u8, u16 or u32", self.method))?;
+        let text = ty == "str";
+        let max = if text
+            && self
+                .bound
+                .as_ref()
+                .is_some_and(|b| b.text && b.name == name)
+        {
+            4096
+        } else {
+            Self::integer_max(ty).ok_or_else(|| {
+                if self.method == "GET" && !self.websocket && text {
+                    format!(
+                        "GET text query parameters need a byte limit, as in {name}.bytes() <= 120"
+                    )
+                } else {
+                    format!("{} query parameters must be u8, u16 or u32", self.method)
+                }
+            })?
+        };
         if self.params.iter().any(|param| param.name == name) {
             return Err(format!("duplicate {} query parameter", self.method));
         }
         self.params.push(QueryParam {
+            text,
             name: name.into(),
             min: 0,
             max,
@@ -266,6 +298,9 @@ impl Route {
             let Some(param) = self.params.iter_mut().find(|p| p.name == bound.name) else {
                 return Err(format!("{} bound names an unknown parameter", self.method));
             };
+            if bound.text != param.text {
+                return Err("use .bytes() only on a string query parameter".into());
+            }
             let max = bound.max.unwrap_or(param.max);
             if max > param.max || bound.min > param.max {
                 return Err(format!("{} bound exceeds the parameter type", self.method));
@@ -328,8 +363,12 @@ impl Route {
         )
     }
 
+    pub(crate) fn has_text_query(&self) -> bool {
+        self.params.iter().any(|p| p.text)
+    }
+
     fn query_fields(&self) -> String {
-        let field = |p: &QueryParam| format!("({:?},{},{})", p.name, p.min, p.max);
+        let field = |p: &QueryParam| format!("{:?}", p.name);
         self.params.iter().map(field).collect::<Vec<_>>().join(",")
     }
 
@@ -337,8 +376,8 @@ impl Route {
     fn visit(&self) -> String {
         let mut inputs = String::new();
         let mut args = String::from("visitor.as_str().into()");
-        for i in 0..self.params.len() {
-            inputs += &format!("let p{i} = values[{i}].try_into().map_err(|_| 400u16)?; ");
+        for (i, param) in self.params.iter().enumerate() {
+            inputs += &format!("let p{i} = {}; ", param.decode(i));
             args += &format!(", p{i}");
         }
         format!(
@@ -350,9 +389,18 @@ impl Route {
     // Generate statically typed calls, independent of the order of query fields.
     fn handler(&self) -> String {
         let fields = self.query_fields();
-        let mut args = (0..self.params.len())
-            .map(|i| format!("values[{i}].try_into().map_err(|_| 400u16)?"))
-            .collect::<Vec<_>>();
+        // A helper may return a view of its input. Keep decoded strings alive
+        // until the response has been encoded.
+        let mut inputs = String::new();
+        let mut args = Vec::new();
+        for (i, param) in self.params.iter().enumerate() {
+            inputs += &format!("let p{i} = {}; ", param.decode(i));
+            args.push(if param.text {
+                format!("p{i}.as_str().into()")
+            } else {
+                format!("p{i}")
+            });
+        }
         if let Some(body) = &self.body {
             args.push(format!(
                 "&BlastoReader::new(body).record::<Record_{}>().map_err(|_| 400u16)?",
@@ -368,7 +416,7 @@ impl Route {
             "value.to_string()"
         };
         let prefix = format!("{{\"{}\":", self.field);
-        format!("({:?}, {:?}) => {{ let values = crate::parse_query(query,[{fields}])?; let value = f_{}({args}); Ok(String::from({prefix:?}) + &{encode} + \"}}\") }},",
+        format!("({:?}, {:?}) => {{ let values = crate::parse_query(query,[{fields}])?; {inputs}let value = f_{}({args}); Ok(String::from({prefix:?}) + &{encode} + \"}}\") }},",
             self.method, self.path, self.helper)
     }
 }
@@ -433,7 +481,16 @@ fn allow_methods(program: &mut Translation, opt: &crate::Options) {
     program.emit(1, &format!("fn has_json_body(method: &str, path: &str) -> bool {{ match (method,path) {{ {arms} _ => false }} }}"));
 }
 
+pub(crate) fn add_query_text(program: &mut Translation) {
+    for line in include_str!("query_text.rs.template").lines() {
+        program.emit(1, line);
+    }
+}
+
 fn dispatch(program: &mut Translation, signature: &str) {
+    if program.routes.iter().any(Route::has_text_query) {
+        add_query_text(program);
+    }
     let reset = fresh_start(program);
     program.emit(
         1,
@@ -638,6 +695,32 @@ mod tests {
     }
 
     #[test]
+    fn only_get_accepts_one_explicitly_bounded_text_input() {
+        let text = r#"@GET("/find", "result", term.bytes() <= 4096)
+            function find(term: string, page: u8): string { return term; }
+            function main(): void {}"#;
+        let program = translate_docs(text).unwrap();
+        let route = &program.routes[0];
+        assert_eq!(
+            route.params[0].limits_json(),
+            r#""type":"string","maxBytes":4096"#
+        );
+        assert_eq!(route.params[1].limits_json(), r#""max":255"#);
+        for (from, to) in [
+            ("term.bytes() <= 4096", "term <= 30"),
+            ("term.bytes() <= 4096", "term.bytes() >= 1"),
+            ("term.bytes() <= 4096", "term.bytes() <= 16 && page <= 3"),
+            ("term.bytes()", "term.chars()"),
+            ("page: u8", "page: string"),
+            ("@GET", "@HEAD"),
+            ("@GET", "@DELETE"),
+            ("@GET", "@WEBSOCKET"),
+        ] {
+            assert!(translate_docs(&text.replace(from, to)).is_err(), "{to}");
+        }
+    }
+
+    #[test]
     fn range_errors_point_to_the_annotation() {
         for (limits, diagnostic) in [
             ("x >= 7 && x <= 6", "minimum exceeds"),
@@ -684,7 +767,8 @@ mod tests {
         let error = super::check_paths(&code, &expected).unwrap_err();
         assert!(format!("{error:?}").contains("unexpected public WebSocket /table"));
         assert!(super::visits(&mut code).contains("ORIGIN"));
-        assert!(code.rust.contains(r#"("seat",1,4)"#));
+        assert!(code.rust.contains(r#"parse_query(query,["seat"])"#));
+        assert!(code.rust.contains("query_number(values[0], 1, 4)"));
         assert!(code.rust.contains("f_table(visitor.as_str().into(), p0)"));
         assert_eq!(code.rust.lines().count(), code.lines.len());
     }

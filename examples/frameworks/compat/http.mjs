@@ -37,10 +37,14 @@ export async function checkBrowserClient(t, dir, origin, bag) {
         const bad = { ...input, snacks: [{ name: 'Tea', count: max + 1 }] }
         const rejected = await call('store', { body: bad }).then(() => false, e => e instanceof TypeError)
         const saved = await call('store', { body: local.pack(input) })
-        return { bag: local.pack(saved.result), min, max, rejected }
+        const term = local.search('Tea & pie + 🍵')
+        const search = await call('search', { query: { term } })
+        const tooLong = await call('search', { query: { term: '🍵'.repeat(5) } })
+          .then(() => false, e => e instanceof TypeError)
+        return { bag: local.pack(saved.result), min, max, rejected, search, tooLong }
       }, bag)
       assert.deepEqual(statuses, [200])
-      assert.deepEqual(result, { bag, min: 0, max: 255, rejected: true })
+      assert.deepEqual(result, { bag, min: 0, max: 255, rejected: true, search: { term: 'Tea & pie + 🍵' }, tooLong: true })
       t.diagnostic(engine.name() + ' ' + browser.version() + ' returned the same bag')
     } finally {
       await browser.close()

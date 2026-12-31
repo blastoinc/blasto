@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Search a menu by name
+
+[The menu](examples/menu-search.blasto) returns `Café latte` for `café`. A GET handler can now take one string with a limit such as `term.bytes() <= 60`. The limit counts decoded UTF-8 bytes. HTTP, CGI and Worker Wasm split fields first and use the same text decoder. The server keeps the decoded input alive while writing a reply that borrows it. The browser entry and generated TypeScript client check the same limit. Integer inputs still need plain digits.
+
+An independent check sent 418 queries each to CGI and a local Worker in Node.js, including every single percent-encoded byte. The [shared tests](tests/http-query.mjs) also cover repeated and missing fields, emoji, malformed escapes, numeric fields and a term that looks like a host argument. Chromium, Firefox and Playwright WebKit checked the generated client against browser Wasm and a local server. This preview uses the route’s one limit. Keep private information out of URLs and check gateway size limits separately. No Worker was deployed.
+
 ## Find an oversized escaped label
 
 [The label example](docs/language/syntax.md#join-text-and-write-fixed-html) counts 14 bytes in `Tea &amp; cake`. An ampersand takes five bytes after escaping. When the result exceeds 1 MiB, native and WASI programs now report the Blasto function and the start of the failing `html.escape` call. The compiler marks each call and forwards its location through both escape helpers. [Regression cases](tests/functions.mjs) check imported code, two calls on one line and an error while calculating the input. This covers direct calls. Rendering a full HTML template uses a separate path.

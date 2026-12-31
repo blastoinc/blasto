@@ -213,10 +213,17 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
     }
     body.push("assert!(args.next().is_none());".into());
     if let Some((index, param)) = bound {
-        body.push(format!(
-            "assert!(({}..={}).contains(&p{index}));",
-            param.min, param.max
-        ));
+        if param.text {
+            body.push(format!(
+                "assert!(p{index}.len() <= {} && !p{index}.chars().any(char::is_control));",
+                param.max
+            ));
+        } else {
+            body.push(format!(
+                "assert!(({}..={}).contains(&p{index}));",
+                param.min, param.max
+            ));
+        }
     }
     let mut call = format!("f_{}({})", helper.name, args.join(", "));
     if !scalar(result) {

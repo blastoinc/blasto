@@ -29,6 +29,8 @@ export function pack(bag: Bag): Bag { return bag; }
 function store(bag: Bag): Bag { return bag; }
 @HEAD("/v2/menu")
 function check(): u8 { return 1; }
+@GET("/v2/search", "term", term.bytes() <= 16)
+export function search(term: string): string { return term; }
 @GET("/v20/other")
 function other(): u8 { return 1; }
 `
@@ -46,7 +48,7 @@ function other(): u8 { return 1; }
   assert.equal(generate('v1', '--check', join(dir, 'v1.mts')), '')
   writeFileSync(src, source)
   const browser = join(dir, 'browser')
-  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '-o', browser], { stdio: 'inherit' })
+  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '--function', 'search', '-o', browser], { stdio: 'inherit' })
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
@@ -79,6 +81,11 @@ integerLimits('check', 'body', 'guests')
 // @ts-expect-error there is no v1 operation in this client
 integerLimits('estimate', 'body', 'guests')
 const call = createClient('https://example.com')
+const term: string = (await call('search', { query: { term: 'tea' } })).term
+// @ts-expect-error a term is text
+await call('search', { query: { term: 5 } })
+// @ts-expect-error a string byte limit is not an integer input
+integerLimits('search', 'query', 'term')
 const order: RequestFor<'quote'> = { query: { extra: 50 }, body: { guests: 2 } }
 const response: ResponseFor<'quote'> = await call('quote', order)
 const cents: number = response.quote.cents
@@ -157,6 +164,13 @@ console.log(response.total)
   assert.equal(invalid.status, 400)
   const { Blasto } = await import(pathToFileURL(join(browser, 'blasto.mjs')))
   const local = await Blasto.load(await WebAssembly.compile(readFileSync(join(browser, 'program.wasm'))))
+  for (const term of ['', 'Tea & pie + 🍵', '🍵'.repeat(4), '100% = 100%', '--std']) {
+    assert.deepEqual(await call('search', { query: { term } }), { term: local.search(term) })
+  }
+  for (const term of [5, '🍵'.repeat(4) + 'x', 'one\ntwo', '\u0085', '\uD800']) {
+    await assert.rejects(call('search', { query: { term } }), /Invalid request/)
+    assert.throws(() => local.search(term))
+  }
   const saved = await call('store', { body: local.pack(bag) })
   assert.deepEqual(local.pack(saved.result), bag)
   if (browsers) {
