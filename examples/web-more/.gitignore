@@ -1,0 +1,8 @@
+/kit/
+/.build-*/
+/*/dist/
+/.angular/
+/astro/.astro/
+/nuxt/.nuxt/
+/nuxt/.output/
+/nuxt/dist

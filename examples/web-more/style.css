@@ -1,0 +1,13 @@
+:root {
+  font: 1.125rem/1.5 system-ui, sans-serif;
+  color: #173634;
+  background: #f8f5ee;
+  accent-color: #b14124;
+}
+body { margin: 0; }
+main { width: min(86%, 24rem); margin: 15vh auto; }
+h1 { margin: 0; font-size: clamp(2rem, 8vw, 3rem); letter-spacing: -.05em; }
+p { margin: .4rem 0 2rem; }
+label { font-weight: 600; }
+input { width: 100%; margin: .5rem 0 1rem; min-height: 2.5rem; }
+output { display: block; border-top: 1px solid #c9c4b7; padding-top: 1rem; color: #a03619; font-size: 1.7rem; font-weight: 700; }

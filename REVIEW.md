@@ -30,6 +30,10 @@ Linux checks built both Android archives, the iPhone archive and both simulator 
 
 The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. These adapters cover the example signature. Other signatures and operating systems need separate checks.
 
+## Run the same rule in four more frameworks
+
+The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) build the same seating rule. Chromium checks on the production builds passed for one, four, five and eight guests and for a missing Wasm file. Each development server also responded to input. These are browser examples. Rebuild after a rule change. Verify other engines and device layouts separately.
+
 ## Start a calculation in a native worker
 
 A native CLI helper can start one calculation with `Task.spawn`, continue its own work and wait with `Task.join`. Leaving the block waits for any remaining workers. [Worker tests](tests/parallel_map.rs) check result ownership, launch and loop limits, early returns, failed calculations and target restrictions.

@@ -1,0 +1,40 @@
+---
+import '../../../style.css'
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="icon" href="data:," />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Plan the seating</title>
+  </head>
+  <body>
+    <main>
+      <h1>Plan the seating</h1>
+      <p>Four guests fit in each row.</p>
+      <label for="guests">Guests: <span>4</span></label>
+      <input id="guests" type="range" min="1" max="8" value="4" disabled />
+      <output for="guests">Loading…</output>
+    </main>
+    <script>
+      import { Blasto } from '../../../kit/blasto.mjs'
+
+      const guests = document.querySelector<HTMLInputElement>('#guests')!
+      const count = document.querySelector('label span')!
+      const result = document.querySelector('output')!
+      try {
+        const { seating } = await Blasto.load()
+        function update() {
+          count.textContent = guests.value
+          result.textContent = seating(guests.valueAsNumber)
+        }
+        update()
+        guests.addEventListener('input', update)
+        guests.disabled = false
+      } catch {
+        result.textContent = 'Could not load seating.'
+      }
+    </script>
+  </body>
+</html>

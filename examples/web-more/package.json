@@ -1,0 +1,38 @@
+{
+  "name": "blasto-more-frameworks",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.23.4 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "kit": "node ../frameworks/build-kit.mjs",
+    "angular": "npm run kit && ng serve",
+    "astro": "npm run kit && astro dev --root astro",
+    "solid": "npm run kit && vite solid",
+    "nuxt": "npm run kit && nuxt dev nuxt",
+    "build": "npm run kit && ng build && astro build --root astro && vite build solid && nuxt generate nuxt",
+    "test": "npm run build && node test.mjs"
+  },
+  "dependencies": {
+    "@angular/common": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
+    "nuxt": "4.7.1",
+    "rxjs": "7.8.2",
+    "solid-js": "1.9.21",
+    "tslib": "2.8.1",
+    "vue": "3.5.48"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/compiler": "22.3.4",
+    "@angular/compiler-cli": "22.3.4",
+    "astro": "7.5.5",
+    "playwright": "1.66.1",
+    "typescript": "6.0.3",
+    "vite": "7.3.8",
+    "vite-plugin-solid": "2.11.17"
+  }
+}
