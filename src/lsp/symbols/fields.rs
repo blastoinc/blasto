@@ -7,8 +7,12 @@ use std::{borrow::Cow, collections::HashMap};
 // Accept simple, explicit annotations only. Track braces so a local in a
 // closed block cannot supply a type in its parent or the next function.
 pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a str> {
-    let name = words[receiver].text;
-    let prior = &words[..receiver];
+    binding(&words[..receiver], words[receiver].text, false)
+}
+
+// For a loop value, look up its list just before the loop. Only follow
+// one step, from a named list with an explicit Item[] type to Item.
+fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
     let function = &prior[start..];
     let body = function.iter().position(|w| w.text == "{")?;
@@ -16,6 +20,17 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
     let mut parameters = 0usize;
     let mut ty = None;
     let at = |i: usize| function.get(i).map_or("", |t| t.text);
+    let annotated = |i: usize, ends: &[&str]| {
+        let end = if list {
+            if at(i + 3) != "[" || at(i + 4) != "]" {
+                return None;
+            }
+            i + 5
+        } else {
+            i + 3
+        };
+        (at(i + 1) == ":" && ends.contains(&at(end))).then(|| at(i + 2))
+    };
     for i in 0..body {
         match at(i) {
             "(" => parameters += 1,
@@ -26,7 +41,7 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
                 }
             }
             word if word == name && parameters == 1 && at(i + 1) == ":" => {
-                ty = matches!(at(i + 3), "," | ")").then(|| at(i + 2));
+                ty = annotated(i, &[",", ")"]);
             }
             _ => {}
         }
@@ -44,7 +59,15 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
             word if word == name && matches!(at(i - 1), "let" | "const") => {
                 if i >= 2 && at(i - 2) == "(" {
                     if inside_body(&function[i + 1..]) {
-                        return None;
+                        if list {
+                            return None;
+                        }
+                        let start = i.checked_sub(3)?;
+                        let header = std::array::from_fn(|n| at(start + n));
+                        let ["for", "(", _, _, "of", rows, ")"] = header else {
+                            return None;
+                        };
+                        ty = binding(&function[..start], rows, true);
                     }
                     continue;
                 }
@@ -53,10 +76,23 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
                 }
                 // The initializer can still read the previous binding.
                 if boundary(&function[i + 1..], &[";"]).is_some() {
-                    ty = (at(i + 1) == ":" && at(i + 3) == "=").then(|| at(i + 2));
+                    ty = annotated(i, &["="]);
                 }
             }
-            word if word == name && possible_binding(function, i) => return None,
+            word if word == name && possible_binding(function, i) => {
+                // Only the second binding of [index, item] is a record.
+                if list {
+                    return None;
+                }
+                let start = i.checked_sub(6)?;
+                let header = std::array::from_fn(|n| at(start + n));
+                let ["for", "(", "const" | "let", "[", _, ",", _, "]", "of", rows, ".", "entries", "(", ")", ")"] =
+                    header
+                else {
+                    return None;
+                };
+                ty = binding(&function[..start], rows, true);
+            }
             _ => {}
         }
     }
