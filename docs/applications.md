@@ -62,6 +62,8 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 | 27. Open a desktop window | [Linux calculator](../examples/desktop/README.md) | The Tk host validates entries and formats the price. |
 | 28. Package for a device | [Local desktop folder](../examples/desktop/README.md#build-a-local-linux-app) and [mobile libraries](../examples/mobile/README.md) | Linux requires Python and Tk. Android AAR assembly requires the NDK. An iOS XCFramework requires Xcode. |
 
+[Preview a restaurant in Expo](../examples/expo/README.md). Blasto prepares the menu and booking button states when you build. React Native reads the saved results offline on each platform.
+
 ## Watch and measure an API
 
 [Follow a market order](../examples/observed-api/README.md) through structured JSON logs and a local OpenTelemetry recorder. Run the benchmark separately to compare one and four native threads. It checks each answer. Report the host, client count and variation between runs.

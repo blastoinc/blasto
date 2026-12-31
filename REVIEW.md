@@ -24,6 +24,10 @@ The [browser checks](examples/frameworks/compat/README.md) passed 24 scenarios a
 
 Touch checks use emulation. Verify Safari and physical phones separately.
 
+## Preview a restaurant menu with React Native
+
+The [Expo preview](examples/expo/README.md) builds eight states from two dinners and four booking link choices. Six Blasto checks and three Node tests passed. Both Hermes bundles contained the menu data. Chromium passed offline touch and keyboard checks. Blasto runs at build time. Device and simulator validation remain open. No reservations are sent.
+
 ## Build a library for a phone
 
 Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.
