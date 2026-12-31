@@ -2641,7 +2641,7 @@ fn local_shadowing_is_limited_to_the_selected_scope() {
         text,
         "item",
         &["item = line", "item + 3"],
-        false,
+        true,
     );
     check_local(
         &mut server,
@@ -2657,6 +2657,115 @@ fn local_shadowing_is_limited_to_the_selected_scope() {
         text,
         "next",
         &["next =", "next.entries"],
+        true,
+    );
+}
+
+#[test]
+fn guard_rename_reads_the_outer_key_before_binding_the_map_value() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/counts.blasto";
+    let text = r#"interface Sale { count: u32; }
+function main(): void {
+    const count = 1;
+    const sold: Map<u32, u32> = new Map();
+    sold.set(1, 4);
+    if (let count = sold.get(count)) {
+        count++;
+        const sale: Sale = { count };
+        console.log(sale.count);
+    } else { console.log(count + 1); }
+    console.log(count + 2);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "count",
+        &["count = 1", "count))", "count + 1", "count + 2"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "count",
+        &["count = sold", "count++", "count }"],
+        true,
+    );
+}
+
+#[test]
+fn guard_rename_separates_the_json_value_from_the_error() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/read.blasto";
+    let text = r#"function main(): void {
+    const data = "[7]";
+    if (const data: string[] = JSON.parse(data)) {
+        console.log(data.length);
+    } else (const data: JSON.Error) {
+        console.log(data.code, data.path, data.reason);
+    }
+    console.log(data);
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "data",
+        &["data =", "data))", "data);"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "data",
+        &["data: string", "data.length"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "data",
+        &["data: JSON", "data.code", "data.path", "data.reason"],
+        true,
+    );
+    let mut clash = on(uri, text, "data.path");
+    clash["newName"] = json!("main");
+    server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":clash}));
+    assert_eq!(server.receive()["error"]["code"], -32803);
+}
+
+#[test]
+fn guard_rename_restores_the_first_error_after_checking_a_backup() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/backup.blasto";
+    let text = &include_str!("../examples/job_050.blasto").replace("\r\n", "\n");
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "tooBig",
+        &["tooBig) {\n        let", "tooBig ?"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "tooBig",
+        &[
+            "tooBig) {\n            if",
+            "tooBig) {\n                backupStatus",
+        ],
         true,
     );
 }

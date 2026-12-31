@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename a value in one branch
+
+In [the waiting list](examples/waiting-list.blasto), rename the first `guest` to `firstGuest`. The welcome line changes. The cancellation and the final loop still use `guest`. The editor records a name after reading its input and drops it before entering the other branch. An `else` name such as [the backup error](examples/job_050.blasto) has its own set of references.
+
+All 63 [editor tests](tests/lsp.rs) passed. They cover a map key and value with the same name, shorthand fields, a typed JSON error and nested failures. A separate check applied 14 renames across eight examples. All 30 edits kept the programs’ output unchanged on native and WASI. Another check used one spelling at 4,005 locations across three scopes. Each rename changed only the selected variable. Function and callback inputs and `match` bindings still have references only. Local rename still skips files with HTML templates and projects with embedded Rust.
+
 ## Rename a loop variable
 
 In [the numbered list](examples/numbered-items.blasto), change `name` to `guest`. Only the loop item and its use in the printed line change. The editor now treats loop variables like other local declarations. It records a counter after reading its starting value and a loop item after reading its collection. An outer variable with the same spelling keeps its own references. A discarded `_` stays out of the edit.
