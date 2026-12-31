@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 In [the market calculation](examples/market/prices.blasto), completing `order.` offers `unitCents` and `quantity`. Both are `u16`. Hover shows the field declaration and **Go to Definition** selects its name in the interface. The editor uses the explicit type on a function input or a local variable. It reads local and directly imported interfaces, including unsaved text and cached package pins.
 
-The [editor tests](tests/lsp.rs) check both market fields, a partially typed name after an emoji, an unsaved import, optional and nullable fields, shadowed names and a helper with a matching prefix. The editor skips ambiguous bindings and does not infer types through calls, arrays or nested field access. References and rename still apply to functions.
+The [editor tests](tests/lsp.rs) check both market fields, a partially typed name after an emoji, an unsaved import, optional and nullable fields, shadowed names and a helper with a matching prefix. The [shipping example](examples/shipping.blasto) checks that the editor finds `item.fee` in `Pickup.quote`. A trailing comma in a match binding must not expose fields of an outer variable with the same name. The editor skips ambiguous bindings and does not infer types through calls, arrays or nested field access. References and rename still apply to functions.
 
 ## Complete a helper or a case after a dot
 

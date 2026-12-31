@@ -1287,3 +1287,48 @@ function main(): void { show({ cents: 5 }); }"#;
     assert_eq!(items, json!([]));
     assert!(!lock.exists());
 }
+
+#[test]
+fn editor_keeps_the_receiver_type_of_a_trait_method() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shipping.blasto";
+    let text = include_str!("../examples/shipping.blasto");
+    open_program(&mut server, uri, text);
+    for (name, suffix) in [("fee", "fee;"), ("boxes", "boxes *")] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items[0]["label"], name);
+        let help = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(help["contents"]["value"], format!("{name}: u32"));
+        let location = server.request(4, "textDocument/definition", pos);
+        assert_eq!(location["range"]["start"], on(uri, text, name)["position"]);
+    }
+}
+
+#[test]
+fn editor_skips_outer_fields_for_match_bindings_with_a_trailing_comma() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///reply.blasto";
+    let text = r#"interface Order { cents: u32; }
+interface Price { cents: u16; }
+enum Reply { Found(value: Price), Missing }
+function price(order: Order, reply: Reply): u32 {
+    return match (reply) {
+        Reply.Found(order,) => u32(order.cents),
+        Reply.Missing => 0,
+    };
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "cents)");
+    assert_eq!(
+        server.request(2, "textDocument/completion", pos.clone()),
+        json!([])
+    );
+    assert!(server
+        .request(3, "textDocument/hover", pos.clone())
+        .is_null());
+    assert!(server.request(4, "textDocument/definition", pos).is_null());
+}

@@ -52,8 +52,14 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
             _ => {}
         }
     }
-    // A type parameter can hide an interface of the same name.
-    ty.filter(|t| !function[..open].iter().any(|w| w.text == *t))
+    // In a partial declaration only names after < or , declare type
+    // parameters. Pickup in Pickup.quote and Priced in T extends Priced
+    // still refer to their interfaces.
+    ty.filter(|t| {
+        !function[..open]
+            .windows(2)
+            .any(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == *t)
+    })
 }
 
 // Avoid guessing the type inside an arrow, a match arm or a loop
@@ -69,6 +75,10 @@ fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
     let mut end = i + 1;
     while at(end) == "," && at(end + 1).starts_with(super::identifier) {
         end += 2;
+    }
+    // Match payloads can end with a trailing comma.
+    if at(end) == "," {
+        end += 1;
     }
     match at(end) {
         ":" => true,
