@@ -427,6 +427,8 @@ Add `--json` to see how many times each helper ran.
 
 The counts include calls through other helpers and calls on either side of a test. Tests skip `main`. A missed helper appears in `uncovered` and does not fail the run. A wrong answer still fails. With no tests, the command returns `no_tests`. Use `--target wasm32-wasip1` to count calls in WebAssembly. Ordinary builds and tests without `--coverage` have no counters.
 
+The [local test kit](../../tools/test-kit/README.md) can require calls to named helpers. It also checks saved receipts with a pretend price lookup in browser Wasm. This source preview after 0.8.0 needs Node.js and the WebAssembly target.
+
 ## What needs to be installed?
 
 - Install Rust 1.88+, Cargo and a native linker, or use the [offline Linux x64 SDK](sdk.md). A standard server build downloads missing HTTP libraries on first use.
