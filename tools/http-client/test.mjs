@@ -53,10 +53,17 @@ function other(): u8 { return 1; }
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
-import { createClient, integerLimits, queryByteLimit, type RequestFor, type ResponseFor } from './v2.mjs'
+import { createClient, integerLimits, queryByteLimit, checkQueryText, type RequestFor, type ResponseFor } from './v2.mjs'
 const maxText: number = queryByteLimit('search', 'term')
 const pageSize: number = integerLimits('pageLabel', 'query', 'size').max
 const pageText: number = queryByteLimit('pageLabel', 'term')
+const problem: 'too-long' | 'characters' | null = checkQueryText('pageLabel', 'term', '🍵').problem
+// @ts-expect-error size is a number
+checkQueryText('pageLabel', 'size', '1')
+// @ts-expect-error note belongs to the request body
+checkQueryText('quote', 'note', 'Tea')
+// @ts-expect-error a search term is text
+checkQueryText('search', 'term', 4)
 // @ts-expect-error extra is a number
 queryByteLimit('quote', 'extra')
 // @ts-expect-error note is in a request body
@@ -130,6 +137,15 @@ console.log(response.total)
   assert.deepEqual(v2.integerLimits('pageLabel', 'query', 'size'), { min: 1, max: 20 })
   assert.equal(v2.queryByteLimit('pageLabel', 'term'), 8)
   assert.equal(v2.queryByteLimit('drink', 'term'), 60)
+  const inspect = term => v2.checkQueryText('pageLabel', 'term', term)
+  assert.deepEqual(inspect('🍵🍵'), { bytes: 8, maxBytes: 8, problem: null })
+  assert.deepEqual(inspect('🍵🍵x'), { bytes: 9, maxBytes: 8, problem: 'too-long' })
+  for (const term of ['\0', '\t', '\n', '\x1f', '\x7f', '\x80', '\x9f', '\uD800', '\uDFFF']) {
+    assert.equal(inspect(term).problem, 'characters')
+  }
+  assert.throws(() => inspect(5), /Expected query text/)
+  assert.throws(() => v2.checkQueryText('pageLabel', 'size', '1'), /text query/)
+  assert.throws(() => v1.checkQueryText('drink', 'term', 'tea'), /Unknown operation/)
   assert.throws(() => v1.queryByteLimit('drink', 'term'), /Unknown operation/)
   assert.throws(() => v2.queryByteLimit('quote', 'extra'), /text query/)
   assert.throws(() => v2.queryByteLimit('search', 'constructor'), /text query/)
@@ -184,6 +200,7 @@ console.log(response.total)
   const { Blasto } = await import(pathToFileURL(join(browser, 'blasto.mjs')))
   const local = await Blasto.load(await WebAssembly.compile(readFileSync(join(browser, 'program.wasm'))))
   for (const term of ['', 'Tea & pie + 🍵', '🍵'.repeat(4), '100% = 100%', '--std']) {
+    assert.equal(v2.checkQueryText('search', 'term', term).problem, null)
     assert.deepEqual(await call('search', { query: { term } }), { term: local.search(term) })
   }
   for (const term of [5, '🍵'.repeat(4) + 'x', 'one\ntwo', '\u0085', '\uD800']) {

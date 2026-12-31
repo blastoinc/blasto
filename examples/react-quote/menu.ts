@@ -78,6 +78,21 @@ export function queryByteLimit(name: keyof Operations, field: string): number {
   throw new TypeError('Expected a text query field')
 }
 
+function measureText(value: string, maxBytes: number) {
+  const bytes = new TextEncoder().encode(value).length
+  const problem = bytes > maxBytes ? 'too-long' as const
+    : /[\x00-\x1f\x7f-\x9f\uD800-\uDFFF]/u.test(value) ? 'characters' as const : null
+  return { bytes, maxBytes, problem }
+}
+
+// Check one text input without sending a request. The form decides whether to allow blanks.
+export function checkQueryText<K extends keyof Operations>(
+  name: K, field: TextQueryKey<RequestFor<NoInfer<K>>>, value: string,
+) {
+  if (typeof value !== 'string') throw new TypeError('Expected query text')
+  return measureText(value, queryByteLimit(name, field))
+}
+
 // Validate the actual wire value, including integer widths absent from number.
 function valid(s: Schema, value: unknown): boolean {
   if ('anyOf' in s) return s.anyOf.some(option => valid(option, value))
@@ -87,8 +102,7 @@ function valid(s: Schema, value: unknown): boolean {
     case 'string': {
       if (typeof value !== 'string') return false
       const max = s['x-maxBytes']
-      return max === undefined || (value.length <= max &&
-        !/[\x00-\x1f\x7f-\x9f\uD800-\uDFFF]/u.test(value) && new TextEncoder().encode(value).length <= max)
+      return max === undefined || (value.length <= max && measureText(value, max).problem === null)
     }
     case 'boolean': return typeof value === 'boolean'
     case 'null': return value === null

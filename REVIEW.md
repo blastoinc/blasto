@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Explain a drink search before sending it
+
+Paste a tab between `mint` and `tea` in [the React menu](examples/react-quote/README.md#find-a-drink). The form used to say “Menu unavailable” even though the client had stopped the request locally. It now asks you to remove the tab, marks the field invalid and disables Search. Replacing the tab with a space lets you try again. A dropped request still lets you retry the same valid search.
+
+The [generated TypeScript client](tools/http-client/README.md#find-a-drink) shares one check between `checkQueryText` and the request validator. The form gets the byte count, the limit and a reason for an invalid value. The API still accepts an empty string. The form requires a nonblank search. Regenerate the client to use the new helper.
+
+A local comparison checked 194 valid inputs, 65 control characters, four unpaired surrogates and three oversized terms. The TypeScript guide printed `1050` and `Café latte`. Chromium, Firefox and Playwright WebKit reproduced the original message at 320 pixels wide. The [React tests](examples/react-quote/test.mjs) use a compiled local menu and simulate a dropped request. These Linux checks leave Safari and physical devices open.
+
 ## Rename an input of a private helper
 
 In [the box rates](examples/box-rates.blasto), rename the `boxes` input of `total` to `boxCount`. The call becomes `item.quote(boxCount)`. The method declarations keep their own names. Previously the editor found both places but offered no rename from either. The parser now marks inputs of plain private helpers as local variables on the source map. The editor can reuse the same checks for shadowing, shorthand fields and name conflicts.
