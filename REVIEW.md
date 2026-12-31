@@ -82,6 +82,10 @@ The [bakery](examples/jobs/README.md) uses Blasto and a private Redis process on
 
 The [workshop](examples/booking/README.md) uses generated types, two SQLite workers and bound query parameters. Native and WASI checks passed seven cases each. Six Node tests cover migration rollback, a locked writer, queue limits and competing servers. Chromium confirmed one booking and one conflict in two tabs. SQLite and the typed builder live in the Node host. Other databases need their own tests.
 
+## Check stock and save a receipt
+
+The [stationery shop](examples/local-shop/README.md) uses Blasto pricing and an atomic SQLite checkout. Nine tests passed on native and WASI. Six host and Chromium tests checked duplicate requests, stock races, rollback, restart and a lost confirmation. Receipts are local to the computer. Use synthetic orders only.
+
 ## Share notes between two tabs
 
 [Studio notes](examples/chat/README.md) uses Blasto to check short notes, a local WebSocket to accept them and an event stream to replay them. Five rule tests passed on native and WASI. Six host tests check limits, origin, replay and storage failures. Two Chromium tabs resumed after a restart with the draft intact. This demo has no account checks. Optional storage keeps up to 20 notes in plain text on one computer.

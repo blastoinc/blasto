@@ -1,0 +1,61 @@
+* { box-sizing: border-box }
+body {
+  max-width: 1180px;
+  margin: auto;
+  padding: 0 4vw 3rem;
+  color: #16392f;
+  background: #fbfaf5;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+header, header a, article p, #sum, .quantity {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+header { padding: 1.4rem 0; border-bottom: 1px solid #cdd5c9 }
+header a { color: inherit; font-weight: 700; text-decoration: none; font-size: 1.35rem; letter-spacing: -.05em; gap: .5rem }
+header span { background: #d95830; border-radius: 50%; width: 1em; height: 1em }
+small { color: #506258 }
+main { display: grid; grid-template-columns: 1fr 310px; gap: 4vw; margin-top: 4rem }
+.eyebrow { font-size: .75rem; text-transform: uppercase; letter-spacing: .16em; font-weight: 700 }
+h1, h2 { font: 500 4rem/1.1 Georgia, serif; letter-spacing: -.045em; margin: 0 0 2rem }
+h2 { font-size: 2rem; margin: 0 0 1rem }
+h3 { font-size: 1.08rem; margin: .9rem 0 0; letter-spacing: -.035em }
+#shelf { display: grid; gap: 1rem; grid-template-columns: repeat(3, 1fr) }
+article svg { display: block; border-radius: 14px; background: #f5dfbc; width: 100% }
+#pencils svg { background: #dbe8d8 }
+#tape svg { background: #f3dadd }
+article p { margin: .25rem 0 1rem; gap: .25rem }
+button {
+  background: transparent;
+  color: inherit;
+  border: 1px solid #466356;
+  font: 600 .92rem system-ui, sans-serif;
+  width: 100%;
+  min-height: 44px;
+  border-radius: 24px;
+  cursor: pointer;
+}
+button:enabled:hover { background: #e6f0dc }
+button:focus-visible { outline: 3px solid #ca521a; outline-offset: 3px }
+button:disabled { cursor: default; opacity: .52 }
+aside { align-self: start; background: white; border: 1px solid #dbe2d7; border-radius: 18px; padding: 1.5rem }
+.line { display: grid; grid-template-columns: 1fr auto; gap: .65rem; padding: 1rem 0; border-top: 1px solid #dbe2d7 }
+.quantity { width: 118px; text-align: center; font-variant-numeric: tabular-nums }
+.quantity button { width: 38px; min-height: 38px; font-size: 1.2rem; border-color: #bccbbd }
+#sum { padding-top: 1rem; border-top: 1px solid #b4c9bd; font-size: 1.15rem; font-weight: 700 }
+#status { color: #506258; min-height: 3em; font-size: .9rem }
+#checkout { background: #175542; color: white; min-height: 48px }
+#checkout:enabled:hover { background: #113b2e }
+@media (max-width: 940px) {
+  main { grid-template-columns: 1fr; margin-top: 1.5rem }
+}
+@media (max-width: 620px) {
+  header { flex-wrap: wrap; gap: .25rem 1rem }
+  header a { font-size: 1.15rem }
+  h1 { font-size: 2.8rem; margin-bottom: 1.2rem }
+  #shelf { grid-template-columns: 1fr }
+  article { display: grid; grid-template-columns: 34% 1fr; column-gap: 1rem; align-items: center }
+  article svg { grid-row: span 3 }
+  article p, h3 { margin: 0 }
+}
