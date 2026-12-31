@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Resume after the last cup on a page
+
+Read cups 1 and 3, then add cup 2. Skipping two rows now shows cup 3 again. The [SQLite builder](tools/sql-builder/README.md#read-the-next-page) can take `after: 3` to show cups 4 and 5. The cursor must match the sort column. It uses the same checks and bound parameters as row values. Offsets still work for jumping ahead in a stable list.
+
+The [booking tests](examples/booking/test.mts) covered both directions, earlier inserts and deletions, a missing boundary row, zero, empty text and invalid values. An independent sort agreed on 3,120 cursor pages and 2,160 offset pages. Chromium, Firefox and Playwright WebKit repeated the reservation checks. The worker still reads all three slots at once. Use a unique, fixed key for longer lists. Ties at the boundary are skipped and a sequence of reads does not freeze the data.
+
 ## Refresh the Next.js server rule when the seating changes
 
 Five guests need **Two rows**. [Change the row size to five](examples/frameworks/README.md#edit-the-server-rule) in the running server starter and refresh. The CLI used to show **One row** while both HTML and React Server Component replies still said **Two rows**. Both replies now follow the saved rule.

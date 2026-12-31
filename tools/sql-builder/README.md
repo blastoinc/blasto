@@ -21,27 +21,36 @@ for a full row. Passing `'id'` as the second argument adds
 
 ## Read the next page
 
-Show two cups at a time, starting with the lowest ID. The first query
-returns IDs 1 and 3 if the cups have IDs 1, 3, 4 and 5. The next query
-returns 4 and 5.
+Show two cups at a time. Suppose the cups have IDs 1, 3, 4 and 5.
+The first page shows 1 and 3. Pass the last ID to `after` to get 4 and 5,
+even if someone adds cup 2 or removes cup 1 between reads.
 
 ```ts
 const first = pots.select({ label: 'Cup' }, 2, { orderBy: 'id' })
-const next = pots.select({ label: 'Cup' }, 2, { orderBy: 'id', offset: 2 })
-const cups = db.prepare(next.sql).all(...next.params).map(pots.decode)
+const cups = db.prepare(first.sql).all(...first.params).map(pots.decode)
+const last = cups.at(-1)
+if (last) {
+  const next = pots.select({ label: 'Cup' }, 2, { orderBy: 'id', after: last.id })
+  const more = db.prepare(next.sql).all(...next.params).map(pots.decode)
+  console.log(more.map(cup => cup.id)) // [4, 5]
+}
 ```
 
-The optional third argument requires a column from the table. Set
-`direction` to `'desc'` for the highest value first. The default is
-`'asc'`. SQLite filters and sorts before skipping the offset and applying
-the limit. The offset is a nonnegative safe integer, defaults to zero
-and is bound as a parameter.
+Keep the filter, column and direction the same between pages. Stop when
+a page is empty. By default, `after` selects larger values. For highest
+to lowest, set `direction` to `'desc'` on both queries. Then `after` selects
+smaller values. The cursor takes the column's type. SQLite compares text
+using the column's collation.
 
-For repeatable pages, choose a unique column and read from a stable
-set of rows. Ties can come back in either order. Inserts and deletions
-between queries can shift rows across page boundaries. The [booking
-worker](../../examples/booking/worker.mts) orders the three sessions by
-their unique slot numbers.
+Choose a unique, non-null column that stays fixed, like the slot number
+in the [booking worker](../../examples/booking/worker.mts). A cursor skips
+all ties at the boundary. Each query sees the rows available at that time.
+Editing a sort key can move a row across the boundary.
+
+To jump ahead in a stable list, use `{ orderBy: 'id', offset: 2 }` to skip
+two rows. The offset is a nonnegative safe integer and defaults to zero.
+Inserts or deletions can shift the next page. Use either `offset` or
+`after` in a query. Both are bound as parameters.
 
 ## Limits
 

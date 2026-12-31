@@ -91,8 +91,10 @@ npx playwright install chromium firefox webkit
 BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 ```
 
-The Node tests check ordered pages, type errors, bound values, upgrades, rollback,
-queue limits, invalid requests and competing servers. Each browser checks
+The Node tests [read the next page of cups](../../tools/sql-builder/README.md#read-the-next-page)
+after earlier rows change. They also check type errors, bound values,
+upgrades, rollback, queue limits, invalid requests and competing servers.
+Each browser checks
 two guests at desktop and phone widths. It interrupts a schedule read,
 drops a confirmation after a real local save and interrupts a second request
 before it reaches the server. Each time the guest has to choose again.
