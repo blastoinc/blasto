@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Refresh a Next.js page after a helper changes
+
+With five guests, changing one [imported helper](examples/frameworks/README.md#edit-a-local-helper) to fit five seats left both HTML and React Server Component responses at two rows. Saving the entry file made both show one row. The shared development loader now registers the small rule folder with webpack before it builds. An edit to the helper alone changed both responses to one row. Chromium, Firefox and Playwright WebKit kept the slider at five.
+
+This watches the entire local folder tree. An unrelated edit there can also start a build. A changed public signature still requires a restart. Production uses the prebuilt kit.
+
 ## Find a guest's fields after reading a list
 
 In [the guest line](examples/next-guest.blasto), `line.at(-1)` finds Jo, `line.shift()` welcomes Mia and `line.pop()` removes Jo. The program ran on native and WASI. The editor used to return no fields at all four uses of a guest. After 0.8.0 the successful branch offers `name` and `seats`, shows their types and links to their declarations.
