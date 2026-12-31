@@ -1246,3 +1246,28 @@ fn an_interface_bound_checks_even_fields_the_helper_does_not_read() {
         "on a helper",
     );
 }
+
+#[test]
+fn an_imported_helper_reads_the_required_field_from_each_list_item() {
+    let work = Work::new(
+        r#"import { total } from "./prices.blasto";
+interface Tea { name: string; cents: u32; }
+function main(): void {
+    const teas: Tea[] = [{ name: "Mint", cents: 3 }, { name: "Ice", cents: 7 }];
+    console.log(total(teas));
+}"#,
+    );
+    fs::write(
+        work.0.join("prices.blasto"),
+        r#"export interface Priced { cents: u32; }
+export function total<T extends Priced>(items: T[]): u32 {
+    let sum: u32 = 0;
+    for (const item of items) { sum = sum + item.cents; }
+    return sum;
+}"#,
+    )
+    .unwrap();
+    let output = work.command(&["run", "main.blasto", "--"]);
+    assert!(output.status.success(), "{}", text(output.stderr));
+    assert_eq!(text(output.stdout).trim(), "10");
+}
