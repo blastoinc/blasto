@@ -38,9 +38,16 @@ pub(crate) struct Unit {
 
 impl Project {
     pub fn load(path: &Path, source: String) -> Result<Self, Failure> {
+        Self::load_from_disk(path, source, crate::packages::Session::open(path)?)
+    }
+
+    pub fn load_from_disk(
+        path: &Path,
+        source: String,
+        packages: crate::packages::Session,
+    ) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
         let mut root = None;
-        let packages = crate::packages::Session::open(path)?;
         Self::load_open(path, source, packages, |candidate| {
             // Resolve the entry directory only for a program that has imports.
             let root = match &root {

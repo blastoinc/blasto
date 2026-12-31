@@ -1011,14 +1011,19 @@
     },
     {
       "category": "project",
-      "command": "blasto lint <file.blasto> [--unused]",
+      "command": "blasto lint <file.blasto> [--unused | --project]",
       "examples": [
-        "blasto lint examples/tickets.blasto --unused"
+        "blasto lint examples/tickets.blasto --unused",
+        "blasto lint examples/calendar-money/split.blasto --project"
       ],
       "flags": [
         {
           "description": "Also report unused local names and private helper inputs in one file.",
           "name": "--unused"
+        },
+        {
+          "description": "Check layout and unused names in the entry and its local imports. Use only cached package pins.",
+          "name": "--project"
         }
       ],
       "summary": "Source preview after 0.8.0. Check indentation and trailing whitespace."

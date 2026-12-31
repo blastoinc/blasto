@@ -174,6 +174,77 @@ fn unused_names_skip_public_inputs_and_never_load_neighboring_files() {
 }
 
 #[test]
+fn project_lint_reports_a_shared_import_once_at_its_own_location() {
+    let root = std::env::temp_dir().join(format!("blasto project lint {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    fs::create_dir(root.join("shop")).unwrap();
+    let entry = r#"import { total } from "./shop/bill.blasto";
+import { price } from "./shop/item.blasto";
+function main(): void {
+    const cents = price();
+    console.log(total(cents));
+}"#;
+    let bill = r#"import { price } from "./item.blasto";
+export function total(cents: u32): u32 {
+    const fee = 5;
+    return cents + price();
+}"#;
+    let item = "export function price(): u32 {\r\nconst note = \"🍐\"; const spare = note;\r\n    return 10;\r\n}";
+    fs::write(root.join("main.blasto"), entry).unwrap();
+    fs::write(root.join("shop/bill.blasto"), bill).unwrap();
+    fs::write(root.join("shop/item.blasto"), item).unwrap();
+    fs::write(root.join("unrelated.blasto"), "not a program").unwrap();
+    let run = || {
+        let output = Command::new(env!("CARGO_BIN_EXE_blasto"))
+            .args(["lint", "main.blasto", "--project"])
+            .current_dir(&root)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert!(output.stdout.is_empty());
+        (
+            output.status.code(),
+            String::from_utf8(output.stderr).unwrap().replace('\\', "/"),
+        )
+    };
+    let (status, messages) = run();
+    assert_eq!(status, Some(1));
+    assert_eq!(
+        messages.lines().collect::<Vec<_>>(),
+        [
+            "shop/item.blasto:2: use four spaces per indentation level",
+            "shop/bill.blasto:3:11: unused name `fee`",
+            "shop/item.blasto:2:25: unused name `spare`",
+        ]
+    );
+    assert_eq!(
+        fs::read_to_string(root.join("shop/item.blasto")).unwrap(),
+        item
+    );
+
+    fs::write(
+        root.join("shop/item.blasto"),
+        "export function price(): u32 {\n    const bad = ;\n}",
+    )
+    .unwrap();
+    assert!(run()
+        .1
+        .contains("shop/item.blasto:2:17: expected an expression"));
+    fs::write(
+        root.join("shop/item.blasto"),
+        "export function price(): u32 { return 10; }",
+    )
+    .unwrap();
+    fs::write(
+        root.join("shop/bill.blasto"),
+        bill.replace("cents + price()", "cents + price() + fee"),
+    )
+    .unwrap();
+    assert_eq!(run(), (Some(0), String::new()));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn unused_names_keep_layout_diagnostics_and_require_a_complete_program() {
     let root = std::env::temp_dir().join(format!("blasto lint checks {}", std::process::id()));
     fs::create_dir(&root).unwrap();

@@ -289,10 +289,12 @@
   Category: project
   - `--check`: Report lines that need formatting and fail if any differ.
   Example: `blasto fmt examples/tickets.blasto`
-- `blasto lint <file.blasto> [--unused]` — Source preview after 0.8.0. Check indentation and trailing whitespace.
+- `blasto lint <file.blasto> [--unused | --project]` — Source preview after 0.8.0. Check indentation and trailing whitespace.
   Category: project
   - `--unused`: Also report unused local names and private helper inputs in one file.
+  - `--project`: Check layout and unused names in the entry and its local imports. Use only cached package pins.
   Example: `blasto lint examples/tickets.blasto --unused`
+  Example: `blasto lint examples/calendar-money/split.blasto --project`
 - `blasto lsp` — Start the editor language server on standard input and output.
   Category: editor
   - `--stdio`: Use standard input and output. This is the default.
