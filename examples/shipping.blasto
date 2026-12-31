@@ -1,0 +1,34 @@
+trait Shipping {
+    quote(): u32;
+}
+
+interface Pickup implements Shipping {
+    fee: u32;
+}
+
+interface Delivery implements Shipping {
+    boxes: u32;
+}
+
+function Pickup.quote(item: Pickup): u32 {
+    return item.fee;
+}
+
+function Delivery.quote(item: Delivery): u32 {
+    return item.boxes * 150;
+}
+
+/// Add the shipping charge to a price in cents.
+function total<T extends Shipping>(item: T, price: u32): u32 {
+    return price + item.quote();
+}
+
+test(total({ fee: 0 }, 500) === 500);
+test(total({ boxes: 2 }, 500) === 800);
+
+function main(): void {
+    const pickup: Pickup = { fee: 0 };
+    const delivery: Delivery = { boxes: 2 };
+    console.log(total(pickup, 500));
+    console.log(total(delivery, 500));
+}

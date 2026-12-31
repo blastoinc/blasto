@@ -12,7 +12,13 @@ The [seating example](examples/outcomes.blasto) combines `Option<u32>` and `Resu
 
 The [price helper](examples/priced.blasto) accepts any record with a required `cents` field of type `u32`. Blasto generates a Rust trait for each field name and implements it for records with that required field. A helper can return the original record. Chained reads such as `cart.items[i].name` borrow the list before indexing it. The generated-code test checks the borrow and the runtime test checks the selected name.
 
-[Type tests](tests/phase0_types.rs) check two bounds, extra fields, missing and mistyped prices, optional and nullable prices, and the signature from `doc`. The syntax cases cover native and WASI. User-defined methods and bounds on generic interfaces remain open.
+[Type tests](tests/phase0_types.rs) check two bounds, extra fields, missing and mistyped prices, optional and nullable prices, and the signature from `doc`. The syntax cases cover native and WASI. Bounds on generic interfaces remain open.
+
+## Choose a shipping charge by type
+
+After 0.8.0 the [shipping example](examples/shipping.blasto) uses a private trait and two explicit implementations. The generated Rust trait borrows the receiver and calls the checked helper for its type. The native and WASI tests returned 500 and 800 cents and covered all three helpers.
+
+The [type tests](tests/phase0_types.rs) check method signatures, explicit opt-in and namespaced calls. Documentation lists possible targets. This first version keeps traits in the entry file and methods take no further arguments.
 
 ## Check a condition in a match
 

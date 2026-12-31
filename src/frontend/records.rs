@@ -11,6 +11,7 @@ const MAX_FIELDS: usize = 16;
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Record {
+    pub(crate) implements: Option<String>,
     pub exported: bool,
     pub name: String,
     pub line: usize,
@@ -355,6 +356,7 @@ impl<'a> Parser<'a> {
         }
         let generic = self.rest;
         self.type_parameters(false)?;
+        let implements = self.implement_trait(output, name, line, exported)?;
         if !self.type_params.is_empty() && matches!(name, "Map" | "Set") {
             self.rest = generic;
             return self.error(format!("`{name}` is a built-in type. Choose another name"));
@@ -550,6 +552,7 @@ impl<'a> Parser<'a> {
         let params = self.type_params.iter().map(|p| (*p).to_owned()).collect();
         self.type_params.clear();
         output.records.push(Record {
+            implements,
             exported,
             name: name.to_owned(),
             line,

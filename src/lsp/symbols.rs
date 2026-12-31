@@ -214,7 +214,7 @@ fn declarations<'a>(source: &'a str, words: &[Token<'a>]) -> Vec<Declaration<'a>
                 continue;
             }
             "function" => 3,
-            "interface" => 8,
+            "interface" | "trait" => 8,
             "enum" => 13,
             "type" => 25,
             _ => continue,
@@ -518,6 +518,8 @@ pub(super) fn request(
         for word in [
             "function",
             "interface",
+            "trait",
+            "implements",
             "enum",
             "type",
             "export",
@@ -601,6 +603,20 @@ mod tests {
             .iter()
             .filter_map(|item| item["label"].as_str())
             .collect()
+    }
+
+    #[test]
+    fn trait_bound_resolves_to_method_contract() {
+        let source = include_str!("../../examples/shipping.blasto");
+        let offset = source.rfind("Shipping").unwrap();
+        let hover = request(
+            "textDocument/hover",
+            "file:///shipping.blasto",
+            source,
+            offset,
+            &HashMap::new(),
+        );
+        assert!(hover_text(&hover).contains("quote(): u32;"), "{hover}");
     }
 
     #[test]

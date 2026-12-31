@@ -257,6 +257,28 @@ fn as_json(code: &Translation) -> String {
     }
     out.push(']');
     // Keep existing reports byte-for-byte identical for files without records.
+    if !code.traits.is_empty() {
+        out.push_str(r#","traits":["#);
+        for (i, contract) in code.traits.iter().enumerate() {
+            if i != 0 {
+                out.push(',');
+            }
+            let methods = contract
+                .signatures()
+                .iter()
+                .map(|s| quoted(s))
+                .collect::<Vec<_>>()
+                .join(",");
+            write!(
+                out,
+                r#"{{"name":{},{},"methods":[{methods}]}}"#,
+                quoted(&contract.name),
+                json_location(code, contract.line)
+            )
+            .unwrap();
+        }
+        out.push(']');
+    }
     if !code.records.is_empty() {
         out.push_str(r#","records":["#);
         for (i, record) in code.records.iter().enumerate() {
@@ -289,6 +311,9 @@ fn as_json(code: &Translation) -> String {
                 json_location(code, record.line)
             )
             .unwrap();
+            if let Some(name) = &record.implements {
+                write!(out, r#","implements":{}"#, quoted(name)).unwrap();
+            }
             if !record.params.is_empty() {
                 let params: Vec<_> = record.params.iter().map(|name| quoted(name)).collect();
                 write!(out, r#","type_parameters":[{}]"#, params.join(",")).unwrap();
@@ -472,12 +497,27 @@ fn literal(description: &str) -> String {
 
 fn markdown(code: &Translation) -> String {
     let mut out = String::from("# Blasto API\n");
+    for contract in &code.traits {
+        writeln!(
+            out,
+            "\n## Trait `{0}`\n\n`trait {0} {{ {1}; }}`\n\nLine {2}",
+            contract.name,
+            contract.signatures().join("; "),
+            line_label(code, contract.line)
+        )
+        .unwrap();
+    }
     for record in &code.records {
+        let implementation = record
+            .implements
+            .as_ref()
+            .map(|name| format!(" implements {name}"))
+            .unwrap_or_default();
         let prefix = if record.exported { "export " } else { "" };
         let fields = record.field_signature();
         writeln!(
             out,
-            "\n## Interface `{0}`\n\n`{prefix}interface {0} {{ {fields}; }}`\n\nLine {1}",
+            "\n## Interface `{0}`\n\n`{prefix}interface {0}{implementation} {{ {fields}; }}`\n\nLine {1}",
             record.title(),
             line_label(code, record.line)
         )
@@ -546,6 +586,21 @@ fn markdown(code: &Translation) -> String {
 mod tests {
     use super::*;
     use crate::frontend::translate_docs;
+
+    #[test]
+    fn trait_docs_include_possible_targets() {
+        let docs = translate_docs(include_str!("../examples/shipping.blasto")).unwrap();
+        let report: serde_json::Value = serde_json::from_str(&as_json(&docs)).unwrap();
+        assert_eq!(report["traits"][0]["methods"][0], "quote(): u32");
+        assert_eq!(report["records"][0]["implements"], "Shipping");
+        let text = markdown(&docs);
+        assert!(text.contains("trait Shipping { quote(): u32; }"));
+        assert!(text.contains("interface Pickup implements Shipping"));
+        assert_eq!(
+            docs.declarations[2].calls,
+            ["Pickup.quote", "Delivery.quote"]
+        );
+    }
 
     #[test]
     fn exports_preserve_the_signature_description_and_route() {

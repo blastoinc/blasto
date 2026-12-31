@@ -1289,3 +1289,43 @@ export function total<T extends Priced>(items: T[]): u32 {
     assert!(output.status.success(), "{}", text(output.stderr));
     assert_eq!(text(output.stdout).trim(), "10");
 }
+
+#[test]
+fn trait_calls_select_the_explicit_implementation() {
+    let source = include_str!("../examples/shipping.blasto");
+    prints(source, &[], &["500", "800"]);
+    tests_pass(source, 2);
+    // Forward helpers, two methods and a namespace with the same spelling.
+    main_prints(
+        r#"trait Ticket { label(): string; valid(): boolean; }
+function show<T extends Ticket>(x: T): string { return x.valid() ? x.label() : "expired"; }
+function x.label(): string { return "namespace"; }
+interface Pass implements Ticket { seat: string; }
+function Pass.label(p: Pass): string { return p.seat; }
+function Pass.valid(p: Pass): boolean { return true; }"#,
+        r#"const x: Pass = { seat: "A" }; console.log(show(x)); console.log(x.label());"#,
+        &["A", "namespace"],
+    );
+}
+
+#[test]
+fn trait_requirements_are_checked_even_without_a_method_call() {
+    for method in [
+        "",
+        "function Box.cost(x: Box): string { return \"wrong\"; }",
+        "function Box.cost(x: u32): u32 { return x; }",
+        "function Box.cost(x: Box, n: u32): u32 { return n; }",
+        "async function Box.cost(x: Box): Promise<u32> { return 1; }",
+        "function Box.cost<T>(x: T): u32 { return 1; }",
+    ] {
+        rejected(&format!("trait Price {{ cost(): u32; }}\ninterface Box implements Price {{ cents: u32; }}\n{method}\nfunction main(): void {{}}"),
+        2, "parse", "define function Box.cost(item: Box): u32");
+    }
+    rejected(
+        "trait Price { cost(): u32; cost(): u32; }\nfunction main(): void {}",
+        1,
+        "parse",
+        "duplicate method",
+    );
+    rejected("trait Price { cost(): u32; }\ninterface Box { cents: u32; }\nfunction Box.cost(x: Box): u32 { return x.cents; }\nfunction keep<T extends Price>(x: T): T { return x; }\nfunction main(): void { const b: Box = { cents: 1 }; const c = keep(b); }",5,"compile","implements Price");
+}
