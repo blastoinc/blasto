@@ -122,7 +122,7 @@ impl<'a> Parser<'a> {
         self.expect("=>")?;
 
         let outer = self.bindings.len();
-        self.bindings.extend(names.iter().copied());
+        self.bindings.extend_variables(names.iter().copied());
         let braced = self.take("{");
         if braced {
             self.expect("return")?;

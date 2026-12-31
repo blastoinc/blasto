@@ -72,9 +72,7 @@ impl Parser<'_> {
                     })
                     .collect();
                 // The collection expression still sees the enclosing scope.
-                for name in names {
-                    self.bindings.push_variable(name);
-                }
+                self.bindings.extend_variables(names);
                 output.emit(line, &format!("{indent}{{ let blasto_values = {items};"));
                 output.emit(
                     line,

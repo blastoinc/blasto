@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename a variable inside one match arm or callback
+
+In [the seat count](examples/outcomes.blasto), rename `left` in `Result.Ok(left)` to `remaining`. The editor updates the value inside the message. The printed words “seats left” stay the same. The parser records one declaration for the guard and the body of a match arm. List callbacks, typed arrows and test ranges use the same local rename checks.
+
+[Editor tests](tests/lsp.rs) cover nested names, shorthand record fields, captures, conflicting inputs and the 512-byte test range limit. An independent run applied 14 renames with 33 edits in seven examples. Native and WASI output stayed the same. A separate check used 1,000 callbacks inside a guarded match arm and checked 14 cursor positions across six scopes. Named function inputs and function type labels stay outside rename. Local rename still skips files with HTML templates and projects with embedded Rust.
+
 ## Open two React planners
 
 In the [React checks](tools/react/README.md#run-the-checks), one planner retries a missing Wasm file and moves to five guests. A second copy of the server markup waits until the module is ready. React keeps that slider in place and enables it. Moving it to six leaves the first at five. The page makes two Wasm requests in total, including the failed request.

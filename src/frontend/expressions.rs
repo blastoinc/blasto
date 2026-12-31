@@ -1519,7 +1519,7 @@ impl<'a> Parser<'a> {
         }
         self.expect("=>")?;
         let outer = self.bindings.len();
-        self.bindings.extend(names);
+        self.bindings.extend_variables(names);
         let result = |parser: &mut Self| {
             if stored {
                 parser.item(depth, None)

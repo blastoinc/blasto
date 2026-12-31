@@ -237,10 +237,9 @@ struct Coverage<'a> {
     other: bool,
 }
 
-struct Arm<'a> {
+struct Arm {
     line: usize,
     rust: String,
-    names: Vec<&'a str>,
 }
 
 impl<'a> Parser<'a> {
@@ -529,7 +528,7 @@ impl<'a> Parser<'a> {
         Ok(value)
     }
 
-    fn match_arm(&mut self, coverage: &mut Coverage<'a>, depth: usize) -> Parsed<Arm<'a>> {
+    fn match_arm(&mut self, coverage: &mut Coverage<'a>, depth: usize) -> Parsed<Arm> {
         let line = self.line();
         if coverage.other {
             return self.error("this arm can never run, since `_` above it matches everything");
@@ -549,6 +548,9 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
+        // A guard and its body share one declaration. The caller restores
+        // the enclosing scope before reading the next arm.
+        self.bindings.extend_variables(names);
         let mut rust = patterns.join(" | ");
         if self.take("if") {
             // A false guard continues to the next arm. Keep checking the
@@ -559,17 +561,14 @@ impl<'a> Parser<'a> {
             coverage.seen.truncate(before);
             coverage.other = false;
             self.expect("(")?;
-            let outer = self.bindings.len();
-            self.bindings.extend(names.iter().copied());
             let guard = self.expression(depth + 1)?;
-            self.bindings.truncate(outer);
             self.expect(")")?;
             rust.push_str(&format!(" if ({guard})"));
         }
         if !self.take("=>") {
             return self.error("expected `=>` after the pattern, as in `_ => 0`");
         }
-        Ok(Arm { line, rust, names })
+        Ok(Arm { line, rust })
     }
 
     fn match_pattern(
@@ -766,9 +765,8 @@ impl<'a> Parser<'a> {
         let mut coverage = Coverage::default();
         let mut rust = String::new();
         loop {
-            let arm = self.match_arm(&mut coverage, depth)?;
             let outer = self.bindings.len();
-            self.bindings.extend(arm.names.iter().copied());
+            let arm = self.match_arm(&mut coverage, depth)?;
             let from = self.offset();
             let result = self.initializer(depth + 1)?;
             let list = self
@@ -826,9 +824,8 @@ impl<'a> Parser<'a> {
         let mut coverage = Coverage::default();
         let mut all_return = true;
         while !self.rest.starts_with('}') {
-            let arm = self.match_arm(&mut coverage, 0)?;
             let outer = self.bindings.len();
-            self.bindings.extend(arm.names.iter().copied());
+            let arm = self.match_arm(&mut coverage, 0)?;
             output.emit(arm.line, &format!("{indent}{} => {{", arm.rust));
             let inner = Block {
                 depth: block.depth + 1,
