@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flower order · Stemline</title>
+  <link rel="stylesheet" href="./sheet.css">
+  <script type="module" src="./sheet.mjs"></script>
+</head>
+<body>
+  <header>
+    <div class="wrap toolbar">
+      <div class="brand">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <g fill="#d86248">
+            <ellipse cx="20" cy="20" rx="6" ry="19"/>
+            <ellipse cx="20" cy="20" rx="19" ry="6"/>
+            <ellipse cx="20" cy="20" rx="6" ry="19" transform="rotate(45 20 20)"/>
+            <ellipse cx="20" cy="20" rx="6" ry="19" transform="rotate(-45 20 20)"/>
+          </g>
+          <circle cx="20" cy="20" r="6" fill="#f9de9a"/>
+        </svg>
+        Stemline
+      </div>
+      <span id="state">Local sheet</span>
+      <button id="restore" disabled>Restore sample</button>
+      <button id="save" disabled>Save sheet</button>
+    </div>
+  </header>
+  <main class="wrap">
+    <div class="heading">
+      <div>
+        <small>Wholesale worksheet</small>
+        <h1>Flower order</h1>
+      </div>
+      <div class="summary">
+        <div>Bunches<strong id="count">—</strong></div>
+        <div>Order total<strong id="total">—</strong></div>
+      </div>
+    </div>
+    <section aria-label="Order worksheet">
+      <div class="formula">
+        <b id="address">B1</b>
+        <i aria-hidden="true">ƒx</i>
+        <span id="formula">Loading calculations…</span>
+      </div>
+      <div class="grid">
+        <table aria-label="Flower order">
+          <colgroup><col class="index"><col class="names"><col><col><col></colgroup>
+          <thead>
+            <tr>
+              <th scope="col" aria-label="Row"></th>
+              <th scope="col"><span>A</span>Variety</th>
+              <th scope="col"><span>B</span>Bunches</th>
+              <th scope="col"><span>C</span>Price ($)</th>
+              <th scope="col"><span>D</span>Amount</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+          <tfoot><tr><th scope="row">Σ</th><td>Total</td><td id="quantity">—</td><td></td><td id="amount">—</td></tr></tfoot>
+        </table>
+      </div>
+    </section>
+    <div class="notice">
+      <p role="status">Opening worksheet…</p>
+      <button id="retry" hidden>Retry</button>
+    </div>
+    <footer>
+      <span><kbd>↑</kbd><kbd>↓</kbd> Move</span>
+      <span><kbd>Enter</kbd> Next row</span>
+      <span><kbd>Esc</kbd> Undo cell edit</span>
+      <span>Saved sheets stay on this device</span>
+    </footer>
+  </main>
+</body>
+</html>

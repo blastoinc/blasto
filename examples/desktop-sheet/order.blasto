@@ -1,0 +1,51 @@
+export interface Item {
+    bunches: u16;
+    cents: u32;
+}
+
+export interface Order {
+    lines: u32[];
+    bunches: u32;
+    cents: u32;
+    valid: boolean;
+}
+
+/// Calculate each line and the order total using whole cents.
+export function quote(items: Item[]): Order {
+    let lines: u32[] = [];
+    let bunches = u32(0);
+    let cents = u32(0);
+    if (items.length > 6) {
+        return { lines: lines, bunches: 0, cents: 0, valid: false };
+    }
+    for (const item of items) {
+        if (item.bunches > 999 || item.cents > 99999) {
+            return { lines: [], bunches: 0, cents: 0, valid: false };
+        }
+        const cost = u32(item.bunches) * item.cents;
+        lines.push(cost);
+        bunches += u32(item.bunches);
+        cents += cost;
+    }
+    return { lines: lines, bunches: bunches, cents: cents, valid: true };
+}
+
+function sample(): u32 {
+    const order = quote([{ bunches: 6, cents: 1450 }, { bunches: 8, cents: 975 }]);
+    return order.cents;
+}
+
+function check(bunches: u16, cents: u32): boolean {
+    const order = quote([{ bunches: bunches, cents: cents }]);
+    return order.valid;
+}
+
+test(sample() === 16500);
+test(check(0, 0) === true);
+test(check(999, 99999) === true);
+test(check(1000, 10) === false);
+test(check(1, 100000) === false);
+
+function main(): void {
+    console.log(sample());
+}
