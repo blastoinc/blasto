@@ -14,7 +14,7 @@ async function load() {
   const kit = join(work, 'kit')
   try {
     execFileSync(cli, [
-      'build', source, '--emit=browser', '--function', 'summarize', '--function', 'overage',
+      'build', source, '--emit=browser', '--function', 'summarize', '--function', 'overage', '--function', 'retrySeconds',
       '--release', '-o', kit,
     ], { stdio: 'inherit' })
     const { Blasto } = await import(pathToFileURL(join(kit, 'blasto.mjs')))

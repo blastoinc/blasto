@@ -11,6 +11,21 @@ export function overage(used: u32, included: u32): u32 {
     return used > included ? used - included : 0;
 }
 
+/// After eight reads, round the time until the oldest one expires up to whole seconds.
+export function retrySeconds(reads: u32, remainingMs: u32): u32 {
+    if (reads < 8 || remainingMs === 0) {
+        return 0;
+    }
+    return 1 + (remainingMs - 1) / 1000;
+}
+
+test(retrySeconds(7, 10000) === 0);
+test(retrySeconds(8, 10000) === 10);
+test(retrySeconds(8, 1001) === 2);
+test(retrySeconds(8, 1000) === 1);
+test(retrySeconds(8, 1) === 1);
+test(retrySeconds(8, 0) === 0);
+
 /// Each extra build minute costs eight cents. The meter stops at 100%.
 export function summarize(minutes: u16[], included: u16): Usage {
     let used = u32(0);

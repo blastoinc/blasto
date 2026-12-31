@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "operation": "dashboard.retry.v1",
+  "revision": 1,
+  "purpose": "Return zero to accept a read or the time to wait in whole seconds.",
+  "inputs": {
+    "reads": { "min": 0, "max": 8, "unit": "read" },
+    "remaining": { "min": 0, "max": 10000, "unit": "millisecond" }
+  },
+  "output": { "min": 0, "max": 10, "unit": "second" },
+  "examples": [
+    { "id": "first", "rule": "An empty window has room.", "inputs": { "reads": 0, "remaining": 0 }, "expected": 0 },
+    { "id": "last", "rule": "Accept the eighth request.", "inputs": { "reads": 7, "remaining": 10000 }, "expected": 0 },
+    { "id": "full", "rule": "Wait ten seconds after eight simultaneous requests.", "inputs": { "reads": 8, "remaining": 10000 }, "expected": 10 },
+    { "id": "round", "rule": "Round up to avoid retrying early.", "inputs": { "reads": 8, "remaining": 1001 }, "expected": 2 },
+    { "id": "exact", "rule": "One second remains.", "inputs": { "reads": 8, "remaining": 1000 }, "expected": 1 },
+    { "id": "almost", "rule": "Wait even for the final millisecond.", "inputs": { "reads": 8, "remaining": 1 }, "expected": 1 },
+    { "id": "expired", "rule": "Accept a request when the oldest read expires.", "inputs": { "reads": 8, "remaining": 0 }, "expected": 0 }
+  ]
+}

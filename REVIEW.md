@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Share a dashboard request limit on one machine
+
+[Two dashboard processes](examples/saas-dashboard/README.md#share-a-limit-across-two-servers) can share a rolling ten-second window without an extra service. The default still gives each server its own allowance. The [Blasto rule](examples/saas-dashboard/usage.blasto) rounds the wait up to whole seconds. The [host](examples/saas-dashboard/limits.mjs) checks the clock and records accepted reads in one SQLite transaction. A lock timeout or a clock behind the latest read for that workspace returns HTTP 503.
+
+After seven reads, two processes used to accept seven more requests from a burst of twelve. The [test](examples/saas-dashboard/test.mjs) now admits exactly one. It checks a restart, a separate workspace, the exact expiry time, a clock change, a blocked writer and recovery. Twenty inline tests passed on both native and WASI. The loaded module matched the six overage and [seven retry cases](examples/saas-dashboard/retry.blastospec). Chromium passed the narrow touch and wide keyboard checks. In a separate run with the command-line option, two processes admitted eight of sixteen requests while an isolated server stayed available. The files are local and the workspaces are synthetic. Network storage, separate machines and tenant identity remain outside this example.
+
 ## Edit a seating rule in Vue and Svelte
 
 Five guests can go from two rows to one while the slider stays at five. Try [the three live previews](examples/frameworks/README.md#keep-the-guest-count-while-editing). The Vite plugin updates the function in place. Vue refreshes the reference to the loaded module and Svelte assigns a new object so both update the answer. Each app removes its listener when the component closes. The production builds still use the shared Wasm kit.

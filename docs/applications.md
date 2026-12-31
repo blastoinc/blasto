@@ -43,7 +43,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 [Book a pottery table](../examples/booking/README.md) from two tabs. The Node.js host applies SQLite migrations, runs [typed queries](../tools/sql-builder/README.md) and lets one guest claim the table. Blasto checks the group size and calculates the supplies.
 
-Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboard/README.md). Check the weekly totals and try the rolling request limit with synthetic data.
+Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboard/README.md). Check the weekly totals and [share a request limit across two local servers](../examples/saas-dashboard/README.md#share-a-limit-across-two-servers).
 
 | Task | What to try | Scope |
 | --- | --- | --- |

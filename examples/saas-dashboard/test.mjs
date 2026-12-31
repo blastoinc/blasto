@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, fork } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { cli, rules, source } from './rules.mjs'
@@ -36,6 +38,20 @@ test('the same six overage rules pass on native, WASI and the loaded module', t 
     writeFileSync(report, JSON.stringify({ version, operation, revision, target, inputs, output, results }))
     run(cli, 'spec', 'check', spec, '--results', report, '--target', target)
   }
+})
+
+test('the dashboard module follows the retry examples', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'retry-check-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const spec = fileURLToPath(new URL('retry.blastospec', import.meta.url))
+  const { version, operation, revision, inputs, output, examples } = JSON.parse(readFileSync(spec))
+  const results = examples.map(({ id, inputs }) => ({
+    id, inputs, actual: rules.retrySeconds(inputs.reads, inputs.remaining),
+  }))
+  const target = 'blasto-browser'
+  const report = join(dir, 'retry.json')
+  writeFileSync(report, JSON.stringify({ version, operation, revision, target, inputs, output, results }))
+  run(cli, 'spec', 'check', spec, '--results', report, '--target', target)
 })
 
 function get(app, path, { headers, method, body } = {}) {
@@ -78,6 +94,7 @@ test('all four reports use their own daily values and plan', async t => {
 })
 
 test('only local GETs with one known workspace and week are served', async t => {
+  await assert.rejects(openDashboard(undefined, 'relative'), /absolute path/)
   const app = await openDashboard()
   t.after(app.close)
   assert.equal(new URL(app.url).hostname, '127.0.0.1')
@@ -121,4 +138,64 @@ test('eight accepted reads in a rolling ten seconds, isolated by workspace', asy
   assert.equal((await get(app, previous)).status, 429)
   now = 11000
   assert.equal((await get(app, previous)).status, 200)
+})
+
+test('two processes share the last place and a restart keeps the window', { timeout: 120000 }, async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'usage limits '))
+  const children = new Set()
+  async function start(now) {
+    const child = fork(new URL('replica.fixture.mjs', import.meta.url), [dir, String(now)])
+    children.add(child)
+    const [url] = await Promise.race([
+      once(child, 'message'),
+      once(child, 'exit').then(() => { throw new Error('Replica closed before startup') }),
+    ])
+    return { url }
+  }
+  async function stop() {
+    await Promise.all(Array.from(children, async child => {
+      if (child.exitCode !== null || child.signalCode !== null) return
+      const closed = once(child, 'exit')
+      if (child.connected) child.disconnect()
+      await closed
+    }))
+    children.clear()
+  }
+  try {
+    const [a, b] = await Promise.all([start(1000), start(1000)])
+    assert.equal((await get(b, latest + '&extra=1')).status, 400)
+    for (let i = 0; i < 7; i++) assert.equal((await get(a, latest)).status, 200)
+    const replies = await Promise.all(Array.from({ length: 12 }, (_, i) => get(i % 2 ? a : b, previous)))
+    assert.equal(replies.filter(r => r.status === 200).length, 1)
+    assert.equal(replies.filter(r => r.status === 429 && r.headers['retry-after'] === '10').length, 11)
+    assert.equal((await get(b, spruce)).status, 200)
+    await stop()
+
+    let now = 10999
+    const restarted = await openDashboard(() => now, dir)
+    try {
+      assert.equal((await get(restarted, latest)).headers['retry-after'], '1')
+      now = 999
+      assert.equal((await get(restarted, latest)).status, 503)
+      now = 11000
+      assert.equal((await get(restarted, latest)).status, 200)
+      const lock = new DatabaseSync(join(dir, 'usage-limits.sqlite'))
+      try {
+        lock.exec('BEGIN IMMEDIATE')
+        assert.equal(lock.prepare('SELECT count(*) AS reads FROM dashboard_reads').get().reads, 1)
+        assert.equal((await get(restarted, latest)).status, 503)
+        assert.equal((await get(restarted, '/')).status, 200)
+      } finally {
+        lock.close()
+      }
+      // A failed lock never spends a read.
+      for (let i = 0; i < 7; i++) assert.equal((await get(restarted, latest)).status, 200)
+      assert.equal((await get(restarted, latest)).status, 429)
+    } finally {
+      await restarted.close()
+    }
+  } finally {
+    await stop()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

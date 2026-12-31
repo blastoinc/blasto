@@ -32,13 +32,27 @@ The [loader](rules.mjs) builds a WebAssembly module once at startup. The [Node h
 
 Open `/api/usage?workspace=spruce&week=latest` on the same host. Expect `totals` to include `"used":700`, `"extra":100` and `"cents":800`. Use the exact parameter order shown. The workspace must be `harbor` or `spruce`, and the week must be `latest` or `previous`. Unknown, extra or duplicate parameters return HTTP 400. Only GET requests without a body are accepted.
 
-Each workspace can make eight API requests in a rolling ten-second window shared by both weeks and all tabs. A ninth request gets HTTP 429 with the number of seconds to wait in `Retry-After`. Rejections never extend the wait. The server keeps two queues with at most eight timestamps each. Restarting it clears both queues.
+Each workspace can make eight API requests in a rolling ten-second window shared by both weeks and all tabs. A ninth request gets HTTP 429 with the number of seconds to wait in `Retry-After`. Rejections never extend the wait. The [Blasto rule](usage.blasto) rounds the wait up to whole seconds. The [host](limits.mjs) uses Node’s built-in SQLite to store up to eight timestamps for each workspace. By default, each server keeps these in memory. Restarting it clears both limits.
 
-Use a trusted local machine. This read-only example binds to IPv4 loopback, checks the host and any supplied origin, and serves three fixed files. Anyone with access to the local server can read either synthetic workspace. A workspace choice is a filter. The example includes no sign-in, tenant authorization, distributed rate limit or payment integration.
+Use a trusted local machine. The dashboard binds to IPv4 loopback, checks the host and any supplied origin, and serves three fixed files. Anyone with access to the local server can read either synthetic workspace. A workspace choice is a filter. The example includes no sign-in, tenant authorization, distributed rate limit or payment integration.
+
+## Share a limit across two servers
+
+Use a private local folder on one machine. From `examples/saas-dashboard` in Bash, run these commands.
+
+```sh
+folder=$(mktemp -d)
+echo "$folder"
+npm start -- --shared "$folder"
+```
+
+In a second terminal in the same directory, run `npm start -- --shared /absolute/path` with the folder printed above. Open one address and refresh the page eight times within ten seconds. The ninth request shows a wait. Open the other address immediately to see the same limit. Spruce Labs still has its own allowance.
+
+Both servers use `usage-limits.sqlite` in that folder. Each takes a write lock before checking the time and recording a read. Restarting either server keeps the window. Use one trusted clock and a dedicated local directory. If a workspace has a read in the future or the lock stays busy for 250 milliseconds, the report returns HTTP 503. Try again when the clock catches up or the lock clears. This small synchronous example can pause other requests during a lock wait. Keep the file off network drives. Multiple computers need a separate design.
 
 ## Run the checks
 
-From `examples/saas-dashboard`, run `npm test`. The [tests](test.mjs) run the inline checks on native and WASI, check both targets against the [six overage examples](usage.blastospec) and compare the loaded module. They also start temporary local servers to check all four reports, invalid requests, concurrent bursts and recovery at the exact ten-second boundary.
+From `examples/saas-dashboard`, run `npm test`. The [tests](test.mjs) run the inline checks on native and WASI, check both targets against the [six overage examples](usage.blastospec) and compare the loaded module. They also start temporary local servers to check all four reports, invalid requests, concurrent bursts and recovery at the exact ten-second boundary. They compare the loaded module with [seven retry cases](retry.blastospec). Two child processes compete for one remaining request. A new server then checks the saved limit, a clock change and a locked database.
 
 For the [browser checks](browser.mjs), install the pinned Playwright development dependency and point `CHROMIUM_PATH` at your installed Chromium executable. An npm cache with both packages lets you add `--offline` to the install command.
 
