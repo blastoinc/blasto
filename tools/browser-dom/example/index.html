@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plan a tour</title>
+<main>
+  <h1>Plan a tour</h1>
+  <p>Each row seats four people. Include the guide if they are riding along.</p>
+  <p><label>Organizer <input id="name" value="Mia" required></label></p>
+  <p><label>Guests <input id="guests" type="number" min="1" max="7" value="4" required></label></p>
+  <p><label><input id="guide" type="checkbox"> Include a guide</label></p>
+  <output id="rows" for="name guests guide">Loading…</output>
+</main>
+<script type="module" src="./main.mjs"></script>
+</html>

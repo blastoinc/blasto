@@ -1,0 +1,67 @@
+# Connect a Blasto calculation to a form
+
+Four guests fit in one row. Check **Include a guide** and [the booking rule](example/booking.blasto) changes the answer from **Mia needs one row** to **Mia needs two rows**. On a narrow screen the answer becomes **2 rows**. A media query supplies the screen size preference. The calculation runs on the device.
+
+**Source preview after 0.8.0.** The private adapter works with the [browser build and its generated TypeScript declarations](../../docs/language/cli.md#check-browser-calls-with-typescript). Use a modern browser and TypeScript 5.4 or later. No framework is required.
+
+## Try the tour form
+
+Start in the repository root with Node.js 22.12 or later, Rust and Python 3. Use a fresh `public` folder for this example.
+
+```sh
+rustup target add wasm32-wasip1
+cargo build --release --locked
+export PATH="$PWD/target/release:$PATH"
+cd tools/browser-dom
+npm ci --ignore-scripts
+mkdir public
+cp index.mjs index.d.mts example/main.mts example/index.html public/
+blasto build example/booking.blasto --emit=browser --release --function booking -o public/kit
+npx tsc --strict --target es2022 --module nodenext public/main.mts
+python3 -m http.server 4173 --bind 127.0.0.1 --directory public
+```
+
+Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Enter a number again to resume. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
+
+## Bind another calculation
+
+The [page](example/index.html) contains ordinary controls and an `<output id="rows">`. The [TypeScript code](example/main.mts) loads the module once. After loading, supply the inputs in the order declared by the selected helper.
+
+```ts
+const binding = bindOutput({
+  calculate: tour.booking,
+  inputs: [
+    { kind: 'text', id: 'name' },
+    { kind: 'number', id: 'guests' },
+    { kind: 'checked', id: 'guide' },
+    { kind: 'media', query: '(max-width: 480px)' },
+  ],
+  output: 'rows',
+  invalid: 'Enter a name and 1 to 7 guests.',
+})
+```
+
+| Input | Browser source | Value |
+| --- | --- | --- |
+| `text` | Text input or textarea | String |
+| `select` | Single selection menu | String |
+| `number` | Number or range input | Number |
+| `checked` | Checkbox | Boolean |
+| `media` | `matchMedia(query)` | Boolean |
+
+TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs and queries. It reads controls immediately, then watches input events for text and numbers, and change events for menus, checkboxes and media queries. Call `binding.refresh()` after changing a value in code or resetting a form. Call `binding.dispose()` when removing the controls.
+
+The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records, lists or bigint inputs, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
+
+A short calculation can run directly on the page. For slow work, use a [worker method](../browser-worker/README.md#typescript) that returns a promise. Set `pending` to replace the default **Loading…**. Only the latest request may update the output. Disposal ignores later replies and removes listeners. Work already started continues until the worker finishes or its owner stops it.
+
+## Check the example
+
+With the dependencies installed and the compiler on your path, run these commands from this folder.
+
+```sh
+npx playwright install chromium
+npm test
+```
+
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover plain text rendering, input validation, viewport changes, missing assets, stale replies and cleanup.

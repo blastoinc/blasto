@@ -1,0 +1,72 @@
+function source({ kind, id, query }) {
+  if (kind === 'media') {
+    if (typeof query !== 'string' || !query.trim()) throw new TypeError('Expected a media query')
+    const media = window.matchMedia(query)
+    return { target: media, event: 'change', read: () => media.matches }
+  }
+  if (typeof id !== 'string' || !id) throw new TypeError('Expected a control id')
+  const target = document.getElementById(id)
+  const input = target instanceof HTMLInputElement
+  if (kind === 'number' && input && ['number', 'range'].includes(target.type)) {
+    return { target, event: 'input', read: () => target.valueAsNumber }
+  }
+  if (kind === 'text' && ((input && target.type === 'text') || target instanceof HTMLTextAreaElement)) {
+    return { target, event: 'input', read: () => target.value }
+  }
+  if (kind === 'checked' && input && target.type === 'checkbox') {
+    return { target, event: 'change', read: () => target.checked }
+  }
+  if (kind === 'select' && target instanceof HTMLSelectElement && !target.multiple) {
+    return { target, event: 'change', read: () => target.value }
+  }
+  throw new TypeError(`Expected a ${kind} control with id "${id}"`)
+}
+
+export function bindOutput({ calculate, inputs, output, invalid, pending = 'Loading…' }) {
+  if (typeof output !== 'string' || !output) throw new TypeError('Expected an output id')
+  const result = document.getElementById(output)
+  if (!(result instanceof HTMLOutputElement)) throw new TypeError(`Expected an output with id "${output}"`)
+  if (typeof calculate !== 'function' || typeof invalid !== 'string' || typeof pending !== 'string') {
+    throw new TypeError('Expected a calculation and plain text messages')
+  }
+  // Check all bindings before adding the first listener.
+  const fields = inputs.map(source)
+  const controller = new AbortController()
+  const { signal } = controller
+  let latest
+
+  function refresh() {
+    if (signal.aborted) return
+    // Only the most recent read may publish a result, including a failure.
+    const request = {}
+    latest = request
+    function show(value) {
+      if (signal.aborted || request !== latest) return
+      const scalar = typeof value === 'string' || typeof value === 'boolean' ||
+        typeof value === 'bigint' || Number.isFinite(value)
+      result.value = scalar ? String(value) : invalid
+    }
+
+    try {
+      const args = []
+      for (const field of fields) {
+        const value = field.read()
+        if (field.target.validity?.valid === false || Number.isNaN(value)) return show(invalid)
+        args.push(value)
+      }
+      const value = calculate(...args)
+      if (typeof value?.then === 'function') {
+        show(pending)
+        Promise.resolve(value).then(show, () => show(invalid))
+      } else {
+        show(value)
+      }
+    } catch {
+      show(invalid)
+    }
+  }
+
+  for (const { target, event } of fields) target.addEventListener(event, refresh, { signal })
+  refresh()
+  return { refresh, dispose: () => controller.abort() }
+}
