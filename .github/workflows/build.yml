@@ -95,6 +95,11 @@ jobs:
           CARGO_NET_OFFLINE=true cargo test --locked --offline
           cargo package --locked --offline
           cargo build --release --locked --offline
+      - name: Test a local compiler upgrade in a temporary home
+        run: |
+          cargo build --locked --offline
+          python -I packaging/user-install/test.py
+          python -I packaging/user-install/test-builds.py "target/debug/${{ matrix.exe }}" "$CLI"
       - name: Verify native CLI and offline npm installation
         run: |
           "$CLI" run examples/hello.blasto | tr -d '\r' | grep -Fx 'Hello, Blasto!'
