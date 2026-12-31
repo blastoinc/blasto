@@ -15,6 +15,12 @@ try {
     invalid: 'Enter a name and 1 to 7 guests.',
   })
   bindOutput({
+    calculate: tour.meet,
+    inputs: [{ kind: 'radio', id: 'early' }],
+    output: 'meeting',
+    invalid: 'Choose a departure.',
+  })
+  bindOutput({
     calculate: tour.itinerary,
     inputs: [{ kind: 'selected', id: 'stops' }],
     output: 'route',
@@ -23,6 +29,8 @@ try {
 } catch {
   const rows = document.querySelector<HTMLOutputElement>('#rows')
   const route = document.querySelector<HTMLOutputElement>('#route')
+  const meeting = document.querySelector<HTMLOutputElement>('#meeting')
+  if (meeting) meeting.value = 'Could not load the meeting time.'
   if (route) route.value = 'Could not load stops.'
   if (rows) rows.value = 'Could not load seating.'
 }

@@ -26,6 +26,12 @@ bindOutput({ ...options, calculate: (n: bigint) => n, inputs: [guests] })
 bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
 
 const stops = { kind: 'selected', id: 'stops' } as const
+const time = { kind: 'radio', id: 'early' } as const
+bindOutput({ ...options, calculate: api.meet, inputs: [time] })
+// @ts-expect-error the guide needs a checkbox state
+bindOutput({ ...options, calculate: api.booking, inputs: [name, guests, time, narrow] })
+// @ts-expect-error a radio group supplies one string
+bindOutput({ ...options, calculate: api.itinerary, inputs: [time] })
 bindOutput({ ...options, calculate: api.itinerary, inputs: [stops] })
 // @ts-expect-error a single selection supplies one string
 bindOutput({ ...options, calculate: api.itinerary, inputs: [{ kind: 'select', id: 'city' }] })

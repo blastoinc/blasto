@@ -19,6 +19,18 @@ export function itinerary(stops: string[]): string {
 test(itinerary(["Market"]) === "Market");
 test(itinerary(["Market", "Pier"]) === "Market → Pier");
 
+/// Meet fifteen minutes before the tour leaves.
+export function meet(time: string): string {
+    if (time === "9:00") {
+        return "Meet at 8:45";
+    }
+    return time === "11:00" ? "Meet at 10:45" : "Choose a departure.";
+}
+
+test(meet("9:00") === "Meet at 8:45");
+test(meet("11:00") === "Meet at 10:45");
+test(meet("12:00") === "Choose a departure.");
+
 function main(): void {
     console.log(booking("Mia", 4, true, false));
 }
