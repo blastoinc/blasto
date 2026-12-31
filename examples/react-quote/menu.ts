@@ -15,27 +15,42 @@ type Route = { method: string; path: string; input: Schema; output: Schema | nul
 export type RequestFor<K extends keyof Operations> = Operations[K]['input']
 export type ResponseFor<K extends keyof Operations> = Operations[K]['output']
 
-type IntegerKey<T> = {
-  [P in keyof T]-?: T[P] extends number | undefined ? P : never
-}[keyof T] & string
+// Each '*' follows the schema shared by all items of a list.
+type IntegerPath<T> =
+  T extends number ? [] :
+  T extends readonly (infer Item)[] ? ['*', ...IntegerPath<Item>] :
+  T extends object ? {
+    [P in keyof T & string]: [P, ...IntegerPath<T[P]>]
+  }[keyof T & string] : never
 
-// Read a direct integer field from the same schema used to check requests.
+// A nullable field has one concrete schema and a null alternative.
+function concrete(schema: Schema) {
+  return 'anyOf' in schema
+    ? schema.anyOf.find(option => 'type' in option && option.type !== 'null')
+    : schema
+}
+
 // Return a fresh pair so changing a control cannot change the API contract.
 export function integerLimits<K extends keyof Operations, S extends keyof RequestFor<K> & ('body' | 'query')>(
-  name: K, section: S, key: IntegerKey<RequestFor<K>[S]>,
-): { min: number; max: number } {
-  function field(schema: Schema | undefined, property: string): Schema | undefined {
-    if (schema && 'type' in schema && schema.type === 'object' &&
-        Object.hasOwn(schema.properties, property)) return schema.properties[property]
-    return undefined
-  }
+  name: K, section: S, ...path: IntegerPath<RequestFor<K>[S]>
+): { min: number; max: number }
+export function integerLimits(name: keyof Operations, ...path: string[]) {
   if (!Object.hasOwn(routes, name)) throw new TypeError('Unknown operation')
-  const input = field(routes[name]!.input, section)
-  const value = field(input, key)
-  if (!value || !('type' in value) || value.type !== 'integer') {
-    throw new TypeError('Expected an integer input')
+  let value: Schema = routes[name]!.input
+  for (const key of path) {
+    const parent = concrete(value)
+    if (!parent || !('type' in parent) || typeof key !== 'string') throw new TypeError('Expected an integer input')
+    if (parent.type === 'object' && Object.hasOwn(parent.properties, key)) {
+      value = parent.properties[key]!
+    } else if (parent.type === 'array' && key === '*') {
+      value = parent.items
+    } else {
+      throw new TypeError('Expected an integer input')
+    }
   }
-  return { min: value.minimum, max: value.maximum }
+  const field = concrete(value)
+  if (!field || !('type' in field) || field.type !== 'integer') throw new TypeError('Expected an integer input')
+  return { min: field.minimum, max: field.maximum }
 }
 
 // Validate the actual wire value, including integer widths absent from number.

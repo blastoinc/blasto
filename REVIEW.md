@@ -32,6 +32,12 @@ The [tea example](tools/async-js/README.md#read-strings-from-an-npm-package) acc
 
 [Tests](tools/async-js/test.mjs) check the local packages, TypeScript, generated Wasm, byte and token limits, Unicode, slow updates and cancellation. The checks use fixed text without an external model. After Firefox restored an enabled Play button on reload, the example now disables both buttons when loading fails. For split UTF-8 bytes use the existing stream reader.
 
+## Read each snack’s limit
+
+The [generated TypeScript client](tools/http-client/README.md#read-the-count-for-each-snack) follows object fields and uses `*` for a list item. A form can read the count limits without creating a sample bag. The [menu form](examples/react-quote/README.md) keeps its existing calls for direct fields.
+
+The [client checks](tools/http-client/test.mjs) cover optional and nullable inputs, invalid paths, a native request above the limit and the two endpoints of the range through Wasm and HTTP. The browser check expects one request and verifies local rejection of 256. The path describes a request schema. It cannot select a particular row.
+
 ## Match market logs with a local Collector
 
 The [optional market check](examples/observed-api/README.md#check-a-real-collector) sent four requests through the gateway. OpenTelemetry Collector 0.167.0 on Linux decoded six spans. The four trace IDs matched the logs and both calls to Blasto had the expected parent. No traces or logs were dropped.
