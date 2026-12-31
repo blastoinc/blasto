@@ -136,19 +136,29 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
         ));
     }
     // Generate both sides from the parsed declaration. Never paste CLI text into code.
-    // Keep the optional route limit in both artifacts, without embedding the
-    // HTTP path, field or argument names. A stale pairing must fail at load.
-    let bound = helper.route.as_ref().and_then(|route| {
-        let key = &route.bound.as_ref()?.name;
-        route
-            .params
-            .iter()
-            .enumerate()
-            .find(|(_, param)| &param.name == key)
-    });
-    let extra = bound.map_or_else(String::new, |(index, param)| {
-        format!(r#","bound":{{"index":{index},{}}}"#, param.limits_json())
-    });
+    // Order by argument position so rearranging the annotation changes
+    // neither the signature nor the checks. Keep names out of both artifacts.
+    let bounds: Vec<_> = helper
+        .route
+        .iter()
+        .flat_map(|route| {
+            route
+                .params
+                .iter()
+                .enumerate()
+                .filter(|(_, param)| route.bounds.contains_key(&param.name))
+        })
+        .collect();
+    let limits: Vec<_> = bounds
+        .iter()
+        .map(|(index, param)| format!(r#"{{"index":{index},{}}}"#, param.limits_json()))
+        .collect();
+    // Keep the original signature for zero or one limit.
+    let extra = match limits.as_slice() {
+        [] => String::new(),
+        [one] => format!(r#","bound":{one}"#),
+        _ => format!(r#","bounds":[{}]"#, limits.join(",")),
+    };
     let result = helper.result_type.as_deref().expect("pure helper");
     // Use positional labels. Parameter names stay private, including on routes.
     let declaration = format!(
@@ -212,7 +222,7 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
         });
     }
     body.push("assert!(args.next().is_none());".into());
-    if let Some((index, param)) = bound {
+    for (index, param) in bounds {
         if param.text {
             body.push(format!(
                 "assert!(p{index}.len() <= {} && !p{index}.chars().any(char::is_control));",

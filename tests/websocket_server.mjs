@@ -31,7 +31,7 @@ function orders(visitor: string): void {
     console.log("visitor left");
 }
 
-@WEBSOCKET("/table", "tea.v1", seat >= 1 && seat <= 4)
+@WEBSOCKET("/table", "tea.v1", day >= 1 && day <= 366, seat >= 1 && seat <= 4)
 function table(visitor: string, seat: u8, day: u16): void {
     send(visitor, \`Seat \${seat} on day \${day}\`);
     if (const message = nextFull(visitor)) { send(visitor, message); } else (const reason) { console.log(reason); }
@@ -195,7 +195,10 @@ async function checks(server, name) {
   if (native) assert.equal(plain.headers.upgrade, 'websocket')
   await refused(405, '/orders', {}, 'POST')
   await refused(404, '/nothing')
-  for (const query of ['', '?seat=5&day=1', '?seat=0&day=1', '?seat=1&day=1&x=1', '?seat=1&day=70000']) await refused(400, `/table${query}`)
+  for (const query of [
+    '', '?seat=5&day=1', '?seat=0&day=1', '?seat=1&day=1&x=1',
+    '?seat=1&day=0', '?seat=1&day=367', '?seat=1&day=70000',
+  ]) await refused(400, `/table${query}`)
 
   // A function can stay in touch with another service for longer than a
   // request may take.

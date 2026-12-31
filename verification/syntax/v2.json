@@ -686,6 +686,33 @@
       "tests": 0
     },
     {
+      "name": "get-box-quote",
+      "source": [
+        "/// Quote a 500-cent order. Pickup is free. Delivery costs 150 cents per box.",
+        "@GET(\"/boxes\", \"cents\", boxes >= 1 && boxes <= 25, pickup <= 1)",
+        "export function charge(boxes: u16, pickup: u8): u32 {",
+        "    return pickup === 1 ? 500 : 500 + u32(boxes) * 150;",
+        "}",
+        "",
+        "test(charge(1, 0) === 650);",
+        "test(charge(25, 0) === 4250);",
+        "test(charge(25, 1) === 500);",
+        "",
+        "function main(boxes: u16, pickup: u8): void {",
+        "    if (boxes < 1 || boxes > 25 || pickup > 1) {",
+        "        fail(\"Choose 1 to 25 boxes and enter 1 for pickup or 0 for delivery.\");",
+        "    }",
+        "    console.log(charge(boxes, pickup));",
+        "}"
+      ],
+      "args": [
+        "2",
+        "0"
+      ],
+      "stdout": "800\n",
+      "tests": 3
+    },
+    {
       "name": "get-text-query",
       "source": [
         "/// Find a drink by part of its name.",
@@ -1696,6 +1723,66 @@
     }
   ],
   "reject": [
+    {
+      "name": "get-limits-duplicate",
+      "source": [
+        "@GET(\"/range\", \"value\", x >= 1, x <= 3)",
+        "function range(x: u8, y: u16): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "get-limits-excess",
+      "source": [
+        "@GET(\"/range\", \"value\", y >= 1, x <= 256)",
+        "function range(x: u8, y: u16): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "get-limits-unknown",
+      "source": [
+        "@GET(\"/range\", \"value\", x >= 1, missing <= 3)",
+        "function range(x: u8, y: u16): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "get-limits-mixed",
+      "source": [
+        "@GET(\"/range\", \"value\", x >= 1 && y <= 2)",
+        "function range(x: u8, y: u16): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "get-limits-two-strings",
+      "source": [
+        "@GET(\"/range\", \"value\", x.bytes() <= 8, y.bytes() <= 3)",
+        "function range(x: string, y: string): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "get-limits-inverted",
+      "source": [
+        "@GET(\"/range\", \"value\", x <= 5, y >= 8 && y <= 4)",
+        "function range(x: u8, y: u16): u8 { return 1; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
     {
       "name": "get-text-unbounded",
       "source": [

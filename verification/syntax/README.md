@@ -8,6 +8,8 @@ Use the source build below for [sharing a public calculation](../../docs/languag
 
 ## What the examples protect
 
+The [box order](../../examples/box-quote.blasto) limits two inputs on one route. Reject duplicate or unknown inputs, mismatched names joined by `&&`, excessive or inverted ranges and two text inputs.
+
 The [numbered list](../../examples/numbered-items.blasto) checks `entries()` with zero-based positions. Repeating a binding name in the pair must fail.
 
 Each accepted program must print the same answer on native Linux and WebAssembly (WASI). The checks cover typed inputs, functions, booleans, strings, arithmetic, namespaces, tests, interfaces, arrays, conditions, assignments and loops. They include early returns, string interpolation and array methods. In the greeting example a missing guest becomes `friend` because the program supplies that fallback. Mixing text and a number with `+` must fail. Rejected programs must fail `check` with the expected error category and source line. Diagnostic wording can improve.

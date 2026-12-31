@@ -2451,7 +2451,9 @@ input   = name ":" scalar | "@stdin" name ":" "string"
 route   = method "(" string [ "," string [ "," limits ] ] ")"
         | "@WEBSOCKET" "(" string [ "," string ] [ "," limits ] ")"
 method  = "@GET" | "@POST" | "@PUT" | "@PATCH" | "@DELETE" | "@HEAD" | "@OPTIONS"
-limits  = lower [ "&&" upper ] | upper [ "&&" lower ]
+limits  = limit { "," limit }
+limit   = lower [ "&&" upper ] | upper [ "&&" lower ] | text_limit
+text_limit = name "." "bytes" "(" ")" "<=" decimal
 lower   = name ">=" decimal
 upper   = name "<=" decimal
 helper  = [ route ] calculation | signature ":" "void" block | async_calculation

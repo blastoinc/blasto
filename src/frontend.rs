@@ -1581,12 +1581,23 @@ impl<'a> Parser<'a> {
             self.expect("\"")?;
             more = self.take(",");
         }
-        if more {
+        while more {
+            let start = self.rest;
             let name = self.name()?;
+            if route.bounds.contains_key(name) {
+                self.rest = start;
+                return self.error(format!(
+                    "give `{name}` one range, as in {name} >= 1 && {name} <= 3"
+                ));
+            }
             let text = self.take(".");
             if text {
                 if method != "GET" || websocket {
                     return self.error("only GET accepts a text query parameter");
+                }
+                if route.bounds.values().any(|bound| bound.text) {
+                    self.rest = start;
+                    return self.error("use at most one GET text query parameter");
                 }
                 self.expect("bytes")?;
                 self.expect("(")?;
@@ -1631,12 +1642,15 @@ impl<'a> Parser<'a> {
             if text && !matches!(max, Some(1..=4096)) {
                 return self.error("use a GET text limit from 1 through 4096 bytes");
             }
-            route.bound = Some(crate::web::Bound {
-                text,
-                name: name.into(),
-                min: min.unwrap_or(0),
-                max,
-            });
+            route.bounds.insert(
+                name.into(),
+                crate::web::Bound {
+                    text,
+                    min: min.unwrap_or(0),
+                    max,
+                },
+            );
+            more = self.take(",");
         }
         self.expect(")")?;
         Ok(route)
