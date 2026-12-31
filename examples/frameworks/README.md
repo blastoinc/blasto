@@ -60,6 +60,8 @@ Run `npm run test:live` with Chromium to start each app and [check the edit and 
 node live.test.mjs chromium firefox webkit
 ```
 
+Try the same edit in [SolidJS](../web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) from its own npm project.
+
 ### Rebuild the shared kit
 
 For the regular `react`, `vue`, `svelte` and `next` commands, edit [rows.blasto](../browser/client/rows.blasto), update its tests and restart the app.

@@ -1,13 +1,12 @@
-import { defineConfig } from 'vite'
 import blasto from '../../tools/vite-plugin/index.mjs'
 
 // Each command serves one starter and the shared rule. Keep the rule
 // inside the Vite root and restrict access to the files the app uses.
-export default function live(name, plugins = []) {
-  const app = 'frameworks/' + name
-  const cacheDir = 'frameworks/node_modules/.vite-live-' + name
+export default function live(name, plugins = [], project = 'frameworks') {
+  const app = project + '/' + name
+  const cacheDir = project + '/node_modules/.vite-live-' + name
   const rule = 'browser/client/rows.blasto'
-  return defineConfig({
+  return {
     root: '..',
     publicDir: false,
     cacheDir,
@@ -16,7 +15,7 @@ export default function live(name, plugins = []) {
     optimizeDeps: { entries: [app + '/index.html'], exclude: ['svelte'] },
     server: {
       host: '127.0.0.1',
-      fs: { allow: [rule, app, 'frameworks/live.js', 'frameworks/style.css', cacheDir] },
+      fs: { allow: [rule, app, 'frameworks/live.js', project + '/style.css', cacheDir] },
     },
     resolve: { alias: { '../seating.js': '/frameworks/live.js' } },
     plugins: [
@@ -24,7 +23,7 @@ export default function live(name, plugins = []) {
       ...plugins,
       {
         name: 'open-seating',
-        // Vue and Svelte normally look for one dependency copy at the Vite
+        // Vue, Solid and Svelte normally look for one dependency copy at the Vite
         // root. Here node_modules sits beside the app, one level below it.
         enforce: 'post',
         config(config) {
@@ -38,5 +37,5 @@ export default function live(name, plugins = []) {
         },
       },
     ],
-  })
+  }
 }

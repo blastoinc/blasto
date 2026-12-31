@@ -1,6 +1,6 @@
-import { createSignal, onMount } from 'solid-js'
+import { createSignal, onCleanup, onMount } from 'solid-js'
 import { render } from 'solid-js/web'
-import { Blasto } from '../../kit/blasto.mjs'
+import { loadSeating } from '../seating.js'
 import '../../style.css'
 
 function Seating() {
@@ -8,9 +8,17 @@ function Seating() {
   const [rule, setRule] = createSignal()
   const [message, setMessage] = createSignal('Loading…')
 
+  // The plugin replaces the calculation in place. Give Solid a new
+  // reference so it recomputes the result with the current guest count.
+  if (import.meta.hot) {
+    const refresh = () => setRule(current => current && { ...current })
+    import.meta.hot.on('vite:afterUpdate', refresh)
+    onCleanup(() => import.meta.hot.off('vite:afterUpdate', refresh))
+  }
+
   onMount(async () => {
     try {
-      setRule(await Blasto.load())
+      setRule(await loadSeating())
     } catch {
       setMessage('Could not load seating.')
     }
@@ -19,7 +27,7 @@ function Seating() {
   return (
     <main>
       <h1>Plan the seating</h1>
-      <p>Four guests fit in each row.</p>
+      <p>Move the slider to see how many rows you need.</p>
       <label for="guests">Guests: {guests()}</label>
       <input id="guests" type="range" min="1" max="8" value={guests()} disabled={!rule()}
              onInput={event => setGuests(event.currentTarget.valueAsNumber)} />
