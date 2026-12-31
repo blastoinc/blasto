@@ -2,6 +2,8 @@
 
 Open a `.blasto` file to see highlighted code. Hover over a function, start typing its name for completions or press F12 on a call to find its definition. Open the Problems panel to see diagnostics. BlastoSpec files (`.blastospec`) get JSON highlighting and diagnostics only. The server checks specs up to 64 KiB. A server built after 0.8.0 also checks version 5 service specs up to 256 KiB. It marks syntax errors inline and reports schema errors at the start of the file.
 
+With a source build after 0.8.0, open [the market prices](../../examples/market/prices.blasto). Choose **Go to Symbol in Editor** and select `subtotal`. The Outline view also lists `Order` and `pickup`. Change the name of `pickup` and watch the list update before you save. The outline shows top-level declarations in the current file up to 1 MiB.
+
 ## Install the source preview
 
 Use a trusted checkout and a desktop editor compatible with VS Code 1.82 or later. The extension needs a local Blasto build with the `lsp` command. The VSIX includes the language client. Build the compiler separately from the repository root with Rust, Node.js 22 and npm installed.

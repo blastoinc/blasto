@@ -242,19 +242,10 @@ impl Index {
 fn ranges(text: &str, mut sites: Vec<usize>, len: usize) -> impl Iterator<Item = Value> + '_ {
     sites.sort_unstable();
     sites.dedup();
-    let (mut previous, mut line, mut character) = (0, 0, 0);
-    sites.into_iter().map(move |at| {
-        for c in text[previous..at].chars() {
-            if c == '\n' {
-                line += 1;
-                character = 0;
-            } else {
-                character += c.len_utf16();
-            }
-        }
-        previous = at;
-        json!({"start":{"line":line,"character":character},"end":{"line":line,"character":character+len}})
-    })
+    let mut position = super::forward_position(text);
+    sites
+        .into_iter()
+        .map(move |at| json!({"start":position(at),"end":position(at+len)}))
 }
 
 impl Server {

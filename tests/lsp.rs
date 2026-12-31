@@ -179,6 +179,16 @@ function main(): void {
     );
     assert_eq!(spec[0]["range"]["start"]["line"], 1, "{spec}");
     assert!(!spec[0]["message"].as_str().unwrap().is_empty());
+    assert_eq!(
+        server.request(
+            15,
+            "textDocument/documentSymbol",
+            json!({
+                "textDocument":{"uri":"file:///menu.blastospec"}
+            })
+        ),
+        json!([])
+    );
     let update_spec = |version: u32, text: &str| {
         json!({
             "textDocument":{"uri":"file:///menu.blastospec","version":version},
@@ -1999,4 +2009,127 @@ function generic<Ticket>(rows: Ticket[]): void {
     ] {
         assert!(fields(suffix).is_empty(), "{suffix}");
     }
+}
+
+#[test]
+fn outline_lists_the_open_market_helpers_and_their_name_ranges() {
+    let mut server = Server::start();
+    let init = server.request(1, "initialize", json!({}));
+    assert_eq!(init["capabilities"]["documentSymbolProvider"], true);
+    let uri = "file:///market/prices.blasto";
+    let text = include_str!("../examples/market/prices.blasto");
+    open_program(&mut server, uri, text);
+    let params = json!({"textDocument":{"uri":uri}});
+    let items = server.request(2, "textDocument/documentSymbol", params.clone());
+    assert_eq!(items.as_array().unwrap().len(), 3);
+    for (i, (name, kind)) in [("Order", 11), ("subtotal", 12), ("pickup", 12)]
+        .iter()
+        .enumerate()
+    {
+        let symbol = &items[i];
+        assert_eq!(symbol["name"], *name);
+        assert_eq!(symbol["kind"], *kind);
+        assert_eq!(symbol["location"]["uri"], uri);
+        let span = &symbol["location"]["range"];
+        let start = on(uri, text, name)["position"].clone();
+        assert_eq!(span["start"], start);
+        assert_eq!(span["end"]["line"], start["line"]);
+        assert_eq!(
+            span["end"]["character"],
+            start["character"].as_u64().unwrap() + name.len() as u64
+        );
+    }
+    let new = text.replace("pickup", "collect");
+    server.diagnostics(
+        "textDocument/didChange",
+        json!({
+            "textDocument":{"uri":uri,"version":2},"contentChanges":[{"text":new}]
+        }),
+    );
+    let items = server.request(3, "textDocument/documentSymbol", params.clone());
+    assert_eq!(items[2]["name"], "collect");
+
+    let mut large = format!("{text}\n//");
+    large.push_str(&" ".repeat(1024 * 1024 - large.len()));
+    for (version, count) in [(3, 3), (4, 0)] {
+        server.diagnostics(
+            "textDocument/didChange",
+            json!({"textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":large}]}),
+        );
+        let items = server.request(4, "textDocument/documentSymbol", params.clone());
+        assert_eq!(items.as_array().unwrap().len(), count);
+        large.push(' ');
+    }
+}
+
+#[test]
+fn outline_includes_the_body_but_selects_only_the_name() {
+    let mut server = Server::start();
+    server.request(
+        1,
+        "initialize",
+        json!({"capabilities":{"textDocument":{
+            "documentSymbol":{"hierarchicalDocumentSymbolSupport":true}
+        }}}),
+    );
+    let uri = "file:///order.blasto";
+    let text = concat!(
+        "/* 🍎 */ export interface Order { cents: u32; }\r\n",
+        "trait Priced { function cost(): u32; }\r\n",
+        "enum Status { Open, Paid }\r\n",
+        "type Meal = Breakfast | Lunch;\r\n",
+        "export async function shop.order(): Promise<u32> {\r\n",
+        "  if (true) { console.log(\"} function fake() {}\"); }\r\n",
+        "  // interface Hidden {}\r\n",
+        "  return 4;\r\n",
+        "}\r\n",
+        "function function unfinished(",
+    );
+    // Exercise an incomplete, unsaved buffer including a duplicate keyword.
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","version":1,"text":text
+        }}),
+    );
+    let items = server.request(
+        2,
+        "textDocument/documentSymbol",
+        json!({"textDocument":{"uri":uri}}),
+    );
+    let entries = [
+        ("Order", 11, 0, 0),
+        ("Priced", 11, 1, 1),
+        ("Status", 10, 2, 2),
+        ("Meal", 10, 3, 3),
+        ("shop.order", 12, 4, 8),
+        ("unfinished", 12, 9, 9),
+    ];
+    assert_eq!(items.as_array().unwrap().len(), entries.len(), "{items}");
+    for (i, (name, kind, first, last)) in entries.into_iter().enumerate() {
+        let item = &items[i];
+        assert_eq!(item["name"], name);
+        assert_eq!(item["kind"], kind);
+        assert_eq!(item["range"]["start"]["line"], first);
+        assert_eq!(
+            item["range"]["end"],
+            json!({"line":last,
+            "character":text.lines().nth(last).unwrap().encode_utf16().count()})
+        );
+        let start = on(uri, text, name)["position"].clone();
+        assert_eq!(item["selectionRange"]["start"], start);
+        assert_eq!(
+            item["selectionRange"]["end"],
+            json!({"line":first,
+            "character":start["character"].as_u64().unwrap()+name.len() as u64})
+        );
+    }
+    assert_eq!(
+        items[0]["range"]["start"],
+        on(uri, text, "export interface")["position"]
+    );
+    assert_eq!(
+        items[4]["range"]["start"],
+        on(uri, text, "export async")["position"]
+    );
 }
