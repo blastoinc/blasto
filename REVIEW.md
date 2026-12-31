@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep one chat tab open while the other server restarts
+
+Start [two copies of the studio](examples/chat/README.md#keep-the-room-open-during-a-restart) on one computer with `--shared`. Stop Maya’s server. Owen can still post a reply. After a restart on the same port, Maya sees the reply once and keeps her draft. The default room still lives in memory. The single-server `--save` option keeps its own file.
+
+The [two-process check](examples/chat/test.mjs) first accepted two copies of a simultaneous duplicate. The shared room now checks the latest committed note with Blasto under a SQLite write lock. In a separate run of 24 races, exactly one copy won each time. Both streams agreed on order. A restart restored the last 20 notes. The [browser checks](examples/chat/browser.mjs) passed in Chromium, Firefox and Playwright WebKit. This local demo has no user accounts. Keep the directory private and use made-up messages.
+
 ## Jump to a calculation in an open file
 
 In [the market prices](examples/market/prices.blasto), choose **Go to Symbol in Editor** and select `subtotal`. The language server lists `Order`, `subtotal` and `pickup` from the open text, including unsaved changes. It reads top-level declarations in one Blasto file up to 1 MiB. An unfinished body can hide a later declaration until you close the brace.

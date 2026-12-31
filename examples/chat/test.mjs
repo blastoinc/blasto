@@ -168,3 +168,112 @@ test('bound send bursts and the number of readers and writers', async t => {
   assert.equal((await closed)[0], 1008)
   assert.ok((await post(writers[1], 'Still here.')).id)
 })
+
+const sharedTest = { skip: Number(process.versions.node.split('.')[0]) < 24 }
+
+test('two processes share one order and reject a simultaneous duplicate', sharedTest, async t => {
+  const { fork } = await import('node:child_process')
+  const shared = directory(t)
+  const first = await openRoom({ shared })
+  const child = fork(new URL('replica.fixture.mjs', import.meta.url), [shared])
+  try {
+    const [url] = await Promise.race([
+      once(child, 'message'),
+      once(child, 'exit').then(() => { throw new Error('Second server stopped during startup') }),
+    ])
+    const left = await stream(first.url)
+    const right = await stream(url)
+    assert.deepEqual(await left(), { type: 'snapshot', id: '', data: [] })
+    assert.deepEqual(await right(), { type: 'snapshot', id: '', data: [] })
+    const maya = await writer(first.url)
+    const other = await writer(url)
+    const attempts = await Promise.all([post(maya, '  Blue?  '), post(other, 'Blue?')])
+    assert.equal(attempts.filter(item => item.id).length, 1)
+    assert.match(attempts.find(item => item.error).error, /just sent/)
+    const opening = attempts.find(item => item.id)
+    const note = await left()
+    assert.equal(note.type, 'note')
+    assert.equal(note.id, opening.id)
+    assert.deepEqual(await right(), note)
+
+    // The second server may have committed a note since the last poll.
+    const second = await post(other, 'Yes', 'Owen')
+    const third = await post(maya, 'Thanks')
+    const reconnect = await stream(url, opening.id)
+    for (const { id } of [second, third]) {
+      assert.ok(id)
+      const sent = await left()
+      assert.equal(sent.id, id)
+      assert.deepEqual(await right(), sent)
+      assert.deepEqual(await reconnect(), sent)
+    }
+    const fourth = await post(other, 'See you soon', 'Owen')
+    assert.equal((await left()).id, fourth.id)
+    assert.equal((await right()).id, fourth.id)
+    assert.equal((await reconnect()).id, fourth.id)
+  } finally {
+    await first.close()
+    if (child.connected) {
+      const exit = once(child, 'exit')
+      child.disconnect()
+      await exit
+    }
+  }
+})
+
+test('shared history survives restart, drops expired notes and recovers after a lock', sharedTest, async t => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const shared = directory(t)
+  const room = await openRoom({ shared })
+  const ids = []
+  try {
+    for (let i = 0; i < 3; i++) {
+      const ws = await writer(room.url)
+      for (let j = 0; j < 7; j++) ids.push((await post(ws, 'Kiln ' + ids.length)).id)
+    }
+    assert.ok(ids.every(Boolean))
+  } finally {
+    await room.close()
+  }
+  const next = await openRoom({ shared })
+  try {
+    const read = await stream(next.url, ids[0])
+    const snapshot = await read()
+    assert.equal(snapshot.type, 'snapshot')
+    assert.deepEqual(snapshot.data.map(item => item.id), ids.slice(1))
+    const ws = await writer(next.url)
+    const db = new DatabaseSync(join(shared, 'studio.sqlite'))
+    try {
+      db.exec('BEGIN IMMEDIATE')
+      assert.match((await post(ws, 'Still here?')).error, /save/)
+    } finally {
+      db.close()
+    }
+    const accepted = await post(ws, 'Still here?')
+    assert.ok(accepted.id)
+    assert.equal((await read()).id, accepted.id)
+  } finally {
+    await next.close()
+  }
+})
+
+test('shared mode rejects mixed settings and malformed saved notes', sharedTest, async t => {
+  const { DatabaseSync } = await import('node:sqlite')
+  const shared = directory(t)
+  await assert.rejects(openRoom({ shared, folder: shared }), /one history mode/)
+  await assert.rejects(openRoom({ shared: 'history' }), /absolute path/)
+  const room = await openRoom({ shared })
+  try {
+    const db = new DatabaseSync(join(shared, 'studio.sqlite'))
+    try {
+      db.prepare('INSERT INTO studio (id, notes) VALUES (1, ?)').run('[{}]')
+    } finally {
+      db.close()
+    }
+    assert.equal((await fetch(room.url + '/events')).status, 503)
+    assert.match((await post(await writer(room.url), 'Oops')).error, /save/)
+  } finally {
+    await room.close()
+  }
+  await assert.rejects(openRoom({ shared }), /Invalid saved note/)
+})

@@ -5,18 +5,35 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { openRoom } from './server.mjs'
 
-test('two tabs exchange plain text and reconnect without duplicating a note', { timeout: 90000 }, async t => {
+test('two tabs exchange plain text and reconnect without duplicating a note', { timeout: 90000 },
+  t => exchange(t, false))
+test('a second server accepts notes while the first restarts', {
+  timeout: 90000, skip: Number(process.versions.node.split('.')[0]) < 24,
+}, t => exchange(t, true))
+
+async function exchange(t, shared) {
   const folder = mkdtempSync(join(tmpdir(), 'studio-'))
-  let room = await openRoom({ folder })
-  const { url } = room
+  const options = shared ? { shared: folder } : { folder }
+  let room, peer
   t.after(async () => {
-    await room.close()
+    await room?.close()
+    await peer?.close()
     rmSync(folder, { recursive: true, force: true })
   })
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  room = await openRoom(options)
+  if (shared) peer = await openRoom(options)
+  const { url } = room
+  const engines = { chromium, firefox, webkit }
+  const engine = process.env.BLASTO_CHAT_BROWSER || 'chromium'
+  assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
+  const browser = await engines[engine].launch({
+    executablePath: process.env[engine.toUpperCase() + '_PATH'],
+    ...(engine === 'chromium' && { chromiumSandbox: true }),
+  })
+  t.diagnostic(engine + ' ' + browser.version())
   t.after(() => browser.close())
   const errors = []
   const context = await browser.newContext()
@@ -25,7 +42,7 @@ test('two tabs exchange plain text and reconnect without duplicating a note', { 
   await owen.setViewportSize({ width: 360, height: 700 })
   for (const page of [maya, owen]) {
     page.on('pageerror', error => errors.push(error.message))
-    await page.goto(url)
+    await page.goto(page === owen && shared ? peer.url : url)
     await page.getByText('Connected', { exact: true }).waitFor()
   }
   await owen.getByLabel('Posting as').selectOption({ label: 'Owen' })
@@ -47,13 +64,19 @@ test('two tabs exchange plain text and reconnect without duplicating a note', { 
   await maya.getByText('Connecting…', { exact: true }).waitFor()
   assert.ok(await maya.getByRole('button').isDisabled())
 
-  room = await openRoom({ folder, port: Number(new URL(url).port) })
-  const visitor = new WebSocket(url + '/send', { origin: url })
+  const restart = () => openRoom({ ...options, port: Number(new URL(url).port) })
+  if (!shared) room = await restart()
+  const visitorUrl = peer?.url ?? url
+  const visitor = new WebSocket(visitorUrl + '/send', { origin: visitorUrl })
   await once(visitor, 'open')
   const reply = once(visitor, 'message')
   visitor.send(JSON.stringify({ author: 'Owen', text: 'The kiln is ready.' }))
   assert.ok(JSON.parse((await reply)[0]).id)
   visitor.close()
+  if (shared) {
+    await owen.getByText('The kiln is ready.', { exact: true }).waitFor()
+    room = await restart()
+  }
   for (const page of [maya, owen]) await page.getByText('Connected', { exact: true }).waitFor()
   assert.equal(await maya.getByRole('textbox').inputValue(), 'See you tomorrow')
   await maya.getByRole('textbox').press('Enter')
@@ -63,4 +86,4 @@ test('two tabs exchange plain text and reconnect without duplicating a note', { 
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
   }
   assert.deepEqual(errors, [])
-})
+}

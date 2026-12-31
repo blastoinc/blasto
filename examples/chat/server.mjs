@@ -17,9 +17,29 @@ function event(response, type, id, data) {
   response.write(`event: ${type}\nid: ${id}\ndata: ${JSON.stringify(data)}\n\n`)
 }
 
-export async function openRoom({ port = 0, folder } = {}) {
-  const room = history(folder)
-  const streams = new Set()
+export async function openRoom({ port = 0, folder, shared } = {}) {
+  if (shared !== undefined && folder !== undefined) throw new Error('Choose one history mode.')
+  const room = shared === undefined ? history(folder) : (await import('./shared.mjs')).sharedHistory(shared)
+  const streams = new Map()
+
+  // Use the same cursor for a reconnect, a local write and a peer update.
+  // A new reader needs a snapshot. An empty cursor has seen the empty room.
+  function deliver(res, notes) {
+    const last = streams.get(res)
+    const latest = notes.at(-1)?.id ?? ''
+    if (last === latest) return
+    const index = notes.findIndex(note => note.id === last)
+    if (last !== '' && index < 0) {
+      event(res, 'snapshot', latest, notes)
+    } else {
+      for (const note of notes.slice(index + 1)) event(res, 'note', note.id, note)
+    }
+    streams.set(res, latest)
+  }
+  function publish(notes) {
+    for (const res of streams.keys()) deliver(res, notes)
+  }
+
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false })
   let host
   const local = req => req.headers.host === host && req.method === 'GET' &&
@@ -37,11 +57,17 @@ export async function openRoom({ port = 0, folder } = {}) {
     if (asset) return res.writeHead(200, { 'Content-Type': asset.type + '; charset=utf-8' }).end(asset.body)
     if (req.url !== '/events') return res.writeHead(404).end()
     if (streams.size >= 8) return res.writeHead(503).end()
+    let notes
+    try {
+      notes = room.read()
+    } catch {
+      return res.writeHead(503).end()
+    }
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8' })
     res.write('retry: 1500\n\n')
-    streams.add(res)
+    streams.set(res, req.headers['last-event-id'] || undefined)
     res.on('close', () => streams.delete(res))
-    room.resume(req.headers['last-event-id'], (type, id, data) => event(res, type, id, data))
+    deliver(res, notes)
   })
 
   server.maxConnections = 32
@@ -78,17 +104,31 @@ export async function openRoom({ port = 0, folder } = {}) {
         }
         const { error, note } = result
         if (error) return ws.send(JSON.stringify({ error }))
-        for (const stream of streams) event(stream, 'note', note.id, note)
+        publish(result.notes)
         ws.send(JSON.stringify({ id: note.id }))
       })
     })
   })
 
-  server.listen(port, '127.0.0.1')
-  await once(server, 'listening')
+  try {
+    server.listen(port, '127.0.0.1')
+    await once(server, 'listening')
+  } catch (error) {
+    room.close?.()
+    throw error
+  }
   host = '127.0.0.1:' + server.address().port
+  const poll = shared === undefined ? undefined : setInterval(() => {
+    if (!streams.size) return
+    try {
+      publish(room.read())
+    } catch {
+      // Reconnect from the last delivered ID instead of showing a stale feed.
+      for (const res of streams.keys()) res.destroy()
+    }
+  }, 100)
   const timer = setInterval(() => {
-    for (const res of streams) {
+    for (const res of streams.keys()) {
       if (!res.write(': keep-alive\n\n')) res.destroy()
     }
     for (const ws of sockets.clients) {
@@ -104,7 +144,9 @@ export async function openRoom({ port = 0, folder } = {}) {
     close() {
       if (!server.listening) return
       clearInterval(timer)
-      for (const res of streams) res.end()
+      clearInterval(poll)
+      room.close?.()
+      for (const res of streams.keys()) res.end()
       for (const ws of sockets.clients) ws.terminate()
       sockets.close()
       const closed = once(server, 'close')
@@ -116,7 +158,22 @@ export async function openRoom({ port = 0, folder } = {}) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const folder = process.argv.includes('--save') ? fileURLToPath(new URL('history/', import.meta.url)) : undefined
-  const { url } = await openRoom({ port: 3131, folder })
+  const args = process.argv.slice(2)
+  let options = { port: 3131 }
+  if (args[0] === '--shared' && (args.length === 2 || args.length === 3)) {
+    options = { shared: args[1] }
+    if (args.length === 3) {
+      const port = Number(args[2])
+      if (!/^[0-9]+$/.test(args[2]) || port < 1024 || port > 65535) {
+        throw new Error('Choose a port between 1024 and 65535.')
+      }
+      options.port = port
+    }
+  } else if (args.length === 1 && args[0] === '--save') {
+    options.folder = fileURLToPath(new URL('history/', import.meta.url))
+  } else if (args.length) {
+    throw new Error('Use --save or --shared /absolute/path/to/private-directory [port].')
+  }
+  const { url } = await openRoom(options)
   console.log('Open two tabs at ' + url)
 }
