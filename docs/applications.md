@@ -61,7 +61,7 @@ Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboa
 
 To [share notes in two tabs](../examples/chat/README.md), send a draft over a WebSocket and listen for server-sent events. The example runs on one computer with pretend guests. Use the restart test to check saved history and a draft.
 
-[Cancel a price stream](../tools/async-io/README.md) while a local server is sending it. JavaScript closes the HTTP connection and Blasto checks each price. A running Wasm call finishes before cancellation can take effect.
+[Cancel a price stream](../tools/async-io/README.md) while a local server is sending it. JavaScript closes the HTTP connection and Blasto checks each price. A running Wasm call finishes before cancellation can take effect. On Linux, [cancel a native price request](../tools/async-io/README.md#cancel-a-native-price-request-on-linux) while a second order finishes.
 
 ## Connect a host application
 

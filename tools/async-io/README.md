@@ -69,3 +69,31 @@ node --test test.mjs
 ```
 
 The 13 Blasto assertions run on each target. The [16 network tests](test.mjs) use real loopback sockets. They check interrupted responses while waiting for headers, reading the body or awaiting a progress callback, plus timeout, broken connections, bad data, both read limits and a successful split price.
+
+## Cancel a native price request on Linux
+
+A cashier starts a 500-cent order with 20% off. That order pauses after a subtotal of **400 cents**. A second order arrives for 250 cents with 10% off. The cashier can finish the second order for **225 cents** while the first is waiting. Cancelling the first read closes its socket and discards the partial order.
+
+The [Python reader](native/quotes.py) uses asyncio for the socket and calls [the native Blasto calculation](../../examples/native/price.blasto) for each discount. The [five checks](native/check.py) use private Linux socket pairs, with no listening port or external service. Use Python 3.11 or newer, Node 22 or newer and a Rust toolchain on Linux. Run from the repository root with a source build after 0.8.0.
+
+```sh
+rustup target add wasm32-wasip1
+cargo build --release --locked
+target/release/blasto test examples/native/price.blasto
+target/release/blasto test examples/native/price.blasto --target wasm32-wasip1
+python3 -I tools/async-io/native/check.py --blasto target/release/blasto
+```
+
+### Read a complete order
+
+Send one to 64 ASCII lines of `cents,discount` with LF endings. Finish with `END` and LF, then close the sending half of the socket. For example, this order totals **625 cents**.
+
+```text
+500,20
+250,10
+END
+```
+
+Use 0 through 4,294,967,295 cents and a discount from 0 through 100. Leave out spaces, signs and extra leading zeros. The [binding](../../examples/desktop/blasto_price.py) checks each range before the native call. Python adds the rounded prices and only returns the total after a clean end of stream. A missing end marker, trailing bytes or a bad price fails the batch. Treat progress updates as provisional.
+
+Give `quote_batch` a dedicated connected stream socket and a trusted `Price` instance. Use an outer `with` for the socket in case the task never starts. Once running, the reader closes it on success, failure or cancellation. Set an overall deadline with `asyncio.timeout` and await a cancelled task before leaving the caller. Cancellation takes effect at a wait, including between rows. Keep the synchronous progress callback and the native calculation short. Neither can be interrupted in progress.
