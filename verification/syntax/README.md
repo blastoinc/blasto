@@ -46,7 +46,7 @@ The [market example](../../examples/market/) uses a local library for an interfa
 
 The [guarded match](../../examples/match-guards.blasto) checks a group size before assigning a table. A guard can fail, so an arm with a guard alone cannot cover a case.
 
-The [price example](../../examples/priced.blasto) uses a helper with `<T extends Priced>` after 0.8.0. The cases check two different records and reject missing or mistyped prices.
+The [price example](../../examples/priced.blasto) uses a helper with `<T extends Priced>` after 0.8.0. The cases check two different records and reject missing or mistyped prices. The [shipping example](../../examples/shipping.blasto) checks two explicit implementations of one trait. The cases reject a missing method, a wrong result and an interface without `implements`.
 
 The cases for [more kinds of values](../../docs/language/types.md) need a source build after 0.6.0. They run floats, bytes, maps, sets, enums, `match` and type parameters. A `match` that forgets a case, a float mixed with a whole number and a map read without a fallback must fail. One case uses the new words as ordinary names.
 

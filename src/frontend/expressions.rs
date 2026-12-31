@@ -844,6 +844,9 @@ impl<'a> Parser<'a> {
             let mut probe = self.look_ahead();
             probe.expect(".")?;
             let member = probe.ident()?;
+            if let Some(call) = self.trait_call(name, member)? {
+                return Ok(call);
+            }
             // A local can share a library name. Resolve html.charAt(i) as
             // an instance method while leaving html.escape(text) static.
             // The operand of await (or a saved promise) is a helper call.

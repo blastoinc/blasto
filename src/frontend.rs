@@ -26,6 +26,7 @@ mod statements;
 mod stdlib;
 mod tasks;
 mod test_ranges;
+mod traits;
 mod types;
 
 use crate::error_help::Hint;
@@ -128,6 +129,7 @@ pub struct Translation {
     /// Map requests retain the parser's call and named callback sites.
     pub(crate) helper_refs: Vec<(String, usize)>,
     pub records: Vec<Record>,
+    pub(crate) traits: Vec<traits::Trait>,
     pub enums: Vec<Enum>,
     /// Uses floats, bytes, collections, enums, match, type parameters or
     /// values inside other values.
@@ -497,6 +499,8 @@ fn generate(source: &str, mode: Mode, probe: Option<FixProbe>) -> Parsed<Transla
 // On the first pass, remember which arguments take records. The second pass
 // can then borrow a record even when the helper is declared after the call.
 struct HelperSignature {
+    // Exact input and scalar result for a possible trait implementation.
+    method: Option<(String, String)>,
     task_compatible: bool,
     asynchronous: bool,
     borrow: Vec<bool>,
@@ -574,7 +578,9 @@ fn generate_with_text(
             continue;
         }
         let line = parser.line();
-        if parser.at_word("interface") || parser.starts_exported_interface() {
+        if parser.at_word("trait") {
+            parser.trait_declaration(&mut output, doc_tests)?;
+        } else if parser.at_word("interface") || parser.starts_exported_interface() {
             parser.record(&mut output, doc_tests)?;
         } else if parser.starts_enum() {
             parser.enumeration(&mut output, doc_tests)?;
@@ -1003,6 +1009,7 @@ trait BlastoField_{field}<V> {{ fn blasto_field_{field}(&self) -> &V; }}"#));
         output.edits = parser.edits;
     }
     output.source_lines = source.lines().map(String::from).collect();
+    output.traits = parser.traits;
     Ok(output)
 }
 
@@ -1221,6 +1228,8 @@ struct Parser<'a> {
     type_params: Vec<&'a str>,
     key_params: Vec<&'a str>,
     // A helper can require a named set of fields on a type parameter.
+    traits: Vec<traits::Trait>,
+    receivers: Vec<(&'a str, &'a str)>,
     field_bounds: Vec<(&'a str, &'a str)>,
     in_signature: bool,
     discovered_signatures: Signatures,
@@ -1310,6 +1319,8 @@ impl<'a> Parser<'a> {
             mutates: false,
             type_params: Vec::new(),
             key_params: Vec::new(),
+            traits: Vec::new(),
+            receivers: Vec::new(),
             field_bounds: Vec::new(),
             in_signature: false,
             discovered_signatures: HashMap::new(),
@@ -1911,6 +1922,15 @@ impl<'a> Parser<'a> {
                 self.discovered_signatures.insert(
                     name.to_owned(),
                     HelperSignature {
+                        method: (name.contains('.')
+                            && !self.in_library()
+                            && !asynchronous
+                            && self.type_params.is_empty()
+                            && params.len() == 1
+                            && params[0].record()
+                            && returned_function.is_none()
+                            && scalar_type(&ty))
+                        .then(|| (params[0].ty.to_string(), ty.to_string())),
                         task_compatible: !asynchronous
                             && scalar_type(&ty)
                             && params.len() == 1
@@ -1976,6 +1996,18 @@ impl<'a> Parser<'a> {
             }
             (Some(ty), pure)
         };
+        for p in &params {
+            if let Some(param) =
+                p.ty.strip_prefix('$')
+                    .filter(|_| !p.list && p.callback.is_none())
+            {
+                if let Some(&(_, bound)) = self.field_bounds.iter().find(|(key, _)| *key == param) {
+                    if self.has_trait(bound) {
+                        self.receivers.push((p.name, bound));
+                    }
+                }
+            }
+        }
         self.in_signature = false;
         let result = result.as_deref();
         if let Some(route) = &mut route {
@@ -2128,6 +2160,7 @@ impl<'a> Parser<'a> {
                 pure,
             });
         }
+        self.receivers.clear();
         self.field_bounds.clear();
         Ok(())
     }

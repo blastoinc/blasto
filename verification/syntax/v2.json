@@ -1511,6 +1511,72 @@
       "args": [],
       "stdout": "250\n600\n",
       "tests": 2
+    },
+    {
+      "name": "shipping-trait",
+      "source": [
+        "trait Shipping {",
+        "    quote(): u32;",
+        "}",
+        "",
+        "interface Pickup implements Shipping {",
+        "    fee: u32;",
+        "}",
+        "",
+        "interface Delivery implements Shipping {",
+        "    boxes: u32;",
+        "}",
+        "",
+        "function Pickup.quote(item: Pickup): u32 {",
+        "    return item.fee;",
+        "}",
+        "",
+        "function Delivery.quote(item: Delivery): u32 {",
+        "    return item.boxes * 150;",
+        "}",
+        "",
+        "/// Add the shipping charge to a price in cents.",
+        "function total<T extends Shipping>(item: T, price: u32): u32 {",
+        "    return price + item.quote();",
+        "}",
+        "",
+        "test(total({ fee: 0 }, 500) === 500);",
+        "test(total({ boxes: 2 }, 500) === 800);",
+        "",
+        "function main(): void {",
+        "    const pickup: Pickup = { fee: 0 };",
+        "    const delivery: Delivery = { boxes: 2 };",
+        "    console.log(total(pickup, 500));",
+        "    console.log(total(delivery, 500));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "500\n800\n",
+      "tests": 2
+    },
+    {
+      "name": "shadowed-trait-receiver",
+      "source": [
+        "trait Ticket { label(): string; }",
+        "function show<T extends Ticket>(x: T, local: boolean): string {",
+        "    if (local) {",
+        "        const x: Pass = { seat: \"B\" };",
+        "        return x.label();",
+        "    }",
+        "    return x.label();",
+        "}",
+        "function x.label(): string { return \"namespace\"; }",
+        "interface Pass implements Ticket { seat: string; }",
+        "function Pass.label(p: Pass): string { return p.seat; }",
+        "function main(): void {",
+        "    const p: Pass = { seat: \"A\" };",
+        "    console.log(show(p, true));",
+        "    console.log(show(p, false));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "namespace\nA\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -3843,6 +3909,42 @@
       ],
       "code": "parse",
       "line": 1
+    },
+    {
+      "name": "reject-missing-method",
+      "source": [
+        "trait Shipping { quote(): u32; }",
+        "interface Pickup implements Shipping { fee: u32; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-result",
+      "source": [
+        "trait Shipping { quote(): u32; }",
+        "interface Pickup implements Shipping { fee: u32; }",
+        "function Pickup.quote(item: Pickup): boolean { return true; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-implicit-trait",
+      "source": [
+        "trait Shipping { quote(): u32; }",
+        "interface Pickup { fee: u32; }",
+        "function Pickup.quote(item: Pickup): u32 { return item.fee; }",
+        "function price<T extends Shipping>(item: T): u32 { return item.quote(); }",
+        "function main(): void {",
+        "    const p: Pickup = { fee: 1 };",
+        "    console.log(price(p));",
+        "}"
+      ],
+      "code": "compile",
+      "line": 7
     }
   ]
 }

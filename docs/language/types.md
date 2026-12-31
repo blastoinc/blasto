@@ -430,6 +430,58 @@ Read `T extends Priced` as “every item must have the fields in `Priced`.” Th
 
 Use a visible interface with required fields of type string, boolean, float or integer. Leave out optional and nullable fields, type parameters and the names `length` and `size`. This form works on helper type parameters only.
 
+## Require a method on a type parameter
+
+Pickup is free and delivery costs 150 cents per box. The same order costs 500 cents for pickup or 800 cents for two boxes. Try [shipping.blasto](../../examples/shipping.blasto) with a source build after 0.8.0.
+
+```blasto
+trait Shipping {
+    quote(): u32;
+}
+
+interface Pickup implements Shipping {
+    fee: u32;
+}
+
+interface Delivery implements Shipping {
+    boxes: u32;
+}
+
+function Pickup.quote(item: Pickup): u32 {
+    return item.fee;
+}
+
+function Delivery.quote(item: Delivery): u32 {
+    return item.boxes * 150;
+}
+
+/// Add the shipping charge to a price in cents.
+function total<T extends Shipping>(item: T, price: u32): u32 {
+    return price + item.quote();
+}
+
+test(total({ fee: 0 }, 500) === 500);
+test(total({ boxes: 2 }, 500) === 800);
+
+function main(): void {
+    const pickup: Pickup = { fee: 0 };
+    const delivery: Delivery = { boxes: 2 };
+    console.log(total(pickup, 500));
+    console.log(total(delivery, 500));
+}
+```
+
+```output
+500
+800
+```
+
+The trait names a calculation. Each interface chooses it with `implements Shipping`. Write a helper named after each interface and method, such as `Pickup.quote`. Its only input is the record. Its result must match the trait. A helper with the right name alone does not opt a record in.
+
+In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. A local variable with the same name hides the parameter. In that scope, a call such as `item.quote()` refers to the ordinary namespaced helper. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
+
+Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name, empty parentheses and a scalar result. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface, extra method arguments and async methods.
+
 ## Work with bytes
 
 `bytes` holds raw data. Each byte is a number from 0 to 255. The word `Café` has four letters and five bytes.

@@ -202,7 +202,10 @@ impl<'a> Parser<'a> {
             let name = self.name()?;
             let problem = if !name.starts_with(|c: char| c.is_ascii_uppercase()) {
                 "start a type parameter with an uppercase letter, as in `T`".to_owned()
-            } else if matches!(name, "Map" | "Set") || self.is_declared_type(name) {
+            } else if matches!(name, "Map" | "Set")
+                || self.is_declared_type(name)
+                || self.has_trait(name)
+            {
                 format!("`{name}` already names a type. Choose another name such as `T`")
             } else if self.type_params.contains(&name) {
                 format!("duplicate type parameter `{name}`")
@@ -222,7 +225,12 @@ impl<'a> Parser<'a> {
                 self.expect("extends")?;
                 let offset = self.offset();
                 let interface = self.name()?;
-                if self.owned {
+                if self.has_trait(interface) {
+                    if self.in_library() || self.export_types.is_some() {
+                        return self
+                            .error("use a trait bound in a private helper in the entry file");
+                    }
+                } else if self.owned {
                     let Some(record) = self.visible_records.iter().find(|r| r.name == interface)
                     else {
                         return self.error(format!(
@@ -239,7 +247,9 @@ impl<'a> Parser<'a> {
                         return self.error("use a plain interface with required scalar fields other than length and size after `extends`");
                     }
                 }
-                self.use_type(interface, offset);
+                if !self.has_trait(interface) {
+                    self.use_type(interface, offset);
+                }
                 self.field_bounds.push((name, interface));
                 self.uses.field_bounds = true;
             }
@@ -267,7 +277,11 @@ impl<'a> Parser<'a> {
                 if let Some((_, interface)) =
                     self.field_bounds.iter().find(|(param, _)| param == name)
                 {
-                    if let Some(record) = self.record_types.iter().find(|r| r.name == *interface) {
+                    if self.has_trait(interface) {
+                        result.push_str(&format!(" + BlastoTrait_{interface}"));
+                    } else if let Some(record) =
+                        self.record_types.iter().find(|r| r.name == *interface)
+                    {
                         for (field, ty) in &record.fields {
                             result.push_str(&format!(
                                 " + BlastoField_{field}<{}>",
