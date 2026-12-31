@@ -2247,3 +2247,42 @@ function callback(make: (price: u32) => Other) {
         assert!(fields(site).is_empty(), "{site}");
     }
 }
+
+#[test]
+fn editor_does_not_follow_the_outer_helper_inside_a_shadowing_arrow() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///arrow.blasto";
+    let text = r#"interface Row { price: u32; }
+interface Other { title: string; }
+function make(): Row { return { price: 1 }; }
+function show(): void {
+    const read = (make: () => Other): Other => {
+        const row = make();
+        console.log(row.price);
+        return row.title;
+    };
+    const outer = make();
+    console.log(outer.price);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let hidden = on(uri, text, "price);");
+    let fields = server.request(2, "textDocument/completion", hidden.clone());
+    assert_eq!(fields, json!([]));
+    for method in ["textDocument/hover", "textDocument/definition"] {
+        assert!(server.request(3, method, hidden.clone()).is_null());
+    }
+    let outer = on(uri, text, "price);\n}");
+    let fields = server.request(4, "textDocument/completion", outer.clone());
+    assert_eq!(fields[0]["detail"], "price: u32");
+    let def = server.request(5, "textDocument/definition", outer);
+    assert_eq!(
+        def["range"]["start"],
+        on(uri, text, "price: u32")["position"]
+    );
+}

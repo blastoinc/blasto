@@ -77,6 +77,7 @@ fn binding<'a>(
             if (1..i).any(|j| {
                 at(j) == helper
                     && ((j < body && at(j + 1) == ":")
+                        || (j >= body && possible_binding(&function[..i], j))
                         || (matches!(at(j - 1), "let" | "const")
                             && boundary(&function[j..i], &[]).is_none()))
             }) {
