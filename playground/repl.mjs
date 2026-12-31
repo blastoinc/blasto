@@ -35,14 +35,14 @@ async function evaluate(command, addition, expression) {
   const source = program(addition, expression);
   if (Buffer.byteLength(source) > limit) throw new Error('Program exceeds 32 KiB.');
   const result = await execute(command, source);
+  if (command !== 'check') process.stdout.write(result.stdout);
   if (result.stderr) console.error(result.stderr.trimEnd());
   if (!result.ok) {
     if (!terminal) process.exitCode = 1;
     return;
   }
   if (addition) entries.push(addition);
-  if (command !== 'check') process.stdout.write(result.stdout);
-  else if (terminal) console.log('Saved.');
+  if (command === 'check' && terminal) console.log('Saved.');
 }
 
 async function accept(line) {

@@ -37,3 +37,11 @@ test('commands are local and oversized input cannot be saved', () => {
   assert.match(result.stderr, /exceeds 32 KiB/);
   assert.match(result.stderr, /unfinished entry/);
 });
+
+test('show failed tests, retain the failure status and let the next command run', () => {
+  const result = session([
+    ':def test(1 === 2);', ':test', ':undo', ':def test(1 === 1);', ':test',
+  ], 1);
+  assert.match(result.stdout, /0 passed, 1 failed/);
+  assert.match(result.stdout, /1 passed, 0 failed/);
+});
