@@ -38,11 +38,10 @@ pub(super) fn after_dot<'a>(
     // Bound the number of declarations a request can follow across files.
     const MAX_FIELDS: usize = 8;
     let mut root = dot - 1;
-    while root > 0 && words[root - 1].text == "." {
+    while root > 0 && words[root - 1].text == "." && words[root - 1].end() == words[root].start {
         let parent = root.checked_sub(2)?;
         if dot - 1 - parent > 2 * MAX_FIELDS
             || words[parent].end() != words[root - 1].start
-            || words[root - 1].end() != words[root].start
             || !words[parent]
                 .text
                 .starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
