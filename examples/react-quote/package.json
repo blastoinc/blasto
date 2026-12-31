@@ -6,7 +6,8 @@
     "dev": "node dev.mjs",
     "check": "node ../../tools/http-client/generate.mjs ../../tools/http-client/menu.blasto v2 --check menu.ts && tsc --noEmit",
     "start": "npm run check && node server.mjs",
-    "test": "npm run check && node --test test.mjs"
+    "test": "npm run check && node --test test.mjs",
+    "test:watch": "node --test watch.test.mjs"
   },
   "dependencies": {
     "react": "19.3.1",
