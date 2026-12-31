@@ -46,6 +46,10 @@ The [Flutter example](examples/flutter/README.md) passed 606 prices in the Dart 
 
 The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. The desktop package also passed all five tests under Xvfb, including keyboard input. These adapters cover the example signature. Other signatures and operating systems need separate checks.
 
+## Check the Expo build dependency
+
+The [Expo example](examples/expo/README.md) pins minimatch 11.0.31 for @expo/fingerprint to address two advisories on 10.2.6. The example's npm audit found zero issues after the change. Fingerprinting path filters, Android and iOS exports, and the web touch and keyboard checks passed. Revisit the override when Expo updates its supported range.
+
 ## Check the dependencies of the additional web starters
 
 The [web starters](examples/web-more/README.md) pin indirect dependencies under five build tools. A clean install and npm audit for that folder reported zero known advisories after the update. Production builds and Chromium interaction tests passed for all four. These pins include major version changes. Recheck the overrides with each parent update.

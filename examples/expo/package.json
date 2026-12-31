@@ -21,5 +21,10 @@
   },
   "devDependencies": {
     "playwright": "1.66.1"
+  },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "11.0.31"
+    }
   }
 }
