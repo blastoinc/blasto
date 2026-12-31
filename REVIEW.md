@@ -20,6 +20,12 @@ Astro sent a full reload on the save after a compiler error. That reset the slid
 
 The [debugger checks](tools/debugger/test.py) cover breakpoints during both commands, repeated and recursive calls, generic helpers and unchanged overflow locations. Each named call gets a new number, so a second helper on the same line cannot take the place of the first. The stack shows each caller’s last available stop. Only the current call exposes values. This still needs a small trusted native program.
 
+## Read two cups at a time
+
+The [SQLite builder](tools/sql-builder/README.md#read-the-next-page) can order a filtered query by a column in the schema. When the matching IDs arrived as 3, 5, 1 and 4, a limit alone returned 3 and 5 first. Asking for ascending IDs now gives 1 and 3, then 4 and 5. The booking worker reads the morning in slot order.
+
+The [booking tests](examples/booking/test.mts) check column names, direction, offsets, bound values and unchanged queries without an order. In a separate comparison, 720 SQLite pages matched independent sorting and slicing. Use a unique sort key and keep the rows stable while paging. Inserting or removing rows can move a page boundary.
+
 ## Split a ticket or a refund in whole cents
 
 [Share a USD 3.63 lunch](examples/calendar-money/README.md#split-the-ticket) between two guests. They pay USD 1.82 and USD 1.81 in order. The [helper](examples/calendar-money/shares.blasto) also puts any leftover refund cents on the first shares. It supports 1 to 255 guests and the shop’s two-decimal currencies.

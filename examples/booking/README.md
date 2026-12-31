@@ -40,7 +40,9 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
    and runs the rule. It passes a valid booking to a [pool](pool.mts) with
    two worker threads. Each [worker](worker.mts) reuses one SQLite connection.
    This example uses Node's built-in SQLite driver and a small
-   [typed query builder](../../tools/sql-builder/README.md).
+   [typed query builder](../../tools/sql-builder/README.md). The workers
+   [read in slot order](../../tools/sql-builder/README.md#read-the-next-page)
+   even when guests reserve the last table first.
 3. A single insert claims the slot. SQLite's primary key prevents two winners
    even across separate servers. The winner gets HTTP 201 and the other
    request gets 409. If a response is lost, refresh to check the table.
@@ -74,7 +76,7 @@ If Chromium is already installed, skip the download and set
 `CHROMIUM_PATH` to its executable. Set `BLASTO` to a compiler path to
 override `blasto` for npm scripts.
 
-The Node tests check type errors, bound values, schema upgrades, rollback,
+The Node tests check ordered pages, type errors, bound values, upgrades, rollback,
 queue limits, invalid requests and competing servers. Chromium checks two
 guests on desktop and mobile widths, reloads the winning booking and tries
 Refresh after an interrupted request.

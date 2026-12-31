@@ -31,6 +31,7 @@ test('typed queries bind all values and check every returned field', () => {
     assert.deepEqual(insert.params, [1, label])
     db.prepare(insert.sql).run(...insert.params)
     const query = orders.select({ label }, 1)
+    assert.equal(query.sql, 'SELECT "id", "label" FROM "order" WHERE "label" = ? LIMIT ?')
     assert.deepEqual(query.params, [label, 1])
     assert.deepEqual(orders.decode(db.prepare(query.sql).get(...query.params)), row)
   } finally {
@@ -52,6 +53,43 @@ test('typed queries bind all values and check every returned field', () => {
   assert.throws(() => orders.insert(row, 'other'))
 })
 
+test('ordered pages filter before sorting and bind limits and offsets', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  const label = "Maya's cup"
+  try {
+    // Store rows out of order. There is no index on the ID to sort them for us.
+    db.exec('CREATE TABLE pots (id INTEGER, label TEXT) STRICT')
+    for (const id of [3, 5, 1, 2, 4]) {
+      const insert = pots.insert({ id, label: id === 2 ? 'Bowl' : label })
+      db.prepare(insert.sql).run(...insert.params)
+    }
+    const ids = (query: ReturnType<typeof pots.select>) =>
+      db.prepare(query.sql).all(...query.params).map(pots.decode).map(row => row.id)
+    const first = pots.select({ label }, 2, { orderBy: 'id' })
+    const second = pots.select({ label }, 2, { orderBy: 'id', offset: 2 })
+    assert.deepEqual(ids(first), [1, 3])
+    assert.deepEqual(ids(second), [4, 5])
+    assert.deepEqual(second.params, [label, 2, 2])
+    assert.equal(second.sql.includes(label), false)
+    assert.deepEqual(ids(pots.select({}, 3, { orderBy: 'id', direction: 'desc', offset: 1 })), [4, 3, 2])
+    assert.deepEqual(ids(pots.select({}, 1, { orderBy: 'label', direction: 'asc' })), [2])
+    assert.deepEqual(ids(pots.select({}, 1, { orderBy: 'id', offset: 5 })), [])
+    assert.deepEqual(ids(pots.select({}, 1, { orderBy: 'id', offset: 0 })), [1])
+  } finally {
+    db.close()
+  }
+  // @ts-expect-error A sort key must be in this schema.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'missing' }), /column/)
+  // @ts-expect-error Directions are a closed set.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', direction: 'sideways' }), /direction/)
+  // @ts-expect-error A page offset needs an explicit sort key.
+  assert.throws(() => pots.select({}, 1, { offset: 2 }))
+  for (const offset of [-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => pots.select({}, 2, { orderBy: 'id', offset }), /offset/)
+  }
+})
+
 test('migrations upgrade once, detect drift and roll back an entire failed batch', () => temporary(async path => {
   migrate(path, [changes[0]])
   const first = new DatabaseSync(path)
@@ -71,6 +109,21 @@ test('migrations upgrade once, detect drift and roll back an entire failed batch
     assert.equal(check.prepare("SELECT name FROM sqlite_master WHERE name = 'extra'").get(), undefined)
   } finally {
     check.close()
+  }
+}))
+
+test('the booking pool lists the morning in time order', () => temporary(async path => {
+  const pool = await openPool(path)
+  try {
+    for (const slot of [3, 1, 2]) {
+      const row = { slot, guest: 'Maya', people: 1, blocks: 2, createdAt: '2026-01-03' }
+      assert.deepEqual(await pool.run({ type: 'book', row }), { booked: true })
+    }
+    const reply = await pool.run({ type: 'list' })
+    assert.ok('rows' in reply)
+    assert.deepEqual(reply.rows.map(row => row.slot), [1, 2, 3])
+  } finally {
+    await pool.close()
   }
 }))
 

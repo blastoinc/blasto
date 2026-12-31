@@ -16,7 +16,7 @@ export type Reply = { rows: Booking[] } | { booked: boolean } | { unavailable: t
 // Each worker owns exactly one connection for its lifetime.
 const port = parentPort!
 const db = new DatabaseSync(workerData, { timeout: 2000 })
-const select = bookings.select({}, 3)
+const select = bookings.select({}, 3, { orderBy: 'slot' })
 const list = db.prepare(select.sql)
 
 function run(job: Job): Reply {
