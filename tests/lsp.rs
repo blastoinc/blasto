@@ -769,9 +769,21 @@ fn references_and_rename_use_only_bound_function_sites() {
             edit["range"]["start"]["character"].as_u64().unwrap() + 5
         );
     }
+    // The callback parameter shadows the helper. Only its two sites change.
+    let mut callback = on(uri, text, "price(n);");
+    callback["newName"] = json!("calculate");
+    let edits = server.request(6, "textDocument/rename", callback);
+    let change = &edits["documentChanges"][0];
+    assert_eq!(change["textDocument"], json!({"uri":uri,"version":7}));
+    let edits = change["edits"].as_array().unwrap();
+    assert_eq!(edits.len(), 2);
+    for (edit, token) in edits.iter().zip(["price: (x:", "price(n);"]) {
+        assert_eq!(edit["range"]["start"], on(uri, text, token)["position"]);
+        assert_eq!(edit["newText"], "calculate");
+    }
     for token in [
         "price: u32",
-        "price(n);",
+        "x: u32",
         "price(0)",
         "price(8)",
         "price));",
@@ -2545,6 +2557,137 @@ fn check_local(
 }
 
 #[test]
+fn private_input_rename_keeps_method_parameters_separate() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/box-rates.blasto";
+    let text = include_str!("../examples/box-rates.blasto");
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "boxes",
+        &["boxes: u32, price", "boxes);"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item: T,", "item.quote"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item: Delivery", "item.perBox"],
+        false,
+    );
+}
+
+#[test]
+fn private_inputs_keep_their_scope_and_record_keys() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/items.blasto";
+    let text = r#"interface Item { price: u32; }
+function item(price: u32): Item { return { price }; }
+function charge(price: u32, tax: u32): u32 {
+    const costs = [1, 2].map(price => price + 1);
+    return price + tax;
+}
+function note(price: u32): void { console.log(`🍎 price ${price}`); }
+function main(): void { const row = item(3); note(row.price); }"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price: u32): Item", "price }"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price: u32,", "price + tax"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "price",
+        &["price: u32): void", "price}"],
+        true,
+    );
+    let mut clash = on(uri, text, "price + tax");
+    clash["newName"] = json!("tax");
+    server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":clash}));
+    assert_eq!(server.receive()["error"]["code"], -32803);
+}
+
+#[test]
+fn private_inputs_exclude_routes_exports_namespaces_and_main() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/orders.blasto";
+    let text = r#"@GET("/boxes", "cents", boxes <= 25, pickup <= 1)
+function quote(boxes: u16, pickup: u8): u16 { return boxes; }
+export function tax(extra: u32): u32 { return extra; }
+function rate.local(fee: u32): u32 { return fee; }
+function main(@stdin line: string): void { console.log(line); }"#;
+    open_program(&mut server, uri, text);
+    for (name, markers) in [
+        ("boxes", &["boxes: u16", "boxes;"][..]),
+        ("pickup", &["pickup: u8"][..]),
+        ("extra", &["extra: u32", "extra;"][..]),
+        ("fee", &["fee: u32", "fee;"][..]),
+        ("line", &["line: string", "line);"][..]),
+    ] {
+        check_local(&mut server, uri, text, name, markers, false);
+    }
+}
+
+#[test]
+fn private_input_rename_uses_the_open_library() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/pricing.blasto";
+    let text = "export function total(n: u32): u32 { return n * 2; }
+function pair(n: u32): u32 { return total(n); }";
+    open_program(&mut server, uri, text);
+    open_program(
+        &mut server,
+        "file:///C:/shop/main.blasto",
+        r#"import { total } from "./pricing.blasto";
+function main(): void { console.log(total(3)); }"#,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "n",
+        &["n: u32): u32 { return total", "n);"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "n",
+        &["n: u32): u32 { return n", "n * 2"],
+        false,
+    );
+}
+
+#[test]
 fn local_counter_and_helper_keep_separate_definitions_and_references() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
@@ -2578,7 +2721,7 @@ fn local_counter_and_helper_keep_separate_definitions_and_references() {
         &["count = 0", "count = count", "count +", "count}"],
         true,
     );
-    check_local(&mut server, uri, text, "n", &["n: u32", "n; }"], false);
+    check_local(&mut server, uri, text, "n", &["n: u32", "n; }"], true);
     check_local(
         &mut server,
         uri,
@@ -2965,7 +3108,7 @@ function main(): void {
         text,
         "rate",
         &["rate:", "rate(size"],
-        false,
+        true,
     );
     check_local(
         &mut server,

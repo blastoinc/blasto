@@ -2099,7 +2099,14 @@ impl<'a> Parser<'a> {
         if self.mode == Mode::Program {
             self.cli_function = Some(if main { 0 } else { output.functions.len() + 1 });
         }
-        self.bindings.extend(params.iter().map(|param| param.name));
+        // Only plain private helpers have inputs we can rename locally.
+        // Route names can appear in annotations and become query keys.
+        let inputs = params.iter().map(|param| param.name);
+        if internal && !exported && !name.contains('.') {
+            self.bindings.extend_variables(inputs);
+        } else {
+            self.bindings.extend(inputs);
+        }
         self.closures
             .extend(params.iter().filter_map(|param| param.callback.clone()));
         let returned = self.function_statements(output, result.unwrap_or("void"), &names)?;
