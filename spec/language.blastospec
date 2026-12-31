@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 158,
+  "revision": 159,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -458,7 +458,7 @@
     },
     {
       "id": "module.package",
-      "rule": "After 0.7.0, import { price } from \"pkg:owner/repo@v1\"; loads an external .blasto package. The compiler checks owner, repo, subpath and ref before it touches a folder, a git command or a URL. It stores the files in a cache, pins the commit and a content hash in blasto.lock, and later builds can reuse that cache offline. The package entry is blasto.toml entry, else src/lib.blasto, else mod.blasto. A subpath loads that .blasto file or folder. Files inside the package can import ./ helpers that stay inside the package, and can import blasto: modules. The same package source builds for a native program and a Cloudflare Worker. A rejected pkg: path is not repeated in the error. After 0.8.0 --pkg-locked requires an existing pin for each pkg: path and leaves blasto.lock unchanged. A missing cached package can be restored at the pinned commit unless --pkg-offline is set.",
+      "rule": "After 0.7.0, import { price } from \"pkg:owner/repo@v1\"; loads an external .blasto package. The compiler checks owner, repo, subpath and ref before it touches a folder, a git command or a URL. It stores the files in a cache, pins the commit and a content hash in blasto.lock, and later builds can reuse that cache offline. The package entry is blasto.toml entry, else src/lib.blasto, else mod.blasto. A subpath loads that .blasto file or folder. Files inside the package can import ./ helpers that stay inside the package, and can import blasto: modules. The same package source builds for a native program and a Cloudflare Worker. A rejected pkg: path is not repeated in the error. After 0.8.0 --pkg-locked requires an existing pin for each pkg: path and leaves blasto.lock unchanged. A missing cached package can be restored at the pinned commit unless --pkg-offline is set. Missing pins and missing offline cache entries identify the validated import. After 0.8.0 blasto packages [file] lists each reachable pkg: path once in sorted order with its pinned commit and entry file. Follow indirect imports and skip unused pins. With --json include ok and a packages object keyed by import with commit, entry and sha256 for each pin. Use only the lockfile and verified local cache. Never download, update files or run the program. Stop on a resolution error without printing partial results.",
       "severity": "must"
     },
     {

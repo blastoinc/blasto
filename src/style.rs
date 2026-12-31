@@ -194,7 +194,7 @@ pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> 
     let mut issue = layout(file, &source, command == "lint" || option == "--check")?;
     if option == "--project" {
         let packages = crate::packages::Session::open(path).map_err(|err| err.display(path))?;
-        let project = modules::Project::load_from_disk(path, source, packages.cached_only())
+        let project = modules::Project::load_from_disk(path, source, &mut packages.cached_only())
             .map_err(|err| err.display(path))?;
         // Dependencies supply declarations, but their style is up to their authors.
         for unit in &project.files[1..] {

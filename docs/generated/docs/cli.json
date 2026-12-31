@@ -96,6 +96,24 @@
     },
     {
       "category": "check",
+      "command": "blasto packages [file] [--json] [--pkg-cache <dir>]",
+      "examples": [
+        "blasto packages examples/hello.blasto --json"
+      ],
+      "flags": [
+        {
+          "description": "Include the content hash for each pin in a JSON report.",
+          "name": "--json"
+        },
+        {
+          "description": "Read cached packages from this folder.",
+          "name": "--pkg-cache"
+        }
+      ],
+      "summary": "List package imports, pinned commits and entry files offline. Read only the packages used by this entry file."
+    },
+    {
+      "category": "check",
       "command": "blasto check [file] --json --suggest [--save-as new.blasto]",
       "examples": [
         "blasto check guests.blasto --json --suggest --save-as fixed.blasto"

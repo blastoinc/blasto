@@ -122,6 +122,134 @@ function main(): void { console.log(price()); }"#,
 }
 
 #[test]
+fn packages_lists_only_reachable_pins_once_in_key_order() {
+    let work = shop();
+    work.publish(
+        "acme",
+        "orders",
+        &[(
+            "mod.blasto",
+            r#"import { price } from "pkg:acme/prices@v1";
+export function amount(): u32 { return price(); }"#,
+        )],
+    );
+    work.write(
+        "app/order.blasto",
+        r#"import { amount } from "pkg:acme/orders@v1";
+export function order(): u32 { return amount(); }"#,
+    );
+    work.write(
+        "app/main.blasto",
+        r#"import { price } from "pkg:acme/prices@v1";
+import { order } from "./order.blasto";
+function main(): void { console.log(order() + price()); }"#,
+    );
+    work.run(&["check", "main.blasto"], 0);
+    let lock = work.0.join("app/blasto.lock");
+    let mut saved: Value = serde_json::from_slice(&fs::read(&lock).unwrap()).unwrap();
+    let used = saved["packages"].clone();
+    let orders = "pkg:acme/orders@v1";
+    let prices = "pkg:acme/prices@v1";
+    assert_eq!(used.as_object().unwrap().len(), 2);
+    saved["packages"]["pkg:acme/unused@v1"] = used[prices].clone();
+    work.write("app/blasto.lock", &saved.to_string());
+    fs::rename(work.0.join("mirror"), work.0.join("away")).unwrap();
+
+    let text = work.run(&["packages", "main.blasto"], 0);
+    let expected = format!(
+        "{orders}  {}  mod.blasto\n{prices}  {}  src/lib.blasto\n",
+        used[orders]["commit"].as_str().unwrap(),
+        used[prices]["commit"].as_str().unwrap()
+    );
+    assert_eq!(
+        String::from_utf8(text.stdout)
+            .unwrap()
+            .replace("\r\n", "\n"),
+        expected
+    );
+    // Reach prices only through another package on this pass.
+    work.write(
+        "app/main.blasto",
+        r#"import { order } from "./order.blasto";
+function main(): void { console.log(order()); }"#,
+    );
+    let json = work.run(
+        &[
+            "packages",
+            "main.blasto",
+            "--json",
+            "--pkg-cache",
+            "../cache",
+        ],
+        0,
+    );
+    let report: Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(report, serde_json::json!({"ok": true, "packages": used}));
+    assert_eq!(fs::read_to_string(lock).unwrap(), saved.to_string());
+}
+
+#[test]
+fn packages_never_fetches_or_writes_a_pin_or_prints_a_partial_list() {
+    let work = shop();
+    let args = ["packages", "main.blasto", "--json"];
+    let lock = work.0.join("app/blasto.lock");
+    let missing = work.error(&args);
+    assert_eq!(missing["code"], "import");
+    assert!(missing["message"]
+        .as_str()
+        .unwrap()
+        .contains("pkg:acme/prices@v1"));
+    assert!(!lock.exists());
+    assert_eq!(fs::read_dir(work.0.join("cache")).unwrap().count(), 0);
+
+    work.run(&["check", "main.blasto"], 0);
+    let saved = fs::read(&lock).unwrap();
+    work.write(
+        "app/main.blasto",
+        r#"import { price } from "pkg:acme/prices@v1";
+import { tax } from "pkg:acme/prices/src/tax@v1";
+function main(): void { console.log(tax(price())); }"#,
+    );
+    let missing = work.error(&args);
+    assert_eq!(missing["line"], 2);
+    assert!(missing["message"]
+        .as_str()
+        .unwrap()
+        .contains("pkg:acme/prices/src/tax@v1"));
+    assert!(missing.get("packages").is_none());
+    assert!(work.run(&args[..2], 1).stdout.is_empty());
+    fs::rename(work.0.join("cache"), work.0.join("away")).unwrap();
+    let missing = work.error(&args);
+    assert_eq!(missing["line"], 1);
+    let message = missing["message"].as_str().unwrap();
+    assert!(message.contains("pkg:acme/prices@v1") && message.contains("not in the cache"));
+    assert!(!work.0.join("cache").exists());
+    assert_eq!(fs::read(&lock).unwrap(), saved);
+}
+
+#[test]
+fn packages_defaults_to_the_project_entry_and_skips_an_unused_lock() {
+    let work = Work::new();
+    work.write(
+        "app/src/main.blasto",
+        "function main(): void { console.log(42); }",
+    );
+    work.write("app/blasto.lock", "{");
+    let json = work.run(&["packages", "--json"], 0);
+    assert_eq!(
+        serde_json::from_slice::<Value>(&json.stdout).unwrap(),
+        serde_json::json!({"ok":true, "packages":{}})
+    );
+    let plain = work.run(&["packages"], 0);
+    assert_eq!(
+        String::from_utf8(plain.stdout).unwrap().trim(),
+        "No package imports."
+    );
+    let error = work.error(&["packages", "src/main.blasto", "--release", "--json"]);
+    assert_eq!(error["code"], "usage");
+}
+
+#[test]
 fn project_lint_uses_existing_pins_and_leaves_package_style_alone() {
     let work = Work::new();
     work.publish(
@@ -202,6 +330,7 @@ fn a_changed_cache_fails_the_lockfile_check() {
     )
     .unwrap();
     let error = work.error(&["check", "main.blasto", "--json"]);
+    assert_eq!(work.error(&["packages", "main.blasto", "--json"]), error);
     assert!(
         error["message"].as_str().unwrap().contains("lockfile"),
         "{error}"
@@ -247,6 +376,7 @@ fn invalid_pkg_paths_never_repeat_the_rejected_text() {
             &format!("import {{ price }} from \"{path}\";\nfunction main(): void {{ console.log(price()); }}"),
         );
         let error = work.error(&["check", "main.blasto", "--json"]);
+        assert_eq!(work.error(&["packages", "main.blasto", "--json"]), error);
         let message = error["message"].as_str().unwrap();
         assert!(!message.contains("secret"), "{message}");
         assert!(!message.contains("/tmp"), "{message}");
@@ -901,5 +1031,10 @@ export function amount(): u32 { return price(); }"#,
     );
     let error = work.error(&["check", "main.blasto", "--pkg-locked", "--json"]);
     assert!(error["message"].as_str().unwrap().contains("--pkg-locked"));
+    assert!(error["message"]
+        .as_str()
+        .unwrap()
+        .contains("pkg:acme/prices@v1"));
+    assert_eq!(error["file"], "order.blasto");
     assert!(!work.0.join("app/blasto.lock").exists());
 }

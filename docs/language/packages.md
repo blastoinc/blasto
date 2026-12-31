@@ -65,3 +65,18 @@ With the example above and access to the package mirror, the check succeeds and 
 The lock applies to each `pkg:` path, including imports in other files. A new subpath needs its own pin. The compiler leaves unused pins alone. A project with no package imports needs no lockfile. These flags apply to Blasto packages. Rust dependencies have separate build settings.
 
 Keep prompt generation, automated repairs and live hotfixes to single-file programs.
+
+## See which packages a program uses
+
+**Source preview after 0.8.0.** To find the exact version of the price helper in the shop, use the same cache and project as above.
+
+```sh
+blasto packages main.blasto
+blasto packages main.blasto --json
+```
+
+The first command prints one line with `pkg:acme/prices@v1`, the full commit ID from your mirror and `src/lib.blasto`. The JSON report has `ok` set to true and a `packages` object. Look up the import in that object to read its `commit`, `entry` and `sha256` content hash.
+
+The list follows imports through local files and packages. Each `pkg:` path appears once in alphabetical order. Two paths into the same package have separate pins. The list skips unused pins, standard modules and Rust crates. Omit the file to start at `src/main.blasto`. Use `--pkg-cache` to choose a different cache folder.
+
+The command reads local files and checks the cached contents against the lockfile. It never downloads packages, changes pins, compiles or runs the program. A missing pin, changed cache or unreadable import stops the report before it prints a list. Review the import before restoring a missing package. Run `blasto check` separately to check types and exported names.

@@ -86,6 +86,7 @@ Usage:
     List PHP functions or translate typed calculations without running PHP.
   blasto lsp                               Start the editor language server on standard input and output
   blasto check [file] [--json]             Parse and type-check
+  blasto packages [file] [--json] [--pkg-cache <dir>]  List reachable package pins offline
   Source preview: HTTP and WebSocket routes are public. Check the full set with
     --expect-get /path or --expect-route METHOD /path, repeated for each route.
     Use check, serve, Worker doctor or a server, CGI or Worker build.
@@ -286,8 +287,8 @@ impl Options {
             }
             match (command, arg.as_str()) {
                 (
-                    "check" | "doc" | "test" | "explore" | "replay" | "generate" | "fix"
-                    | "suggest-tests" | "propose",
+                    "check" | "packages" | "doc" | "test" | "explore" | "replay" | "generate"
+                    | "fix" | "suggest-tests" | "propose",
                     "--json",
                 ) => opt.json = true,
                 ("doctor", "--json") if !opt.json => opt.json = true,
@@ -325,7 +326,8 @@ impl Options {
                     opt.loop_limit = Some(limit);
                 }
                 (
-                    "build" | "check" | "doc" | "run" | "serve" | "test" | "doctor" | "replay",
+                    "build" | "check" | "packages" | "doc" | "run" | "serve" | "test" | "doctor"
+                    | "replay",
                     "--pkg-cache",
                 ) if opt.pkg_cache.is_none() => {
                     let path = args
@@ -1093,13 +1095,14 @@ fn cli() -> Result<ExitCode, String> {
         "fmt" | "lint" => return style::run(&command, args.collect()),
         "import" => return import::execute(args.collect()),
         "new" | "create" => new_project(&args.collect::<Vec<_>>())?,
-        "check" | "doc" | "build" | "run" | "test" | "replay" | "generate" | "fix" | "serve"
-        | "suggest-tests" | "doctor" | "explore" | "propose" => {
+        "check" | "packages" | "doc" | "build" | "run" | "test" | "replay" | "generate" | "fix"
+        | "serve" | "suggest-tests" | "doctor" | "explore" | "propose" => {
             let args: Vec<_> = args.collect();
             let json = matches!(
                 command.as_str(),
                 "doctor"
                     | "check"
+                    | "packages"
                     | "doc"
                     | "test"
                     | "explore"
@@ -1164,6 +1167,7 @@ fn execute(command: &str, opt: &Options) -> Result<ExitCode, String> {
                 Err(fix::namespaced_target())
             }
             _ if opt.isolate => isolate::execute(command, opt),
+            "packages" => packages::report(&opt.source, opt.json).map(|()| ExitCode::SUCCESS),
             "check" => fs::read_to_string(&opt.source)
                 .map_err(backend::Failure::from)
                 .and_then(|source| {
