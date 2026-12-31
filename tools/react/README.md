@@ -101,6 +101,15 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The tests compile the real helper, check TSX types and expected mistakes, render the planner on the server, then hydrate it in Chromium. They cover a missing Wasm file, retry, unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
+By default, the checks use Chromium with its sandbox enabled. On Linux, run the checks as a regular user on a host that supports the browser sandbox. To try all three engines, run these commands in Bash after installing the packages.
 
-The Vite test builds the ticket planner from a clean source tree, renders it under a base path in Chromium and checks that invalid JSX props and a changed Blasto signature fail the next build.
+```sh
+npx playwright install chromium firefox webkit
+BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
+```
+
+For one engine, try `BLASTO_TEST_BROWSERS=firefox npm test`. Use the names above, separated by commas without spaces. The optional `FIREFOX_PATH` and `WEBKIT_PATH` overrides need builds that match Playwright. Linux WebKit covers the rendering engine. Check Safari on Apple devices separately.
+
+The tests compile the real helper, check TSX types and expected mistakes, and render two copies of the planner on the server. The first planner retries a missing Wasm file. When the second planner starts, it keeps its original slider and uses the loaded module. Moving the second slider to six leaves the first at five. The checks also cover unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
+
+The Vite test builds the ticket planner from a clean source tree. Each selected engine opens the same build under `/tickets/` and retries a missing Wasm file. The test then checks that invalid JSX props and a changed Blasto signature fail the next build.

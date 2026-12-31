@@ -4,7 +4,7 @@ import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import test from 'node:test'
 import { build } from 'esbuild'
-import { chromium } from 'playwright'
+import { inBrowsers } from './browsers.mjs'
 import { createElement } from 'react'
 import { renderToString } from 'react-dom/server'
 import { createBlasto } from '@blasto/react'
@@ -41,7 +41,12 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
       import { hydrateRoot } from 'react-dom/client'
       import { createBlasto } from '@blasto/react'
       import { Planner, Seating } from './example.js'
-      const root = hydrateRoot(document.querySelector('#app'), <StrictMode><Planner /></StrictMode>)
+      window.hydrationErrors = []
+      const hydrate = selector => hydrateRoot(document.querySelector(selector), <StrictMode><Planner /></StrictMode>, {
+        onRecoverableError: error => window.hydrationErrors.push(error.message),
+      })
+      const root = hydrate('#app')
+      window.hydrateSecond = () => { hydrate('#second') }
       window.show = guests => root.render(<Seating guests={guests} label="<img src=x>" />)
       window.hide = () => root.render(null)
       window.plan = () => root.render(<Planner />)
@@ -66,18 +71,17 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
       }
     ` },
   })
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-  t.after(() => browser.close())
-  const page = await browser.newPage()
-  const errors = []
-  page.on('pageerror', error => errors.push(error.message))
+  await inBrowsers(t, page => checkHydration(page, dir, markup, outputFiles))
+})
+
+async function checkHydration(page, dir, markup, outputFiles) {
   const first = Promise.withResolvers()
   let requests = 0
   await page.route('http://localhost/**', async route => {
     const path = new URL(route.request().url()).pathname
     if (path === '/') return route.fulfill({
       contentType: 'text/html; charset=utf-8',
-      body: `<div id="app">${markup}</div><script type="module" src="/client.mjs"></script>`,
+      body: `<div id="app">${markup}</div><div id="second">${markup}</div><script type="module" src="/client.mjs"></script>`,
     })
     if (path === '/client.mjs') return route.fulfill({
       contentType: 'text/javascript', body: outputFiles[0].text,
@@ -91,9 +95,10 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
   })
   await page.goto('http://localhost/')
   const pending = await first.promise
-  const slider = page.getByRole('slider')
+  const app = page.locator('#app')
+  const slider = app.getByRole('slider')
   assert.ok(await slider.isDisabled())
-  await page.getByText('Loading seating…').waitFor()
+  await app.getByText('Loading seating…').waitFor()
   await page.evaluate(() => window.hide())
   await slider.waitFor({ state: 'detached' })
   await pending.fulfill({ status: 404 })
@@ -103,6 +108,22 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
   assert.ok(await slider.isEnabled())
   await slider.press('ArrowRight')
   await page.getByText('Lunch: Two rows').waitFor()
+  // Hydrate a second copy of the server markup after the shared module is ready.
+  const second = page.locator('#second')
+  // Keep the actual input so a replacement cannot satisfy these checks.
+  const original = await second.getByRole('slider').elementHandle()
+  assert.ok(await original.isDisabled())
+  await page.evaluate(() => window.hydrateSecond())
+  await second.getByText('Lunch: One row').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.hydrationErrors), [])
+  assert.ok(await original.evaluate(input => input.isConnected))
+  assert.ok(await original.isEnabled())
+  await original.press('ArrowRight')
+  await second.getByText('Lunch: Two rows').waitFor()
+  await original.press('ArrowRight')
+  assert.equal(await slider.inputValue(), '5')
+  assert.equal(await original.inputValue(), '6')
+
   await page.evaluate(() => window.show(256))
   await page.getByRole('alert').waitFor()
   await page.evaluate(() => window.show(2))
@@ -116,5 +137,4 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
   }
   assert.equal(await page.evaluate(() => !!(window.called || window.unhandled)), false)
   assert.equal(requests, 2)
-  assert.deepEqual(errors, [])
-})
+}
