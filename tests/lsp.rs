@@ -1363,6 +1363,7 @@ fn editor_limits_shadowing_to_the_current_expression_or_block() {
     server.request(1, "initialize", json!({}));
     let uri = "file:///shadow.blasto";
     let text = r#"interface Order { units: u32; }
+interface Price { cents: u32; }
 function show(order: Order): void {
     const prices = rows.map(order => tax(1, order.inMap)); order.afterMap;
     const total = rows.reduce((order, row) => order.inReduce, order.seed);
@@ -1370,6 +1371,16 @@ function show(order: Order): void {
     for (const order of rows) { order.inLoop; } order.afterLoop;
     for (const [i, order] of rows.entries()) { order.inEntries; } order.afterEntries;
     if (const order = find()) { order.inGuard; } order.afterGuard;
+    for (const order of rows) if (valid) log(order.inSingle); else log(order.inElse);
+    order.afterSingle;
+    for (const [i, order] of rows.entries()) log(order.inPair);
+    order.afterPair;
+    if (const order = find()) log(order.inShortGuard); else log(order.fallback);
+    const mixed = rows.reduce((order, row: Price) => order.inMixed, order.start);
+    const other = rows.reduce((value: u32, order: Price) => order.inTyped, 0);
+    order.afterTyped;
+    if (true) { const order: Price = make(order.beforeBinding); order.inBlock; }
+    order.afterBlock;
     return match (reply) {
         Reply.Found(order,) if (order.inTest) => tax(1, order.inArm),
         Reply.Missing => order.nextArm,
@@ -1394,15 +1405,62 @@ function show(order: Order): void {
         "afterEntries",
         "inGuard",
         "afterGuard",
+        "inSingle",
+        "inElse",
+        "afterSingle",
+        "inPair",
+        "afterPair",
+        "inShortGuard",
+        "fallback",
+        "inMixed",
+        "start",
+        "inTyped",
+        "afterTyped",
+        "beforeBinding",
+        "inBlock",
+        "afterBlock",
         "inTest",
         "inArm",
         "nextArm",
     ] {
         let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
-        if suffix.starts_with("in") {
+        if suffix == "inBlock" {
+            assert_eq!(items[0]["label"], "cents");
+        } else if suffix.starts_with("in") {
             assert_eq!(items, json!([]), "{suffix}");
         } else {
             assert_eq!(items[0]["label"], "units", "{suffix}");
+        }
+    }
+}
+
+#[test]
+fn editor_does_not_use_outer_fields_in_typed_callbacks_or_unbraced_loops() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shop.blasto";
+    let text = r#"interface Order { cents: u32; }
+interface Price { cents: u16; }
+function show(order: Order, prices: Price[]): void {
+    const amounts = prices.map((order: Price) => order.cents);
+    for (const order of prices) console.log("each", order.cents);
+    console.log("total", order.cents);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for line in [3, 4, 5] {
+        let source = text.lines().nth(line).unwrap();
+        let pos = json!({"textDocument":{"uri":uri},"position":{"line":line,"character":source.find("cents").unwrap()}});
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        let def = server.request(4, "textDocument/definition", pos);
+        if line == 5 {
+            assert_eq!(items[0]["detail"], "cents: u32");
+            assert_eq!(info["contents"]["value"], "cents: u32");
+            assert_eq!(def["range"]["start"]["line"], 0);
+        } else {
+            assert_eq!(items, json!([]), "{source}");
+            assert!(info.is_null() && def.is_null(), "{source}");
         }
     }
 }
