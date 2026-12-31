@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 113,
+  "revision": 114,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -303,7 +303,7 @@
     },
     {
       "id": "flow.match",
-      "rule": "After 0.6.0, main has match (value) { pattern => result, ... } as an expression, and as a statement whose arms are blocks in braces. A pattern is an enum variant that names each of its values, an integer, text, true, false or _, and | joins patterns that name no values. A match must cover every variant or both booleans, or end with _. A match on integers or text always needs _. The compiler names each missing variant. A repeated pattern or an arm after _ is an error.",
+      "rule": "After 0.6.0, main has match (value) { pattern => result, ... } as an expression, and as a statement whose arms are blocks in braces. A pattern is an enum variant that names each of its values, an integer, text, true, false or _, and | joins patterns that name no values. A match must cover every variant or both booleans, or end with _. A match on integers or text always needs _. The compiler names each missing variant. After 0.8.0 an optional if (condition) before => checks a boolean only after its pattern matches. The condition may read the bound values. False continues to the next arm. A guarded pattern never adds coverage. Use _ alone when guarded. Reject duplicate alternatives and any pattern already handled by an unguarded arm.",
       "severity": "must"
     },
     {

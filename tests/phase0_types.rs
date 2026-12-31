@@ -1118,3 +1118,81 @@ fn outcomes_check_types_payloads_and_exhaustiveness() {
         ("const x: Option<u32> = Option.Some(4); console.log(match (x) { Option.Some => 1, Option.None => 2 });","parse","holds 1 value"),
     ] { main_rejected("",body,3,code,reason); }
 }
+
+#[test]
+fn guards_can_read_outcome_payloads() {
+    main_prints(
+        r#"function label(reply: Result<u32, string>): string {
+            return match (reply) {
+                Result.Ok(n) if (n > 4) => "Two tables",
+                Result.Ok(_) => "One table",
+                Result.Err(reason) if (reason === "") => "Check booking",
+                Result.Err(reason) => reason,
+            };
+        }"#,
+        r#"console.log(label(Result.Ok(5)));
+        console.log(label(Result.Ok(4)));
+        console.log(label(Result.Err("")));
+        console.log(label(Result.Err("Cancelled")));"#,
+        &["Two tables", "One table", "Check booking", "Cancelled"],
+    );
+}
+
+#[test]
+fn guarded_matches_check_in_order_and_fall_through() {
+    let source = include_str!("../examples/match-guards.blasto");
+    prints(source, &[], &["Two tables"]);
+    tests_pass(source, 3);
+    main_prints(
+        "enum Guest { Named(name: string), Waiting }
+        function small(n: u32): boolean { return 10 / n > 1; }",
+        r#"const guest = Guest.Named("Ann");
+        const name = "Jo";
+        match (guest) {
+            Guest.Named(name) if (name === "Pat") => { console.log("Pat"); }
+            Guest.Named(name) if (name === "Ann") => { console.log(name); }
+            _ => { console.log("none"); }
+        }
+        console.log(name);
+        console.log(match (0) { 1 | 2 if (small(0)) => 1, _ => 2 });
+        console.log(match ("tea") { "tea" if (false) => 0, "tea" => 1, _ => 2 });
+        console.log(match (true) { _ if (false) => 0, true => 1, false => 2 });"#,
+        &["Ann", "Jo", "2", "1", "1"],
+    );
+}
+
+#[test]
+fn guards_do_not_make_a_match_exhaustive() {
+    for (arms, reason) in [
+        (
+            "Shape.Point if (true) => 1, Shape.Circle(_) => 2, Shape.Rect(_, _) => 3",
+            "Shape.Point",
+        ),
+        (
+            "Shape.Point => 0, Shape.Point if (false) => 1, _ => 2",
+            "already handles",
+        ),
+        (
+            "Shape.Point if (true) => 0, _ if (false) => 1",
+            "Shape.Point",
+        ),
+        ("Shape.Point if true => 0, _ => 2", "expected"),
+    ] {
+        let src = format!("enum Shape {{ Point, Circle(n: u32), Rect(h: u32, w: u32) }}\nfunction main(): void {{ console.log(match (Shape.Point) {{ {arms} }}); }}");
+        rejected(&src, 2, "parse", reason);
+    }
+    main_rejected(
+        "",
+        "console.log(match (true) { true if (true) => 1, false => 2 });",
+        3,
+        "parse",
+        "true",
+    );
+    main_rejected(
+        "",
+        "console.log(match (1) { _ if (2) => 1, _ => 2 });",
+        3,
+        "compile",
+        "boolean",
+    );
+}

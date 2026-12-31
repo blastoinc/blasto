@@ -42,6 +42,8 @@ The [typed HTTP JSON cases](../../docs/language/web.md#send-a-json-object) check
 
 The [market example](../../examples/market/) uses a local library for an interface and a calculation. Run the [entry file](../../examples/market/main.blasto) with `3` and expect `375`. The [module tests](../../tests/modules.rs) check which names and paths a program may use.
 
+The [guarded match](../../examples/match-guards.blasto) checks a group size before assigning a table. A guard can fail, so an arm with a guard alone cannot cover a case.
+
 The cases for [more kinds of values](../../docs/language/types.md) need a source build after 0.6.0. They run floats, bytes, maps, sets, enums, `match` and type parameters. A `match` that forgets a case, a float mixed with a whole number and a map read without a fallback must fail. One case uses the new words as ordinary names.
 
 Three cases need the same source build. One puts [records and lists inside each other](../../docs/language/types.md#put-records-and-lists-inside-each-other) and reads them back from JSON. One uses the newer [list](../../docs/language/syntax.md#sort-group-and-pair-a-list) and [text](../../docs/language/syntax.md#tidy-search-and-line-up-text) methods. One turns a TOML file into [YAML](../../docs/language/core-modules.md#settings-in-yaml). Changing a value inside another one, sorting without keeping the result and using `indexOf` without a fallback must fail.
