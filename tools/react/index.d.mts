@@ -13,10 +13,12 @@ export type BlastoFallback =
   | LoadError
   | { readonly status: 'calculation-error', readonly error: unknown }
 
+type Synchronous<T> = T extends { then: (...args: never[]) => unknown } ? never : T
+
 export declare function createBlasto<Api>(module: { load(): Promise<Api> }): {
   useBlasto(): BlastoState<Api>
   component<Props extends object, Result>(options: {
-    calculate: (api: Api, props: Props) => Result
+    calculate: (api: Api, props: Props) => Synchronous<Result>
     render: (result: NoInfer<Result>, props: NoInfer<Props>) => ReactNode
     fallback: (state: BlastoFallback, props: NoInfer<Props>) => ReactNode
   }): FunctionComponent<Props>

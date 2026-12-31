@@ -39,11 +39,31 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
     stdin: { resolveDir: dir, loader: 'jsx', contents: `
       import { StrictMode } from 'react'
       import { hydrateRoot } from 'react-dom/client'
+      import { createBlasto } from '@blasto/react'
       import { Planner, Seating } from './example.js'
       const root = hydrateRoot(document.querySelector('#app'), <StrictMode><Planner /></StrictMode>)
       window.show = guests => root.render(<Seating guests={guests} label="<img src=x>" />)
       window.hide = () => root.render(null)
       window.plan = () => root.render(<Planner />)
+
+      const frame = document.body.appendChild(document.createElement('iframe'))
+      const { component } = createBlasto({ load: async () => ({}) })
+      const Check = component({
+        calculate: (_, { mode }) => {
+          if (mode === 'resolved') return Promise.resolve(1)
+          if (mode === 'rejected') return Promise.reject(new Error('rejected'))
+          if (mode === 'iframe') return frame.contentWindow.Promise.reject(new Error('other realm'))
+          if (mode === 'thenable') return { then() { window.called = true } }
+          return { then: 'ready' }
+        },
+        render: value => <output>{value.then}</output>,
+        fallback: (state, { mode }) => state.status === 'calculation-error'
+          ? <p role="alert">{mode}: {state.error.message}</p> : null,
+      })
+      window.check = mode => root.render(<Check mode={mode} />)
+      for (const target of [window, frame.contentWindow]) {
+        target.addEventListener('unhandledrejection', () => { window.unhandled = true })
+      }
     ` },
   })
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
@@ -88,6 +108,13 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
   await page.evaluate(() => window.show(2))
   await page.getByText('<img src=x>: One row').waitFor()
   assert.equal(await page.locator('img').count(), 0)
+  for (const mode of ['resolved', 'rejected', 'iframe', 'thenable']) {
+    await page.evaluate(mode => window.check(mode), mode)
+    await page.getByText(mode + ': calculate must return a synchronous result').waitFor()
+    await page.evaluate(() => window.check('sync'))
+    await page.getByText('ready', { exact: true }).waitFor()
+  }
+  assert.equal(await page.evaluate(() => !!(window.called || window.unhandled)), false)
   assert.equal(requests, 2)
   assert.deepEqual(errors, [])
 })

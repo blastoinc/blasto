@@ -89,7 +89,7 @@ export function Availability() {
 ```
 
 - The hook returns `loading` on the server and during initial hydration. The first client subscription starts a single shared load. A load failure includes an `error` and a `retry()` action. Unmounting removes the subscription. An in-flight fetch can still finish and its result stays cached for the bridge.
-- In the `ready` state the hook exposes `api`. A component calls `calculate` with the current props on every render. Keep it pure, short and synchronous. React may render more than once. Slow calculations block the UI thread.
+- In the `ready` state the hook exposes `api`. A component calls `calculate` with the current props on every render. Keep it pure, short and synchronous. React may render more than once. Slow calculations block the UI thread. TypeScript rejects an async calculation. If JavaScript returns a promise or an object with a callable `then`, the fallback receives a `calculation-error` immediately. A later promise rejection does not change the display. Start asynchronous work in an event handler or effect and pass the finished value as a prop.
 - A thrown calculation gives the fallback `calculation-error` and `error`. Updating the props tries the calculation again. Render and fallback exceptions reach the nearest React error boundary. Return React nodes, interpolate text with braces and keep hooks in components, outside these callbacks.
 
 ## Run the checks
@@ -101,6 +101,6 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The tests compile the real helper, check TSX types and expected mistakes, render the planner on the server, then hydrate it in Chromium. They cover a missing Wasm file, retry, unmounting during loading, new props, range errors and text escaping.
+The tests compile the real helper, check TSX types and expected mistakes, render the planner on the server, then hydrate it in Chromium. They cover a missing Wasm file, retry, unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
 
 The Vite test builds the ticket planner from a clean source tree, renders it under a base path in Chromium and checks that invalid JSX props and a changed Blasto signature fail the next build.

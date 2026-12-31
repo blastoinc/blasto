@@ -38,3 +38,22 @@ export function Example() {
   // @ts-expect-error JSX props preserve the calculation input type
   return <Badge count="5" />
 }
+
+component({
+  // @ts-expect-error an async function returns a Promise even on success
+  calculate: async (api, props: { count: number }) => api.seating(props.count),
+  render: () => null,
+  fallback: () => null,
+})
+component({
+  // @ts-expect-error every branch must return a synchronous result
+  calculate: (api, props: { count: number }) => props.count ? api.seating(props.count) : Promise.resolve(''),
+  render: () => null,
+  fallback: () => null,
+})
+component({
+  // @ts-expect-error a custom thenable also requires asynchronous handling
+  calculate: () => ({ then() {} }),
+  render: () => null,
+  fallback: () => null,
+})
