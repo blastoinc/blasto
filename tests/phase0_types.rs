@@ -1335,3 +1335,57 @@ fn trait_requirements_are_checked_even_without_a_method_call() {
     );
     rejected("trait Price { cost(): u32; }\ninterface Box { cents: u32; }\nfunction Box.cost(x: Box): u32 { return x.cents; }\nfunction keep<T extends Price>(x: T): T { return x; }\nfunction main(): void { const b: Box = { cents: 1 }; const c = keep(b); }",5,"compile","implements Price");
 }
+
+#[test]
+fn list_entries_pair_u32_positions_with_local_copies() {
+    main_prints(
+        r#"interface Row { label: string; }
+        function ranked(values: u32[]): u32 {
+            let sum: u32 = 0;
+            for (let [i, value] of values.entries()) {
+                if (i === 1) continue;
+                value += 1;
+                sum += (i + 1) * value;
+            }
+            return sum;
+        }"#,
+        r#"const values: u32[] = [2, 4, 6];
+        const empty: u32[] = [];
+        console.log(ranked(values), " ", ranked(empty), " ", values[0]);
+        const rows: Row[] = [{label: "Tea"}, {label: "Milk"}];
+        for (const [_, row] of rows.entries()) { console.log(row.label); }
+        const fixed = [8, 9];
+        for (const [i, _] of fixed.entries()) { console.log(i); break; }"#,
+        &["24 0 2", "Tea", "Milk", "0"],
+    );
+}
+
+#[test]
+fn dotted_map_helper_keeps_precedence_over_indexed_iteration() {
+    main_prints(
+        r#"function cart.entries(): Map<string, u32> {
+            const prices = new Map<string, u32>();
+            prices.set("Tea", 4);
+            return prices;
+        }"#,
+        r#"const cart: u32[] = [9];
+        for (const [name, price] of cart.entries()) {
+            console.log(name, " ", price);
+        }"#,
+        &["Tea 4"],
+    );
+}
+
+#[test]
+fn list_entries_charge_the_same_budget_as_a_list_loop() {
+    let work = Work::new(include_str!("../examples/numbered-items.blasto"));
+    let ok = work.command(&["run", "main.blasto", "--loop-limit", "3"]);
+    assert!(ok.status.success(), "{ok:?}");
+    assert_eq!(text(ok.stdout), "1. Mia\n2. Jo\n3. Lee\n");
+    let short = work.command(&["run", "main.blasto", "--loop-limit", "2"]);
+    assert!(
+        !short.status.success() && short.stdout.is_empty(),
+        "{short:?}"
+    );
+    assert!(text(short.stderr).contains("loop limit exceeded (2 iterations)"));
+}

@@ -43,7 +43,24 @@ impl Parser<'_> {
             if self.rest.starts_with('[') {
                 let names = self.entry_names()?;
                 self.expect("of")?;
-                let items = self.expression(0)?;
+                let (items, iterator) = if self.at_list_entries() {
+                    let name = self.name()?;
+                    self.expect(".")?;
+                    self.expect("entries")?;
+                    self.expect("(")?;
+                    self.expect(")")?;
+                    // Preserve the ordinary list loop's borrow and work budget.
+                    // Blasto lists and fixed arrays have lengths that fit in u32.
+                    (
+                        self.variable(name),
+                        ".enumerate().map(|(i, v)| (i as u32, v))",
+                    )
+                } else {
+                    self.uses.collections = true;
+                    self.needs_text = true;
+                    let map = self.expression(0)?;
+                    (format!("blasto_entries(&({map}))"), "")
+                };
                 self.expect(")")?;
                 let modifier = if mutable { "mut " } else { "" };
                 output.has_mutation |= mutable;
@@ -55,14 +72,11 @@ impl Parser<'_> {
                     })
                     .collect();
                 self.bindings.extend(names);
-                output.emit(
-                    line,
-                    &format!("{indent}{{ let blasto_values = blasto_entries(&({items}));"),
-                );
+                output.emit(line, &format!("{indent}{{ let blasto_values = {items};"));
                 output.emit(
                     line,
                     &format!(
-                        "{indent}for ({}) in blasto_items(&blasto_values[..]).cloned() {{",
+                        "{indent}for ({}) in blasto_items(&blasto_values[..]).cloned(){iterator} {{",
                         pattern.join(", ")
                     ),
                 );
@@ -120,6 +134,25 @@ impl Parser<'_> {
             }
         }
         self.loop_body(output, block, indent, closing, outer)
+    }
+
+    // Only recognize a named list in this loop header. An existing dotted
+    // helper such as cart.entries() can still return a Map for the same loop.
+    fn at_list_entries(&self) -> bool {
+        let mut probe = self.look_ahead();
+        let Ok(name) = probe.name() else {
+            return false;
+        };
+        probe.take(".")
+            && probe.take("entries")
+            && probe.take("(")
+            && probe.take(")")
+            && probe.rest.starts_with(')')
+            && self.bindings.contains(&name)
+            && !self.task_binding(name)
+            && !self.pending_binding(name)
+            && self.local_function(name).is_none()
+            && !self.helper_exists(&format!("{name}.entries"))
     }
 
     fn loop_body(

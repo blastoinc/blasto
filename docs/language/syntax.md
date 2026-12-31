@@ -212,10 +212,33 @@ function main(): void {
 2
 ```
 
-- `for (const price of prices)` gives you each price in order. You can also write `for (const price of [4, 5, 6])`. Use a [counted loop](https://github.com/blastoinc/blasto/blob/main/examples/order.blasto) when you need the positions.
+- `for (const price of prices)` gives you each price in order. You can also write `for (const price of [4, 5, 6])`. To skip positions or start in the middle, use a [counted loop](https://github.com/blastoinc/blasto/blob/main/examples/order.blasto).
 - Use parentheses for the condition. Braces group statements. In `main`, `for (let seat = 1; seat < 4; seat++) { console.log(seat); }` prints 1, 2 and 3 on separate lines.
 - The `if` block adds one to the count only when the price is within your limit. A block can contain several statements. Use `else if` to try another condition and `else` for everything left over. Both are optional here.
 - Leave off the semicolon after a block. A single statement such as `if (ready) return 1;` can omit braces. Use braces for declarations and for multiple statements.
+
+### Number each item
+
+**Source preview after 0.8.0.** To [number a guest list](../../examples/numbered-items.blasto), use `entries()` in the loop. The first position is zero. Add one to the position for the printed number.
+
+```blasto
+function main(): void {
+    const names: string[] = ["Mia", "Jo", "Lee"];
+    for (const [index, name] of names.entries()) {
+        console.log(index + 1, ". ", name);
+    }
+}
+```
+
+```output
+1. Mia
+2. Jo
+3. Lee
+```
+
+- Use a named list or array. Save a calculation in a local binding first. The position is a `u32`. An empty list takes no turns.
+- Use `_` to skip either name. With `let`, changes to the loop variables affect only local copies. The loop counts against the same limit as `for (const name of names)`.
+- This form works directly in a two-name loop. It does not create a list of pairs you can save. A helper declared with the same dotted name still takes precedence. For a map, write `for (const [key, value] of prices)`.
 
 ### Repeat while a condition is true
 
@@ -2455,7 +2478,7 @@ guard   = declaration name "=" (lookup | conversion "(" expr ")")
         | json_guard
         | name "." ("tryPush" | "trySet" | "tryRemove") args
 loop    = "for" "(" (declaration name "of" expr | counted) ")" body
-        | "for" "(" declaration "[" name "," name "]" "of" expr ")" body
+        | "for" "(" declaration "[" name "," name "]" "of" (expr | name "." "entries" "(" ")") ")" body
         | "while" "(" expr ")" body
 match_steps = "match" "(" expr ")" "{" pattern "=>" block { [ "," ] pattern "=>" block } [ "," ] "}"
 match_value = "match" "(" expr ")" "{" pattern "=>" expr { "," pattern "=>" expr } [ "," ] "}"

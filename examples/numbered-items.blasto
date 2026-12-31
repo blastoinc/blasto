@@ -1,0 +1,6 @@
+function main(): void {
+    const names: string[] = ["Mia", "Jo", "Lee"];
+    for (const [index, name] of names.entries()) {
+        console.log(index + 1, ". ", name);
+    }
+}
