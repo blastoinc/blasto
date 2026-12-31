@@ -104,6 +104,10 @@ Kotlin/JVM 2.2.21 with OpenJDK 21 and Swift 6.2 each passed all 606 prices on Li
 
 The [tour form](tools/browser-dom/README.md) reads fields and a media query. TypeScript compares each input with the loaded helper’s signature. Chromium checks plain text, invalid data, stale replies and removal of listeners. A disposed binding ignores late replies. The caller still owns cancellation and any worker.
 
+## Track usage for two workspaces
+
+The [SaaS dashboard](examples/saas-dashboard/README.md) serves four synthetic reports on loopback. Fourteen tests and six spec cases passed on native and WASI. The host validates requests and limits each workspace to eight reads per ten seconds. Chromium checked touch, keyboard, retries and late replies. The example has no live accounts, tenant isolation or billing.
+
 ## Remember a display preference in a Worker
 
 The [temperature example](examples/middleware/README.md) keeps a unit preference in a seven-day cookie. The host adds headers to successful same-origin HTTPS replies. It does not identify users or manage sign-in.

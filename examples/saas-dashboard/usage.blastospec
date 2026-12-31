@@ -1,0 +1,19 @@
+{
+  "version": 2,
+  "operation": "dashboard.overage.v1",
+  "revision": 1,
+  "purpose": "Count weekly build minutes above a workspace allowance.",
+  "inputs": {
+    "used": { "min": 0, "max": 458745, "unit": "minute" },
+    "included": { "min": 1, "max": 65535, "unit": "minute" }
+  },
+  "output": { "min": 0, "max": 458744, "unit": "minute" },
+  "examples": [
+    { "id": "idle", "rule": "An idle workspace owes no extra minutes.", "inputs": { "used": 0, "included": 600 }, "expected": 0 },
+    { "id": "below", "rule": "Harbor has room for more builds.", "inputs": { "used": 780, "included": 1000 }, "expected": 0 },
+    { "id": "exact", "rule": "The final included minute costs nothing extra.", "inputs": { "used": 1000, "included": 1000 }, "expected": 0 },
+    { "id": "first", "rule": "Only the first minute over counts.", "inputs": { "used": 1001, "included": 1000 }, "expected": 1 },
+    { "id": "above", "rule": "Spruce used one hundred extra minutes.", "inputs": { "used": 700, "included": 600 }, "expected": 100 },
+    { "id": "maximum", "rule": "Seven maximum days with one minute included.", "inputs": { "used": 458745, "included": 1 }, "expected": 458744 }
+  ]
+}

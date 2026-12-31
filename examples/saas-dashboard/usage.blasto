@@ -1,0 +1,49 @@
+export interface Usage {
+    used: u32;
+    remaining: u32;
+    extra: u32;
+    cents: u32;
+    percent: u32;
+}
+
+/// Only minutes beyond the weekly allowance cost extra.
+export function overage(used: u32, included: u32): u32 {
+    return used > included ? used - included : 0;
+}
+
+/// Each extra build minute costs eight cents. The meter stops at 100%.
+export function summarize(minutes: u16[], included: u16): Usage {
+    let used = u32(0);
+    for (const day of minutes) {
+        used += u32(day);
+    }
+    const limit = u32(included);
+    const extra = overage(used, limit);
+    return {
+        used: used,
+        remaining: used < limit ? limit - used : 0,
+        extra: extra,
+        cents: extra * 8,
+        percent: used >= limit ? 100 : used * 100 / limit
+    };
+}
+
+test(overage(0, 1000) === 0);
+test(overage(999, 1000) === 0);
+test(overage(1000, 1000) === 0);
+test(overage(1001, 1000) === 1);
+test(summarize([1, 2, 3, 4, 5, 6, 7], 30).used === 28);
+test(summarize([1, 2, 3, 4, 5, 6, 7], 30).remaining === 2);
+test(summarize([1, 2, 3, 4, 5, 6, 7], 30).percent === 93);
+test(summarize([1, 2, 3, 4, 5, 6, 7], 20).cents === 64);
+test(summarize([1, 2, 3, 4, 5, 6, 7], 20).percent === 100);
+test(summarize([65535, 65535, 65535, 65535, 65535, 65535, 65535], 1).cents === 3669952);
+
+test(summarize([120, 150, 80, 190, 175, 40, 25], 1000).remaining === 220);
+test(summarize([120, 150, 180, 220, 160, 90, 80], 1000).percent === 100);
+test(summarize([95, 105, 80, 170, 140, 65, 45], 600).cents === 800);
+test(summarize([0, 0, 0, 0, 0, 0, 0], 600).percent === 0);
+
+function main(used: u32, included: u32): void {
+    console.log(overage(used, included));
+}
