@@ -229,6 +229,17 @@ function main(count: u32): void {
         self.assertEqual(result.stderr.count("4 | console.log"), 1)
         self.assertIn('index = 1\nname = "Jo"\nnames = ["Mia", "Jo", "Lee"]\n', result.stderr)
 
+    def test_nested_lists_keep_the_compilers_display(self):
+        self.file.write_text("""function main(): void {
+    const rows: u32[][] = [[1], [2]];
+    console.log(rows.length);
+}
+""")
+        result = session(self.file, "step\np rows\nc\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "2\n")
+        self.assertIn("debug> rows = [[1], [2]]\n", result.stderr)
+
     def test_inspect_a_borrowed_list_only_after_a_successful_split(self):
         self.file.write_text("""function main(): void {
     const saved = "Tea,Cake";

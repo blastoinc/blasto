@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Inspect one order inside a loop
 
-The [native debugger](tools/debugger/README.md#find-the-order-for-two-teas) could show a map while missing both names in its entry loop. A list could also prevent the temporary program from compiling. The driver now recognizes both loop bindings, skips ignored positions and tracks successful optional reads inside their branch. Only the temporary debug build adds a list display. The compiler and ordinary program stay unchanged.
+The [native debugger](tools/debugger/README.md#find-the-order-for-two-teas) could show a map while missing both names in its entry loop. A list could also prevent the temporary program from compiling. The driver now recognizes both loop bindings, skips ignored positions and tracks successful optional reads inside their branch. The temporary build reuses the nested list display when present and adds one when needed. The compiler and ordinary program stay unchanged.
 
 The [tests](tools/debugger/test.py) pause on two teas and the second guest. They check mutable pairs, a shadowed count, an ignored key, an ignored value, a nested lookup and the scope after the loop. A successful split borrows its list. The debugger shows both items in that branch and hides them afterward. The preview relies on the current Rust output. Use small trusted native commands. Inspection still needs a displayable value in the current call.
 

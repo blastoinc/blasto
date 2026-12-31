@@ -116,7 +116,10 @@ def instrument(code, locations, inspect):
         entries.append(f"({number}, &[{labels}])")
     table = "const STOPS: &[(usize, &[&str])] = &[" + ", ".join(entries) + "];"
     runtime = Path(__file__).with_name("pause.rs").read_text(encoding="utf-8")
-    if inspect and "struct BlastoList<T: BlastoItem> {" in lines:
+    # The nested collection runtime already supplies the list display.
+    list_display = any(line.startswith("impl<") and line.endswith("Debug for BlastoList<T> {")
+                       for line in lines)
+    if inspect and not list_display and "struct BlastoList<T: BlastoItem> {" in lines:
         # Render only the items, without changing the program's generated lines.
         runtime += """
 impl<T: super::BlastoItem + Debug> Debug for super::BlastoList<T> {
