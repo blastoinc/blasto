@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { chromium, firefox, webkit } from 'playwright'
-import { build } from 'esbuild'
+import { preview } from './dev.mjs'
 import { start } from './server.mjs'
 
 test('changing a query limit makes the checked-in client stale', t => {
@@ -17,6 +17,20 @@ test('changing a query limit makes the checked-in client stale', t => {
   assert.throws(() => execFileSync(process.execPath, [
     '../../tools/http-client/generate.mjs', file, 'v2', '--check', 'menu.ts',
   ], { stdio: 'pipe' }), /Generated client is stale for v2/)
+})
+
+test('preview checks the form against the changed response type', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'menu shape-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const menu = readFileSync('../../tools/http-client/menu.blasto', 'utf8')
+  const original = readFileSync('menu.ts')
+  writeFileSync(join(dir, 'menu.blasto'), menu.replace('cents: u32', 'total: u32')
+    .replace('cents: estimate', 'total: estimate').replace('ticket.cents', 'ticket.total'))
+  await assert.rejects(async () => {
+    const unexpected = await preview(dir)
+    await unexpected.close()
+  }, /Property 'cents' does not exist/)
+  assert.deepEqual(readFileSync('menu.ts'), original)
 })
 
 test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t => {
@@ -167,40 +181,43 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   await expect('Lunch for Ann')
   await expect('$17.00')
 
-  // Rebuild the form with stricter menus, including one that rules out
-  // the initial 50 cents. Reject excess charges before sending a request.
+  // Preview two changed menus. The generated client and real server need
+  // to agree on the limit and the server reads the imported price.
   const dir = mkdtempSync(join(tmpdir(), 'quote-limits-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const src = join(dir, 'menu.blasto')
-  const menu = readFileSync('../../tools/http-client/menu.blasto', 'utf8')
-  writeFileSync(join(dir, 'app.tsx'), readFileSync('app.tsx'))
+  const original = readFileSync('menu.ts')
+  const menu = 'import { base } from "./lunch.blasto";\n' +
+    readFileSync('../../tools/http-client/menu.blasto', 'utf8').replace('return 500;', 'return base();')
+  writeFileSync(join(dir, 'lunch.blasto'), 'export function base(): u32 { return 600; }\n')
   for (const max of [100, 25]) {
     writeFileSync(src, menu.replace('extra <= 200', 'extra <= ' + max)
       .replace('term.bytes() <= 60', 'term.bytes() <= 4'))
-    const client = execFileSync(process.execPath, ['../../tools/http-client/generate.mjs', src, 'v2'])
-    writeFileSync(join(dir, 'menu.ts'), client)
-    const rebuilt = await build({
-      entryPoints: [join(dir, 'app.tsx')], bundle: true, write: false, minify: true,
-      jsx: 'automatic', nodePaths: [join(process.cwd(), 'node_modules')],
-    })
-    await page.route(app.origin + '/app.js', route => route.fulfill({
-      contentType: 'text/javascript', body: Buffer.from(rebuilt.outputFiles[0].contents),
-    }), { times: 1 })
-    await page.reload()
-    await search.fill('🍵')
-    assert.equal(await find.isEnabled(), true)
-    await search.fill('🍵x')
-    await shows('Shorten the search')
-    assert.equal(await find.isDisabled(), true)
-    assert.equal(await extra.getAttribute('max'), String(max))
-    assert.equal(await extra.inputValue(), String(Math.min(max, 50)))
-    assert.equal(await lunches.getAttribute('min'), '1')
-    assert.equal(await lunches.getAttribute('max'), '255')
-    const previous = posts.length
-    await extra.fill(String(max + 1))
-    await get.click()
-    await expect('0 to ' + max)
-    assert.equal(posts.length, previous)
+    const changed = await preview(dir)
+    try {
+      await page.goto(changed.origin)
+      await search.fill('🍵')
+      assert.equal(await find.isEnabled(), true)
+      await search.fill('🍵x')
+      await shows('Shorten the search')
+      assert.equal(await find.isDisabled(), true)
+      assert.equal(await extra.getAttribute('max'), String(max))
+      assert.equal(await extra.inputValue(), String(Math.min(max, 50)))
+      assert.equal(await lunches.getAttribute('min'), '1')
+      assert.equal(await lunches.getAttribute('max'), '255')
+      const previous = posts.length
+      await extra.fill(String(max + 1))
+      await get.click()
+      await expect('0 to ' + max)
+      assert.equal(posts.length, previous)
+      await extra.fill(String(max))
+      await get.click()
+      await expect(max === 100 ? '$13.00' : '$12.25')
+      assert.equal(posts.length, previous + 1)
+    } finally {
+      await changed.close()
+    }
   }
+  assert.deepEqual(readFileSync('menu.ts'), original)
   assert.deepEqual(errors, [])
 })

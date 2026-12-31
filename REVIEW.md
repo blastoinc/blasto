@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Preview a changed menu in React
+
+The [lunch form](examples/react-quote/README.md#preview-a-menu-change) used to stop at a stale client after a route edit. Now `npm run dev` makes a fresh v2 client and type-checks the form in a temporary folder. The native API reads the same menu and sibling Blasto files. Restart to pick up another change. Normal start and test still require a current checked-in client.
+
+Renaming the reply's `cents` field stopped the preview at the TypeScript check. In Chromium, Firefox and Playwright WebKit, the preview used a four-byte search limit and a 25-cent cap. With a temporary imported price of 600 cents, two lunches plus 25 cents cost $12.25. The form rejected 26 cents before posting and the API rejected it independently. An edited client file stayed intact.
+
 ## Find a drink's fields in the editor
 
 In the [drink menu](examples/drink-menu.blasto), `item.name` and `drink.cents` ran correctly but the editor returned no fields. The language server now follows a named map to the record value in both kinds of pair loop and in the success branch of `get`. The key and the fallback do not acquire those fields.

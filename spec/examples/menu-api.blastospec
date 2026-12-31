@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 5,
+  "revision": 6,
   "purpose": "Keep the original menu total available while new clients request a named quote or find a drink.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
@@ -14,6 +14,7 @@
   },
   "invariants": [
     { "id": "price", "rule": "Each lunch costs 500 cents. Two lunches cost 1000 cents.", "severity": "must" },
+    { "id": "preview", "rule": "On each React development preview start, generate the v2 client and build the API from the same temporary menu and sibling Blasto sources. Check the form against the generated types before starting the servers. Leave the checked-in client unchanged on success and failure. Keep the stale client check on normal start and test.", "severity": "must" },
     { "id": "limits", "rule": "Expose the extra query range from 0 through 200 and the guests body range from 0 through 255 to generated TypeScript clients. The React form requires at least one lunch. After client regeneration use the new extra range in both the control and the local error message.", "severity": "must" },
     { "id": "nested-limits", "rule": "In the client test fixture, follow named fields and one * per list to read integer limits. Optional and nullable fields keep their numeric bounds. Accept snack counts of 0 and 255. Reject 256 before sending and reject paths that do not end at an integer.", "severity": "must" },
     { "id": "drink", "rule": "GET /v2/drinks accepts a single term up to 60 decoded UTF-8 bytes. Return Mint tea for tea, Café latte for café and No match for soda. Expose this limit through queryByteLimit. Use checkQueryText in the React form to show the decoded byte count and limit. Distinguish excess length from an invalid character. A control character must leave Search disabled with a local input message. A valid edit clears that message and allows a new request. If the network fails, allow a retry without changing valid text. Editing the input clears the last answer and cancels any pending search. Never submit an empty, whitespace-only or oversized search from the form.", "severity": "must" },
