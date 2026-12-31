@@ -10,8 +10,8 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
     binding(&words[..receiver], words[receiver].text, false)
 }
 
-// For a loop value, look up its list just before the loop. Only follow
-// one step, from a named list with an explicit Item[] type to Item.
+// For a loop value or an indexed item, look up the list at the binding.
+// Follow just one step, from an explicit Item[] annotation to Item.
 fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
     let function = &prior[start..];
@@ -30,6 +30,22 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
             i + 3
         };
         (at(i + 1) == ":" && ends.contains(&at(end))).then(|| at(i + 2))
+    };
+    let local = |i: usize, end: &str| {
+        if list || at(i + 1) == ":" {
+            return annotated(i, &["="]);
+        }
+        // const loan = loans[index]; or if (const loan = loans[0]).
+        // Require the entire initializer so a fallback or a call cannot
+        // accidentally acquire the type of the first list in the expression.
+        let rhs = std::array::from_fn(|n| at(i + 1 + n));
+        let ["=", rows, "[", index, "]", terminator] = rhs else {
+            return None;
+        };
+        if terminator != end || !index.starts_with(super::identifier) {
+            return None;
+        }
+        binding(&function[..i - 1], rows, true)
     };
     for i in 0..body {
         match at(i) {
@@ -62,7 +78,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
                         // A guard introduces its name only in the success branch.
                         // Resolve the initializer and the fallback in the outer scope.
                         if i >= 3 && at(i - 3) == "if" {
-                            ty = annotated(i, &["="]);
+                            ty = local(i, ")");
                             continue;
                         }
                         if list {
@@ -82,7 +98,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
                 }
                 // The initializer can still read the previous binding.
                 if boundary(&function[i + 1..], &[";"]).is_some() {
-                    ty = annotated(i, &["="]);
+                    ty = local(i, ";");
                 }
             }
             word if word == name && possible_binding(function, i) => {

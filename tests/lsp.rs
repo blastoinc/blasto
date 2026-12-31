@@ -1778,3 +1778,97 @@ function read(row: Envelope, saved: string): void {
         assert!(fields(suffix).is_empty(), "{suffix}");
     }
 }
+
+#[test]
+fn editor_resolves_the_selected_library_loan() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///job_101.blasto";
+    let text = include_str!("../examples/job_101.blasto");
+    open_program(&mut server, uri, text);
+    for (suffix, field) in [
+        ("dueDay, \" \"", "dueDay: u32"),
+        ("title));", "title: string"),
+    ] {
+        let pos = on(uri, text, suffix);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 3);
+        assert_eq!(items[0]["detail"], "title: string");
+        assert_eq!(items[1]["detail"], "dueDay: u32");
+        assert_eq!(items[2]["detail"], "returned: boolean");
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field);
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_follows_only_the_typed_list_at_a_selection() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///selection.blasto";
+    let text = r#"interface Ticket { seat: u32; }
+interface Order { units: u16; }
+function show(row: Order, rows: Ticket[], i: u32, nested: Ticket[][]): void {
+    if (const row = rows[0]) {
+        row.picked;
+        const rows: Order[] = [];
+        row.unchanged;
+        let choice = rows[i];
+        choice.inner;
+    } else { row.fallback; }
+    row.after;
+    if (let first = rows[i]) first.single; else first.absent;
+    if (true) { const rows = []; const item = rows[i]; item.unknown; }
+    const item = rows[i];
+    log(`Ticket ${item.inText}`);
+    const sublist = nested[i];
+    sublist.list;
+    const fromCall = get(rows)[0];
+    fromCall.call;
+    const withFallback = rows[i] ?? get();
+    withFallback.mixed;
+    if (const other = rows[i] ?? get()) other.guard;
+    const rows = rows[0];
+    rows.shadow;
+}
+function generic<Ticket>(rows: Ticket[]): void {
+    const row = rows[0];
+    row.parameter;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for suffix in ["picked;", "unchanged;", "single;", "inText}", "shadow;"] {
+        assert_eq!(fields(suffix), [json!("seat: u32")], "{suffix}");
+    }
+    for suffix in ["inner;", "fallback;", "after;"] {
+        assert_eq!(fields(suffix), [json!("units: u16")], "{suffix}");
+    }
+    for suffix in [
+        "absent;",
+        "unknown;",
+        "list;",
+        "call;",
+        "mixed;",
+        "guard;",
+        "parameter;",
+    ] {
+        assert!(fields(suffix).is_empty(), "{suffix}");
+    }
+}
