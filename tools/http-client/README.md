@@ -1,0 +1,64 @@
+# Share a Blasto HTTP API with TypeScript
+
+Two lunches cost 1,000 cents. Version 1 of the [menu](menu.blasto) returns that total. Version 2 adds an extra charge and returns a named quote. Adding 50 cents gives **1,050 cents**. Both versions can run on one server while clients upgrade.
+
+**Source preview after 0.8.0.** Use Node.js 22.12 or newer and TypeScript 5.4 or newer with the ES2022 and DOM libraries. Start in the repository root. Build the local CLI and set its path in Bash.
+
+```sh
+cargo build --release --locked
+export BLASTO="$PWD/target/release/blasto"
+"$BLASTO" test tools/http-client/menu.blasto
+node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 > menu.mts
+"$BLASTO" serve tools/http-client/menu.blasto
+```
+
+The generator writes one TypeScript module to standard output. Choose a new file or an existing generated file you intend to replace. It asks the compiler for its OpenAPI description. Route names, integer ranges, body fields and reply types come from that description. The generated module works with the built-in Fetch API in a browser or Node.js.
+
+With the server running, save this as `lunch.mts` beside `menu.mts`.
+
+```ts
+import { createClient, type RequestFor } from './menu.mjs'
+
+const call = createClient('http://127.0.0.1:3000')
+const order: RequestFor<'quote'> = {
+  query: { extra: 50 },
+  body: { guests: 2, note: 'Ann' },
+}
+const reply = await call('quote', order)
+console.log(reply.quote.cents)
+```
+
+In another terminal in the same directory, run these commands. They print `1050`.
+
+```sh
+tsc --strict --target ES2022 --module NodeNext lunch.mts
+node lunch.mjs
+```
+
+## Keep an older app working
+
+Use a separate URL prefix such as `/v1/` and `/v2/` for each major version. Keep helper names unique. Generate a client for `v1`, `v2` or `all`. The version selects complete path segments, so `v2` excludes `/v20/menu`. Only `all` includes unversioned routes. An empty selection fails.
+
+Keep a copy of the client in the app. In CI, run the generator with the same version and `--check` to detect any difference without writing the file. Inspect the diff before updating. A route can still change its business rules while keeping the same types. Keep the server tests too.
+
+```sh
+node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 --check menu.mts
+```
+
+## Handle limits and failures
+
+- Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
+- A TypeScript number still needs runtime checks. The client checks integer ranges, required, optional and nullable fields, lists and the 1 MiB request body limit before sending. It checks the parsed JSON shape on success. Use a trusted server. Fetch buffers the reply before checking its type.
+- A non-200 status throws `HttpError` with a numeric `status`. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
+- Pass an HTTP or HTTPS origin with no path. Requests omit credentials and refuse redirects. Use the same origin in a browser or configure [CORS](../../docs/language/web.md#allow-a-browser-origin) for public routes. Version selection does not enforce access control. This generator covers public Blasto HTTP operations and leaves out WebSockets.
+
+## Test the generator
+
+After the compiler setup above, use the repository's pinned TypeScript package and a loopback server.
+
+```sh
+npm ci --prefix benchmarks/open-model/typescript --ignore-scripts
+node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
+```
+
+The test builds both clients, checks valid and invalid TypeScript calls, changes one version, checks the older client and calls the compiled menu server. It also checks oversized and malformed inputs, cancellation, HEAD replies and unexpected server responses.

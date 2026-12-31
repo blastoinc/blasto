@@ -1,0 +1,22 @@
+interface Lunch { guests: u8; note?: string; }
+interface Quote { name: string; cents: u32; }
+
+@GET("/v1/menu", "cents")
+function price(): u32 { return 500; }
+
+@POST("/v1/menu", "total")
+function estimate(order: Lunch): u32 {
+    return price() * u32(order.guests);
+}
+
+@POST("/v2/menu", "quote", extra <= 200)
+function quote(extra: u32, order: Lunch): Quote {
+    return { name: order.note ?? "Guest", cents: estimate(order) + extra };
+}
+
+test(estimate({ guests: 2 }) === 1000);
+function main(): void {
+    const meal: Lunch = { guests: 2 };
+    const ticket: Quote = quote(50, meal);
+    console.log(ticket.cents);
+}
