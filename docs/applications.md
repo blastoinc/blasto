@@ -19,7 +19,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 | 3. Pass records and arrays | [Shopping list](language/cli.md#pass-a-shopping-list-from-javascript) | Use plain records and lists. Pass 64-bit integers separately as BigInt. |
 | 4. Share multiple calculations | [One module](language/cli.md#call-several-functions-from-one-module) | Select up to 64 functions. Use finite JavaScript numbers for floats. |
 | 5. Run repeated or slow calls | [Persistent instance](language/cli.md#reuse-a-browser-instance) and [Web Worker](../tools/browser-worker/README.md) | Reuse is optional. Worker messages carry data. A worker can be terminated. |
-| 6. Choose a web framework | [React, Vue, Svelte and Next.js](../examples/frameworks/README.md) | The framework owns the UI. Keep private data and final booking decisions on the server. |
+| 6. Choose a web framework | [React, Vue, Svelte and Next.js](../examples/frameworks/README.md) | Try the [Next.js Server Component](../examples/frameworks/README.md#calculate-the-rows-on-the-server) for request-time rendering. Keep private data and booking decisions on the server. |
 | 7. Check compatibility | [Starter checks](../examples/frameworks/README.md#check-all-four-apps) | Exercise production builds, input changes and a missing Wasm asset in Chromium. |
 
 ## Express application rules

@@ -20,6 +20,12 @@ A native CLI helper can start one calculation with `Task.spawn`, continue its ow
 
 This preview needs a synchronous scalar calculation. Tasks cannot be cancelled, nested or detached. Host imports and web targets remain outside this preview.
 
+## Render the seating rule in a Next.js Server Component
+
+The [server example](examples/frameworks/README.md#calculate-the-rows-on-the-server) calculates the rows on each request with the Blasto Node.js loader. Keep the private package on the server. Use the existing static starter when the calculation belongs in the browser.
+
+[Production tests](examples/frameworks/next-server/test.mjs) cover concurrent requests, invalid counts, HTML and React Server Component responses, server file tracing and browser asset separation. The form also worked in Chromium with JavaScript disabled. This preview uses the Node.js runtime and webpack.
+
 ## Check the price library on a JVM
 
 The [JNI example](examples/mobile/README.md) packages the host library and a Java class for Kotlin callers. Linux JVM tests exercise the same 606 prices, invalid arguments, status mapping and recovery. Swift also has a status adapter and host fixture.
