@@ -1,0 +1,134 @@
+import { Blasto } from './kit/blasto.mjs'
+
+const $ = selector => document.querySelector(selector)
+const copy = selector => $(selector).content.cloneNode(true)
+const money = cents => '$' + (cents / 100).toFixed(2)
+const empty = () => ({ book: 0, pencils: 0, tape: 0 })
+const checkout = $('#checkout')
+const status = $('#status')
+let rules, catalog, stock, pending, receipt
+let cart = empty()
+let busy = false
+
+function edit(code, delta) {
+  cart[code] += delta
+  render()
+}
+
+function row(title, count, cents, code, unit) {
+  const line = copy('#row')
+  line.querySelector('strong').textContent = money(cents)
+  line.querySelector('span').textContent = title
+  const quantity = line.querySelector('.quantity')
+  if (receipt) {
+    quantity.textContent = count + ' × ' + money(unit)
+  } else {
+    quantity.querySelector('span').textContent = count
+    const [minus, plus] = quantity.querySelectorAll('button')
+    minus.setAttribute('aria-label', 'Remove one ' + title)
+    plus.setAttribute('aria-label', 'Add one ' + title)
+    minus.disabled = Boolean(pending)
+    plus.disabled = Boolean(pending) || count >= stock[code]
+    minus.onclick = () => edit(code, -1)
+    plus.onclick = () => edit(code, 1)
+  }
+  $('#lines').append(line)
+}
+
+function render(message) {
+  const active = document.activeElement?.getAttribute('aria-label')
+  const quote = rules.quote(cart, stock)
+  $('#lines').replaceChildren()
+  for (const [code, product] of Object.entries(catalog)) {
+    const card = $('#' + code)
+    card.querySelector('small').textContent = stock[code] ? stock[code] + ' left' : 'Sold out'
+    card.querySelector('button').disabled = Boolean(pending || receipt) || cart[code] >= stock[code]
+    if (!receipt && cart[code]) row(product.title, cart[code], quote[code], code)
+  }
+  if (receipt) {
+    for (const item of receipt.lines) row(item.title, item.count, item.cents, null, item.unit)
+  }
+  $('#title').textContent = receipt ? 'Receipt #' + receipt.id : 'Your cart'
+  $('#total').textContent = money(receipt?.total ?? quote.total)
+  status.textContent = message ?? (receipt ? 'Demo order saved. No payment taken.' : quote.problem || 'Demo order only. No payment needed.')
+  checkout.textContent = receipt ? 'Shop again' : busy ? 'Saving…' : pending ? 'Retry same order' : 'Place demo order'
+  checkout.disabled = busy || (!pending && !receipt && Boolean(quote.problem))
+  if (active) $('#lines').querySelector(`[aria-label="${active}"]`)?.focus()
+}
+
+async function submit() {
+  if (busy) return
+  if (receipt) {
+    history.replaceState(null, '', '/')
+    receipt = null
+    return render()
+  }
+  // Record the exact request before sending it. If a reply is lost, even a
+  // reload must retry the same key and counts before accepting a new draft.
+  if (!pending) {
+    const request = { key: crypto.randomUUID(), cart }
+    try {
+      sessionStorage.setItem('pending', JSON.stringify(request))
+    } catch {
+      return render('Allow tab storage to place a demo order.')
+    }
+    pending = request
+  }
+  busy = true
+  render('Saving your demo order…')
+  let message
+  try {
+    const response = await fetch('/api/orders', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(pending), signal: AbortSignal.timeout(8000),
+    })
+    const result = await response.json()
+    if (response.ok) {
+      receipt = result.receipt
+      history.replaceState(null, '', '#receipt-' + receipt.id)
+      cart = empty()
+    } else if (response.status === 409 || response.status === 422) {
+      message = result.error
+    } else {
+      throw new Error()
+    }
+    stock = result.stock
+    sessionStorage.removeItem('pending')
+    pending = null
+  } catch {
+    message = 'No confirmation. Retry to check the same order.'
+  } finally {
+    busy = false
+    render(message)
+  }
+}
+
+async function get(path) {
+  const response = await fetch(path, { signal: AbortSignal.timeout(8000) })
+  if (!response.ok) throw new Error()
+  return response.json()
+}
+
+try {
+  rules = await Blasto.load()
+  catalog = rules.catalog()
+  stock = await get('/api/stock')
+  for (const [code, product] of Object.entries(catalog)) {
+    const card = copy('#product')
+    card.querySelector('h3').textContent = product.title
+    card.querySelector('span').textContent = money(product.cents)
+    const add = card.querySelector('button')
+    add.setAttribute('aria-label', 'Add ' + product.title)
+    add.disabled = true
+    add.onclick = () => edit(code, 1)
+    $('#' + code).append(card)
+  }
+  pending = JSON.parse(sessionStorage.getItem('pending'))
+  const number = /^#receipt-([1-9]\d*)$/.exec(location.hash)
+  if (pending) cart = pending.cart
+  else if (number) receipt = await get('/api/receipts/' + number[1])
+  checkout.onclick = submit
+  render(pending ? 'No confirmation. Retry to check the same order.' : undefined)
+} catch {
+  status.textContent = 'Cannot load this shop or receipt. Open the shop home page and retry.'
+}

@@ -1,0 +1,80 @@
+export interface Product {
+    title: string;
+    cents: u32;
+    quantity: u8;
+}
+
+export interface Catalog {
+    book: Product;
+    pencils: Product;
+    tape: Product;
+}
+
+export interface Cart {
+    book: u8;
+    pencils: u8;
+    tape: u8;
+}
+
+export interface Quote {
+    book: u32;
+    pencils: u32;
+    tape: u32;
+    total: u32;
+    problem: string;
+}
+
+/// Start each new shop with three kinds of stationery.
+export function catalog(): Catalog {
+    return {
+        book: { title: "Pocket notebook", cents: 1200, quantity: 3 },
+        pencils: { title: "Color pencils", cents: 650, quantity: 5 },
+        tape: { title: "Paper tape", cents: 375, quantity: 4 },
+    };
+}
+
+/// A cart can contain only as many pieces as the shop has left.
+export function checkStock(cart: Cart, left: Cart): string {
+    if (cart.book === 0 && cart.pencils === 0 && cart.tape === 0) {
+        return "Choose an item to begin.";
+    }
+    if (cart.book > left.book) {
+        return "Too many notebooks. Reduce the quantity.";
+    }
+    if (cart.pencils > left.pencils) {
+        return "Too many pencil sets. Reduce the quantity.";
+    }
+    if (cart.tape > left.tape) {
+        return "Too many rolls of tape. Reduce the quantity.";
+    }
+    return "";
+}
+
+/// Calculate each line and the total in whole cents, even while editing the cart.
+export function quote(cart: Cart, left: Cart): Quote {
+    const items = catalog();
+    const book = u32(cart.book) * items.book.cents;
+    const pencils = u32(cart.pencils) * items.pencils.cents;
+    const tape = u32(cart.tape) * items.tape.cents;
+    return { book: book, pencils: pencils, tape: tape, total: book + pencils + tape, problem: checkStock(cart, left) };
+}
+
+function sample(book: u8, pencils: u8, tape: u8): Quote {
+    const cart: Cart = { book: book, pencils: pencils, tape: tape };
+    const left: Cart = { book: 2, pencils: 1, tape: 3 };
+    return quote(cart, left);
+}
+
+test(sample(0, 0, 0).problem === "Choose an item to begin.");
+test(sample(2, 1, 3).problem === "");
+test(sample(2, 1, 3).total === 4175);
+test(sample(1, 0, 2).total === 1950);
+test(sample(0, 1, 0).pencils === 650);
+test(sample(3, 0, 0).problem === "Too many notebooks. Reduce the quantity.");
+test(sample(0, 2, 0).problem === "Too many pencil sets. Reduce the quantity.");
+test(sample(0, 0, 4).problem === "Too many rolls of tape. Reduce the quantity.");
+test(sample(255, 255, 255).total === 567375);
+
+function main(): void {
+    console.log(sample(1, 0, 2).total);
+}

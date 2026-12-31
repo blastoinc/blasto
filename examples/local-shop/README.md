@@ -1,0 +1,49 @@
+# Open a little stationery shop
+
+Add one pocket notebook and two rolls of paper tape. The cart should total **$19.50**. Select **Place demo order** to save a receipt. Reload the page to see the same receipt, or choose **Shop again** to start another cart.
+
+**Local demo, source preview after 0.8.0.** Every item and order is fictional. No payments, accounts, personal details or external services are involved. Anyone on this computer can view the receipts and order the remaining items. Keep the server on the loopback address.
+
+## Try the shop
+
+Use Rust with Cargo and Node.js 24.15 or newer. From the repository root, run these commands.
+
+```sh
+cargo build --release --locked
+rustup target add wasm32-wasip1
+export PATH="$PWD/target/release:$PATH"
+cd examples/local-shop
+npm ci --ignore-scripts
+npm start
+```
+
+Open <http://127.0.0.1:3133/>. Use **+** or **−** to change a quantity. Removing the last piece removes the line. Each new shop has three notebooks, five pencil sets and four rolls of tape.
+
+Try adding the last notebook in two tabs before placing either order. The first tab gets the notebook. When the second tab tries to order it, the shop shows the new stock and keeps the cart editable. Remove the notebook and pick another item.
+
+Stop the server with Ctrl+C. Stock and receipts stay in `data/shop.sqlite`. Restart the shop and open the saved address for a receipt, such as `http://127.0.0.1:3133/#receipt-1`. To start over, stop the server, close the demo tabs and move the whole `data` directory aside. The next start creates a fresh shop.
+
+## Follow an order
+
+1. [Blasto](shop.blasto) defines the products, checks quantities and calculates each line and the total in integer cents. The [build script](build.mjs) compiles these rules into one WebAssembly module. The browser and server each load the same module.
+2. The [browser](client.js) previews the cart. At checkout it saves the three counts and a new random order key in tab storage before sending them. Editing pauses until the server confirms or rejects the order.
+3. The [Node.js host](server.mjs) accepts a same-origin JSON request of at most 512 bytes. It starts a SQLite write transaction, reads current stock and calls Blasto. The generated binding checks the exact cart fields and integer ranges. The server calculates its own prices.
+4. A successful order records quantities, titles, unit prices, line totals and the total at checkout. The receipt and stock deduction commit together. A unique order key prevents duplicate receipts. Changing the contents of a completed order and reusing its key fails.
+5. If the reply is lost, press **Retry same order** in that tab. Even after a reload the browser resends the original request. The server returns the same receipt without taking more stock. Keep the tab open until confirmed. Closing it can lose the retry key. Ordinary unsent carts are kept in memory.
+
+The [shop rules](shop.blastospec) describe the local API. This small demo uses synchronous database calls, a fixed catalog and a single currency. It has no shipping, refunds, restocking, access control or customer records.
+
+## Verify locally
+
+From this folder, run the following checks after installing the dependencies. To reuse an installed Chromium, set `CHROMIUM_PATH` to its executable and skip the download. Set `BLASTO` to an absolute compiler path for npm scripts if needed.
+
+```sh
+blasto spec check shop.blastospec
+blasto check shop.blasto
+blasto test shop.blasto
+blasto test shop.blasto --target wasm32-wasip1
+npx playwright install chromium
+npm test
+```
+
+The [host tests](test.mjs) run against temporary databases and local ports. They cover invalid requests, competing orders, duplicate submissions, rollback and restart. The [Chromium test](browser.mjs) uses desktop and phone-sized pages, drops a real confirmation, retries after reload, reopens the receipt and recovers from a stale cart. The tests leave the demo database untouched.
