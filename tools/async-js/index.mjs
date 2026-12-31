@@ -30,30 +30,60 @@ function cancel(source) {
   void source.cancel().catch(() => {})
 }
 
-export async function streamText({ signal, open, review, update }) {
+export function streamText(options) {
+  return consume(options, false)
+}
+
+export function streamTokens(options) {
+  return consume(options, true)
+}
+
+// Pull exactly one token per read. Even a synchronous throw from return()
+// becomes a rejected promise, so cancellation cannot replace an earlier error.
+function tokenReader(source) {
+  const iterator = source[Symbol.asyncIterator]()
+  return {
+    read: () => iterator.next(),
+    async cancel() { await iterator.return?.() },
+  }
+}
+
+async function consume({ signal, open, review, update }, tokens) {
   let reader
   let closed = false
   try {
     await wait(signal, async signal => {
-      const stream = await open(signal)
+      const source = await open(signal)
+      const stream = tokens ? tokenReader(source) : source
       if (signal.aborted) cancel(stream)
-      else reader = stream.getReader()
+      else reader = tokens ? stream : stream.getReader()
     })
-    const decoder = new TextDecoder('utf-8', { fatal: true })
+    const decoder = tokens ? null : new TextDecoder('utf-8', { fatal: true })
+    const encoder = tokens ? new TextEncoder() : null
     let text = ''
     let bytes = 0
     let chunks = 0
     while (true) {
-      const { value, done } = await wait(signal, () => reader.read())
+      const step = await wait(signal, () => reader.read())
       signal.throwIfAborted()
+      const done = Boolean(step.done)
       closed = done
       if (done) {
-        text += decoder.decode()
+        if (decoder) text += decoder.decode()
       } else {
-        if (!(value instanceof Uint8Array)) throw new TypeError('Expected UTF-8 bytes')
-        bytes += value.byteLength
+        const value = step.value
+        if (tokens) {
+          if (typeof value !== 'string') throw new TypeError('Expected a string token')
+          // Reject oversized strings before allocating their UTF-8 encoding.
+          if (value.length > 8192 - bytes) throw new RangeError('Reply exceeds the stream limit')
+          if (!value.isWellFormed()) throw new TypeError('Expected a complete Unicode token')
+          bytes += encoder.encode(value).byteLength
+        } else {
+          if (!(value instanceof Uint8Array)) throw new TypeError('Expected UTF-8 bytes')
+          bytes += value.byteLength
+        }
         if (bytes > 8192 || ++chunks > 256) throw new RangeError('Reply exceeds the stream limit')
-        const part = decoder.decode(value, { stream: true })
+        const part = tokens ? value : decoder.decode(value, { stream: true })
         if (!part) continue
         text += part
       }
@@ -65,7 +95,7 @@ export async function streamText({ signal, open, review, update }) {
   } finally {
     if (reader) {
       if (!closed) cancel(reader)
-      reader.releaseLock()
+      if (!tokens) reader.releaseLock()
     }
   }
 }

@@ -20,6 +20,12 @@ Choose five guests in the [Angular preview](examples/web-more/README.md#keep-the
 
 The preview uses Vite and Angular’s runtime compiler on loopback. The Angular CLI still builds the production page with the generated Wasm loader. Changes to a function signature can reload the preview.
 
+## Read an async iterator of text
+
+The [tea example](tools/async-js/README.md#read-strings-from-an-npm-package) accepts strings from an async generator. The adapter waits for a draft to finish displaying before pulling the next token. On an early stop it asks the iterator to close. The host remains responsible for cancelling its own work.
+
+[Tests](tools/async-js/test.mjs) check the local packages, TypeScript, generated Wasm, byte and token limits, Unicode, slow updates and cancellation. The checks use fixed text without an external model. After Firefox restored an enabled Play button on reload, the example now disables both buttons when loading fails. For split UTF-8 bytes use the existing stream reader.
+
 ## Check the worksheet’s Wasm memory
 
 The [memory comparison](examples/desktop-sheet/README.md#check-wasm-memory-while-editing) checked 1,088 orders per build in Chromium, Firefox and WebKit. The app used one instance. The ordinary build created 1,088. In this run both started at 1,114,112 bytes per instance and neither grew. This measures linear memory on a private browser page. It cannot show whether the allocator reused space inside that memory.

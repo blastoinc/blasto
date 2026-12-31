@@ -60,6 +60,38 @@ The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and
 
 Call `controller.abort()` to reject a pending operation with the signal's reason and cancel the stream reader. The adapter ignores late replies. Pass the signal through to the host and check it before applying delayed UI changes. Cancellation cannot undo side effects or interrupt a synchronous Wasm call.
 
+## Read strings from an npm package
+
+If your library returns an async iterable of text, use `streamTokens`.
+It accepts an async generator directly or a promise for an async iterable.
+Try this after loading `tea` in the example above.
+
+```ts
+const { streamTokens } = await import('@blasto/async-js')
+const reply = await streamTokens({
+  signal: new AbortController().signal,
+  async *open() {
+    yield 'Hot '
+    yield 'tea.'
+  },
+  review: tea.review,
+  update(card) { console.log(card.text) },
+})
+console.log(reply.error || reply.text)
+```
+
+The two updates print `Hot ` and `Hot tea.`. The last line prints the
+finished answer, `Hot tea.`. To connect a library, pass the signal to
+its request in `open(signal)` and yield the new text from each event.
+Each token must be a complete Unicode string. Use `streamText` for raw
+bytes, which can split a character across reads.
+
+The same 8,192 byte UTF-8 limit and 256 piece limit apply. Empty strings
+count toward the piece limit. The adapter waits for each update before
+requesting more. On cancellation, rejection or failure it calls the
+iterator’s `return()` method if present. The host may still need time to
+finish pending work. Cleanup errors do not replace the original result.
+
 ## Check the example
 
 With the source compiler on your path, run these commands in this folder.
@@ -70,3 +102,8 @@ npm test
 ```
 
 Set `CHROMIUM_PATH` to an installed Chromium executable to skip the download. Set `BLASTO` to an absolute compiler path if needed. The [tests](test.mjs) install both private packages offline in a temporary project, check TypeScript, run the actual Wasm in Node and exercise playback, cancellation, rejection and missing assets in Chromium.
+
+To repeat the check in Firefox and WebKit, install them with
+`npx playwright install firefox webkit`. In Bash, run
+`BLASTO_BROWSER=firefox npm test` and `BLASTO_BROWSER=webkit npm test`.
+Use `FIREFOX_PATH` or `WEBKIT_PATH` for an existing compatible browser.
