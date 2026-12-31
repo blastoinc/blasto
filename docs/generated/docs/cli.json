@@ -989,6 +989,29 @@
       "summary": "Receive local alerts for a named service and handler."
     },
     {
+      "category": "project",
+      "command": "blasto fmt <file.blasto> [--check]",
+      "examples": [
+        "blasto fmt examples/tickets.blasto"
+      ],
+      "flags": [
+        {
+          "description": "Report lines that need formatting and fail if any differ.",
+          "name": "--check"
+        }
+      ],
+      "summary": "Source preview after 0.8.0. Print a formatted copy without changing the file."
+    },
+    {
+      "category": "project",
+      "command": "blasto lint <file.blasto>",
+      "examples": [
+        "blasto lint examples/tickets.blasto"
+      ],
+      "flags": [],
+      "summary": "Source preview after 0.8.0. Check indentation and trailing whitespace."
+    },
+    {
       "category": "editor",
       "command": "blasto lsp",
       "examples": [

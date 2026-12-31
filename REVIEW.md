@@ -1169,6 +1169,10 @@ Source preview. `blasto:crypto` gains `verifyJwt` and `signJwt` for RS256, ES256
 
 After 0.8.0 [Find All References](editors/vscode/README.md) follows calls and imports across open files. Rename checks the proposed changes to a plain private helper in an entry file. Tests cover callbacks, shadowing, UTF-16 positions, versioned documents and conflicting names. Closed files, public names and Rust projects still need manual review.
 
+## Format a source file without overwriting it
+
+The [formatter and layout checks](docs/language/cli.md#format-a-file-and-check-its-layout) share a whitespace pass with the language server. Tests cover CRLF, template whitespace, escaped quotes, unbalanced input, idempotence, tabs, UTF-16 positions and an unchanged input file. More lint rules and embedded Rust formatting remain open.
+
 ## Editor lookups, coverage settings and review tests
 
 Daily review of the project map, editor symbols, arithmetic fix hook and BlastoSpec coverage. Hover and go to definition now use the full namespaced name, so `cart.total` and `cart.tax` stay distinct. If that full name is not a helper, the editor still looks up the name under the cursor, so `Light` in `Light.Red` finds the enum. A half-written declaration such as `function (` no longer hides the functions below it. The editor can also open a function imported from a `pkg:` package. A broken `blastospec.enforcement.json` or an invalid `BLASTOSPEC_*` override now fails the coverage check instead of dropping a required check back to warn. New tests cover those cases and the remaining arithmetic crash reasons. See [BlastoSpec enforcement](docs/blastospec-enforcement.md) and the [CLI guide](docs/language/cli.md). This checkout has no website folder. No package was published.

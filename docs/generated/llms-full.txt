@@ -1947,6 +1947,10 @@ Example: `parse("name = \"Tea\"")`
   Example: `blasto connect ai ollama llama3.2`
 - `blasto alerts --service name --handler name --revision COMMIT --queue DIR [--listen 4318 | --stdin]`: Receive local alerts for a named service and handler.
   Example: `blasto alerts --service shop --handler price --revision HEAD --queue /tmp/alerts --stdin`
+- `blasto fmt <file.blasto> [--check]`: Source preview after 0.8.0. Print a formatted copy without changing the file.
+  Example: `blasto fmt examples/tickets.blasto`
+- `blasto lint <file.blasto>`: Source preview after 0.8.0. Check indentation and trailing whitespace.
+  Example: `blasto lint examples/tickets.blasto`
 - `blasto lsp`: Start the editor language server on standard input and output.
   Example: `blasto lsp`
 - `blasto explore <file> --function name [--against other.blasto] [--max N] [--expect 'call === value' [--save-as file.tests]] [--json]`: Check a boolean rule or compare two helpers offline.

@@ -74,6 +74,23 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 
 From the repository root, run `node playground/server.mjs` to [try trusted examples locally](https://github.com/blastoinc/blasto/tree/main/playground). For a terminal session, run `node playground/repl.mjs` to [try an expression](https://github.com/blastoinc/blasto/tree/main/playground#try-an-expression-in-a-terminal). Programs run with your computer’s permissions. The terminal repeats saved statements on every run.
 
+## Format a file and check its layout
+
+**Source preview after 0.8.0.** Preview a copy or check a file without changing it.
+
+```sh
+cargo build --release --locked
+target/release/blasto fmt examples/tickets.blasto
+target/release/blasto fmt examples/tickets.blasto --check
+target/release/blasto lint examples/tickets.blasto
+```
+
+The first command after the build prints the ticket program. The two checks finish quietly when the layout matches. If it differs they report line numbers and exit with status 1. Use a different filename when saving the output. A shell can truncate an input file if you redirect output to that same file.
+
+The CLI uses four spaces per level of braces, brackets and parentheses. It trims trailing spaces and tabs and keeps line endings. Lines touching a multiline template stay intact. The editor's **Format Document** command uses its tab setting or one to eight spaces. Review the edit before saving.
+
+Use regular files up to 1 MiB. The formatter skips inline Rust, block comments, unfinished strings and unmatched delimiters. The CLI reports unsupported input and the editor offers no edits. Use `blasto check` for type and syntax errors. Layout checks do not resolve imports or run the program.
+
 ## See errors as you type
 
 **Source preview.** The [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/main/editors/vscode) starts `blasto lsp` for you. It checks open Blasto programs and BlastoSpec files locally. In a Blasto file, hover over a function for help or jump to its definition, including a namespaced helper such as `cart.total`, an enum name such as `Light` in `Light.Red`, and a function imported from a local file or a `pkg:` package. A half-written line such as `function (` does not hide the functions below it. No program runs and no model is involved.

@@ -526,6 +526,20 @@ pub(super) const CLI: &[CliDoc] = &[
         ],
     },
     CliDoc {
+        command: "blasto fmt <file.blasto> [--check]",
+        summary: "Source preview after 0.8.0. Print a formatted copy without changing the file.",
+        category: "project",
+        flags: &[flag("--check", "Report lines that need formatting and fail if any differ.")],
+        examples: &["blasto fmt examples/tickets.blasto"],
+    },
+    CliDoc {
+        command: "blasto lint <file.blasto>",
+        summary: "Source preview after 0.8.0. Check indentation and trailing whitespace.",
+        category: "project",
+        flags: &[],
+        examples: &["blasto lint examples/tickets.blasto"],
+    },
+    CliDoc {
         command: "blasto lsp",
         summary: "Start the editor language server on standard input and output.",
         category: "editor",
