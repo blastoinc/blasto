@@ -46,6 +46,8 @@ The [market example](../../examples/market/) uses a local library for an interfa
 
 The [guarded match](../../examples/match-guards.blasto) checks a group size before assigning a table. A guard can fail, so an arm with a guard alone cannot cover a case.
 
+The [price example](../../examples/priced.blasto) uses a helper with `<T extends Priced>` after 0.8.0. The cases check two different records and reject missing or mistyped prices.
+
 The cases for [more kinds of values](../../docs/language/types.md) need a source build after 0.6.0. They run floats, bytes, maps, sets, enums, `match` and type parameters. A `match` that forgets a case, a float mixed with a whole number and a map read without a fallback must fail. One case uses the new words as ordinary names.
 
 Three cases need the same source build. One puts [records and lists inside each other](../../docs/language/types.md#put-records-and-lists-inside-each-other) and reads them back from JSON. One uses the newer [list](../../docs/language/syntax.md#sort-group-and-pair-a-list) and [text](../../docs/language/syntax.md#tidy-search-and-line-up-text) methods. One turns a TOML file into [YAML](../../docs/language/core-modules.md#settings-in-yaml). Changing a value inside another one, sorting without keeping the result and using `indexOf` without a fallback must fail.

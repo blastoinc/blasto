@@ -18,6 +18,7 @@ pub(super) struct Features {
     pub bytes: bool,
     pub collections: bool,
     pub generics: bool,
+    pub field_bounds: bool,
     pub option: bool,
     pub result: bool,
     /// An enum declaration or a match.
@@ -186,8 +187,9 @@ fn split_arguments(text: &str) -> Vec<&str> {
 
 impl<'a> Parser<'a> {
     /// `<T, U>` after the name of a helper or an interface.
-    pub(super) fn type_parameters(&mut self) -> Parsed<()> {
+    pub(super) fn type_parameters(&mut self, helper: bool) -> Parsed<()> {
         self.type_params.clear();
+        self.field_bounds.clear();
         self.key_params.clear();
         if !self.rest.starts_with('<') {
             return Ok(());
@@ -214,9 +216,32 @@ impl<'a> Parser<'a> {
                 return self.error(problem);
             }
             if self.at_word("extends") {
-                return self.error(
-                    "a type parameter cannot have a limit. Remove `extends` and pass what the helper needs",
-                );
+                if !helper {
+                    return self.error("use `extends` on a helper type parameter");
+                }
+                self.expect("extends")?;
+                let offset = self.offset();
+                let interface = self.name()?;
+                if self.owned {
+                    let Some(record) = self.visible_records.iter().find(|r| r.name == interface)
+                    else {
+                        return self.error(format!(
+                            "expected a visible interface after `extends`, found `{interface}`"
+                        ));
+                    };
+                    if !record.params.is_empty()
+                        || !record.optional.is_empty()
+                        || !record.nullable.is_empty()
+                        || record.fields.iter().any(|(field, ty)| {
+                            !scalar_type(ty) || matches!(field.as_str(), "length" | "size")
+                        })
+                    {
+                        return self.error("use a plain interface with required scalar fields other than length and size after `extends`");
+                    }
+                }
+                self.use_type(interface, offset);
+                self.field_bounds.push((name, interface));
+                self.uses.field_bounds = true;
             }
             self.type_params.push(name);
             if self.take(">") {
@@ -238,7 +263,20 @@ impl<'a> Parser<'a> {
                 ""
             };
             if bounds {
-                format!("Param_{name}: BlastoValue{key}")
+                let mut result = format!("Param_{name}: BlastoValue{key}");
+                if let Some((_, interface)) =
+                    self.field_bounds.iter().find(|(param, _)| param == name)
+                {
+                    if let Some(record) = self.record_types.iter().find(|r| r.name == *interface) {
+                        for (field, ty) in &record.fields {
+                            result.push_str(&format!(
+                                " + BlastoField_{field}<{}>",
+                                rust_type(ty, true)
+                            ));
+                        }
+                    }
+                }
+                result
             } else {
                 format!("Param_{name}")
             }

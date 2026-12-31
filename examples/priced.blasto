@@ -1,0 +1,28 @@
+interface Priced {
+    cents: u32;
+}
+
+interface Tea {
+    name: string;
+    cents: u32;
+}
+
+interface Cake {
+    cents: u32;
+    slices: u32;
+}
+
+/// Count the cost of two items with the same price.
+function pair<T extends Priced>(item: T): u32 {
+    return item.cents * 2;
+}
+
+test(pair({ name: "Mint", cents: 125 }) === 250);
+test(pair({ cents: 300, slices: 4 }) === 600);
+
+function main(): void {
+    const tea: Tea = { name: "Mint", cents: 125 };
+    const cake: Cake = { cents: 300, slices: 4 };
+    console.log(pair(tea));
+    console.log(pair(cake));
+}

@@ -581,6 +581,8 @@ impl<'a> Parser<'a> {
                     value = format!("({viewed}).blasto_length()");
                 } else if property == "size" && self.uses.collections {
                     value = format!("({viewed}).blasto_size()");
+                } else if self.owned && !self.field_bounds.is_empty() {
+                    value = format!("Clone::clone(({viewed}).blasto_field_{property}())");
                 } else if self.uses.nested && self.owned {
                     let whole =
                         field.unwrap_or_else(|| match value.strip_suffix(".blasto_read()") {

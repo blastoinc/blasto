@@ -354,7 +354,7 @@ impl<'a> Parser<'a> {
             return self.error(format!("duplicate type name `{name}`"));
         }
         let generic = self.rest;
-        self.type_parameters()?;
+        self.type_parameters(false)?;
         if !self.type_params.is_empty() && matches!(name, "Map" | "Set") {
             self.rest = generic;
             return self.error(format!("`{name}` is a built-in type. Choose another name"));
@@ -385,6 +385,7 @@ impl<'a> Parser<'a> {
             &arguments
         };
         output.emit(line, &format!("struct Record_{name}{declared} {{"));
+        let mut accessors = Vec::new();
         let mut length_type = None;
         let mut size_type = None;
         let mut fields: Vec<(String, String)> = Vec::new();
@@ -422,6 +423,9 @@ impl<'a> Parser<'a> {
                     &format!("    optional_{field}: Option<{}>,", rust_type(&ty, true)),
                 );
             } else {
+                if self.uses.field_bounds && self.owned {
+                    accessors.push((field, rust_type(&ty, true).into_owned()));
+                }
                 if field == "length" {
                     length_type = Some(ty.clone());
                 }
@@ -445,6 +449,12 @@ impl<'a> Parser<'a> {
             }
         }
         output.emit(line, "}");
+        for (field, ty) in accessors {
+            output.emit(line, &format!(
+                "{}{parameters} BlastoField_{field}<{ty}> for Record_{name}{arguments} {{ fn blasto_field_{field}(&self) -> &{ty} {{ &self.field_{field} }} }}",
+                start_impl(&parameters)
+            ));
+        }
         // The expression parser emits the same property access for a string,
         // an array or an object. An object field keeps its own declared type.
         for (property, ty) in [("length", length_type), ("size", size_type)] {

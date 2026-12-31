@@ -389,6 +389,47 @@ function main(): void {
 - Use `T[]` for a list of `T`. A list, a map or a set can also take the place of `T`, as in `Box<string[]>`.
 - `main`, routes and enums cannot have type parameters.
 
+## Require fields on a type parameter
+
+Two teas cost 250 cents and two cakes cost 600 cents. The same helper works for both because each has a price. Try [the example](../../examples/priced.blasto) with a source build after 0.8.0.
+
+```blasto
+interface Priced {
+    cents: u32;
+}
+
+interface Tea {
+    name: string;
+    cents: u32;
+}
+
+interface Cake {
+    cents: u32;
+    slices: u32;
+}
+
+/// Count the cost of two items with the same price.
+function pair<T extends Priced>(item: T): u32 {
+    return item.cents * 2;
+}
+
+function main(): void {
+    const tea: Tea = { name: "Mint", cents: 125 };
+    const cake: Cake = { cents: 300, slices: 4 };
+    console.log(pair(tea));
+    console.log(pair(cake));
+}
+```
+
+```output
+250
+600
+```
+
+Read `T extends Priced` as “every item must have the fields in `Priced`.” The compiler checks the names and types at each call. No extra declaration is needed on `Tea` or `Cake`. A helper that returns `T` keeps all the original fields.
+
+Use a visible interface with required fields of type string, boolean, float or integer. Leave out optional and nullable fields, type parameters and the names `length` and `size`. This form works on helper type parameters only.
+
 ## Work with bytes
 
 `bytes` holds raw data. Each byte is a number from 0 to 255. The word `Café` has four letters and five bytes.
