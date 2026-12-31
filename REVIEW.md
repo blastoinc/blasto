@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a local compiler on ARM64 Linux
+
+The [per-user installer](packaging/user-install/README.md) now accepts little-endian ARM64 Linux builds. Linux still uses `~/.blasto-local/blasto`. The installer checks the executable and receipt against the machine so a second computer sharing that folder cannot upgrade or remove the other architecture's copy.
+
+All 39 fixture tests passed on Linux x86-64. In temporary homes the native x86-64 and [emulated ARM64](packaging/user-install/README.md#check-arm64-linux-under-qemu) compilers returned 375 cents before and after an upgrade. Removal preserved both builds and an unrelated file. In a separate check each installed ARM64 compiler used a cross-linker to build an ARM64 market program. Under QEMU both programs returned 125, 375 and 750 cents for one, three and six bags. Python and the Rust toolchain ran on x86-64. A native ARM64 run remains open.
+
 ## Refresh a Next.js page after a helper changes
 
 With five guests, changing one [imported helper](examples/frameworks/README.md#edit-a-local-helper) to fit five seats left both HTML and React Server Component responses at two rows. Saving the entry file made both show one row. The shared development loader now registers the small rule folder with webpack before it builds. An edit to the helper alone changed both responses to one row. Chromium, Firefox and Playwright WebKit kept the slider at five.

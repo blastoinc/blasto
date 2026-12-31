@@ -5,6 +5,7 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import platform
 import runpy
 import shutil
 import stat
@@ -22,10 +23,12 @@ native_copy = tool["native_copy"]
 
 def fixture(target, contents=b"first"):
     # Only the header fields checked by the installer. These cannot run.
-    if target == "linux-x64":
+    if target in ("linux-x64", "linux-arm64"):
         header = bytearray(64)
         header[:7] = b"\x7fELF\x02\x01\x01"
         header[16:24] = bytes.fromhex("03 00 3e 00 01 00 00 00")
+        if target == "linux-arm64":
+            header[18:20] = bytes.fromhex("b7 00")
         header[24:32] = (4096).to_bytes(8, "little")
         return header + contents
     if target == "darwin-arm64":
@@ -91,7 +94,8 @@ class Install:
     def test_bad_inputs(self):
         other = "win32-x64" if self.target == "darwin-arm64" else "darwin-arm64"
         wrong_arch = bytearray(fixture(self.target))
-        wrong_arch[{"linux-x64": 18, "darwin-arm64": 4, "win32-x64": 68}[self.target]] = 0
+        offset = {"linux-x64": 18, "linux-arm64": 18, "darwin-arm64": 4, "win32-x64": 68}
+        wrong_arch[offset[self.target]] = 0
         for data in (b"", fixture(other), wrong_arch):
             self.source.write_bytes(data)
             with self.assertRaises(ValueError):
@@ -202,9 +206,22 @@ class Mac(Install, unittest.TestCase):
 class Linux(Install, unittest.TestCase):
     target = "linux-x64"
 
+    def test_other_linux_architecture(self):
+        other = "linux-x64" if self.target == "linux-arm64" else "linux-arm64"
+        self.app.apply("install", self.source, self.first)
+        self.source.write_bytes(fixture(other))
+        with self.assertRaises(ValueError):
+            self.app.apply("upgrade", self.source)
+        foreign = Installation(self.home, other)
+        self.assertEqual(foreign.folder, self.app.folder)
+        for action in ("verify", "install", "upgrade", "uninstall"):
+            with self.subTest(action=action), self.assertRaises(ValueError):
+                foreign.apply(action, self.source)
+        self.assertEqual(self.app.apply("verify"), self.first)
+
     def test_bad_elf_headers_and_permissions(self):
         for start, replacement in ((4, b"\x01"), (5, b"\x02"), (16, b"\x01"),
-                                   (24, bytes(8))):
+                                   (19, b"\x01"), (20, b"\x02"), (24, bytes(8))):
             data = bytearray(fixture(self.target))
             data[start:start + len(replacement)] = replacement
             self.source.write_bytes(data)
@@ -227,6 +244,23 @@ class Linux(Install, unittest.TestCase):
         self.app.binary.chmod(0o600)
         with self.assertRaises(ValueError):
             self.app.apply("verify")
+
+
+class LinuxArm64(Linux):
+    target = "linux-arm64"
+
+
+class Host(unittest.TestCase):
+    @patch.object(sys, "platform", "linux")
+    def test_linux_architectures(self):
+        for name, target in (("x86_64", "linux-x64"), ("aarch64", "linux-arm64"),
+                             ("ARM64", "linux-arm64")):
+            with self.subTest(name=name), patch.object(platform, "machine", return_value=name):
+                self.assertEqual(tool["host"](), target)
+        for name in ("armv7l", "aarch64_be", "i686"):
+            with (self.subTest(name=name), patch.object(platform, "machine", return_value=name),
+                  self.assertRaises(ValueError)):
+                tool["host"]()
 
 
 if __name__ == "__main__":

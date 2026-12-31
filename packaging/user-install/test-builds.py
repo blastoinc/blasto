@@ -19,16 +19,23 @@ def checksum(path):
         return hashlib.file_digest(file, "sha256").hexdigest()
 
 
-def output(binary, *args):
+def output(runner, binary, *args):
     result = subprocess.run(
-        [binary, *args], check=True, text=True, stdout=subprocess.PIPE,
+        [*runner, binary, *args], check=True, text=True, stdout=subprocess.PIPE,
         timeout=120, env={**os.environ, "CARGO_NET_OFFLINE": "true"},
     )
     return result.stdout.strip()
 
 
-def check(first, second):
+def check(first, second, qemu_aarch64=False):
     target = tool["host"]()
+    runner = []
+    if qemu_aarch64:
+        if target != "linux-x64":
+            raise ValueError("Run the ARM64 emulation check on Linux x86-64.")
+        target = "linux-arm64"
+        runner = ["qemu-aarch64"]
+        print("Testing ARM64 compilers under QEMU with the host Rust toolchain.")
     hashes = [checksum(first), checksum(second)]
     if hashes[0] == hashes[1]:
         raise ValueError("Choose two different builds to exercise the upgrade.")
@@ -47,10 +54,10 @@ def check(first, second):
             app.apply(action, source, expected)
             if app.apply("verify") != expected or checksum(app.binary) != expected:
                 raise RuntimeError(f"{action} did not keep the expected build")
-            version = output(app.binary, "--version")
-            if not version.startswith("blasto ") or version != output(source, "--version"):
+            version = output(runner, app.binary, "--version")
+            if not version.startswith("blasto ") or version != output(runner, source, "--version"):
                 raise RuntimeError(f"{action} returned the wrong compiler version")
-            if output(app.binary, "run", MARKET, "--", "3") != "375":
+            if output(runner, app.binary, "run", MARKET, "--", "3") != "375":
                 raise RuntimeError(f"{action} returned the wrong market price")
             print(f"{target} {action} passed with {version} and 375 cents")
 
@@ -66,5 +73,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("first", type=Path)
     parser.add_argument("second", type=Path)
+    parser.add_argument("--qemu-aarch64", action="store_true",
+                        help="run trusted ARM64 Linux builds under QEMU on Linux x86-64")
     args = parser.parse_args()
-    check(args.first.absolute(), args.second.absolute())
+    check(args.first.absolute(), args.second.absolute(), args.qemu_aarch64)
