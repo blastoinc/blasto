@@ -1185,6 +1185,10 @@ The README, goals and plan describe Vibe as available by invitation. The README 
 
 The remaining REST modules now compile and run against a local mock server in `tests/stdlib_third_party.rs`. The Google Cloud, Azure, DigitalOcean, Bunny, Dropbox, Drive and Memcached modules build with their real packages in `tests/stdlib_sdk_mock.rs` and talk to a local server. A native program can point those modules at `http://127.0.0.1`. Local Google Cloud calls send `Authorization: Bearer local-token`. Production still uses the usual HTTPS addresses. The [sandbox guide](docs/live-sandbox-testing.md) adds read-only live probes. A missing setting skips that service. An empty setting fails. Write-only modules are checked and skip the live write. The live workflow runs by hand or once a night and stays green when only some secrets are set. This checkout has no `website/` directory. No live site or package was published.
 
+## Keep a private copy of a local compiler
+
+The [per-user helper](packaging/user-install/README.md) accepts a trusted Windows x64 or Apple silicon build. It checks the local receipt before an upgrade or removal. Sixteen Linux fixture tests covered interruptions, file ownership, locks and unrelated files. The platform copy operations still need native Windows and macOS checks. No releases or system changes were made.
+
 ## Windows desktop test timeout
 
 The Windows `desktop` test failed with socket error 10060 because the first `/api/metrics` request waited on PowerShell `Get-CimInstance` for uptime. Passing Windows runs spent about 4 seconds in that first server session, and the test only waits 5 seconds for a reply. Linux and macOS finished the same session in under 100 ms. The desktop app now reads uptime with `sysinfo`, accepts `--port 0`, and prints the bound address. The offline test waits for that line instead of opening a silent TCP probe. This checkout has no website folder. No live site or package was published.
