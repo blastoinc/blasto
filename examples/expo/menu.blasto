@@ -1,0 +1,69 @@
+interface Dinner {
+    day: string;
+    hours: string;
+    side: string;
+    dollars: u8;
+}
+
+/// Change tomorrow's side without changing tonight's menu.
+function dinner(tomorrow: boolean): Dinner {
+    if (tomorrow) {
+        return { day: "Tomorrow", hours: "5 – 10 pm", side: "Wild mushrooms", dollars: 18 };
+    }
+    return { day: "Tonight", hours: "5 – 10 pm", side: "Charred asparagus", dollars: 16 };
+}
+
+/// A removed link stays hidden even if its old verification is still on file.
+function reserve(has_link: u8, verified: u8): boolean {
+    return has_link === 1 && verified === 1;
+}
+
+interface Link {
+    id: string;
+    label: string;
+    has_link: u8;
+    verified: u8;
+    showReserve: boolean;
+}
+
+function link(id: string, label: string, has_link: u8, verified: u8): Link {
+    return {
+        id: id, label: label, has_link: has_link, verified: verified,
+        showReserve: reserve(has_link, verified)
+    };
+}
+
+test(dinner(false).dollars === 16);
+test(dinner(true).dollars === 18);
+test(reserve(0, 0) === false);
+test(reserve(0, 1) === false);
+test(reserve(1, 0) === false);
+test(reserve(1, 1) === true);
+
+interface Preview {
+    name: string;
+    address: string;
+    mainCourse: string;
+    mainDollars: u8;
+    days: Dinner[];
+    links: Link[];
+}
+
+function main(): void {
+    const days: Dinner[] = [dinner(false), dinner(true)];
+    const links: Link[] = [
+        link("ready", "Verified", 1, 1),
+        link("unchecked", "Changed", 1, 0),
+        link("removed", "Removed", 0, 1),
+        link("missing", "Missing", 0, 0)
+    ];
+    const preview: Preview = {
+        name: "Alder & Ember",
+        address: "12 Alder Lane · North Wharf",
+        mainCourse: "Wagyu ribeye",
+        mainDollars: 82,
+        days: days,
+        links: links
+    };
+    console.log(JSON.stringify(preview));
+}

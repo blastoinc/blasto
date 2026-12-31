@@ -1,0 +1,8 @@
+{
+  "expo": {
+    "name": "Alder & Ember",
+    "slug": "blasto-restaurant",
+    "platforms": ["ios", "android", "web"],
+    "web": { "bundler": "metro" }
+  }
+}
