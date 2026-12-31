@@ -1377,6 +1377,31 @@
       "args": [],
       "stdout": "2 seats left\nWaiting for a reply\nToo many guests\n",
       "tests": 4
+    },
+    {
+      "name": "match-guards",
+      "source": [
+        "enum Ticket { Group(size: u32), Cancelled }",
+        "",
+        "function seating(ticket: Ticket): string {",
+        "    return match (ticket) {",
+        "        Ticket.Group(size) if (size > 4) => \"Two tables\",",
+        "        Ticket.Group(_) => \"One table\",",
+        "        Ticket.Cancelled => \"No booking\",",
+        "    };",
+        "}",
+        "",
+        "test(seating(Ticket.Group(4)) === \"One table\");",
+        "test(seating(Ticket.Group(5)) === \"Two tables\");",
+        "test(seating(Ticket.Cancelled) === \"No booking\");",
+        "",
+        "function main(): void {",
+        "    console.log(seating(Ticket.Group(5)));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "Two tables\n",
+      "tests": 3
     }
   ],
   "reject": [
@@ -3664,6 +3689,16 @@
         "}"
       ],
       "code": "compile",
+      "line": 2
+    },
+    {
+      "name": "reject-incomplete-guard",
+      "source": [
+        "function main(): void {",
+        "    console.log(match (true) { true if (true) => 1, false => 0 });",
+        "}"
+      ],
+      "code": "parse",
       "line": 2
     }
   ]

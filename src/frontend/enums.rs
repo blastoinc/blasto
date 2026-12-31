@@ -232,6 +232,7 @@ struct Coverage<'a> {
     name: Option<&'a str>,
     seen: Vec<String>,
     literal: bool,
+    boolean: bool,
     other: bool,
 }
 
@@ -531,12 +532,13 @@ impl<'a> Parser<'a> {
         })
     }
 
-    fn match_arm(&mut self, coverage: &mut Coverage<'a>) -> Parsed<Arm<'a>> {
+    fn match_arm(&mut self, coverage: &mut Coverage<'a>, depth: usize) -> Parsed<Arm<'a>> {
         let line = self.line();
         if coverage.other {
             return self.error("this arm can never run, since `_` above it matches everything");
         }
         let mut names = Vec::new();
+        let before = coverage.seen.len();
         let mut patterns = Vec::new();
         loop {
             let start = self.rest;
@@ -550,14 +552,27 @@ impl<'a> Parser<'a> {
                 break;
             }
         }
+        let mut rust = patterns.join(" | ");
+        if self.take("if") {
+            // A false guard continues to the next arm. Keep checking the
+            // scrutinee type, but do not mark any guarded case as covered.
+            if coverage.other && patterns.len() > 1 {
+                return self.error("use `_` on its own in a guarded arm");
+            }
+            coverage.seen.truncate(before);
+            coverage.other = false;
+            self.expect("(")?;
+            let outer = self.bindings.len();
+            self.bindings.extend(&names);
+            let guard = self.expression(depth + 1)?;
+            self.bindings.truncate(outer);
+            self.expect(")")?;
+            rust.push_str(&format!(" if ({guard})"));
+        }
         if !self.take("=>") {
             return self.error("expected `=>` after the pattern, as in `_ => 0`");
         }
-        Ok(Arm {
-            line,
-            rust: patterns.join(" | "),
-            names,
-        })
+        Ok(Arm { line, rust, names })
     }
 
     fn match_pattern(
@@ -566,11 +581,8 @@ impl<'a> Parser<'a> {
         names: &mut Vec<&'a str>,
     ) -> Parsed<String> {
         let start = self.rest;
-        if self.take("_") {
-            if self.rest.starts_with(super::ident_char) {
-                self.rest = start;
-                return self.error(PATTERN);
-            }
+        if self.at_word("_") {
+            self.take("_");
             coverage.other = true;
             return Ok("_".into());
         }
@@ -581,6 +593,7 @@ impl<'a> Parser<'a> {
                 return self.error("use variants of the same enum in every arm");
             }
             coverage.literal = true;
+            coverage.boolean |= matches!(rust.as_str(), "true" | "false");
             self.note_pattern(coverage, start, rust.clone(), &rust)?;
             return Ok(rust);
         }
@@ -726,7 +739,7 @@ impl<'a> Parser<'a> {
                 .filter(|v| !coverage.seen.contains(&v.name))
                 .map(|v| format!("`{}.{}`", choice.name, v.name))
                 .collect()
-        } else if coverage.seen.iter().any(|s| s == "true" || s == "false") {
+        } else if coverage.boolean {
             ["true", "false"]
                 .iter()
                 .filter(|word| !coverage.seen.iter().any(|s| s == *word))
@@ -755,7 +768,7 @@ impl<'a> Parser<'a> {
         let mut coverage = Coverage::default();
         let mut rust = format!("(match {value} {{");
         loop {
-            let arm = self.match_arm(&mut coverage)?;
+            let arm = self.match_arm(&mut coverage, depth)?;
             let outer = self.bindings.len();
             self.bindings.extend(&arm.names);
             let from = self.offset();
@@ -811,7 +824,7 @@ impl<'a> Parser<'a> {
         let mut coverage = Coverage::default();
         let mut all_return = true;
         while !self.rest.starts_with('}') {
-            let arm = self.match_arm(&mut coverage)?;
+            let arm = self.match_arm(&mut coverage, 0)?;
             let outer = self.bindings.len();
             self.bindings.extend(&arm.names);
             output.emit(arm.line, &format!("{indent}{} => {{", arm.rust));

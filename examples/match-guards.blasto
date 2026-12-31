@@ -1,0 +1,17 @@
+enum Ticket { Group(size: u32), Cancelled }
+
+function seating(ticket: Ticket): string {
+    return match (ticket) {
+        Ticket.Group(size) if (size > 4) => "Two tables",
+        Ticket.Group(_) => "One table",
+        Ticket.Cancelled => "No booking",
+    };
+}
+
+test(seating(Ticket.Group(4)) === "One table");
+test(seating(Ticket.Group(5)) === "Two tables");
+test(seating(Ticket.Cancelled) === "No booking");
+
+function main(): void {
+    console.log(seating(Ticket.Group(5)));
+}

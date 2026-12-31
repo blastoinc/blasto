@@ -270,6 +270,10 @@ Leave out `Order.Nothing` and the program does not compile. Blasto says `` this 
 - Compare two enums with `===`.
 - In JSON, a choice without values is text, as in `"Tea"`. One with values is an object, as in `{"Cake":{"slices":2}}`.
 
+**Source preview after 0.8.0.** A [guard](../../examples/match-guards.blasto) checks an extra condition after a pattern matches. Put `Order.Cake(slices) if (slices > 3) => 12,` before the regular cake price above. Four slices now cost 12. Two still cost 8.
+
+The condition must give a boolean. It can read the names in the pattern. When it gives `false`, Blasto tries the next arm. Always cover every case without counting guarded arms, even for `_ if (...)`. Guards also work in a statement.
+
 To run steps instead of choosing a value, use `match` as a statement and put each arm in braces.
 
 ```blasto

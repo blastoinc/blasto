@@ -7,6 +7,9 @@ The website source left this repository. Specs that remain here live under `spec
 The [seating example](examples/outcomes.blasto) combines `Option<u32>` and `Result<u32, string>`. The compiler reuses the enum checks for exhaustive matches, storage size and tagged JSON. Source declarations keep their existing names.
 
 [Type tests](tests/phase0_types.rs) exercise generic helpers, nested JSON, lists, name collisions and incorrect payloads. The [syntax suite](verification/syntax/README.md) checks the example on native and WASI. These built-in choices do not add user-defined generic enums or catch runtime failures.
+## Check a condition in a match
+
+After 0.8.0 the [ticket example](examples/match-guards.blasto) puts groups of five at two tables. Both forms of `match` check the pattern before evaluating a boolean guard. Tests cover bindings, order, skipped conditions, fallthrough, repeated patterns and missing cases. Guards leave the usual coverage rules in place. Nested patterns remain open.
 
 ## Build an application from source
 
