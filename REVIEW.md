@@ -12,6 +12,10 @@ The [seating example](examples/outcomes.blasto) combines `Option<u32>` and `Resu
 
 After 0.8.0 the [ticket example](examples/match-guards.blasto) puts groups of five at two tables. Both forms of `match` check the pattern before evaluating a boolean guard. Tests cover bindings, order, skipped conditions, fallthrough, repeated patterns and missing cases. Guards leave the usual coverage rules in place. Nested patterns remain open.
 
+## Create a browser project
+
+After 0.8.0 [blasto create](docs/language/cli.md#choose-a-starter) shares the template list and file creation rules of blasto new. The browser starter embeds a seating rule and a local page. Use a fresh directory, build the kit and serve only the public folder. The starter needs no JavaScript packages. All seven project templates passed and Chromium checked the slider with working and missing Wasm.
+
 ## Build an application from source
 
 The [application guide](docs/applications.md) connects 28 tasks to examples and lists the limits for each host. It separates the language features from code supplied by a framework or a host. These changes are source previews after 0.8.0.

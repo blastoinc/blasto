@@ -36,6 +36,19 @@ The limit counts loop iterations. Set separate host limits for time and memory. 
 
 ## Choose a starter
 
+**Source preview after 0.8.0.** Run `blasto create` or `blasto new` to start a project. Both commands refuse to replace an existing directory. Try a seating app in a new folder with the source compiler on your PATH.
+
+```sh
+rustup target add wasm32-wasip1
+blasto create seating --template browser
+cd seating
+blasto test
+blasto build src/main.blasto --emit=browser --function seating --release -o public/kit
+python3 -m http.server 8000 --bind 127.0.0.1 --directory public
+```
+
+Expect four passing tests. Open the [local page](http://127.0.0.1:8000/) and move the slider. The browser loads the calculation from the generated kit. A missing kit disables the slider. Stop the server with Ctrl+C.
+
 **Source preview.** Build with `cargo build --release --locked` and put the checkout’s `target/release` directory first on your PATH. Make a cafe API and check that two cups cost 500 cents.
 
 ```sh
@@ -51,6 +64,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 
 | Starter | What to try inside the new folder |
 | --- | --- |
+| `browser` | Move the guest slider from four to five. The result changes from **One row** to **Two rows**. |
 | `api` | Change the price per cup and update the test. |
 | `worker` | Install the `wasm32-wasip1` Rust target. Follow the build command in `wrangler.toml` with a fresh output folder, then run `wrangler dev --local`. |
 | `cli` | Run `blasto run -- Ada` to print a greeting and the current time. With no argument it uses `GUEST` or “friend”. |

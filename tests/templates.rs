@@ -14,9 +14,29 @@ fn embedded_projects_work_outside_the_checkout() {
         assert!(output.status.success(), "{dir} {args:?}: {output:?}");
         String::from_utf8(output.stdout).unwrap()
     };
-    let names = ["api", "worker", "cli", "cgi", "chat", "cron"];
+    let names = ["api", "worker", "cli", "cgi", "chat", "cron", "browser"];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
+    assert_eq!(list, run(".", &["create", "--list-templates"]));
+    run(".", &["create", "--template", "browser", "my app"]);
+    let browser = root.join("my app");
+    let page = browser.join("public/index.html");
+    assert_eq!(
+        fs::read_to_string(&page).unwrap(),
+        include_str!("../templates/browser/public/index.html")
+    );
+    assert!(fs::read_to_string(browser.join(".gitignore"))
+        .unwrap()
+        .contains("/public/kit/"));
+    assert_eq!(run("my app", &["run"]), "Two rows\n");
+    fs::write(&page, "Keep my page").unwrap();
+    let repeated = Command::new(env!("CARGO_BIN_EXE_blasto"))
+        .current_dir(&root)
+        .args(["create", "my app", "--template", "browser"])
+        .output()
+        .unwrap();
+    assert!(!repeated.status.success());
+    assert_eq!(fs::read_to_string(page).unwrap(), "Keep my page");
     let bad = Command::new(env!("CARGO_BIN_EXE_blasto"))
         .current_dir(&root)
         .args(["new", "bad", "--template", "missing"])

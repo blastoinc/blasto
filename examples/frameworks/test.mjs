@@ -1,16 +1,27 @@
 // Serve only the production output, never the source kit. A missing Wasm asset must fail.
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { preview } from 'vite'
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+let scratch
 try {
-  for (const app of ['react', 'vue', 'svelte', 'next']) {
+  scratch = await mkdtemp(join(tmpdir(), 'blasto starter '))
+  const starter = join(scratch, 'seating')
+  const compile = args => execFileSync(process.env.BLASTO || 'blasto', args, { stdio: 'inherit' })
+  compile(['create', starter, '--template', 'browser'])
+  compile(['build', join(starter, 'src/main.blasto'), '--emit=browser', '--function', 'seating',
+    '--release', '-o', join(starter, 'public/kit')])
+  for (const app of ['react', 'vue', 'svelte', 'next', starter]) {
     const server = await preview({
       configFile: false,
       publicDir: false,
       root: app,
-      build: { outDir: app === 'next' ? 'out' : 'dist' },
+      build: { outDir: app === starter ? 'public' : app === 'next' ? 'out' : 'dist' },
       preview: { host: '127.0.0.1', port: 0 },
     })
     try {
@@ -52,4 +63,5 @@ try {
   }
 } finally {
   await browser.close()
+  if (scratch) await rm(scratch, { recursive: true, force: true })
 }
