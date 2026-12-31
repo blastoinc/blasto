@@ -1,0 +1,21 @@
+plugins {
+    id 'com.android.application' version '8.7.3'
+}
+
+android {
+    namespace 'dev.blasto.validation'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'dev.blasto.validation'
+        minSdk 24
+        targetSdk 35
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        testInstrumentationRunnerArgument 'class', 'dev.blasto.validation.PriceBridgeTest'
+    }
+}
+
+dependencies {
+    implementation files('libs/price.aar')
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+    androidTestImplementation 'junit:junit:4.13.2'
+}
