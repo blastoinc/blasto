@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep all digits in a ticket snapshot
+
+The [test kit](tools/test-kit/README.md#check-ticket-numbers-and-refunds) can now call helpers with individual 64-bit integers and compare their results directly. The JSON tag keeps a ticket number distinct from a string or an ordinary number. The compiled browser adapter checks the signed or unsigned range.
+
+All six tests passed, including the smallest signed result, the largest unsigned result and two adjacent ticket numbers that round to the same JavaScript number. Invalid arguments left the saved file alone even with an explicit update. A separate comparison against Python integer arithmetic matched 512 tickets and 512 refunds. The browser restriction on 64-bit integers inside records and lists still applies.
+
 ## Time the same apple order on two servers
 
 The [optional Node.js comparison](examples/observed-api/README.md#compare-blasto-with-nodejs) runs a one-thread Blasto release build and a plain Node.js HTTP server in separate processes. A third process checks all replies and measures elapsed time. The default command still compares one and four Blasto threads.

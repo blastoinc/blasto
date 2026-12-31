@@ -1,0 +1,16 @@
+/// Return the next ticket number on the roll.
+export function nextTicket(last: u64): u64 {
+    return last + 1;
+}
+
+/// A refund subtracts cents from the day's total.
+export function refund(total: i64, cents: i64): i64 {
+    return total - cents;
+}
+
+test(nextTicket(41) === 42);
+test(refund(200, 50) === 150);
+
+function main(): void {
+    console.log(nextTicket(41));
+}

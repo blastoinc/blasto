@@ -113,3 +113,63 @@ test('never silently create, replace an unrelated file or follow snapshot links'
     assert.equal(read(source), read(sample + '.blasto'))
   }
 })
+
+test('64-bit arguments use decimal strings and never pass through Number', () => {
+  const item = { name: 'Ticket', call: 'ticket', args: [] }
+  const check = arg => {
+    item.args = [arg]
+    validate({ requireCoverage: [], cases: [item] })
+    return capture({ ticket: n => n }, item).value
+  }
+  for (const n of [0n, -9223372036854775808n, 18446744073709551615n, 9007199254740993n]) {
+    assert.equal(check({ $bigint: String(n) }), n)
+  }
+  for (const bad of [0, true, {}, null, [], '', '01', '1.0', '1e2', '-0', '+4', ' 3', '3\n',
+    '0xff', '18446744073709551616', '-9223372036854775809', '1'.repeat(100)]) {
+    assert.throws(() => check({ $bigint: bad }), /Ticket: .*\$bigint/)
+  }
+  assert.throws(() => check({ $bigint: '1', $mock: [] }), /decimal integer/)
+  assert.equal(check('9007199254740993'), '9007199254740993')
+})
+
+test('browser snapshots distinguish adjacent ticket numbers, money and text', t => {
+  const { source, cases, snap, run } = project(t)
+  const tickets = join(here, 'example', 'tickets')
+  copyFileSync(tickets + '.blasto', source)
+  const inputs = JSON.parse(read(tickets + '.cases.json'))
+  const tag = digits => ({ $bigint: digits })
+  inputs.cases[0].args = [tag('18446744073709551614')]
+  inputs.cases[1].args = [tag('-9223372036854775807'), tag('1')]
+  writeFileSync(cases, JSON.stringify(inputs))
+  const expected = JSON.parse(read(tickets + '.snap.json'))
+  expected.results[0].value = tag('18446744073709551615')
+  expected.results[1].value = tag('-9223372036854775808')
+  const saved = JSON.stringify(expected)
+  writeFileSync(snap, saved)
+  const pass = run()
+  assert.equal(pass.status, 0, pass.stderr)
+  assert.match(pass.stdout, /2 snapshots matched/)
+  inputs.cases[0].args = [tag('18446744073709551613')]
+  writeFileSync(cases, JSON.stringify(inputs))
+  const diff = run()
+  assert.equal(diff.status, 1)
+  assert.match(diff.stderr, /18446744073709551615/)
+  assert.match(diff.stderr, /18446744073709551614/)
+  assert.equal(read(snap), saved)
+  for (const [index, digits] of [[0, '-1'], [1, '9223372036854775808']]) {
+    const previous = inputs.cases[index].args[0]
+    inputs.cases[index].args[0] = tag(digits)
+    writeFileSync(cases, JSON.stringify(inputs))
+    const invalid = run('--update')
+    assert.equal(invalid.status, 1)
+    assert.match(invalid.stderr, /u64|i64/)
+    assert.equal(read(snap), saved)
+    inputs.cases[index].args[0] = previous
+  }
+  const results = [{ name: 'Ticket', value: 42n }]
+  compare(snap, results, true)
+  compare(snap, results, false)
+  for (const value of ['42', 42]) {
+    assert.throws(() => compare(snap, [{ name: 'Ticket', value }], false), /Snapshot mismatch/)
+  }
+})
