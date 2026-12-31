@@ -62,6 +62,12 @@ The [Expo example](examples/expo/README.md) pins minimatch 11.0.31 for @expo/fin
 
 The [web starters](examples/web-more/README.md) pin indirect dependencies under five build tools. A clean install and npm audit for that folder reported zero known advisories after the update. Production builds and Chromium interaction tests passed for all four. These pins include major version changes. Recheck the overrides with each parent update.
 
+## Restore the disabled slider after a failed reload
+
+The [shared browser test](examples/frameworks/compat/seating.mjs) covers eight starters, three engines and two input modes. Each group passed 24 scenarios. In Firefox, Astro could restore the previous enabled slider after a failed Wasm request. Setting `autocomplete="off"` keeps the slider disabled until the module loads.
+
+The checks include an interrupted request, an HTTP 404 and a successful reload. Touch is simulated. Test Safari and real devices separately.
+
 ## Run the same rule in four more frameworks
 
 The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) build the same seating rule. Chromium checks on the production builds passed for one, four, five and eight guests and for a missing Wasm file. Each development server also responded to input. These are browser examples. Rebuild after a rule change. Verify other engines and device layouts separately.
