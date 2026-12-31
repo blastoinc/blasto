@@ -30,6 +30,8 @@ reservations. Stop with Ctrl+C. Restarting keeps the three tables in
 
 ## Follow one reservation
 
+See the [booking rules](../../spec/examples/studio-booking.blastospec) for the expected responses.
+
 1. [Blasto](studio.blasto) sets table sizes, checks the group and assigns
    two blocks of clay per guest. The [build](build.mjs) generates WebAssembly,
    its loader and TypeScript declarations in `kit`. The server loads that

@@ -1,0 +1,24 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "studio-booking",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
+  "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Append migrations and verify earlier entries before changing the database."]
+  },
+  "invariants": [
+    { "id": "rule", "rule": "Allow Maya or Owen. Slots 1, 2 and 3 seat up to 2, 4 and 6 respectively. Allocate two blocks per person. Reject invalid choices.", "severity": "must" },
+    { "id": "read", "rule": "GET /api/sessions returns three sessions with their saved bookings or null.", "severity": "must" },
+    { "id": "claim", "rule": "POST /api/book accepts a same-origin JSON request with slot, guest and people. Return 201 to the winner and 409 on conflict. Competing servers must agree on a single saved winner.", "severity": "must" },
+    { "id": "pool", "rule": "Use two worker connections and at most eight waiting operations. Reject excess work with 503.", "severity": "must" },
+    { "id": "rollback", "rule": "Apply all pending migrations in one transaction or leave the previous schema and rows unchanged.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}
