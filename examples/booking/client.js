@@ -46,7 +46,10 @@ function display(sessions) {
     times.append(button)
   }
   const available = sessions.filter(s => !s.booking)
-  choose(available.find(s => s.slot === selected?.slot) ?? available[0])
+  // A refresh can keep the same time, but must never choose another one.
+  choose(available.find(s => s.slot === selected?.slot))
+  if (!available.length) return 'All tables are booked.'
+  return selected ? 'Ready to reserve ' + selected.time + '.' : 'Choose a time for your group.'
 }
 
 async function load(message = '', tone = '') {
@@ -54,8 +57,8 @@ async function load(message = '', tone = '') {
   try {
     const response = await fetch('/api/sessions')
     if (!response.ok) throw new Error()
-    display(await response.json())
-    show(message || (selected ? 'Each group gets the whole table.' : 'All tables are booked.'), tone)
+    const prompt = display(await response.json())
+    show(message || prompt, tone)
   } catch {
     display([])
     show((message + ' Could not load times. Try Refresh.').trim(), 'error')
@@ -66,10 +69,13 @@ async function load(message = '', tone = '') {
 
 form.onsubmit = async event => {
   event.preventDefault()
-  if (reserve.disabled) return
+  if (reserve.disabled || !selected) return
   const { slot, time } = selected
   const body = JSON.stringify({ slot, guest: guest.value, people: Number(people.value) })
   for (const field of form.elements) field.disabled = true
+  // Even a lost response can mean the table was saved. Require a fresh
+  // choice before another submission, including after an interrupted read.
+  selected = undefined
   show('Reserving…')
   try {
     const response = await fetch('/api/book', {
