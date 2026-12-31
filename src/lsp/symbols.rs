@@ -144,6 +144,10 @@ fn tokens(source: &str) -> Vec<Token<'_>> {
     result
 }
 
+pub(super) fn name_taken(source: &str, name: &str) -> bool {
+    tokens(source).iter().any(|word| word.text == name)
+}
+
 // The compiler delegates general value checks to rustc. Catch unambiguous
 // literal assignments and returns without building or executing a project.
 pub(super) fn literal_mismatch(source: &str) -> Option<Value> {

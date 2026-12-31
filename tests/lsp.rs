@@ -467,8 +467,13 @@ fn editor_keeps_later_names_after_an_incomplete_declaration() {
             .contains("Price in cents."),
         "{hover}"
     );
-    let location = server.request(4, "textDocument/definition", at);
+    let location = server.request(4, "textDocument/definition", at.clone());
     assert_eq!(location["range"]["start"]["line"], 2, "{location}");
+    // A partial declaration is enough for navigation. Never edit by guessing.
+    assert_eq!(
+        server.request(5, "textDocument/prepareRename", at),
+        Value::Null
+    );
 }
 
 fn file_uri(path: &Path) -> String {
@@ -654,5 +659,202 @@ fn editor_follows_a_package_import() {
             .iter()
             .any(|item| item["label"] == "price"),
         "{items}"
+    );
+}
+
+fn open_program(server: &mut Server, uri: &str, text: &str) {
+    let diagnostics = server.diagnostics(
+        "textDocument/didOpen",
+        json!({
+            "textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}
+        }),
+    );
+    assert_eq!(diagnostics, json!([]));
+}
+
+fn on(uri: &str, text: &str, token: &str) -> Value {
+    let prefix = text.split_once(token).unwrap().0;
+    json!({"textDocument":{"uri":uri},"position":{
+        "line":prefix.matches('\n').count(),
+        "character":prefix.rsplit('\n').next().unwrap().encode_utf16().count()
+    },"context":{"includeDeclaration":true}})
+}
+
+#[test]
+fn references_and_rename_use_only_bound_function_sites() {
+    let mut server = Server::start();
+    let init = server.request(
+        1,
+        "initialize",
+        json!({"capabilities":{
+            "workspace":{"workspaceEdit":{"documentChanges":true}},
+            "textDocument":{"rename":{"prepareSupport":true}}
+        }}),
+    );
+    assert_eq!(init["capabilities"]["referencesProvider"], true);
+    assert_eq!(
+        init["capabilities"]["renameProvider"]["prepareProvider"],
+        true
+    );
+    let uri = "file:///C:/my%20shop/main.blasto";
+    open_program(&mut server, uri, "function main(): void {}");
+    let text = concat!(
+        "interface Order { price: u32; }\r\n",
+        "function price(n: u32): u32 { return n; }\r\n",
+        "test.each(0, 3, i => price(i) === i);\r\n",
+        "function shadow(price: (x: u32) => u32, n: u32): u32 { return price(n); }\r\n",
+        "function main(): void {\r\n",
+        "  const order: Order = { price: 2 }; // price(0)\r\n",
+        "  console.log(\"🍎 price(8)\"); console.log(price(order.price));\r\n",
+        "  const list = [1, 2].map(price);\r\n",
+        "  console.log(shadow(price, 3));\r\n",
+        "}\r\n"
+    );
+    let messages = server.diagnostics(
+        "textDocument/didChange",
+        json!({
+            "textDocument":{"uri":uri,"version":7},"contentChanges":[{"text":text}]
+        }),
+    );
+    assert_eq!(messages, json!([]));
+    let mut at = on(uri, text, "price(order");
+    let references = server.request(2, "textDocument/references", at.clone());
+    let rows: Vec<_> = references
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|loc| loc["range"]["start"]["line"].as_u64().unwrap())
+        .collect();
+    assert_eq!(rows, [1, 2, 6, 7, 8], "{references}");
+    assert_eq!(references[2]["range"]["start"], at["position"]);
+    let prep = server.request(3, "textDocument/prepareRename", at.clone());
+    assert_eq!(prep["placeholder"], "price");
+    assert_eq!(prep["range"], references[2]["range"]);
+    at["newName"] = json!("amount");
+    let edits = server.request(4, "textDocument/rename", at);
+    let change = &edits["documentChanges"][0];
+    assert_eq!(change["textDocument"], json!({"uri":uri,"version":7}));
+    assert_eq!(change["edits"].as_array().unwrap().len(), rows.len());
+    for (i, edit) in change["edits"].as_array().unwrap().iter().enumerate() {
+        assert_eq!(edit["range"], references[i]["range"]);
+        assert_eq!(edit["newText"], "amount");
+        assert_eq!(
+            edit["range"]["end"]["character"].as_u64().unwrap(),
+            edit["range"]["start"]["character"].as_u64().unwrap() + 5
+        );
+    }
+    for token in [
+        "price: u32",
+        "price(n);",
+        "price(0)",
+        "price(8)",
+        "price));",
+        "main()",
+    ] {
+        assert_eq!(
+            server.request(5, "textDocument/prepareRename", on(uri, text, token)),
+            Value::Null,
+            "{token}"
+        );
+    }
+}
+
+#[test]
+fn references_follow_the_selected_import_across_open_files() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let library = "file:///C:/shop/helper.blasto";
+    let original = "export function fee(): u32 { return 2; }";
+    open_program(&mut server, library, original);
+    let program =
+        "import { fee } from \"./helper.blasto\";\nfunction main(): void { console.log(fee()); }";
+    let first = "file:///C:/shop/a.blasto";
+    let second = "file:///C:/shop/b.blasto";
+    open_program(&mut server, first, program);
+    open_program(&mut server, second, program);
+    open_program(&mut server, "file:///C:/other/helper.blasto", original);
+    open_program(&mut server, "file:///C:/other/a.blasto", program);
+    for (uri, text) in [(first, program), (library, original)] {
+        let mut at = on(uri, text, "fee");
+        let refs = server.request(2, "textDocument/references", at.clone());
+        let mut files: Vec<_> = refs
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x["uri"].as_str().unwrap())
+            .collect();
+        files.sort_unstable();
+        assert_eq!(files, [first, first, second, second, library]);
+        assert_eq!(
+            server.request(3, "textDocument/prepareRename", at.clone()),
+            Value::Null
+        );
+        at["newName"] = json!("rate");
+        assert_eq!(server.request(4, "textDocument/rename", at), Value::Null);
+    }
+    server.diagnostics(
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":second}}),
+    );
+    let mut call = on(first, program, "fee()");
+    call["context"]["includeDeclaration"] = json!(false);
+    let refs = server.request(5, "textDocument/references", call);
+    assert_eq!(refs.as_array().unwrap().len(), 2, "{refs}");
+    assert_eq!(refs[0]["range"]["start"]["line"], 0);
+    assert_eq!(refs[1]["range"]["start"]["line"], 1);
+}
+
+#[test]
+fn rename_checks_scope_before_returning_any_edits() {
+    let mut server = Server::start();
+    let init = server.request(1, "initialize", json!({}));
+    assert_eq!(init["capabilities"]["renameProvider"], true);
+    let uri = "file:///C:/shop/main.blasto";
+    let text = concat!(
+        "import { add } from \"./library.blasto\";\n",
+        "/// test(rate() === 2);\nfunction rate(): u32 { return 2; }\n",
+        "function cart.total(): u32 { return add(rate()); }\n",
+        "@GET(\"/price\", \"cents\") function publicPrice(): u32 { return cart.total(); }\n",
+        "function show(): void { console.log(cart.total()); }\n",
+        "function main(): void { const value = 3; show(); }"
+    );
+    open_program(&mut server, "file:///C:/shop/library.blasto", "function privateName(): u32 { return 1; } export function add(n: u32): u32 { return n + 1; }");
+    open_program(&mut server, uri, text);
+    for word in ["rate():", "cart.total", "add(rate", "publicPrice()"] {
+        assert_eq!(
+            server.request(2, "textDocument/prepareRename", on(uri, text, word)),
+            Value::Null
+        );
+    }
+    let dotted = server.request(3, "textDocument/references", on(uri, text, "total());"));
+    assert_eq!(dotted.as_array().unwrap().len(), 3);
+    let mut at = on(uri, text, "show();");
+    for name in [
+        "",
+        "1bad",
+        "🐈",
+        "new.name",
+        "if",
+        "main",
+        "u32",
+        "rate",
+        "value",
+        "privateName",
+        "add",
+    ] {
+        at["newName"] = json!(name);
+        server.send(json!({"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":at}));
+        let error = server.receive();
+        assert_eq!(error["error"]["code"], -32803, "{name}: {error}");
+        assert!(error.get("result").is_none());
+    }
+    at["newName"] = json!("displayPrice");
+    let edit = server.request(5, "textDocument/rename", at);
+    let changes = &edit["changes"][uri];
+    assert_eq!(changes.as_array().unwrap().len(), 2);
+    assert_eq!(changes[0]["newText"], "displayPrice");
+    assert_eq!(
+        changes[1]["range"]["start"],
+        on(uri, text, "show();")["position"]
     );
 }

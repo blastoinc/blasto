@@ -1,4 +1,5 @@
 //! A synchronous stdio server. Only the framing writer owns stdout.
+mod references;
 mod symbols;
 
 use crate::{frontend, modules, spec};
@@ -136,6 +137,31 @@ fn range(source: &str, start: usize, end: usize) -> Value {
     json!({"start":position(start),"end":position(end)})
 }
 
+fn open_project(
+    path: &Path,
+    source: &str,
+    documents: &HashMap<String, String>,
+) -> Result<modules::Project, crate::backend::Failure> {
+    let root = path.parent().unwrap_or(Path::new(""));
+    modules::Project::load_open(path, source.to_owned(), |candidate| {
+        if let Some(text) = open_document(documents, candidate) {
+            return Ok(text.clone());
+        }
+        let relative = candidate
+            .strip_prefix(root)
+            .map_err(|_| crate::backend::Failure::io("invalid module path"))?;
+        // read_module requires a canonical root. Windows canonicalize adds a
+        // \\?\ prefix, so the URI path cannot be passed through unchanged.
+        let disk_root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
+        modules::read_module(&disk_root, relative).map_err(|e| {
+            crate::backend::Failure::new(
+                "import",
+                format!("cannot load {}: {e}", relative.display()),
+            )
+        })
+    })
+}
+
 fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> Vec<Value> {
     let is_spec = uri.ends_with(".blastospec");
     let (line, col, message) = if is_spec {
@@ -145,25 +171,7 @@ fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> 
         }
     } else {
         let path = file_path(uri).unwrap_or_default();
-        let root = path.parent().unwrap_or(Path::new(""));
-        let project = modules::Project::load_open(&path, source.to_owned(), |candidate| {
-            if let Some(text) = open_document(documents, candidate) {
-                return Ok(text.clone());
-            }
-            let relative = candidate
-                .strip_prefix(root)
-                .map_err(|_| crate::backend::Failure::io("invalid module path"))?;
-            // read_module requires a canonical root. Windows canonicalize adds a
-            // \\?\ prefix, so the URI path cannot be passed through unchanged.
-            let disk_root = root.canonicalize().unwrap_or_else(|_| root.to_owned());
-            modules::read_module(&disk_root, relative).map_err(|e| {
-                crate::backend::Failure::new(
-                    "import",
-                    format!("cannot load {}: {e}", relative.display()),
-                )
-            })
-        });
-        match project {
+        match open_project(&path, source, documents) {
             Err(e) => (
                 e.line().unwrap_or(1),
                 e.column().unwrap_or(1),
@@ -224,6 +232,8 @@ fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> 
 #[derive(Default)]
 struct Server {
     documents: HashMap<String, String>,
+    versions: HashMap<String, i64>,
+    document_changes: bool,
     initialized: bool,
     shutdown: bool,
 }
@@ -251,6 +261,16 @@ impl Server {
             }
             _ => return None,
         }
+        if method != "textDocument/didSave" {
+            if let Some(version) = doc["version"]
+                .as_i64()
+                .filter(|_| method != "textDocument/didClose")
+            {
+                self.versions.insert(uri.into(), version);
+            } else {
+                self.versions.remove(uri);
+            }
+        }
         let items = self
             .documents
             .get(uri)
@@ -277,9 +297,18 @@ impl Server {
         let result = match method {
             "initialize" if !self.initialized => {
                 self.initialized = true;
+                self.document_changes =
+                    params["capabilities"]["workspace"]["workspaceEdit"]["documentChanges"] == true;
+                let rename =
+                    if params["capabilities"]["textDocument"]["rename"]["prepareSupport"] == true {
+                        json!({"prepareProvider":true})
+                    } else {
+                        json!(true)
+                    };
                 json!({"capabilities":{
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
                     "hoverProvider":true,"definitionProvider":true,
+                    "referencesProvider":true,"renameProvider":rename,
                     "completionProvider":{"triggerCharacters":[":","\"","{",","]}
                 }})
             }
@@ -291,7 +320,12 @@ impl Server {
                 self.shutdown = true;
                 Value::Null
             }
-            "textDocument/completion" | "textDocument/hover" | "textDocument/definition" => {
+            "textDocument/completion"
+            | "textDocument/hover"
+            | "textDocument/definition"
+            | "textDocument/references"
+            | "textDocument/prepareRename"
+            | "textDocument/rename" => {
                 let Some(uri) = params["textDocument"]["uri"].as_str() else {
                     return Some(error(id, -32602, "Missing document URI"));
                 };
@@ -303,6 +337,16 @@ impl Server {
                 };
                 if uri.ends_with(".blastospec") {
                     Value::Null
+                } else if matches!(
+                    method,
+                    "textDocument/references"
+                        | "textDocument/prepareRename"
+                        | "textDocument/rename"
+                ) {
+                    match self.helper_request(method, uri, text, at, params) {
+                        Ok(result) => result,
+                        Err(reason) => return Some(error(id, -32803, reason)),
+                    }
                 } else {
                     symbols::request(method, uri, text, at, &self.documents)
                 }
