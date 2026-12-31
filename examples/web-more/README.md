@@ -38,3 +38,7 @@ npm test
 With an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. The [test](test.mjs) serves each production build on a local port and checks the displayed results for one, four, five and eight guests. It also blocks the Wasm request and checks the failure message.
 
 Use `npm run build` to build without launching Chromium. The static sites are in `angular/dist/browser/`, `astro/dist/`, `solid/dist/` and `nuxt/.output/public/`. Serve each folder at the root of its own site.
+
+## Update the build tools
+
+The npm overrides select patched versions of indirect build dependencies. Some cross a major version. Keep the lockfile with this example. When updating the starters, check `npm ci --ignore-scripts`, `npm audit` and all four builds with `npm test`. Remove an override when its parent accepts a patched version and the checks still pass.

@@ -30,6 +30,10 @@ Linux checks built both Android archives, the iPhone archive and both simulator 
 
 The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. These adapters cover the example signature. Other signatures and operating systems need separate checks.
 
+## Check the dependencies of the additional web starters
+
+The [web starters](examples/web-more/README.md) pin indirect dependencies under five build tools. A clean install and npm audit for that folder reported zero known advisories after the update. Production builds and Chromium interaction tests passed for all four. These pins include major version changes. Recheck the overrides with each parent update.
+
 ## Run the same rule in four more frameworks
 
 The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) build the same seating rule. Chromium checks on the production builds passed for one, four, five and eight guests and for a missing Wasm file. Each development server also responded to input. These are browser examples. Rebuild after a rule change. Verify other engines and device layouts separately.
