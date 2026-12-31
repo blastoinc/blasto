@@ -102,6 +102,10 @@ The [pickup libraries](examples/calendar-money/README.md) cover Gregorian dates,
 
 The [tea card](tools/async-js/README.md) checks a simulated reply in Blasto. JavaScript handles promises, UTF-8 decoding, cancellation and display. Offline npm installation, strict TypeScript, Node.js and Chromium tests cover late results, failed callbacks, limits and recovery. No model or external service is involved.
 
+## Stop a request while prices arrive
+
+The [price stream](tools/async-io/README.md) confirmed cancellation at the local server. The complete response totaled 375 cents and the interrupted response stopped at 125. Sixteen network checks and thirteen assertions on each target passed. Fetch owns the connection. Synchronous Wasm calls cannot be interrupted.
+
 ## Check the price library on a JVM
 
 The [JNI example](examples/mobile/README.md) packages the host library and a Java class for Kotlin callers. Linux JVM tests exercise the same 606 prices, invalid arguments, status mapping and recovery. Swift also has a status adapter and host fixture.
