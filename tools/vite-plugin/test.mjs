@@ -41,6 +41,7 @@ test('production bundle loads a hashed, external Wasm asset under the configured
   const assets = join(config.root, 'dist', 'assets')
   const files = await readdir(assets)
   const js = files.find(name => name.endsWith('.js'))
+  assert.doesNotMatch(await readFile(join(assets, js), 'utf8'), /location\.reload|import\.meta\.hot/)
   const wasm = files.filter(name => name.endsWith('.wasm'))
   assert.equal(wasm.length, 1)
   assert.match(wasm[0], /^program-.+\.wasm$/)
@@ -54,7 +55,7 @@ test('production bundle loads a hashed, external Wasm asset under the configured
   assert.equal(globalThis.blastoResult, 12)
 })
 
-test('dev server serves the module and reloads a changed local dependency', async t => {
+test('dev server serves a self-accepting module and rebuilds a changed local dependency', async t => {
   const config = await project(t)
   const server = await createServer(config)
   try {
@@ -68,7 +69,9 @@ test('dev server serves the module and reloads a changed local dependency', asyn
     async function price() {
       const js = await (await request('price.blasto?import')).text()
       assert.match(js, /export \{ fn0 as price \}/)
+      assert.match(js, /import\.meta\.hot\.accept\(\)/)
       const refs = [...js.matchAll(/from "([^"]+)"/g)].map(match => match[1])
+        .filter(path => !path.endsWith('/@vite/client'))
       assert.equal(refs.length, 2, js)
       const adapter = await (await request(refs[0])).text()
       const asset = await (await request(refs[1])).text()

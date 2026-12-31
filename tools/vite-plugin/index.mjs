@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
+import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { writeDeclaration } from './declarations.mjs'
@@ -17,6 +18,7 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
   const entries = new Map()
   const builds = new Set()
   let cache
+  let hot
 
   return {
     name: 'blasto',
@@ -25,6 +27,7 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
     async configResolved(config) {
       const root = await realpath(config.root)
       cache = config.cacheDir
+      hot = config.command === 'serve' && config.server.hmr !== false
       entries.clear()
       for (const [file, names] of Object.entries(modules)) {
         if (isAbsolute(file) || !file.endsWith('.blasto') || /[?#]/.test(file)) {
@@ -73,8 +76,28 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
         `import url from ${JSON.stringify(from + '/program.wasm?url&no-inline')}`,
         'const api = await Blasto.load(url)',
       ]
+      if (hot) {
+        // The adapter includes the exact Wasm signature, including integer
+        // widths and nested fields. Only the Wasm changes for a new formula.
+        const adapter = createHash('sha256').update(await readFile(join(out, 'blasto.mjs'))).digest('hex')
+        lines.push(
+          'const state = import.meta.hot?.data ?? {}',
+          `const adapter = "${adapter}"`,
+          'if (import.meta.hot) import.meta.hot.accept()',
+          // Keep old references on the last working API until the new load
+          // succeeds. Never switch their argument or result types in place.
+          'if (state.adapter && state.adapter !== adapter) {',
+          '  location.reload()',
+          '} else {',
+          '  state.adapter = adapter',
+          '  state.api = api',
+          '}',
+        )
+      }
       for (const [i, name] of names.entries()) {
-        lines.push(`const fn${i} = api[${JSON.stringify(name)}]`, `export { fn${i} as ${name} }`)
+        const key = JSON.stringify(name)
+        const fn = hot ? `(...args) => state.api[${key}](...args)` : `api[${key}]`
+        lines.push(`const fn${i} = ${fn}`, `export { fn${i} as ${name} }`)
       }
       return lines.join('\n')
     },
