@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename an input of a private helper
+
+In [the box rates](examples/box-rates.blasto), rename the `boxes` input of `total` to `boxCount`. The call becomes `item.quote(boxCount)`. The method declarations keep their own names. Previously the editor found both places but offered no rename from either. The parser now marks inputs of plain private helpers as local variables on the source map. The editor can reuse the same checks for shadowing, shorthand fields and name conflicts.
+
+A separate check applied 13 renames in seven programs. All 26 edits matched the expected locations. Each edited program kept its output and passed its own tests on native and WASI. The shipping example still printed 500, 800 and 950. Another check used one name at 4,005 locations in a file with 1,000 callbacks. From 13 selected locations, shorter and longer names changed only the selected binding or returned no edit for a protected input.
+
+The [editor tests](tests/lsp.rs) cover generic inputs, callback calls, record keys and open library files. Inputs of `main`, routes, exported functions and dotted helpers remain available for references only. Function type labels stay unchanged. Local rename still skips files with HTML templates and projects with embedded Rust.
+
 ## Limit several inputs on one route
 
 A [box order](examples/box-quote.blasto) accepts 1 to 25 boxes and a pickup choice of 0 or 1. The previous compiler expected a closing parenthesis at the comma before the second range. Use commas between inputs and `&&` between the limits of one input. An integer without a range keeps the full range of its type. A GET can still take at most one text input. Only query parameters can have limits.
