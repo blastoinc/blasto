@@ -40,12 +40,34 @@ pub struct JsonBody {
 // Keep integers exactly representable in all hosts. Reject shapes outside
 // this subset before emitting any generated code or an OpenAPI document.
 fn record_schema(records: &[Record], ty: &str) -> Result<String, String> {
+    // Count repeated fields, too. OpenAPI embeds every child at each use.
+    object_schema(records, ty, &mut Vec::new(), &mut 128)
+}
+
+fn object_schema<'a>(
+    records: &'a [Record],
+    ty: &'a str,
+    parents: &mut Vec<&'a str>,
+    remaining: &mut usize,
+) -> Result<String, String> {
+    if parents.contains(&ty) {
+        return Err(format!(
+            "HTTP JSON cannot contain a recursive interface `{ty}`"
+        ));
+    }
+    if parents.len() == 4 {
+        return Err("use at most four levels of interfaces in HTTP JSON".into());
+    }
+    parents.push(ty);
     let record = records
         .iter()
         .find(|r| r.name == ty && r.params.is_empty())
         .ok_or_else(|| {
             format!("HTTP JSON needs an interface without type parameters, found `{ty}`")
         })?;
+    *remaining = remaining
+        .checked_sub(record.fields.len())
+        .ok_or("use at most 128 fields after expanding nested HTTP JSON interfaces")?;
     let mut properties = Vec::new();
     let mut required = Vec::new();
     for (name, value) in &record.fields {
@@ -61,7 +83,10 @@ fn record_schema(records: &[Record], ty: &str) -> Result<String, String> {
                 };
                 format!(r#"{{"type":"integer","minimum":{min},"maximum":{max}}}"#)
             }
-            _ => return Err(format!("unsupported HTTP JSON field `{ty}.{name}: {value}`. Use string, boolean, an 8, 16 or 32 bit integer, or a list of these")),
+            _ if records.iter().any(|r| r.name == scalar) => {
+                object_schema(records, scalar, parents, remaining)?
+            }
+            _ => return Err(format!("unsupported HTTP JSON field `{ty}.{name}: {value}`. Use string, boolean, an 8, 16 or 32 bit integer, an interface or a list of these")),
         };
         if scalar != value {
             schema = format!(r#"{{"type":"array","maxItems":1024,"items":{schema}}}"#);
@@ -74,6 +99,7 @@ fn record_schema(records: &[Record], ty: &str) -> Result<String, String> {
         }
         properties.push(format!("{}:{schema}", quoted(name)));
     }
+    parents.pop();
     Ok(format!(
         r#"{{"type":"object","additionalProperties":false,"required":[{}],"properties":{{{}}}}}"#,
         required.join(","),
@@ -549,6 +575,34 @@ pub fn compile(
 #[cfg(test)]
 mod tests {
     use crate::frontend::{translate, translate_docs};
+
+    #[test]
+    fn http_json_limits_apply_to_each_expanded_shape() {
+        let check = |fields: &str| {
+            let source = format!(
+                r#"{fields}
+                @PUT("/box") function save(box: Box): Box {{ return box; }}
+                function main(): void {{}}"#
+            );
+            translate(&source).map_err(|error| error.message)
+        };
+        for (fields, reason) in [
+            ("interface Box { children: Box[]; }", "recursive interface"),
+            ("interface A { n: u64; } interface Box { items: A[]; }", "A.n"),
+            ("interface A { n: u8; } interface B { a: A; } interface C { b: B; } interface D { c: C; } interface Box { d: D; }", "four levels"),
+        ] {
+            let error = check(fields).unwrap_err();
+            assert!(error.contains(reason), "{error}");
+        }
+        let child = "interface A { a: u8; b: u8; c: u8; d: u8; e: u8; f: u8; g: u8; }";
+        let fields = (0..16)
+            .map(|i| format!("item{i}: A; "))
+            .collect::<String>();
+        check(&format!("{child} interface Box {{ {fields} }}")).unwrap();
+        let wide = child.replace("g: u8;", "g: u8; h: u8;");
+        let error = check(&format!("{wide} interface Box {{ {fields} }}")).unwrap_err();
+        assert!(error.contains("128 fields"), "{error}");
+    }
 
     #[test]
     fn route_descriptions_and_bounds_come_from_source() {

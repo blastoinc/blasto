@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict'
 
 export const jsonRoutes = `
+interface CartItem { name: string; cents: u32; }
+interface Basket { items: CartItem[]; vip: boolean; sample?: CartItem; }
+@PUT("/basket", "basket") function echoBasket(basket: Basket): Basket { return basket; }
+
 interface Order { note?: string; count: u8; paid: boolean; tags: string[]; fee: i16 | null; }
 interface Receipt { name: string; total: u32; }
 
@@ -28,6 +32,14 @@ export function checkJsonSchema(paths) {
   ])
   assert.deepEqual(schema.properties.tags, { type: 'array', maxItems: 1024, items: { type: 'string' } })
   const result = op => op.responses[200].content['application/json'].schema.properties
+  const basket = paths['/basket'].put
+  const input = basket.requestBody.content['application/json'].schema
+  assert.deepEqual(input.required, ['items', 'vip'])
+  assert.deepEqual(input.properties.items, { type: 'array', maxItems: 1024, items: input.properties.sample })
+  assert.equal(input.properties.sample.additionalProperties, false)
+  assert.deepEqual(input.properties.sample.required, ['name', 'cents'])
+  assert.deepEqual(input.properties.sample.properties.cents, { type: 'integer', minimum: 0, maximum: 4294967295 })
+  assert.deepEqual(result(basket).basket, input)
   assert.deepEqual(result(put).order, schema)
   assert.deepEqual(result(post).receipt, result(get).result)
   assert.deepEqual(result(patch).result, { type: 'string' })
@@ -48,6 +60,17 @@ export async function checkJson(send) {
     assert.equal(response.status, status, `${method} ${path}: ${text.slice(0, 120)}`)
     assert.deepEqual(JSON.parse(text), answer)
   }
+  const tea = { name: 'Thé', cents: 125 }
+  const basket = { items: [tea, { name: 'Milk', cents: 0 }], vip: false, sample: tea }
+  for (const value of [basket, { items: [], vip: true }]) {
+    await check('PUT', '/basket', JSON.stringify(value), 200, { basket: value })
+  }
+  for (const items of [[{}], [{ name: 'Tea' }], [null], [true], [{ ...tea, extra: true }],
+    [{ ...tea, cents: -1 }], [{ ...tea, cents: 4294967296 }], Array(1025).fill(tea)]) {
+    await check('PUT', '/basket', JSON.stringify({ ...basket, items }), 400, invalid)
+  }
+  await check('PUT', '/basket', JSON.stringify({ ...basket, sample: null }), 400, invalid)
+  await check('PUT', '/basket', JSON.stringify(basket).replace('"cents":125', '"cents":1,"cents":2'), 400, invalid)
   await check('GET', '/orders', undefined, 200, { result: { name: 'Guest', total: 0 } })
   await check('POST', '/orders?price=5', JSON.stringify(full), 200,
     { receipt: { name: full.note, total: 10 } }, 'Application/JSON; charset=UTF-8')

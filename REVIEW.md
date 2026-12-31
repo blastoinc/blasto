@@ -208,6 +208,12 @@ Source preview. Native `blasto:sql` consumes one result row at a time and checks
 
 [SQL tests](tests/sql_values.mjs) check the byte boundary, escaping, binary values, early termination and reuse of SQLite after a failed read. PostgreSQL and MySQL share the native code path. They need separate tests with running databases.
 
+## Share a basket between browser code and a server
+
+The compiler builds a bounded OpenAPI schema for nested records and lists. The [client test](tools/http-client/test.mjs) passes a bag of snacks between Wasm, a generated Fetch client and a native server using one pair of interfaces. TypeScript checks both directions.
+
+[HTTP tests](tests/http-json.mjs) send missing fields, extra keys, duplicate names, bad counts and oversized lists to the server, CGI and Worker handlers. The compiler rejects recursive types, large schemas and wide integers. Export only data that can be public.
+
 ## Share a public HTTP response with a browser origin
 
 Source preview. Add `--cors-origin https://app.example.org` to allow that origin to read public API responses. The default remains off. A successful preflight checks the method, path and requested headers before returning 204. It skips the handler. No credentials are allowed.
