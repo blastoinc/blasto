@@ -22,6 +22,10 @@ export async function checkBrowserClient(t, dir, origin, bag) {
         }))
       }
       const statuses = []
+      const pageRequests = []
+      page.on('request', request => {
+        if (new URL(request.url()).pathname === '/v2/page') pageRequests.push(request.url())
+      })
       page.on('response', response => {
         if (response.url() === origin + '/v2/bag' && response.request().method() === 'PUT') {
           statuses.push(response.status())
@@ -41,10 +45,25 @@ export async function checkBrowserClient(t, dir, origin, bag) {
         const search = await call('search', { query: { term } })
         const tooLong = await call('search', { query: { term: '🍵'.repeat(5) } })
           .then(() => false, e => e instanceof TypeError)
-        return { bag: local.pack(saved.result), min, max, rejected, search, tooLong }
+        const query = { page: 3, term: '🍵🍵', size: 20 }
+        const { label } = await call('pageLabel', { query })
+        const same = label === local.pageLabel(query.page, query.term, query.size)
+        for (const change of [{ page: 4 }, { term: '🍵🍵x' }, { size: 21 }]) {
+          const bad = { ...query, ...change }
+          const refused = await call('pageLabel', { query: bad }).then(() => false, e => e instanceof TypeError)
+          if (!refused) throw new Error('Expected client rejection')
+          try {
+            local.pageLabel(bad.page, bad.term, bad.size)
+            throw new Error('Expected local rejection')
+          } catch (error) {
+            if (!(error instanceof RangeError)) throw error
+          }
+        }
+        return { bag: local.pack(saved.result), min, max, rejected, search, tooLong, label, same }
       }, bag)
       assert.deepEqual(statuses, [200])
-      assert.deepEqual(result, { bag, min: 0, max: 255, rejected: true, search: { term: 'Tea & pie + 🍵' }, tooLong: true })
+      assert.equal(pageRequests.length, 1)
+      assert.deepEqual(result, { bag, min: 0, max: 255, rejected: true, search: { term: 'Tea & pie + 🍵' }, tooLong: true, label: '🍵🍵 #41', same: true })
       t.diagnostic(engine.name() + ' ' + browser.version() + ' returned the same bag')
     } finally {
       await browser.close()

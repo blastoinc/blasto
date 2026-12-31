@@ -1,5 +1,6 @@
 // Build real browser bundles and call them in Node. No browser globals, server or network required.
 import assert from 'node:assert/strict'
+import { pageRoute } from './http-query.mjs'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -262,6 +263,35 @@ function main(): void { console.log(fail(0)); }`)
     }
   }
 
+  // Keep numeric ranges and a UTF-8 byte limit on the right arguments.
+  const pages = pageRoute + 'function main(): void {}'
+  const page = await build('pageLabel', pages)
+  const signature = program => JSON.parse(new TextDecoder().decode(
+    WebAssembly.Module.customSections(program, 'blasto.browser.v1')[0]))
+  assert.deepEqual(signature(page.program).bounds, [
+    { index: 0, min: 1, max: 3 },
+    { index: 1, type: 'string', maxBytes: 8 },
+    { index: 2, min: 1, max: 20 },
+  ])
+  const rawPage = args => spawnSync(process.execPath,
+    [fileURLToPath(wasi), join(page.dir, 'program.wasm'), ...args.map(String)],
+    { encoding: 'utf8', timeout: 5000 })
+  for (const args of [[4, 'Tea', 10], [2, '🍵🍵x', 1], [2, 'Tea', 0], [2, 'Tea', 21]]) {
+    assert.throws(() => page.api.pageLabel(...args), RangeError)
+    const direct = rawPage(args)
+    assert.equal(direct.status, 1, direct.stderr)
+    assert.equal(direct.stdout, '')
+  }
+  assert.equal(page.api.pageLabel(3, '🍵🍵', 20), '🍵🍵 #41')
+  assert.equal(rawPage([3, '🍵🍵', 20]).stdout, '🍵🍵 #41\n')
+  const reordered = await build('pageLabel', pages.replace(
+    'term.bytes() <= 8, size >= 1 && size <= 20', 'size <= 20 && size >= 1, term.bytes() <= 8'))
+  const compatible = await reordered.Blasto.load(page.program)
+  assert.equal(compatible.pageLabel(1, 'Tea', 1), 'Tea #1')
+  const changed = await build('pageLabel', pages.replace('size <= 20', 'size <= 21'))
+  await assert.rejects(page.Blasto.load(changed.program), /signature/)
+  await assert.rejects(changed.Blasto.load(page.program), /signature/)
+
   // Follow forward references, but keep unrelated declarations and HTTP metadata
   // out of both artifacts, even without release optimizations.
   const shared = `@GET("/class-seats", "chairsLeft", guests <= 5)
@@ -285,6 +315,7 @@ function main(): void { console.log(fail(0)); }`)
   function main(): void { console.log("main-marker"); }`
   for (const release of [false, true]) {
     const room = await build('remaining', shared, release ? ['--release'] : [])
+    assert.deepEqual(signature(room.program).bound, { index: 1, max: 5 })
     assert.equal(room.api.remaining(5, 2), 3)
     assert.equal(room.api.remaining(9, 5), 4)
     // Subtracting six would succeed, so only the named bound can reject it.

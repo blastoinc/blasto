@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 147,
+  "revision": 148,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -702,7 +702,7 @@
     },
     {
       "id": "route.limits",
-      "rule": "A route can limit one parameter with a minimum, a maximum or both, as in item >= 1 && item <= 3. Both ends are inclusive and must fit the type. For a GET string use only an inclusive byte maximum from 1 through 4096. The declared limit applies at HTTP and browser entry points. Calls inside Blasto keep their ordinary behavior.",
+      "rule": "A route can limit a parameter with a minimum, a maximum or both, as in item >= 1 && item <= 3. After 0.8.0, separate limits for different query parameters with commas, as in boxes >= 1 && boxes <= 25, pickup <= 1. Require one range per named input. Reject duplicate and unknown names, bounds on the request body or WebSocket visitor, and different names joined by &&. Keep at most one bounded text query on GET. Apply limits in parameter order in the browser module and client regardless of annotation order. Both ends are inclusive and must fit the type. For a GET string use only an inclusive byte maximum from 1 through 4096. The declared limit applies at HTTP and browser entry points. Calls inside Blasto keep their ordinary behavior.",
       "severity": "must"
     },
     {

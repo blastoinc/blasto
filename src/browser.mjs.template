@@ -30,16 +30,18 @@ __BLASTO_VALUES__
 
 function argument(signature, value, index) {
   const type = signature.params[index]
+  const bound = signature.bound?.index === index ? signature.bound
+    : signature.bounds?.find(limit => limit.index === index)
   const label = `${signature.name} argument ${index + 1}`
   if (type === 'string') {
     if (typeof value !== 'string' || /[\0\uD800-\uDFFF]/u.test(value)) {
       throw new TypeError(`${label} expects a Unicode string without NUL`)
     }
-    const max = signature.bound?.index === index ? signature.bound.maxBytes : 4096
+    const max = bound?.maxBytes ?? 4096
     if (value.length > max || new TextEncoder().encode(value).length > max) {
       throw new RangeError(`${label} exceeds ${max} UTF-8 bytes`)
     }
-    if (signature.bound?.index === index && /[\x00-\x1f\x7f-\x9f]/.test(value)) {
+    if (bound && /[\x00-\x1f\x7f-\x9f]/.test(value)) {
       throw new TypeError(`${label} contains a control character`)
     }
     return value
@@ -56,8 +58,8 @@ function argument(signature, value, index) {
     return structured(type, value, label)
   }
   const number = integer(type, value, label)
-  if (signature.bound?.index === index) {
-    const { min = 0, max } = signature.bound
+  if (bound) {
+    const { min = 0, max } = bound
     if (number < min) throw new RangeError(`${label} is below ${min}`)
     if (number > max) throw new RangeError(`${label} exceeds ${max}`)
   }

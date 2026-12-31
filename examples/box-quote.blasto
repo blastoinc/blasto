@@ -1,0 +1,16 @@
+/// Quote a 500-cent order. Pickup is free. Delivery costs 150 cents per box.
+@GET("/boxes", "cents", boxes >= 1 && boxes <= 25, pickup <= 1)
+export function charge(boxes: u16, pickup: u8): u32 {
+    return pickup === 1 ? 500 : 500 + u32(boxes) * 150;
+}
+
+test(charge(1, 0) === 650);
+test(charge(25, 0) === 4250);
+test(charge(25, 1) === 500);
+
+function main(boxes: u16, pickup: u8): void {
+    if (boxes < 1 || boxes > 25 || pickup > 1) {
+        fail("Choose 1 to 25 boxes and enter 1 for pickup or 0 for delivery.");
+    }
+    console.log(charge(boxes, pickup));
+}

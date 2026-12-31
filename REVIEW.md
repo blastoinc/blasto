@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Limit several inputs on one route
+
+A [box order](examples/box-quote.blasto) accepts 1 to 25 boxes and a pickup choice of 0 or 1. The previous compiler expected a closing parenthesis at the comma before the second range. Use commas between inputs and `&&` between the limits of one input. An integer without a range keeps the full range of its type. A GET can still take at most one text input. Only query parameters can have limits.
+
+The compiler checks each name once and rejects repeated or unknown names. The [browser tests](tests/browser.mjs) check each range in JavaScript and directly in Wasm. The two files still load together when the limits change order. Changing the last limit makes an old pair fail to load. Existing functions with zero or one limit keep their previous signature.
+
+In 112 orders, the native and WASI commands, CGI, a local Worker and browser Wasm in Node accepted the same 50 and rejected the other 62. The commands check both inputs in `main` because ordinary Blasto calls do not enforce HTTP limits. The local server returned 800 cents for two boxes with delivery, rejected either invalid input and then returned 4,250 cents for 25 boxes.
+
+The [generated client](examples/frameworks/compat/http.mjs) sent one page request in each of Chromium, Firefox and Playwright WebKit on Linux. The server and browser both returned `🍵🍵 #41`. The client stopped an invalid page number, a long search term and an invalid page size before sending them. The [native WebSocket test](tests/websocket_server.mjs) checked independent ranges for seat and day before accepting a visitor. These checks used local services. Safari and physical phones still need separate runs.
+
 ## Pass the box count to a shipping method
 
 In [box rates](examples/box-rates.blasto), two boxes cost 800 cents with delivery and three cost 950. Pickup stays at 500. Previously the compiler expected a closing parenthesis before the first method input. The parser now reads typed names like those in callbacks. It checks the receiver, the scalar inputs in order and the scalar result against each implementation. The helper can choose its own parameter names. A call uses the same argument parser as other expressions.

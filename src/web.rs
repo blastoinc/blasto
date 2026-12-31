@@ -1,6 +1,7 @@
 //! Typed HTTP handlers and WebSocket handlers. Only the standalone HTTP server needs Hyper and Tokio.
 use crate::backend::{quoted, Failure, Scratch};
 use crate::frontend::{Record, Translation};
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
 
@@ -8,7 +9,6 @@ use std::path::PathBuf;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bound {
     pub text: bool,
-    pub name: String,
     pub min: u32,
     pub max: Option<u32>,
 }
@@ -129,7 +129,7 @@ pub struct Route {
     pub params: Vec<QueryParam>,
     pub body: Option<JsonBody>,
     pub result_schema: Option<String>,
-    pub bound: Option<Bound>,
+    pub bounds: BTreeMap<String, Bound>,
     /// A visitor's connection stays open while the function runs.
     pub websocket: bool,
     pub protocol: Option<String>,
@@ -197,7 +197,7 @@ impl Route {
             params: Vec::new(),
             body: None,
             result_schema: None,
-            bound: None,
+            bounds: BTreeMap::new(),
             websocket: false,
             protocol: None,
             visitor: false,
@@ -252,12 +252,7 @@ impl Route {
             return Ok(());
         }
         let text = ty == "str";
-        let max = if text
-            && self
-                .bound
-                .as_ref()
-                .is_some_and(|b| b.text && b.name == name)
-        {
+        let max = if text && self.bounds.get(name).is_some_and(|b| b.text) {
             4096
         } else {
             Self::integer_max(ty).ok_or_else(|| {
@@ -294,8 +289,8 @@ impl Route {
                 self.method
             ));
         }
-        if let Some(bound) = &self.bound {
-            let Some(param) = self.params.iter_mut().find(|p| p.name == bound.name) else {
+        for (key, bound) in &self.bounds {
+            let Some(param) = self.params.iter_mut().find(|p| &p.name == key) else {
                 return Err(format!("{} bound names an unknown parameter", self.method));
             };
             if bound.text != param.text {
@@ -721,6 +716,64 @@ mod tests {
     }
 
     #[test]
+    fn multiple_limits_follow_parameters_instead_of_annotation_order() {
+        let source = r#"@GET("/find", "label", size <= 20, term.bytes() <= 8, page <= 3 && page >= 1)
+            function find(page: u16, term: string, sort: u8, size: u8): string { return term; }
+            function main(): void {}"#;
+        let route = &translate_docs(source).unwrap().routes[0];
+        assert_eq!(
+            route
+                .params
+                .iter()
+                .map(super::QueryParam::limits_json)
+                .collect::<Vec<_>>(),
+            [
+                r#""min":1,"max":3"#,
+                r#""type":"string","maxBytes":8"#,
+                r#""max":255"#,
+                r#""max":20"#,
+            ]
+        );
+        let reordered = source.replace(
+            "size <= 20, term.bytes() <= 8",
+            "term.bytes() <= 8, size <= 20",
+        );
+        assert_eq!(route, &translate_docs(&reordered).unwrap().routes[0]);
+
+        for change in [
+            "term.bytes() <= 8, page >= 1, page <= 3",
+            "term.bytes() <= 8, term.bytes() <= 8",
+            "term.bytes() <= 8, size <= 256",
+            "term.bytes() <= 8, missing <= 1",
+            "term.bytes() <= 8, page.bytes() <= 2",
+            "term.bytes() <= 8,",
+            "page <= 3, term <= 8",
+        ] {
+            let invalid = source.replace(
+                "size <= 20, term.bytes() <= 8, page <= 3 && page >= 1",
+                change,
+            );
+            assert!(translate_docs(&invalid).is_err(), "{change}");
+        }
+        let two_strings = source
+            .replace("size <= 20", "size.bytes() <= 20")
+            .replace("size: u8", "size: string");
+        assert!(translate_docs(&two_strings).is_err());
+    }
+
+    #[test]
+    fn query_limits_exclude_the_body() {
+        let source = r#"interface Order { count: u8; }
+            @POST("/orders", "cents", tax <= 20, extra <= 10)
+            function quote(extra: u16, tax: u8, order: Order): u16 { return extra; }
+            function main(): void {}"#;
+        let route = &translate_docs(source).unwrap().routes[0];
+        assert_eq!(route.params[0].max, 10);
+        assert_eq!(route.params[1].max, 20);
+        assert!(translate_docs(&source.replace("extra <= 10", "order <= 10")).is_err());
+    }
+
+    #[test]
     fn range_errors_point_to_the_annotation() {
         for (limits, diagnostic) in [
             ("x >= 7 && x <= 6", "minimum exceeds"),
@@ -728,6 +781,10 @@ mod tests {
             ("x >= 4294967296", "unsigned GET bound"),
             ("x <= 5 && x <= 4", "at most one"),
             ("x >= 2 && y <= 5", "same parameter"),
+            ("x >= 2, x <= 5", "one range"),
+            ("x >= 2, y >= 5 && y <= 4", "minimum exceeds"),
+            ("x >= 2, y <= 256", "parameter type"),
+            ("x >= 2, z <= 5", "unknown parameter"),
             ("x >= 2 || x <= 5", "expected"),
             ("x >= -1", "unsigned GET bound"),
         ] {
@@ -751,6 +808,19 @@ mod tests {
         let path = std::path::Path::new("main.blasto");
         let project =
             crate::modules::Project::load_with(path, source.into(), |_| unreachable!()).unwrap();
+        for (key, valid) in [("row", true), ("visitor", false)] {
+            let multiple = source
+                .replace("seat <= 4", &format!("seat <= 4, {key} <= 2"))
+                .replace("seat: u8", "seat: u8, row: u8");
+            let test =
+                crate::modules::Project::load_with(path, multiple, |_| unreachable!()).unwrap();
+            let trial =
+                crate::frontend::translate_project(&test, crate::frontend::Mode::Server, false);
+            assert_eq!(trial.is_ok(), valid, "{key}");
+            if let Ok(program) = trial {
+                assert_eq!(program.routes[0].params[1].max, 2);
+            }
+        }
         let mode = crate::frontend::Mode::Server;
         let mut code = crate::frontend::translate_project(&project, mode, false).unwrap();
         assert_eq!(

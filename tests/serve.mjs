@@ -25,6 +25,13 @@ function openapi(file) {
   assert.equal(doc.openapi, '3.1.0')
   assert.ok(doc.info.title && doc.info.version)
   for (const [path, item] of Object.entries(doc.paths)) {
+    if (path === '/v2/page') {
+      const [page, term, size] = item.get.parameters
+      assert.deepEqual(ranges({ parameters: [page, size] }), [['page', 1, 3], ['size', 1, 20]])
+      assert.equal(term.name, 'term')
+      assert.equal(term.schema['x-maxBytes'], 8)
+      continue
+    }
     if (path === '/search') {
       assert.match(doc.info.description, /form encoding/)
       const [page, term] = item.get.parameters

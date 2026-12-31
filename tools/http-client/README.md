@@ -119,3 +119,5 @@ node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/ty
 ```
 
 The [browser check](../../examples/frameworks/compat/http.mjs) supplies the local page, generated scripts and Wasm file. Each browser rejects a count of 256 locally. It sends one PUT with counts of 0 and 255 to the running Blasto server. Chromium, Firefox and WebKit must receive a 200 reply and get the original bag back after another Wasm call. Chromium needs its sandbox available.
+
+The [page example](../../tests/http-query.mjs) gives the search term eight UTF-8 bytes, allows pages 1 through 3 and accepts 1 through 20 results per page. Read the limits with `queryByteLimit('pageLabel', 'term')` and `integerLimits('pageLabel', 'query', 'size')`. With 20 results per page, page 3 starts at result 41. Each browser compares that answer with the local Wasm call. A fourth page, a ninth byte or a size of 21 must fail before the client sends a request.

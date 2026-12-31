@@ -248,6 +248,24 @@ Open these paths at `http://127.0.0.1:3000`.
 
 The local server, CGI program and Cloudflare Worker all reject out-of-range inputs with HTTP 400. Calling the [exported browser function](cli.md#choose-a-browser-function) with an out-of-range number throws `RangeError`. Calls inside Blasto use the parameter type alone. Check the range in your program too if it matters on the command line.
 
+### Limit several inputs
+
+**Source preview after 0.8.0.** A [box order](../../examples/box-quote.blasto) costs 500 cents for pickup. Delivery adds 150 cents per box. The route accepts 1 to 25 boxes. Enter 1 for pickup or 0 for delivery.
+
+```sh
+target/release/blasto serve examples/box-quote.blasto --expect-get /boxes
+```
+
+| Path | Result |
+| --- | --- |
+| `/boxes?boxes=2&pickup=0` | HTTP 200 with `{"cents":800}` |
+| `/boxes?pickup=1&boxes=25` | HTTP 200 with `{"cents":500}` |
+| `/boxes?boxes=26&pickup=0` or `/boxes?boxes=1&pickup=2` | HTTP 400 |
+
+The annotation is `@GET("/boxes", "cents", boxes >= 1 && boxes <= 25, pickup <= 1)`. Use a comma between different inputs. Use `&&` between the lower and upper limits of the **same** input. Each range can appear once, in any order. Leave out a range to use the full integer type.
+
+A GET can combine a text limit with numeric ones, such as `term.bytes() <= 8, page >= 1 && page <= 3`. The [generated TypeScript client](../../tools/http-client/README.md#repeat-the-request-in-three-browsers) reads the limits from OpenAPI. Rebuild the client and browser module when a limit changes.
+
 ## Build a standalone server
 
 Save the server as a program you can run again. The executable needs the usual system libraries on a compatible machine. It runs without Blasto, Rust or Node.js.
@@ -380,7 +398,8 @@ In the source preview, a positive minimum adds `min`. For example, `target/relea
 route = method "(" path [ "," field [ "," limits ] ] ")"
       | "@WEBSOCKET" "(" path [ "," protocol ] [ "," limits ] ")"
 method = "@GET" | "@POST" | "@PUT" | "@PATCH" | "@DELETE" | "@HEAD" | "@OPTIONS"
-limits = lower [ "&&" upper ] | upper [ "&&" lower ] | text-limit
+limits = limit { "," limit }
+limit = lower [ "&&" upper ] | upper [ "&&" lower ] | text-limit
 text-limit = parameter "." "bytes" "(" ")" "<=" decimal
 lower = parameter ">=" decimal
 upper = parameter "<=" decimal
@@ -389,8 +408,8 @@ upper = parameter "<=" decimal
 - Put `///` comments above the HTTP annotation. Place the annotation immediately before a helper that returns a value. In the [source preview](syntax.md#share-a-public-calculation), you can put `export` between the annotation and `function` to share that calculation with a browser. Keep one `main`. Serving skips `main` and the tests.
 - Use a double-quoted path that is unique for the method. Start with `/` and separate segments with slashes. Each segment must match `[A-Za-z0-9_-]+`. Only the root path can end in a slash.
 - Accept zero or more `u8`, `u16` or `u32` parameters. Pass each name once in the query string with unsigned decimal digits. Use raw ASCII without percent encoding.
-- A GET route may also take one `string` input. Use the route’s one limit for `term.bytes() <= 60` with a maximum from 1 through 4096. The route metadata includes `"type":"string"` and `"maxBytes":60`. OpenAPI uses `x-maxBytes`.
-- For a numeric limit, choose one named parameter. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
+- A GET route may also take one `string` input. Write `term.bytes() <= 60` with a maximum from 1 through 4096. The route metadata includes `"type":"string"` and `"maxBytes":60`. OpenAPI uses `x-maxBytes`.
+- For each numeric limit, name one query parameter. Separate [different inputs](#limit-several-inputs) with commas. A JSON body and a WebSocket visitor are outside the query. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
 - In the source preview, `@WEBSOCKET` [keeps a visitor's connection open](websocket.md#let-visitors-in). Its function returns `void`, and its first input is a `string` that stands for the visitor. The other rules are the same.
 - Return `u8`, `u16`, `u32` or `string`. A handler other than HEAD can also return a [JSON record](#send-a-json-object) in the source preview. Write the return type after `):`. The second argument to the annotation names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
 

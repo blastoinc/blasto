@@ -7,6 +7,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
+import { pageRoute } from '../../tests/http-query.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const compiler = process.env.BLASTO || 'blasto'
@@ -21,7 +22,7 @@ test('generate and call two versions of a Blasto service', { timeout: 180000 }, 
   const dir = mkdtempSync(join(tmpdir(), 'blasto client '))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const src = join(dir, 'menu.blasto')
-  const source = readFileSync(menu, 'utf8') + `
+  const source = readFileSync(menu, 'utf8') + pageRoute + `
 export interface Snack { name: string; count: u8; discount?: u16; }
 export interface Bag { names: string[]; open: boolean | null; snacks?: Snack[]; sample?: Snack; points: u16 | null; }
 export function pack(bag: Bag): Bag { return bag; }
@@ -48,12 +49,14 @@ function other(): u8 { return 1; }
   assert.equal(generate('v1', '--check', join(dir, 'v1.mts')), '')
   writeFileSync(src, source)
   const browser = join(dir, 'browser')
-  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '--function', 'search', '-o', browser], { stdio: 'inherit' })
+  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '--function', 'search', '--function', 'pageLabel', '-o', browser], { stdio: 'inherit' })
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
 import { createClient, integerLimits, queryByteLimit, type RequestFor, type ResponseFor } from './v2.mjs'
 const maxText: number = queryByteLimit('search', 'term')
+const pageSize: number = integerLimits('pageLabel', 'query', 'size').max
+const pageText: number = queryByteLimit('pageLabel', 'term')
 // @ts-expect-error extra is a number
 queryByteLimit('quote', 'extra')
 // @ts-expect-error note is in a request body
@@ -123,6 +126,9 @@ console.log(response.total)
   const v1 = await load('v1')
   const v2 = await load('v2')
   assert.equal(v2.queryByteLimit('search', 'term'), 16)
+  assert.deepEqual(v2.integerLimits('pageLabel', 'query', 'page'), { min: 1, max: 3 })
+  assert.deepEqual(v2.integerLimits('pageLabel', 'query', 'size'), { min: 1, max: 20 })
+  assert.equal(v2.queryByteLimit('pageLabel', 'term'), 8)
   assert.equal(v2.queryByteLimit('drink', 'term'), 60)
   assert.throws(() => v1.queryByteLimit('drink', 'term'), /Unknown operation/)
   assert.throws(() => v2.queryByteLimit('quote', 'extra'), /text query/)
@@ -183,6 +189,15 @@ console.log(response.total)
   for (const term of [5, '🍵'.repeat(4) + 'x', 'one\ntwo', '\u0085', '\uD800']) {
     await assert.rejects(call('search', { query: { term } }), /Invalid request/)
     assert.throws(() => local.search(term))
+  }
+  for (const [page, term, size] of [[1, '', 1], [3, '🍵🍵', 20], [2, 'Tea', 5]]) {
+    const label = term + ' #' + ((page - 1) * size + 1)
+    assert.equal(local.pageLabel(page, term, size), label)
+    assert.deepEqual(await call('pageLabel', { query: { page, term, size } }), { label })
+  }
+  for (const [page, term, size] of [[0, '', 1], [4, '', 1], [1, '', 0], [1, '', 21], [2, '🍵🍵x', 1]]) {
+    await assert.rejects(call('pageLabel', { query: { page, term, size } }), /Invalid request/)
+    assert.throws(() => local.pageLabel(page, term, size), RangeError)
   }
   const saved = await call('store', { body: local.pack(bag) })
   assert.deepEqual(local.pack(saved.result), bag)
