@@ -465,6 +465,10 @@ The [local test kit](../../tools/test-kit/README.md) can require calls to named 
 - The [Linux SDK isolation option](sdk.md) runs `test`, `replay`, `fix --reply` or `generate --reply` in a local Docker container. The container uses the pinned Node.js image and needs no host Node installation.
 - A native executable runs on a matching OS and processor with compatible system libraries. It needs no Blasto or Rust installation.
 
+## Keep package imports pinned
+
+After 0.8.0, add [`--pkg-locked`](packages.md#keep-dependency-versions-fixed) to require an existing pin for each Blasto package while allowing a missing cache entry to be restored. Add `--pkg-offline` to require the cache as well.
+
 ## What does --release do?
 
 `blasto run main.blasto` is useful for quick edits. Add `--release` to optimize the program and strip debug data. Compilation takes longer. Both modes check integer overflow.

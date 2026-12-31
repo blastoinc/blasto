@@ -34,20 +34,23 @@ const MAX_PACKAGE_BYTES: u64 = 8 * 1024 * 1024;
 static SETTINGS: Mutex<Settings> = Mutex::new(Settings {
     cache: None,
     offline: false,
+    locked: false,
 });
 
 #[derive(Clone, Default)]
 struct Settings {
     cache: Option<PathBuf>,
     offline: bool,
+    locked: bool,
 }
 
 /// CLI flags override the matching environment variables for this process.
-pub(crate) fn configure(cache: Option<PathBuf>, offline: bool) {
+pub(crate) fn configure(cache: Option<PathBuf>, offline: bool, locked: bool) {
     let mut settings = SETTINGS.lock().unwrap_or_else(|e| e.into_inner());
     if cache.is_some() {
         settings.cache = cache;
     }
+    settings.locked |= locked;
     if offline {
         settings.offline = true;
     }
@@ -59,6 +62,7 @@ fn settings() -> Settings {
         cache: stored
             .cache
             .or_else(|| env::var_os("BLASTO_PKG_CACHE").map(PathBuf::from)),
+        locked: stored.locked,
         offline: stored.offline
             || env::var("BLASTO_PKG_OFFLINE")
                 .is_ok_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
@@ -209,6 +213,7 @@ pub(crate) struct Session {
     project: PathBuf,
     cache: PathBuf,
     offline: bool,
+    locked: bool,
     lock: Option<Lockfile>,
     dirty: bool,
 }
@@ -223,6 +228,7 @@ impl Session {
         Ok(Self {
             project,
             cache,
+            locked: settings.locked,
             offline: settings.offline,
             lock: None,
             dirty: false,
@@ -250,6 +256,12 @@ impl Session {
         let key = spec.key();
         if let Some(pin) = self.lock()?.packages.get(&key).cloned() {
             return self.use_pin(&spec, &pin);
+        }
+        if self.locked {
+            return Err(Failure::new(
+                "import",
+                "this package is missing from blasto.lock. Review the import and run blasto check without --pkg-locked to add a pin",
+            ));
         }
         if self.offline {
             return Err(Failure::new(

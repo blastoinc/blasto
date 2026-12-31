@@ -936,6 +936,10 @@
           "name": "--pkg-cache"
         },
         {
+          "description": "Require an existing pin for every package. Restore missing cached files at the pinned commit.",
+          "name": "--pkg-locked"
+        },
+        {
           "description": "Use only packages already in the cache and lockfile.",
           "name": "--pkg-offline"
         }

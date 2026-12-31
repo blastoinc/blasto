@@ -45,4 +45,23 @@ The last command prints `6`.
 - Set `BLASTO_PKG_CACHE` or `--pkg-cache` to choose the cache folder. Use `--pkg-offline` or `BLASTO_PKG_OFFLINE=1` to refuse a download.
 - Parent paths, names that start with `-` and unknown versions are errors. The error does not repeat a rejected path.
 
+## Keep dependency versions fixed
+
+**Source preview after 0.8.0.** Check the imported names and source, run `blasto check main.blasto` once and review the new pins in `blasto.lock`. Commit that file with the project. A clean checkout can restore a missing package at the recorded commit.
+
+```sh
+blasto check main.blasto --pkg-locked
+blasto run main.blasto --pkg-locked --pkg-offline
+```
+
+With the example above and access to the package mirror, the check succeeds and the run prints `6`. Use the same cache for both commands.
+
+| Flag | Missing pin | Missing package in the cache |
+| --- | --- | --- |
+| No flag | Resolve and pin the requested version | Fetch the pinned commit if present |
+| `--pkg-locked` | Stop before resolving that import | Restore the pinned commit and verify its contents |
+| `--pkg-offline` | Stop | Stop |
+
+The lock applies to each `pkg:` path, including imports in other files. A new subpath needs its own pin. The compiler leaves unused pins alone. A project with no package imports needs no lockfile. These flags apply to Blasto packages. Rust dependencies have separate build settings.
+
 Keep prompt generation, automated repairs and live hotfixes to single-file programs.
