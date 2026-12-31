@@ -1,0 +1,8 @@
+{
+  "name": "@blasto/browser-size",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test test.mjs" },
+  "dependencies": { "rollup": "4.71.1" },
+  "devDependencies": { "playwright": "1.66.1" }
+}
