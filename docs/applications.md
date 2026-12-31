@@ -54,7 +54,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 | 23. Reuse npm code | [Private package](language/cli.md#share-a-private-npm-package) and [JavaScript callback](language/cli.md#supply-a-javascript-callback) | The host resolves npm dependencies. Synchronous callbacks take and return one u32. |
 | 24. Compile JSX and TSX | [React Vite preset](../tools/react/README.md#build-jsx-and-tsx-with-vite) | Vite compiles components. Blasto builds Wasm and declarations. Direct Blasto imports require a client build. |
 | 25. Author React components | [Hook and component factory](../tools/react/README.md#connect-one-module) | Use the prebuilt bridge for server rendering and hydration. |
-| 26. Call from Swift or Kotlin | [Price adapters](../examples/mobile/README.md) | Host tests use Swift and Kotlin/JVM through the C interface and JNI. Kotlin/Native has a separate unverified sketch. |
+| 26. Share a price rule | [Swift and Kotlin](../examples/mobile/README.md) or [Python, Java and C#](../examples/managed/README.md) | Host tests use the versioned C interface and JNI on Linux. Kotlin/Native has a separate unverified sketch. |
 | 27. Open a desktop window | [Linux calculator](../examples/desktop/README.md) | The Tk host validates entries and formats the price. |
 | 28. Package for a device | [Local desktop folder](../examples/desktop/README.md#build-a-local-linux-app) and [mobile libraries](../examples/mobile/README.md) | Linux requires Python and Tk. Android AAR assembly requires the NDK. An iOS XCFramework requires Xcode. |
 
