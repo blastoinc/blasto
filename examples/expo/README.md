@@ -1,0 +1,50 @@
+# Preview a restaurant menu in Expo
+
+[Alder & Ember](../../docs/showcases/steakhouse.md) serves **charred asparagus for $16 tonight** and **wild mushrooms for $18 tomorrow**. Switch between dinner menus and try a changed booking link. **Reserve** disappears until you choose the verified example again.
+
+This is a local preview for a fictional restaurant. It includes sample hours, prices and an address. Pressing **Reserve** explains the OpenTable handoff without opening a site, saving guest data or booking a table.
+
+## Run the preview
+
+**Source preview after 0.8.0.** Use a source checkout, the Rust host toolchain, Node 24.3 or newer in the 24.x series and npm. The example pins Expo 58.1.5 and React Native 0.88.2. Run these commands from the repository root.
+
+```sh
+cargo build --release --locked
+export BLASTO="$PWD/target/release/blasto"
+export EXPO_OFFLINE=1 EXPO_NO_TELEMETRY=1
+cd examples/expo
+npm ci --ignore-scripts
+npm start
+```
+
+Press **w** for a local browser preview. Expo also supports an Android emulator or an iOS simulator with the matching development tools and compatible Expo Go app. The npm install needs network access. The app itself works without a network connection once loaded.
+
+## How Blasto and React Native share the work
+
+The [Blasto program](menu.blasto) supplies both dinners and evaluates all four combinations of link presence and verification. The [build script](build.mjs) runs its tests and writes the results to a local `menu.json` before Expo starts or exports the app.
+
+The [React Native screen](index.js) reads that same file on web, iOS and Android. Changing the day or link dismisses any open booking explanation. The sample link controls let you try these situations.
+
+| Link preview | What guests see |
+| --- | --- |
+| Verified | A Reserve button |
+| Changed | No button while the new link awaits review |
+| Removed | No button even if an old verification remains |
+| Missing | No button when there is no link |
+
+Edit tomorrow's side in `menu.blasto` and run `npm run menu` again to refresh an open development preview. Rebuild exported bundles to include the change. Adjust the expected menu values in the tests when you intentionally change the example.
+
+This approach works for a small, fixed set of inputs. Blasto runs on the build computer. The phone reads the results without a WebAssembly runtime or a local API. A live reservation system would still need to verify each current destination and confirm bookings with the provider.
+
+## Check all three exports
+
+From `examples/expo` with `BLASTO` set, run the host checks alone using `npm test`. They compare each link state against the [restaurant rule](../../spec/website/growth-reserve.blastospec) on both days. The build below runs those checks before exporting to `dist/`. It [checks each Hermes bundle](bundles.mjs) for the restaurant name, both menus, hours and link labels.
+
+```sh
+npm run build
+CHROMIUM_PATH=/usr/bin/chromium npm run test:web
+```
+
+Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries touch at 320 pixels and keyboard controls at 1024 pixels.
+
+The native exports contain Hermes bytecode. The web export contains JavaScript. A successful export alone does not verify a signed app, simulator, emulator or physical device. No signing credentials, build service, installation on a phone or store publication are part of this example.

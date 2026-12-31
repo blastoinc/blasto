@@ -28,6 +28,10 @@ Touch checks use emulation. Verify Safari and physical phones separately.
 
 The [waiting list](examples/waiting-list.blasto) uses a checked branch to remove one guest. Tests cover stored false, empty lists, the text limit, existing helper names and read-only inputs. A queue uses the same 1,024-item limit as other growable lists. Removing the first item moves the rest forward.
 
+## Preview a restaurant menu with React Native
+
+The [Expo preview](examples/expo/README.md) builds eight states from two dinners and four booking link choices. Six Blasto checks and three Node tests passed. Both Hermes bundles contained the menu data. Chromium passed offline touch and keyboard checks. Blasto runs at build time. Device and simulator validation remain open. No reservations are sent.
+
 ## Build a library for a phone
 
 Use [a supported target](docs/language/cli.md#link-a-static-library-into-an-app) to build a static archive and header. The [packaging commands](examples/mobile/README.md) use an Android NDK and JDK for an AAR or Xcode for an XCFramework. Keep the device and simulator slices separate.
@@ -65,6 +69,10 @@ For the [tour example](tools/browser-size/README.md) the full release Wasm was 1
 The [server example](examples/frameworks/README.md#calculate-the-rows-on-the-server) calculates the rows on each request with the Blasto Node.js loader. Keep the private package on the server. Use the existing static starter when the calculation belongs in the browser.
 
 [Production tests](examples/frameworks/next-server/test.mjs) cover concurrent requests, invalid counts, HTML and React Server Component responses, server file tracing and browser asset separation. The form also worked in Chromium with JavaScript disabled. This preview uses the Node.js runtime and webpack.
+
+## Retry an order after a worker stops
+
+The [bakery](examples/jobs/README.md) uses Blasto and a private Redis process on a Unix socket. Ten tests passed on native and WASI. Five integration tests covered six competing workers, stale claims, delayed retries, dead letters and recovery after abrupt restarts on Redis 6.2.14. The stored packing plan is the only durable effect. External effects need their own duplicate checks.
 
 ## Reserve a workshop table once
 

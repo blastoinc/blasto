@@ -49,6 +49,8 @@ target/release/blasto test examples/browser/client/rows.blasto
 | 21. Limit query results | [SQL limits](language/sql.md#limits) | Native drivers stream into a bounded JSON reply. A single row can be large. D1 still buffers. |
 | 22. Coordinate work | [Wait for two promises](language/syntax.md#wait-for-two-calculations) or [start a native worker](language/syntax.md#start-a-background-calculation) | Cancel a deferred call before it starts. Scoped native tasks join on exit and cannot be interrupted. |
 
+[Retry a bakery order](../examples/jobs/README.md) after a worker disappears. A private Redis process keeps the order and its packing plan across restarts. Failed orders stop after three attempts.
+
 To [share notes in two tabs](../examples/chat/README.md), send a draft over a WebSocket and listen for server-sent events. The example runs on one computer with pretend guests. Use the restart test to check saved history and a draft.
 
 ## Connect a host application
@@ -61,6 +63,8 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 | 26. Share a price rule | [Swift and Kotlin](../examples/mobile/README.md), [Python, Java and C#](../examples/managed/README.md) or [Flutter and Dart](../examples/flutter/README.md) | Host tests use the versioned C interface and JNI on Linux. Kotlin/Native has a separate unverified sketch. |
 | 27. Open a desktop window | [Linux calculator](../examples/desktop/README.md) | The Tk host validates entries and formats the price. |
 | 28. Package for a device | [Local desktop folder](../examples/desktop/README.md#build-a-local-linux-app) and [mobile libraries](../examples/mobile/README.md) | Linux requires Python and Tk. Android AAR assembly requires the NDK. An iOS XCFramework requires Xcode. |
+
+[Preview a restaurant in Expo](../examples/expo/README.md). Blasto prepares the menu and booking button states when you build. React Native reads the saved results offline on each platform.
 
 ## Watch and measure an API
 
