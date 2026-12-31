@@ -16,6 +16,22 @@ function source({ kind, id, query }) {
   if (kind === 'checked' && input && target.type === 'checkbox') {
     return { target, event: 'change', read: () => target.checked }
   }
+  if (kind === 'radio' && input && target.type === 'radio' && target.name) {
+    const { name, form } = target
+    // A choice can live outside its form. Another form can use the same name.
+    const member = node => node instanceof HTMLInputElement && node.type === 'radio' &&
+      node.name === name && node.form === form
+    return {
+      target, event: 'change', member,
+      read() {
+        for (const node of document.getElementsByName(name)) {
+          if (member(node) && node.checked && node.validity.valid) return node.value
+        }
+        // A checked radio may have an empty string as its actual value.
+        return undefined
+      },
+    }
+  }
   if (kind === 'select' && target instanceof HTMLSelectElement && !target.multiple) {
     return { target, event: 'change', read: () => target.value }
   }
@@ -55,7 +71,7 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
       const args = []
       for (const field of fields) {
         const value = field.read()
-        if (field.target.validity?.valid === false || Number.isNaN(value)) return show(invalid)
+        if (field.target.validity?.valid === false || value === undefined || Number.isNaN(value)) return show(invalid)
         args.push(value)
       }
       const value = calculate(...args)
@@ -71,8 +87,15 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
   }
 
   const forms = new Set([result.form])
-  for (const { target, event } of fields) {
-    target.addEventListener(event, refresh, { signal })
+  for (const { target, event, member } of fields) {
+    if (member) {
+      // Only the newly checked radio sends a change event.
+      document.addEventListener(event, e => {
+        if (member(e.target)) refresh()
+      }, { signal, capture: true })
+    } else {
+      target.addEventListener(event, refresh, { signal })
+    }
     if (target.form) forms.add(target.form)
   }
   // A reset fires before the browser restores controls and output values.

@@ -14,7 +14,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   const compiler = process.env.BLASTO || 'blasto'
   execFileSync(compiler, ['test', 'example/booking.blasto'], { stdio: 'inherit' })
   execFileSync(compiler, ['build', 'example/booking.blasto', '--emit=browser', '--release',
-    '--function', 'booking', '--function', 'itinerary', '-o', join(dir, 'kit')], { stdio: 'inherit' })
+    '--function', 'booking', '--function', 'itinerary', '--function', 'meet', '-o', join(dir, 'kit')], { stdio: 'inherit' })
   for (const file of ['index.mjs', 'index.d.mts', 'typecheck.mts']) {
     copyFileSync(file, join(dir, file))
   }
@@ -56,6 +56,10 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
 
   await page.goto('http://127.0.0.1:' + server.address().port)
   await expect('Mia needs one row')
+  const meeting = page.locator('#meeting')
+  assert.equal(await meeting.textContent(), 'Meet at 8:45')
+  await page.getByLabel('11:00 am').check()
+  assert.equal(await meeting.textContent(), 'Meet at 10:45')
   const stops = page.getByLabel('Tour stops')
   const route = page.locator('#route')
   assert.equal(await route.textContent(), 'Market')
@@ -96,6 +100,66 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await page.getByLabel('Organizer').inputValue(), 'Mia')
   assert.equal(await page.getByLabel('Include a guide').isChecked(), false)
   await expect('Mia needs one row')
+  assert.equal(await meeting.textContent(), 'Meet at 8:45')
+
+  const departures = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const box = document.createElement('div')
+    box.innerHTML = `<form id="bus">
+      <input type="radio" id="morning" name="bus[time]" value="am">
+      <input type="radio" id="no-name">
+      <input type="checkbox" name="bus[time]" checked>
+    </form>
+    <form><input type="radio" name="bus[time]" id="train" value="other"></form>
+    <output id="departure"></output>`
+    document.body.append(box)
+    const calls = []
+    const output = box.querySelector('output')
+    const results = []
+    const options = {
+      inputs: [{ kind: 'radio', id: 'morning' }],
+      output: 'departure', invalid: 'Choose',
+      calculate: value => { calls.push(value); return '[' + value + ']' },
+    }
+    try {
+      bindOutput({ ...options, inputs: [{ kind: 'radio', id: 'no-name' }] })
+      results.push('accepted')
+    } catch (error) {
+      results.push(error.name)
+    }
+    const binding = bindOutput(options)
+    results.push(output.value)
+    box.querySelector('#morning').click()
+    box.querySelector('#train').click()
+    results.push(output.value)
+    const late = document.createElement('input')
+    late.type = 'radio'
+    late.name = 'bus[time]'
+    late.setAttribute('form', 'bus')
+    late.value = ''
+    box.append(late)
+    late.click()
+    results.push(output.value)
+    late.setCustomValidity('Closed')
+    binding.refresh()
+    results.push(output.value)
+    late.setCustomValidity('')
+    late.value = 'pm'
+    binding.refresh()
+    results.push(output.value)
+    box.querySelector('form').reset()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    results.push(output.value)
+    binding.dispose()
+    late.click()
+    results.push(output.value)
+    box.remove()
+    return { results, calls }
+  })
+  assert.deepEqual(departures, {
+    results: ['TypeError', 'Choose', '[am]', '[]', 'Choose', '[pm]', 'Choose', 'Choose'],
+    calls: ['am', '', 'pm'],
+  })
 
   assert.equal(await route.textContent(), 'Market')
   const chosen = await page.evaluate(async () => {
@@ -216,6 +280,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'selected', id: 'city' }] },
       { inputs: [{ kind: 'select', id: 'stops' }] },
       { inputs: [{ kind: 'checked', id: 'guests' }] },
+      { inputs: [{ kind: 'radio', id: 'guide' }] },
       { inputs: [{ kind: 'number', id: 'missing' }] },
     ]) {
       try {
@@ -229,11 +294,13 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError',
+    'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError',
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
   await expect('Could not load seating.')
   assert.equal(await route.textContent(), 'Could not load stops.')
+  await page.getByRole('button', { name: 'Start over' }).click()
+  assert.equal(await meeting.textContent(), 'Could not load the meeting time.')
   assert.deepEqual(errors, [])
 })

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read one departure time from a radio group
+
+The [tour](tools/browser-dom/README.md#choose-a-departure) now shows when to meet for the selected departure. Give the browser adapter one button ID. It reads the checked value from buttons with the same name and form owner, including choices added outside the form. Keep the name and form fixed while bound. When no time is selected, the adapter skips the calculation. A selected empty string still reaches the helper.
+
+The example passed eight native and WASI checks. Strict TypeScript checked the generated browser calls. Chromium, Firefox and Playwright WebKit restored the meeting time after reset and kept two forms with the same group name separate. Each engine also passed 24 combinations of group name and form ownership. The 360-pixel touch checks used simulated input. Physical phone and Safari runs remain open.
+
 ## Put a guest back at the front
 
 After 0.8.0 a [waiting list](examples/first-in-line.blasto) can put Mia ahead of Jo and Lee without rebuilding the list. Use `unshift` for one item or `tryUnshift` with both branches when the list might be full. Inserting at the front moves each existing item one place. Both forms check the 1,024 item and 1 MiB text limits before changing the list.

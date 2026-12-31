@@ -10,6 +10,11 @@
     <p><label>Organizer <input id="name" value="Mia" required></label></p>
     <p><label>Guests <input id="guests" type="number" min="1" max="7" value="4" required></label></p>
     <p><label><input id="guide" type="checkbox"> Include a guide</label></p>
+    <fieldset>
+      <legend>Departure</legend>
+      <label><input type="radio" name="time" id="early" value="9:00" required checked> 9:00 am</label>
+      <label><input type="radio" name="time" id="late" value="11:00"> 11:00 am</label>
+    </fieldset>
     <p><label>Tour stops
       <select id="stops" multiple size="3">
         <option selected>Market</option>
@@ -20,6 +25,7 @@
     <button type="reset">Start over</button>
   </form>
   <output id="rows" for="name guests guide">Loading…</output>
+  <p><output id="meeting" for="early late">Loading…</output></p>
   <p>Route: <output id="route" for="stops">Loading…</output></p>
 </main>
 <script type="module" src="./main.mjs"></script>
