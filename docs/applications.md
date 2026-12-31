@@ -49,6 +49,8 @@ target/release/blasto test examples/browser/client/rows.blasto
 | 21. Limit query results | [SQL limits](language/sql.md#limits) | Native drivers stream into a bounded JSON reply. A single row can be large. D1 still buffers. |
 | 22. Coordinate work | [Wait for two promises](language/syntax.md#wait-for-two-calculations) or [start a native worker](language/syntax.md#start-a-background-calculation) | Cancel a deferred call before it starts. Scoped native tasks join on exit and cannot be interrupted. |
 
+[Retry a bakery order](../examples/jobs/README.md) after a worker disappears. A private Redis process keeps the order and its packing plan across restarts. Failed orders stop after three attempts.
+
 To [share notes in two tabs](../examples/chat/README.md), send a draft over a WebSocket and listen for server-sent events. The example runs on one computer with pretend guests. Use the restart test to check saved history and a draft.
 
 ## Connect a host application
