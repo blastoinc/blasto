@@ -1,14 +1,23 @@
 import React, { useEffect, useState } from 'react'
 import { loadSeating } from '../seating.js'
 
-export default function Seating() {
+export default function Seating({ load = loadSeating }) {
   const [guests, setGuests] = useState(4)
   const [kit, setKit] = useState(null)
   const [message, setMessage] = useState('Loading…')
 
   useEffect(() => {
-    loadSeating().then(setKit, () => setMessage('Could not load seating.'))
-  }, [])
+    let current = true
+    load().then(
+      kit => { if (current) setKit(kit) },
+      () => {
+        if (!current) return
+        setKit(null)
+        setMessage('Could not load seating.')
+      },
+    )
+    return () => { current = false }
+  }, [load])
 
   return (
     <main>

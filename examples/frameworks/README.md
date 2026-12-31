@@ -47,26 +47,30 @@ You can also set `BLASTO` to the full path of your compiler.
 | [React](react/vite.live.mjs) | `npm run react:live` |
 | [Vue](vue/vite.live.mjs) | `npm run vue:live` |
 | [Svelte](svelte/vite.live.mjs) | `npm run svelte:live` |
+| [Next.js](next/next.config.mjs) | `npm run next` |
 
 Open the local address, focus the slider and press Right Arrow once. Five guests need **Two rows**.
 
 Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected result for `seating(5)` to `"One row"`. Save the file. The result changes to **One row** while the slider stays at five. Undo both edits and save to see **Two rows** again.
 
-The [shared development configuration](vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. Each app draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep this development server local and use trusted source files.
+For React, Vue and Svelte, the [shared development configuration](vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. Each app draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep development servers local and use trusted source files.
 
-Run `npm run test:live` with Chromium to start each app and [check the edit and error recovery](live.test.mjs) on temporary copies. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
+The Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches this one rule. A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The separate Server Component example still needs a rebuild after edits.
+
+Run `npm run test:live` with Chromium to start each app and check edits and recovery in [Vite](live.test.mjs) and [Next.js](next-live.test.mjs) on temporary copies. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
 
 ```sh
 node live.test.mjs chromium firefox webkit
+node next-live.test.mjs chromium firefox webkit
 ```
 
 Try the same edit in [Angular](../web-more/README.md#keep-the-guest-count-while-editing-in-angular), [Nuxt](../web-more/README.md#keep-the-guest-count-while-editing-in-nuxt), [SolidJS](../web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) or [Astro](../web-more/README.md#keep-the-guest-count-while-editing-in-astro) from their shared npm project.
 
 ### Rebuild the shared kit
 
-For the regular `react`, `vue`, `svelte` and `next` commands, edit [rows.blasto](../browser/client/rows.blasto), update its tests and restart the app.
-Each start compiles the rule into the ignored `kit/` folder.
-[seating.js](seating.js) loads the module once per page. The literal
+For the regular `react`, `vue` and `svelte` commands, edit [rows.blasto](../browser/client/rows.blasto), update its tests and restart the app.
+Each start, including `npm run next`, compiles the rule into the ignored `kit/` folder.
+[seating.js](seating.js) loads the module once per page in production. The literal
 `new URL('./kit/program.wasm', import.meta.url)` lets Vite and webpack include the
 file in production builds. Next.js can return a path starting with a slash, so
 the loader resolves it against the page address. The components wait until they
