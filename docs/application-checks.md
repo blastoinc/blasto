@@ -6,12 +6,15 @@ A React page can request a lunch price from a Blasto server. The [quote example]
 
 ## Web apps
 
+Keep JSX, hooks and event handlers in the framework. Export a typed calculation from a `.blasto` file for the browser, or expose a public HTTP route for the server. Anyone who downloads the module can inspect its contents.
+
 | What worked | Where to check next |
 | --- | --- |
 | [React and Vite](../tools/react/README.md) checked JSX and TSX, rendered a loading state on the server and hydrated it in Chromium. A rejected promise in a calculation showed an error. | Keep render calculations synchronous. Use a handler or effect for requests. Check [live edits](../tools/vite-plugin/README.md) after changing an imported file or a parameter type. |
 | The [Next.js server example](../examples/frameworks/README.md#calculate-the-rows-on-the-server) handled simultaneous requests, a form without JavaScript and Server Component responses. | Check the production server bundle and browser files independently. Keep private calculations and data on the server. |
 | [React, Vue, Svelte and Next.js](../examples/frameworks/compat/README.md) and [Angular, Astro, SolidJS and Nuxt](../examples/web-more/README.md) passed 48 keyboard and simulated touch scenarios across Chromium, Firefox and Playwright WebKit. | Use the [Mac runner](../examples/frameworks/safari/README.md) or the [device checklist](../examples/frameworks/compat/README.md#check-safari-and-physical-devices). Verify a failed Wasm load disables the control and a reload restores it. Safari and physical touch screens still need a run. |
 | [Typed DOM controls](../tools/browser-dom/README.md), [JavaScript promises and streams](../tools/async-js/README.md) and [Fetch cancellation](../tools/async-io/README.md) work through host adapters. The server saw the cancelled connection close. | Keep npm imports and network operations in the host. Closing a connection cannot undo a completed server action. |
+| The [generated Fetch client](../tools/http-client/README.md#test-the-generator) passed a bag of snacks from browser Wasm to a native server and back. Both targets used the same Blasto interfaces. | Regenerate after a route change. [Nested HTTP records](language/web.md#send-a-json-object) allow four levels, 128 expanded fields and integers through 32 bits. |
 | The [Wasm size example](../tools/browser-size/README.md) reduced one module from 126,698 to 62,000 bytes. Both builds gave the same answers for all 256 inputs. | Set a budget for your own entry points. Measure startup and call time separately. |
 
 ## Language and tools
@@ -43,5 +46,6 @@ A React page can request a lunch price from a Blasto server. The [quote example]
 
 - [Python, Java and C#](../examples/managed/README.md), [Swift and Kotlin](../examples/mobile/README.md) and [Dart and Flutter](../examples/flutter/README.md) exercised the price rule on Linux. Check library loading on every target you ship.
 - [Expo](../examples/expo/README.md) exported Android and iOS bundles. React Native reads the menu prepared by Blasto at build time. Cross-compiling the separate native library produced two Android archives, one iOS device archive and two simulator archives. Verify linking and run the price tests on actual devices.
-- [The desktop worksheet](../examples/desktop-sheet/README.md) ran in Electron on Linux. The [per-user installer](../packaging/user-install/README.md) used synthetic files in Linux tests. Verify the real executable, installation, upgrade and removal on Windows and macOS.
+- [The desktop worksheet](../examples/desktop-sheet/README.md) ran in Electron and a [Tauri debug build](../examples/desktop-sheet/tauri/README.md) on Linux. Both restored a saved edit after restart. Run the release build on each desktop you support.
+- The [per-user installer](../packaging/user-install/README.md) used synthetic files in Linux tests. Verify the real executable, installation, upgrade and removal on Windows and macOS.
 - [The temperature reader](../examples/iot-monitor/README.md) checked all 1,999 supported values and used a Linux pseudo-terminal. Connect a real serial sensor to verify hardware behavior.
