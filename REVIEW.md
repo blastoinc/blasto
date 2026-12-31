@@ -1207,6 +1207,10 @@ Reviewed the handoffs at 4048ebd and checked the file lists of open PRs 326 and 
 
 The [debugger](tools/debugger/README.md) checks each stop against Rust emitted by the compiler. It adds pauses only in a temporary native build. Five checks cover repeated breakpoints, stepping, values, program output, checked arithmetic and unsupported inputs. The debugger relies on the current output format. Stack views and imported modules remain open.
 
+## Trace and time the market API
+
+The [market gateway](examples/observed-api/README.md) logs a route and trace ID, leaving out the raw query and client details. The local recorder received two test traces. Eight Node checks passed. A separate benchmark verified 8,000 direct server replies. Each thread count led in two of four pairs on the shared host. Repeat under stable load before drawing a performance conclusion.
+
 ## Count native allocations
 
 The [standalone allocation driver](benchmarks/allocations/README.md) wraps the system allocator in a separate benchmark executable. Three instrumented runs matched the release output and three failures produced no report. On Linux x86-64, the guest example requested 9,605 bytes for three names and 127,992 bytes for 601 names. These toolchain-specific samples include I/O. Per-expression attribution remains open.
