@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a sensor program on Arm64 Linux
+
+A source build now accepts `--target aarch64-unknown-linux-gnu` for a native archive. The [monitor check](examples/iot-monitor/README.md#try-arm64-linux-under-qemu) links the Blasto archive and C reader into one Arm64 program. It uses QEMU user mode on x86-64 Linux. The default host build still produces a shared library.
+
+The host and emulated monitors each checked 1,999 numeric inputs, malformed readings, recovery after a 1 MiB line, serial settings, split frames, disconnect and restoration on interrupt. Native and WASI tests passed the six warning examples and signed boundaries. Separate Arm64 callers under QEMU passed the 606 price cases, range and version checks, arithmetic and loop errors, and a successful call after the errors. A physical board and sensor remain untested.
+
 ## Keep all digits in a ticket snapshot
 
 The [test kit](tools/test-kit/README.md#check-ticket-numbers-and-refunds) can now call helpers with individual 64-bit integers and compare their results directly. The JSON tag keeps a ticket number distinct from a string or an ordinary number. The compiled browser adapter checks the signed or unsigned range.

@@ -681,10 +681,14 @@ cc -std=c11 -Itarget/price-static examples/native/price.c target/price-static/li
 target/price-from-archive
 ```
 
-This prints `400`. The Linux archive is available on that host for checking the C interface. Use a separate, fresh output directory for each mobile target.
+This prints `400`. The x86-64 GNU/Linux archive requires that same host.
+For an Arm64 Linux board, you can build the archive on another machine.
+The [temperature monitor](../../examples/iot-monitor/README.md#try-arm64-linux-under-qemu) shows how to link it and test the result under QEMU.
+Use a fresh output directory for each target.
 
 | Where the app runs | Rust target |
 | --- | --- |
+| GNU/Linux on Arm64 | `aarch64-unknown-linux-gnu` |
 | Android on Arm64 | `aarch64-linux-android` |
 | Android on x86-64 | `x86_64-linux-android` |
 | iPhone or iPad on Arm64 | `aarch64-apple-ios` |
@@ -698,7 +702,7 @@ target/release/blasto build examples/native/price.blasto --emit=native --functio
   --target aarch64-linux-android --release -o target/price-android-arm64
 ```
 
-The compiler stops if the requested Rust target is missing. It does not download an SDK or fall back to the host. The app links the archive using its Android NDK or Xcode toolchain. Device and simulator archives differ even when both use Arm64. See the [mobile examples](../../examples/mobile/README.md) for the host adapters.
+The compiler stops if the requested Rust target is missing. It does not download an SDK or fall back to the host. Link the archive with a matching GNU/Linux toolchain, Android NDK or Xcode. Device and simulator archives differ even when both use Arm64. See the [mobile examples](../../examples/mobile/README.md) for the host adapters.
 
 Both library forms check the ABI version, integer ranges and declared query bounds. Arithmetic and loop failures return `BLASTO_CALCULATION_ERROR` through the same C bridge. This requires Rust panic unwinding. Process aborts, stack exhaustion and allocation failures can still stop the host.
 

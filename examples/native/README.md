@@ -16,6 +16,8 @@ The last command prints `400`. The kit contains `blasto.h` and `libblasto.so` on
 
 Try the [Python, Java and C# callers](../managed/README.md) or open the [Linux desktop calculator](../desktop/README.md) to use the same helper.
 
+The [Arm64 Linux temperature monitor](../iot-monitor/README.md#try-arm64-linux-under-qemu) shows how to build an archive on an x86-64 host and test the linked program in QEMU.
+
 ## Check each call
 
 The first argument is `BLASTO_ABI_VERSION` (1). Pass each remaining integer as an `int64_t` so the library can check the original value before narrowing it. For this example, cents must fit in `u32` and the discount must be between 0 and 100. The bound in the helper's `@GET` annotation also applies to a native call. The library does no HTTP work.
