@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a field inside a message
+
+In the [ticket example](examples/job_047.blasto), hover over `seat` in `${ticket.seat}` to see its type. The editor reads expressions in backtick strings during lookup. It skips ordinary text and escaped dollar signs. Each nested expression tracks its own braces. Literal diagnostics still use the whole string.
+
+The [editor tests](tests/lsp.rs) cover escaped text, emoji, partial names, nested strings and closing braces in quoted text and comments. Native and WASI runs agreed for duplicate and distinct seats. The [packing slip](examples/job_021.blasto) escaped the ampersand in Tea & Cake once and gave a total of 375 cents. An empty order gave the empty message. These lookups cover Blasto expressions inside `${...}`. The separate placeholders in `html.template` still belong to the HTML template language.
+
 ## Find the fields of a worksheet row
 
 In the [worksheet](examples/desktop-sheet/order.blasto), each item has a number of bunches and a price in cents. The editor now follows the explicit `items: Item[]` input into the loop. Completion, hover and definition also work for the value in a numbered loop over `items.entries()`.

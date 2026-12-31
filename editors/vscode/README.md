@@ -33,6 +33,8 @@ With a server built after 0.8.0, open [the market calculation](../../examples/ma
 
 In the [worksheet](../../examples/desktop-sheet/order.blasto), try the same steps on `item.cents` inside the loop. The input is `items: Item[]`, so each row offers `bunches` and `cents`.
 
+Try **Go to Definition** on `seat` inside the repeated seat message in [the ticket check](../../examples/job_047.blasto). It takes you to `seat: u32` in the first line.
+
 ## Complete a name after a dot
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
