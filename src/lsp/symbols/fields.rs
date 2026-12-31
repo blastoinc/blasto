@@ -123,8 +123,11 @@ fn binding<'a>(
                 // Only the success arm has a record. The one position or
                 // predicate may itself contain a call with several arguments.
                 let args = i + 6;
-                let close = args + boundary(&function[args..], &[","])?;
-                if close == args || at(close) != ")" || at(close + 1) != end {
+                let stop = args + boundary(&function[args..], &[","])?;
+                // One argument may have a trailing comma. A second
+                // argument cannot supply an item for this binding.
+                let close = stop + usize::from(at(stop) == ",");
+                if stop == args || at(close) != ")" || at(close + 1) != end {
                     return None;
                 }
                 rows

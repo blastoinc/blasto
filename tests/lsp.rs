@@ -1787,11 +1787,16 @@ function show(item: Stop): void {
     if (const item = queue.shift()) { item.first; } else { item.empty; }
     if (let item = queue.pop()) print(item.last); else print(item.missing);
     if (const item = queue.at(position(1, 2))) { item.byIndex; }
+    if (const item = queue.at(-1,)) { item.trailing; }
+    if (const item = queue.find(g => true,)) { item.matched; }
+    if (const item = queue.findLast(g => g.seats > 0,)) { item.latest; }
     item.after;
     if (const queue = queue.shift()) { queue.same; }
     if (const item = queue.pop(1)) { item.extra; }
     if (const item = queue.at()) { item.noIndex; }
     if (const item = queue.at(1, 2)) { item.two; }
+    if (const item = queue.at(,)) { item.onlyComma; }
+    if (const item = queue.find(g => true,,)) { item.doubleComma; }
     if (const item = queue.shift().next()) { item.chain; }
     if (const item = queue.at(1) ?? other) { item.defaulted; }
     const saved = queue.pop();
@@ -1818,7 +1823,16 @@ function guests(): Guest[] { return []; }"#;
             .map(|item| item["detail"].clone())
             .collect::<Vec<_>>()
     };
-    for site in ["first;", "last)", "byIndex;", "same;", "returned;"] {
+    for site in [
+        "first;",
+        "last)",
+        "byIndex;",
+        "trailing;",
+        "matched;",
+        "latest;",
+        "same;",
+        "returned;",
+    ] {
         assert_eq!(fields(site), [json!("seats: u8")], "{site}");
     }
     for site in ["empty;", "missing)", "after;"] {
@@ -1828,6 +1842,8 @@ function guests(): Guest[] { return []; }"#;
         "extra;",
         "noIndex;",
         "two;",
+        "onlyComma;",
+        "doubleComma;",
         "chain;",
         "defaulted;",
         "notGuarded;",

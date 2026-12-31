@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 In [the guest line](examples/next-guest.blasto), `line.at(-1)` finds Jo, `line.shift()` welcomes Mia and `line.pop()` removes Jo. The program ran on native and WASI. The editor used to return no fields at all four uses of a guest. After 0.8.0 the successful branch offers `name` and `seats`, shows their types and links to their declarations.
 
-The editor checks the whole call before using the item type of a named list. The fallback keeps any outer binding. The checks cover a nested position calculation, missing and extra arguments, shadowing and a message with a field inside it. The protocol checks also covered 16 variations with `const`, `let`, explicit list types and lists returned by a local helper. Chained calls and lists without a known item type still need an explicit binding the editor can follow.
+The editor checks the whole call before using the item type of a named list. The fallback keeps any outer binding. The checks cover a nested position calculation, missing and extra arguments, shadowing and a message with a field inside it. The protocol checks also covered 16 variations with `const`, `let`, explicit list types and lists returned by a local helper. Review caught a missing case. A single trailing comma in `at`, `find` or `findLast` is valid. The checks now cover these calls as well as empty and repeated commas. Chained calls and lists without a known item type still need an explicit binding the editor can follow.
 
 ## Serve the earliest due bakery order
 
