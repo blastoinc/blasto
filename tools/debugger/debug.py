@@ -67,7 +67,7 @@ def frame_name(symbol):
 
 
 def instrument(code, locations, inspect):
-    # Only inspect the compiler's ordinary parameter, local and loop bindings.
+    # Read bindings from the compiler's declarations, never from their uses.
     # Rust checks the scope and Debug implementation of every borrow.
     lines = code.split("\n")
     scopes = {}
@@ -98,9 +98,17 @@ def instrument(code, locations, inspect):
         local = re.match(r"^ +let (?:mut )?v_(\w+)\b", original)
         if local:
             scopes.setdefault(indent, set()).add(local[1])
+        # Loop bindings and successful lookups start in the body. The header
+        # still sees the outer variables and the fallback cannot see a hit.
         loop = re.match(r"^ +(?:\{ let mut |for (?:mut )?)v_(\w+)\b", original)
-        if loop:
-            scopes.setdefault(indent + 4, set()).add(loop[1])
+        lookup = re.match(r"^ +if let Some\((?:mut )?v_(\w+)\) = ", original)
+        binding = loop or lookup
+        if binding:
+            scopes.setdefault(indent + 4, set()).add(binding[1])
+        pair = re.fullmatch(r" +for \(([^)]+)\) in blasto_pairs \{", original)
+        if pair:
+            # Both list.entries() and Map loops can use mut or skip a name with _.
+            scopes.setdefault(indent + 4, set()).update(re.findall(r"\bv_(\w+)", pair[1]))
     # Validate conditions against the target line, even from a different call.
     entries = []
     for number, names in sorted(stops.items()):
@@ -108,6 +116,15 @@ def instrument(code, locations, inspect):
         entries.append(f"({number}, &[{labels}])")
     table = "const STOPS: &[(usize, &[&str])] = &[" + ", ".join(entries) + "];"
     runtime = Path(__file__).with_name("pause.rs").read_text(encoding="utf-8")
+    if inspect and "struct BlastoList<T: BlastoItem> {" in lines:
+        # Render only the items, without changing the program's generated lines.
+        runtime += """
+impl<T: super::BlastoItem + Debug> Debug for super::BlastoList<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self[..].fmt(f)
+    }
+}
+"""
     return "\n".join(lines) + "\nmod blasto_debug { " + table + "\n" + runtime + "}\n"
 
 

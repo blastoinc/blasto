@@ -206,6 +206,62 @@ function main(count: u32): void {
         self.assertIn("No visible value named i", result.stderr)
         self.assertIn("No visible value named message", result.stderr)
 
+    def test_stop_on_the_order_for_two_teas(self):
+        sample = HERE.parents[1] / "examples" / "tea-orders.blasto"
+        result = session(sample, "b 6 if count === 2\nc\np name\np count\nc\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Cake 1\nTea 2\n")
+        self.assertEqual(result.stderr.count("6 | console.log"), 1)
+        self.assertIn('debug> name = "Tea"\ndebug> count = 2\n', result.stderr)
+        plain = session(sample, "b 6 if count === 2\nb 6\nc\np name\nc\nc\n",
+                        options=["--no-values"])
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertEqual(plain.stdout, result.stdout)
+        self.assertEqual(plain.stderr.count("6 | console.log"), 2)
+        self.assertIn("No visible value named count on line 6", plain.stderr)
+        self.assertIn("No visible value named name", plain.stderr)
+
+    def test_inspect_a_list_and_its_current_entry(self):
+        sample = HERE.parents[1] / "examples" / "numbered-items.blasto"
+        result = session(sample, "b 4 if index === 1\nc\nlocals\nc\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "1. Mia\n2. Jo\n3. Lee\n")
+        self.assertEqual(result.stderr.count("4 | console.log"), 1)
+        self.assertIn('index = 1\nname = "Jo"\nnames = ["Mia", "Jo", "Lee"]\n', result.stderr)
+
+    def test_mutable_pairs_skipped_names_and_nested_lookup(self):
+        self.file.write_text("""function main(): void {
+    const orders = new Map<string, u32>();
+    orders.set("Tea", 2);
+    const count: u32 = 7;
+    for (let [_, count] of orders) {
+        count++;
+        console.log(count);
+    }
+    for (const [name, _] of orders.entries()) {
+        if (let amount = orders.get(name)) {
+            amount++;
+            console.log(amount);
+        } else {
+            console.log(0);
+        }
+    }
+    console.log(count);
+}
+""")
+        commands = ("b 5 if count === 7\nb 7 if count === 3\nb 12 if amount === 3\n"
+                    "b 14 if amount === 3\nb 17 if count === 7\nc\np count\nc\np count\np _\n"
+                    "c\np amount\np name\nc\np count\np name\np amount\nc\n")
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "3\n3\n7\n")
+        self.assertIn("No visible value named amount on line 14", result.stderr)
+        self.assertIn("5 | for (let [_, count] of orders) {\ndebug> count = 7\n", result.stderr)
+        self.assertIn("debug> count = 3\ndebug> No visible value named _\n", result.stderr)
+        self.assertIn('debug> amount = 3\ndebug> name = "Tea"\n', result.stderr)
+        self.assertIn("17 | console.log(count);\ndebug> count = 7\ndebug> No visible value named name\n"
+                      "debug> No visible value named amount\n", result.stderr)
+
     def test_skip_unsafe_unbraced_insertion_and_keep_overflow_location(self):
         source = """function main(): void {
     if (false)

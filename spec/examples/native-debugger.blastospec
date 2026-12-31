@@ -1,0 +1,24 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "native-debugger",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Pause a trusted local program and inspect the values behind one line of output.",
+  "runtime": ["Python driver", "Temporary native Blasto command"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep program output on standard output and debugger prompts on standard error."]
+  },
+  "invariants": [
+    { "id": "scope", "rule": "Inspect values before each statement in the current call. A loop header sees outer names. Inside a pair loop show the key or index and its value. Skip ignored positions. Restore outer names after the loop.", "severity": "must" },
+    { "id": "lookup", "rule": "Show the result of an optional lookup inside its successful branch. Keep that binding out of the fallback.", "severity": "must" },
+    { "id": "list", "rule": "Display the items of a growable list in order when the items support inspection.", "severity": "must" },
+    { "id": "condition", "rule": "During continue, stop at a conditional breakpoint when the named value at that line displays the specified integer or Boolean. Reject invisible names without replacing an existing breakpoint.", "severity": "must" },
+    { "id": "no-values", "rule": "With --no-values, allow unconditional breakpoints without reading any local value.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

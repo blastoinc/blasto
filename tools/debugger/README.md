@@ -61,6 +61,35 @@ replaces the old one. A rejected change leaves it in place. While running
 with `continue`, a matching condition pauses on every visit. Stepping still
 stops at its usual lines, even if a condition there is false.
 
+## Find the order for two teas
+
+Run the debugger on [the tea orders](../../examples/tea-orders.blasto).
+
+```sh
+python3 -I tools/debugger/debug.py examples/tea-orders.blasto
+```
+
+At the first prompt, enter these commands.
+
+```text
+break 6 if count === 2
+continue
+print name
+print count
+continue
+```
+
+The program prints `Cake 1`. On the next pass it pauses before printing
+`Tea 2`. The two print commands show `name = "Tea"` and `count = 2`.
+The last continue prints `Tea 2` and finishes.
+
+The key and value appear inside the loop. A name skipped with `_` adds
+no variable. In [a numbered list](../../examples/numbered-items.blasto),
+try `break 4 if index === 1`, then `continue` and `locals`. The debugger
+shows `name = "Jo"` and the full list `["Mia", "Jo", "Lee"]`.
+In [the drink menu](../../examples/drink-menu.blasto), line 8 can show
+`drink` after a successful lookup. The fallback has no such binding.
+
 ## Step over a call
 
 Start the same session again. This time, skip the calculation for the first sale and inspect it for the second.
@@ -111,7 +140,7 @@ Write one statement per line inside braces. A breakpoint at a loop header runs o
 
 The [driver](debug.py) checks a snapshot with Blasto and uses [Rust emission](../../docs/language/cli.md) to locate statement boundaries. It asks the compiler to translate a temporary copy with a unique marker before one candidate line at a time. A location qualifies only if removing the emitted marker gives the original output, apart from arithmetic error coordinates. The driver discards each probe. It adds [pause calls](pause.rs) to the original generated Rust without adding lines inside the program. The native build keeps overflow checks and the original arithmetic error locations. The input file stays untouched.
 
-The driver recognizes ordinary parameters, local declarations and loop variables from the compiler's current output. Rust checks each read-only borrow. Values use Rust's debug display. If a type cannot be displayed or a binding cannot be borrowed, run with `--no-values` before the filename. You can inspect values only in the current call. The debugger cannot evaluate expressions or edit variables.
+The driver recognizes ordinary parameters, local declarations, loop variables and successful optional lookups from the compiler's current output. Rust checks each read-only borrow. Values use Rust's debug display. Growable lists show their items. If a type cannot be displayed or a binding cannot be borrowed, run with `--no-values` before the filename. You can inspect values only in the current call. The debugger cannot evaluate expressions or edit variables.
 
 The stack follows `main` and named Blasto helpers, including recursive calls. A caller shows its last available stop, which can precede a multiline call. A caller with no previous stop shows its name alone with a note. Inline callbacks share the enclosing frame. The driver uses a fresh number for each call, so returning into a second helper on the same line does not confuse it with the first.
 
@@ -119,4 +148,4 @@ Each candidate needs another compiler invocation. Use files of up to 256 lines a
 
 ## Run the checks
 
-With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes, repeated stops, recursive calls and conditional breakpoints during stepping, quit before printing, and reject unsupported programs.
+With `BLASTO` set as above, run `python3 -I tools/debugger/test.py -v`. The [checks](test.py) drive the actual native command loop. They compare normal output and overflow locations, check nested scopes, repeated stops, recursive calls and conditional breakpoints during stepping, quit before printing, and reject unsupported programs. See the [debugger rules](../../spec/examples/native-debugger.blastospec) for value inspection.

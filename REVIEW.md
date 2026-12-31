@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Inspect one order inside a loop
+
+The [native debugger](tools/debugger/README.md#find-the-order-for-two-teas) could show a map while missing both names in its entry loop. A list could also prevent the temporary program from compiling. The driver now recognizes both loop bindings, skips ignored positions and tracks successful optional reads inside their branch. Only the temporary debug build adds a list display. The compiler and ordinary program stay unchanged.
+
+The [tests](tools/debugger/test.py) pause on two teas and the second guest. They check mutable pairs, a shadowed count, an ignored key, an ignored value, a nested lookup and the scope after the loop. The preview relies on the current Rust output. Use small trusted native commands. Inspection still needs a displayable value in the current call.
+
 ## Check the keys behind a reservation
 
 Without a primary key on `bookings.slot`, a local database passed the column check and failed when SQLite prepared the first reservation. The [studio](examples/booking/schema.mts) now checks the slot key, automatic confirmation numbers, unique request IDs, unique receipt slots and the link back to each booking. These checks run before committing pending migrations and before starting either worker.
