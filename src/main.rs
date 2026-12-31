@@ -67,6 +67,7 @@ Usage:
     Source preview: import a package with \"pkg:owner/repo@version\".
     Source preview: import a Rust crate with \"rust:name@version\" or write rust { ... }.
     Add --link-rust-dylib <file> to link a prebuilt Rust library.
+    Add --pkg-locked to require a pin for every package without changing blasto.lock.
     Add --pkg-cache <dir> to store packages, or --pkg-offline to use only the cache.
   blasto diff <before.blasto> <after.blasto> [--only-body name] [--json]
   blasto new <directory> [--template <name>]  Create a project with src/main.blasto
@@ -257,6 +258,7 @@ struct Options {
     rust_dylibs: Vec<PathBuf>,
     pkg_cache: Option<PathBuf>,
     pkg_offline: bool,
+    pkg_locked: bool,
 }
 
 fn is_test_file(path: &str) -> bool {
@@ -327,6 +329,12 @@ impl Options {
                         .filter(|v| !v.is_empty() && !v.starts_with('-'))
                         .ok_or("missing folder after --pkg-cache")?;
                     opt.pkg_cache = Some(path.into());
+                }
+                (
+                    "build" | "check" | "doc" | "run" | "serve" | "test" | "doctor" | "replay",
+                    "--pkg-locked",
+                ) if !opt.pkg_locked => {
+                    opt.pkg_locked = true;
                 }
                 (
                     "build" | "check" | "doc" | "run" | "serve" | "test" | "doctor" | "replay",
@@ -1077,7 +1085,7 @@ fn cli() -> Result<ExitCode, String> {
 }
 
 fn execute(command: &str, opt: &Options) -> Result<ExitCode, String> {
-    packages::configure(opt.pkg_cache.clone(), opt.pkg_offline);
+    packages::configure(opt.pkg_cache.clone(), opt.pkg_offline, opt.pkg_locked);
     let mut edits = None;
     let mut saved_copy = None;
     let mut save_failure = None;

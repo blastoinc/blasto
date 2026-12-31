@@ -818,3 +818,58 @@ fn a_relative_package_cache_can_materialize_a_package() {
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     assert!(work.0.join("cache").is_dir());
 }
+
+#[test]
+fn locked_imports_can_restore_a_pin_but_never_add_one() {
+    let work = shop();
+    let lock = work.0.join("app/blasto.lock");
+    let args = ["check", "main.blasto", "--pkg-locked", "--json"];
+    let missing = work.error(&args);
+    assert!(missing["message"]
+        .as_str()
+        .unwrap()
+        .contains("--pkg-locked"));
+    assert!(!lock.exists());
+    assert_eq!(fs::read_dir(work.0.join("cache")).unwrap().count(), 0);
+    work.run(&["check", "main.blasto"], 0);
+    let saved = fs::read(&lock).unwrap();
+    fs::remove_dir_all(work.0.join("cache")).unwrap();
+    work.run(
+        &["check", "main.blasto", "--pkg-locked", "--pkg-offline"],
+        1,
+    );
+    work.run(&args, 0);
+    work.run(&["run", "main.blasto", "--pkg-locked", "--pkg-offline"], 0);
+    assert_eq!(fs::read(&lock).unwrap(), saved);
+    work.write(
+        "app/main.blasto",
+        r#"import { tax } from "pkg:acme/prices/src/tax@v1";
+function main(): void { console.log(tax(2)); }"#,
+    );
+    let changed = work.error(&args);
+    assert!(changed["message"]
+        .as_str()
+        .unwrap()
+        .contains("--pkg-locked"));
+    assert_eq!(fs::read(&lock).unwrap(), saved);
+}
+
+#[test]
+fn locked_checks_cover_indirect_imports_and_ignore_unused_locks() {
+    let work = shop();
+    work.write("app/main.blasto", "function main(): void {}");
+    work.run(&["check", "main.blasto", "--pkg-locked"], 0);
+    work.write(
+        "app/main.blasto",
+        r#"import { amount } from "./order.blasto";
+function main(): void { console.log(amount()); }"#,
+    );
+    work.write(
+        "app/order.blasto",
+        r#"import { price } from "pkg:acme/prices@v1";
+export function amount(): u32 { return price(); }"#,
+    );
+    let error = work.error(&["check", "main.blasto", "--pkg-locked", "--json"]);
+    assert!(error["message"].as_str().unwrap().contains("--pkg-locked"));
+    assert!(!work.0.join("app/blasto.lock").exists());
+}
