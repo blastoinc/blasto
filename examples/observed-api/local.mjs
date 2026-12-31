@@ -7,8 +7,18 @@ import { fileURLToPath } from 'node:url'
 const host = '127.0.0.1'
 export const executable = fileURLToPath(new URL(process.platform === 'win32' ? 'market.exe' : 'market', import.meta.url))
 
-export async function market(threads) {
-  const child = spawn(executable, ['--port', '0', '--threads', String(threads)], {
+export const nodeSource = fileURLToPath(new URL('./node-market.mjs', import.meta.url))
+
+export function market(threads) {
+  return launch(executable, ['--port', '0', '--threads', String(threads)])
+}
+
+export function nodeMarket() {
+  return launch(process.execPath, [nodeSource])
+}
+
+async function launch(command, args) {
+  const child = spawn(command, args, {
     stdio: ['ignore', 'pipe', 'inherit'],
   })
   const lines = createInterface({ input: child.stdout })
@@ -29,7 +39,7 @@ export async function market(threads) {
       child.once('close', () => reject(new Error('Market stopped before binding a port')))
       lines.once('line', line => {
         const match = /^Listening on http:\/\/127\.0\.0\.1:(\d+)$/.exec(line)
-        if (!match) reject(new Error('Expected a local Blasto server'))
+        if (!match) reject(new Error('Expected a local market server'))
         else resolve(Number(match[1]))
       })
     })

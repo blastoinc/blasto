@@ -180,3 +180,17 @@ test('native one and four thread trials alternate and verify every answer', asyn
     assert.ok(sample.requestsPerSecond > 0)
   }
 })
+
+test('compare the same prices on one Blasto worker and a separate Node server', async () => {
+  await assert.rejects(compare(['--node', '0']), /Use 6/)
+  await assert.rejects(compare(['--unknown']), /Use 6/)
+  const report = await compare(['--node', '24', '4', '2'])
+  assert.deepEqual(report.trials.map(x => x.server), ['blasto', 'node', 'node', 'blasto'])
+  assert.deepEqual(report.trials.map(x => x.threads), [1, undefined, undefined, 1])
+  assert.deepEqual(report.totals.map(x => [x.server, x.count]), [['blasto', 48], ['node', 48]])
+  assert.deepEqual(report.options, {
+    requests: 24, concurrency: 4, pairs: 2, warmup: 8, keepAlive: false, gateway: false,
+  })
+  assert.match(report.nodeSourceSha256, /^[a-f0-9]{64}$/)
+  assert.match(report.executableSha256, /^[a-f0-9]{64}$/)
+})

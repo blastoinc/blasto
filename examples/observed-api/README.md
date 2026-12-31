@@ -133,3 +133,35 @@ server's SHA-256 digest began with `71e28eaabe3b`.
 Individual trials ranged from 113 to 774 requests/s across both servers.
 Each thread count led in two pairs. Other builds shared the machine.
 Repeat on an idle host before choosing a thread count.
+
+## Compare Blasto with Node.js
+
+Ask both servers for the price of three bags. Each should return 375 cents.
+Use the same build and folder as above.
+
+```sh
+node benchmark.mjs --node 1000 16 4 > ../../target/market-node.json
+```
+
+This starts the single-thread Blasto server and a [small Node.js
+server](node-market.mjs) in separate processes. A third process sends the
+requests. Both servers listen on loopback and close each connection.
+The Node.js server implements just the eight requests used here. It reads
+a single digit and calculates the total for each valid order. The report
+labels the servers and includes the SHA-256 digest of the Node.js source.
+
+The same preflight, warm-up, alternating order and response checks apply.
+All 8,000 measured replies matched in a run with Node 24.22.3 and Rust
+1.88.0 on Linux 6.18.64 x64, Intel Xeon Platinum 8573C. The release server
+used the market source at `7969914`. Its digest began with `14e4ee906671`
+and the Node.js source digest began with `117566d86aab`.
+
+| Server | Requests | Requests/s | p50 ms | p95 ms | p99 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Blasto | 4,000 | 1,478 | 9.0 | 19.4 | 58.8 |
+| Node.js | 4,000 | 1,580 | 9.0 | 20.3 | 37.9 |
+
+Node.js led three pairs and Blasto led one. Individual trials ranged
+from 1,003 to 2,529 requests/s on this shared host. Compare the servers
+within the same run. The earlier thread comparison ran under different
+load. These numbers include the client and the cost of opening a connection.
