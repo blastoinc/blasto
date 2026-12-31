@@ -31,7 +31,8 @@ h1 { margin: 0; font-size: clamp(30px, 5vw, 42px); letter-spacing: -0.04em; }
 .switch { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #e1e9e3; }
 .switch button { flex: auto; background: transparent; border: none; font-size: 14px; }
 .switch button[aria-pressed=true] { background: white; box-shadow: 0 1px 4px #17342c21; }
-button:hover { text-decoration: underline; }
+button:disabled { cursor: wait; color: #526866; background: #e1e9e3; }
+button:enabled:hover { text-decoration: underline; }
 #status { margin: 8px 0 20px; }
 .grid { display: grid; grid-template-columns: 2fr 3fr; gap: 18px; }
 section { padding: 26px; background: white; border: 1px solid #dae2dc; border-radius: 18px; }

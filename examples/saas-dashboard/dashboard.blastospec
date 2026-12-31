@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "usage-dashboard",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Show a sample workspace's weekly build estimate and explain when to try another read.",
+  "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite", "Browser"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the two week choices and report the retry delay in whole seconds."]
+  },
+  "invariants": [
+    { "id": "report", "rule": "Show only the current week's estimate for the selected workspace. Hide stale results while loading and on errors. Ignore late replies to earlier selections.", "severity": "must" },
+    { "id": "limit", "rule": "Both weeks share eight accepted reads per workspace in a rolling ten-second window. Reject further requests with HTTP 429 and Retry-After from 1 to 10 seconds. Rejections do not extend the wait.", "severity": "must" },
+    { "id": "wait", "rule": "For that delay, count down whole seconds and disable Try again. In this page, changing weeks or returning to a waiting workspace must respect the same deadline. Other workspaces stay available.", "severity": "must" },
+    { "id": "resume", "rule": "When the delay expires, offer a manual retry without making a request. For missing or invalid delay headers, show a general message and offer a manual retry.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}
