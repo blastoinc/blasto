@@ -20,7 +20,7 @@ The goal is a general-purpose language that is easy for people and small models 
 - All 14 new [function cases](../../tests/functions.mjs) passed on each target. All 51 `check --json` results matched the base. Worker doctor passed. A temporary Rust test reproduced identical browser and Worker Rust, metadata and raw WebAssembly. Each module passed 14 calls per build through `tests/wasi.mjs`. Generated adapters stayed untested.
 - The coordinator checked 66 more cases per target, streams, function tests through the basket checks, the 16-chapter guide and layouts at 360 and 1440 pixels. The [cart checks](../../verification/rattle/) passed with `test_mapping.py` and `check.py --machine`. The optional proof checker did not run.
 
-**Next for Blasto.** Try `html.escape("&".repeat(count))`. At 209,715 copies the result takes 1,048,575 bytes. One more copy still names `input.rs` on both targets. Point to `html.escape` and preserve earlier errors.
+**Follow-up on escaped labels.** [The label example](../language/syntax.md#join-text-and-write-fixed-html) now points to `html.escape` on native and WASI. Tested from `90e54bb` with Rust 1.88.0 and Node 24.22.3. Checked 209,715 and 209,716 ampersands, earlier failures and both columns on a line with two calls. Both browser bundles matched their original files. See [the measurements](../../REVIEW.md#find-an-oversized-escaped-label) for the cost in a standalone Worker module. This change covers direct calls. Names inside HTML templates still need separate checks.
 
 ### Join fruit names
 
