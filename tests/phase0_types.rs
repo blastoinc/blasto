@@ -1298,13 +1298,19 @@ fn trait_calls_select_the_explicit_implementation() {
     // Forward helpers, two methods and a namespace with the same spelling.
     main_prints(
         r#"trait Ticket { label(): string; valid(): boolean; }
-function show<T extends Ticket>(x: T): string { return x.valid() ? x.label() : "expired"; }
+function show<T extends Ticket>(x: T, local: boolean): string {
+    if (local) {
+        const x: Pass = { seat: "B" };
+        return x.label();
+    }
+    return x.valid() ? x.label() : "expired";
+}
 function x.label(): string { return "namespace"; }
 interface Pass implements Ticket { seat: string; }
 function Pass.label(p: Pass): string { return p.seat; }
 function Pass.valid(p: Pass): boolean { return true; }"#,
-        r#"const x: Pass = { seat: "A" }; console.log(show(x)); console.log(x.label());"#,
-        &["A", "namespace"],
+        r#"const x: Pass = { seat: "A" }; console.log(show(x, true)); console.log(show(x, false)); console.log(x.label());"#,
+        &["namespace", "A", "namespace"],
     );
 }
 

@@ -152,7 +152,19 @@ impl<'a> Parser<'a> {
     // Only a parameter with a written trait bound has instance methods.
     // A dotted namespace elsewhere keeps its ordinary meaning.
     pub(super) fn trait_call(&mut self, receiver: &str, method: &str) -> Parsed<Option<String>> {
-        let Some(&(_, name)) = self.receivers.iter().find(|(param, _)| *param == receiver) else {
+        if self.receivers.is_empty() {
+            return Ok(None);
+        }
+        // Each binding is its declaration's source slice. A local, loop
+        // variable or arrow parameter can hide a receiver of the same name.
+        let Some(binding) = self.bindings.iter().rev().find(|&&bound| bound == receiver) else {
+            return Ok(None);
+        };
+        let Some(&(_, name)) = self
+            .receivers
+            .iter()
+            .find(|(param, _)| std::ptr::eq(*param, *binding))
+        else {
             return Ok(None);
         };
         if !self

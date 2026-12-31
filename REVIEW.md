@@ -18,7 +18,7 @@ The [price helper](examples/priced.blasto) accepts any record with a required `c
 
 After 0.8.0 the [shipping example](examples/shipping.blasto) uses a private trait and two explicit implementations. The generated Rust trait borrows the receiver and calls the checked helper for its type. The native and WASI tests returned 500 and 800 cents and covered all three helpers.
 
-The [type tests](tests/phase0_types.rs) check method signatures, explicit opt-in and namespaced calls. Documentation lists possible targets. This first version keeps traits in the entry file and methods take no further arguments.
+The [type tests](tests/phase0_types.rs) check method signatures, explicit opt-in and namespaced calls. A local with the same name hides the receiver until the end of its scope. Documentation lists possible targets. This first version keeps traits in the entry file and methods take no further arguments.
 
 ## Check a condition in a match
 

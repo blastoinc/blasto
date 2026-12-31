@@ -193,7 +193,7 @@
     },
     {
       "id": "type.traits",
-      "rule": "After 0.8.0, declare up to 16 private traits in the entry file before use. Each declares one to eight distinct methods without arguments and with scalar results. A private interface without type parameters may name one trait with implements. For each method a synchronous non-generic helper named Interface.method takes exactly one input of that interface type and returns the declared result. A private helper with T extends Trait may call item.method() on its item: T parameter. Select the explicit implementation by type at compile time. Reject a missing method, mismatched signature or implicit implementation even if the method is never called.",
+      "rule": "After 0.8.0, declare up to 16 private traits in the entry file before use. Each declares one to eight distinct methods without arguments and with scalar results. A private interface without type parameters may name one trait with implements. For each method a synchronous non-generic helper named Interface.method takes exactly one input of that interface type and returns the declared result. A private helper with T extends Trait may call item.method() on its item: T parameter. Select the explicit implementation by type at compile time. Dispatch only on the bound parameter while it is visible. A local binding of the same name hides it. Reject a missing method, mismatched signature or implicit implementation even if the method is never called.",
       "severity": "must"
     },
     {

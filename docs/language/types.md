@@ -478,7 +478,7 @@ function main(): void {
 
 The trait names a calculation. Each interface chooses it with `implements Shipping`. Write a helper named after each interface and method, such as `Pickup.quote`. Its only input is the record. Its result must match the trait. A helper with the right name alone does not opt a record in.
 
-In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
+In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. A local variable with the same name hides the parameter. In that scope, a call such as `item.quote()` refers to the ordinary namespaced helper. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
 
 Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name, empty parentheses and a scalar result. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface, extra method arguments and async methods.
 

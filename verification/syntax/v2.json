@@ -1553,6 +1553,30 @@
       "args": [],
       "stdout": "500\n800\n",
       "tests": 2
+    },
+    {
+      "name": "shadowed-trait-receiver",
+      "source": [
+        "trait Ticket { label(): string; }",
+        "function show<T extends Ticket>(x: T, local: boolean): string {",
+        "    if (local) {",
+        "        const x: Pass = { seat: \"B\" };",
+        "        return x.label();",
+        "    }",
+        "    return x.label();",
+        "}",
+        "function x.label(): string { return \"namespace\"; }",
+        "interface Pass implements Ticket { seat: string; }",
+        "function Pass.label(p: Pass): string { return p.seat; }",
+        "function main(): void {",
+        "    const p: Pass = { seat: \"A\" };",
+        "    console.log(show(p, true));",
+        "    console.log(show(p, false));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "namespace\nA\n",
+      "tests": 0
     }
   ],
   "reject": [
