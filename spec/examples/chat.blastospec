@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-chat",
   "repo": "blastoinc/blasto",
-  "revision": 1,
+  "revision": 2,
   "purpose": "Share short notes between two tabs on the same computer.",
   "runtime": ["Node.js loopback server", "Blasto Wasm", "Browser WebSocket and EventSource"],
   "compatibility": {
@@ -16,6 +16,7 @@
     { "id": "local", "rule": "Listen only on IPv4 loopback. Check the local Host and the WebSocket Origin. Use only synthetic guests.", "severity": "must" },
     { "id": "note", "rule": "Accept Maya or Owen. Require 1 to 120 Unicode scalar values after trimming. Reject consecutive duplicates from the same guest.", "severity": "must" },
     { "id": "send", "rule": "At /send limit a WebSocket frame payload and complete message to 2048 bytes and permit up to eight messages per second per connection. Acknowledge an accepted note by ID only after any requested save succeeds.", "severity": "must" },
+    { "id": "shared", "rule": "With --shared, processes on one computer use the same private SQLite room. Check the previous committed note and save the new history in one write transaction. Only one simultaneous copy of a duplicate can succeed. Deliver committed notes in the same order to both servers, resuming from each stream cursor or replacing expired history with a snapshot.", "severity": "must" },
     { "id": "resume", "rule": "At /events replay notes after a known Last-Event-ID. Otherwise send a snapshot of at most the last 20 notes.", "severity": "must" },
     { "id": "client", "rule": "Render text literally. Preserve the draft on disconnect or rejection and clear it after acknowledgment.", "severity": "must" }
   ],

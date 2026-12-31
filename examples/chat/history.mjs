@@ -19,7 +19,11 @@ function read(path) {
   const file = lstatSync(path, { throwIfNoEntry: false })
   if (!file) return []
   if (!file.isFile() || file.size > 24 * 1024) throw new Error('Invalid history file.')
-  const notes = JSON.parse(readFileSync(path, 'utf8'))
+  return decode(readFileSync(path, 'utf8'))
+}
+
+export function decode(json) {
+  const notes = JSON.parse(json)
   const ids = new Set()
   if (!Array.isArray(notes) || notes.length > limit) throw new Error('Invalid history size.')
   return notes.map(({ id, time, author, text }, index) => {
@@ -46,23 +50,25 @@ function save(folder, path, notes) {
   }
 }
 
+// Review against the last committed note, including notes from other writers.
+export function append(notes, { author, text } = {}) {
+  const result = check(author, text, notes.at(-1))
+  if (result.error) return { error: result.error }
+  const note = { id: randomUUID(), time: new Date().toISOString(), author, text: result.text }
+  return { note, notes: [...notes, note].slice(-limit) }
+}
+
 export function history(folder) {
   const path = folder && join(folder, 'notes.json')
   let notes = path ? read(path) : []
   return {
-    post({ author, text } = {}) {
-      const result = check(author, text, notes.at(-1))
-      if (result.error) return { error: result.error }
-      const note = { id: randomUUID(), time: new Date().toISOString(), author, text: result.text }
-      const next = [...notes, note].slice(-limit)
-      if (path) save(folder, path, next)
-      notes = next
-      return { note }
-    },
-    resume(lastId, send) {
-      const index = notes.findIndex(note => note.id === lastId)
-      if (index < 0) send('snapshot', notes.at(-1)?.id ?? '', notes)
-      else for (const note of notes.slice(index + 1)) send('note', note.id, note)
+    read: () => notes,
+    post(input) {
+      const result = append(notes, input)
+      if (result.error) return result
+      if (path) save(folder, path, result.notes)
+      notes = result.notes
+      return result
     },
   }
 }

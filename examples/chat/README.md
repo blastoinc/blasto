@@ -22,14 +22,36 @@ The five Blasto tests should pass. Open [the room](http://127.0.0.1:3131/) twice
 
 By default, stopping the server clears the room. To keep up to 20 recent notes between runs, use `npm start -- --save` in this folder. Leave both tabs open, stop the server and start again with the same option. Drafts stay in the open tabs. The server saves accepted messages as unencrypted text in the ignored `history/notes.json`. Run one server per folder. Stop it before moving or removing the file. A broken file stops startup.
 
+## Keep the room open during a restart
+
+Use Node.js 24.15 or later for this exercise. Stop the first server. In `examples/chat`, build once and create a fresh private folder on a local disk. Run these commands in a shell such as Bash.
+
+```sh
+npm run build
+mkdir -m 700 history-shared
+node server.mjs --shared "$PWD/history-shared" 3131
+```
+
+In a second terminal in the same folder, start another copy.
+
+```sh
+node server.mjs --shared "$PWD/history-shared" 3132
+```
+
+Open [Maya’s tab](http://127.0.0.1:3131/) and [Owen’s tab](http://127.0.0.1:3132/). Choose **Owen** in the second tab. Send **Blue glaze?** as Maya. Begin typing a new draft in her tab. Stop the first server with Ctrl+C. Reply **Yes!** as Owen, then restart the first server with the same command. Maya sees the reply once and keeps her draft.
+
+The [shared history](shared.mjs) keeps up to 20 notes in `studio.sqlite` as unencrypted text. Both servers review the latest note and save changes under a SQLite write lock. A busy or failed save leaves the draft in place. While readers are connected, each server checks for changes every 100 milliseconds and sends the notes each reader missed. A missing or expired ID gets the current snapshot. Leave out the port to let the system choose one.
+
+Use only synthetic data. Keep the folder private to these processes on one machine. Stop both servers before moving or deleting the database. This mode has its own history and cannot be combined with `--save`.
+
 ## How a note travels
 
 1. The [page](client.js) sends a draft and guest name over a WebSocket at `/send`. The [Node.js host](server.mjs) accepts only the local page's origin. This is a browser check. A local program can supply the same origin.
 2. The [history helper](history.mjs) checks the text format. [Blasto](room.blasto) checks the guest, rejects blank notes and notes over 120 Unicode scalar values, and compares the trimmed text and guest with the previous note. The [build script](build.mjs) uses the [private npm package](../../docs/language/cli.md#share-a-private-npm-package) format. The server loads its Wasm once and starts a fresh instance for each check.
-3. With saving on, a local file replacement finishes before the server shares the note. The host sends a server-sent event to each tab at `/events` and returns the note ID to the sender over the socket. Only that acknowledgment clears the draft. After a lost acknowledgment, check the room before sending again.
+3. With saving on, a file replacement or database commit finishes before the server shares the note. The host sends a server-sent event to each tab at `/events` and returns the note ID to the sender over the socket. Only that acknowledgment clears the draft. After a lost acknowledgment, check the room before sending again.
 4. The browser reconnects the WebSocket and the event stream independently. If the stream resumes with a known `Last-Event-ID`, the host sends just the notes after that ID. A new reader or an expired ID gets a snapshot of the last 20 notes. Older messages are gone.
 
-The [chat rules](../../spec/examples/chat.blastospec) describe the expected behavior. Each connection may send eight messages per one-second window. The server limits a WebSocket message to 2,048 bytes and accepts up to eight sockets and eight event streams. A browser can impose a lower connection limit. This single-process example uses synchronous local writes and has no account checks, cross-process coordination or crash recovery guarantee.
+The [chat rules](../../spec/examples/chat.blastospec) describe the expected behavior. Each connection may send eight messages per one-second window. The server limits a WebSocket message to 2,048 bytes and accepts up to eight sockets and eight event streams. A browser can impose a lower connection limit. These limits apply per server. Writes are synchronous. Accounts, coordination across machines and recovery after disk failure are outside this example.
 
 ## Run the host and browser checks
 
@@ -41,4 +63,14 @@ npm run test:browser
 
 For an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. Set `BLASTO` to the absolute path of a source build if it is outside your path.
 
-The [host tests](test.mjs) use real local sockets and event streams. They cover replay, invalid input, connection limits and save failures. The [browser test](browser.mjs) opens two tabs, restarts the server, adds another message and checks that the draft survives and each note appears once. These tests use temporary folders.
+The [host tests](test.mjs) use real local sockets and event streams. They cover replay, invalid input, connection limits and save failures. The [browser test](browser.mjs) opens two tabs, restarts the server, adds another message and checks that the draft survives and each note appears once. These tests use temporary folders. With Node.js 24 or later they also cover two processes competing to send the same note, a locked database and two tabs connected to different servers during a restart.
+
+To repeat the browser checks in Firefox and Playwright WebKit, run these commands in the same folder.
+
+```sh
+npx playwright install firefox webkit
+BLASTO_CHAT_BROWSER=firefox npm run test:browser
+BLASTO_CHAT_BROWSER=webkit npm run test:browser
+```
+
+For compatible local builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download.

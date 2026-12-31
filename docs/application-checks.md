@@ -35,7 +35,7 @@ Keep JSX, hooks and event handlers in the framework. Export a typed calculation 
 | --- | --- | --- |
 | [Store](../examples/local-shop/README.md) | A retry returns the saved receipt without a second stock change. | Real payments and access control |
 | [Usage dashboard](../examples/saas-dashboard/README.md) | Two local processes share eight reads per workspace in ten seconds. The limit survives a restart with `--shared`. | Identity and limits across multiple machines |
-| [Chat](../examples/chat/README.md) | A WebSocket sends a draft. Server-sent events resume after a disconnect. | Multiple hosts, user permissions and retention |
+| [Chat](../examples/chat/README.md) | Two local processes shared a room. A WebSocket sent the draft and each tab caught up through server-sent events after a restart in Chromium, Firefox and Playwright WebKit. | Separate machines, user permissions and retention beyond 20 notes |
 | [Reservations](../examples/booking/README.md) | SQLite migrations and a worker pool support competing bookings. Only one wins. | Repeat with the production database and its transaction rules. The [query builder](../tools/sql-builder/README.md) targets SQLite. |
 | [Bakery jobs](../examples/jobs/README.md) | A private Redis process retained work after a restart. Competing workers and bounded retries were exercised. | Check every external side effect under redelivery. |
 | [Identity handoff](../examples/oidc-local/README.md) | A Python host checked fictional OIDC inputs offline and passed only a first name to Blasto. | Real provider sign-in, [OAuth](language/oauth.md), sessions and authorization |
