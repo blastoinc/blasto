@@ -650,7 +650,8 @@ impl<'a> Parser<'a> {
 
     // Determine the value type before a list reader coerces a fixed-size
     // array reference to a slice. Both strict and guarded reads use this path.
-    pub(super) fn variable(&self, name: &str) -> String {
+    pub(super) fn variable(&mut self, name: &str) -> String {
+        self.bindings.reference(name);
         if self.owned {
             format!("v_{name}.blasto_read()")
         } else {
@@ -1346,12 +1347,14 @@ impl<'a> Parser<'a> {
                     "pass a callback with {expected} to `{method}`. Check `{prefix}`"
                 ));
             }
+            self.bindings.reference(prefix);
             return Ok(format!("v_{prefix}"));
         }
         // A local may hold a function returned by a later declaration.
         // List callbacks always get a second pass with complete signatures.
         if self.bindings.contains(&prefix) {
             if self.signatures.is_none() && self.rest.starts_with([',', ')']) {
+                self.bindings.reference(prefix);
                 return Ok(format!("v_{prefix}"));
             }
             self.rest = start;

@@ -122,7 +122,7 @@ impl<'a> Parser<'a> {
         self.expect("=>")?;
 
         let outer = self.bindings.len();
-        self.bindings.extend(&names);
+        self.bindings.extend(names.iter().copied());
         let braced = self.take("{");
         if braced {
             self.expect("return")?;
@@ -180,6 +180,7 @@ impl<'a> Parser<'a> {
             let unit = if count == 1 { "argument" } else { "arguments" };
             return self.error(format!("`{name}` expects {count} {unit}"));
         }
+        self.bindings.reference(name);
         Ok(format!("v_{name}({})", args.join(", ")))
     }
 }

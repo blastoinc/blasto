@@ -112,6 +112,7 @@ impl Parser<'_> {
         let marker = self
             .operator_marker(self.offset() + name.len() + 1)
             .unwrap_or_default();
+        self.bindings.reference(name);
         self.expect(path)?;
         let arguments = self.update_arguments(name, method)?;
         self.expect(";")?;
@@ -140,6 +141,7 @@ impl Parser<'_> {
         if !probe.take("(") || !probe.take(")") || !probe.rest.starts_with(')') {
             return Ok(None);
         }
+        self.bindings.reference(name);
         self.expect(name)?;
         self.expect(".")?;
         self.expect(method)?;
@@ -167,6 +169,7 @@ impl Parser<'_> {
             "tryRemove" => "remove",
             _ => return self.error("use tryPush, trySet or tryRemove in a condition"),
         };
+        self.bindings.reference(name);
         let arguments = self.update_arguments(name, spelling)?;
         self.handles_failure = true;
         Ok(format!("v_{name}.try_{method}({arguments}).is_ok()"))

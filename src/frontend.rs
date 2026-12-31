@@ -3,6 +3,7 @@
 //! A `rust { ... }` block is the one exception. rustc checks it as safe Rust.
 //! Only void functions may print or call other void functions. Rust checks value types.
 
+mod bindings;
 mod closures;
 mod collections;
 mod edits;
@@ -128,6 +129,7 @@ pub struct Translation {
     pub declarations: Vec<Declaration>,
     /// Map requests retain the parser's call and named callback sites.
     pub(crate) helper_refs: Vec<(String, usize)>,
+    pub(crate) local_sites: Vec<bindings::LocalSite>,
     pub records: Vec<Record>,
     pub(crate) traits: Vec<traits::Trait>,
     pub enums: Vec<Enum>,
@@ -539,6 +541,14 @@ fn generate_with_text(
     let owned = known.is_some();
     let mut parser = Parser::new(source, mode);
     parser.owned = owned;
+    if layout.map {
+        // Only the entry file can contain a local under the editor cursor.
+        let entry = layout
+            .files
+            .first()
+            .map_or(source, |unit| &source[..unit.end]);
+        parser.bindings.track(entry);
+    }
     if let Some(known) = known {
         parser.record_types = known.records;
         parser.enum_types = known.enums;
@@ -1004,6 +1014,15 @@ trait BlastoField_{field}<V> {{ fn blasto_field_{field}(&self) -> &V; }}"#));
     if layout.map {
         output.helper_refs = parser.helper_refs;
         output.helper_refs.extend(parser.void_calls);
+        output.local_sites = parser.bindings.sites();
+        // A bare menu.at(...) can resolve to a helper after initially
+        // parsing menu as a list receiver. Keep the final decision.
+        let calls: std::collections::HashSet<_> = output
+            .helper_refs
+            .iter()
+            .filter_map(|(name, at)| name.ends_with(".at").then_some(*at))
+            .collect();
+        output.local_sites.retain(|site| !calls.contains(&site.at));
     }
     if mode == Mode::Edits {
         output.edits = parser.edits;
@@ -1253,7 +1272,7 @@ struct Parser<'a> {
     declared: std::collections::HashSet<&'a str>,
     // Dotted calls can mean either a namespace or an operation on a local.
     // Each block restores this stack after its body, including early returns.
-    bindings: Vec<&'a str>,
+    bindings: bindings::Bindings<'a>,
     closures: Vec<closures::LocalFunction<'a>>,
     // Start and binding name of an inferred const initializer. Only an
     // entire initializer may receive a function from a helper call.
@@ -1342,7 +1361,7 @@ impl<'a> Parser<'a> {
             void_calls: Vec::new(),
             void_helpers: Default::default(),
             declared: Default::default(),
-            bindings: Vec::new(),
+            bindings: bindings::Bindings::default(),
             closures: Vec::new(),
             factory_at: None,
             uses_async: false,

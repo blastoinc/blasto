@@ -686,7 +686,8 @@ impl<'a> Parser<'a> {
                 if self.list_names.contains(field) {
                     self.nest();
                 }
-                Some(self.stored(self.variable(field)))
+                let value = self.variable(field);
+                Some(self.stored(value))
             } else {
                 return self.error("give this field an explicit value after `:`");
             };

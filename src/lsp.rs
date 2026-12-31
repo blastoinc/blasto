@@ -437,11 +437,15 @@ impl Server {
                     Value::Null
                 } else if matches!(
                     method,
-                    "textDocument/references"
+                    "textDocument/definition"
+                        | "textDocument/references"
                         | "textDocument/prepareRename"
                         | "textDocument/rename"
                 ) {
-                    match self.helper_request(method, uri, text, at, params) {
+                    match self.binding_request(method, uri, text, at, params) {
+                        Ok(Value::Null) if method == "textDocument/definition" => {
+                            symbols::request(method, uri, text, at, &self.documents)
+                        }
                         Ok(result) => result,
                         Err(reason) => return Some(error(id, -32803, reason)),
                     }

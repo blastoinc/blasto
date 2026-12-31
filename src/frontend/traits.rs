@@ -178,6 +178,7 @@ impl<'a> Parser<'a> {
         self.name()?;
         self.expect("(")?;
         self.expect(")")?;
+        self.bindings.reference(receiver);
         if self.mode == Mode::Documentation {
             // The static graph includes every possible target. Test coverage
             // still counts only the helper actually selected at each call.
