@@ -595,9 +595,7 @@ mod tests {
             assert!(error.contains(reason), "{error}");
         }
         let child = "interface A { a: u8; b: u8; c: u8; d: u8; e: u8; f: u8; g: u8; }";
-        let fields = (0..16)
-            .map(|i| format!("item{i}: A; "))
-            .collect::<String>();
+        let fields = (0..16).map(|i| format!("item{i}: A; ")).collect::<String>();
         check(&format!("{child} interface Box {{ {fields} }}")).unwrap();
         let wide = child.replace("g: u8;", "g: u8; h: u8;");
         let error = check(&format!("{wide} interface Box {{ {fields} }}")).unwrap_err();
