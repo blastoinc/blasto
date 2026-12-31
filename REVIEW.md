@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the seat after reading a ticket
+
+In [the ticket reader](examples/read-ticket.blasto), the editor uses the declared `Ticket` type after the JSON read succeeds. The expression reading the data, the fallback and the next statement still see any outer variable. A list declared in the same way also supplies the type of each row in a loop.
+
+The [editor tests](tests/lsp.rs) check suggestions, hover and navigation for the seat field, nested guards, one-line branches, a shadowed name and a loop with numbered entries. Native and WASI both printed `Seat 7` and `Check your ticket.` A separate list check added 3 and 7 and handled a missing seat. The editor still requires explicit types on these bindings.
+
 ## Find a field inside a message
 
 In the [ticket example](examples/job_047.blasto), hover over `seat` in `${ticket.seat}` to see its type. The editor reads expressions in backtick strings during lookup. It skips ordinary text and escaped dollar signs. Each nested expression tracks its own braces. Literal diagnostics still use the whole string.

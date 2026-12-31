@@ -35,6 +35,8 @@ In the [worksheet](../../examples/desktop-sheet/order.blasto), try the same step
 
 Try **Go to Definition** on `seat` inside the repeated seat message in [the ticket check](../../examples/job_047.blasto). It takes you to `seat: u32` in the first line.
 
+In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup inside the `if` branch. The ticket is available there after a successful read.
+
 ## Complete a name after a dot
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
