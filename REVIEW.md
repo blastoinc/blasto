@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the fields of a worksheet row
+
+In the [worksheet](examples/desktop-sheet/order.blasto), each item has a number of bunches and a price in cents. The editor now follows the explicit `items: Item[]` input into the loop. Completion, hover and definition also work for the value in a numbered loop over `items.entries()`.
+
+The [editor tests](tests/lsp.rs) check the worksheet fields, the index, nested loops, a local list with the same name, a one-line body and restoration of the outer variable. The worksheet sample gave 16,500 cents on native and WASI. A separate numbered list with prices of 100 and 25 cents gave 150 cents when each price was multiplied by its position starting at one. The editor looks up a single named list at the loop header. It skips untyped lists, calls, nested lists and generic parameters.
+
 ## Count browser JSON bytes without encoding every separator
 
 For the first six-row [worksheet order](examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers), the generated adapter now calls `TextEncoder.encode` four times instead of 53 in Node. ASCII text has one byte per code unit. The adapter counts that length directly, then uses a UTF-8 encoder for any fragment containing other characters. The Wasm module and the 1 MiB limit stay the same.

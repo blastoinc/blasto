@@ -31,6 +31,8 @@ The default is `blasto` on the editor's PATH. Run **Developer: Reload Window** a
 
 With a server built after 0.8.0, open [the market calculation](../../examples/market/prices.blasto). Place the cursor just after the dot in `order.unitCents` and request completions. The editor offers `unitCents` and `quantity`. Hover over either field to see its type. **Go to Definition** takes you to that field inside `Order`.
 
+In the [worksheet](../../examples/desktop-sheet/order.blasto), try the same steps on `item.cents` inside the loop. The input is `items: Item[]`, so each row offers `bunches` and `cents`.
+
 ## Complete a name after a dot
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).

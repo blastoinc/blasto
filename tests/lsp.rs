@@ -1459,7 +1459,11 @@ function main(): void {}"#;
         let items = server.request(2, "textDocument/completion", pos.clone());
         let info = server.request(3, "textDocument/hover", pos.clone());
         let def = server.request(4, "textDocument/definition", pos);
-        if line == 5 {
+        if line == 4 {
+            assert_eq!(items[0]["detail"], "cents: u16");
+            assert_eq!(info["contents"]["value"], "cents: u16");
+            assert_eq!(def["range"]["start"]["line"], 1);
+        } else if line == 5 {
             assert_eq!(items[0]["detail"], "cents: u32");
             assert_eq!(info["contents"]["value"], "cents: u32");
             assert_eq!(def["range"]["start"]["line"], 0);
@@ -1533,4 +1537,89 @@ function main(): void {}"#;
     }
     let info = server.request(5, "textDocument/hover", on(uri, text, "cents);\n}"));
     assert_eq!(info["contents"]["value"], "cents: u32");
+}
+
+#[test]
+fn editor_finds_fields_on_each_worksheet_row() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///order.blasto";
+    let text = include_str!("../examples/desktop-sheet/order.blasto");
+    open_program(&mut server, uri, text);
+    for (use_site, field) in [("bunches >", "bunches: u16"), ("cents >", "cents: u32")] {
+        let pos = on(uri, text, use_site);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 2);
+        assert_eq!(items[0]["detail"], "bunches: u16");
+        assert_eq!(items[1]["detail"], "cents: u32");
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field);
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_uses_the_list_visible_at_the_loop_header() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///loop.blasto";
+    let text = r#"interface Order { units: u16; }
+interface Price { cents: u32; }
+function show(row: Order, rows: Price[], nested: Price[][], index: Order): void {
+    for (const [index, row] of rows.entries()) {
+        index.noIndex;
+        row.entry;
+        const rows: Order[] = [];
+        row.sameEntry;
+        for (const row of rows) { row.nested; }
+        row.restored;
+    }
+    row.after;
+    index.outerIndex;
+    for (let row of rows) row.mutable;
+    for (const [index, row] of rows.entries()) if (true) log(row.pair); else log(row.alternate);
+    if (true) { const rows = []; for (const row of rows) row.unknown; }
+    for (const row of nested) row.list;
+    for (const row of get(rows)) row.call;
+    for (const row of rows) log(row.single);
+    row.final;
+}
+function generic<Price>(rows: Price[]): void {
+    for (const row of rows) row.generic;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for suffix in [
+        "entry;",
+        "sameEntry;",
+        "restored;",
+        "single)",
+        "mutable;",
+        "pair)",
+        "alternate)",
+    ] {
+        assert_eq!(fields(suffix), [json!("cents: u32")], "{suffix}");
+    }
+    for suffix in ["nested;", "after;", "final;", "outerIndex;"] {
+        assert_eq!(fields(suffix), [json!("units: u16")], "{suffix}");
+    }
+    for suffix in ["noIndex;", "unknown;", "list;", "call;", "generic;"] {
+        assert!(fields(suffix).is_empty(), "{suffix}");
+    }
 }
