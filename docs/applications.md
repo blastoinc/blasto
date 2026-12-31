@@ -19,7 +19,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 | 3. Pass records and arrays | [Shopping list](language/cli.md#pass-a-shopping-list-from-javascript) | Use plain records and lists. Pass 64-bit integers separately as BigInt. |
 | 4. Share multiple calculations | [One module](language/cli.md#call-several-functions-from-one-module) | Select up to 64 functions. Use finite JavaScript numbers for floats. |
 | 5. Run repeated or slow calls | [Persistent instance](language/cli.md#reuse-a-browser-instance) and [Web Worker](../tools/browser-worker/README.md) | Reuse is optional. Worker messages carry data. A worker can be terminated. |
-| 6. Choose a web framework | [React, Vue, Svelte and Next.js](../examples/frameworks/README.md) | Try the [Next.js Server Component](../examples/frameworks/README.md#calculate-the-rows-on-the-server) for request-time rendering. Keep private data and booking decisions on the server. |
+| 6. Choose a web framework | [React, Vue, Svelte and Next.js](../examples/frameworks/README.md) or [Angular, Astro, SolidJS and Nuxt](../examples/web-more/README.md) | Try the [Next.js Server Component](../examples/frameworks/README.md#calculate-the-rows-on-the-server) for request-time rendering. Keep private data and booking decisions on the server. |
 | 7. Check compatibility | [Starter checks](../examples/frameworks/README.md#check-all-four-apps) | Check input changes, missing Wasm and recovery with a [keyboard or touch](../examples/frameworks/compat/README.md). |
 
 ## Express application rules
@@ -60,6 +60,6 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 ## Check the target you plan to ship
 
-The [syntax tests](../verification/syntax/README.md) check both native and WASI behavior. The [development review](../REVIEW.md) records the checks for individual hosts. The four client starters ran in Chromium, Firefox and Playwright WebKit. Check Safari and physical devices separately. SQL integration checks cover SQLite and a local D1 substitute. Check PostgreSQL and MySQL with running services.
+The [syntax tests](../verification/syntax/README.md) check both native and WASI behavior. The [development review](../REVIEW.md) records the checks for individual hosts. All eight starters ran in Chromium. The React, Vue, Svelte and Next.js starters also ran in Firefox and Playwright WebKit. Check Safari and physical devices separately. SQL integration checks cover SQLite and a local D1 substitute. Check PostgreSQL and MySQL with running services.
 
 Swift and Kotlin/JVM ran on Linux. Cross-compilation produced static archives for two Android targets, one iOS device target and two simulator targets. Packaging tests used synthetic fixtures. Verify final linking, package loading and the same pricing cases on the devices you support before release.

@@ -679,6 +679,10 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 | C# / .NET / NuGet | Typed methods, value types, records and simple generics | Reflection, dynamic dispatch requiring the CLR, framework services and native interop |
 | Rust / Cargo | Start with reviewed safe crate adapters. Translate a small source subset only when useful. | Procedural macros, unsafe internals and unsupported ownership patterns |
 
+### Share a seating rule across web frameworks
+
+The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use the same Wasm module as [React, Vue, Svelte and Next.js](examples/frameworks/README.md). Check each production build in Chromium, including a missing Wasm file. Extend keyboard and touch checks in other engines to the additional four apps.
+
 ### Build React components with a Blasto calculation
 
 The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vite 7 to compile JSX and TSX and the Blasto compiler to build the calculation. Check props and function inputs against fresh declarations before writing the production files. Keep direct imports in the browser and use the prebuilt bridge for server rendering.

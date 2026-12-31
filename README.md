@@ -77,7 +77,7 @@ Write TypeScript-style code. Blasto checks it and compiles it through safe Rust 
 
 ## Try a starter
 
-[Build a seating calculator in React, Vue, Svelte or Next.js](examples/frameworks/). Move the slider from four to five guests. All four apps use the same Blasto function to switch from one row to two.
+[Build a seating calculator in React, Vue, Svelte or Next.js](examples/frameworks/). Move the slider from four to five guests. All four apps use the same Blasto function to switch from one row to two. Try the same rule in [Angular, Astro, SolidJS or Nuxt](examples/web-more/).
 
 [Install Blasto](#get-blasto) with Homebrew, npm or Cargo, or [run it in Docker](#run-with-docker). See the Windows row below for WinGet availability and the MSI.
 
