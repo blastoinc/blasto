@@ -32,6 +32,12 @@ The [tea example](tools/async-js/README.md#read-strings-from-an-npm-package) acc
 
 [Tests](tools/async-js/test.mjs) check the local packages, TypeScript, generated Wasm, byte and token limits, Unicode, slow updates and cancellation. The checks use fixed text without an external model. After Firefox restored an enabled Play button on reload, the example now disables both buttons when loading fails. For split UTF-8 bytes use the existing stream reader.
 
+## Match market logs with a local Collector
+
+The [optional market check](examples/observed-api/README.md#check-a-real-collector) sent four requests through the gateway. OpenTelemetry Collector 0.167.0 on Linux decoded six spans. The four trace IDs matched the logs and both calls to Blasto had the expected parent. No traces or logs were dropped.
+
+The default tests still use the small local recorder. The extra check needs an installed Collector and a built market server. It covers OTLP over HTTP with JSON and a temporary file. Production storage and dashboards remain unverified.
+
 ## Check the worksheet’s Wasm memory
 
 The [memory comparison](examples/desktop-sheet/README.md#check-wasm-memory-while-editing) checked 1,088 orders per build in Chromium, Firefox and WebKit. The app used one instance. The ordinary build created 1,088. In this run both started at 1,114,112 bytes per instance and neither grew. This measures linear memory on a private browser page. It cannot show whether the allocator reused space inside that memory.

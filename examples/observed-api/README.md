@@ -56,6 +56,28 @@ those digits and creates fresh IDs. It ignores incoming trace context.
   counted separately. The market response is independent of delivery.
   Use the [alert example](../alerts/README.md) for incoming OTLP logs.
 
+## Check a real Collector
+
+The [optional check](collector.mjs) matches four log entries to six spans
+decoded by the [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0).
+Use the core `otelcol` executable from version 0.167.0. The check relies
+on its startup message and JSON file format. After building the market
+server above, run this from the same folder with your own executable path.
+
+```sh
+OTELCOL=/path/to/otelcol node --test collector.mjs
+```
+
+Expect one passing test. Three bags cost 375 cents. Seven bags reach
+Blasto and fail its quantity check. Each of these requests has a gateway
+span and a child span. A word in place of a number and an unknown path
+stop at the gateway and have one span each.
+
+The check starts its own Collector on loopback, writes traces to a
+temporary folder and removes it after the run. It checks status codes,
+trace IDs and parent IDs. The raw query and unknown path must stay out
+of the logs and traces. It needs no account or remote telemetry service.
+
 ## Compare the native servers
 
 Run from this folder after rebuilding the executable above. Use the same
