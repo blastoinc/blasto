@@ -9,15 +9,26 @@ import { json } from 'node:stream/consumers'
 import test from 'node:test'
 import { check } from './check.mjs'
 
-function builds(t) {
+function builds(t, more = false) {
   const root = mkdtempSync(join(tmpdir(), 'safari-fixture-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
-  for (const app of ['react', 'vue', 'svelte', 'next']) {
-    const dir = join(root, app, app === 'next' ? 'out' : 'dist')
+  const outputs = more
+    ? ['angular/dist/browser', 'astro/dist', 'solid/dist', 'nuxt/.output/public']
+    : ['react/dist', 'vue/dist', 'svelte/dist', 'next/out']
+  for (const output of outputs) {
+    const app = output.split('/')[0]
+    const dir = join(root, output)
     mkdirSync(join(dir, 'assets'), { recursive: true })
     writeFileSync(join(dir, 'index.html'), app)
     writeFileSync(join(dir, 'assets/program.wasm'), 'fixture')
     writeFileSync(join(dir, 'source.tsx'), 'source')
+    writeFileSync(join(dir, 'private.json'), '{}')
+    writeFileSync(join(dir, '_payload.json'), '{}')
+    if (app === 'nuxt') {
+      mkdirSync(join(dir, '_nuxt/builds/meta'), { recursive: true })
+      writeFileSync(join(dir, '_nuxt/builds/latest.json'), '{}')
+      writeFileSync(join(dir, '_nuxt/builds/meta/build-1.json'), '{}')
+    }
     if (process.platform !== 'win32') symlinkSync('source.tsx', join(dir, 'linked.js'))
   }
   return root
@@ -41,7 +52,10 @@ async function driver(t, handle) {
 
 const capabilities = { browserName: 'Safari', platformName: 'macOS', browserVersion: 'simulated driver' }
 
-test('fresh sessions, keyboard controls, 404 and recovery on production files only', async t => {
+test('fresh sessions, keyboard controls, 404 and recovery on production files only', t => exercise(t, false))
+test('check the additional starters with the Nuxt payload and build metadata', t => exercise(t, true))
+
+async function exercise(t, more) {
   const apps = []
   let session, url, value, missing, keys, statuses
   const port = await driver(t, async (method, path, body) => {
@@ -67,10 +81,19 @@ test('fresh sessions, keyboard controls, 404 and recovery on production files on
       case '/url':
         assert.match(body.url, /^http:\/\/127\.0\.0\.1:\d+\/$/)
         url = body.url
-        for (const file of ['source.tsx', 'linked.js', 'assets/', 'other.js']) {
+        for (const file of ['source.tsx', 'linked.js', 'assets/', 'other.js', 'private.json']) {
           assert.equal((await fetch(url + file)).status, 404)
         }
         apps.push(await (await fetch(url)).text())
+        if (apps.at(-1) === 'nuxt') {
+          for (const file of ['_payload.json?_b=build-1', '_nuxt/builds/latest.json', '_nuxt/builds/meta/build-1.json']) {
+            const reply = await fetch(url + file)
+            assert.equal(reply.status, 200)
+            assert.equal(reply.headers.get('content-type'), 'application/json')
+          }
+        } else {
+          assert.equal((await fetch(url + '_payload.json')).status, 404)
+        }
         // Fall through to the same Wasm load as a refresh.
       case '/refresh': {
         const response = await fetch(url + 'assets/program.wasm')
@@ -94,11 +117,11 @@ test('fresh sessions, keyboard controls, 404 and recovery on production files on
       default: throw new Error('Unexpected driver command')
     }
   })
-  await check(builds(t), port)
-  assert.deepEqual(apps, ['react', 'vue', 'svelte', 'next'])
+  await check(builds(t, more), port, { more })
+  assert.deepEqual(apps, more ? ['angular', 'astro', 'solid', 'nuxt'] : ['react', 'vue', 'svelte', 'next'])
   assert.equal(session, undefined)
   await assert.rejects(fetch(url))
-})
+}
 
 test('a failing navigation deletes its session and closes its site', async t => {
   let closed = false

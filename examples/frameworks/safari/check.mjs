@@ -9,14 +9,23 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { isDeepStrictEqual } from 'node:util'
 
+const starters = { react: 'dist', vue: 'dist', svelte: 'dist', next: 'out' }
+const additional = { angular: 'dist/browser', astro: 'dist', solid: 'dist', nuxt: '.output/public' }
+
 const types = new Map([
   ['.js', 'text/javascript'], ['.css', 'text/css'], ['.wasm', 'application/wasm'],
 ])
 
 // Snapshot only the production entry and static assets. A request never supplies
 // a filesystem path, and a missing Wasm response never changes a build on disk.
-function production(root, app) {
-  const dir = join(root, app, app === 'next' ? 'out' : 'dist')
+function production(root, app, output) {
+  let dir = root
+  for (const part of [app, ...output.split('/')]) {
+    dir = join(dir, part)
+    if (!lstatSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
+      throw new Error('Expected a production directory at ' + dir + '. Run npm run build in ' + root)
+    }
+  }
   const files = new Map()
   function collect(folder, prefix) {
     for (const entry of readdirSync(folder, { withFileTypes: true })) {
@@ -25,14 +34,13 @@ function production(root, app) {
       if (entry.isDirectory()) {
         collect(path, name)
       } else if (entry.isFile()) {
-        const type = name === '/index.html' ? 'text/html' : types.get(extname(name))
+        let type = name === '/index.html' ? 'text/html' : types.get(extname(name))
+        if (app === 'nuxt' && (name === '/_payload.json' || name === '/_nuxt/builds/latest.json' ||
+            /^\/_nuxt\/builds\/meta\/[\w-]+\.json$/.test(name))) {
+          type = 'application/json'
+        }
         if (type) files.set(name === '/index.html' ? '/' : name, [type, readFileSync(path)])
       }
-    }
-  }
-  for (const folder of [join(root, app), dir]) {
-    if (!lstatSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
-      throw new Error('Expected a production directory at ' + folder + '. Run npm run build in examples/frameworks.')
     }
   }
   collect(dir, '')
@@ -120,8 +128,9 @@ async function session(port, origin, site, signal) {
   }
 }
 
-export async function check(root, port, signal) {
-  const builds = ['react', 'vue', 'svelte', 'next'].map(app => [app, production(root, app)])
+export async function check(root, port, { signal, more = false } = {}) {
+  const builds = Object.entries(more ? additional : starters)
+    .map(([app, output]) => [app, production(root, app, output)])
   for (const [app, files] of builds) {
     signal?.throwIfAborted()
     const site = { missing: false, wasm: [] }
@@ -152,11 +161,13 @@ export async function check(root, port, signal) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  if (process.platform !== 'darwin' || process.argv.length !== 3 || process.argv[2] !== '--safari') {
+  const more = process.argv[3] === '--more'
+  if (process.platform !== 'darwin' || process.argv[2] !== '--safari' || process.argv.length !== (more ? 4 : 3)) {
     throw new Error('On macOS, start safaridriver -p 4444 and run node safari/check.mjs --safari')
   }
   const stop = new AbortController()
   process.once('SIGINT', () => stop.abort())
   process.once('SIGTERM', () => stop.abort())
-  await check(join(import.meta.dirname, '..'), 4444, stop.signal)
+  const root = join(import.meta.dirname, '../..', more ? 'web-more' : 'frameworks')
+  await check(root, 4444, { signal: stop.signal, more })
 }
