@@ -23,7 +23,7 @@ Press **w** for a local browser preview. Expo also supports an Android emulator 
 
 The [Blasto program](menu.blasto) supplies both dinners and evaluates all four combinations of link presence and verification. The [build script](build.mjs) runs its tests and writes the results to a local `menu.json` before Expo starts or exports the app.
 
-The [React Native screen](index.js) reads that same file on web, iOS and Android. Changing the day or link dismisses any open booking explanation. The sample link controls let you try these situations.
+The [React Native screen](index.js) reads that same file on web, iOS and Android. Changing the day or link dismisses any open booking explanation. On the web, each choice button exposes its state with `aria-pressed`. For example, choosing **Tomorrow** from the initial menu leaves **Tomorrow** and **Verified** pressed. On Android and iOS the buttons use React Native’s selected state. The sample link controls let you try these situations.
 
 | Link preview | What guests see |
 | --- | --- |
@@ -45,6 +45,16 @@ npm run build
 CHROMIUM_PATH=/usr/bin/chromium npm run test:web
 ```
 
-Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries touch at 320 pixels and keyboard controls at 1024 pixels.
+Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries simulated touch at 320 pixels and keyboard controls at 1024 pixels. It checks the two pressed choices, the menu prices and whether the booking button is available.
+
+To check the same export in Firefox and Playwright WebKit, use these commands in the same folder.
+
+```sh
+npx playwright install firefox webkit
+npm run test:web -- firefox
+npm run test:web -- webkit
+```
+
+For compatible local browser builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download. Check Safari separately on Apple hardware.
 
 The native exports contain Hermes bytecode. The web export contains JavaScript. A successful export alone does not verify a signed app, simulator, emulator or physical device. No signing credentials, build service, installation on a phone or store publication are part of this example.

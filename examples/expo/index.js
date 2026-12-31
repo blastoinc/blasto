@@ -7,10 +7,12 @@ import menu from './menu.json'
 import { change, initial } from './preview.mjs'
 
 function Choice({ label, selected, onPress }) {
+  // Web buttons expose their on/off state through aria-pressed.
+  const state = Platform.OS === 'web' ? { 'aria-pressed': selected } : { accessibilityState: { selected } }
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ selected }}
+      {...state}
       onPress={onPress}
       style={({ pressed }) => [styles.choice, selected && styles.selected, pressed && styles.pressed]}
     >
