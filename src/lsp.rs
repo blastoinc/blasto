@@ -188,13 +188,13 @@ fn open_project(
     cached_only: bool,
 ) -> Result<modules::Project, crate::backend::Failure> {
     let packages = crate::packages::Session::open(path)?;
-    let packages = if cached_only {
+    let mut packages = if cached_only {
         packages.cached_only()
     } else {
         packages
     };
     let root = path.parent().unwrap_or(Path::new(""));
-    modules::Project::load_open(path, source.to_owned(), packages, |candidate| {
+    modules::Project::load_open(path, source.to_owned(), &mut packages, |candidate| {
         if let Some(text) = open_document(documents, candidate) {
             return Ok(text.clone());
         }

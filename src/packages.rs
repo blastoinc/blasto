@@ -267,13 +267,13 @@ impl Session {
         if self.locked {
             return Err(Failure::new(
                 "import",
-                "this package is missing from blasto.lock. Review the import and run blasto check without --pkg-locked to add a pin",
+                format!("`{key}` is missing from blasto.lock. Review the import and run blasto check without --pkg-locked to add a pin"),
             ));
         }
         if self.offline {
             return Err(Failure::new(
                 "import",
-                "this package is not in the lockfile. Build once with the network or a local mirror, then retry offline",
+                format!("`{key}` is not in the lockfile. Review the import and run blasto check with the network or a local mirror, then retry offline"),
             ));
         }
         if cfg!(feature = "bundled-sdk") {
@@ -301,7 +301,7 @@ impl Session {
             if self.offline {
                 return Err(Failure::new(
                     "import",
-                    "this package is not in the cache. Connect once or restore the cache folder",
+                    format!("`{}` is not in the cache. Restore the cache folder or run blasto check with --pkg-locked and access to the package", spec.key()),
                 ));
             }
             if cfg!(feature = "bundled-sdk") {
@@ -337,6 +337,43 @@ impl Session {
         };
         write_lock(&self.project, lock)
     }
+}
+
+/// Use only the pins verified during this walk. An unrelated pin can be stale
+/// and the lockfile on disk may have changed since the first import.
+pub(crate) fn report(path: &Path, json: bool) -> Result<(), Failure> {
+    let parent = path
+        .parent()
+        .unwrap_or(Path::new(""))
+        .join(".")
+        .canonicalize()?;
+    let name = path
+        .file_name()
+        .ok_or_else(|| Failure::io("expected a .blasto file"))?;
+    let source = modules::read_module(&parent, Path::new(name))?;
+    let mut session = Session::open(path)?.cached_only();
+    let project = modules::Project::load_from_disk(path, source, &mut session)?;
+    let mut pins = BTreeMap::new();
+    for import in project.files.iter().flat_map(|unit| &unit.imports) {
+        if import.path.starts_with(PREFIX) {
+            let pin = session
+                .lock
+                .as_ref()
+                .and_then(|lock| lock.packages.get(&import.path))
+                .ok_or_else(|| Failure::new("import", "missing package pin"))?;
+            pins.insert(&import.path, pin);
+        }
+    }
+    if json {
+        println!("{}", serde_json::json!({"ok": true, "packages": pins}));
+    } else if pins.is_empty() {
+        println!("No package imports.");
+    } else {
+        for (key, pin) in pins {
+            println!("{key}  {}  {}", pin.commit, pin.entry);
+        }
+    }
+    Ok(())
 }
 
 fn project_dir(entry: &Path) -> PathBuf {

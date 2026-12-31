@@ -591,6 +591,8 @@ The [local test kit](../../tools/test-kit/README.md) can require calls to named 
 
 After 0.8.0, add [`--pkg-locked`](packages.md#keep-dependency-versions-fixed) to require an existing pin for each Blasto package while allowing a missing cache entry to be restored. Add `--pkg-offline` to require the cache as well.
 
+To [list the packages](packages.md#see-which-packages-a-program-uses) used by an entry file, run `blasto packages main.blasto` with a source build after 0.8.0. This reads the lockfile and cache offline. For example, `blasto packages examples/hello.blasto --json` prints `{"ok":true,"packages":{}}` from the repository root because Hello has no package imports.
+
 ## What does --release do?
 
 `blasto run main.blasto` is useful for quick edits. Add `--release` to optimize the program and strip debug data. Compilation takes longer. Both modes check integer overflow.

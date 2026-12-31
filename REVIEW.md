@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the version of a shared price helper
+
+The [package report](docs/language/packages.md#see-which-packages-a-program-uses) walks the same imports as the compiler using a read-only package session. It reports the exact pins from that walk. The text version shows the import, commit and entry file. JSON includes the content hash. Missing pins and cache entries now name the validated import. Invalid paths still stay out of the error.
+
+The [package tests](tests/packages.rs) use local Git mirrors. They check indirect imports, two paths to one package, unused pins, a changed cache and a missing cache. A failed walk prints no partial list. This report covers `pkg:` imports. Use `blasto check` to verify the program itself.
+
 ## Read a reply one byte at a time
 
 The [tea card](tools/async-js/README.md#read-bytes-from-an-npm-package) used to ask a Node stream for a web reader. The [adapter](tools/async-js/index.mjs) now accepts async byte iterators directly. It uses one UTF-8 decoder for the reply, waits for complete characters and keeps the reader lock on web streams. The host still handles imports and cancellation of its own pending work.

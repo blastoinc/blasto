@@ -38,13 +38,13 @@ pub(crate) struct Unit {
 
 impl Project {
     pub fn load(path: &Path, source: String) -> Result<Self, Failure> {
-        Self::load_from_disk(path, source, crate::packages::Session::open(path)?)
+        Self::load_from_disk(path, source, &mut crate::packages::Session::open(path)?)
     }
 
     pub fn load_from_disk(
         path: &Path,
         source: String,
-        packages: crate::packages::Session,
+        packages: &mut crate::packages::Session,
     ) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
         let mut root = None;
@@ -80,7 +80,7 @@ impl Project {
     pub fn load_open(
         path: &Path,
         source: String,
-        mut packages: crate::packages::Session,
+        packages: &mut crate::packages::Session,
         mut read: impl FnMut(&Path) -> Result<String, Failure>,
     ) -> Result<Self, Failure> {
         let base = path.parent().unwrap_or(Path::new(""));
@@ -99,7 +99,7 @@ impl Project {
                 }
                 crate::packages::read_package_module(unit_root, candidate)
             },
-            Some(&mut packages),
+            Some(packages),
         )?;
         packages.finish()?;
         Ok(project)
