@@ -8,6 +8,8 @@ node playground/server.mjs
 
 Open [the playground](http://127.0.0.1:4173/) and click **Run**. Expect `Hello, Blasto!`. Change the greeting, **Check** it and **Test** the example. Switch presets to try another program. Edits last until you reload. Run calls the local entry point even for the API and Worker examples.
 
+**Source preview after 0.8.0.** Try removing the spaces at the start of a line inside a function. Choose **Lint** to find its line number. Choose **Format** to see a copy in Output with the indentation restored. Both leave your draft intact. Copy the result back into the editor to keep it. **Lint** checks layout only. Use **Check** to find type errors.
+
 For all five examples, use the current source build and a native Rust toolchain. Run `cargo build --release --locked` first if needed. The server looks in the Cargo target directory for release and debug builds before trying PATH. Set `BLASTO_BIN` to an absolute path to override it. The first run of a library can download Rust dependencies.
 
 **Only run trusted code.** Programs run with your permissions and environment, including access to files, processes and the network. The server listens on loopback. Keep it private. Each command gets a fresh temporary directory, 10 seconds and 256 KiB of output. The JSON request limit is 32 KiB.

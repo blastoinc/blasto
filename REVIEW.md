@@ -1247,6 +1247,10 @@ The Cargo, npm, Windows and SDK guides now name 0.7.0 after checking GitHub, npm
 
 The [local REPL](playground/README.md#try-an-expression-in-a-terminal) checks saved source with the same compiler and execution limits as the local browser playground. Tests cover multi-line helpers, tests, printed results, undo, invalid declarations and oversized input. The session repeats saved statements when it runs. It has no persistent heap.
 
+## Preview a layout change in the playground
+
+The [local playground](playground/README.md) can run the two source preview commands `fmt` and `lint`. The editor keeps the original text while Output shows the formatted copy or a line to fix. [Local checks](tests/playground.mjs) cover Unicode, invalid syntax, a clean copy, the command list and cross-origin rejection. The existing process and size limits still apply.
+
 ## Starter projects and local playground
 
 Based on `889bb2b`. The six starters ship inside the CLI. Plain `new` still writes Hello and refuses an existing directory. The Worker uses a fresh build directory. The CGI starter prints an HTML response as a native executable and returns HTML inside JSON through the route adapter.

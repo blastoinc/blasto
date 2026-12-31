@@ -33,7 +33,8 @@ footer { font-size:13px; padding:18px 0; justify-content:space-between }
   nav { gap:7px; padding:14px 0 }
   label { display:none }
   select { width:100% }
-  button { flex:1; padding:10px }
+  button { flex:1; padding:10px 4px }
+  #run { padding-inline:6px; white-space:nowrap }
   main { grid-template-columns:100%; grid-template-rows:60% 40%; height:72dvh }
   section+section { border:0; border-top:1px solid var(--line) }
   textarea,pre { padding:12px; font-size:13px }
@@ -47,6 +48,8 @@ footer { font-size:13px; padding:18px 0; justify-content:space-between }
 <nav>
   <label for="preset">Example</label>
   <select id="preset" aria-label="Example"></select>
+  <button disabled id="fmt" title="Show a formatted copy in Output">Format</button>
+  <button disabled id="lint" title="Find indentation and trailing spaces">Lint</button>
   <button disabled id="check">Check</button>
   <button disabled id="test">Test</button>
   <button disabled id="run">▶ &nbsp;Run</button>
@@ -118,7 +121,8 @@ for (const button of buttons) {
         body: JSON.stringify({ source: editor.value }),
       });
       const ok = await showOutput(response);
-      status.textContent = ok ? 'Done' : 'Failed';
+      if (ok && button.id === 'lint') output.textContent = 'No layout issues.';
+      status.textContent = ok ? (button.id === 'fmt' ? 'Preview' : 'Done') : 'Failed';
       if (!ok) status.className = 'failed';
     } catch (error) {
       status.textContent = 'Disconnected';
