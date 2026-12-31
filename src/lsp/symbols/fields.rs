@@ -118,12 +118,13 @@ fn binding<'a>(
             {
                 rows
             }
-            ["=", rows, ".", "find" | "findLast", "(", _] if end == ")" => {
-                // Only the success arm has a record. Skip nested calls
-                // inside the predicate before checking the guard ends.
+            ["=", rows, ".", "shift" | "pop", "(", ")"] if end == ")" && at(i + 7) == end => rows,
+            ["=", rows, ".", "at" | "find" | "findLast", "(", _] if end == ")" => {
+                // Only the success arm has a record. The one position or
+                // predicate may itself contain a call with several arguments.
                 let args = i + 6;
-                let close = args + boundary(&function[args..], &[])?;
-                if at(close) != ")" || at(close + 1) != end {
+                let close = args + boundary(&function[args..], &[","])?;
+                if close == args || at(close) != ")" || at(close + 1) != end {
                     return None;
                 }
                 rows

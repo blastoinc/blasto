@@ -1,0 +1,26 @@
+interface Guest {
+    name: string;
+    seats: u8;
+}
+
+function main(): void {
+    const line: Guest[] = [];
+    line.push({ name: "Mia", seats: 2 });
+    line.push({ name: "Jo", seats: 3 });
+    if (const last = line.at(-1)) {
+        console.log("Last in line: " + last.name);
+    } else {
+        console.log("No one is waiting");
+    }
+    if (const next = line.shift()) {
+        console.log("Welcome, " + next.name);
+        console.log(`Seats needed: ${next.seats}`);
+    } else {
+        console.log("No one is waiting");
+    }
+    if (const cancelled = line.pop()) {
+        console.log("Cancelled: " + cancelled.name);
+    } else {
+        console.log("No one is waiting");
+    }
+}

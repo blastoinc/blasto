@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a guest's fields after reading a list
+
+In [the guest line](examples/next-guest.blasto), `line.at(-1)` finds Jo, `line.shift()` welcomes Mia and `line.pop()` removes Jo. The program ran on native and WASI. The editor used to return no fields at all four uses of a guest. After 0.8.0 the successful branch offers `name` and `seats`, shows their types and links to their declarations.
+
+The editor checks the whole call before using the item type of a named list. The fallback keeps any outer binding. The checks cover a nested position calculation, missing and extra arguments, shadowing and a message with a field inside it. The protocol checks also covered 16 variations with `const`, `let`, explicit list types and lists returned by a local helper. Chained calls and lists without a known item type still need an explicit binding the editor can follow.
+
 ## Serve the earliest due bakery order
 
 The [bakery](examples/jobs/README.md#choose-the-next-order) used to take the first ready record Redis returned. In one run order 16 went first even though order 1 was ready 249 ms earlier. The new poll compares every eligible due time in one read. The smaller numeric ID breaks a tie. The worker keeps the original saved text for the atomic comparison. If another worker changed that order, the poll returns `busy`.
