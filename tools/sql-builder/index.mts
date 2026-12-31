@@ -3,6 +3,11 @@
 type Values = { integer: number, text: string }
 type Schema = Record<string, keyof Values>
 type Column<S> = keyof S & string
+type Page<S> = {
+  readonly orderBy: Column<S>
+  readonly direction?: 'asc' | 'desc'
+  readonly offset?: number
+}
 type Row<S extends Schema> = {
   readonly [K in keyof S]: Values[S[K]]
 }
@@ -53,12 +58,18 @@ export function table<const S extends Schema>(name: string, schema: S) {
       const sql = 'INSERT INTO ' + target + ' (' + columns + ') VALUES (' + names.map(() => '?').join(', ') + ')'
       return { sql: sql + conflict, params: values }
     },
-    select(filter: Partial<Row<S>>, limit: number) {
+    select(filter: Partial<Row<S>>, limit: number, page?: Page<S>) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('Limit must be 1 through 100')
       const { keys, values } = bind(filter, false)
       const where = keys.length ? ' WHERE ' + keys.map(k => column(k) + ' = ?').join(' AND ') : ''
-      const sql = 'SELECT ' + columns + ' FROM ' + target + where + ' LIMIT ?'
-      return { sql, params: [...values, limit] }
+      const select = 'SELECT ' + columns + ' FROM ' + target + where
+      if (page === undefined) return { sql: select + ' LIMIT ?', params: [...values, limit] }
+
+      const { orderBy, direction = 'asc', offset = 0 } = page
+      if (direction !== 'asc' && direction !== 'desc') throw new TypeError('Expected asc or desc direction')
+      if (!Number.isSafeInteger(offset) || offset < 0) throw new RangeError('Expected a nonnegative integer offset')
+      const order = ' ORDER BY ' + column(orderBy) + (direction === 'desc' ? ' DESC' : ' ASC')
+      return { sql: select + order + ' LIMIT ? OFFSET ?', params: [...values, limit, offset] }
     },
     decode(row: unknown): Row<S> {
       const { values } = bind(row, true)
