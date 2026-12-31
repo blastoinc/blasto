@@ -1,0 +1,58 @@
+/// Signed hundredths. A value of 125 means 1.25.
+export interface Decimal {
+    units: i32;
+}
+
+/// Check the range before turning a wider result into a decimal.
+export function fromHundredths(units: i64): Result<Decimal, string> {
+    if (const small = i32(units)) {
+        const value: Decimal = { units: small };
+        return Result.Ok(value);
+    } else {
+        return Result.Err("Decimal out of range.");
+    }
+}
+
+/// Read whole digits and up to two fractional digits, with an optional minus sign.
+export function readDecimal(text: string): Result<Decimal, string> {
+    if (text.length > 12) {
+        return Result.Err("Invalid decimal.");
+    }
+    const negative = text.startsWith("-");
+    const digits = negative ? text.slice(1, 12) : text;
+    const parts: string[] = digits.split(".");
+    const whole = parts[0] ?? "";
+    const fraction = parts[1] ?? "0";
+    if (parts.length > 2 || fraction.length === 0 || fraction.length > 2) {
+        return Result.Err("Invalid decimal.");
+    }
+    if (const amount = u64(whole)) {
+        if (const cents = u32(fraction.padEnd(2, "0"))) {
+            const units = i64(amount) * 100 + i64(cents);
+            return fromHundredths(negative ? -units : units);
+        } else {
+            return Result.Err("Invalid decimal.");
+        }
+    } else {
+        return Result.Err("Invalid decimal.");
+    }
+}
+
+export function addDecimal(left: Decimal, right: Decimal): Result<Decimal, string> {
+    return fromHundredths(i64(left.units) + i64(right.units));
+}
+
+/// Round once to the nearest hundredth, with ties away from zero.
+export function multiplyDecimal(left: Decimal, right: Decimal): Result<Decimal, string> {
+    const product = i64(left.units) * i64(right.units);
+    const adjusted = product < 0 ? product - 50 : product + 50;
+    return fromHundredths(adjusted / 100);
+}
+
+export function decimalText(value: Decimal): string {
+    const sign = value.units < 0 ? "-" : "";
+    const units = Math.abs(i64(value.units));
+    const whole = units / 100;
+    const fraction = (units % 100).toString().padStart(2, "0");
+    return `${sign}${whole}.${fraction}`;
+}

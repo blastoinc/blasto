@@ -1,0 +1,45 @@
+import { Decimal, addDecimal, multiplyDecimal, decimalText } from "./decimal.blasto";
+
+export interface Money {
+    currency: string;
+    amount: Decimal;
+}
+
+/// These currencies use two decimal places.
+export function supportedCurrency(code: string): boolean {
+    return code === "USD" || code === "GBP" || code === "EUR";
+}
+
+export function inCurrency(code: string, amount: Decimal): Result<Money, string> {
+    if (!supportedCurrency(code)) {
+        return Result.Err("Unsupported currency.");
+    }
+    const value: Money = { currency: code, amount: amount };
+    return Result.Ok(value);
+}
+
+/// Combine two amounts only when the currency codes match.
+export function addMoney(left: Money, right: Money): Result<Money, string> {
+    if (left.currency !== right.currency) {
+        return Result.Err("Different currencies.");
+    }
+    return match (addDecimal(left.amount, right.amount)) {
+        Result.Ok(total) => inCurrency(left.currency, total),
+        Result.Err(reason) => Result.Err(reason),
+    };
+}
+
+/// Multiply a unit price by a decimal quantity.
+export function lineTotal(price: Money, quantity: Decimal): Result<Money, string> {
+    return match (multiplyDecimal(price.amount, quantity)) {
+        Result.Ok(total) => inCurrency(price.currency, total),
+        Result.Err(reason) => Result.Err(reason),
+    };
+}
+
+export function moneyText(value: Money): string {
+    if (!supportedCurrency(value.currency)) {
+        return "Unsupported currency.";
+    }
+    return value.currency + " " + decimalText(value.amount);
+}

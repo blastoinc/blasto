@@ -1,0 +1,24 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "apple-pickup",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Quote a bag of apples and give the pickup date and time.",
+  "runtime": ["Blasto native command", "WASI preview 1 command"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the six input arguments in order and print one ticket per successful order."]
+  },
+  "invariants": [
+    { "id": "date", "rule": "Accept Gregorian calendar years 1 to 9999, months 1 to 12 and real days. A year divisible by 4 is leap unless divisible by 100 but not 400.", "severity": "must" },
+    { "id": "time", "rule": "Use a 24-hour clock with minutes 0 through 59. Add signed whole minutes using 1440 minutes per day. Reject results outside the calendar.", "severity": "must" },
+    { "id": "decimal", "rule": "Read at most 12 characters with an optional leading minus, digits and an optional decimal point with one or two digits. Store signed 32-bit hundredths. Reject overflow. Round products once to hundredths with ties away from zero.", "severity": "must" },
+    { "id": "currency", "rule": "Support USD, EUR and GBP. Keep the currency on each amount and reject mixed or unsupported currencies.", "severity": "must" },
+    { "id": "order", "rule": "Charge USD 2.50 per kilogram for a positive weight. Round the apples first, then add USD 0.50 for packing. Offer pickup 35 minutes later. Print no ticket on failure.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

@@ -82,6 +82,10 @@ The [workshop](examples/booking/README.md) uses generated types, two SQLite work
 
 [Studio notes](examples/chat/README.md) uses Blasto to check short notes, a local WebSocket to accept them and an event stream to replay them. Five rule tests passed on native and WASI. Six host tests check limits, origin, replay and storage failures. Two Chromium tabs resumed after a restart with the draft intact. This demo has no account checks. Optional storage keeps up to 20 notes in plain text on one computer.
 
+## Print a pickup time and total
+
+The [pickup libraries](examples/calendar-money/README.md) cover Gregorian dates, whole minutes, signed hundredths and USD, EUR and GBP. Both targets passed 64 tests with matching call counts. The release builds agreed with 16 independent Python calculations and six invalid cases each. Time zones and currency conversion remain outside the example.
+
 ## Check streamed text as it arrives
 
 The [tea card](tools/async-js/README.md) checks a simulated reply in Blasto. JavaScript handles promises, UTF-8 decoding, cancellation and display. Offline npm installation, strict TypeScript, Node.js and Chromium tests cover late results, failed callbacks, limits and recovery. No model or external service is involved.
