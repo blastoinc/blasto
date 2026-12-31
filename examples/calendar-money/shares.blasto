@@ -1,0 +1,37 @@
+import { Decimal, readDecimal } from "./decimal.blasto";
+import { Money, supportedCurrency, moneyText } from "./money.blasto";
+
+/// Give the first guests one extra cent each until all cents are accounted for.
+export function splitMoney(total: Money, guests: u8): Result<Money[], string> {
+    if (!supportedCurrency(total.currency)) {
+        return Result.Err("Unsupported currency.");
+    }
+    if (guests === 0) {
+        return Result.Err("Choose at least one guest.");
+    }
+    const even = total.amount.units / i32(guests);
+    const remainder = total.amount.units % i32(guests);
+    const leftover = remainder < 0 ? -remainder : remainder;
+    const step: i32 = remainder < 0 ? -1 : 1;
+    let shares: Money[] = [];
+    for (let i: u8 = 0; i < guests; i++) {
+        const extra = i32(i) < leftover ? step : 0;
+        const share: Money = { currency: total.currency, amount: { units: even + extra } };
+        shares.push(share);
+    }
+    return Result.Ok(shares);
+}
+
+/// Format one line per guest, keeping any leftover cents in the first shares.
+export function splitReceipt(currency: string, amount: string, guests: u8): Result<string, string> {
+    match (readDecimal(amount)) {
+        Result.Err(reason) => { return Result.Err(reason); }
+        Result.Ok(value) => {
+            const total: Money = { currency: currency, amount: value };
+            return match (splitMoney(total, guests)) {
+                Result.Ok(shares) => Result.Ok(shares.map(moneyText).join("\n")),
+                Result.Err(reason) => Result.Err(reason),
+            };
+        }
+    }
+}

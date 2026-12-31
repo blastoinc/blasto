@@ -68,9 +68,57 @@ def check_command(command):
         expect(arguments, 1, "", reason + "\n")
 
 
+def splits():
+    # Divide integer cents. Keep the minus sign off zero shares.
+    for code, amount in [
+        ("USD", "3.63"), ("GBP", "-3.63"), ("EUR", "0.02"), ("GBP", "-0.02"),
+        ("USD", "0"), ("EUR", "21474836.47"), ("USD", "-21474836.48"),
+    ]:
+        total = int(Decimal(amount) * 100)
+        for guests in [1, 2, 3, 7, 255]:
+            base, extra = divmod(abs(total), guests)
+            sign = -1 if total < 0 else 1
+            parts = [sign * (base + (i < extra)) for i in range(guests)]
+            lines = [f"{code} {Decimal(part) / 100:.2f}" for part in parts]
+            yield [code, amount, guests], {"text": "\n".join(lines), "error": ""}
+
+    for arguments, reason in [
+        (["USD", "3.63", 0], "Choose at least one guest."),
+        (["JPY", "3.63", 2], "Unsupported currency."),
+        (["EUR", "", 3], "Invalid decimal."),
+        (["USD", "3.633", 2], "Invalid decimal."),
+        (["GBP", "-21474836.49", 2], "Decimal out of range."),
+        (["USD", "21474836.48", 2], "Decimal out of range."),
+    ]:
+        yield arguments, {"text": "", "error": reason}
+
+
+def check_splits(folder):
+    source = HERE / "split.blasto"
+    compile_with("check", source)
+    cases = list(splits())
+    for flags, name in [((), "split.exe" if os.name == "nt" else "split"), (WASI, "split.wasm")]:
+        compile_with("test", source, *flags)
+        output = folder / name
+        compile_with("build", source, "--release", *flags, "-o", output)
+        command = [output] if not flags else ["node", "--no-warnings", HERE.parents[1] / "tests" / "wasi.mjs", output]
+        for args, expected in cases:
+            r = subprocess.run([*command, *map(str, args)], text=True, capture_output=True, timeout=30)
+            text, error = expected["text"], expected["error"]
+            want = (1, "", error + "\n") if error else (0, text + "\n", "")
+            if (r.returncode, r.stdout, r.stderr) != want:
+                raise AssertionError((r, want))
+    print(f"Both commands matched {len(cases)} split receipts and errors.")
+    kit = folder / "browser"
+    compile_with("build", source, "--release", "--emit=browser", "--function", "receipt", "-o", kit)
+    subprocess.run(["node", HERE / "check-shares.mjs", kit], input=json.dumps(cases),
+                   text=True, check=True, timeout=60)
+
+
 def main():
     check_tests()
     with tempfile.TemporaryDirectory(prefix="apple-shop-") as directory:
+        check_splits(Path(directory))
         native = Path(directory) / ("shop.exe" if os.name == "nt" else "shop")
         wasm = Path(directory) / "shop.wasm"
         build = ("build", HERE / "main.blasto", "--release")
