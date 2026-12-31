@@ -1,0 +1,29 @@
+import { splitReceipt } from "./shares.blasto";
+
+export interface Receipt {
+    text: string;
+    error: string;
+}
+
+/// Share the same plain text with a browser and the command line.
+export function receipt(currency: string, amount: string, guests: u8): Receipt {
+    match (splitReceipt(currency, amount, guests)) {
+        Result.Ok(text) => { return { text: text, error: "" }; }
+        Result.Err(reason) => { return { text: "", error: reason }; }
+    }
+}
+
+test(receipt("USD", "3.63", 2).text === "USD 1.82\nUSD 1.81");
+test(receipt("USD", "3.63", 0).error === "Choose at least one guest.");
+
+function main(currency: string, amount: string, guests: u8): void {
+    const bill = receipt(currency, amount, guests);
+    match (bill.error) {
+        "" => { console.log(bill.text); }
+        "Invalid decimal." => { fail("Invalid decimal."); }
+        "Decimal out of range." => { fail("Decimal out of range."); }
+        "Unsupported currency." => { fail("Unsupported currency."); }
+        "Choose at least one guest." => { fail("Choose at least one guest."); }
+        _ => { fail("Cannot split this amount."); }
+    }
+}

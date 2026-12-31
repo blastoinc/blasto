@@ -3,9 +3,9 @@
   "kind": "service",
   "service": "apple-pickup",
   "repo": "blastoinc/blasto",
-  "revision": 1,
+  "revision": 2,
   "purpose": "Quote a bag of apples and give the pickup date and time.",
-  "runtime": ["Blasto native command", "WASI preview 1 command"],
+  "runtime": ["Blasto native command", "WASI preview 1 command", "Browser Wasm receipt"],
   "compatibility": {
     "policy": "additive-only",
     "min_client_api_version": "v1",
@@ -17,6 +17,7 @@
     { "id": "time", "rule": "Use a 24-hour clock with minutes 0 through 59. Add signed whole minutes using 1440 minutes per day. Reject results outside the calendar.", "severity": "must" },
     { "id": "decimal", "rule": "Read at most 12 characters with an optional leading minus, digits and an optional decimal point with one or two digits. Store signed 32-bit hundredths. Reject overflow. Round products once to hundredths with ties away from zero.", "severity": "must" },
     { "id": "currency", "rule": "Support USD, EUR and GBP. Keep the currency on each amount and reject mixed or unsupported currencies.", "severity": "must" },
+    { "id": "split", "rule": "Split a supported amount among 1 to 255 guests. Keep the currency, preserve the signed total in whole cents and distribute remaining cents to the first guests in order. Shares differ by at most one cent. Splitting USD 3.63 between two guests gives USD 1.82 and USD 1.81. Reject zero guests and invalid amounts.", "severity": "must" },
     { "id": "order", "rule": "Charge USD 2.50 per kilogram for a positive weight. Round the apples first, then add USD 0.50 for packing. Offer pickup 35 minutes later. Print no ticket on failure.", "severity": "must" }
   ],
   "provides": [],

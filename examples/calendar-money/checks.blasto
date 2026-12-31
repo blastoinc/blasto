@@ -1,6 +1,7 @@
 import { CalendarDate, ClockTime, Moment, addMinutes, momentText } from "./calendar.blasto";
 import { Decimal, readDecimal, decimalText, multiplyDecimal } from "./decimal.blasto";
 import { Money, addMoney, lineTotal, moneyText } from "./money.blasto";
+import { splitReceipt } from "./shares.blasto";
 
 function shifted(year: u16, month: u8, day: u8, hour: u8, minute: u8, offset: i32): string {
     const date: CalendarDate = { year: year, month: month, day: day };
@@ -103,6 +104,20 @@ function lineLabel(code: string, cents: i32, weight: i32): string {
 test(lineLabel("USD", 250, 125) === "USD 3.13");
 test(lineLabel("EUR", -250, 125) === "EUR -3.13");
 test(lineLabel("JPY", 100, 125) === "Unsupported currency.");
+
+function shareLabel(currency: string, amount: string, guests: u8): string {
+    return match (splitReceipt(currency, amount, guests)) {
+        Result.Ok(text) => text,
+        Result.Err(reason) => reason,
+    };
+}
+
+test(shareLabel("USD", "3.63", 2) === "USD 1.82\nUSD 1.81");
+test(shareLabel("GBP", "-0.02", 3) === "GBP -0.01\nGBP -0.01\nGBP 0.00");
+test(shareLabel("EUR", "0", 2) === "EUR 0.00\nEUR 0.00");
+test(shareLabel("USD", "1.00", 0) === "Choose at least one guest.");
+test(shareLabel("JPY", "3.63", 2) === "Unsupported currency.");
+test(shareLabel("USD", "1.234", 2) === "Invalid decimal.");
 
 function main(): void {
     console.log(combined("EUR", 10, "EUR", 20));

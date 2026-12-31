@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Split a ticket or a refund in whole cents
+
+[Share a USD 3.63 lunch](examples/calendar-money/README.md#split-the-ticket) between two guests. They pay USD 1.82 and USD 1.81 in order. The [helper](examples/calendar-money/shares.blasto) also puts any leftover refund cents on the first shares. It supports 1 to 255 guests and the shop’s two-decimal currencies.
+
+The [checks](examples/calendar-money/check.py) compare 35 receipts and six errors on native, WASI and the browser module under Node. The browser module also splits both signed amount limits across every supported group size.
+
 ## Use the lunch menu’s limits in React
 
 The [quote form](examples/react-quote/README.md) reads numeric input limits from the [generated client](tools/http-client/README.md#use-the-api-limits-in-a-form). Lowering the extra charge limit to 100 cents in a copy of the menu used to leave the field at 200 after rebuilding. The browser check now expects 100, enters 101 and verifies the updated message and absence of a request.

@@ -20,6 +20,44 @@ export BLASTO="$PWD/target/release/blasto"
 
 Give the year, month, day, hour, minute and weight in kilograms, in that order. The command above prints the ticket at the top of this page. Change the year to 2027 and the command reports **Invalid date or time.** It exits with status 1 and prints no ticket. Try `2026 12 31 23 25 2` to get `USD 5.50 | Pickup 2027-01-01 00:00`.
 
+## Split the ticket
+
+Two friends share the USD 3.63 ticket. The first pays USD 1.82 and the second pays USD 1.81. Run this command from the same terminal.
+
+```sh
+"$BLASTO" run examples/calendar-money/split.blasto -- USD 3.63 2
+```
+
+```text
+USD 1.82
+USD 1.81
+```
+
+Try `GBP -0.02 3` for a refund. The first two guests each get one penny back. The last share is zero. The [command](split.blasto) accepts a currency, a decimal amount and 1 to 255 guests. It only prints the shares.
+
+The [split helper](shares.blasto) divides whole cents and puts the extra cents on the first shares in guest order. A refund uses the same order. Keep that order fixed when showing the receipt again. An unsupported currency, malformed amount or zero guests returns an error.
+
+### Show the shares on a web page
+
+Build the [browser module](../../docs/language/cli.md#check-browser-calls-with-typescript) in a fresh directory.
+
+```sh
+rustup target add wasm32-wasip1
+"$BLASTO" build examples/calendar-money/split.blasto --release --emit=browser --function receipt -o target/receipt
+```
+
+Serve the generated files beside your page on the same origin. In a JavaScript module beside `blasto.mjs`, pass the amount as text. The [browser check](check-shares.mjs) uses the same entry point.
+
+```js
+import { Blasto } from './blasto.mjs'
+
+const { receipt } = await Blasto.load()
+const bill = receipt('USD', '3.63', 2)
+console.log(bill.error || bill.text)
+```
+
+A successful reply has one line per guest and an empty error. For an invalid amount, currency or zero guests, the text is empty and the error explains why. The browser adapter rejects guest counts outside the unsigned byte range before calling Blasto.
+
 ## Reuse a calculation
 
 Copy the libraries you need into your app folder. Keep [decimal.blasto](decimal.blasto) beside [money.blasto](money.blasto). Follow the [named imports](../../docs/language/syntax.md#import-a-local-calculation) at the top of the shop. The library functions that can fail during arithmetic return [a Result](../../docs/language/types.md#handle-a-missing-value-or-a-failed-calculation). Match both `Result.Ok(value)` and `Result.Err(reason)`.
@@ -29,6 +67,7 @@ Copy the libraries you need into your app folder. Keep [decimal.blasto](decimal.
 | [calendar.blasto](calendar.blasto) | `CalendarDate` holds a year, month and day. `ClockTime` holds an hour and minute. `Moment` pairs the two. Use `validDate`, `validTime`, `monthLength`, `daysThroughYear`, `addMinutes` and `momentText`. |
 | [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `multiplyDecimal` and `decimalText`. |
 | [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `lineTotal` and `moneyText`. |
+| [shares.blasto](shares.blasto) | `splitMoney` returns one `Money` value per guest. `splitReceipt` formats the lines for display. Both return a `Result`. |
 
 **Calendar.** Use Gregorian dates in years 1 through 9999 and times from 00:00 through 23:59. February has 29 days in 2000 and 28 days in 1900. A signed `i32` offset moves a moment forward or backward by whole minutes. Each day has 1,440 minutes. Use a single fixed time basis. Time zones, daylight saving transitions and leap seconds are outside this example. See [blasto:time](../../docs/language/core-modules.md#dates-and-time) for a UTC clock and ISO timestamps.
 
@@ -45,4 +84,6 @@ rustup target add wasm32-wasip1
 python3 -I examples/calendar-money/check.py
 ```
 
-The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for eight shop tests and 56 [library tests](checks.blasto). It builds both release commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
+The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for eight shop tests and 62 [library tests](checks.blasto). It builds the native and WASI commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
+
+The split example adds two inline tests. The runner checks 35 receipts and six errors against independent Python calculations on native, WASI and the browser module under Node. It exercises both signed amount limits for each guest count from 1 through 255 in the browser module.
