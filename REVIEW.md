@@ -46,6 +46,10 @@ Linux checks built both Android archives, the iPhone archive and both simulator 
 
 The [Flutter example](examples/flutter/README.md) passed 606 prices in the Dart VM and again in a compiled program. Widget tests checked zero cents, disposal and a failed load. The Linux x86-64 release app ran under Xvfb with keyboard and pointer input. Removing the library disabled the control. Verify screen reader support and other systems separately.
 
+## Pass a first name to a greeting
+
+The [offline identity example](examples/oidc-local/README.md) uses PyJWT and synthetic replies. Four host tests cover twelve cases and check the data passed to Blasto. Two greeting tests passed on native and WASI. The sample has no sign-in flow, account permissions or token storage.
+
 ## Call a native helper from Python, Java and C#
 
 The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. The desktop package also passed all five tests under Xvfb, including keyboard input. These adapters cover the example signature. Other signatures and operating systems need separate checks.
