@@ -1332,3 +1332,77 @@ function main(): void {}"#;
         .is_null());
     assert!(server.request(4, "textDocument/definition", pos).is_null());
 }
+
+#[test]
+fn editor_restores_outer_fields_after_a_callback() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///callback.blasto";
+    let text = r#"interface Order { units: u32; }
+function show(order: Order): void {
+    const totals = [1].map(order => order + 1);
+    console.log(order.units);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "units);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items[0]["label"], "units");
+    let help = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(help["contents"]["value"], "units: u32");
+    let location = server.request(4, "textDocument/definition", pos);
+    assert_eq!(
+        location["range"]["start"],
+        on(uri, text, "units")["position"]
+    );
+}
+
+#[test]
+fn editor_limits_shadowing_to_the_current_expression_or_block() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shadow.blasto";
+    let text = r#"interface Order { units: u32; }
+function show(order: Order): void {
+    const prices = rows.map(order => tax(1, order.inMap)); order.afterMap;
+    const total = rows.reduce((order, row) => order.inReduce, order.seed);
+    const add = (order: u32): u32 => { return order.inClosure; }; order.afterClosure;
+    for (const order of rows) { order.inLoop; } order.afterLoop;
+    for (const [i, order] of rows.entries()) { order.inEntries; } order.afterEntries;
+    if (const order = find()) { order.inGuard; } order.afterGuard;
+    return match (reply) {
+        Reply.Found(order,) if (order.inTest) => tax(1, order.inArm),
+        Reply.Missing => order.nextArm,
+    };
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    for suffix in [
+        "inMap",
+        "afterMap",
+        "inReduce",
+        "seed",
+        "inClosure",
+        "afterClosure",
+        "inLoop",
+        "afterLoop",
+        "inEntries",
+        "afterEntries",
+        "inGuard",
+        "afterGuard",
+        "inTest",
+        "inArm",
+        "nextArm",
+    ] {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        if suffix.starts_with("in") {
+            assert_eq!(items, json!([]), "{suffix}");
+        } else {
+            assert_eq!(items[0]["label"], "units", "{suffix}");
+        }
+    }
+}

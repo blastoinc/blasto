@@ -42,7 +42,12 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
                 }
             }
             word if word == name && matches!(at(i - 1), "let" | "const") => {
-                // A guard or loop binding has its own scope. Avoid guessing.
+                if i >= 2 && at(i - 2) == "(" {
+                    if inside_body(&function[i + 1..]) {
+                        return None;
+                    }
+                    continue;
+                }
                 if i < 2 || !matches!(at(i - 2), ";" | "{" | "}") {
                     return None;
                 }
@@ -62,15 +67,49 @@ pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a
     })
 }
 
-// Avoid guessing the type inside an arrow, a match arm or a loop
-// that introduces the same name. The tokenizer splits => into two tokens.
+// These slices stop at the receiver. A closing delimiter at depth zero
+// ends the containing group. Only a top-level comma or semicolon ends
+// an expression, so tax(1, order.units) stays inside its callback.
+fn boundary(words: &[Token<'_>], expression: bool) -> Option<usize> {
+    let mut depth = 0usize;
+    for (i, token) in words.iter().enumerate() {
+        match token.text {
+            "(" | "[" | "{" => depth += 1,
+            ")" | "]" | "}" if depth == 0 => return Some(i),
+            ")" | "]" | "}" => depth -= 1,
+            "," | ";" if depth == 0 && expression => return Some(i),
+            _ => {}
+        }
+    }
+    None
+}
+
+// A loop or guard binding is visible only inside the following block.
+fn inside_body(words: &[Token<'_>]) -> bool {
+    let Some(close) = boundary(words, false) else {
+        return false;
+    };
+    words[close].text == ")"
+        && words.get(close + 1).is_some_and(|w| w.text == "{")
+        && boundary(&words[close + 2..], false).is_none()
+}
+
 fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
     let at = |i: usize| words.get(i).map_or("", |t| t.text);
+    let active = |start| boundary(&words[start..], true).is_none();
     if at(i + 1) == "=" && at(i + 2) == ">" {
-        return true;
+        return active(i + 3);
     }
     if !matches!(at(i - 1), "(" | "," | "[") {
         return false;
+    }
+    if at(i + 1) == ":" {
+        // A typed local arrow declares its result after the parameter list.
+        let Some(close) = boundary(&words[i + 2..], false) else {
+            return false;
+        };
+        let end = i + 2 + close;
+        return at(end) == ")" && at(end + 1) == ":" && active(end + 2);
     }
     let mut end = i + 1;
     while at(end) == "," && at(end + 1).starts_with(super::identifier) {
@@ -81,9 +120,9 @@ fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
         end += 1;
     }
     match at(end) {
-        ":" => true,
-        "]" => at(end + 1) == "of",
-        ")" => at(end + 1) == "if" || (at(end + 1) == "=" && at(end + 2) == ">"),
+        "]" if at(end + 1) == "of" => inside_body(&words[end + 2..]),
+        ")" if at(end + 1) == "if" => active(end + 2),
+        ")" if at(end + 1) == "=" && at(end + 2) == ">" => active(end + 3),
         _ => false,
     }
 }
