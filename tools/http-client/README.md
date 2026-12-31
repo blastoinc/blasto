@@ -58,9 +58,20 @@ const guests = integerLimits('quote', 'body', 'guests')
 console.log(guests.min, guests.max) // 0 255
 ```
 
-Pass the operation name, `query` or `body`, and a direct integer field. TypeScript checks the names. JavaScript gets a `TypeError` for an unknown operation, a missing field or a non-integer schema. Nested paths, lists and nullable fields are outside this helper.
+Pass the operation name, `query` or `body`, and the field names in order. TypeScript checks each step. JavaScript gets a `TypeError` for an unknown operation, a missing field or a path that does not end at an integer.
 
 Each call returns a fresh pair. In [the React form](../../examples/react-quote/app.tsx), the guest count starts at one even though a `u8` allows zero. Changing the form limits leaves the client’s request checks in place. Always enforce the API rules on the server too.
+
+### Read the count for each snack
+
+Each snack in the [bag example](test.mjs) allows a count from 0 to 255. With the client generated for that test, use `'*'` for one list step. All items share the same limits.
+
+```ts
+const count = integerLimits('store', 'body', 'snacks', '*', 'count')
+console.log(count.min, count.max) // 0 255
+```
+
+For a single nested object, use the field names directly. For example, `integerLimits('store', 'body', 'sample', 'discount')` gives 0 through 65535. No sample order or list index is needed. Optional or nullable fields still allow omission or null according to the API. The limits describe the value when it is an integer.
 
 ## Handle limits and failures
 
@@ -89,4 +100,4 @@ Use the [framework browser setup](../../examples/frameworks/compat/README.md#run
 node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc --browsers
 ```
 
-The [browser check](../../examples/frameworks/compat/http.mjs) supplies the local page, generated scripts and Wasm file. Each browser sends one PUT to the running Blasto server. Chromium, Firefox and WebKit must receive a 200 reply and get the original bag back after another Wasm call. Chromium needs its sandbox available.
+The [browser check](../../examples/frameworks/compat/http.mjs) supplies the local page, generated scripts and Wasm file. Each browser rejects a count of 256 locally. It sends one PUT with counts of 0 and 255 to the running Blasto server. Chromium, Firefox and WebKit must receive a 200 reply and get the original bag back after another Wasm call. Chromium needs its sandbox available.

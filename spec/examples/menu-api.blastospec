@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 2,
+  "revision": 3,
   "purpose": "Keep the original menu total available while new clients request a named quote.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
@@ -15,6 +15,7 @@
   "invariants": [
     { "id": "price", "rule": "Each lunch costs 500 cents. Two lunches cost 1000 cents.", "severity": "must" },
     { "id": "limits", "rule": "Expose the extra query range from 0 through 200 and the guests body range from 0 through 255 to generated TypeScript clients. The React form requires at least one lunch. After client regeneration use the new extra range in both the control and the local error message.", "severity": "must" },
+    { "id": "nested-limits", "rule": "In the client test fixture, follow named fields and one * per list to read integer limits. Optional and nullable fields keep their numeric bounds. Accept snack counts of 0 and 255. Reject 256 before sending and reject paths that do not end at an integer.", "severity": "must" },
     { "id": "quote", "rule": "Add extra once, from 0 through 200 cents. Use Guest when note is missing. Two lunches with 50 extra cost 1050 cents.", "severity": "must" }
   ],
   "provides": [

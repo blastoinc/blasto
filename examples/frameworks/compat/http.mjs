@@ -30,14 +30,17 @@ export async function checkBrowserClient(t, dir, origin, bag) {
       await page.goto(origin + '/')
       const result = await page.evaluate(async input => {
         const { Blasto } = await import('/browser/blasto.mjs')
-        const { createClient } = await import('/v2.mjs')
+        const { createClient, integerLimits } = await import('/v2.mjs')
         const local = await Blasto.load()
         const call = createClient(location.origin)
+        const { min, max } = integerLimits('store', 'body', 'snacks', '*', 'count')
+        const bad = { ...input, snacks: [{ name: 'Tea', count: max + 1 }] }
+        const rejected = await call('store', { body: bad }).then(() => false, e => e instanceof TypeError)
         const saved = await call('store', { body: local.pack(input) })
-        return local.pack(saved.result)
+        return { bag: local.pack(saved.result), min, max, rejected }
       }, bag)
       assert.deepEqual(statuses, [200])
-      assert.deepEqual(result, bag)
+      assert.deepEqual(result, { bag, min: 0, max: 255, rejected: true })
       t.diagnostic(engine.name() + ' ' + browser.version() + ' returned the same bag')
     } finally {
       await browser.close()
