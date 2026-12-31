@@ -16,7 +16,13 @@ npm start
 
 Open the printed loopback address. Stop both servers with Ctrl+C. The first build may need to download Rust dependencies for the HTTP server. Once the dependencies are cached, set `CARGO_NET_OFFLINE=true` to run offline.
 
-The [local host](server.mjs) serves the bundled page and starts the native menu API on a second loopback port. The compiler checks all three expected routes. The server allows the page’s exact origin for [cross-origin requests](../../docs/language/web.md#allow-a-browser-origin). Anyone with access to those local ports can call these public routes. Use fictional names on a trusted machine.
+The [local host](server.mjs) serves the bundled page and starts the native menu API on a second loopback port. The compiler checks all four expected routes. The server allows the page’s exact origin for [cross-origin requests](../../docs/language/web.md#allow-a-browser-origin). Anyone with access to those local ports can call these public routes. Use fictional names on a trusted machine.
+
+## Find a drink
+
+Type `café` under **Find a drink** and press Enter. The menu returns **Café latte**. Try `tea` for **Mint tea** or `soda` for **No match**. Editing the term clears the answer and cancels any pending search. A search leaves the lunch quote alone.
+
+The form reads the maximum from `queryByteLimit('drink', 'term')`. It counts UTF-8 bytes with `TextEncoder`. One 🍵 takes four bytes. Fifteen fit the current 60-byte limit. Add one letter and the form asks for a shorter search before sending anything. A blank search stays on the page too. Search terms travel in the URL, so keep private details out.
 
 ## Follow a quote
 
@@ -41,7 +47,9 @@ npm test
 
 To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) lower the extra charge limit to 100 cents in a temporary copy. They detect the stale client, rebuild the form with the new client and check that 101 cents shows the updated message without sending a request. A second copy caps the extra charge at 25 cents. The initial value drops from 50 to 25 to fit. Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
 
-To repeat the quote and limit checks in Firefox and Playwright WebKit, run these commands from the same folder.
+The search checks also regenerate a menu with a four-byte limit. One 🍵 fits. Adding a letter disables the button. A separate check holds a request while a second search finishes and checks that the older reply cannot replace the answer.
+
+To repeat the quote, search and limit checks in Firefox and Playwright WebKit, run these commands from the same folder.
 
 ```sh
 npx playwright install firefox webkit

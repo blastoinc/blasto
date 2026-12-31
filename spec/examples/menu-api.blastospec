@@ -3,8 +3,8 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 3,
-  "purpose": "Keep the original menu total available while new clients request a named quote.",
+  "revision": 4,
+  "purpose": "Keep the original menu total available while new clients request a named quote or find a drink.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
     "policy": "additive-only",
@@ -16,6 +16,7 @@
     { "id": "price", "rule": "Each lunch costs 500 cents. Two lunches cost 1000 cents.", "severity": "must" },
     { "id": "limits", "rule": "Expose the extra query range from 0 through 200 and the guests body range from 0 through 255 to generated TypeScript clients. The React form requires at least one lunch. After client regeneration use the new extra range in both the control and the local error message.", "severity": "must" },
     { "id": "nested-limits", "rule": "In the client test fixture, follow named fields and one * per list to read integer limits. Optional and nullable fields keep their numeric bounds. Accept snack counts of 0 and 255. Reject 256 before sending and reject paths that do not end at an integer.", "severity": "must" },
+    { "id": "drink", "rule": "GET /v2/drinks accepts a single term up to 60 decoded UTF-8 bytes. Return Mint tea for tea, Café latte for café and No match for soda. Expose this limit to the React form through queryByteLimit. Editing the input clears the last answer and cancels any pending search. Never submit an empty, whitespace-only or oversized search from the form.", "severity": "must" },
     { "id": "quote", "rule": "Add extra once, from 0 through 200 cents. Use Guest when note is missing. Two lunches with 50 extra cost 1050 cents.", "severity": "must" }
   ],
   "provides": [
@@ -70,6 +71,24 @@
             "extra": { "type": "integer", "required": true, "description": "Query parameter in cents" }
           },
           "response_fields": { "quote": { "type": "object", "description": "The name and total cents" } }
+        }
+      ]
+    },
+    {
+      "id": "menu.drink",
+      "api_version": "v2",
+      "capabilities": ["drink.read"],
+      "envelope": { "success_fields": ["drink"], "error_fields": ["error"], "content_type": "application/json" },
+      "compatibility": { "additive_only": true, "defaults_for_missing_fields": true },
+      "endpoints": [
+        {
+          "method": "GET",
+          "path": "/v2/drinks",
+          "auth": "none",
+          "request_fields": {
+            "term": { "type": "string", "required": true, "description": "Query parameter with a 60-byte UTF-8 limit" }
+          },
+          "response_fields": { "drink": { "type": "string" } }
         }
       ]
     }

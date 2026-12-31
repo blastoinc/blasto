@@ -52,7 +52,14 @@ function other(): u8 { return 1; }
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
-import { createClient, integerLimits, type RequestFor, type ResponseFor } from './v2.mjs'
+import { createClient, integerLimits, queryByteLimit, type RequestFor, type ResponseFor } from './v2.mjs'
+const maxText: number = queryByteLimit('search', 'term')
+// @ts-expect-error extra is a number
+queryByteLimit('quote', 'extra')
+// @ts-expect-error note is in a request body
+queryByteLimit('quote', 'note')
+// @ts-expect-error unknown field
+queryByteLimit('search', 'value')
 const extra: number = integerLimits('quote', 'query', 'extra').max
 const guests: number = integerLimits('quote', 'body', 'guests').min
 // @ts-expect-error this field belongs to the body
@@ -115,6 +122,12 @@ console.log(response.total)
   const load = version => import(pathToFileURL(join(dir, version + '.mjs')))
   const v1 = await load('v1')
   const v2 = await load('v2')
+  assert.equal(v2.queryByteLimit('search', 'term'), 16)
+  assert.equal(v2.queryByteLimit('drink', 'term'), 60)
+  assert.throws(() => v1.queryByteLimit('drink', 'term'), /Unknown operation/)
+  assert.throws(() => v2.queryByteLimit('quote', 'extra'), /text query/)
+  assert.throws(() => v2.queryByteLimit('search', 'constructor'), /text query/)
+  assert.throws(() => v2.queryByteLimit('search', ['term']), /text query/)
   const guests = v1.integerLimits('estimate', 'body', 'guests')
   assert.deepEqual(guests, { min: 0, max: 255 })
   guests.max = 1

@@ -48,6 +48,29 @@ export function integerLimits(name: keyof Operations, ...path: string[]) {
   return { min: field.minimum, max: field.maximum }
 }
 
+type TextQueryKey<T> = T extends { query: infer Q }
+  ? { [K in keyof Q]: Q[K] extends string ? K : never }[keyof Q]
+  : never
+
+// The limit applies to the decoded UTF-8 text before form encoding.
+export function queryByteLimit<K extends keyof Operations>(
+  name: K, field: TextQueryKey<RequestFor<NoInfer<K>>>
+): number
+export function queryByteLimit(name: keyof Operations, field: string): number {
+  if (!Object.hasOwn(routes, name)) throw new TypeError('Unknown operation')
+  const input: Schema = routes[name]!.input
+  if ('type' in input && input.type === 'object') {
+    const query = input.properties.query
+    if (typeof field === 'string' && query && 'type' in query && query.type === 'object' && Object.hasOwn(query.properties, field)) {
+      const value = query.properties[field]!
+      if ('type' in value && value.type === 'string' && value['x-maxBytes'] !== undefined) {
+        return value['x-maxBytes']
+      }
+    }
+  }
+  throw new TypeError('Expected a text query field')
+}
+
 // Validate the actual wire value, including integer widths absent from number.
 function valid(s: Schema, value: unknown): boolean {
   if ('anyOf' in s) return s.anyOf.some(option => valid(option, value))

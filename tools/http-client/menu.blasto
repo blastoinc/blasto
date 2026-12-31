@@ -14,6 +14,27 @@ function quote(extra: u32, order: Lunch): Quote {
     return { name: order.note ?? "Guest", cents: estimate(order) + extra };
 }
 
+/// Find a drink by part of its name.
+@GET("/v2/drinks", "drink", term.bytes() <= 60)
+function drink(term: string): string {
+    const word = term.trim().toLowerCase();
+    if (word === "") {
+        return "Enter a name";
+    }
+    if ("mint tea".includes(word)) {
+        return "Mint tea";
+    }
+    if ("café latte".includes(word)) {
+        return "Café latte";
+    }
+    return "No match";
+}
+
+test(drink("TEA") === "Mint tea");
+test(drink("café") === "Café latte");
+test(drink("") === "Enter a name");
+test(drink("soda") === "No match");
+
 test(estimate({ guests: 2 }) === 1000);
 function main(): void {
     const meal: Lunch = { guests: 2 };
