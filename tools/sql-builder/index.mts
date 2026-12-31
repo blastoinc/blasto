@@ -1,0 +1,68 @@
+// A deliberately small SQLite vocabulary. Only schema names enter the SQL.
+// Every value, including a page limit, is a separate positional parameter.
+type Values = { integer: number, text: string }
+type Schema = Record<string, keyof Values>
+type Column<S> = keyof S & string
+type Row<S extends Schema> = {
+  readonly [K in keyof S]: Values[S[K]]
+}
+
+function quote(name: string) {
+  if (typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,62}$/.test(name)) {
+    throw new TypeError('Expected a simple SQL identifier')
+  }
+  return '"' + name + '"'
+}
+
+export function table<const S extends Schema>(name: string, schema: S) {
+  const target = quote(name)
+  const fields = { ...schema }
+  const names = Object.keys(fields)
+  if (!names.length || names.length > 32 || new Set(names.map(n => n.toLowerCase())).size !== names.length) {
+    throw new TypeError('Expected 1 to 32 distinct columns')
+  }
+  for (const field of names) {
+    if (!['integer', 'text'].includes(fields[field])) throw new TypeError('Unknown column type')
+  }
+  const columns = names.map(quote).join(', ')
+
+  function column(field: string) {
+    if (typeof field !== 'string' || !Object.hasOwn(fields, field)) throw new TypeError('Unknown column')
+    return quote(field)
+  }
+
+  function bind(record: unknown, full: boolean) {
+    if (!record || typeof record !== 'object' || Array.isArray(record)) throw new TypeError('Expected a row')
+    const keys = Object.keys(record)
+    if (full && keys.length !== names.length) throw new TypeError('Expected every column')
+    for (const key of keys) column(key)
+    const values = (full ? names : keys).map(key => {
+      const value = (record as Record<string, unknown>)[key]
+      if (fields[key] === 'integer' && typeof value === 'number' && Number.isSafeInteger(value)) return value
+      if (fields[key] === 'text' && typeof value === 'string' && value.length <= 4096 &&
+          !value.includes('\0') && value.isWellFormed()) return value
+      throw new TypeError('Invalid value for ' + key)
+    })
+    return { keys, values }
+  }
+
+  return {
+    insert(row: Row<S>, ignoreConflict?: Column<S>) {
+      const { values } = bind(row, true)
+      const conflict = ignoreConflict === undefined ? '' : ' ON CONFLICT (' + column(ignoreConflict) + ') DO NOTHING'
+      const sql = 'INSERT INTO ' + target + ' (' + columns + ') VALUES (' + names.map(() => '?').join(', ') + ')'
+      return { sql: sql + conflict, params: values }
+    },
+    select(filter: Partial<Row<S>>, limit: number) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('Limit must be 1 through 100')
+      const { keys, values } = bind(filter, false)
+      const where = keys.length ? ' WHERE ' + keys.map(k => column(k) + ' = ?').join(' AND ') : ''
+      const sql = 'SELECT ' + columns + ' FROM ' + target + where + ' LIMIT ?'
+      return { sql, params: [...values, limit] }
+    },
+    decode(row: unknown): Row<S> {
+      const { values } = bind(row, true)
+      return Object.fromEntries(names.map((key, i) => [key, values[i]])) as Row<S>
+    },
+  }
+}

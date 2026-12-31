@@ -37,6 +37,8 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 ## Serve requests and manage work
 
+[Book a pottery table](../examples/booking/README.md) from two tabs. The Node.js host applies SQLite migrations, runs [typed queries](../tools/sql-builder/README.md) and lets one guest claim the table. Blasto checks the group size and calculates the supplies.
+
 | Task | What to try | Scope |
 | --- | --- | --- |
 | 16. Route requests | [HTTP methods](language/web.md#choose-an-http-method) | Check the complete set of public method and path pairs. |

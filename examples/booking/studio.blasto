@@ -1,0 +1,34 @@
+export interface Request {
+    slot: u8;
+    guest: string;
+    people: u8;
+}
+
+export interface Plan {
+    capacity: u8;
+    blocks: u8;
+}
+
+/// Book a private table. Set aside two blocks of clay per person.
+export function plan(request: Request): Plan {
+    const capacity: u8 = request.slot === 1 ? 2 : request.slot === 2 ? 4 : request.slot === 3 ? 6 : 0;
+    if (request.guest !== "Maya" && request.guest !== "Owen") {
+        return { capacity: capacity, blocks: 0 };
+    }
+    if (request.people < 1 || request.people > capacity) {
+        return { capacity: capacity, blocks: 0 };
+    }
+    return { capacity: capacity, blocks: request.people * 2 };
+}
+
+test(plan({ slot: 1, guest: "Maya", people: 2 }).blocks === 4);
+test(plan({ slot: 1, guest: "Maya", people: 3 }).blocks === 0);
+test(plan({ slot: 2, guest: "Owen", people: 0 }).blocks === 0);
+test(plan({ slot: 2, guest: "Owen", people: 4 }).blocks === 8);
+test(plan({ slot: 3, guest: "Owen", people: 6 }).blocks === 12);
+test(plan({ slot: 4, guest: "Maya", people: 1 }).blocks === 0);
+test(plan({ slot: 1, guest: "Sam", people: 1 }).blocks === 0);
+
+function main(): void {
+    console.log(plan({ slot: 2, guest: "Owen", people: 3 }).blocks);
+}
