@@ -18,6 +18,7 @@ pub(crate) use imports::{
     imports, translate_map, translate_project, translate_project_with_limit, Import,
 };
 mod loops;
+mod outcomes;
 mod promises;
 mod records;
 mod rust;
@@ -880,6 +881,7 @@ fn generate_with_text(
         output.runtime(include_str!("lists.rs.template"));
     }
     parser.emit_types(&mut output);
+    parser.emit_outcomes(&mut output);
     output.interop.block_at = parser.rust_at;
     output.interop.blocks = parser.rust_blocks.clone();
     if parser.rust_at.is_some() {
@@ -1671,10 +1673,12 @@ impl<'a> Parser<'a> {
             return self.error(format!("`{name}` already names an interface"));
         }
         let variant = |(prefix, member): (&str, &str)| {
-            let choice = self.known_enum(prefix);
+            let choice = self.enum_types.iter().find(|e| e.name == prefix);
             choice.is_some_and(|e| e.variants.iter().any(|v| v.name == member))
         };
-        if self.known_enum(name).is_some() || name.split_once('.').is_some_and(variant) {
+        if self.enum_types.iter().any(|e| e.name == name)
+            || name.split_once('.').is_some_and(variant)
+        {
             return self.error(format!("`{name}` already names an enum or its variant"));
         }
         let generic = self.rest;

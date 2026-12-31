@@ -1037,3 +1037,84 @@ export type Payment = Cash | Card;";
     assert!(!check.status.success());
     assert!(text(check.stdout).contains("Cash"));
 }
+
+#[test]
+fn outcomes_keep_missing_values_and_errors_distinct() {
+    let source = include_str!("../examples/outcomes.blasto");
+    prints(
+        source,
+        &[],
+        &["2 seats left", "Waiting for a reply", "Too many guests"],
+    );
+    tests_pass(source, 4);
+}
+
+#[test]
+fn generic_outcomes_own_lists_and_round_trip_tagged_json() {
+    prints(
+        r#"
+interface Reservation { reply: Result<Option<u32>, string>; }
+function wrap<T>(x: T): Option<T> { return Option.Some(x); }
+function pick<T>(x: Option<T>, other: T): T {
+    return match (x) { Option.Some(value) => value, Option.None => other };
+}
+function main(): void {
+    const saved: Reservation = { reply: Result.Ok(wrap(4)) };
+    const encoded = JSON.stringify(saved);
+    const decoded: Reservation = JSON.parse(encoded);
+    console.log(encoded);
+    console.log(saved === decoded);
+    console.log(pick(wrap("yes"), "never"));
+    const items: Option<string[]> = Option.Some(["a", "b"]);
+    console.log(JSON.stringify(items));
+    const blank: Option<string[]> = Option.Some([]);
+    console.log(JSON.stringify(blank));
+    const unexpected: Result<u32, string> = Result.Err("offline");
+    console.log(JSON.stringify(unexpected));
+    const empty: Option<u8> = Option.None;
+    console.log(JSON.stringify(empty));
+    if (const bad: Result<u32, string> = JSON.parse('{"Ok":{"value":1},"Err":{"error":"oops"}}')) {
+        console.log("wrong");
+    } else { console.log("rejected"); }
+}"#,
+        &[],
+        &[
+            r#"{"reply":{"Ok":{"value":{"Some":{"value":4}}}}}"#,
+            "true",
+            "yes",
+            r#"{"Some":{"value":["a","b"]}}"#,
+            r#"{"Some":{"value":[]}}"#,
+            r#"{"Err":{"error":"offline"}}"#,
+            r#""None""#,
+            "rejected",
+        ],
+    );
+}
+
+#[test]
+fn outcomes_leave_existing_names_available() {
+    main_prints(
+        "enum Option { Blue, Red } interface Result { n: u32; }",
+        "const x: Result = { n: 4 }; console.log(x.n); console.log(Option.Red === Option.Blue);",
+        &["4", "false"],
+    );
+    main_prints(
+        "function Result.Ok(x: u32): u32 { return x + 1; }",
+        "console.log(Result.Ok(2));",
+        &["3"],
+    );
+}
+
+#[test]
+fn outcomes_check_types_payloads_and_exhaustiveness() {
+    for (body, code, reason) in [
+        ("const x: Result<string> = Result.Ok(\"hi\");","parse","2 type arguments"),
+        ("const x: Option<u8, u8> = Option.None;","parse","1 type argument"),
+        ("const x: Option<u32> = Option.Some(\"hi\");","compile","expected `u32`"),
+        ("const x: Result<u32, string> = Result.Err(42);","compile","expected `string`"),
+        ("const x: Option<u32> = Option.None();","parse","holds no values"),
+        ("const x: Option<u32> = Option.Some(4); console.log(match (x) { Option.Some(n) => n });","parse","Option.None"),
+        ("const x: Result<u32, string> = Result.Ok(4); console.log(match (x) { Result.Ok(n) => n });","parse","Result.Err"),
+        ("const x: Option<u32> = Option.Some(4); console.log(match (x) { Option.Some => 1, Option.None => 2 });","parse","holds 1 value"),
+    ] { main_rejected("",body,3,code,reason); }
+}

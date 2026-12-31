@@ -806,6 +806,11 @@ impl<'a> Parser<'a> {
                 let converted = self.float_conversion(depth + 1)?;
                 return Ok(self.require_float(self.source.len() - start.len(), &converted));
             }
+            // Discover owned payloads before the second pass emits any
+            // list or generic helper, even when a constructor comes last.
+            if !self.owned && matches!(name, "Option" | "Result") && self.rest.starts_with('.') {
+                self.nest();
+            }
             if let Some(choice) = self
                 .known_enum(name)
                 .filter(|_| !self.bindings.contains(&name))
@@ -1071,6 +1076,12 @@ impl<'a> Parser<'a> {
                     } else {
                         format!("&({value})")
                     }
+                } else if !self.owned
+                    && self.rest.starts_with('[')
+                    && matches!(helper, Some("Option.Some" | "Result.Ok" | "Result.Err"))
+                {
+                    // A typed choice can supply the element type for [].
+                    self.item(depth + 1, None)?
                 } else if helper.is_some() && self.signatures.is_none() && self.at_callback_name() {
                     // A forward declaration may accept a local arrow. The second
                     // pass will require a callback parameter in this position.

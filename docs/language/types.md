@@ -289,6 +289,52 @@ One table
 
 A program can have up to 32 enums and record unions combined, with up to 32 choices each. An enum cannot contain itself.
 
+## Handle a missing value or a failed calculation
+
+**Source preview after 0.8.0.** A table has four seats. If two people are coming, two seats are free. If nobody has replied, the host still needs an answer. If five people are coming, the group needs another table.
+
+```blasto
+/// A missing count means the group has not answered yet.
+function seats(guests: Option<u32>): Result<u32, string> {
+    return match (guests) {
+        Option.Some(count) => count <= 4 ? Result.Ok(4 - count) : Result.Err("Too many guests"),
+        Option.None => Result.Err("Waiting for a reply"),
+    };
+}
+
+function message(guests: Option<u32>): string {
+    return match (seats(guests)) {
+        Result.Ok(left) => `${left} seats left`,
+        Result.Err(reason) => reason,
+    };
+}
+
+test(message(Option.Some(0)) === "4 seats left");
+test(message(Option.Some(4)) === "0 seats left");
+test(message(Option.Some(5)) === "Too many guests");
+test(message(Option.None) === "Waiting for a reply");
+
+function main(): void {
+    console.log(message(Option.Some(2)));
+    console.log(message(Option.None));
+    console.log(message(Option.Some(5)));
+}
+```
+
+```output
+2 seats left
+Waiting for a reply
+Too many guests
+```
+
+Run [the example](../../examples/outcomes.blasto) with `target/release/blasto run examples/outcomes.blasto`. Its tests also cover a group of zero and a full table.
+
+- Write `Option<T>` when a value might be missing. Use `Option.Some(value)` for a present value, including zero, false or empty text. Write `Option.None` without parentheses.
+- Write `Result<T, E>` when a calculation can return a value of type `T` or explain the failure with a value of type `E`. Use `Result.Ok(value)` and `Result.Err(error)`. Both are ordinary values. An arithmetic error still stops the program.
+- Give enough type information for both alternatives. For example, write `const reply: Result<u32, string> = Result.Ok(2);`. Match both cases or finish with a fallback. These choices can also hold lists and records.
+- JSON uses the same tags as an enum. Examples include `"None"`, `{"Some":{"value":0}}`, `{"Ok":{"value":2}}` and `{"Err":{"error":"Full"}}`. For a missing key or a literal null in a JSON object, use an optional or nullable field instead.
+- Existing interfaces and enums called `Option` or `Result` keep their meaning. A declared helper such as `Result.Ok` still takes precedence at a call. Rename a conflicting declaration to use the built-in choice.
+
 ## Write one helper for many types
 
 A type parameter stands for a type you choose later. `last` works on a list of names and on a list of numbers.

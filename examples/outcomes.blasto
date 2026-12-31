@@ -1,0 +1,25 @@
+/// A missing count means the group has not answered yet.
+function seats(guests: Option<u32>): Result<u32, string> {
+    return match (guests) {
+        Option.Some(count) => count <= 4 ? Result.Ok(4 - count) : Result.Err("Too many guests"),
+        Option.None => Result.Err("Waiting for a reply"),
+    };
+}
+
+function message(guests: Option<u32>): string {
+    return match (seats(guests)) {
+        Result.Ok(left) => `${left} seats left`,
+        Result.Err(reason) => reason,
+    };
+}
+
+test(message(Option.Some(0)) === "4 seats left");
+test(message(Option.Some(4)) === "0 seats left");
+test(message(Option.Some(5)) === "Too many guests");
+test(message(Option.None) === "Waiting for a reply");
+
+function main(): void {
+    console.log(message(Option.Some(2)));
+    console.log(message(Option.None));
+    console.log(message(Option.Some(5)));
+}
