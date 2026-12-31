@@ -34,7 +34,7 @@ Keep JSX, hooks and event handlers in the framework. Export a typed calculation 
 | Example | What the test establishes | What still needs a separate check |
 | --- | --- | --- |
 | [Store](../examples/local-shop/README.md) | A retry returns the saved receipt without a second stock change. | Real payments and access control |
-| [Usage dashboard](../examples/saas-dashboard/README.md) | Two sample workspaces have separate totals and request limits. | Identity, multiple replicas and shared rate limits |
+| [Usage dashboard](../examples/saas-dashboard/README.md) | Two local processes share eight reads per workspace in ten seconds. The limit survives a restart with `--shared`. | Identity and limits across multiple machines |
 | [Chat](../examples/chat/README.md) | A WebSocket sends a draft. Server-sent events resume after a disconnect. | Multiple hosts, user permissions and retention |
 | [Reservations](../examples/booking/README.md) | SQLite migrations and a worker pool support competing bookings. Only one wins. | Repeat with the production database and its transaction rules. The [query builder](../tools/sql-builder/README.md) targets SQLite. |
 | [Bakery jobs](../examples/jobs/README.md) | A private Redis process retained work after a restart. Competing workers and bounded retries were exercised. | Check every external side effect under redelivery. |
