@@ -443,6 +443,11 @@ impl<T: BlastoItem> BlastoList<T> {
         Some(value)
     }
 
+    fn blasto_reset_list(&mut self) {
+        self.items.clear();
+        self.text_bytes = 0;
+    }
+
     fn try_remove(&mut self, index: u32) -> Result<(), &'static str> {
         let i = blasto_index(self.items.len(), index)?;
         self.text_bytes -= self.items.remove(i).blasto_bytes();

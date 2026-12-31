@@ -29,6 +29,7 @@ Sam
 - Handle a missing item with `if (const name = names[i]) { console.log(name); } else { console.log("None"); }`. Direct access stops on a missing item.
 - Source preview after 0.5.0 only. Check `doc --builtins` for `array.some`, `array.every`, `array.find`, `array.findLast`, `array.at`, `array.slice` and `scalar.toString`. Use `names.find(n => n.startsWith("J")) ?? "Guest"` or an `if` binding with `else`.
 - After 0.8.0, `if (const first = names.shift()) { console.log(first); } else {}` takes the first item from a growable list. Use `pop()` for the last. Put one item first with `names.unshift("Sam");` or use `if (names.tryUnshift("Sam")) {} else {}` when the list might be full.
+- After 0.8.0, [empty a local growable list](syntax.md#start-a-fresh-waiting-list) with `names.length = 0;` on its own. Only literal zero works. Finish reading the list before clearing it.
 - In the source preview, `names.at(-1) ?? "Empty"` gives the last name or "Empty" for an empty list. Use an `i64` position and handle a miss with `??` or an `if` binding with `else`.
 - In the source preview, `names.slice(0, 2)` copies up to two names. Give two `u32` positions. Stop before the second position.
 - In the source preview, `names.findLast(n => n.startsWith("J")) ?? "Guest"` picks the last name starting with J. Handle a miss with `??` or an `if` binding with `else`.

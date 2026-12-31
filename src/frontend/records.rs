@@ -573,15 +573,14 @@ impl<'a> Parser<'a> {
             && (next.rest.starts_with('(') || next.at_type_arguments())
     }
 
-    pub(super) fn is_field_assignment(&self) -> bool {
+    pub(super) fn assigned_field(&self) -> Option<&'a str> {
         if !self.rest.starts_with('.') {
-            return false;
+            return None;
         }
         let mut next = self.look_ahead();
-        next.take(".")
-            && next.ident().is_ok()
-            && next.rest.starts_with('=')
-            && !next.rest.starts_with("==")
+        next.take(".");
+        let field = next.ident().ok()?;
+        (next.rest.starts_with('=') && !next.rest.starts_with("==")).then_some(field)
     }
 
     // Parse and check the entire expression before choosing how to pass it.

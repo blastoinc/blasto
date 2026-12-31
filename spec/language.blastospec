@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 157,
+  "revision": 158,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -343,7 +343,7 @@
     },
     {
       "id": "list.edits",
-      "rule": "push, set, remove and values[i] = item change a growable list in place. After 0.8.0, list.unshift(item) puts one item at the front of a local growable list and preserves the order of the other items. Write it as a statement. A plain edit that hits a limit or a missing position stops the program.",
+      "rule": "push, set, remove and values[i] = item change a growable list in place. After 0.8.0, list.unshift(item) puts one item at the front of a local growable list and preserves the order of the other items. Write it as a statement. After 0.8.0, list.length = 0; empties a local growable list and restores its entire item and UTF-8 text budgets. Clearing an empty list is allowed. Require a standalone statement with literal zero. Keep fixed arrays, read-only views, helper inputs and interface fields read-only. A plain edit that hits a limit or a missing position stops the program.",
       "severity": "must"
     },
     {

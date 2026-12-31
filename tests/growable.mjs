@@ -53,6 +53,13 @@ function update(name: string, count: u32, position: u32, remove: u32): string {
 }
 
 function shop(mode: string, name: string, count: u32, position: i64, remove: u32): string {
+    if (mode === "reset") {
+        const cart: Item[] = [];
+        for (let i = 0; i < count; i++) { cart.push({ name: name, bought: false }); }
+        cart.length = 0;
+        cart.push({ name: "Tea", bought: true });
+        return JSON.stringify(cart);
+    }
     if (mode === "number") {
         const names: string[] = [];
         for (let i = 0; i < count; i++) { names.push(name); }
@@ -109,6 +116,14 @@ try {
   ]) {
     checkCommands(args, failure)
     assert.throws(() => cart.shop(...args))
+  }
+
+  // The largest cart fills every slot and all 1 MiB of record text.
+  for (const count of [0, 1, 1024]) {
+    const args = ['reset', 'é'.repeat(512), count, 0n, 0]
+    const expected = JSON.stringify([{ name: 'Tea', bought: true }])
+    assert.equal(cart.shop(...args), expected)
+    checkCommands(args, expected)
   }
 
   for (const count of [0, 1, 12]) {

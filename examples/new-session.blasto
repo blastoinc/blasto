@@ -1,0 +1,7 @@
+function main(): void {
+    const waiting: string[] = ["Mia", "Jo"];
+    waiting.length = 0;
+    waiting.push("Lee");
+    console.log(waiting.length);
+    console.log(waiting[0]);
+}

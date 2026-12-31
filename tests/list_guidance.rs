@@ -27,6 +27,68 @@ fn check(source: &str, status: i32) -> Value {
 }
 
 #[test]
+fn only_a_standalone_zero_resets_a_growable_list() {
+    for value in ["1", "-1", "00", "0x0", "(0)", "0 + 1", "zero", "false"] {
+        let source = format!(
+            "function main(): void {{\n    const zero = 0;\n    let q = [1];\n    q.length = {value};\n}}"
+        );
+        let error = check(&source, 1);
+        assert_eq!(error["code"], "parse", "{error}");
+        assert_eq!(error["line"], 4, "{error}");
+        assert!(error["message"].as_str().unwrap().contains("q.length = 0;"));
+    }
+    for invalid in [
+        "++q.length = 0;",
+        "q.length += 0;",
+        "const size = q.length = 0;",
+        "for (let i = 0; i < 1; i.length = 0) {}",
+    ] {
+        check(
+            &format!("function main(): void {{ let q = [1]; {invalid} }}"),
+            1,
+        );
+    }
+}
+
+#[test]
+fn list_reset_respects_ownership_and_live_reads() {
+    for binding in [
+        "const q = [1];",
+        "const q = new Set<u32>();",
+        "const q = new Map<string, u32>();",
+        "const q = \"Tea\";",
+        "const q: Box = { length: 1 };",
+        "const items: u32[] = [1]; const q = items;",
+    ] {
+        let source = format!(
+            "interface Box {{ length: u32; }}\nfunction main(): void {{\n    {binding}\n    q.length = 0;\n}}"
+        );
+        let error = check(&source, 1);
+        assert_eq!(error["code"], "compile", "{error}");
+        assert_eq!(error["line"], 4, "{error}");
+        assert!(error["message"]
+            .as_str()
+            .unwrap()
+            .contains("local growable list"));
+    }
+    for body in [
+        "for (const n of q) { q.length = 0; }",
+        "const view = q; q.length = 0; console.log(view.length);",
+    ] {
+        let source = format!("function main(): void {{\n    const q: u32[] = [1];\n    {body}\n}}");
+        let error = check(&source, 1);
+        assert_eq!(error["line"], 3, "{error}");
+        assert!(
+            error["message"]
+                .as_str()
+                .unwrap()
+                .contains("still being read"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
 fn wrong_arguments_show_the_list_operation_in_statements_and_guards() {
     // The caret marks the expected error column.
     for (call, usage) in [

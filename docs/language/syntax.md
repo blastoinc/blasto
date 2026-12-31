@@ -1250,6 +1250,29 @@ Use `unshift` to put one item at the front and `push` to put one at the end. Wri
 
 If the list might be full, write `if (waiting.tryUnshift("Mia")) { console.log("Added"); } else { console.log("Full"); }`. Either limit below can cause the edit to fail. The list keeps its previous order and contents on failure.
 
+### Start a fresh waiting list
+
+**Source preview after 0.8.0.** The morning session has ended. [Empty the waiting list](https://github.com/blastoinc/blasto/blob/main/examples/new-session.blasto) so Lee is first for the afternoon.
+
+```blasto
+function main(): void {
+    const waiting: string[] = ["Mia", "Jo"];
+    waiting.length = 0;
+    waiting.push("Lee");
+    console.log(waiting.length);
+    console.log(waiting[0]);
+}
+```
+
+```output
+1
+Lee
+```
+
+Write `waiting.length = 0;` on its own. This removes every item and frees the whole text allowance. It also works when the list is already empty. To keep the morning names, make a copy first with `const morning: string[] = waiting;`.
+
+Use the number `0` directly. Other lengths and expressions such as `1 - 1` are unsupported. Only a local growable list can be emptied this way. Finish any loop or other read of the list before clearing it. Fixed arrays, helper inputs and interface fields stay read-only.
+
 ### Growable list limits
 
 - `const values = [1, 2];` makes a fixed list. `let values = [1, 2];` makes a growable one. An explicit type such as `const values: u32[] = [];` allows changes to the list while keeping the variable bound to that list.
@@ -2509,7 +2532,7 @@ binding = declaration name [ ":" type ] "=" expr | json_guard
         | "const" name "=" "Task.spawn" "(" name "," expr [ "," ] ")"
 local_arrow = "(" [ param { "," param } [ "," ] ] ")" ":" type "=>" arrow_body
 declaration = "const" | "let"
-assign  = update | name "[" expr "]" "=" expr
+assign  = update | name "[" expr "]" "=" expr | name "." "length" "=" "0"
 update  = name ("=" | "+=" | "-=" | "*=" | "/=" | "%=") expr
         | name step | step name
 step    = "++" | "--"
