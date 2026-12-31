@@ -134,7 +134,8 @@ Usage:
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
   blasto build [file] --emit=native --function name [--target triple] [--release] [-o directory]
     Source preview: call one exported integer helper from C. Build a shared library on this
-    host or use --target for a static library for Android, iOS or Linux x64 GNU on that host.
+    host or use --target for a static library for Android, iOS or Arm64 GNU/Linux
+    (aarch64-unknown-linux-gnu). The x86-64 GNU/Linux archive requires that same host.
   blasto --licenses                       Show compiler and third-party licenses
   blasto --version
 

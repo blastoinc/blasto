@@ -96,6 +96,28 @@ fn reject_invalid_build_options_and_unsafe_or_private_entries() {
     }
 }
 
+#[test]
+fn native_help_and_reference_name_the_arm64_linux_target() {
+    let work = Work::new("function main(): void {}");
+    let target = "aarch64-unknown-linux-gnu";
+    let help = work.command(&["--help"]);
+    assert!(help.status.success());
+    assert!(program::text(help.stdout).contains(target));
+
+    let output = work.command(&["doc", "--reference", "--json"]);
+    assert!(output.status.success());
+    let docs: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    let native = docs["commands"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|item| item["command"] == "blasto build [file] --emit=native --function name")
+        .unwrap();
+    assert!(native["flags"].as_array().unwrap().iter().any(|flag| {
+        flag["name"] == "--target" && flag["description"].as_str().unwrap().contains(target)
+    }));
+}
+
 // Try each real target. A toolchain without that target must report the
 // missing Rust standard library, never silently fall back to the host.
 #[cfg(not(feature = "bundled-sdk"))]

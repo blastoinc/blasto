@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Check a sensor program on Arm64 Linux
 
-A source build now accepts `--target aarch64-unknown-linux-gnu` for a native archive. The [monitor check](examples/iot-monitor/README.md#try-arm64-linux-under-qemu) links the Blasto archive and C reader into one Arm64 program. It uses QEMU user mode on x86-64 Linux. The default host build still produces a shared library.
+A source build now accepts `--target aarch64-unknown-linux-gnu` for a native archive. The [monitor check](examples/iot-monitor/README.md#try-arm64-linux-under-qemu) links the Blasto archive and C reader into one Arm64 program. It uses QEMU user mode on x86-64 Linux. The default host build still produces a shared library. A regression test checks that both CLI help and the command reference name the Arm64 Linux target.
 
 The host and emulated monitors each checked 1,999 numeric inputs, malformed readings, recovery after a 1 MiB line, serial settings, split frames, disconnect and restoration on interrupt. Native and WASI tests passed the six warning examples and signed boundaries. Separate Arm64 callers under QEMU passed the 606 price cases, range and version checks, arithmetic and loop errors, and a successful call after the errors. A physical board and sensor remain untested.
 
