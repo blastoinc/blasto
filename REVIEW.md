@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Give a bakery worker more time
+
+The [bakery example](examples/jobs/README.md#keep-a-slow-order) lets a worker renew its current attempt before expiry. The same Redis comparison used for a packing plan also protects the new deadline. Renewals cannot revive an expired attempt or shorten a lease.
+
+The [tests](examples/jobs/test.mjs) cover recovery, retries and competing claims. In a separate timed run, order 1 survived a Redis restart and finished after its original deadline on the first attempt. The trusted clock and private store are still required.
+
 ## Find a field inside a record
 
 Try `items.book.` in [the shop](examples/local-shop/shop.blasto). The editor follows `book` from `Catalog` to `Product`. In [the receipt](examples/calendar-money/shares.blasto), it follows `amount` from `Money` to the imported `Decimal`. Every step uses the declaring file and prefers unsaved changes.

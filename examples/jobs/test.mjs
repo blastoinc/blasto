@@ -78,6 +78,85 @@ test('a crashed worker loses its lease and cannot overwrite a later result', asy
   assert.deepEqual(await call('dead'), [])
 })
 
+test('renew a running order across restart without consuming an attempt', async t => {
+  const { call, close, restart } = await bakery()
+  t.after(close)
+  assert.equal(await call('renew', 1, 1, start), 'missing')
+  await call('add', 1, 13, start)
+  assert.equal(await call('renew', 1, 0, start), 'stale')
+  const first = await call('take', 0, 0, start)
+  const next = await call('renew', 1, first.attempt, first.due - 1)
+  assert.deepEqual(next, { ...first, due: start + 9999 })
+  await restart()
+  assert.deepEqual(await call('show', 1), next)
+  assert.equal(await call('take', 0, 0, first.due), 'idle')
+  assert.equal(await call('renew', 1, 2, first.due), 'stale')
+  assert.deepEqual(await call('renew', 1, 1, start + 1000), next)
+  assert.equal(await call('take', 0, 0, next.due - 1), 'idle')
+  assert.equal((await call('finish', 1, 1, next.due - 1)).boxes, 3)
+  assert.equal(await call('renew', 1, 1, next.due), 'stale')
+})
+
+test('a heartbeat cannot revive an expired attempt or skip retry delays', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  await call('add', 1, 12, start)
+  const first = await call('take', 0, 0, start)
+  assert.equal(await call('renew', 1, 1, first.due), 'stale')
+  const second = await call('take', 0, 0, first.due)
+  assert.equal(await call('renew', 1, 1, first.due + 1), 'stale')
+  assert.deepEqual(await call('show', 1), second)
+  const delayed = await call('retry', 1, 2, first.due + 2)
+  assert.equal(await call('renew', 1, 2, delayed.due - 1), 'stale')
+  assert.equal(await call('take', 0, 0, delayed.due - 1), 'idle')
+  const third = await call('take', 0, 0, delayed.due)
+  const active = await call('renew', 1, third.attempt, third.due - 1)
+  assert.deepEqual(active, { ...third, due: third.due + 4999 })
+  assert.equal(await call('take', 0, 0, third.due), 'idle')
+  const dead = await call('take', 0, 0, active.due)
+  assert.equal(dead.state, 'dead')
+  assert.equal(await call('renew', 1, 3, active.due + 1), 'stale')
+  assert.deepEqual(await call('dead'), [1])
+})
+
+test('only one worker keeps the order when renewal races recovery', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  await call('add', 1, 13, start)
+  const first = await call('take', 0, 0, start)
+  const replies = await Promise.all([
+    call('renew', 1, 1, first.due - 1),
+    call('take', 0, 0, first.due),
+  ])
+  const winners = replies.filter(reply => reply.state === 'working')
+  assert.equal(winners.length, 1)
+  const saved = await call('show', 1)
+  assert.deepEqual(saved, winners[0])
+  assert.equal(saved.due, first.due + (saved.attempt === 1 ? 4999 : 5000))
+  assert.equal((await call('finish', 1, saved.attempt, first.due + 1)).boxes, 3)
+})
+
+test('a racing heartbeat cannot overwrite a finished order', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  await call('add', 1, 13, start)
+  await call('take', 0, 0, start)
+  const [renewal, result] = await Promise.all([
+    call('renew', 1, 1, start + 1),
+    call('finish', 1, 1, start + 1),
+  ])
+  assert.ok(renewal.state === 'working' || renewal === 'stale' || renewal === 'busy')
+  assert.ok(result.state === 'done' || result === 'busy')
+  if (result === 'busy') {
+    assert.equal(renewal.state, 'working')
+    assert.equal((await call('finish', 1, 1, start + 2)).state, 'done')
+  }
+  const saved = await call('show', 1)
+  assert.equal(saved.state, 'done')
+  assert.equal(saved.boxes, 3)
+  assert.equal(saved.attempt, 1)
+})
+
 test('abandoning all three attempts also reaches a terminal state', async t => {
   const { call, close } = await bakery()
   t.after(close)

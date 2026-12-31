@@ -43,6 +43,7 @@ any existing `REDIS_URL`.
 | --- | --- |
 | `add`, order ID and muffin count | Redis adds a record only if the ID is unused. The same count returns `duplicate`. A different count returns `conflict`. |
 | `take` | Claim a due order for five seconds. A successful claim has state `working` and a new attempt number. |
+| `renew`, ID and attempt | Keep the same attempt for another five seconds from the time of the call. |
 | `finish`, ID and attempt | Save the packing plan and mark the order `done` in the same write. |
 | `retry`, ID and attempt | Wait 250 ms after the first failure and 500 ms after the second. The third failure ends the job. |
 | `dead` | List the IDs of failed orders. |
@@ -62,6 +63,27 @@ The only durable effect here is the saved result. For an outside effect
 such as printing a real label, the receiving system must also recognize
 the order ID to prevent duplicates after a lost reply.
 
+## Keep a slow order
+
+If the first worker still needs time after four seconds, it can ask for
+five more seconds from that point. The order is now due nine seconds
+after it started. Use the attempt returned by `take`.
+
+```js
+const updated = await shop.call('renew', job.id, job.attempt)
+if (updated.state === 'working') console.log(updated.due)
+```
+
+The worker must renew before its deadline. A delayed update cannot
+shorten a lease. A renewal does not spend another attempt or undo a
+retry delay. The new deadline survives a Redis restart.
+
+If you get `stale`, stop working on that attempt. If you get `busy`,
+another worker changed the record. Check `show` and only retry while
+the same attempt is still working and its deadline has not passed.
+The example uses a trusted clock and cooperative workers. The attempt
+number identifies a claim and provides no authentication.
+
 ## Check recovery
 
 Run the checks in this folder after building the Worker.
@@ -73,7 +95,7 @@ blasto test bakery.blasto --target wasm32-wasip1
 node --test test.mjs
 ```
 
-The [integration tests](test.mjs) race six workers, check both sides of
+The [integration tests](test.mjs) race six workers, renew a slow job, check both sides of
 retry and lease deadlines, interrupt the private Redis process and recover
 pending, completed and failed jobs. The tests pass exact timestamps. The
 demo waits in real time.
