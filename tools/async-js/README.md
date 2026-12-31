@@ -4,6 +4,8 @@ Play the answer to **How long does tea take?** The first words appear, then the 
 
 **Source preview after 0.8.0.** The [page](example/main.mts) simulates an AI token stream with fixed text and a timer on this device. No model, credentials or external service are involved. JavaScript handles promises and cancellation. [Blasto](example/answer.blasto) checks the growing answer and the finished card in WebAssembly.
 
+For a local model server, try the [optional Ollama client](../../examples/streaming/README.md#check-a-short-answer-from-a-local-model). Its offline test uses the same Blasto rule and runs without a model.
+
 ## Play the example
 
 Use Node.js 22.12 or newer, npm, Rust and Python 3. From the repository root, start with a new `public` folder.

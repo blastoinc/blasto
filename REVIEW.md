@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check each draft from a local model server
+
+The [optional tea client](examples/streaming/README.md#check-a-short-answer-from-a-local-model) asks a fixed question on IPv4 loopback. The host reads newline-delimited JSON and uses the existing [stream helper](tools/async-js/README.md). The [Blasto rule](tools/async-js/example/answer.blasto) checks the length of each draft and requires a period on the finished card. Only a normal stop can finish a card. Use a trusted offline server. A local address alone cannot guarantee where a server sends the question.
+
+All eight [fixture tests](examples/streaming/ollama.test.mjs) passed. The server waited for the client to display the first draft before sending the rest. A cancelled request closed the connection both before and after the first draft. A rejected draft stayed off screen. The checks include broken input, redirects and the command itself. The Linux build runs these tests against a temporary server. The four async adapter tests also passed, including the Chromium example. No model, API key or external inference service was used. The behavior and speed of a real model remain unverified.
+
 ## Share a dashboard request limit on one machine
 
 [Two dashboard processes](examples/saas-dashboard/README.md#share-a-limit-across-two-servers) can share a rolling ten-second window without an extra service. The default still gives each server its own allowance. The [Blasto rule](examples/saas-dashboard/usage.blasto) rounds the wait up to whole seconds. The [host](examples/saas-dashboard/limits.mjs) checks the clock and records accepted reads in one SQLite transaction. A lock timeout or a clock behind the latest read for that workspace returns HTTP 503.
