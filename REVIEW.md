@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the keys behind a reservation
+
+Without a primary key on `bookings.slot`, a local database passed the column check and failed when SQLite prepared the first reservation. The [studio](examples/booking/schema.mts) now checks the slot key, automatic confirmation numbers, unique request IDs, unique receipt slots and the link back to each booking. These checks run before committing pending migrations and before starting either worker.
+
+A column with a case-insensitive default can still have a binary unique index. The [worker](examples/booking/worker.mts) explicitly compares request IDs using the index's binary ordering. Tests reserve different times for `Maya` and `maya`, retry both, restore a missing slot key and verify that a failed receipt migration preserves the original confirmation. The shared SQLite builder still checks columns. Existing rows, other constraints and triggers need separate verification.
+
 ## Check booking columns before opening the pool
 
 A local SQLite database with `guest` renamed to `visitor` passed the migration history check. The first read then failed. Now the [migration runner](examples/booking/migrate.mts) and worker share [two table definitions](examples/booking/schema.mts). On each startup the runner checks the columns on the same connection before committing. A mismatch names the expected column and stops startup before the workers open.

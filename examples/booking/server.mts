@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { Blasto } from './kit/blasto.mjs'
 import { openPool } from './pool.mts'
+import { isRequestId } from './schema.mts'
 import type { Request } from './worker.mts'
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url))
@@ -61,7 +62,7 @@ export async function openStudio(path: string, port = 0) {
     if (req.headers.origin !== 'http://' + host) return res.writeHead(403).end()
     if (req.headers['content-type'] !== 'application/json') return res.writeHead(415).end()
     const requestId = req.headers['idempotency-key']
-    if (requestId !== undefined && (typeof requestId !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(requestId))) {
+    if (requestId !== undefined && !isRequestId(requestId)) {
       return res.writeHead(400).end()
     }
     let request

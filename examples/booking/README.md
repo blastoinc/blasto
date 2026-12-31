@@ -82,9 +82,24 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
    steps. For example, renaming `guest` to `visitor` stops startup with
    an error naming `bookings.guest`. A failure rolls back pending steps.
    Changes made outside this transaction need a separate repair.
-   [Column checks](../../tools/sql-builder/README.md#check-a-table-after-a-migration)
-   leave keys and other constraints to the migration author. Back up the
-   database before schema changes. This example has no downgrade command.
+   Back up the database before schema changes. This example has no
+   downgrade command.
+
+After the [column checks](../../tools/sql-builder/README.md#check-a-table-after-a-migration),
+the studio checks the keys it uses to reserve a table and find its receipt.
+
+- The slot is the only primary key column in `bookings`. Without it the
+  studio stops at startup before a guest can submit a reservation.
+- SQLite assigns each confirmation number through its integer rowid.
+  A receipt needs a separate unique key for its request ID and another
+  for its slot. Each key must cover every row. Each receipt slot must
+  reference the booking for that slot.
+- Single-column unique indexes on request IDs and the lookup use binary
+  comparison. For example, `Maya` and `maya` can book two different
+  times. Retrying either ID returns its original confirmation.
+
+These checks inspect the schema. Verify existing data, triggers, other
+indexes and business rules separately.
 
 The pool admits eight waiting jobs and waits up to two seconds for a locked
 database per operation. A full queue or database failure returns 503.
