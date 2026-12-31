@@ -18,7 +18,7 @@ A React page can request a lunch price from a Blasto server. The [quote example]
 
 | What worked | Current scope |
 | --- | --- |
-| [Generic helpers](language/types.md#write-one-helper-for-many-types), [Option and Result](../examples/outcomes.blasto), [guarded matches](../examples/match-guards.blasto) and [queue operations](../examples/waiting-list.blasto) ran on native and WASI. | Use typed lists for queue operations and loops for iteration over lists, maps and sets. Check empty collections and unmatched cases. |
+| [Generic helpers with field requirements](language/types.md#require-fields-on-a-type-parameter), [Option and Result](../examples/outcomes.blasto), [guarded matches](../examples/match-guards.blasto) and [queue operations](../examples/waiting-list.blasto) ran on native and WASI. | Helpers can require scalar fields. Method contracts remain open. Use typed lists for queue operations and loops for lists, maps and sets. Check empty collections and unmatched cases. |
 | The [pickup ticket](../examples/calendar-money/README.md) combined date, time, decimal and currency calculations across midnight. | Local libraries use explicit rounding and calendar rules. Check currencies, time zones and date ranges for your application. |
 | [Cooperative waits](language/syntax.md#wait-for-two-calculations) and [native workers](language/syntax.md#start-a-background-calculation) can coordinate local work. | Cancel a deferred promise before it starts. A blocking call can hold up the other promise. Native workers have to finish. |
 | The [allocation driver](../benchmarks/allocations/README.md) compared instrumented native programs with ordinary release builds. | It measures the Rust allocator on a Linux host. It excludes stack space and browser memory. |
