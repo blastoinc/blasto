@@ -1,0 +1,20 @@
+/// Return 0 for off, 1 for on and 2 for a sample outside the sensor range.
+export function warning(celsius: i16): u8 {
+    if (celsius < -40 || celsius > 125) {
+        return 2;
+    }
+    return celsius >= 30 ? 1 : 0;
+}
+
+test(warning(-41) === 2);
+test(warning(-40) === 0);
+test(warning(0) === 0);
+test(warning(29) === 0);
+test(warning(30) === 1);
+test(warning(31) === 1);
+test(warning(125) === 1);
+test(warning(126) === 2);
+
+function main(celsius: i16): void {
+    console.log(warning(celsius));
+}

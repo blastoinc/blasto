@@ -132,6 +132,10 @@ The [desktop example](examples/desktop/README.md) places a Python window beside 
 
 The host still needs Python and Tk. The local folder has no installer or signing step. Other desktop platforms remain open. See the [mobile libraries](examples/mobile/README.md) for Android and iOS.
 
+## Read a temperature sample over serial
+
+The [sensor monitor](examples/iot-monitor/README.md) checked 1,999 integer readings on Linux x86-64. Eight inline tests and six spec examples passed on both native and WASI. A pseudo-terminal supplied split, combined and invalid readings. The reader restored terminal settings after interruption. ARM devices, microcontroller firmware and physical lights remain untested.
+
 ## Call an exported calculation from C
 
 Source preview. Generate a header and a shared library for the host. The ABI passes integers by value, checks its version and input ranges and reports calculation failures with a status code. The application stays in a separate crate with unsafe code forbidden.
