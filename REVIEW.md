@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the dinner choices in Expo
+
+Open [the restaurant preview](examples/expo/README.md) and choose **Tomorrow**. The web buttons now tell assistive technology which dinner and link are active. Android and iOS still use the React Native selected state.
+
+The [browser test](examples/expo/web.test.mjs) originally found no pressed choices. It now finds two pressed buttons and four other choices with an explicit off state. Chromium, Firefox and Playwright WebKit passed with simulated touch at 320 pixels and keyboard input at 1024 pixels. Each run switches the export offline, changes the dinner and checks all four link states. The Android and iOS exports contain both menus. Device and screen reader checks remain open.
+
 ## Start over on the tour form
 
 On the [tour form](tools/browser-dom/README.md), check **Include a guide** and choose **Start over**. The controls return to Mia and four guests. The answer returns to one row. Previously a native reset could leave the old answer visible until the next edit.

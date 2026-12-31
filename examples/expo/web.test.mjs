@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 
 const files = new Map()
 for (const file of readdirSync('dist', { recursive: true, withFileTypes: true })) {
@@ -14,7 +14,14 @@ for (const file of readdirSync('dist', { recursive: true, withFileTypes: true })
 assert.ok(files.has('/index.html'), 'Run npm run build first')
 
 const origin = 'https://restaurant.test'
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+const engines = { chromium, firefox, webkit }
+const engine = process.argv[2] || 'chromium'
+assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
+const browser = await engines[engine].launch({
+  executablePath: process.env[engine.toUpperCase() + '_PATH'],
+  ...(engine === 'chromium' && { chromiumSandbox: true }),
+})
+console.log(engine, browser.version())
 try {
   for (const width of [320, 1024]) {
     const touch = width === 320
@@ -34,10 +41,17 @@ try {
     const button = name => page.getByRole('button', { name, exact: true })
     const choose = name => touch ? button(name).tap() : button(name).press('Enter')
     const visible = text => page.getByText(text, { exact: true }).waitFor()
+    async function checkChoices(day, link) {
+      const active = page.getByRole('button', { pressed: true })
+      const inactive = page.locator('[aria-pressed="false"]')
+      assert.deepEqual(await active.allTextContents(), [day, link])
+      assert.equal(await inactive.count(), 4)
+    }
     await page.goto(origin)
     await visible('Alder & Ember')
     await visible('Charred asparagus')
     await visible('$16')
+    await checkChoices('Tonight', 'Verified')
     await page.context().setOffline(true)
     await choose('Reserve')
     await visible('OpenTable would confirm your reservation. This preview makes no booking.')
@@ -45,12 +59,14 @@ try {
     await visible('Wild mushrooms')
     await visible('$18')
     await visible('Dinner · 5 – 10 pm')
+    await checkChoices('Tomorrow', 'Verified')
     assert.equal(await button('Close preview').count(), 0)
     for (const label of ['Changed', 'Removed', 'Missing']) {
       await choose('Verified')
       await choose('Reserve')
       await choose(label)
       await visible('Booking link unavailable')
+      await checkChoices('Tomorrow', label)
       assert.equal(await button('Reserve').count(), 0)
       assert.equal(await button('Close preview').count(), 0)
       await visible('Wild mushrooms')
@@ -62,6 +78,7 @@ try {
     await choose('Reserve')
     await choose('Close preview')
     await button('Reserve').waitFor()
+    await checkChoices('Tonight', 'Verified')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])
     await page.close()
