@@ -1261,7 +1261,9 @@ The remaining REST modules now compile and run against a local mock server in `t
 
 ## Keep a private copy of a local compiler
 
-The [per-user helper](packaging/user-install/README.md) accepts a trusted Windows x64 or Apple silicon build. It checks the local receipt before an upgrade or removal. Sixteen Linux fixture tests covered interruptions, file ownership, locks and unrelated files. The platform copy operations still need native Windows and macOS checks. No releases or system changes were made.
+The [per-user helper](packaging/user-install/README.md) accepts trusted Linux x86-64, Windows x64 and Apple silicon builds. It checks the local receipt before an upgrade or removal. Linux copies only the file contents with mode `0700`. All 26 fixture tests passed on Linux, including invalid headers, interruption, locks, links and unrelated files.
+
+In a temporary Linux home, the helper installed a local debug build and upgraded to a different release build. Each copy matched the expected digest, printed its version and ran the pickup ticket for USD 3.63. Removal left the unrelated file in place. Native Windows and macOS checks are still needed.
 
 ## Windows desktop test timeout
 

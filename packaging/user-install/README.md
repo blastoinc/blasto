@@ -16,6 +16,33 @@ For public downloads see the [Windows MSI](../windows/README.md) or
 local builds. It does not verify a publisher or replace platform security
 checks.
 
+## Linux x86-64
+
+Start with a trusted local build that you can run on this computer.
+Keep Rust and your native linker available for compiling programs.
+
+```sh
+python3 -I packaging/user-install/install.py install target/release/blasto
+python3 -I packaging/user-install/install.py verify
+"$HOME/.blasto-local/blasto" --version
+```
+
+After rebuilding, use `upgrade` to replace the private copy.
+
+```sh
+python3 -I packaging/user-install/install.py upgrade target/release/blasto
+```
+
+To remove just this copy, run the following command.
+
+```sh
+python3 -I packaging/user-install/install.py uninstall
+```
+
+The helper checks the basic x86-64 ELF header and requires the owner's
+execute bit. It copies the file contents with owner-only permissions.
+It does not check for a compatible system loader or shared libraries.
+
 ## Windows x64
 
 In PowerShell, start with your own `target\release\blasto.exe`.
@@ -94,9 +121,13 @@ python3 -I packaging/user-install/install.py uninstall
 Run `python3 -I packaging/user-install/test.py` or
 `py -3 -I packaging\user-install\test.py` from the repository root.
 These tests create temporary user folders and synthetic executable
-headers. They never launch the fixtures. On Linux both layouts use a
-portable copy operation. Tests simulate a locked binary and interruption
+headers. They never launch the fixtures. On Linux the Linux layout uses the native copy operation.
+The other two layouts use a portable copy for testing. Tests simulate a locked binary and interruption
 between the executable and receipt updates.
+
+On Linux x86-64 a separate run in a disposable home installed a debug
+build, upgraded to a release build and removed the copy. Both installed
+compilers ran the [pickup example](../../examples/calendar-money/README.md).
 
 Before distributing the helper, run the tests on Windows x64 and Apple
 silicon to exercise the native copy operations. In disposable standard
