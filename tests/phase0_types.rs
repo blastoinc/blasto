@@ -1196,3 +1196,96 @@ fn guards_do_not_make_a_match_exhaustive() {
         "boolean",
     );
 }
+
+#[test]
+fn helpers_require_the_declared_fields_and_keep_the_concrete_record() {
+    let source = include_str!("../examples/priced.blasto");
+    prints(source, &[], &["250", "600"]);
+    tests_pass(source, 2);
+    let work = Work::new(source);
+    let out = work.command(&["doc", "main.blasto", "--json"]);
+    assert!(out.status.success());
+    assert!(text(out.stdout).contains("pair<T extends Priced>(item: T): u32"));
+    main_prints(
+        r#"interface Named { name: string; }
+interface Tag { id: u32; }
+interface Plum { id: u32; name: string; }
+function label<T extends Named, U extends Tag>(item: T, tag: U): string { return item.name + tag.id.toString(); }
+function keep<T extends Named>(item: T): T { return item; }"#,
+        r#"const plum: Plum = { id: 3, name: "Plum" };
+const same = keep(plum);
+console.log(label(plum, same));
+console.log(same.id);"#,
+        &["Plum3", "3"],
+    );
+}
+
+#[test]
+fn a_bounded_helper_can_index_a_concrete_list_of_records() {
+    prints(
+        r#"interface Named { name: string; }
+interface Cart { items: Named[]; }
+function label<T extends Named>(tag: T, cart: Cart, i: u32): string {
+    return tag.name + cart.items[i].name;
+}
+function main(): void {
+    const tag: Named = { name: "Tea: " };
+    const cart: Cart = { items: [{ name: "Mint" }, { name: "Rose" }] };
+    console.log(label(tag, cart, 1));
+}"#,
+        &[],
+        &["Tea: Rose"],
+    );
+}
+
+#[test]
+fn an_interface_bound_checks_even_fields_the_helper_does_not_read() {
+    for (field, value) in [
+        ("other: u32", "other: 2"),
+        ("cents: string", "cents: \"tea\""),
+        ("cents?: u32", "cents: 2"),
+        ("cents: u32 | null", "cents: 2"),
+    ] {
+        let source = format!("interface Price {{ cents: u32; }}\ninterface Product {{ {field}; }}\nfunction keep<T extends Price>(it: T): T {{ return it; }}\nfunction main(): void {{ const x: Product = {{ {value} }}; const y = keep(x); }}");
+        rejected(&source, 4, "compile", "required field named `cents`");
+    }
+    rejected("interface Price { cents: u32; }\nfunction cost<T extends Price>(it: T): u32 { return it.missing; }\nfunction main(): void {}", 2, "compile", "cannot read `missing`");
+    rejected(
+        "function cost<T extends Missing>(it: T): u32 { return 1; }\nfunction main(): void {}",
+        1,
+        "parse",
+        "visible interface",
+    );
+    rejected("interface Price { cents?: u32; }\nfunction cost<T extends Price>(it: T): u32 { return 1; }\nfunction main(): void {}", 2, "parse", "required scalar fields");
+    rejected(
+        "interface Box<T extends Price> { item: T; }\nfunction main(): void {}",
+        1,
+        "parse",
+        "on a helper",
+    );
+}
+
+#[test]
+fn an_imported_helper_reads_the_required_field_from_each_list_item() {
+    let work = Work::new(
+        r#"import { total } from "./prices.blasto";
+interface Tea { name: string; cents: u32; }
+function main(): void {
+    const teas: Tea[] = [{ name: "Mint", cents: 3 }, { name: "Ice", cents: 7 }];
+    console.log(total(teas));
+}"#,
+    );
+    fs::write(
+        work.0.join("prices.blasto"),
+        r#"export interface Priced { cents: u32; }
+export function total<T extends Priced>(items: T[]): u32 {
+    let sum: u32 = 0;
+    for (const item of items) { sum = sum + item.cents; }
+    return sum;
+}"#,
+    )
+    .unwrap();
+    let output = work.command(&["run", "main.blasto", "--"]);
+    assert!(output.status.success(), "{}", text(output.stderr));
+    assert_eq!(text(output.stdout).trim(), "10");
+}

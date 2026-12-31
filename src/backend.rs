@@ -460,6 +460,20 @@ fn source_column(source: &str, rust: &str, column: usize) -> Option<usize> {
 // Keep the compiler's type information without rustc's repeated labels or
 // implementation details of operations performed by generated helpers.
 fn compiler_message(message: &str) -> String {
+    if let Some(rest) =
+        message.strip_prefix("error[E0277]: expected an interface with a required field named ")
+    {
+        if let Some((field, _)) = rest.split_once(" of the declared type") {
+            return format!(
+                "expected a required field named {field} with the same type as the interface"
+            );
+        }
+    }
+    if let Some((_, rest)) = message.split_once("no method named `blasto_field_") {
+        if let Some((field, _)) = rest.split_once('`') {
+            return format!("cannot read `{field}`. Check the required fields of the interface");
+        }
+    }
     if message.starts_with("error[E0689]") || message.starts_with("error[E0599]") {
         if message.contains("`blasto_length`") {
             return "`.length` requires a string or an array".into();

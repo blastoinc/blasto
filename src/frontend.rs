@@ -790,6 +790,20 @@ fn generate_with_text(
             .collect();
     }
     parser.check_exports(&output.exports)?;
+    if parser.uses.field_bounds {
+        // One accessor contract per field name. The type is part of the
+        // bound, so two different interfaces can use the same field name.
+        let mut seen = std::collections::HashSet::new();
+        for record in parser.record_types {
+            for (field, _) in &record.fields {
+                if seen.insert(field) {
+                    output.runtime(&format!(r#"#[allow(non_camel_case_types)]
+#[diagnostic::on_unimplemented(message = "expected an interface with a required field named `{field}` of the declared type")]
+trait BlastoField_{field}<V> {{ fn blasto_field_{field}(&self) -> &V; }}"#));
+                }
+            }
+        }
+    }
     if parser.uses_async {
         output.runtime(include_str!("futures.rs.template"));
     }
@@ -1206,6 +1220,8 @@ struct Parser<'a> {
     // list also serve as a Map key or a Set value.
     type_params: Vec<&'a str>,
     key_params: Vec<&'a str>,
+    // A helper can require a named set of fields on a type parameter.
+    field_bounds: Vec<(&'a str, &'a str)>,
     in_signature: bool,
     discovered_signatures: Signatures,
     signatures: Option<&'a Signatures>,
@@ -1294,6 +1310,7 @@ impl<'a> Parser<'a> {
             mutates: false,
             type_params: Vec::new(),
             key_params: Vec::new(),
+            field_bounds: Vec::new(),
             in_signature: false,
             discovered_signatures: HashMap::new(),
             signatures: None,
@@ -1690,7 +1707,7 @@ impl<'a> Parser<'a> {
             return self.error(format!("`{name}` already names an enum or its variant"));
         }
         let generic = self.rest;
-        self.type_parameters()?;
+        self.type_parameters(true)?;
         if !self.type_params.is_empty() && (main || route.is_some()) {
             self.rest = generic;
             return self.error("only a helper or an interface can have type parameters");
@@ -2067,7 +2084,17 @@ impl<'a> Parser<'a> {
             let parameters = if self.type_params.is_empty() {
                 String::new()
             } else {
-                format!("<{}>", self.type_params.join(", "))
+                let names = self
+                    .type_params
+                    .iter()
+                    .map(
+                        |name| match self.field_bounds.iter().find(|(param, _)| param == name) {
+                            Some((_, interface)) => format!("{name} extends {interface}"),
+                            None => name.to_string(),
+                        },
+                    )
+                    .collect::<Vec<_>>();
+                format!("<{}>", names.join(", "))
             };
             let (modifier, ty) = if asynchronous {
                 ("async ", format!("Promise<{ty}>"))
@@ -2101,6 +2128,7 @@ impl<'a> Parser<'a> {
                 pure,
             });
         }
+        self.field_bounds.clear();
         Ok(())
     }
 }

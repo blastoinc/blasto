@@ -1460,6 +1460,42 @@
       ],
       "stdout": "empty\nfalse\nempty\ntrue\n",
       "tests": 0
+    },
+    {
+      "name": "interface-bound",
+      "source": [
+        "interface Priced {",
+        "    cents: u32;",
+        "}",
+        "",
+        "interface Tea {",
+        "    name: string;",
+        "    cents: u32;",
+        "}",
+        "",
+        "interface Cake {",
+        "    cents: u32;",
+        "    slices: u32;",
+        "}",
+        "",
+        "/// Count the cost of two items with the same price.",
+        "function pair<T extends Priced>(item: T): u32 {",
+        "    return item.cents * 2;",
+        "}",
+        "",
+        "test(pair({ name: \"Mint\", cents: 125 }) === 250);",
+        "test(pair({ cents: 300, slices: 4 }) === 600);",
+        "",
+        "function main(): void {",
+        "    const tea: Tea = { name: \"Mint\", cents: 125 };",
+        "    const cake: Cake = { cents: 300, slices: 4 };",
+        "    console.log(pair(tea));",
+        "    console.log(pair(cake));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "250\n600\n",
+      "tests": 2
     }
   ],
   "reject": [
@@ -3769,6 +3805,29 @@
       ],
       "code": "parse",
       "line": 4
+    },
+    {
+      "name": "reject-optional-bound-field",
+      "source": [
+        "interface Price { cents: u32; }",
+        "interface Tea { cents?: u32; }",
+        "function keep<T extends Price>(item: T): T { return item; }",
+        "function main(): void {",
+        "    const tea: Tea = { cents: 2 };",
+        "    const result = keep(tea);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 6
+    },
+    {
+      "name": "reject-unknown-bound-interface",
+      "source": [
+        "function keep<T extends Missing>(item: T): T { return item; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
     }
   ]
 }
