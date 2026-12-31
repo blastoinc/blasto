@@ -10,10 +10,12 @@
     "angular": "npm run kit && ng serve",
     "astro": "npm run kit && astro dev --root astro",
     "solid": "npm run kit && vite solid",
+    "solid:live": "vite --config solid/vite.live.mjs",
     "nuxt": "npm run kit && nuxt dev nuxt",
     "build": "npm run kit && ng build && astro build --root astro && vite build solid && nuxt generate nuxt",
-    "test": "npm run build && node test.mjs",
-    "test:compat": "npm run build && node test.mjs chromium firefox webkit"
+    "test:live": "node --test live.test.mjs",
+    "test": "npm run build && node test.mjs && npm run test:live",
+    "test:compat": "npm run build && node test.mjs chromium firefox webkit && node live.test.mjs chromium firefox webkit"
   },
   "dependencies": {
     "@angular/common": "22.3.4",

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Change a seating rule in SolidJS
+
+Try [the SolidJS preview](examples/web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) to move from two rows to one without losing the five selected guests. The [Vite configuration](examples/web-more/solid/vite.live.mjs) resolves the refresh helper's dependency in the SolidJS project. The plugin changes the calculation in place, so the component updates its signal after a Vite update and removes the listener on cleanup. Without that update the old answer stayed visible until the slider moved.
+
+The [shared checks](examples/frameworks/compat/live.mjs) start SolidJS from the checkout in Chromium and edit a copy in Chromium, Firefox and Playwright WebKit. They verify the answer, slider and page identity through an edit, a compiler error and recovery. These passed with only the SolidJS group's dependencies installed. All 24 keyboard and simulated touch scenarios also passed on production builds of Angular, Astro, SolidJS and Nuxt. The regular builds still use the generated kit. A changed function signature may reload the preview. Safari and physical devices need separate checks.
+
 ## Check each draft from a local model server
 
 The [optional tea client](examples/streaming/README.md#check-a-short-answer-from-a-local-model) asks a fixed question on IPv4 loopback. The host reads newline-delimited JSON and uses the existing [stream helper](tools/async-js/README.md). The [Blasto rule](tools/async-js/example/answer.blasto) checks the length of each draft and requires a period on the finished card. Only a normal stop can finish a card. Use a trusted offline server. A local address alone cannot guarantee where a server sends the question.

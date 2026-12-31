@@ -28,6 +28,16 @@ Each start runs the [kit builder](../frameworks/build-kit.mjs) in this folder. I
 
 [Angular CLI](angular.json) copies `program.wasm` to the site root. The component resolves it against the page's base URL. Astro, SolidJS and Nuxt use Vite to bundle the Wasm file referenced by the loader. Serve the file on the same origin as the app. If the module cannot load, the slider stays disabled and the page shows **Could not load seating.**
 
+## Keep the guest count while editing in SolidJS
+
+Stop the app and run `npm run solid:live` from `examples/web-more`. Focus the slider and press Right Arrow once. Five guests need **Two rows**.
+
+In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and update the test for `seating(5)` to expect `"One row"`. Save the file. The answer changes to **One row** while the slider stays at five. Undo both changes and save again.
+
+The [live configuration](solid/vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input). When the plugin swaps the rule, [SolidJS](solid/src/main.jsx) updates the display with the current guest count. A compile error leaves the last working rule available. Changing the function signature can reload the page and reset the slider. Keep this development server local and edit only trusted files.
+
+Use `npm run test:live` with Chromium to start the app and [test edits on a temporary copy](../frameworks/compat/live.mjs). With the other browsers installed, use `node live.test.mjs chromium firefox webkit`. The [React, Vue and Svelte previews](../frameworks/README.md#keep-the-guest-count-while-editing) have their own npm project.
+
 ## Check production builds
 
 ```sh
@@ -35,7 +45,7 @@ npx playwright install chromium
 npm test
 ```
 
-With an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. The [test](test.mjs) serves each production build on a temporary loopback port. It checks keyboard and touch interaction in Chromium.
+With an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. The [test](test.mjs) serves each production build on a temporary loopback port. It checks keyboard and touch interaction in Chromium. Both `npm test` and `npm run test:compat` also run the SolidJS live edit checks.
 
 ### Include Firefox and WebKit
 

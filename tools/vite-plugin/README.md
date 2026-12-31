@@ -70,6 +70,8 @@ With Vite's hot module replacement enabled, editing a calculation or a local Bla
 
 If an edit fails to compile, fix the error and save again. The last working calculation remains available in the meantime. If a successful edit changes the generated JavaScript adapter, the plugin reloads the page. This includes changes to the selected functions' input or result types, even a change from `u8` to `u16` where both use JavaScript numbers. Production builds call the generated functions directly.
 
+Try a live edit in [React, Vue or Svelte](../../examples/frameworks/README.md#keep-the-guest-count-while-editing) or [SolidJS](../../examples/web-more/README.md#keep-the-guest-count-while-editing-in-solidjs).
+
 ## Check imports in TypeScript
 
 To catch an error such as `price("three")`, use a source compiler that generates `blasto.d.mts`. Set `declarations: true` in the plugin options.
