@@ -5,6 +5,9 @@ const number = new Intl.NumberFormat('en-US')
 const dates = { previous: 'Oct 26 – Nov 1, 2026', latest: 'Nov 2 – 8, 2026' }
 let week = 'latest'
 let pending
+const retry = byId('retry')
+const waits = new Map()
+let timer
 
 function dayRow(minutes, index) {
   const row = document.createElement('li')
@@ -35,13 +38,39 @@ function show(data) {
   byId('status').textContent = byId('workspace').selectedOptions[0].text + ' · ' + dates[week]
 }
 
+// Both weeks spend the same workspace allowance. Keep only its deadline.
+function showWait(deadline) {
+  byId('status').textContent = 'Too many requests. Please wait.'
+  retry.hidden = false
+  retry.disabled = true
+
+  function tick() {
+    const left = deadline - performance.now()
+    if (left <= 0) {
+      byId('status').textContent = 'You can try again now.'
+      retry.textContent = 'Try again'
+      retry.disabled = false
+      return
+    }
+    const seconds = Math.ceil(left / 1000)
+    retry.textContent = 'Try again in ' + seconds + (seconds === 1 ? ' second' : ' seconds')
+    timer = setTimeout(tick, Math.ceil(left - (seconds - 1) * 1000))
+  }
+  tick()
+}
+
 async function load() {
+  clearTimeout(timer)
   pending?.abort()
   const request = new AbortController()
   pending = request
   const workspace = byId('workspace').value
   byId('report').hidden = true
-  byId('retry').hidden = true
+  retry.hidden = true
+  retry.disabled = false
+  retry.textContent = 'Try again'
+  const deadline = waits.get(workspace)
+  if (deadline > performance.now()) return showWait(deadline)
   byId('status').textContent = 'Loading usage…'
   try {
     const response = await fetch('/api/usage?workspace=' + workspace + '&week=' + week, {
@@ -49,9 +78,15 @@ async function load() {
     })
     if (pending !== request) return
     if (response.status === 429) {
-      const seconds = response.headers.get('Retry-After')
-      byId('status').textContent = 'Too many requests. Try again in ' + seconds + (seconds === '1' ? ' second.' : ' seconds.')
-      byId('retry').hidden = false
+      const wait = response.headers.get('Retry-After')
+      // This host reports whole seconds from 1 through 10.
+      if (/^([1-9]|10)$/.test(wait)) {
+        const until = performance.now() + Number(wait) * 1000
+        waits.set(workspace, until)
+        return showWait(until)
+      }
+      byId('status').textContent = 'Too many requests. Please try again later.'
+      retry.hidden = false
       return
     }
     if (!response.ok) throw new Error()
@@ -62,7 +97,7 @@ async function load() {
   } catch {
     if (pending !== request) return
     byId('status').textContent = 'Usage is unavailable.'
-    byId('retry').hidden = false
+    retry.hidden = false
   }
 }
 
@@ -76,5 +111,5 @@ for (const choice of Object.keys(dates)) {
   })
 }
 byId('workspace').addEventListener('change', load)
-byId('retry').addEventListener('click', load)
+retry.addEventListener('click', load)
 load()

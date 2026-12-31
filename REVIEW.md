@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Show when a workspace can retry
+
+The [usage dashboard](examples/saas-dashboard/README.md) used to show ten seconds even after the limit expired. In a 320-pixel touch simulation, Chromium, Firefox and Playwright WebKit all enabled the button too soon. A reply without a delay displayed “null seconds”.
+
+The [client](examples/saas-dashboard/client.js) keeps a deadline per workspace on the page. Both weeks count toward the same limit. The button shows whole seconds left and the status announces when to try again. All three engines waited ten seconds without fetching another report. Selecting **Try again** then loaded the previous week for Spruce Labs at $0.00. The server still enforces the limit. The browser cannot reserve the next read or see reads from another tab. The checks used synthetic data on one machine.
+
 ## Read a saved receipt again
 
 The [local shop](examples/local-shop/README.md) used to direct shoppers back to the home page when a receipt failed to load. Following that advice left an empty cart and lost the receipt address. **Try again** now repeats the reads at the same address. Only **Retry same order** sends a pending order again.

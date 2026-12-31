@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
 import { setTimeout as delay } from 'node:timers/promises'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
 import { openDashboard } from './server.mjs'
 
-const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
-try {
+async function checkDashboard(browser) {
   for (const width of [320, 1200]) {
     let now = 0
     const app = await openDashboard(() => now)
@@ -12,6 +11,11 @@ try {
     try {
       const page = await browser.newPage({ viewport: { width, height: 840 }, hasTouch: touch })
       const errors = []
+      let reads = 0
+      page.on('request', request => {
+        if (request.url().includes('/api/usage?')) reads++
+      })
+      await page.clock.install({ time: new Date('2026-11-08T12:00:00Z') })
       page.on('pageerror', error => errors.push(error.message))
       const status = text => page.getByRole('status').filter({ hasText: text }).waitFor()
       const choose = name => {
@@ -54,18 +58,58 @@ try {
       await status('Spruce Labs · Oct 26')
       await visible('price', '$0.00')
 
+      await page.clock.pauseAt(new Date('2026-11-08T12:01:00Z'))
       // Spend the remaining five reads in Spruce's actual server budget.
       for (let i = 0; i < 5; i++) {
         const result = await page.request.get(app.url + '/api/usage?workspace=spruce&week=latest')
         assert.equal(result.status(), 200)
       }
       await choose('Latest week')
-      await status('Try again in 10 seconds.')
-      assert.equal(await page.locator('#report').isVisible(), false)
+      const retry = page.locator('#retry')
+      await status('Too many requests. Please wait.')
+      assert.ok(await page.locator('#report').isHidden())
+      assert.ok(await retry.isDisabled())
+      await visible('retry', 'Try again in 10 seconds')
+      const limited = reads
+
+      // A week change shares the wait. Harbor still has its own budget.
+      await page.clock.fastForward(3000)
+      await choose('Previous week')
+      await visible('retry', 'Try again in 7 seconds')
+      assert.equal(reads, limited)
+      await workspace.selectOption('harbor')
+      await status('Harbor Studio · Oct 26')
+      await page.clock.fastForward(5000)
+      await visible('used', '1,000')
+      assert.ok(await retry.isHidden())
+      await workspace.selectOption('spruce')
+      await visible('retry', 'Try again in 2 seconds')
+      await choose('Latest week')
+      await page.clock.fastForward(1999)
+      await visible('retry', 'Try again in 1 second')
+      assert.ok(await retry.isDisabled())
       now = 10000
+      await page.clock.fastForward(1)
+      await status('You can try again now.')
+      assert.ok(await retry.isEnabled())
+      assert.equal(reads, limited + 1)
       await choose('Try again')
       await status('Spruce Labs · Nov 2')
       await visible('price', '$8.00')
+      assert.equal(reads, limited + 2)
+
+      // A missing or unusable delay should never appear in the message.
+      for (const headers of [{}, { 'Retry-After': 'soon' }, { 'Retry-After': '11' }]) {
+        await page.route(/\/api\/usage\?/, route => route.fulfill({ status: 429, headers }), { times: 1 })
+        await choose('Previous week')
+        await status('Too many requests. Please try again later.')
+        await visible('retry', 'Try again')
+        assert.ok(await retry.isEnabled())
+        assert.ok(await page.locator('#report').isHidden())
+        await choose('Latest week')
+        await status('Spruce Labs · Nov 2')
+      }
+
       // Switch again before the previous week's reply arrives.
       const paused = Promise.withResolvers()
       await page.route(/\/api\/usage\?/, route => paused.resolve(route), { times: 1 })
@@ -85,6 +129,19 @@ try {
       await app.close()
     }
   }
-} finally {
-  await browser.close()
+}
+
+for (const name of (process.env.BLASTO_TEST_BROWSERS ?? 'chromium').split(',')) {
+  const engine = [chromium, firefox, webkit].find(engine => engine.name() === name)
+  if (!engine) throw new Error('Choose chromium, firefox or webkit')
+  const browser = await engine.launch({
+    executablePath: process.env[name.toUpperCase() + '_PATH'],
+    ...(engine === chromium ? { chromiumSandbox: true } : {}),
+  })
+  try {
+    console.log(name, browser.version())
+    await checkDashboard(browser)
+  } finally {
+    await browser.close()
+  }
 }

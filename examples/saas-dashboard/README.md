@@ -34,6 +34,8 @@ Open `/api/usage?workspace=spruce&week=latest` on the same host. Expect `totals`
 
 Each workspace can make eight API requests in a rolling ten-second window shared by both weeks and all tabs. A ninth request gets HTTP 429 with the number of seconds to wait in `Retry-After`. Rejections never extend the wait. The [Blasto rule](usage.blasto) rounds the wait up to whole seconds. The [host](limits.mjs) uses Node’s built-in SQLite to store up to eight timestamps for each workspace. By default, each server keeps these in memory. Restarting it clears both limits.
 
+When you reach the limit, **Try again** counts down the wait. You can still read the other workspace. Changing weeks or coming back to the same workspace keeps the original wait on this page. When the button becomes available, choose it to read the selected week. The page sends no request when the timer ends. Another tab may have used the next available read.
+
 Use a trusted local machine. The dashboard binds to IPv4 loopback, checks the host and any supplied origin, and serves three fixed files. Anyone with access to the local server can read either synthetic workspace. A workspace choice is a filter. The example includes no sign-in, tenant authorization, distributed rate limit or payment integration.
 
 ## Share a limit across two servers
@@ -61,4 +63,11 @@ npm ci --ignore-scripts
 CHROMIUM_PATH=/usr/bin/chromium npm run test:browser
 ```
 
-The tests use a 320-pixel touch viewport and a 1200-pixel keyboard viewport. They switch both filters, check an empty week and an overage, recover from a failed request and rate limiting, and change weeks before an earlier response arrives.
+Chromium runs with its sandbox enabled. To check Firefox and Playwright WebKit too, install the matching builds and select the browsers in Bash.
+
+```sh
+npx playwright install chromium firefox webkit
+BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
+```
+
+The [dashboard rules](dashboard.blastospec) cover stale results and retries. The tests use a 320-pixel simulated touch viewport and a 1200-pixel keyboard viewport. They switch both filters, check an empty week and an overage, recover from a failed request and rate limiting, and change weeks before an earlier response arrives. The browser clock advances to one millisecond before the wait ends, then to the deadline. A missing or invalid delay gives a general message and leaves **Try again** available.
