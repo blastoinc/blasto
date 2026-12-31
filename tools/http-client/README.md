@@ -62,4 +62,14 @@ npm ci --prefix benchmarks/open-model/typescript --ignore-scripts
 node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc
 ```
 
-The test passes a bag of snacks from a browser Wasm module to a server and back. Both use the same exported Blasto interfaces for the bag and its contents. It builds both clients, checks valid and invalid TypeScript calls, changes one version, checks the older client and calls the compiled menu server. It also checks oversized and malformed inputs, cancellation, HEAD replies and unexpected server responses.
+The Node.js test passes a bag of snacks from a browser Wasm module to a server and back. Both use the same exported Blasto interfaces for the bag and its contents. It builds both clients, checks valid and invalid TypeScript calls, changes one version, checks the older client and calls the compiled menu server. It also checks oversized and malformed inputs, cancellation, HEAD replies and unexpected server responses.
+
+### Repeat the request in three browsers
+
+Use the [framework browser setup](../../examples/frameworks/compat/README.md#run-the-browser-checks) to install the framework dependencies and Playwright browsers. You can skip the framework build. Back in the repository root, run the client check with one extra flag.
+
+```sh
+node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc --browsers
+```
+
+The [browser check](../../examples/frameworks/compat/http.mjs) supplies the local page, generated scripts and Wasm file. Each browser sends one PUT to the running Blasto server. Chromium, Firefox and WebKit must receive a 200 reply and get the original bag back after another Wasm call. Chromium needs its sandbox available.

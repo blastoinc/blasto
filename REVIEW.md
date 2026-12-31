@@ -24,7 +24,7 @@ After 0.8.0 [blasto create](docs/language/cli.md#choose-a-starter) shares the te
 
 ## Check an application before shipping it
 
-The [application checks](docs/application-checks.md) connect the examples to their tests and list remaining platform and service checks. The results distinguish local runs, simulated inputs, cross-compilation and work that requires physical hardware.
+The [application checks](docs/application-checks.md) connect the examples to their tests and list remaining platform and service checks. The results distinguish local runs, simulated inputs, cross-compilation and work that requires physical hardware. The [optional client check](tools/http-client/README.md#repeat-the-request-in-three-browsers) sent a nested record through Wasm and a native server in Chromium, Firefox and WebKit. Each returned the same bag.
 
 ## Build an application from source
 
