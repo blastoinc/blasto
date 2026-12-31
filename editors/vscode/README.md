@@ -33,7 +33,7 @@ With a server built after 0.8.0, open [the market calculation](../../examples/ma
 
 In the [worksheet](../../examples/desktop-sheet/order.blasto), try the same steps on `item.cents` inside the loop. The input is `items: Item[]`, so each row offers `bunches` and `cents`.
 
-In [the library report](../../examples/job_101.blasto), find `const loan = loans[index];`. On the next line, request completions after `loan.` to see `title`, `dueDay` and `returned` from the `Loan` interface.
+In [the library report](../../examples/job_101.blasto), find `const loan = loans[index];`. On the next line, request completions after `loan.` to see `title`, `dueDay` and `returned` from the `Loan` interface. Try the same thing in `loans.map(loan => loan.dueDay)`. In [the price lookup](../../examples/job_010.blasto), hover over `row.item` in the search and `price.cents` in the success block. Each field links to its declaration in `Price`.
 
 Try **Go to Definition** on `seat` inside the repeated seat message in [the ticket check](../../examples/job_047.blasto). It takes you to `seat: u32` in the first line.
 
