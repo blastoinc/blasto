@@ -1,5 +1,8 @@
 import { streamText } from '../async-js/index.mjs'
 
+// The generated Wasm wrapper accepts at most 4,096 UTF-8 bytes per string.
+const MAX_PRICE_BYTES = 4096
+
 export class HttpError extends Error {
   constructor(status) {
     super(`Price request returned HTTP ${status}`)
@@ -31,8 +34,15 @@ export async function fetchPrices({ port, signal, timeoutMs = 5000, review, onPr
         if (!/^text\/plain(?:;\s*charset=utf-8)?$/i.test(type) || !response.body) {
           throw new TypeError('Expected a UTF-8 text stream')
         }
-        if (Number(response.headers.get('content-length')) > 8192) throw new RangeError('Price list too large')
-        return response.body
+        if (Number(response.headers.get('content-length')) > MAX_PRICE_BYTES) throw new RangeError('Price list too large')
+        let bytes = 0
+        return response.body.pipeThrough(new TransformStream({
+          transform(chunk, controller) {
+            bytes += chunk.byteLength
+            if (bytes > MAX_PRICE_BYTES) throw new RangeError('Price list too large')
+            controller.enqueue(chunk)
+          },
+        }))
       },
       review,
       update(draft, signal) {

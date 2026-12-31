@@ -100,7 +100,7 @@ The [tea card](tools/async-js/README.md) checks a simulated reply in Blasto. Jav
 
 ## Stop a request while prices arrive
 
-The [price stream](tools/async-io/README.md) confirmed cancellation at the local server. The complete response totaled 375 cents and the interrupted response stopped at 125. Fifteen network checks and thirteen assertions on each target passed. Fetch owns the connection. Synchronous Wasm calls cannot be interrupted.
+The [price stream](tools/async-io/README.md) confirmed cancellation at the local server. The complete response totaled 375 cents and the interrupted response stopped at 125. Sixteen network checks and thirteen assertions on each target passed. Fetch owns the connection. Synchronous Wasm calls cannot be interrupted.
 
 ## Check the price library on a JVM
 

@@ -99,8 +99,8 @@ for (const [name, status, meta, bytes, failure] of [
   ['bad encoding', 200, headers, Buffer.from([255]), TypeError],
   ['malformed price', 200, headers, '1.25\n', SyntaxError],
   ['too many prices', 200, headers, '1\n'.repeat(33), SyntaxError],
-  ['declared size', 200, { ...headers, 'Content-Length': '8193' }, '1', RangeError],
-  ['streamed size', 200, headers, '1'.repeat(8193), RangeError],
+  ['declared size', 200, { ...headers, 'Content-Length': '4097' }, '1', RangeError],
+  ['streamed size', 200, headers, '0'.repeat(4097), RangeError],
 ]) {
   test(`reject ${name} and interrupt the unfinished stream`, limits, async t => {
     const server = await feed(t, res => {
@@ -111,6 +111,28 @@ for (const [name, status, meta, bytes, failure] of [
     await interrupted(server)
   })
 }
+
+test('accept the full Wasm string limit and reject an extra byte before review', limits, async t => {
+  for (const length of [4096, 4097]) {
+    const text = '0'.repeat(length - 2) + '1\n'
+    const { port } = await feed(t, res => {
+      res.writeHead(200, headers)
+      res.write(text.slice(0, 2048))
+      res.end(text.slice(2048))
+    })
+    let largest = 0
+    const request = fetchPrices({ port, review(value, done) {
+      largest = Math.max(largest, Buffer.byteLength(value))
+      return review(value, done)
+    } })
+    if (length === 4096) {
+      assert.deepEqual(await request, { items: 1, cents: 1, error: '' })
+    } else {
+      await assert.rejects(request, /Price list too large/)
+    }
+    assert.ok(largest <= 4096)
+  }
+})
 
 test('bound the number of network reads even under the byte limit', limits, async t => {
   // Only send another byte once the consumer saw the previous one.

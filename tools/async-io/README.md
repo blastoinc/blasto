@@ -55,9 +55,9 @@ The server must reply with HTTP 200 and `text/plain`, optionally with `charset=u
 | Non-200 reply | `HttpError` with a numeric `status` |
 | Network failure, redirect, wrong content type or malformed UTF-8 | `TypeError` |
 | Invalid or incomplete price list | `SyntaxError` |
-| Over 8,192 bytes or 256 chunks | `RangeError` |
+| Over 4,096 bytes or 256 chunks | `RangeError` |
 
-These limits bound the text reviewed by Blasto. Fetch and the operating system may buffer additional data. Use the [HTTP client generator](../http-client/README.md) for ordinary versioned JSON operations.
+The byte limit matches the generated Wasm string argument. The host checks both the declared length and the actual response bytes before passing text to Blasto. Fetch and the operating system may buffer additional data. Use the [HTTP client generator](../http-client/README.md) for ordinary versioned JSON operations.
 
 ## Verify locally
 
@@ -68,4 +68,4 @@ These limits bound the text reviewed by Blasto. Fetch and the operating system m
 node --test test.mjs
 ```
 
-The 13 Blasto assertions run on each target. The [15 network tests](test.mjs) use real loopback sockets. They check interrupted responses while waiting for headers, reading the body or awaiting a progress callback, plus timeout, broken connections, bad data, both read limits and a successful split price.
+The 13 Blasto assertions run on each target. The [16 network tests](test.mjs) use real loopback sockets. They check interrupted responses while waiting for headers, reading the body or awaiting a progress callback, plus timeout, broken connections, bad data, both read limits and a successful split price.
