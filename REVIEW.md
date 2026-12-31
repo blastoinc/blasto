@@ -50,6 +50,12 @@ The [desktop runner](examples/frameworks/safari/README.md) uses an existing Mac 
 
 Five [protocol tests](examples/frameworks/safari/test.mjs) passed on Linux. A simulated driver exercised all eight production sites in Playwright WebKit and closed each session. Safari on macOS and iOS still need separate checks.
 
+## Edit the React seating rule without losing the guest count
+
+The [React live preview](examples/frameworks/README.md#keep-the-guest-count-while-editing-in-react) uses the Vite plugin only for `npm run react:live`. It loads the shared rule directly and renders the same React component again after an update. The regular starters and production builds keep their existing Wasm loader. Changes to the function signature can still reload the page.
+
+The [Chromium check](examples/frameworks/react/live.test.mjs) edited a temporary copy. Five guests stayed selected as **Two rows** changed to **One row**. The keyboard still worked after a compile error. Restoring the rule showed **Two rows** without a reload. A separate run on the real starter checked a blocked Wasm load and recovery. The live edit check covers Chromium only. All four production starters passed the keyboard and simulated touch checks in Chromium, Firefox and Playwright WebKit.
+
 ## Check seating on desktop and touch screens
 
 The [browser checks](examples/frameworks/compat/README.md) passed 24 scenarios across React, Vue, Svelte and Next.js in Chromium, Firefox and WebKit. They verify keyboard and touch input, layout, a missing Wasm asset and recovery. Firefox restored an enabled slider after a failed reload in Next.js. The shared React input now disables that restoration.

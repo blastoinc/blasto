@@ -36,7 +36,19 @@ You can also set `BLASTO` to the full path of your compiler.
 
 ## Change the rule
 
-Edit [rows.blasto](../browser/client/rows.blasto), update its tests and restart the app.
+### Keep the guest count while editing in React
+
+**Source preview after 0.8.0.** Stop the app and run `npm run react:live` in `examples/frameworks`. Open the local address, focus the slider and press Right Arrow once. Five guests need **Two rows**.
+
+Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected result for `seating(5)` to `"One row"`. Save the file. The result changes to **One row** while the slider stays at five. Undo both edits and save to see **Two rows** again. The hint “Each row seats four people” is fixed text in [Seating.jsx](react/Seating.jsx). Edit it separately if you keep the new rule.
+
+The [development configuration](react/vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. [React](react/main.jsx) draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep this development server local and use trusted source files.
+
+Run `npm run test:live` with Chromium to [check the edit and error recovery](react/live.test.mjs) on a temporary copy. This check also runs in `npm test`.
+
+### Rebuild the shared kit
+
+For the regular `react`, `vue`, `svelte` and `next` commands, edit [rows.blasto](../browser/client/rows.blasto), update its tests and restart the app.
 Each start compiles the rule into the ignored `kit/` folder.
 [seating.js](seating.js) loads the module once per page. The literal
 `new URL('./kit/program.wasm', import.meta.url)` lets Vite and webpack include the
