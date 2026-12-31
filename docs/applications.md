@@ -74,6 +74,8 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 
 [Follow a market order](../examples/observed-api/README.md) through structured JSON logs and a local OpenTelemetry recorder. Run the benchmark separately to compare one and four native threads. It checks each answer. Report the host, client count and variation between runs.
 
+[Edit a flower order](../examples/desktop-sheet/README.md) in Electron. Blasto calculates line totals and the final price in cents. Save a sample sheet locally and reopen it from the same profile.
+
 ## Check the target you plan to ship
 
 The [syntax tests](../verification/syntax/README.md) check both native and WASI behavior. The [development review](../REVIEW.md) records the checks for individual hosts. All eight starters ran in Chromium. The React, Vue, Svelte and Next.js starters also ran in Firefox and Playwright WebKit. Check Safari and physical devices separately. SQL integration checks cover SQLite and a local D1 substitute. Check PostgreSQL and MySQL with running services.
