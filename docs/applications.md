@@ -70,6 +70,8 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 
 [Preview a restaurant in Expo](../examples/expo/README.md). Blasto prepares the menu and booking button states when you build. React Native reads the saved results offline on each platform.
 
+[Read a temperature sensor](../examples/iot-monitor/README.md) on Linux. A C reader accepts serial samples and calls the Blasto warning rule at 30°C. Try the pseudo-terminal checks before connecting a sensor.
+
 ## Watch and measure an API
 
 [Follow a market order](../examples/observed-api/README.md) through structured JSON logs and a local OpenTelemetry recorder. Run the benchmark separately to compare one and four native threads. It checks each answer. Report the host, client count and variation between runs.
