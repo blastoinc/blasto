@@ -1,0 +1,20 @@
+function main(): void {
+    const waiting: string[] = [];
+    waiting.push("Mia");
+    waiting.push("Jo");
+    waiting.push("Lee");
+
+    if (const guest = waiting.shift()) {
+        console.log("Welcome, " + guest);
+    } else {
+        console.log("No one is waiting");
+    }
+    if (const guest = waiting.pop()) {
+        console.log("Cancelled, " + guest);
+    } else {
+        console.log("No one is waiting");
+    }
+    for (const guest of waiting) {
+        console.log("Waiting, " + guest);
+    }
+}

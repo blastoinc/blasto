@@ -65,7 +65,11 @@ impl Parser<'_> {
             }
         } else {
             self.expect("=")?;
-            self.guarded_lookup(depth)?
+            if let Some(read) = self.take_list_end()? {
+                (read, false)
+            } else {
+                self.guarded_lookup(depth)?
+            }
         };
         self.bindings.push(name);
         self.handles_failure = true;

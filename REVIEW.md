@@ -24,6 +24,10 @@ The [browser checks](examples/frameworks/compat/README.md) passed 24 scenarios a
 
 Touch checks use emulation. Verify Safari and physical phones separately.
 
+## Take the first or last item on a waiting list
+
+The [waiting list](examples/waiting-list.blasto) uses a checked branch to remove one guest. Tests cover stored false, empty lists, the text limit, existing helper names and read-only inputs. A queue uses the same 1,024-item limit as other growable lists. Removing the first item moves the rest forward.
+
 ## Preview a restaurant menu with React Native
 
 The [Expo preview](examples/expo/README.md) builds eight states from two dinners and four booking link choices. Six Blasto checks and three Node tests passed. Both Hermes bundles contained the menu data. Chromium passed offline touch and keyboard checks. Blasto runs at build time. Device and simulator validation remain open. No reservations are sent.

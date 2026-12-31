@@ -413,6 +413,21 @@ impl<T: BlastoItem> BlastoList<T> {
         blasto_require(self.try_set(index, value));
     }
 
+    fn blasto_shift(&mut self) -> Option<T> {
+        if self.items.is_empty() {
+            return None;
+        }
+        let value = self.items.remove(0);
+        self.text_bytes -= value.blasto_bytes();
+        Some(value)
+    }
+
+    fn blasto_pop(&mut self) -> Option<T> {
+        let value = self.items.pop()?;
+        self.text_bytes -= value.blasto_bytes();
+        Some(value)
+    }
+
     fn try_remove(&mut self, index: u32) -> Result<(), &'static str> {
         let i = blasto_index(self.items.len(), index)?;
         self.text_bytes -= self.items.remove(i).blasto_bytes();

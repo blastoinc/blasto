@@ -228,6 +228,10 @@ Create a project or connect one existing repository and environment at a time. S
 
 Keep the [native and WASI cases](verification/syntax/v2.json) aligned, including empty lists, zero, false, early matches and rejected calls. On fresh model tasks, measure how often a program gives the intended answer separately from how often it compiles.
 
+### Keep a waiting list
+
+After 0.8.0 [shift and pop](docs/language/syntax.md#manage-a-waiting-list) take an item from a growable list and require an empty branch. This covers small queues and stacks. Benchmark larger queues separately before introducing another storage type.
+
 ## Source preview after 0.6.0
 
 [Language and type foundations](docs/language/types.md) add `float`, `bytes`, `Map`, `Set`, `enum` with a checked `match`, and type parameters on helpers and interfaces. They become plain safe Rust with no new packages. A float is never infinite or `NaN`. Maps and sets are sorted, so every target prints the same answer. [Records, lists, maps and sets can go inside each other](docs/language/types.md#put-records-and-lists-inside-each-other), and `JSON.stringify` and `JSON.parse` keep every level. Lists gain methods to [sort, group and pair](docs/language/syntax.md#sort-group-and-pair-a-list). `blasto:csv`, `blasto:yaml` and `blasto:toml` read and write [files from other tools](docs/language/core-modules.md#spreadsheets). After 0.8.0, [a helper can return a list](docs/language/syntax.md#return-a-list-from-a-function). A [folder can hold folders](docs/language/types.md#put-folders-inside-folders) in a child list up to 16 levels deep. Other recursive types remain open. A [record union](docs/language/types.md#choose-between-records-with-a-union) gives each alternative a name and requires a match to cover every case.

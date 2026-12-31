@@ -98,3 +98,30 @@ function total(): u32 {
 function main(): void { console.log(total()); }"#;
     assert_eq!(check(source, 0), json!({"ok": true}));
 }
+
+#[test]
+fn only_growable_list_owners_can_take_items_in_a_checked_branch() {
+    for source in [
+        "function main(): void { const q = [1, 2]; if (const item = q.shift()) {} else {} }",
+        "function edit(q: u32[]): void { if (const item = q.pop()) {} else {} }\nfunction main(): void {}",
+        "function main(): void { const q: u32[] = [1]; if (const item = q.pop()) {} }",
+        "function main(): void { const q: u32[] = []; if (const item = q.shift(1)) {} else {} }",
+        "function main(): void { const q: u32[] = []; const first = q.shift(); }",
+        "function main(): void { const q: u32[] = [1]; for (const n of q) { if (const item = q.pop()) {} else {} } }",
+    ] {
+        assert_eq!(check(source, 1)["ok"], false, "{source}");
+    }
+}
+
+#[test]
+fn ordinary_namespaced_calls_keep_their_meaning() {
+    let source = r#"function queue.shift(): u32 { return 7; }
+function queue.pop(): u32 { return 9; }
+function main(): void {
+    const queue: u32[] = [];
+    queue.push(queue.shift());
+    console.log(queue.pop());
+    if (const first = queue.shift()) { console.log(first); } else {}
+}"#;
+    assert_eq!(check(source, 0), json!({"ok": true}));
+}

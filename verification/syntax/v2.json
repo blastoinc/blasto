@@ -1417,6 +1417,49 @@
       ],
       "stdout": "1\nsecond\n",
       "tests": 0
+    },
+    {
+      "name": "waiting-list",
+      "source": [
+        "function main(): void {",
+        "    const waiting: string[] = [];",
+        "    waiting.push(\"Mia\");",
+        "    waiting.push(\"Jo\");",
+        "    waiting.push(\"Lee\");",
+        "",
+        "    if (const guest = waiting.shift()) {",
+        "        console.log(\"Welcome, \" + guest);",
+        "    } else {",
+        "        console.log(\"No one is waiting\");",
+        "    }",
+        "    if (const guest = waiting.pop()) {",
+        "        console.log(\"Cancelled, \" + guest);",
+        "    } else {",
+        "        console.log(\"No one is waiting\");",
+        "    }",
+        "    for (const guest of waiting) {",
+        "        console.log(\"Waiting, \" + guest);",
+        "    }",
+        "}"
+      ],
+      "stdout": "Welcome, Mia\nCancelled, Lee\nWaiting, Jo\n",
+      "tests": 0
+    },
+    {
+      "name": "take-list-ends",
+      "source": [
+        "function main(): void {",
+        "    const queue: boolean[] = [];",
+        "    if (const x = queue.shift()) { console.log(x); } else { console.log(\"empty\"); }",
+        "    queue.push(false);",
+        "    if (const x = queue.pop()) { console.log(x); } else { console.log(\"missing\"); }",
+        "    if (const x = queue.pop()) { console.log(x); } else { console.log(\"empty\"); }",
+        "    queue.push(true);",
+        "    if (const x = queue.shift()) { console.log(x); } else { console.log(\"missing\"); }",
+        "}"
+      ],
+      "stdout": "empty\nfalse\nempty\ntrue\n",
+      "tests": 0
     }
   ],
   "reject": [
@@ -3715,6 +3758,17 @@
       ],
       "code": "parse",
       "line": 2
+    },
+    {
+      "name": "reject-unhandled-shift",
+      "source": [
+        "function main(): void {",
+        "    const q: u32[] = [];",
+        "    if (const n = q.shift()) {}",
+        "}"
+      ],
+      "code": "parse",
+      "line": 4
     }
   ]
 }
