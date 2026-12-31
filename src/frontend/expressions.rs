@@ -581,15 +581,19 @@ impl<'a> Parser<'a> {
                     value = format!("({viewed}).blasto_length()");
                 } else if property == "size" && self.uses.collections {
                     value = format!("({viewed}).blasto_size()");
-                } else if self.owned && !self.field_bounds.is_empty() {
-                    value = format!("Clone::clone(({viewed}).blasto_field_{property}())");
-                } else if self.uses.nested && self.owned {
+                } else if self.owned && (self.uses.nested || !self.field_bounds.is_empty()) {
                     let whole =
                         field.unwrap_or_else(|| match value.strip_suffix(".blasto_read()") {
                             Some(name) if name.chars().all(ident_char) => name.to_owned(),
                             _ => value,
                         });
-                    let field = format!("({whole}).field_{property}");
+                    // Accessors return references. Keep the original place
+                    // for indexing or another field before copying the leaf.
+                    let field = if self.field_bounds.is_empty() {
+                        format!("({whole}).field_{property}")
+                    } else {
+                        format!("(*({whole}).blasto_field_{property}())")
+                    };
                     value = format!("Clone::clone(&{field})");
                     place = Some(field);
                 } else {
@@ -1762,6 +1766,28 @@ impl<'a> Parser<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_helpers_borrow_intermediate_fields_before_indexing() {
+        let code = translate(
+            r#"interface Named { name: string; }
+interface Cart { items: Named[]; }
+function label<T extends Named>(tag: T, cart: Cart, i: u32): string {
+    return tag.name + cart.items[i].name;
+}
+function main(): void {}"#,
+        )
+        .unwrap();
+        let read = code
+            .rust
+            .lines()
+            .find(|line| line.contains(".blasto_field_items()"))
+            .unwrap();
+        assert!(
+            read.contains("(&(*(v_cart).blasto_field_items()))"),
+            "{read}"
+        );
+    }
 
     #[test]
     fn slice_keeps_namespaces_and_evaluates_each_bound_once() {

@@ -1221,6 +1221,24 @@ console.log(same.id);"#,
 }
 
 #[test]
+fn a_bounded_helper_can_index_a_concrete_list_of_records() {
+    prints(
+        r#"interface Named { name: string; }
+interface Cart { items: Named[]; }
+function label<T extends Named>(tag: T, cart: Cart, i: u32): string {
+    return tag.name + cart.items[i].name;
+}
+function main(): void {
+    const tag: Named = { name: "Tea: " };
+    const cart: Cart = { items: [{ name: "Mint" }, { name: "Rose" }] };
+    console.log(label(tag, cart, 1));
+}"#,
+        &[],
+        &["Tea: Rose"],
+    );
+}
+
+#[test]
 fn an_interface_bound_checks_even_fields_the_helper_does_not_read() {
     for (field, value) in [
         ("other: u32", "other: 2"),
