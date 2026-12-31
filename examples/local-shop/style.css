@@ -43,6 +43,7 @@ aside { align-self: start; background: white; border: 1px solid #dbe2d7; border-
 .line { display: grid; grid-template-columns: 1fr auto; gap: .65rem; padding: 1rem 0; border-top: 1px solid #dbe2d7 }
 .quantity { width: 118px; text-align: center; font-variant-numeric: tabular-nums }
 .quantity button { width: 38px; min-height: 38px; font-size: 1.2rem; border-color: #bccbbd }
+#sum[hidden] { display: none }
 #sum { padding-top: 1rem; border-top: 1px solid #b4c9bd; font-size: 1.15rem; font-weight: 700 }
 #status { color: #506258; min-height: 3em; font-size: .9rem }
 #checkout { background: #175542; color: white; min-height: 48px }

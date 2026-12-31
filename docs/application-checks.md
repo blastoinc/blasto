@@ -33,7 +33,7 @@ Keep JSX, hooks and event handlers in the framework. Export a typed calculation 
 
 | Example | What the test establishes | What still needs a separate check |
 | --- | --- | --- |
-| [Store](../examples/local-shop/README.md) | A retry returns the saved receipt without a second stock change. | Real payments and access control |
+| [Store](../examples/local-shop/README.md) | A retry returns the saved receipt without a second stock change. Chromium, Firefox and WebKit reopened a receipt after two failed reads without sending another order. | Real payments and access control |
 | [Usage dashboard](../examples/saas-dashboard/README.md) | Two local processes share eight reads per workspace in ten seconds. The limit survives a restart with `--shared`. | Identity and limits across multiple machines |
 | [Chat](../examples/chat/README.md) | Two local processes shared a room. A WebSocket sent the draft and each tab caught up through server-sent events after a restart in Chromium, Firefox and Playwright WebKit. | Separate machines, user permissions and retention beyond 20 notes |
 | [Reservations](../examples/booking/README.md) | SQLite migrations and a worker pool support competing bookings. Only one wins. Chromium, Firefox and WebKit kept the saved time after a lost reply and left other times unselected. The [query builder](../tools/sql-builder/README.md#read-the-next-page) lists bookings in slot order. | Repeat with the production database and its transaction rules. The [query builder](../tools/sql-builder/README.md) targets SQLite. |

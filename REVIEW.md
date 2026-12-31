@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a saved receipt again
+
+The [local shop](examples/local-shop/README.md) used to direct shoppers back to the home page when a receipt failed to load. Following that advice left an empty cart and lost the receipt address. **Try again** now repeats the reads at the same address. Only **Retry same order** sends a pending order again.
+
+In Chromium, Firefox and Playwright WebKit, a 320-pixel touch page recovered receipt #1 for $19.50 after two failed reads. Each run sent one order. The [browser tests](examples/local-shop/browser.mjs) also interrupted the first Wasm load and the stock refresh with a pending order. These checks used local SQLite, sample orders and simulated touch input. No physical phone or payment provider was involved.
+
 ## Choose the next workshop time
 
 The [booking page](examples/booking/README.md) used to select the first free table if a chosen time disappeared. In a local test, the server saved 11 AM for four people. When the confirmation was lost, the page enabled a second reservation for 9 AM and two people. Chromium, Firefox and Playwright WebKit all reproduced the change.

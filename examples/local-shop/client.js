@@ -5,6 +5,7 @@ const copy = selector => $(selector).content.cloneNode(true)
 const money = cents => '$' + (cents / 100).toFixed(2)
 const empty = () => ({ book: 0, pencils: 0, tape: 0 })
 const checkout = $('#checkout')
+const retry = $('#retry')
 const status = $('#status')
 let rules, catalog, stock, pending, receipt
 let cart = empty()
@@ -109,10 +110,7 @@ async function get(path) {
   return response.json()
 }
 
-try {
-  rules = await Blasto.load()
-  catalog = rules.catalog()
-  stock = await get('/api/stock')
+function fillShelf() {
   for (const [code, product] of Object.entries(catalog)) {
     const card = copy('#product')
     card.querySelector('h3').textContent = product.title
@@ -123,12 +121,36 @@ try {
     add.onclick = () => edit(code, 1)
     $('#' + code).append(card)
   }
-  pending = JSON.parse(sessionStorage.getItem('pending'))
-  const number = /^#receipt-([1-9]\d*)$/.exec(location.hash)
-  if (pending) cart = pending.cart
-  else if (number) receipt = await get('/api/receipts/' + number[1])
-  checkout.onclick = submit
-  render(pending ? 'No confirmation. Retry to check the same order.' : undefined)
-} catch {
-  status.textContent = 'Cannot load this shop or receipt. Open the shop home page and retry.'
 }
+
+// Opening the page can retry reads. Only submit() may send an order.
+async function openShop() {
+  retry.disabled = true
+  status.textContent = 'Opening the shop…'
+  try {
+    if (!rules) {
+      rules = await Blasto.load()
+      catalog = rules.catalog()
+      fillShelf()
+    }
+    stock = await get('/api/stock')
+    pending = JSON.parse(sessionStorage.getItem('pending'))
+    const number = /^#receipt-([1-9]\d*)$/.exec(location.hash)
+    if (pending) cart = pending.cart
+    else if (number) receipt = await get('/api/receipts/' + number[1])
+    render(pending ? 'No confirmation. Retry to check the same order.' : undefined)
+    checkout.onclick = submit
+    checkout.hidden = false
+    $('#sum').hidden = false
+    retry.hidden = true
+  } catch {
+    status.textContent = 'Cannot load this shop or receipt. Check the address or try again.'
+    $('#sum').hidden = true
+    checkout.hidden = true
+    retry.hidden = false
+    retry.disabled = false
+  }
+}
+
+retry.onclick = openShop
+openShop()
