@@ -42,6 +42,10 @@ The [server example](examples/frameworks/README.md#calculate-the-rows-on-the-ser
 
 [Production tests](examples/frameworks/next-server/test.mjs) cover concurrent requests, invalid counts, HTML and React Server Component responses, server file tracing and browser asset separation. The form also worked in Chromium with JavaScript disabled. This preview uses the Node.js runtime and webpack.
 
+## Share notes between two tabs
+
+[Studio notes](examples/chat/README.md) uses Blasto to check short notes, a local WebSocket to accept them and an event stream to replay them. Five rule tests passed on native and WASI. Six host tests check limits, origin, replay and storage failures. Two Chromium tabs resumed after a restart with the draft intact. This demo has no account checks. Optional storage keeps up to 20 notes in plain text on one computer.
+
 ## Check the price library on a JVM
 
 The [JNI example](examples/mobile/README.md) packages the host library and a Java class for Kotlin callers. Linux JVM tests exercise the same 606 prices, invalid arguments, status mapping and recovery. Swift also has a status adapter and host fixture.

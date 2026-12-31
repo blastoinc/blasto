@@ -1,0 +1,28 @@
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5eee2; color: #342b21; font: 1rem/1.45 system-ui, sans-serif; }
+main { max-width: 43rem; margin: auto; padding: clamp(.75rem, 3vw, 2rem); }
+header, .brand, .line, .author { display: flex; gap: .65rem; align-items: center; }
+header { justify-content: space-between; margin-bottom: 1.25rem; }
+.brand { font: bold 1.4rem Georgia, serif; }
+#status { font-size: .85rem; color: #8a371e; }
+#status::before { display: inline-block; content: ""; background: currentColor; width: .55rem; height: .55rem; margin-right: .4rem; border-radius: 50%; }
+#status.live { color: #376045; }
+section { background: #fffdf8; border: 1px solid #d9cbbb; border-radius: 1.3rem; padding: clamp(.9rem, 4vw, 2rem); }
+h1 { margin: 0; font: bold clamp(2rem, 7vw, 3rem) Georgia, serif; letter-spacing: -.04em; }
+p { color: #6e6052; margin: .45rem 0; }
+ol, #empty { height: clamp(11rem, 41vh, 30rem); overflow: auto; margin: 1.2rem 0; padding: 0; border-block: 1px solid #e0d7ca; }
+ol:empty { display: none; }
+#empty { text-align: center; align-content: center; padding-inline: 2rem; }
+li { display: grid; grid-template-columns: auto 1fr; column-gap: .75rem; margin: 1.15rem 0; }
+b { grid-row: span 2; width: 2.2rem; height: 2.2rem; background: #f5d3be; color: #823622; border-radius: 50%; text-align: center; line-height: 2.2rem; }
+.owen { background: #d9e6d9; color: #355a40; }
+time { font-weight: 400; font-size: .8rem; color: #6e6052; margin-left: .6rem; }
+bdi { overflow-wrap: anywhere; white-space: pre-wrap; }
+.author { font-size: .9rem; margin-bottom: .7rem; }
+#count { margin-left: auto; color: #6e6052; }
+button, input, select { font: inherit; border: 1px solid #baa68f; border-radius: .6rem; padding: .7rem; background: #fffdf8; color: inherit; }
+input { flex: 1; min-width: 0; }
+select { padding: .35rem; }
+button { font-weight: 600; padding-inline: 1.2rem; background: #a73b22; border-color: transparent; color: white; cursor: pointer; }
+button:disabled { background: #766e62; cursor: default; }
+#error { min-height: 1.5em; font-size: .9rem; color: #a42e1d; margin-bottom: 0; }
