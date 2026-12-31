@@ -19,9 +19,9 @@ FLAGS = {"native": [], "wasi": ["--target", "wasm32-wasip1"],
          "browser": ["--emit=browser", "--function", "apples"], "worker": ["--emit=worker"]}
 
 
-def run(cmd):
+def run(cmd, timeout=90):
     start = time.perf_counter_ns()
-    output = subprocess.check_output(cmd, timeout=90)
+    output = subprocess.check_output(cmd, timeout=timeout)
     return output, (time.perf_counter_ns() - start) / 1_000_000
 
 
@@ -41,6 +41,8 @@ def measure(cli, tmp):
             stats[name]["build_ms"].append(elapsed)
             files = path.rglob("*") if path.is_dir() else [path]
             stats[name]["bytes"] = sum(file.stat().st_size for file in files if file.is_file())
+            if name == "browser":
+                browser_bundle = path
             if name == "native":
                 commands[name] = [path]
             elif name == "wasi":
@@ -71,13 +73,16 @@ def measure(cli, tmp):
             row["loaded_ms"] = json.loads(run([*cmd, "loaded"])[0])
         for key in ("build_ms", "process_ms", "loaded_ms"):
             row[key] = {"median": median(row[key]), "samples": row[key]} if row[key] else None
-    return stats
+    return stats, browser_bundle
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blasto", type=Path, default=ROOT / ("target/release/blasto" + EXE))
-    cli = parser.parse_args().blasto.resolve()
+    parser.add_argument("--browsers", action="store_true",
+                        help="also compare the loaded browser API in Node, Chromium, Firefox and WebKit")
+    args = parser.parse_args()
+    cli = args.blasto.resolve()
     cpu = platform.processor()
     if Path("/proc/cpuinfo").is_file():
         cpu = next((line.split(":", 1)[1].strip() for line in Path("/proc/cpuinfo").read_text().splitlines()
@@ -88,5 +93,13 @@ if __name__ == "__main__":
             "rustc": run(["rustc", "-vV"])[0].decode().strip(),
             "node": run(["node", "--version"])[0].decode().strip()}
     with tempfile.TemporaryDirectory(prefix="market-") as directory:
-        results = measure(cli, Path(directory))
-    print(json.dumps({"host": host, "profile": "release", "cents": ORDERS, "targets": results}, indent=2))
+        results, bundle = measure(cli, Path(directory))
+        report = {"host": host, "profile": "release", "cents": ORDERS, "targets": results}
+        if args.browsers:
+            # This child starts three engines in sequence. Leave room for slower hosts.
+            engines, _ = run(["node", HERE / "browsers.mjs", bundle, json.dumps(ORDERS)], timeout=300)
+            report["loaded_browser"] = {
+                "wasm_sha256": hashlib.sha256((bundle / "program.wasm").read_bytes()).hexdigest(),
+                "engines": json.loads(engines),
+            }
+    print(json.dumps(report, indent=2))

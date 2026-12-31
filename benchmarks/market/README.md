@@ -32,3 +32,38 @@ The host does different work for each entry point. These numbers include that wo
 - **Loaded call** keeps the adapter and compiled WebAssembly module in memory. After five warm-up passes, each of 20 samples times six calls with answer checks and divides by six. The table shows the median. The browser calls `apples(bags)`. The Worker creates a request for `GET /apples?bags=3` or the matching quantity, invokes `fetch`, checks the status and reads the JSON. Both adapters still create a Wasm instance per order. The commands exit after one order, so they have no loaded samples.
 - **Peak RSS** comes from [a separate Linux process](peak.c) running the three-bag order once per target. It reads the child's resident memory high-water mark with `wait4`. This includes process startup and Node where used. Page accounting can vary across runs. Other systems report `null`.
 - **Output** counts the uncompressed bytes of the final build. Browser and Worker totals include every emitted file, including scripts and configuration. The host runtime and benchmark code are excluded.
+
+## Compare the same Wasm in three browsers and Node
+
+Does the browser return 375 cents for three bags? Try the same six orders in Chromium, Firefox, Playwright WebKit and Node. This optional check uses the final browser bundle from the four builds above. The ordinary command still needs no browser installation.
+
+Use the source build above and the [framework starter dependencies](../../examples/frameworks/compat/README.md#run-the-browser-checks). The install steps need network access. Run from the repository root.
+
+```sh
+(cd examples/frameworks && npm ci --ignore-scripts && npx playwright install chromium firefox webkit)
+node benchmarks/market/orders.test.mjs
+python3 -I benchmarks/market/run.py --browsers > target/market-browsers.json
+```
+
+The run uses the installed tools. It loads the page and its three assets from local files through Playwright. No web server is needed. Set `CHROMIUM_PATH`, `FIREFOX_PATH` or `WEBKIT_PATH` for [compatible executables](../../examples/frameworks/compat/README.md#run-the-browser-checks). A missing engine or wrong price stops the whole run. WebKit here does not establish Safari or iPhone performance.
+
+Look under `loaded_browser` for the Wasm digest, engine versions and timings. Each host runs the [same loop](orders.mjs).
+
+1. Load the adapter and compile the Wasm once. Check that 0 and 7 bags raise range errors.
+2. Run 100 passes of the six orders per batch. Check every answer, even during the five warm-up batches.
+3. Record 20 more batches. Each entry in `samples_ms` is the elapsed time for 600 checked orders divided by 600. The median of these averages is `median_ms`.
+
+This measures a synchronous call through the generated adapter, including a new Wasm instance and an answer check. It leaves out browser startup, downloads, page rendering and Wasm compilation. Compare rows within `loaded_browser`. The earlier `targets.browser.loaded_ms` field uses Node with six awaited calls per sample. The two measurements have different batch sizes and call patterns. Repeat on the same idle host before drawing conclusions.
+
+### Two local runs
+
+Each cell is the median time per checked order in milliseconds. Both runs used the market source from `c4a8d9e` and the same Wasm file (SHA-256 prefix `a6e53f543ffe`). The source compiler used Rust 1.88.0. The Linux x86-64 host reported an Intel Xeon Platinum 8573C and was shared with other work.
+
+| Host | Run 1 (ms) | Run 2 (ms) |
+| --- | ---: | ---: |
+| Node 24.22.3 | 0.854 | 0.851 |
+| Chromium 156.0.8078.79 | 0.323 | 0.349 |
+| Firefox 162.0.1 | 0.291 | 0.383 |
+| Playwright WebKit 27.2 | 2.655 | 2.537 |
+
+Firefox took less time than Chromium in the first run. Chromium took less time in the second. A single run on this machine cannot predict the faster browser for a customer.
