@@ -1,0 +1,24 @@
+export function unit(guests: u8): u32 {
+    return guests >= 4 ? 4 : 5;
+}
+
+export function price(guests: u8): u32 {
+    return u32(guests) * unit(guests);
+}
+
+export function receipt(name: string): string {
+    return "Tour receipt for " + name;
+}
+
+export function average(total: float, guests: u8): float {
+    return guests === 0 ? 0.0 : total / float(guests);
+}
+
+test(price(3) === 15);
+test(price(5) === 20);
+test(receipt("Mia") === "Tour receipt for Mia");
+test(average(20.0, 5) === 4.0);
+
+function main(): void {
+    console.log(price(5));
+}
