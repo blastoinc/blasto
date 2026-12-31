@@ -4,15 +4,50 @@ use crate::frontend;
 use serde_json::{json, Value};
 use std::{borrow::Cow, collections::HashMap};
 
-// Accept simple, explicit annotations only. Track braces so a local in a
+// Follow explicit types on bindings and helper results. A local in a
 // closed block cannot supply a type in its parent or the next function.
-pub(super) fn annotation<'a>(words: &[Token<'a>], receiver: usize) -> Option<&'a str> {
-    binding(&words[..receiver], words[receiver].text, false)
+pub(super) fn annotation<'a>(
+    words: &[Token<'a>],
+    receiver: usize,
+    decls: &[Declaration<'a>],
+) -> Option<&'a str> {
+    binding(&words[..receiver], words[receiver].text, false, decls)
+}
+
+// A call can supply a type even if the user is still writing the body.
+// Only use a unique, non-generic helper declared in this file.
+fn helper_result<'a>(decls: &[Declaration<'a>], name: &str, list: bool) -> Option<&'a str> {
+    let mut matches = decls.iter().filter(|d| d.name.text == name);
+    let decl = matches.next()?;
+    if matches.next().is_some() || !decl.signature.starts_with("function") {
+        return None;
+    }
+    let signature = tokens(decl.signature);
+    if signature.get(2)?.text != "(" {
+        return None;
+    }
+    let close = 3 + boundary(&signature[3..], &[])?;
+    let [end, colon, ty, suffix @ ..] = &signature[close..] else {
+        return None;
+    };
+    if end.text != ")" || colon.text != ":" {
+        return None;
+    }
+    match suffix {
+        [] if !list => Some(ty.text),
+        [left, right] if list && left.text == "[" && right.text == "]" => Some(ty.text),
+        _ => None,
+    }
 }
 
 // For each item, look up the named list where the item is bound.
 // Follow just one step, from an explicit Item[] annotation to Item.
-fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
+fn binding<'a>(
+    prior: &[Token<'a>],
+    name: &str,
+    list: bool,
+    decls: &[Declaration<'a>],
+) -> Option<&'a str> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
     let function = &prior[start..];
     let body = function.iter().position(|w| w.text == "{")?;
@@ -32,6 +67,23 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
         (at(i + 1) == ":" && ends.contains(&at(end))).then(|| at(i + 2))
     };
     let local = |i: usize, end: &str| {
+        if end == ";" && at(i + 1) == "=" && at(i + 3) == "(" {
+            let helper = at(i + 2);
+            let close = i + 4 + boundary(&function[i + 4..], &[])?;
+            if at(close) != ")" || at(close + 1) != ";" {
+                return None;
+            }
+            // A callback parameter or local arrow can hide the helper.
+            if (1..i).any(|j| {
+                at(j) == helper
+                    && ((j < body && at(j + 1) == ":")
+                        || (matches!(at(j - 1), "let" | "const")
+                            && boundary(&function[j..i], &[]).is_none()))
+            }) {
+                return None;
+            }
+            return helper_result(decls, helper, list);
+        }
         if list || at(i + 1) == ":" {
             return annotated(i, &["="]);
         }
@@ -56,7 +108,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
             }
             _ => return None,
         };
-        binding(&function[..i - 1], rows, true)
+        binding(&function[..i - 1], rows, true, decls)
     };
     for i in 0..body {
         match at(i) {
@@ -100,7 +152,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
                         let ["for", "(", _, _, "of", rows, ")"] = header else {
                             return None;
                         };
-                        ty = binding(&function[..start], rows, true);
+                        ty = binding(&function[..start], rows, true, decls);
                     }
                     continue;
                 }
@@ -117,7 +169,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
                     return None;
                 }
                 if at(i - 1) == "(" {
-                    ty = callback_item(function, i);
+                    ty = callback_item(function, i, decls);
                     continue;
                 }
                 // Only the second binding of [index, item] is a record.
@@ -128,7 +180,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
                 else {
                     return None;
                 };
-                ty = binding(&function[..start], rows, true);
+                ty = binding(&function[..start], rows, true, decls);
             }
             _ => {}
         }
@@ -146,7 +198,7 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
 // A single callback parameter gets its type from the named list in
 // rows.map(row => ...). Parentheses and a matching annotation are optional.
 // Look back only as far as the method receiver. Never follow a call chain.
-fn callback_item<'a>(words: &[Token<'a>], i: usize) -> Option<&'a str> {
+fn callback_item<'a>(words: &[Token<'a>], i: usize, decls: &[Declaration<'a>]) -> Option<&'a str> {
     let at = |n: usize| words.get(n).map_or("", |t| t.text);
     let (call, annotation) = match at(i + 1) {
         "=" if at(i + 2) == ">" => (i - 1, None),
@@ -166,7 +218,7 @@ fn callback_item<'a>(words: &[Token<'a>], i: usize) -> Option<&'a str> {
     {
         return None;
     }
-    let item = binding(&words[..start], at(start), true)?;
+    let item = binding(&words[..start], at(start), true, decls)?;
     annotation.is_none_or(|ty| ty == item).then_some(item)
 }
 

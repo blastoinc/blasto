@@ -2133,3 +2133,117 @@ fn outline_includes_the_body_but_selects_only_the_name() {
         on(uri, text, "export async")["position"]
     );
 }
+
+#[test]
+fn editor_resolves_the_worksheet_quote_without_a_local_annotation() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///order.blasto";
+    let text = include_str!("../examples/desktop-sheet/order.blasto");
+    open_program(&mut server, uri, text);
+    let order = text.find("interface Order").unwrap();
+    for (site, detail) in [("cents;", "cents: u32"), ("valid;", "valid: boolean")] {
+        let offset = text.find(&format!("return order.{site}")).unwrap() + "return order.".len();
+        let pos = on(uri, text, &text[offset..]);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        let fields: Vec<_> = items
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|item| &item["label"])
+            .collect();
+        assert_eq!(fields, ["lines", "bunches", "cents", "valid"]);
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], detail);
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        let field = order + text[order..].find(detail).unwrap();
+        assert_eq!(
+            def["range"]["start"],
+            on(uri, text, &text[field..])["position"]
+        );
+    }
+}
+
+#[test]
+fn editor_follows_whole_calls_and_skips_ambiguous_helper_results() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///helpers.blasto";
+    let text = r#"interface Row { price: u32; }
+interface Other { title: string; }
+function show(): void {
+    const options = { make: true };
+    if (true) { const make = other; }
+    let row = make(cost(1, 2));
+    row.single;
+    if (true) { const row: Other = other(); row.inner; }
+    row.outer;
+    const rows = list();
+    for (const entry of rows) entry.loopItem;
+    const saved = rows[1];
+    saved.selected;
+    rows.map(item => item.callback);
+    rows.notOne;
+    const chained = make(1).child;
+    chained.member;
+    const conditional = make(1) ? a : b;
+    conditional.fallback;
+    const wrapped = pending();
+    wrapped.promise;
+    const maybe = generic(1);
+    maybe.unknown;
+    const two = duplicate();
+    two.ambiguous;
+    const value = external();
+    value.missing;
+}
+function make(cents: u32): Row { }
+function list(): Row[] { }
+function pending(): Promise<Row> { }
+function generic<T>(price: T): Row { }
+function duplicate(): Other { }
+function duplicate(): Row { }
+function local() {
+    const make = (price: u32): Other => ({ title: "Other" });
+    const row = make(1);
+    row.hidden;
+}
+function callback(make: (price: u32) => Other) {
+    const row = make(1);
+    row.parameter;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |site: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, site));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for site in ["single;", "outer;", "loopItem;", "selected;", "callback)"] {
+        assert_eq!(fields(site), [json!("price: u32")], "{site}");
+    }
+    assert_eq!(fields("inner;"), [json!("title: string")]);
+    for site in [
+        "notOne;",
+        "member;",
+        "fallback;",
+        "promise;",
+        "unknown;",
+        "ambiguous;",
+        "missing;",
+        "hidden;",
+        "parameter;",
+    ] {
+        assert!(fields(site).is_empty(), "{site}");
+    }
+}
