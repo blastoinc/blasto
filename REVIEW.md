@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Put a guest back at the front
+
+After 0.8.0 a [waiting list](examples/first-in-line.blasto) can put Mia ahead of Jo and Lee without rebuilding the list. Use `unshift` for one item or `tryUnshift` with both branches when the list might be full. Inserting at the front moves each existing item one place. Both forms check the 1,024 item and 1 MiB text limits before changing the list.
+
+The checks cover a full queue, multibyte text, nested lists, read-only views, edits inside a loop and existing helpers that share a method name. A local list named `html` used to trigger a library lookup in the first version of the guard. The syntax suite now checks `html`, `Math` and `JSON` as list names. A separate exercise checked item order at 48 sizes through 1,024 on native, WASI, local CGI and Worker hosts and the browser module. Chromium, Firefox and Playwright WebKit ran the same sizes in both directions.
+
 ## Recover the original workshop confirmation
 
 The [workshop](examples/booking/README.md#recover-a-lost-confirmation) used to return 409 on a repeated request after saving the table. Sending the same ID for another time could book a second table. A new SQLite migration adds numbered receipts. The worker now checks a saved request ID and commits a new booking and receipt together. Older clients can still book without an ID. The schedule omits IDs and confirmation numbers.

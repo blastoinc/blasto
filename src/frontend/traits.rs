@@ -217,25 +217,30 @@ impl<'a> Parser<'a> {
 
     // Only a parameter with a written trait bound has instance methods.
     // A dotted namespace elsewhere keeps its ordinary meaning.
+    pub(super) fn trait_receiver(&self, receiver: &str) -> Option<&'a str> {
+        if self.receivers.is_empty() {
+            return None;
+        }
+        // Each binding is its declaration's source slice. A local, loop
+        // variable or arrow parameter can hide a receiver of the same name.
+        let binding = self
+            .bindings
+            .iter()
+            .rev()
+            .find(|&&bound| bound == receiver)?;
+        self.receivers
+            .iter()
+            .find(|(param, _)| std::ptr::eq(*param, *binding))
+            .map(|&(_, name)| name)
+    }
+
     pub(super) fn trait_call(
         &mut self,
         receiver: &str,
         method: &str,
         depth: usize,
     ) -> Parsed<Option<String>> {
-        if self.receivers.is_empty() {
-            return Ok(None);
-        }
-        // Each binding is its declaration's source slice. A local, loop
-        // variable or arrow parameter can hide a receiver of the same name.
-        let Some(binding) = self.bindings.iter().rev().find(|&&bound| bound == receiver) else {
-            return Ok(None);
-        };
-        let Some(&(_, name)) = self
-            .receivers
-            .iter()
-            .find(|(param, _)| std::ptr::eq(*param, *binding))
-        else {
+        let Some(name) = self.trait_receiver(receiver) else {
             return Ok(None);
         };
         let Some(arity) = self

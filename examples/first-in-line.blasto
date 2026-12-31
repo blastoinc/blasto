@@ -1,0 +1,7 @@
+function main(): void {
+    const waiting: string[] = ["Jo", "Lee"];
+    waiting.unshift("Mia");
+    for (const guest of waiting) {
+        console.log(guest);
+    }
+}

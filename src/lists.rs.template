@@ -378,7 +378,7 @@ impl<T: BlastoItem> BlastoList<T> {
     }
 
     // Count the UTF-8 contents of strings, including fields of each record.
-    // Validate the proposed total before replacing or appending an item.
+    // Validate the proposed total before replacing or adding an item.
     fn updated_bytes(&self, removed: usize, value: &T) -> Result<usize, &'static str> {
         let total = (self.text_bytes - removed).saturating_add(value.blasto_bytes());
         if total > BLASTO_LIST_TEXT_LIMIT {
@@ -387,11 +387,15 @@ impl<T: BlastoItem> BlastoList<T> {
         Ok(total)
     }
 
-    fn try_push(&mut self, value: T) -> Result<(), &'static str> {
+    fn added_bytes(&self, value: &T) -> Result<usize, &'static str> {
         if self.items.len() >= 1024 {
             return Err("list limit exceeded (1024 items)");
         }
-        self.text_bytes = self.updated_bytes(0, &value)?;
+        self.updated_bytes(0, value)
+    }
+
+    fn try_push(&mut self, value: T) -> Result<(), &'static str> {
+        self.text_bytes = self.added_bytes(&value)?;
         self.items.push(value);
         Ok(())
     }
@@ -399,6 +403,17 @@ impl<T: BlastoItem> BlastoList<T> {
     #[track_caller]
     fn blasto_push(&mut self, value: T) {
         blasto_require(self.try_push(value));
+    }
+
+    fn try_unshift(&mut self, value: T) -> Result<(), &'static str> {
+        self.text_bytes = self.added_bytes(&value)?;
+        self.items.insert(0, value);
+        Ok(())
+    }
+
+    #[track_caller]
+    fn blasto_unshift(&mut self, value: T) {
+        blasto_require(self.try_unshift(value));
     }
 
     fn try_set(&mut self, index: u32, value: T) -> Result<(), &'static str> {

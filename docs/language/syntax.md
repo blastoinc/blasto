@@ -1224,6 +1224,30 @@ Use `push` and `shift` for a queue. Use `push` and `pop` for a stack. Each remov
 
 Only a local growable list can change this way. A shift moves the remaining items forward. A pop leaves them in place. Use `for...of` to visit every item without removing it.
 
+### Put a guest back at the front
+
+**Source preview after 0.8.0.** Mia stepped away for a moment. [Put her back first](https://github.com/blastoinc/blasto/blob/main/examples/first-in-line.blasto) and keep Jo ahead of Lee.
+
+```blasto
+function main(): void {
+    const waiting: string[] = ["Jo", "Lee"];
+    waiting.unshift("Mia");
+    for (const guest of waiting) {
+        console.log(guest);
+    }
+}
+```
+
+```output
+Mia
+Jo
+Lee
+```
+
+Use `unshift` to put one item at the front and `push` to put one at the end. Write each as a statement. Read `waiting.length` afterward for the new count. Putting a guest first moves every other guest back one place.
+
+If the list might be full, write `if (waiting.tryUnshift("Mia")) { console.log("Added"); } else { console.log("Full"); }`. Either limit below can cause the edit to fail. The list keeps its previous order and contents on failure.
+
 ### Growable list limits
 
 - `const values = [1, 2];` makes a fixed list. `let values = [1, 2];` makes a growable one. An explicit type such as `const values: u32[] = [];` allows changes to the list while keeping the variable bound to that list.
@@ -1259,7 +1283,7 @@ No second item.
 Change `1` to `0` to remove the first item. Now you see `Removed.` and an empty list, `[]`.
 
 - `if (cart.tryRemove(1))` attempts one edit. The first block runs after success. The final `else` block handles failure with the list unchanged.
-- Use `tryPush` when the list might be full, `trySet` when a replacement might be too large or the item might be missing, and `tryRemove` when the position might be missing.
+- Use `tryPush` or `tryUnshift` when the list might be full, `trySet` when a replacement might be too large or the item might be missing, and `tryRemove` when the position might be missing.
 - Write the edit as a statement on the original mutable list. You cannot put it inside a calculation or change the list during a loop over it. Check the inputs separately. If calculating the position fails, the edit never starts.
 
 ## Read one ticket from JSON
@@ -2498,7 +2522,7 @@ guard   = declaration name "=" (lookup | conversion "(" expr ")")
         | declaration name ":" "string" "[" "]" "=" chain "." "split" "(" expr [ "," ] ")"
         | declaration name [ ":" item ] "=" bytes_call
         | json_guard
-        | name "." ("tryPush" | "trySet" | "tryRemove") args
+        | name "." ("tryPush" | "tryUnshift" | "trySet" | "tryRemove") args
 loop    = "for" "(" (declaration name "of" expr | counted) ")" body
         | "for" "(" declaration "[" name "," name "]" "of" (expr | name "." "entries" "(" ")") ")" body
         | "while" "(" expr ")" body
