@@ -172,6 +172,12 @@ A [browser helper](docs/language/cli.md#supply-a-javascript-callback) can call a
 
 [Browser checks](tests/browser_records.mjs) cover fresh and persistent instances, large unsigned values, multiple callbacks, invalid results, rejected promises from another JavaScript realm, exceptions, recovery and strict TypeScript. The [worker test](tools/browser-worker/test.mjs) checks the main thread in Chromium and the worker type boundary. General npm imports in Blasto source remain open.
 
+## Ask for a lunch quote in React
+
+The [quote example](examples/react-quote/README.md) calls the public menu API through a generated TypeScript client. The local server allows the exact origin of the page. The example uses fictional names and only calculates prices.
+
+[Chromium checks](examples/react-quote/test.mjs) cover keyboard and touch input, the two totals, an omitted name, escaped text, cancellation, invalid input and recovery from a malformed response. A changed query limit makes the saved client fail its freshness check.
+
 ## Check TypeScript calls against a versioned HTTP service
 
 The [menu example](tools/http-client/README.md) keeps the original price response on v1 and offers a named quote on v2. Generate a standalone TypeScript client for one version or every HTTP route. The generator uses the compiler's existing OpenAPI output. It leaves authentication, WebSockets and non-HTTP calls outside this preview.
