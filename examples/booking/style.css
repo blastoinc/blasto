@@ -30,6 +30,7 @@ select { width: 100%; margin-top: 6px; padding: 0 10px; font-size: 1rem; font-we
 select, #reserve { height: 50px }
 #reserve { background: #a23e24; color: white; border: none; font-weight: bold }
 #reserve:disabled { background: #626d65 }
+#retry { width: 100%; margin-bottom: 18px; padding: 12px; background: #fff; border: 1px solid #1f5950; font-weight: bold }
 button:enabled:hover { filter: brightness(.94) }
 [role=status] { min-height: 48px; margin: 18px 0; padding: 12px 16px; background: #ebece6; border-radius: 10px }
 [data-tone=success] { background: #d7eddf }

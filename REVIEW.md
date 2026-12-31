@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Recover the original workshop confirmation
+
+The [workshop](examples/booking/README.md#recover-a-lost-confirmation) used to return 409 on a repeated request after saving the table. Sending the same ID for another time could book a second table. A new SQLite migration adds numbered receipts. The worker now checks a saved request ID and commits a new booking and receipt together. Older clients can still book without an ID. The schedule omits IDs and confirmation numbers.
+
+In ten rounds, two local server processes handled twelve copies of a request. Each round saved one table, returned the same receipt to every copy and recovered it again after restart. Changing the guest, time or group size returned 409. The [server tests](examples/booking/test.mts) forced a failed receipt insert and verified that the table stayed open.
+
+Chromium, Firefox and Playwright WebKit recovered confirmation #2 after a lost response and an interrupted schedule read. The page offers the retry only after a matching read. Reloading the page discards the pending request. The demo uses fictional guests and has no account system. Production storage and physical devices need their own checks.
+
 ## Check the Flutter sale in a browser
 
 At 20% off, a 500-cent item costs 400 cents. The [Flutter app](examples/flutter/README.md#try-the-web-app) used to import the Linux FFI binding on every target, so a web build stopped at `dart:ffi`. The same screen now selects a [Dart browser binding](examples/flutter/lib/web_price.dart) for the web. The page loads the Blasto price module once. The web build includes CanvasKit, Roboto and the font license.
