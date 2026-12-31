@@ -71,6 +71,10 @@ The script checks each architecture and price symbol. It combines the two simula
 
 Add the XCFramework to your Xcode app target as a static library with **Do Not Embed**. Copy [Price.swift](../native/Price.swift) into your target and add `import BlastoPrice` at the top of that copy to use the packaged C module. Then call `try price(cents: 500, discount: 20)`. Handle `PriceError` before showing a result.
 
+## Exercise the price bridge
+
+[Prepare an Android instrumentation or iOS XCTest project](validation/README.md) with the packaged library and the same 606 price inputs. The guide separates Linux host tests and archive inspection from linking and running the tests on a mobile target.
+
 ## Check the packaging logic without mobile SDKs
 
 Both package commands require a fresh output path in an existing directory. They use local tools and leave signing, installation and publication to the app project. To check the archive layouts and failure paths with synthetic data, run the tests below. They create only temporary fixtures. They do not compile mobile code or verify that an app runs.

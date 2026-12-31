@@ -106,6 +106,10 @@ The [pickup libraries](examples/calendar-money/README.md) cover Gregorian dates,
 
 The [tea card](tools/async-js/README.md) checks a simulated reply in Blasto. JavaScript handles promises, UTF-8 decoding, cancellation and display. Offline npm installation, strict TypeScript, Node.js and Chromium tests cover late results, failed callbacks, limits and recovery. No model or external service is involved.
 
+## Prepare Android and iOS bridge checks
+
+The [mobile test projects](examples/mobile/validation/README.md) reuse the existing AAR and XCFramework builder. Linux JUnit and XCTest each covered 606 prices plus invalid inputs. Five static archives passed architecture, header and symbol checks. Eight fixture tests covered packaging and project preparation. Linking and running on mobile targets remain unverified.
+
 ## Stop a request while prices arrive
 
 The [price stream](tools/async-io/README.md) confirmed cancellation at the local server. The complete response totaled 375 cents and the interrupted response stopped at 125. Sixteen network checks and thirteen assertions on each target passed. Fetch owns the connection. Synchronous Wasm calls cannot be interrupted.
