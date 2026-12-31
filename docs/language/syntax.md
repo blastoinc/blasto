@@ -2396,6 +2396,8 @@ variant = interface_name [ "(" payload { "," payload } [ "," ] ")" ]
 payload = name ":" type
 type_params = "<" type_param { "," type_param } ">"
 type_param = interface_name
+helper_type_params = "<" helper_type_param { "," helper_type_param } ">"
+helper_type_param = type_param [ "extends" interface_name ]
 type_args = "<" type { "," type } ">"
 field   = name [ ":" (expr | "null") ]
 object  = "{" [ field { "," field } [ "," ] ] "}"
@@ -2411,7 +2413,7 @@ upper   = name "<=" decimal
 helper  = [ route ] calculation | signature ":" "void" block | async_calculation
 async_calculation = [ "export" ] "async" signature ":" "Promise" "<" type ">" block
 calculation = [ "export" ] signature ":" (type | callback_type) block
-signature = "function" helper_name [ type_params ] "(" [ helper_param { "," helper_param } [ "," ] ] ")"
+signature = "function" helper_name [ helper_type_params ] "(" [ helper_param { "," helper_param } [ "," ] ] ")"
 helper_param = param | name ":" callback_type
 callback_type = "(" [ param { "," param } [ "," ] ] ")" "=>" type
 helper_name = name [ "." name ]
