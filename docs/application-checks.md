@@ -40,7 +40,7 @@ Keep JSX, hooks and event handlers in the framework. Export a typed calculation 
 | [Bakery jobs](../examples/jobs/README.md) | A private Redis process retained work after a restart. Competing workers and bounded retries were exercised. | Check every external side effect under redelivery. |
 | [Identity handoff](../examples/oidc-local/README.md) | A Python host checked fictional OIDC inputs offline and passed only a first name to Blasto. | Real provider sign-in, [OAuth](language/oauth.md), sessions and authorization |
 | [Streaming answer](../examples/streaming/README.md) | A local fixture streamed drafts through the Ollama client. Blasto checked each draft and the final card. Cancellation closed the connection. | Test with an installed offline model. Quality and latency remain unmeasured. |
-| [Market API](../examples/observed-api/README.md) | Local logs and OpenTelemetry traces followed a request. All 8,000 timed replies matched. One and four threads each led in two of four pairs. | Repeat on an idle host before choosing a thread count. The [target comparison](../benchmarks/market/README.md) measures a separate workload. |
+| [Market API](../examples/observed-api/README.md) | The [local Collector check](../examples/observed-api/README.md#check-a-real-collector) matched four logs to six spans. All 8,000 timed replies matched. One and four threads each led in two of four pairs. | Repeat on an idle host before choosing a thread count. The [target comparison](../benchmarks/market/README.md) measures a separate workload. |
 
 ## Desktop, mobile and hardware
 
