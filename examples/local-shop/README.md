@@ -21,6 +21,8 @@ Open <http://127.0.0.1:3133/>. Use **+** or **−** to change a quantity. Removi
 
 Try adding the last notebook in two tabs before placing either order. The first tab gets the notebook. When the second tab tries to order it, the shop shows the new stock and keeps the cart editable. Remove the notebook and pick another item.
 
+If the page cannot load the shop or a saved receipt, choose **Try again**. This keeps the receipt address and retries loading the page data. It sends no order. If a confirmation is still missing, choose **Retry same order** to check that order. If the receipt number is wrong, check the address or use the **Dot & Line** link to open the shop.
+
 Stop the server with Ctrl+C. Stock and receipts stay in `data/shop.sqlite`. Restart the shop and open the saved address for a receipt, such as `http://127.0.0.1:3133/#receipt-1`. To start over, stop the server, close the demo tabs and move the whole `data` directory aside. The next start creates a fresh shop.
 
 ## Follow an order
@@ -46,4 +48,11 @@ npx playwright install chromium
 npm test
 ```
 
-The [host tests](test.mjs) run against temporary databases and local ports. They cover invalid requests, competing orders, duplicate submissions, rollback and restart. The [Chromium test](browser.mjs) uses desktop and phone-sized pages, drops a real confirmation, retries after reload, reopens the receipt and recovers from a stale cart. The tests leave the demo database untouched.
+The [host tests](test.mjs) run against temporary databases and local ports. They cover invalid requests, competing orders, duplicate submissions, rollback and restart. The [browser checks](browser.mjs) use Chromium with its sandbox enabled by default. To add Firefox and Playwright WebKit, run these commands in Bash. The optional `FIREFOX_PATH` and `WEBKIT_PATH` overrides need builds that match Playwright.
+
+```sh
+npx playwright install chromium firefox webkit
+BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
+```
+
+Each browser opens a desktop and a phone-sized page. The test interrupts the rules download, loses a confirmation after the order is saved and interrupts the stock check after a reload. It recovers the same pending order, reopens the receipt after two failed reads and checks a stale cart. The phone-sized page uses simulated touch. The tests leave the demo database untouched.
