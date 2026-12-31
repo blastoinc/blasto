@@ -1,0 +1,19 @@
+interface Visitor {
+    givenName: string;
+}
+
+/// The host has already checked the sample identity.
+function welcome(visitor: Visitor): string {
+    return "Welcome, " + visitor.givenName + "!";
+}
+
+test(welcome({ givenName: "Maya" }) === "Welcome, Maya!");
+test(welcome({ givenName: "Zoë" }) === "Welcome, Zoë!");
+
+function main(@stdin input: string): void {
+    if (const visitor: Visitor = JSON.parse(input)) {
+        console.log(welcome(visitor));
+    } else {
+        fail("Expected a guest name.");
+    }
+}

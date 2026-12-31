@@ -46,6 +46,10 @@ Linux checks built both Android archives, the iPhone archive and both simulator 
 
 The [Flutter example](examples/flutter/README.md) passed 606 prices in the Dart VM and again in a compiled program. Widget tests checked zero cents, disposal and a failed load. The Linux x86-64 release app ran under Xvfb with keyboard and pointer input. Removing the library disabled the control. Verify screen reader support and other systems separately.
 
+## Pass a first name to a greeting
+
+The [offline identity example](examples/oidc-local/README.md) uses PyJWT and synthetic replies. Four host tests cover twelve cases and check the data passed to Blasto. Two greeting tests passed on native and WASI. The sample has no sign-in flow, account permissions or token storage.
+
 ## Call a native helper from Python, Java and C#
 
 The [price callers](examples/managed/README.md) work on Linux x86-64 with Python 3.12, Java 21 and .NET 10. Each passed 606 price cases plus invalid input, recovery and error checks. The Python caller loads without Tk. The desktop package also passed all five tests under Xvfb, including keyboard input. These adapters cover the example signature. Other signatures and operating systems need separate checks.
@@ -105,6 +109,10 @@ The [tea card](tools/async-js/README.md) checks a simulated reply in Blasto. Jav
 ## Prepare Android and iOS bridge checks
 
 The [mobile test projects](examples/mobile/validation/README.md) reuse the existing AAR and XCFramework builder. Linux JUnit and XCTest each covered 606 prices plus invalid inputs. Five static archives passed architecture, header and symbol checks. Eight fixture tests covered packaging and project preparation. Linking and running on mobile targets remain unverified.
+
+## Stop a request while prices arrive
+
+The [price stream](tools/async-io/README.md) confirmed cancellation at the local server. The complete response totaled 375 cents and the interrupted response stopped at 125. Sixteen network checks and thirteen assertions on each target passed. Fetch owns the connection. Synchronous Wasm calls cannot be interrupted.
 
 ## Check the price library on a JVM
 
@@ -1188,6 +1196,10 @@ The README, goals and plan describe Vibe as available by invitation. The README 
 ## Third-party mock servers and sandbox probes
 
 The remaining REST modules now compile and run against a local mock server in `tests/stdlib_third_party.rs`. The Google Cloud, Azure, DigitalOcean, Bunny, Dropbox, Drive and Memcached modules build with their real packages in `tests/stdlib_sdk_mock.rs` and talk to a local server. A native program can point those modules at `http://127.0.0.1`. Local Google Cloud calls send `Authorization: Bearer local-token`. Production still uses the usual HTTPS addresses. The [sandbox guide](docs/live-sandbox-testing.md) adds read-only live probes. A missing setting skips that service. An empty setting fails. Write-only modules are checked and skip the live write. The live workflow runs by hand or once a night and stays green when only some secrets are set. This checkout has no `website/` directory. No live site or package was published.
+
+## Keep a private copy of a local compiler
+
+The [per-user helper](packaging/user-install/README.md) accepts a trusted Windows x64 or Apple silicon build. It checks the local receipt before an upgrade or removal. Sixteen Linux fixture tests covered interruptions, file ownership, locks and unrelated files. The platform copy operations still need native Windows and macOS checks. No releases or system changes were made.
 
 ## Windows desktop test timeout
 
