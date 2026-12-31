@@ -1,4 +1,5 @@
-//! Whitespace-only layout. Never write a source file or resolve an import.
+//! Layout and optional checks for unused names. Never write a source file or read an import.
+use crate::{frontend, modules};
 use std::{path::Path, process::ExitCode};
 
 #[derive(Default)]
@@ -112,11 +113,59 @@ pub(crate) fn format(source: &str, indent: &str) -> Result<String, &'static str>
     Ok(out)
 }
 
+/// Follow the parser's binding decisions even when two names look alike.
+fn report_unused(file: &str, source: String) -> Result<bool, String> {
+    use frontend::LocalRole;
+    let project = modules::Project::load_with(Path::new(file), source, |_| {
+        Err(crate::backend::Failure::new(
+            "import",
+            "--unused checks one file without local imports",
+        ))
+    })
+    .map_err(|err| format!("{file}: {}", err.message()))?;
+    let code = frontend::translate_map(&project)
+        .map_err(|err| format!("{file}:{}:{}: {}", err.line, err.column, err.message))?;
+    let mut used = code.template_uses;
+    let mut declared = Vec::new();
+    for site in code.local_sites {
+        match site.role {
+            LocalRole::Variable => declared.push(site),
+            LocalRole::Shorthand | LocalRole::Reference => {
+                used.insert(site.declaration);
+            }
+            LocalRole::OtherBinding => {}
+        }
+    }
+    // Initializers can declare callback inputs before their enclosing const.
+    declared.retain(|site| !used.contains(&site.at));
+    declared.sort_unstable_by_key(|site| site.at);
+    let (mut previous, mut line, mut column) = (0, 1, 1);
+    for site in &declared {
+        for ch in project.source[previous..site.at].chars() {
+            if ch == '\n' {
+                line += 1;
+                column = 1;
+            } else {
+                column += 1;
+            }
+        }
+        previous = site.at;
+        let name = &project.source[site.at..site.at + site.len];
+        eprintln!("{file}:{line}:{column}: unused name `{name}`");
+    }
+    Ok(!declared.is_empty())
+}
+
 pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
-    let (file, check) = match args.as_slice() {
-        [file] => (file, command == "lint"),
-        [file, flag] if command == "fmt" && flag == "--check" => (file, true),
-        _ => return Err("use blasto fmt file.blasto [--check] or blasto lint file.blasto".into()),
+    let (file, check, unused) = match args.as_slice() {
+        [file] => (file, command == "lint", false),
+        [file, flag] if command == "fmt" && flag == "--check" => (file, true, false),
+        [file, flag] if command == "lint" && flag == "--unused" => (file, true, true),
+        _ => {
+            return Err(
+                "use blasto fmt file.blasto [--check] or blasto lint file.blasto [--unused]".into(),
+            )
+        }
     };
     let path = Path::new(file);
     if path.extension().is_none_or(|ext| ext != "blasto") || file.starts_with('-') {
@@ -146,9 +195,14 @@ pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> 
                 eprintln!("{file}:{}: {reason}", i + 1);
             }
         }
-        return Ok(ExitCode::FAILURE);
     }
-    Ok(ExitCode::SUCCESS)
+    let layout_issue = check && source != formatted;
+    let unused_issue = unused && report_unused(file, source)?;
+    Ok(if layout_issue || unused_issue {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
 }
 
 #[cfg(test)]

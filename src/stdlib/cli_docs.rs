@@ -536,11 +536,11 @@ pub(super) const CLI: &[CliDoc] = &[
         examples: &["blasto fmt examples/tickets.blasto"],
     },
     CliDoc {
-        command: "blasto lint <file.blasto>",
+        command: "blasto lint <file.blasto> [--unused]",
         summary: "Source preview after 0.8.0. Check indentation and trailing whitespace.",
         category: "project",
-        flags: &[],
-        examples: &["blasto lint examples/tickets.blasto"],
+        flags: &[flag("--unused", "Also report unused local names and private helper inputs in one file.")],
+        examples: &["blasto lint examples/tickets.blasto --unused"],
     },
     CliDoc {
         command: "blasto lsp",

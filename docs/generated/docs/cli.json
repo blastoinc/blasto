@@ -1011,11 +1011,16 @@
     },
     {
       "category": "project",
-      "command": "blasto lint <file.blasto>",
+      "command": "blasto lint <file.blasto> [--unused]",
       "examples": [
-        "blasto lint examples/tickets.blasto"
+        "blasto lint examples/tickets.blasto --unused"
       ],
-      "flags": [],
+      "flags": [
+        {
+          "description": "Also report unused local names and private helper inputs in one file.",
+          "name": "--unused"
+        }
+      ],
       "summary": "Source preview after 0.8.0. Check indentation and trailing whitespace."
     },
     {

@@ -1,0 +1,12 @@
+/// Subtract the discount from a price in cents.
+function price(cents: u32, discount: u32): u32 {
+    return cents - discount;
+}
+
+test(price(200, 25) === 175);
+test(price(200, 0) === 200);
+
+function main(): void {
+    const discount = 25;
+    console.log(price(200, discount));
+}

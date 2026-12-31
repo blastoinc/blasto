@@ -46,3 +46,161 @@ fn layout_checks_never_overwrite_the_input() {
     }
     fs::remove_dir_all(root).unwrap();
 }
+
+fn lint_unused(source: &str, expected: &[&str]) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "blasto lint {} {}",
+        std::process::id(),
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    ));
+    fs::create_dir(&root).unwrap();
+    let file = root.join("main.blasto");
+    fs::write(&file, source).unwrap();
+    let lint = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_blasto"))
+            .args(["lint", "main.blasto"])
+            .args(args)
+            .current_dir(&root)
+            .env("PATH", "")
+            .output()
+            .unwrap()
+    };
+    let plain = lint(&[]);
+    assert!(plain.status.success(), "{plain:?}");
+    let result = lint(&["--unused"]);
+    assert_eq!(fs::read_to_string(&file).unwrap(), source);
+    assert_eq!(fs::read_dir(&root).unwrap().count(), 1);
+    fs::remove_dir_all(root).unwrap();
+    assert_eq!(
+        result.status.code(),
+        Some(i32::from(!expected.is_empty())),
+        "{result:?}"
+    );
+    assert!(result.stdout.is_empty());
+    assert_eq!(
+        String::from_utf8(result.stderr)
+            .unwrap()
+            .lines()
+            .collect::<Vec<_>>(),
+        expected,
+        "{source}"
+    );
+}
+
+#[test]
+fn unused_names_follow_each_binding_and_leave_layout_checks_alone() {
+    let price = include_str!("../examples/discount-price.blasto");
+    lint_unused(price, &[]);
+    lint_unused(
+        &price.replace("cents - discount", "cents"),
+        &["main.blasto:2:28: unused name `discount`"],
+    );
+    lint_unused(
+        r#"interface Item { cents: u32; }
+
+function main(): void {
+    const cents: u32 = 100;
+    const ignored = 500;
+    const item: Item = { cents };
+    if (item.cents === 100) {
+        const cents = 200;
+        console.log(item.cents);
+    }
+    const marks = new Set<u32>();
+    marks.clear();
+    console.log("ignored"); // ignored
+}
+"#,
+        &[
+            "main.blasto:5:11: unused name `ignored`",
+            "main.blasto:8:15: unused name `cents`",
+        ],
+    );
+}
+
+#[test]
+fn unused_names_include_callbacks_in_source_order_and_count_unicode_columns() {
+    lint_unused(
+        &r#"function main(): void {
+    const fee = (cost: u32): u32 => 2;
+    console.log("🍵"); const trial = 1;
+}
+"#
+        .replace('\n', "\r\n"),
+        &[
+            "main.blasto:2:11: unused name `fee`",
+            "main.blasto:2:18: unused name `cost`",
+            "main.blasto:3:29: unused name `trial`",
+        ],
+    );
+    lint_unused(include_str!("../examples/numbered-items.blasto"), &[]);
+    lint_unused(include_str!("../examples/match-guards.blasto"), &[]);
+}
+
+#[test]
+fn unused_names_distinguish_template_inputs_from_loop_items() {
+    lint_unused(
+        r#"function main(): void {
+    const name = "Jo";
+    const names = ["Sam"];
+    const show = true;
+    const title = "Guests";
+    console.log(html.template(`{% if show %}<p>{{ title }}</p>{% for name in names %}<p>{{ name }}</p>{% endfor %}{% endif %}`));
+}
+"#,
+        &["main.blasto:2:11: unused name `name`"],
+    );
+    lint_unused(
+        r#"function main(): void {
+    const name = "Jo";
+    const names = ["Sam"];
+    console.log(html.template(`{% for name in names %}<p>{{ name }}</p>{% endfor %}<p>{{ name }}</p>`));
+}
+"#,
+        &[],
+    );
+}
+
+#[test]
+fn unused_names_skip_public_inputs_and_never_load_neighboring_files() {
+    lint_unused("export function flat(fee: u32): u32 { return 5; }\n", &[]);
+    lint_unused("function main(count: u8): void {}\n", &[]);
+    lint_unused(
+        "import { price } from \"./shop.blasto\";\nfunction main(): void {}\n",
+        &["blasto: main.blasto: --unused checks one file without local imports"],
+    );
+}
+
+#[test]
+fn unused_names_keep_layout_diagnostics_and_require_a_complete_program() {
+    let root = std::env::temp_dir().join(format!("blasto lint checks {}", std::process::id()));
+    fs::create_dir(&root).unwrap();
+    let file = root.join("main.blasto");
+    let run = |command: &str, text: &str| {
+        fs::write(&file, text).unwrap();
+        let output = Command::new(env!("CARGO_BIN_EXE_blasto"))
+            .args([command, "main.blasto", "--unused"])
+            .current_dir(&root)
+            .env("PATH", "")
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        String::from_utf8(output.stderr).unwrap()
+    };
+    let mixed = run("lint", "function main(): void {\nconst fee = 2;\n}\n");
+    assert!(mixed.contains("main.blasto:2: use four spaces"));
+    assert!(mixed.contains("main.blasto:2:7: unused name `fee`"));
+    assert!(run("lint", "function main(): void { const price = ; }\n")
+        .contains("expected an expression"));
+    assert!(run(
+        "lint",
+        "import { price } from \"pkg:acme/shop@v1\";\nfunction main(): void {}\n"
+    )
+    .contains("package imports need a project folder"));
+    assert!(run("fmt", "function main(): void {}\n").contains("use blasto fmt"));
+    fs::remove_dir_all(root).unwrap();
+}

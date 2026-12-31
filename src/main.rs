@@ -72,7 +72,7 @@ Usage:
     Add --pkg-cache <dir> to store packages, or --pkg-offline to use only the cache.
   blasto diff <before.blasto> <after.blasto> [--only-body name] [--json]
   blasto fmt <file.blasto> [--check]      Print a formatted copy or check its layout
-  blasto lint <file.blasto>               Report indentation and trailing spaces
+  blasto lint <file.blasto> [--unused]    Check layout and optionally report unused names
   blasto new <directory> [--template <name>]  Create a project with src/main.blasto
   blasto create <directory> [--template <name>]  Same as blasto new
   blasto new --list-templates              List starter names
