@@ -8,6 +8,8 @@ The website source left this repository. Specs that remain here live under `spec
 
 An independent check sent 418 queries each to CGI and a local Worker in Node.js, including every single percent-encoded byte. The [shared tests](tests/http-query.mjs) also cover repeated and missing fields, emoji, malformed escapes, numeric fields and a term that looks like a host argument. Chromium, Firefox and Playwright WebKit checked the generated client against browser Wasm and a local server. This preview uses the route’s one limit. Keep private information out of URLs and check gateway size limits separately. No Worker was deployed.
 
+While checking the HTTP adapter, five of 24 oversized PATCH requests hit a broken pipe or a connection reset. A server can reject the declared size while a client is still sending the body. The native test now checks the early 413 reply using `Expect: 100-continue` and also sends the full oversized body with chunked transfer. Both cases require the same JSON error. The server’s 1 MiB limit is unchanged.
+
 ## Find an oversized escaped label
 
 [The label example](docs/language/syntax.md#join-text-and-write-fixed-html) counts 14 bytes in `Tea &amp; cake`. An ampersand takes five bytes after escaping. When the result exceeds 1 MiB, native and WASI programs now report the Blasto function and the start of the failing `html.escape` call. The compiler marks each call and forwards its location through both escape helpers. [Regression cases](tests/functions.mjs) check imported code, two calls on one line and an error while calculating the input. This covers direct calls. Rendering a full HTML template uses a separate path.

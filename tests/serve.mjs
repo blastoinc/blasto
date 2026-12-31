@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
 import { closeSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { request as httpRequest } from 'node:http'
 import { connect } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -98,6 +99,27 @@ function buildServer(file) {
     ['--threads', '0'], ['--threads', '65'], ['--threads', '1', '--threads', '2'],
   ]) {
     assert.throws(() => execFileSync(binary, flags, { cwd, timeout: 2500, stdio: 'pipe' }), { status: 1 })
+  }
+}
+
+// A server can reject Content-Length before reading a byte. Wait for the
+// reply instead of racing the socket close with a 1 MiB write.
+async function checkDeclaredSize(port) {
+  const req = httpRequest({
+    host: '127.0.0.1', port, method: 'PATCH', path: '/orders',
+    headers: { 'content-type': 'application/json', 'content-length': 1048577, expect: '100-continue' },
+    signal: AbortSignal.timeout(5000),
+  })
+  req.on('continue', () => req.destroy(new Error('Server accepted an oversized upload')))
+  try {
+    req.flushHeaders()
+    const [reply] = await once(req, 'response')
+    assert.equal(reply.statusCode, 413)
+    let body = ''
+    for await (const chunk of reply) body += chunk
+    assert.deepEqual(JSON.parse(body), { error: 'body_too_large' })
+  } finally {
+    req.destroy()
   }
 }
 
@@ -296,8 +318,16 @@ ${menu}
   for (const threads of [undefined, 1]) {
     // A single event loop can finish another request while waiting for bytes.
     await serve('custom.blasto', true, threads, async (request, paths, port) => {
-      const send = (path, init) => fetch('http://127.0.0.1:' + port + path,
-        { ...init, signal: AbortSignal.timeout(5000) })
+      const send = (path, init) => {
+        // Also send the entire oversized body without a declared length.
+        // The server must count the received bytes and still return 413.
+        const body = init.body
+        if (typeof body === 'string' && Buffer.byteLength(body) > 1024 * 1024) {
+          init = { ...init, body: (async function* () { yield body })(), duplex: 'half' }
+        }
+        return fetch('http://127.0.0.1:' + port + path, { ...init, signal: AbortSignal.timeout(5000) })
+      }
+      await checkDeclaredSize(port)
       await checkMethods(send)
       await checkJson(send)
       await checkSearch(send)
