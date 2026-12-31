@@ -38,18 +38,26 @@ You can also set `BLASTO` to the full path of your compiler.
 
 ## Change the rule
 
-### Keep the guest count while editing in React
+### Keep the guest count while editing
 
-**Source preview after 0.8.0.** Stop the app and run `npm run react:live` in `examples/frameworks`. Open the local address, focus the slider and press Right Arrow once. Five guests need **Two rows**.
+**Source preview after 0.8.0.** Stop the app. From `examples/frameworks`, run one of these commands.
 
-Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected result for `seating(5)` to `"One row"`. Save the file. The result changes to **One row** while the slider stays at five. Undo both edits and save to see **Two rows** again. The hint “Each row seats four people” is fixed text in [Seating.jsx](react/Seating.jsx). Edit it separately if you keep the new rule.
+| App | Command |
+| --- | --- |
+| [React](react/vite.live.mjs) | `npm run react:live` |
+| [Vue](vue/vite.live.mjs) | `npm run vue:live` |
+| [Svelte](svelte/vite.live.mjs) | `npm run svelte:live` |
 
-The [development configuration](react/vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. [React](react/main.jsx) draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep this development server local and use trusted source files.
+Open the local address, focus the slider and press Right Arrow once. Five guests need **Two rows**.
 
-Run `npm run test:live` with Chromium to [check the edit and error recovery](react/live.test.mjs) on a temporary copy. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
+Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected result for `seating(5)` to `"One row"`. Save the file. The result changes to **One row** while the slider stays at five. Undo both edits and save to see **Two rows** again.
+
+The [shared development configuration](vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. Each app draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep this development server local and use trusted source files.
+
+Run `npm run test:live` with Chromium to start each app and [check the edit and error recovery](live.test.mjs) on temporary copies. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
 
 ```sh
-node react/live.test.mjs chromium firefox webkit
+node live.test.mjs chromium firefox webkit
 ```
 
 ### Rebuild the shared kit

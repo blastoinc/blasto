@@ -13,7 +13,7 @@ export default function Seating() {
   return (
     <main>
       <h1>Plan the seating</h1>
-      <p>Each row seats four people.</p>
+      <p>Move the slider to see how many rows you need.</p>
       <label htmlFor="guests">Guests: {guests}</label>
       {/* Keep Firefox from restoring an enabled slider before Next.js hydration. */}
       <input id="guests" type="range" min="1" max="8" autoComplete="off" disabled={!kit}
