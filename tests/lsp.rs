@@ -1751,6 +1751,109 @@ fn editor_resolves_the_library_map_and_filter_parameters() {
 }
 
 #[test]
+fn editor_knows_the_guest_at_either_end_of_the_line() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///next-guest.blasto";
+    let text = include_str!("../examples/next-guest.blasto");
+    open_program(&mut server, uri, text);
+    for (path, field) in [
+        ("last.name", "name: string"),
+        ("next.name", "name: string"),
+        ("next.seats", "seats: u8"),
+        ("cancelled.name", "name: string"),
+    ] {
+        let start = text.find(path).unwrap() + path.find('.').unwrap() + 1;
+        let pos = on(uri, text, &text[start..]);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 2, "{path}");
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field, "{path}");
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_only_uses_a_complete_list_read_in_its_success_branch() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///waiting.blasto";
+    let text = r#"interface Guest { seats: u8; }
+interface Stop { distance: u32; }
+function show(item: Stop): void {
+    const queue: Guest[] = [];
+    if (const item = queue.shift()) { item.first; } else { item.empty; }
+    if (let item = queue.pop()) print(item.last); else print(item.missing);
+    if (const item = queue.at(position(1, 2))) { item.byIndex; }
+    if (const item = queue.at(-1,)) { item.trailing; }
+    if (const item = queue.find(g => true,)) { item.matched; }
+    if (const item = queue.findLast(g => g.seats > 0,)) { item.latest; }
+    item.after;
+    if (const queue = queue.shift()) { queue.same; }
+    if (const item = queue.pop(1)) { item.extra; }
+    if (const item = queue.at()) { item.noIndex; }
+    if (const item = queue.at(1, 2)) { item.two; }
+    if (const item = queue.at(,)) { item.onlyComma; }
+    if (const item = queue.find(g => true,,)) { item.doubleComma; }
+    if (const item = queue.shift().next()) { item.chain; }
+    if (const item = queue.at(1) ?? other) { item.defaulted; }
+    const saved = queue.pop();
+    saved.notGuarded;
+    const names: string[] = [];
+    if (const item = names.pop()) { item.scalar; }
+    const other = guests();
+    if (const guest = other.pop()) { guest.returned; }
+}
+function guests(): Guest[] { return []; }"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for site in [
+        "first;",
+        "last)",
+        "byIndex;",
+        "trailing;",
+        "matched;",
+        "latest;",
+        "same;",
+        "returned;",
+    ] {
+        assert_eq!(fields(site), [json!("seats: u8")], "{site}");
+    }
+    for site in ["empty;", "missing)", "after;"] {
+        assert_eq!(fields(site), [json!("distance: u32")], "{site}");
+    }
+    for site in [
+        "extra;",
+        "noIndex;",
+        "two;",
+        "onlyComma;",
+        "doubleComma;",
+        "chain;",
+        "defaulted;",
+        "notGuarded;",
+        "scalar;",
+    ] {
+        assert!(fields(site).is_empty(), "{site}");
+    }
+}
+
+#[test]
 fn editor_finds_the_latest_price_in_a_checked_search() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
