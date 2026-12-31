@@ -1507,21 +1507,30 @@ fn editor_keeps_callback_scope_across_generic_arguments() {
     let text = r#"interface Order { cents: u32; }
 interface Price { cents: u16; }
 function choose<T, U>(a: T, b: U): T { return a; }
+function makeMap(cents: u16): Map<string, u32> {
+    const result = new Map<string, u32>();
+    result.set("total", u32(cents));
+    return result;
+}
 function show(order: Order, prices: Price[]): void {
     const values = prices.map(order => choose<u16, u32>(order.cents, 1));
+    const toMap = (order: Price): Map<string, u32> => makeMap(order.cents);
     console.log(order.cents);
 }
 function main(): void {}"#;
     open_program(&mut server, uri, text);
-    let pos = on(uri, text, "cents, 1");
-    assert_eq!(
-        server.request(2, "textDocument/completion", pos.clone()),
-        json!([])
-    );
-    assert!(server
-        .request(3, "textDocument/hover", pos.clone())
-        .is_null());
-    assert!(server.request(4, "textDocument/definition", pos).is_null());
-    let info = server.request(5, "textDocument/hover", on(uri, text, "cents);"));
+    for suffix in ["cents, 1", "cents);\n    console.log"] {
+        let pos = on(uri, text, suffix);
+        assert_eq!(
+            server.request(2, "textDocument/completion", pos.clone()),
+            json!([]),
+            "{suffix}"
+        );
+        assert!(server
+            .request(3, "textDocument/hover", pos.clone())
+            .is_null());
+        assert!(server.request(4, "textDocument/definition", pos).is_null());
+    }
+    let info = server.request(5, "textDocument/hover", on(uri, text, "cents);\n}"));
     assert_eq!(info["contents"]["value"], "cents: u32");
 }

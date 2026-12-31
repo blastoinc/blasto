@@ -176,7 +176,17 @@ fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
         "]" if at(end + 1) == "of" => inside_body(&words[end + 2..]),
         ")" if at(end + 1) == "if" => active(end + 2),
         ")" if at(end + 1) == "=" && at(end + 2) == ">" => active(end + 3),
-        ")" if at(i + 1) == ":" && at(end + 1) == ":" => active(end + 2),
+        ")" if at(i + 1) == ":" && at(end + 1) == ":" => {
+            // The result type can have its own commas, as in Map<string, u32>.
+            // Only check expression boundaries after the actual arrow.
+            let mut arrow = end + 2;
+            while at(arrow).starts_with(super::identifier)
+                || matches!(at(arrow), "<" | ">" | "," | "[" | "]")
+            {
+                arrow += 1;
+            }
+            at(arrow) == "=" && at(arrow + 1) == ">" && active(arrow + 2)
+        }
         _ => false,
     }
 }
