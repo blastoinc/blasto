@@ -20,10 +20,7 @@ async fn route_request(req: &mut Request<Incoming>) -> Result<String, u16> {
     // Require an origin-form path with no ambiguous or escaped segments.
     let uri = req.uri();
     let path = uri.path();
-    if uri.scheme().is_some()
-        || uri.authority().is_some()
-        || !valid_path(path)
-    {
+    if uri.scheme().is_some() || uri.authority().is_some() || !valid_path(path) {
         return Err(400);
     }
 
@@ -41,9 +38,10 @@ async fn route_request(req: &mut Request<Incoming>) -> Result<String, u16> {
     let method = req.method().as_str();
     let path = req.uri().path();
     let query = req.uri().query().unwrap_or("");
-    watch::observe(|| watch_handler(method, path), || {
-        std::panic::catch_unwind(|| dispatch(method, path, query, &body)).unwrap_or(Err(500))
-    })
+    watch::observe(
+        || watch_handler(method, path),
+        || std::panic::catch_unwind(|| dispatch(method, path, query, &body)).unwrap_or(Err(500)),
+    )
 }
 
 async fn read_json(req: &mut Request<Incoming>) -> Result<String, u16> {
@@ -74,11 +72,20 @@ async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, In
         None => {
             let uri = req.uri();
             if uri.scheme().is_none() && uri.authority().is_none() && valid_path(uri.path()) {
-                cors = cors_policy(req.method().as_str(), uri.path(), !req.body().is_end_stream(), |name| {
-                    let mut values = req.headers().get_all(name).iter();
-                    let value = values.next()?.to_str().unwrap_or("");
-                    Some(if values.next().is_none() { value.into() } else { String::new() })
-                });
+                cors = cors_policy(
+                    req.method().as_str(),
+                    uri.path(),
+                    !req.body().is_end_stream(),
+                    |name| {
+                        let mut values = req.headers().get_all(name).iter();
+                        let value = values.next()?.to_str().unwrap_or("");
+                        Some(if values.next().is_none() {
+                            value.into()
+                        } else {
+                            String::new()
+                        })
+                    },
+                );
             }
             match cors.preflight {
                 Some(status) => Err(status),
@@ -106,7 +113,11 @@ async fn respond(mut req: Request<Incoming>) -> Result<Response<Full<Bytes>>, In
     if status == 426 {
         response = response.header(UPGRADE, "websocket");
     }
-    let bytes = if req.method() == Method::HEAD { Bytes::new() } else { Bytes::from(json) };
+    let bytes = if req.method() == Method::HEAD {
+        Bytes::new()
+    } else {
+        Bytes::from(json)
+    };
     Ok(response
         .body(Full::new(bytes))
         .expect("constant HTTP headers"))

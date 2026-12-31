@@ -1583,6 +1583,18 @@ impl<'a> Parser<'a> {
         }
         if more {
             let name = self.name()?;
+            let text = self.take(".");
+            if text {
+                if method != "GET" || websocket {
+                    return self.error("only GET accepts a text query parameter");
+                }
+                self.expect("bytes")?;
+                self.expect("(")?;
+                self.expect(")")?;
+                if !self.rest.starts_with("<=") {
+                    return self.error("limit the text, as in term.bytes() <= 120");
+                }
+            }
             let (mut min, mut max) = (None, None);
             loop {
                 let operator = self.rest;
@@ -1606,7 +1618,7 @@ impl<'a> Parser<'a> {
                     return self.error(format!("expected an unsigned {method} bound"));
                 };
                 *slot = Some(limit);
-                if !self.take("&&") {
+                if text || !self.take("&&") {
                     break;
                 }
                 let start = self.rest;
@@ -1616,7 +1628,11 @@ impl<'a> Parser<'a> {
                         .error(format!("both {method} bounds must name the same parameter"));
                 }
             }
+            if text && !matches!(max, Some(1..=4096)) {
+                return self.error("use a GET text limit from 1 through 4096 bytes");
+            }
             route.bound = Some(crate::web::Bound {
+                text,
                 name: name.into(),
                 min: min.unwrap_or(0),
                 max,

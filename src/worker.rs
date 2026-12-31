@@ -24,6 +24,9 @@ const CONFIG: &str = r#"{
 // The first argument identifies the route in declaration order. Parse and
 // check the bounds again in WASI, even when running the module without JS.
 fn dispatch(code: &mut Translation, routes: &[Route]) {
+    if routes.iter().any(Route::has_text_query) {
+        crate::web::add_query_text(code);
+    }
     // The host closes what a visit leaves open, but only the program can tell
     // Kafka that it is gone. That comes before the result, which ends the visit.
     let kafka = |usage: &stdlib::Usage| usage.modules.iter().any(|m| m.name == "kafka");
@@ -47,6 +50,16 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
         code.emit(line, &format!(r#"Some("{index}") => {{"#));
         let mut args = Vec::new();
         for (i, param) in route.params.iter().enumerate() {
+            if param.text {
+                // The host prefixes raw text so a value cannot be confused with
+                // the marker separating host replies from route arguments.
+                code.emit(line, &format!(
+                    r#"let Some(p{i}) = args.next().and_then(|s| blasto_query_text(s.strip_prefix('?')?, {}).ok()) else {{ println!("{prefix}0"); return; }};"#,
+                    param.max
+                ));
+                args.push(format!("p{i}.as_str().into()"));
+                continue;
+            }
             code.emit(line, &format!(
                 "let p{i} = args.next().and_then(|s| s.parse::<u32>().ok()).filter(|v| ({}..={}).contains(v)).unwrap_or_else(|| std::process::exit(2));",
                 param.min, param.max
@@ -80,9 +93,13 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
         if route.result_schema.is_some() {
             call = format!("blasto_json_encode({call})");
         }
-        // For routes with a body the leading digit distinguishes a failed
+        // For bodies and text queries the leading digit distinguishes a failed
         // decode from any successful return, including the literal string "0".
-        let tag = if route.body.is_some() { "1" } else { "" };
+        let tag = if route.body.is_some() || route.has_text_query() {
+            "1"
+        } else {
+            ""
+        };
         code.emit(
             line,
             &format!(r#"println!("{prefix}{tag}{{}}", {{ {leave}{call} }});"#),

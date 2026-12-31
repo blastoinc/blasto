@@ -3,7 +3,8 @@ type Schema =
   | { type: 'object'; properties: Record<string, Schema>; required: string[] }
   | { type: 'array'; items: Schema; maxItems: number }
   | { type: 'integer'; minimum: number; maximum: number }
-  | { type: 'string' | 'boolean' | 'null' }
+  | { type: 'string'; 'x-maxBytes'?: number }
+  | { type: 'boolean' | 'null' }
   | { anyOf: Schema[] }
 type Route = { method: string; path: string; input: Schema; output: Schema | null }
 export type RequestFor<K extends keyof Operations> = Operations[K]['input']
@@ -53,7 +54,12 @@ function valid(s: Schema, value: unknown): boolean {
   switch (s.type) {
     case 'integer': return typeof value === 'number' && Number.isInteger(value) &&
       value >= s.minimum && value <= s.maximum
-    case 'string': return typeof value === 'string'
+    case 'string': {
+      if (typeof value !== 'string') return false
+      const max = s['x-maxBytes']
+      return max === undefined || (value.length <= max &&
+        !/[\x00-\x1f\x7f-\x9f\uD800-\uDFFF]/u.test(value) && new TextEncoder().encode(value).length <= max)
+    }
     case 'boolean': return typeof value === 'boolean'
     case 'null': return value === null
     case 'array':

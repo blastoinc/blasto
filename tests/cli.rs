@@ -3697,6 +3697,8 @@ fn cgi_serves_one_request_with_the_declared_routes_and_limits() {
 function hello(): string { return "Café \"shop\"\nOpen"; }
 @GET("/seats", "seats", guests <= 8)
 function seats(guests: u8, staff: u8): u16 { return u16(guests) + u16(staff); }
+@GET("/find", "term", term.bytes() <= 120)
+function find(term: string): string { return term; }
 @GET("/split", "share")
 function split(count: u8): u8 { return 12 / count; }
 function main(): void { console.log("main must not run"); }
@@ -3716,6 +3718,14 @@ function main(): void { console.log("main must not run"); }
         command
     };
     let welcome = r#"{"message":"Café \"shop\"\nOpen"}"#;
+    // This program can borrow the decoded text through response encoding.
+    check_cgi(
+        request()
+            .env("PATH_INFO", "/find")
+            .env("QUERY_STRING", "term=Tea+%26+caf%C3%A9"),
+        200,
+        r#"{"term":"Tea & café"}"#,
+    );
     check_cgi(&mut request(), 200, welcome);
     check_cgi(
         request()
