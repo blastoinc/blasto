@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Count browser JSON bytes without encoding every separator
+
+For the first six-row [worksheet order](examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers), the generated adapter now calls `TextEncoder.encode` four times instead of 53 in Node. ASCII text has one byte per code unit. The adapter counts that length directly, then uses a UTF-8 encoder for any fragment containing other characters. The Wasm module and the 1 MiB limit stay the same.
+
+The [browser record tests](tests/browser_records.mjs) compare encoder calls for one and 64 ASCII records. They check the last allowed byte, one byte over and the next small order with ASCII, accented letters, emoji and JSON escapes in both fresh and persistent calls. The worksheet comparison still favors JavaScript in Chromium, Firefox and WebKit. Costs depend on the order and host.
+
 ## Time a six-row order in three browsers
 
 The [worksheet comparison](examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers) checks 64 six-row orders per batch, including the original $324.50 sheet and the $368.00 edit. The JavaScript calculation took less time in all three local browser runs. The persistent Blasto API does extra work to validate and transfer record data. Both measurements include checking every line and both totals. No fixed performance threshold is assumed.

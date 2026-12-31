@@ -1,12 +1,19 @@
 // Walk the declared shape before serializing. Do not invoke toJSON or silently
 // omit undefined values. The Wasm decoder checks the shape again.
 function structured(type, value, label) {
-  const encoder = new TextEncoder()
+  let encoder
   let remaining = 1024 * 1024
   function part(text) {
-    if (text.length > remaining || (remaining -= encoder.encode(text).length) < 0) {
+    // ASCII has one byte per code unit, including all JSON punctuation.
+    let bytes = text.length
+    if (bytes <= remaining && /[^\x00-\x7f]/.test(text)) {
+      encoder ??= new TextEncoder()
+      bytes = encoder.encode(text).length
+    }
+    if (bytes > remaining) {
       throw new RangeError(`${label} exceeds 1 MiB of JSON`)
     }
+    remaining -= bytes
     return text
   }
   const levels = new Map()

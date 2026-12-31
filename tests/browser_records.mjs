@@ -116,6 +116,42 @@ function main(): void {}`, ['copy'], ['--persistent'])
   const items = [{ name: 'Tea', cents: 25 }, { name: '🍰', cents: 100 }]
   const original = { vip: false, items }
   const saved = await build('persistent', cart, names, ['--persistent'])
+  // The first persistent call also encodes the program name on startup.
+  assert.equal(saved.api.total([]), 0)
+  // More ASCII records should change the payload size without requiring
+  // extra UTF-8 buffers to measure each key, value and separator.
+  function countEncodes(count) {
+    const rows = Array(count).fill(items[0])
+    const encode = TextEncoder.prototype.encode
+    let calls = 0
+    try {
+      TextEncoder.prototype.encode = function (text) {
+        calls++
+        return encode.call(this, text)
+      }
+      assert.equal(saved.api.total(rows), count * 25)
+    } finally {
+      TextEncoder.prototype.encode = encode
+    }
+    return calls
+  }
+  assert.equal(countEncodes(64), countEncodes(1))
+
+  // Count bytes after JSON escaping, including the list and record syntax.
+  // Use a scalar reply so the output budget cannot mask an input error.
+  const limit = 1024 * 1024
+  const item = name => [{ name, cents: 25 }]
+  const room = limit - Buffer.byteLength(JSON.stringify(item('')))
+  for (const unit of ['A', 'é', '🍰', '"\n\\']) {
+    const width = Buffer.byteLength(JSON.stringify(unit)) - 2
+    const exact = unit.repeat(Math.floor(room / width)) + 'x'.repeat(room % width)
+    assert.equal(Buffer.byteLength(JSON.stringify(item(exact))), limit)
+    for (const version of [api, saved.api]) {
+      assert.equal(version.total(item(exact)), 25)
+      assert.throws(() => version.total(item(exact + 'x')), /exceeds 1 MiB of JSON/)
+      assert.equal(version.total(items), 125)
+    }
+  }
   assert.equal(saved.api.total(items), 125)
   assert.deepEqual(saved.api.check(original), original)
   assert.deepEqual(saved.api.sale(items), [items[0]])

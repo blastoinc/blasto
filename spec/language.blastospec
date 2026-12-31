@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 127,
+  "revision": 128,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -832,7 +832,7 @@
     },
     {
       "id": "cli.browser-values",
-      "rule": "After 0.8.0, a browser helper accepts and returns lists and plain records, including nested fields. The loader checks their reachable schema. Objects require all required fields and may omit fields declared optional. Only nullable fields accept explicit null. Explicit undefined is invalid. Arrays must have every position. The adapter and Wasm decoder check input shape and limits. A structured argument or result is at most 1 MiB of JSON, with at most 1024 items per list. Use string, boolean, finite float or integers through 32 bits inside structured values. Keep 64-bit integers as separate BigInt arguments and results.",
+      "rule": "After 0.8.0, a browser helper accepts and returns lists and plain records, including nested fields. The loader checks their reachable schema. Objects require all required fields and may omit fields declared optional. Only nullable fields accept explicit null. Explicit undefined is invalid. Arrays must have every position. The adapter and Wasm decoder check input shape and limits. A structured argument or result is at most 1 MiB of UTF-8 JSON, including escapes and punctuation. Each list holds at most 1024 items. Use string, boolean, finite float or integers through 32 bits inside structured values. Keep 64-bit integers as separate BigInt arguments and results.",
       "severity": "must"
     },
     {
