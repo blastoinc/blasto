@@ -2286,3 +2286,115 @@ function show(transform: (make: u32) => u32): void {
         on(uri, text, "price: u32")["position"]
     );
 }
+
+#[test]
+fn editor_follows_each_product_in_the_shop_catalog() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shop.blasto";
+    let text = include_str!("../examples/local-shop/shop.blasto");
+    open_program(&mut server, uri, text);
+    for path in ["items.book.", "items.pencils.", "items.tape."] {
+        let offset = text.find(path).unwrap() + path.len();
+        let pos = on(uri, text, &text[offset..]);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 3);
+        assert_eq!(items[0]["detail"], "title: string");
+        assert_eq!(items[1]["detail"], "cents: u32");
+        assert_eq!(items[2]["detail"], "quantity: u8");
+        let hover = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(hover["contents"]["value"], "cents: u32");
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(
+            def["range"]["start"],
+            on(uri, text, "cents: u32")["position"]
+        );
+    }
+}
+
+#[test]
+fn editor_uses_the_owners_import_for_a_nested_field() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///sales/main.blasto";
+    let money = "file:///sales/money.blasto";
+    let decimal = "file:///sales/decimal.blasto";
+    let leaf = "/// 🧾\r\nexport interface Decimal { units: i32; }\r\n";
+    open_program(&mut server, decimal, leaf);
+    open_program(
+        &mut server,
+        money,
+        r#"import { Decimal } from "./decimal.blasto";
+export interface Money { amount: Decimal; }"#,
+    );
+    let text = r#"import { Money } from "./money.blasto";
+interface Decimal { unrelated: string; }
+interface Ticket { total: Money; }
+function main(ticket: Ticket): void {
+    console.log("🧾", ticket.total.amount.unx);
+    console.log(ticket.total.amount.units);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let items = server.request(2, "textDocument/completion", on(uri, text, "x);"));
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(
+        items[0]["textEdit"],
+        json!({"newText":"units","range":{
+            "start":on(uri,text,"unx")["position"],
+            "end":on(uri,text,");\n    console.log(ticket")["position"]
+        }})
+    );
+    let pos = on(uri, text, "units);");
+    let info = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(info["contents"]["value"], "units: i32");
+    let def = server.request(4, "textDocument/definition", pos);
+    assert_eq!(def["uri"], decimal);
+    assert_eq!(
+        def["range"]["start"],
+        on(decimal, leaf, "units")["position"]
+    );
+}
+
+#[test]
+fn editor_stops_at_optional_items_calls_and_long_paths() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///partial.blasto";
+    let text = r#"interface Row { cents: u32; }
+interface Box { rows: Row[]; saved?: Row; maybe: Row | null; next: Box; }
+function show(cart: Box, rows: Row, next: Row): void {
+    cart.rows.list;
+    cart.saved.optional;
+    cart.maybe.nullable;
+    cart.missing.absent;
+    get().rows.call;
+    cart.next.next.next.next.next.next.next.next.limit;
+    cart.next.next.next.next.next.next.next.next.next.past;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    for site in [
+        "list;",
+        "optional;",
+        "nullable;",
+        "absent;",
+        "call;",
+        "past;",
+    ] {
+        let items = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(items, json!([]), "{site}");
+    }
+    let items = server.request(3, "textDocument/completion", on(uri, text, "limit;"));
+    assert_eq!(items.as_array().unwrap().len(), 4);
+    assert_eq!(items[0]["detail"], "rows: Row[]");
+}
