@@ -100,6 +100,11 @@ impl<K: BlastoKey, V: BlastoItem> BlastoMap<K, V> {
         let values: Vec<_> = self.items.values().cloned().collect();
         BlastoList::from_items(&values)
     }
+
+    // As in a plain map loop, the body can change the original map.
+    fn blasto_loop_entries(&self) -> std::vec::IntoIter<(K, V)> {
+        blasto_entries(self).into_iter()
+    }
 }
 
 fn blasto_entries<K: BlastoKey, V: BlastoItem>(map: &BlastoMap<K, V>) -> Vec<(K, V)> {

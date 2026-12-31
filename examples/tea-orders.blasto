@@ -1,0 +1,8 @@
+function main(): void {
+    const orders = new Map<string, u32>();
+    orders.set("Tea", 2);
+    orders.set("Cake", 1);
+    for (const [name, count] of orders.entries()) {
+        console.log(name, " ", count);
+    }
+}

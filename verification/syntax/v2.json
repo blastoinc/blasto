@@ -36,6 +36,23 @@
       "tests": 0
     },
     {
+      "name": "map-entries",
+      "source": [
+        "function main(): void {",
+        "    const orders = new Map<string, u32>();",
+        "    orders.set(\"Tea\", 2);",
+        "    orders.set(\"Cake\", 1);",
+        "    for (const [name, count] of orders.entries()) {",
+        "        orders.clear();",
+        "        console.log(name, \" \", count);",
+        "    }",
+        "    console.log(orders.size);",
+        "}"
+      ],
+      "stdout": "Cake 1\nTea 2\n0\n",
+      "tests": 0
+    },
+    {
       "name": "record-union",
       "source": [
         "type Payment = Cash | Card;",
@@ -1982,6 +1999,28 @@
         "}"
       ],
       "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "set-entries",
+      "source": [
+        "function main(): void {",
+        "    const names = new Set<string>();",
+        "    for (const [i, name] of names.entries()) {}",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "save-map-entries",
+      "source": [
+        "function main(): void {",
+        "    const orders = new Map<string, u32>();",
+        "    const pairs = orders.entries();",
+        "}"
+      ],
+      "code": "compile",
       "line": 3
     },
     {

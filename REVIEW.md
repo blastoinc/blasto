@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read map keys and values with entries()
+
+The [tea orders](examples/tea-orders.blasto) take Tea first and Cake second. A loop over `orders.entries()` used to fail where a loop over `orders` worked. Both now print Cake first because the keys are sorted. Use this source preview after 0.8.0 directly in a two-name loop on a named map.
+
+The map takes a snapshot before the first pass. Clearing it in the loop still printed both original orders. A loop that stops after Cake still needs an allowance of two. A list keeps its zero-based positions. A dotted helper called `cart.entries` still takes precedence. The [syntax checks](verification/syntax/README.md) also reject saving these pairs in a variable or calling `entries()` on a set.
+
 ## Recover a workshop confirmation after a reload
 
 The [pottery studio](examples/booking/README.md#recover-a-lost-confirmation) used to lose the request ID on reload. The demo now keeps it with the fictional booking details on the page's history entry. A fresh visit starts without them. A browser that copies or restores history may carry the request along.

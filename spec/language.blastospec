@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 153,
+  "revision": 154,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -313,7 +313,7 @@
     },
     {
       "id": "flow.loops",
-      "rule": "The loops are for (const item of items), for (let i = 0; i < n; i++) and while (condition). After 0.8.0, for (const [i, item] of items.entries()) visits a named list in order with a zero-based u32 position. Each pair uses the same loop budget as an ordinary list loop. A declared dotted helper keeps precedence. A counted loop declares one integer counter with let and must update that same counter.",
+      "rule": "The loops are for (const item of items), for (let i = 0; i < n; i++) and while (condition). After 0.8.0, for (const [i, item] of items.entries()) visits a named list in order with a zero-based u32 position. For a named Map, for (const [key, value] of items.entries()) visits the same sorted snapshot as a plain map loop. Both forms of entries() require two bindings and reserve the entire loop budget up front, even on break. A declared dotted helper keeps precedence. A counted loop declares one integer counter with let and must update that same counter.",
       "severity": "must"
     },
     {
