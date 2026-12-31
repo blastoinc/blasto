@@ -1402,6 +1402,21 @@
       "args": [],
       "stdout": "Two tables\n",
       "tests": 3
+    },
+    {
+      "name": "guard-before-text",
+      "source": [
+        "function main(): void {",
+        "    console.log(match (\"tea\") { _ if (false) => 0, \"tea\" => 1, _ => 2 });",
+        "    match (\"tea\") {",
+        "        _ if (false) => { console.log(\"first\"); }",
+        "        \"tea\" => { console.log(\"second\"); }",
+        "        _ => { console.log(\"last\"); }",
+        "    }",
+        "}"
+      ],
+      "stdout": "1\nsecond\n",
+      "tests": 0
     }
   ],
   "reject": [

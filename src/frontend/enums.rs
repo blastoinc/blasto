@@ -233,6 +233,7 @@ struct Coverage<'a> {
     seen: Vec<String>,
     literal: bool,
     boolean: bool,
+    text: bool,
     other: bool,
 }
 
@@ -525,11 +526,7 @@ impl<'a> Parser<'a> {
         if self.rest.starts_with('}') {
             return self.error("a match needs at least one arm, as in `_ => 0`");
         }
-        Ok(if self.rest.starts_with(['"', '\'']) {
-            format!("({value}).as_str()")
-        } else {
-            value
-        })
+        Ok(value)
     }
 
     fn match_arm(&mut self, coverage: &mut Coverage<'a>, depth: usize) -> Parsed<Arm<'a>> {
@@ -593,6 +590,7 @@ impl<'a> Parser<'a> {
                 return self.error("use variants of the same enum in every arm");
             }
             coverage.literal = true;
+            coverage.text |= start.starts_with(['"', '\'']);
             coverage.boolean |= matches!(rust.as_str(), "true" | "false");
             self.note_pattern(coverage, start, rust.clone(), &rust)?;
             return Ok(rust);
@@ -766,7 +764,7 @@ impl<'a> Parser<'a> {
         let mut line = self.line();
         let value = self.match_value(depth + 1)?;
         let mut coverage = Coverage::default();
-        let mut rust = format!("(match {value} {{");
+        let mut rust = String::new();
         loop {
             let arm = self.match_arm(&mut coverage, depth)?;
             let outer = self.bindings.len();
@@ -801,10 +799,11 @@ impl<'a> Parser<'a> {
             }
         }
         self.check_coverage(&coverage, start)?;
-        rust.push_str(" })");
+        // A guarded wildcard may precede the first text pattern.
+        let borrow = if coverage.text { ".as_str()" } else { "" };
         // An array from inside an arm never names the whole match.
         self.temporary_list = None;
-        Ok(rust)
+        Ok(format!("(match ({value}){borrow} {{{rust} }})"))
     }
 
     /// A match that runs statements. It returns when every arm returns.
@@ -820,7 +819,10 @@ impl<'a> Parser<'a> {
         let line = self.line();
         let indent = "    ".repeat(block.depth + 1);
         let value = self.match_value(0)?;
-        output.emit(line, &format!("{indent}match {value} {{"));
+        output.emit(line, &format!("{indent}match ({value}) {{"));
+        // Keep source markers in the value and arm bodies at their original
+        // locations. Only the suffix of this generated header can change.
+        let after_value = output.rust.len() - " {\n".len();
         let mut coverage = Coverage::default();
         let mut all_return = true;
         while !self.rest.starts_with('}') {
@@ -843,6 +845,9 @@ impl<'a> Parser<'a> {
             self.take(",");
         }
         self.check_coverage(&coverage, start)?;
+        if coverage.text {
+            output.rust.insert_str(after_value, ".as_str()");
+        }
         let end = self.line();
         self.expect("}")?;
         output.emit(end, &format!("{indent}}}"));
