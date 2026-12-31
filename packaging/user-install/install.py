@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import platform
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import tempfile
 
 
 LAYOUT = {
+    "linux-x64": ((), "blasto"),
     "win32-x64": (("AppData", "Local"), "blasto.exe"),
     "darwin-arm64": (("Library", "Application Support"), "blasto"),
 }
@@ -25,7 +27,9 @@ def host():
         return "win32-x64"
     if sys.platform == "darwin" and machine == "arm64":
         return "darwin-arm64"
-    raise ValueError("Use Windows x64 or Apple silicon with native Python.")
+    if sys.platform == "linux" and machine == "x86_64":
+        return "linux-x64"
+    raise ValueError("Use Linux x86-64, Windows x64 or Apple silicon with native Python.")
 
 
 def plain(path, directory=False):
@@ -40,7 +44,14 @@ def plain(path, directory=False):
 def check_header(file, target):
     # Reject obvious packaging mistakes. A header alone cannot establish trust.
     header = file.read(64)
-    if target == "darwin-arm64":
+    if target == "linux-x64":
+        # Little-endian ELF64, fixed-address or position-independent, with an entry point.
+        if (len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01"
+                or int.from_bytes(header[16:18], "little") not in (2, 3)
+                or header[18:24] != bytes.fromhex("3e 00 01 00 00 00")
+                or not any(header[24:32])):
+            raise ValueError("Expected an x86-64 ELF executable.")
+    elif target == "darwin-arm64":
         if (len(header) < 32 or header[:8] != bytes.fromhex("cf fa ed fe 0c 00 00 01")
                 or int.from_bytes(header[12:16], "little") != 2):
             raise ValueError("Expected an arm64 Mach-O executable.")
@@ -58,8 +69,8 @@ def check_header(file, target):
 
 def digest(path, target):
     info = plain(path)
-    if target == "darwin-arm64" and not info.st_mode & stat.S_IXUSR:
-        raise ValueError("The Mac build must be executable by its owner.")
+    if target in ("darwin-arm64", "linux-x64") and not info.st_mode & stat.S_IXUSR:
+        raise ValueError("The build must be executable by its owner.")
     if info.st_mode & (stat.S_ISUID | stat.S_ISGID):
         raise ValueError("Expected a regular user build without special execution bits.")
     with path.open("rb") as file:
@@ -69,8 +80,12 @@ def digest(path, target):
 
 
 def native_copy(source, destination):
-    # Use platform copy operations for file metadata, including extended attributes.
-    if sys.platform == "darwin":
+    if sys.platform == "linux":
+        # Copy only the file contents. Keep the installed executable private.
+        with source.open("rb") as src, destination.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
+        destination.chmod(0o700)
+    elif sys.platform == "darwin":
         subprocess.run(["/bin/cp", "-p", str(source), str(destination)], check=True, env={})
     elif sys.platform == "win32":
         import ctypes
@@ -95,7 +110,7 @@ class Installation:
         for component in parents:
             base = base / component
             plain(base, directory=True)
-        self.folder = base / "Blasto Local"
+        self.folder = base / (".blasto-local" if target == "linux-x64" else "Blasto Local")
         self.binary = self.folder / self.name
         self.receipt = self.folder / RECEIPT
         self.lock = base / ".blasto-local-lock"

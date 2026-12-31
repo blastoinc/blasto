@@ -323,7 +323,7 @@ target/release/blasto --version
 
 The version should read `blasto 0.8.0`. Run `target/release/blasto --help` to list the commands. On Windows use `target/release/blasto.exe`.
 
-On Windows x64 or an Apple silicon Mac, you can [keep a private copy of your local build](packaging/user-install/README.md). This source preview after 0.8.0 needs Python 3.11 or newer and leaves PATH unchanged.
+On Linux x86-64, Windows x64 or an Apple silicon Mac, you can [keep a private copy of your local build](packaging/user-install/README.md). This source preview after 0.8.0 needs Python 3.11 or newer and leaves PATH unchanged.
 
 ### Choose your development tools
 

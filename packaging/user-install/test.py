@@ -22,6 +22,12 @@ native_copy = tool["native_copy"]
 
 def fixture(target, contents=b"first"):
     # Only the header fields checked by the installer. These cannot run.
+    if target == "linux-x64":
+        header = bytearray(64)
+        header[:7] = b"\x7fELF\x02\x01\x01"
+        header[16:24] = bytes.fromhex("03 00 3e 00 01 00 00 00")
+        header[24:32] = (4096).to_bytes(8, "little")
+        return header + contents
     if target == "darwin-arm64":
         return bytes.fromhex("cf fa ed fe 0c 00 00 01 00 00 00 00 02 00 00 00") + bytes(16) + contents
     return (b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0\x64\x86"
@@ -43,7 +49,7 @@ class Install:
             file.write(fixture(self.target))
         self.first = hashlib.sha256(self.source.read_bytes()).hexdigest()
         if not self.target.startswith(sys.platform + "-"):
-            # Linux exercises both layouts and the file transaction logic.
+            # Exercise the other layouts and transactions with a portable copy.
             self.enterContext(patch.dict(main.__globals__, native_copy=shutil.copy2))
 
     def test_lifecycle(self):
@@ -85,7 +91,7 @@ class Install:
     def test_bad_inputs(self):
         other = "win32-x64" if self.target == "darwin-arm64" else "darwin-arm64"
         wrong_arch = bytearray(fixture(self.target))
-        wrong_arch[4 if self.target == "darwin-arm64" else 68] = 0
+        wrong_arch[{"linux-x64": 18, "darwin-arm64": 4, "win32-x64": 68}[self.target]] = 0
         for data in (b"", fixture(other), wrong_arch):
             self.source.write_bytes(data)
             with self.assertRaises(ValueError):
@@ -190,6 +196,37 @@ class Windows(Install, unittest.TestCase):
 @unittest.skipIf(sys.platform == "win32", "Mac fixtures need POSIX execute bits")
 class Mac(Install, unittest.TestCase):
     target = "darwin-arm64"
+
+
+@unittest.skipIf(sys.platform == "win32", "Linux fixtures need POSIX execute bits")
+class Linux(Install, unittest.TestCase):
+    target = "linux-x64"
+
+    def test_bad_elf_headers_and_permissions(self):
+        for start, replacement in ((4, b"\x01"), (5, b"\x02"), (16, b"\x01"),
+                                   (24, bytes(8))):
+            data = bytearray(fixture(self.target))
+            data[start:start + len(replacement)] = replacement
+            self.source.write_bytes(data)
+            with self.assertRaises(ValueError):
+                self.app.apply("install", self.source)
+        self.source.write_bytes(fixture(self.target))
+        self.source.chmod(0o600)
+        with self.assertRaises(ValueError):
+            self.app.apply("install", self.source)
+
+    @unittest.skipUnless(sys.platform == "linux", "Check the Linux copy operation")
+    def test_fixed_address_build_has_private_permissions(self):
+        data = bytearray(fixture(self.target))
+        data[16] = 2
+        self.source.write_bytes(data)
+        self.source.chmod(0o755)
+        self.app.apply("install", self.source)
+        self.assertEqual(self.app.binary, self.home / ".blasto-local" / "blasto")
+        self.assertEqual(stat.S_IMODE(self.app.binary.stat().st_mode), 0o700)
+        self.app.binary.chmod(0o600)
+        with self.assertRaises(ValueError):
+            self.app.apply("verify")
 
 
 if __name__ == "__main__":
