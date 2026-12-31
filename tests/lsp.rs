@@ -1664,6 +1664,115 @@ fn editor_finds_fields_on_each_worksheet_row() {
 }
 
 #[test]
+fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///drink-menu.blasto";
+    let text = include_str!("../examples/drink-menu.blasto");
+    open_program(&mut server, uri, text);
+    for (use_site, field) in [
+        ("name);", "name: string"),
+        ("name} costs", "name: string"),
+        ("cents} cents", "cents: u32"),
+    ] {
+        let pos = on(uri, text, use_site);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items.as_array().unwrap().len(), 2);
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field);
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_keeps_map_value_fields_in_their_scope() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///menu.blasto";
+    let text = r#"interface Drink { cents: u32; }
+interface Order { units: u16; }
+function menuFor(day: string): Map<string, Drink> {}
+function show(menu: Map<string, Drink>, row: Order, key: Order, groups: Map<string, Drink[]>): void {
+    for (const [key, row] of menu) {
+        key.noKey;
+        row.direct;
+        const menu: Map<u32, Order> = new Map();
+        row.stillDrink;
+        for (const [_, row] of menu.entries()) row.nested;
+    }
+    key.outerKey;
+    row.outside;
+    if (const row = menu.get(code(1, 2),)) row.found; else row.absent;
+    if (const row = menu.get("tea", "milk")) row.two;
+    if (const row = menu.get()) row.empty;
+    if (const row = menu.get("tea") ?? fallback) row.coalesced;
+    if (const row = groups.get("tea")) row.array;
+    for (const [_, row] of groups.entries()) row.nestedArray;
+    for (const row of menu) row.single;
+    const local = menuFor("Monday");
+    for (let [_, row] of local.entries()) row.helper;
+    if (const row = local.get("tea")) row.lookup;
+    if (true) { const menu = unknown(); for (const [_, row] of menu) row.hidden; }
+    for (const [_, row] of menu.entries()) row.restored;
+}
+function other.entries(): Map<string, Order> {}
+function other.get(key: string): Order {}
+function ambiguous(other: Map<string, Drink>): void {
+    for (const [_, row] of other.entries()) row.dotted;
+    if (const row = other.get("tea")) row.method;
+}
+function generic<Drink>(menu: Map<string, Drink>): void {
+    for (const [_, row] of menu) row.generic;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for suffix in [
+        "direct;",
+        "stillDrink;",
+        "found;",
+        "helper;",
+        "lookup;",
+        "restored;",
+    ] {
+        assert_eq!(fields(suffix), [json!("cents: u32")], "{suffix}");
+    }
+    for suffix in ["nested;", "outerKey;", "outside;", "absent;"] {
+        assert_eq!(fields(suffix), [json!("units: u16")], "{suffix}");
+    }
+    for suffix in [
+        "noKey;",
+        "two;",
+        "empty;",
+        "coalesced;",
+        "array;",
+        "nestedArray;",
+        "single;",
+        "hidden;",
+        "dotted;",
+        "method;",
+        "generic;",
+    ] {
+        assert!(fields(suffix).is_empty(), "{suffix}");
+    }
+}
+
+#[test]
 fn editor_uses_the_list_visible_at_the_loop_header() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

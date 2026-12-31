@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a drink's fields in the editor
+
+In the [drink menu](examples/drink-menu.blasto), `item.name` and `drink.cents` ran correctly but the editor returned no fields. The language server now follows a named map to the record value in both kinds of pair loop and in the success branch of `get`. The key and the fallback do not acquire those fields.
+
+Completion, hover and Go to Definition matched all 27 locations across nine programs with integer, text and boolean keys. These used typed parameters, annotated locals and explicit constructors. The editor also recognizes a map returned by a direct call to a plain local helper. It skips chained calls, nested collections and conflicting local dotted helpers.
+
 ## Read map keys and values with entries()
 
 The [tea orders](examples/tea-orders.blasto) take Tea first and Cake second. A loop over `orders.entries()` used to fail where a loop over `orders` worked. Both now print Cake first because the keys are sorted. Use this source preview after 0.8.0 directly in a two-name loop on a named map.

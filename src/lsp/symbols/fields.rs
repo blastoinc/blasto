@@ -11,12 +11,42 @@ pub(super) fn annotation<'a>(
     receiver: usize,
     decls: &[Declaration<'a>],
 ) -> Option<&'a str> {
-    binding(&words[..receiver], words[receiver].text, false, decls)
+    binding(
+        &words[..receiver],
+        words[receiver].text,
+        Source::Record,
+        decls,
+    )
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    Record,
+    List,
+    Map,
+    Entries,
+}
+
+// Return the record name and the end of its type. Callers check the
+// terminator to avoid reading a nested collection as a single record.
+fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<(&'a str, usize)> {
+    let at = |n: usize| words.get(start + n).map_or("", |w| w.text);
+    let ty = at(0);
+    match source {
+        Source::Record => Some((ty, start + 1)),
+        Source::List | Source::Entries if at(1) == "[" && at(2) == "]" => Some((ty, start + 3)),
+        Source::Map | Source::Entries
+            if ty == "Map" && at(1) == "<" && at(3) == "," && at(5) == ">" =>
+        {
+            Some((at(4), start + 6))
+        }
+        _ => None,
+    }
 }
 
 // A call can supply a type even if the user is still writing the body.
 // Only use a unique, non-generic helper declared in this file.
-fn helper_result<'a>(decls: &[Declaration<'a>], name: &str, list: bool) -> Option<&'a str> {
+fn helper_result<'a>(decls: &[Declaration<'a>], name: &str, source: Source) -> Option<&'a str> {
     let mut matches = decls.iter().filter(|d| d.name.text == name);
     let decl = matches.next()?;
     if matches.next().is_some() || !decl.signature.starts_with("function") {
@@ -27,25 +57,21 @@ fn helper_result<'a>(decls: &[Declaration<'a>], name: &str, list: bool) -> Optio
         return None;
     }
     let close = 3 + boundary(&signature[3..], &[])?;
-    let [end, colon, ty, suffix @ ..] = &signature[close..] else {
+    let [end, colon, ..] = &signature[close..] else {
         return None;
     };
     if end.text != ")" || colon.text != ":" {
         return None;
     }
-    match suffix {
-        [] if !list => Some(ty.text),
-        [left, right] if list && left.text == "[" && right.text == "]" => Some(ty.text),
-        _ => None,
-    }
+    let (ty, end) = record_type(&signature, close + 2, source)?;
+    (end == signature.len()).then_some(ty)
 }
 
-// For each item, look up the named list where the item is bound.
-// Follow just one step, from an explicit Item[] annotation to Item.
+// Follow just one step from a named collection to its record value.
 fn binding<'a>(
     prior: &[Token<'a>],
     name: &str,
-    list: bool,
+    source: Source,
     decls: &[Declaration<'a>],
 ) -> Option<&'a str> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
@@ -55,16 +81,14 @@ fn binding<'a>(
     let mut parameters = 0usize;
     let mut ty = None;
     let at = |i: usize| function.get(i).map_or("", |t| t.text);
+    let dotted = |name, method| {
+        decls
+            .iter()
+            .any(|d| d.name.text.split_once('.') == Some((name, method)))
+    };
     let annotated = |i: usize, ends: &[&str]| {
-        let end = if list {
-            if at(i + 3) != "[" || at(i + 4) != "]" {
-                return None;
-            }
-            i + 5
-        } else {
-            i + 3
-        };
-        (at(i + 1) == ":" && ends.contains(&at(end))).then(|| at(i + 2))
+        let (ty, end) = record_type(function, i + 2, source)?;
+        (at(i + 1) == ":" && ends.contains(&at(end))).then_some(ty)
     };
     let mut inputs = Vec::new();
     for i in 0..body {
@@ -104,24 +128,41 @@ fn binding<'a>(
             {
                 return None;
             }
-            return helper_result(decls, helper, list);
+            return helper_result(decls, helper, source);
         }
-        if list || at(i + 1) == ":" {
+        if matches!(source, Source::Map | Source::Entries)
+            && end == ";"
+            && at(i + 1) == "="
+            && at(i + 2) == "new"
+        {
+            let (value, close) = record_type(function, i + 3, Source::Map)?;
+            return (at(close) == "(" && at(close + 1) == ")" && at(close + 2) == ";")
+                .then_some(value);
+        }
+        if source != Source::Record || at(i + 1) == ":" {
             return annotated(i, &["="]);
         }
         // Require the entire initializer so a fallback or a chained call
         // cannot acquire the type of the first list in the expression.
         let rhs = std::array::from_fn(|n| at(i + 1 + n));
-        let rows = match rhs {
+        let (rows, kind) = match rhs {
             ["=", rows, "[", index, "]", terminator]
                 if terminator == end && index.starts_with(super::identifier) =>
             {
-                rows
+                (rows, Source::List)
             }
-            ["=", rows, ".", "shift" | "pop", "(", ")"] if end == ")" && at(i + 7) == end => rows,
-            ["=", rows, ".", "at" | "find" | "findLast", "(", _] if end == ")" => {
-                // Only the success arm has a record. The one position or
-                // predicate may itself contain a call with several arguments.
+            ["=", rows, ".", "shift" | "pop", "(", ")"] if end == ")" && at(i + 7) == end => {
+                (rows, Source::List)
+            }
+            ["=", rows, ".", method @ ("at" | "find" | "findLast" | "get"), "(", _]
+                if end == ")" =>
+            {
+                // A dotted helper takes precedence over a map read.
+                if method == "get" && dotted(rows, method) {
+                    return None;
+                }
+                // A single key, position or predicate may itself contain
+                // a call with several arguments.
                 let args = i + 6;
                 let stop = args + boundary(&function[args..], &[","])?;
                 // One argument may have a trailing comma. A second
@@ -130,11 +171,18 @@ fn binding<'a>(
                 if stop == args || at(close) != ")" || at(close + 1) != end {
                     return None;
                 }
-                rows
+                (
+                    rows,
+                    if method == "get" {
+                        Source::Map
+                    } else {
+                        Source::List
+                    },
+                )
             }
             _ => return None,
         };
-        binding(&function[..i - 1], rows, true, decls)
+        binding(&function[..i - 1], rows, kind, decls)
     };
     let mut scopes = Vec::new();
     for i in body..function.len() {
@@ -155,7 +203,7 @@ fn binding<'a>(
                             ty = local(i, ")");
                             continue;
                         }
-                        if list {
+                        if source != Source::Record {
                             return None;
                         }
                         let start = i.checked_sub(3)?;
@@ -163,7 +211,7 @@ fn binding<'a>(
                         let ["for", "(", _, _, "of", rows, ")"] = header else {
                             return None;
                         };
-                        ty = binding(&function[..start], rows, true, decls);
+                        ty = binding(&function[..start], rows, Source::List, decls);
                     }
                     continue;
                 }
@@ -176,22 +224,32 @@ fn binding<'a>(
                 }
             }
             word if word == name && possible_binding(function, i) => {
-                if list {
+                if source != Source::Record {
                     return None;
                 }
                 if at(i - 1) == "(" {
                     ty = callback_item(function, i, decls);
                     continue;
                 }
-                // Only the second binding of [index, item] is a record.
+                // Only the second binding can be a record. A plain pair
+                // loop takes a map. An entries() loop also accepts lists.
                 let start = i.checked_sub(6)?;
                 let header = std::array::from_fn(|n| at(start + n));
-                let ["for", "(", "const" | "let", "[", _, ",", _, "]", "of", rows, ".", "entries", "(", ")", ")"] =
-                    header
-                else {
+                let ["for", "(", "const" | "let", "[", _, ",", _, "]", "of", rows] = header else {
                     return None;
                 };
-                ty = binding(&function[..start], rows, true, decls);
+                let tail: [_; 5] = std::array::from_fn(|n| at(start + 10 + n));
+                let kind = match tail {
+                    [")", ..] => Source::Map,
+                    [".", "entries", "(", ")", ")"] => {
+                        if dotted(rows, "entries") {
+                            return None;
+                        }
+                        Source::Entries
+                    }
+                    _ => return None,
+                };
+                ty = binding(&function[..start], rows, kind, decls);
             }
             _ => {}
         }
@@ -229,7 +287,7 @@ fn callback_item<'a>(words: &[Token<'a>], i: usize, decls: &[Declaration<'a>]) -
     {
         return None;
     }
-    let item = binding(&words[..start], at(start), true, decls)?;
+    let item = binding(&words[..start], at(start), Source::List, decls)?;
     annotation.is_none_or(|ty| ty == item).then_some(item)
 }
 
