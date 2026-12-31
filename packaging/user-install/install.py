@@ -15,9 +15,11 @@ import tempfile
 
 LAYOUT = {
     "linux-x64": ((), "blasto"),
+    "linux-arm64": ((), "blasto"),
     "win32-x64": (("AppData", "Local"), "blasto.exe"),
     "darwin-arm64": (("Library", "Application Support"), "blasto"),
 }
+ELF_MACHINE = {"linux-x64": 62, "linux-arm64": 183}
 RECEIPT = "blasto-local.sha256"
 
 
@@ -29,7 +31,9 @@ def host():
         return "darwin-arm64"
     if sys.platform == "linux" and machine == "x86_64":
         return "linux-x64"
-    raise ValueError("Use Linux x86-64, Windows x64 or Apple silicon with native Python.")
+    if sys.platform == "linux" and machine in ("aarch64", "arm64"):
+        return "linux-arm64"
+    raise ValueError("Use Linux x86-64 or ARM64, Windows x64 or Apple silicon with native Python.")
 
 
 def plain(path, directory=False):
@@ -44,13 +48,14 @@ def plain(path, directory=False):
 def check_header(file, target):
     # Reject obvious packaging mistakes. A header alone cannot establish trust.
     header = file.read(64)
-    if target == "linux-x64":
+    if target in ELF_MACHINE:
         # Little-endian ELF64, fixed-address or position-independent, with an entry point.
         if (len(header) != 64 or header[:7] != b"\x7fELF\x02\x01\x01"
                 or int.from_bytes(header[16:18], "little") not in (2, 3)
-                or header[18:24] != bytes.fromhex("3e 00 01 00 00 00")
+                or int.from_bytes(header[18:20], "little") != ELF_MACHINE[target]
+                or int.from_bytes(header[20:24], "little") != 1
                 or not any(header[24:32])):
-            raise ValueError("Expected an x86-64 ELF executable.")
+            raise ValueError(f"Expected an ELF executable for {target}.")
     elif target == "darwin-arm64":
         if (len(header) < 32 or header[:8] != bytes.fromhex("cf fa ed fe 0c 00 00 01")
                 or int.from_bytes(header[12:16], "little") != 2):
@@ -69,7 +74,7 @@ def check_header(file, target):
 
 def digest(path, target):
     info = plain(path)
-    if target in ("darwin-arm64", "linux-x64") and not info.st_mode & stat.S_IXUSR:
+    if target != "win32-x64" and not info.st_mode & stat.S_IXUSR:
         raise ValueError("The build must be executable by its owner.")
     if info.st_mode & (stat.S_ISUID | stat.S_ISGID):
         raise ValueError("Expected a regular user build without special execution bits.")
@@ -110,7 +115,7 @@ class Installation:
         for component in parents:
             base = base / component
             plain(base, directory=True)
-        self.folder = base / (".blasto-local" if target == "linux-x64" else "Blasto Local")
+        self.folder = base / (".blasto-local" if target in ELF_MACHINE else "Blasto Local")
         self.binary = self.folder / self.name
         self.receipt = self.folder / RECEIPT
         self.lock = base / ".blasto-local-lock"

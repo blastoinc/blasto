@@ -16,10 +16,13 @@ For public downloads see the [Windows MSI](../windows/README.md) or
 local builds. It does not verify a publisher or replace platform security
 checks.
 
-## Linux x86-64
+## Linux x86-64 and ARM64
 
 Start with a trusted local build that you can run on this computer.
 Keep Rust and your native linker available for compiling programs.
+The installer checks that the build matches your machine. Both Linux
+architectures use the same folder. If you share a home between them,
+an installation for one will block changes from the other.
 
 ```sh
 python3 -I packaging/user-install/install.py install target/release/blasto
@@ -135,14 +138,14 @@ checks the original files and an unrelated file in the temporary home.
 
 Run only trusted builds. Use Python 3.11 or newer, Rust and the native
 linker. Build both compilers from the same checkout. From the repository
-root, start with these commands on all three systems.
+root, start with these commands on each system.
 
 ```sh
 cargo build --locked
 cargo build --release --locked
 ```
 
-On Linux x86-64 or an Apple silicon Mac, run the following.
+On Linux (x86-64 or ARM64) or an Apple silicon Mac, run the following.
 
 ```sh
 python3 -I packaging/user-install/test-builds.py target/debug/blasto target/release/blasto
@@ -154,9 +157,10 @@ On Windows x64, use PowerShell.
 py -3 -I packaging\user-install\test-builds.py target\debug\blasto.exe target\release\blasto.exe
 ```
 
-The Linux run passed with both builds. The [native build workflow](../../.github/workflows/build.yml)
-includes this test and the fixture tests on all three hosts. Windows and
-macOS results are pending. The test passes a temporary home directly to
+The Linux x86-64 run passed with both builds. The [native build workflow](../../.github/workflows/build.yml)
+includes this test and the fixture tests on Linux x86-64, Windows x64
+and Apple silicon. Native ARM64 Linux, Windows and macOS results are
+pending. The test passes a temporary home directly to
 the installer. It leaves your usual profile settings alone.
 
 Before distributing the helper, run the tests on Windows x64 and Apple
@@ -166,3 +170,24 @@ an upgrade. Confirm Windows file locking and recovery after closing a
 running compiler. Check the Mac file's execute permission and extended
 attributes. Verify that uninstall leaves unrelated files, other Blasto
 installations and the user's environment intact.
+
+## Check ARM64 Linux under QEMU
+
+On Linux x86-64, you can run the two ARM64 compilers under QEMU.
+Install the Rust target `aarch64-unknown-linux-gnu`, the GNU cross
+compiler and libraries for that target, and `qemu-aarch64`. Adjust the
+library root below to the folder that contains `lib/ld-linux-aarch64.so.1`.
+
+```sh
+export CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc
+cargo build --locked --target aarch64-unknown-linux-gnu
+cargo build --locked --release --target aarch64-unknown-linux-gnu
+export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
+build=target/aarch64-unknown-linux-gnu
+python3 -I packaging/user-install/test-builds.py --qemu-aarch64 "$build/debug/blasto" "$build/release/blasto"
+```
+
+Only the test accepts this option. It selects the ARM64 layout in a
+temporary home. QEMU runs each compiler. Python, Rust and the compiled
+market program run on the x86-64 host. Repeat the native test above on
+ARM64 hardware to check host detection and the full toolchain there.
