@@ -1,4 +1,4 @@
-//! Layout and optional checks for unused names. Never write a source file or read an import.
+//! Read-only layout and binding checks. Only lint --project follows imports.
 use crate::{frontend, modules};
 use std::{path::Path, process::ExitCode};
 
@@ -114,17 +114,18 @@ pub(crate) fn format(source: &str, indent: &str) -> Result<String, &'static str>
 }
 
 /// Follow the parser's binding decisions even when two names look alike.
-fn report_unused(file: &str, source: String) -> Result<bool, String> {
+fn report_unused(project: &modules::Project) -> Result<bool, String> {
     use frontend::LocalRole;
-    let project = modules::Project::load_with(Path::new(file), source, |_| {
-        Err(crate::backend::Failure::new(
-            "import",
-            "--unused checks one file without local imports",
-        ))
-    })
-    .map_err(|err| format!("{file}: {}", err.message()))?;
-    let code = frontend::translate_map(&project)
-        .map_err(|err| format!("{file}:{}:{}: {}", err.line, err.column, err.message))?;
+    let code = frontend::translate_lint(project).map_err(|err| {
+        let unit = &project.files[project.files.partition_point(|u| u.line <= err.line) - 1];
+        format!(
+            "{}:{}:{}: {}",
+            unit.path.display(),
+            err.line - unit.line + 1,
+            err.column,
+            err.message
+        )
+    })?;
     let mut used = code.template_uses;
     let mut declared = Vec::new();
     for site in code.local_sites {
@@ -139,31 +140,42 @@ fn report_unused(file: &str, source: String) -> Result<bool, String> {
     // Initializers can declare callback inputs before their enclosing const.
     declared.retain(|site| !used.contains(&site.at));
     declared.sort_unstable_by_key(|site| site.at);
-    let (mut previous, mut line, mut column) = (0, 1, 1);
-    for site in &declared {
-        for ch in project.source[previous..site.at].chars() {
-            if ch == '\n' {
-                line += 1;
-                column = 1;
-            } else {
-                column += 1;
+    let mut issue = false;
+    let mut sites = declared.into_iter().peekable();
+    for unit in &project.files {
+        let (mut previous, mut line, mut column) = (unit.start, 1, 1);
+        while let Some(site) = sites.next_if(|site| site.at < unit.end) {
+            if unit.root != project.files[0].root {
+                continue;
             }
+            for ch in project.source[previous..site.at].chars() {
+                if ch == '\n' {
+                    line += 1;
+                    column = 1;
+                } else {
+                    column += 1;
+                }
+            }
+            previous = site.at;
+            let name = &project.source[site.at..site.at + site.len];
+            eprintln!(
+                "{}:{line}:{column}: unused name `{name}`",
+                unit.path.display()
+            );
+            issue = true;
         }
-        previous = site.at;
-        let name = &project.source[site.at..site.at + site.len];
-        eprintln!("{file}:{line}:{column}: unused name `{name}`");
     }
-    Ok(!declared.is_empty())
+    Ok(issue)
 }
 
 pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> {
-    let (file, check, unused) = match args.as_slice() {
-        [file] => (file, command == "lint", false),
-        [file, flag] if command == "fmt" && flag == "--check" => (file, true, false),
-        [file, flag] if command == "lint" && flag == "--unused" => (file, true, true),
+    let (file, option) = match args.as_slice() {
+        [file] => (file, ""),
+        [file, flag] if command == "fmt" && flag == "--check" => (file, flag.as_str()),
+        [file, flag] if command == "lint" && matches!(flag.as_str(), "--unused" | "--project") => (file, flag.as_str()),
         _ => {
             return Err(
-                "use blasto fmt file.blasto [--check] or blasto lint file.blasto [--unused]".into(),
+                "use blasto fmt file.blasto [--check] or blasto lint file.blasto [--unused | --project]".into(),
             )
         }
     };
@@ -179,7 +191,41 @@ pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> 
         .map_err(|e| e.to_string())?;
     let source = crate::modules::read_module(&parent, Path::new(path.file_name().unwrap()))
         .map_err(|e| format!("{file}: {e}"))?;
-    let formatted = format(&source, "    ").map_err(|e| format!("{file}: cannot format: {e}"))?;
+    let mut issue = layout(file, &source, command == "lint" || option == "--check")?;
+    if option == "--project" {
+        let packages = crate::packages::Session::open(path).map_err(|err| err.display(path))?;
+        let project = modules::Project::load_from_disk(path, source, packages.cached_only())
+            .map_err(|err| err.display(path))?;
+        // Dependencies supply declarations, but their style is up to their authors.
+        for unit in &project.files[1..] {
+            if unit.root == project.files[0].root {
+                issue |= layout(
+                    &unit.path.to_string_lossy(),
+                    &project.source[unit.start..unit.end],
+                    true,
+                )?;
+            }
+        }
+        issue |= report_unused(&project)?;
+    } else if option == "--unused" {
+        let project = modules::Project::load_with(path, source, |_| {
+            Err(crate::backend::Failure::new(
+                "import",
+                "--unused checks one file without local imports",
+            ))
+        })
+        .map_err(|err| format!("{file}: {}", err.message()))?;
+        issue |= report_unused(&project)?;
+    }
+    Ok(if issue {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::SUCCESS
+    })
+}
+
+fn layout(file: &str, source: &str, check: bool) -> Result<bool, String> {
+    let formatted = format(source, "    ").map_err(|e| format!("{file}: cannot format: {e}"))?;
     if !check {
         print!("{formatted}");
     } else if source != formatted {
@@ -196,13 +242,7 @@ pub(crate) fn run(command: &str, args: Vec<String>) -> Result<ExitCode, String> 
             }
         }
     }
-    let layout_issue = check && source != formatted;
-    let unused_issue = unused && report_unused(file, source)?;
-    Ok(if layout_issue || unused_issue {
-        ExitCode::FAILURE
-    } else {
-        ExitCode::SUCCESS
-    })
+    Ok(check && source != formatted)
 }
 
 #[cfg(test)]

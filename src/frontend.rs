@@ -17,7 +17,7 @@ mod guards;
 mod imports;
 use imports::Layout;
 pub(crate) use imports::{
-    imports, translate_map, translate_project, translate_project_with_limit, Import,
+    imports, translate_lint, translate_map, translate_project, translate_project_with_limit, Import,
 };
 mod loops;
 mod outcomes;
@@ -543,13 +543,8 @@ fn generate_with_text(
     let owned = known.is_some();
     let mut parser = Parser::new(source, mode);
     parser.owned = owned;
-    if layout.map {
-        // Only the entry file can contain a local under the editor cursor.
-        let entry = layout
-            .files
-            .first()
-            .map_or(source, |unit| &source[..unit.end]);
-        parser.bindings.track(entry);
+    if let Some(end) = layout.map_end {
+        parser.bindings.track(&source[..end]);
     }
     if let Some(known) = known {
         parser.record_types = known.records;
@@ -668,7 +663,7 @@ fn generate_with_text(
     // A project map can index a library on its own. A file that only
     // imports another file's exports is not itself a library.
     let entry_end = layout.files.get(1).map_or(usize::MAX, |u| u.line);
-    let library = layout.map
+    let library = layout.map_end.is_some()
         && (output
             .declarations
             .iter()
@@ -1013,7 +1008,7 @@ trait BlastoField_{field}<V> {{ fn blasto_field_{field}(&self) -> &V; }}"#));
     output.install_operator_hook(!parser.std_at.is_empty(), parser.rust_calls);
     // Keep this last. A host swaps the end of the file for its own transport.
     parser.emit_std(&mut output);
-    if layout.map {
+    if layout.map_end.is_some() {
         output.helper_refs = parser.helper_refs;
         output.helper_refs.extend(parser.void_calls);
         (output.local_sites, output.template_uses) = parser.bindings.sites();

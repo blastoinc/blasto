@@ -156,11 +156,21 @@ pub(crate) fn imports(source: &str) -> Parsed<Vec<Import>> {
 #[derive(Clone, Copy, Default)]
 pub(super) struct Layout<'a> {
     pub files: &'a [Unit],
-    pub map: bool,
+    /// When mapping names, collect local bindings up to this byte offset.
+    pub map_end: Option<usize>,
     pub loop_limit: Option<u32>,
 }
 
 pub(crate) fn translate_map(project: &Project) -> Parsed<Translation> {
+    // Only the entry file can contain a local under the editor cursor.
+    map_names(project, project.files[0].end)
+}
+
+pub(crate) fn translate_lint(project: &Project) -> Parsed<Translation> {
+    map_names(project, project.source.len())
+}
+
+fn map_names(project: &Project, end: usize) -> Parsed<Translation> {
     generate_with_text(
         &project.source,
         Mode::Documentation,
@@ -170,7 +180,7 @@ pub(crate) fn translate_map(project: &Project) -> Parsed<Translation> {
         None,
         Layout {
             files: &project.files,
-            map: true,
+            map_end: Some(end),
             loop_limit: None,
         },
     )
@@ -192,7 +202,7 @@ pub(crate) fn translate_project_with_limit(
 ) -> Result<Translation, Failure> {
     let layout = Layout {
         files: &project.files,
-        map: false,
+        map_end: None,
         loop_limit,
     };
     generate_with_text(&project.source, mode, None, doc_tests, None, None, layout).map_err(

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the local files behind a receipt
+
+[Project lint](docs/language/cli.md#find-a-missed-cent-in-a-helper) follows the compiler's imports. It tracks bindings across the full source and reports each unused name in its own file. Editor requests still track locals only in the open document. Plain lint and `--unused` still read one file. Package declarations come from cached pins. Missing pins or cached files stop the check without fetching or writing a lockfile.
+
+Removing the extra cent in a copy of the receipt split changed the first share from USD 1.82 to USD 1.81. The warning pointed to `extra` in the imported helper. Tests cover a shared import, a parse error, Unicode columns, mixed line endings and a cached package with its own layout and unused names. Lint checks names and layout. Keep tests for the amounts.
+
 ## Preview a changed menu in React
 
 The [lunch form](examples/react-quote/README.md#preview-a-menu-change) used to stop at a stale client after a route edit. Now `npm run dev` makes a fresh v2 client and type-checks the form in a temporary folder. The native API reads the same menu and sibling Blasto files. Restart to pick up another change. Normal start and test still require a current checked-in client.

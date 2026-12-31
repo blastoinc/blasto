@@ -122,6 +122,36 @@ function main(): void { console.log(price()); }"#,
 }
 
 #[test]
+fn project_lint_uses_existing_pins_and_leaves_package_style_alone() {
+    let work = Work::new();
+    work.publish(
+        "acme",
+        "menu",
+        &[(
+            "src/lib.blasto",
+            "export function price(): u32 {\nconst ignored = 1;\nreturn 5;\n}",
+        )],
+    );
+    work.write("app/main.blasto", "import { price } from \"pkg:acme/menu@v1\";\nfunction main(): void { console.log(price()); }");
+    let lint = ["lint", "main.blasto", "--project"];
+    let lock = work.0.join("app/blasto.lock");
+    let first = work.run(&lint, 1);
+    assert!(String::from_utf8_lossy(&first.stderr).contains("not in the lockfile"));
+    assert!(!lock.exists());
+    assert_eq!(fs::read_dir(work.0.join("cache")).unwrap().count(), 0);
+
+    work.run(&["check", "main.blasto"], 0);
+    let pinned = fs::read(&lock).unwrap();
+    let clean = work.run(&lint, 0);
+    assert!(clean.stderr.is_empty() && clean.stdout.is_empty());
+    fs::rename(work.0.join("cache"), work.0.join("saved")).unwrap();
+    let missing = work.run(&lint, 1);
+    assert!(String::from_utf8_lossy(&missing.stderr).contains("not in the cache"));
+    assert!(!work.0.join("cache").exists());
+    assert_eq!(fs::read(&lock).unwrap(), pinned);
+}
+
+#[test]
 fn a_package_runs_on_native_and_writes_a_lockfile() {
     let work = shop();
     work.run(&["check", "main.blasto"], 0);

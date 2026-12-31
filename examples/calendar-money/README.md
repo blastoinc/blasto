@@ -37,6 +37,8 @@ Try `GBP -0.02 3` for a refund. The first two guests each get one penny back. Th
 
 The [split helper](shares.blasto) divides whole cents and puts the extra cents on the first shares in guest order. A refund uses the same order. Keep that order fixed when showing the receipt again. An unsupported currency, malformed amount or zero guests returns an error.
 
+Run `"$BLASTO" lint examples/calendar-money/split.blasto --project` to check layout and unused names in the receipt and its local helpers. The [lint example](../../docs/language/cli.md#find-a-missed-cent-in-a-helper) shows how to spot a missed cent.
+
 ### Show the shares on a web page
 
 Build the [browser module](../../docs/language/cli.md#check-browser-calls-with-typescript) in a fresh directory.

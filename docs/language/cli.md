@@ -126,7 +126,29 @@ Try changing the return line in a copy to `return cents;`. The program prints `2
 
 - The extra check follows local variables, ordinary private helper inputs, callbacks and names in loops and patterns. It skips `_` and the inputs of `main`, routes, exported functions and dotted helpers.
 - A reference counts even in a branch that never runs. An assignment, shorthand record field or use in `html.template` counts too. Plain text and comments do not count. Before removing a line, check whether you still need the call it makes. For example, a guard can check that JSON is valid without using the decoded list.
-- Use a single file without local or package imports. The check parses the file without running the program or changing it. Check types with `blasto check` and verify the answer with `blasto test`.
+- Use `--unused` for one file without local or package imports. Both lint modes that check names parse the program without running or changing it. Check types with `blasto check` and verify the answer with `blasto test`.
+
+## Find a missed cent in a helper
+
+**Source preview after 0.8.0.** Two guests share a [USD 3.63 ticket](../../examples/calendar-money/README.md#split-the-ticket). Check the entry file and the calculations it imports.
+
+```sh
+target/release/blasto lint examples/calendar-money/split.blasto --project
+target/release/blasto run examples/calendar-money/split.blasto -- USD 3.63 2
+```
+
+The check finishes quietly. The first guest pays the extra cent.
+
+```text
+USD 1.82
+USD 1.81
+```
+
+Try a copy of the folder. In [shares.blasto](../../examples/calendar-money/shares.blasto), change `even + extra` to `even`. Both guests now pay USD 1.81. Run the check on the copied entry file. It points to the unused `extra` in `shares.blasto` at line 18, column 15 and exits with status 1.
+
+- `--project` checks layout and unused names once per file. It follows local imports and skips unrelated files in the folder.
+- The same [formatter limits](#format-a-file-and-check-its-layout) apply in each local file. An imported helper with inline Rust stops the check.
+- Package imports need existing pins in `blasto.lock` and a local cache. Lint reads the package declarations without reporting style or unused names in packages. It never downloads packages or writes a lockfile.
 
 ## See errors as you type
 
