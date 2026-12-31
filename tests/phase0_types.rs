@@ -1120,6 +1120,25 @@ fn outcomes_check_types_payloads_and_exhaustiveness() {
 }
 
 #[test]
+fn guards_can_read_outcome_payloads() {
+    main_prints(
+        r#"function label(reply: Result<u32, string>): string {
+            return match (reply) {
+                Result.Ok(n) if (n > 4) => "Two tables",
+                Result.Ok(_) => "One table",
+                Result.Err(reason) if (reason === "") => "Check booking",
+                Result.Err(reason) => reason,
+            };
+        }"#,
+        r#"console.log(label(Result.Ok(5)));
+        console.log(label(Result.Ok(4)));
+        console.log(label(Result.Err("")));
+        console.log(label(Result.Err("Cancelled")));"#,
+        &["Two tables", "One table", "Check booking", "Cancelled"],
+    );
+}
+
+#[test]
 fn guarded_matches_check_in_order_and_fall_through() {
     let source = include_str!("../examples/match-guards.blasto");
     prints(source, &[], &["Two tables"]);
