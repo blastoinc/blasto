@@ -1,6 +1,6 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createClient, integerLimits, type RequestFor, type ResponseFor } from './menu'
+import { createClient, integerLimits, queryByteLimit, type RequestFor, type ResponseFor } from './menu'
 
 const root = document.getElementById('app')!
 const call = createClient(root.dataset.menu!)
@@ -15,6 +15,54 @@ type State =
   | { status: 'idle' | 'pending' | 'cancelled' }
   | { status: 'error', message: string }
   | { status: 'ready', result: ResponseFor<'quote'> }
+
+// Use the byte limit declared at the GET entry point for the search form.
+const termLimit = queryByteLimit('drink', 'term')
+
+function FindDrink() {
+  const [term, setTerm] = useState('')
+  const [reply, setReply] = useState('')
+  const active = useRef<AbortController | null>(null)
+  const bytes = new TextEncoder().encode(term).length
+  const tooLong = bytes > termLimit
+
+  function edit(value: string) {
+    active.current?.abort()
+    active.current = null
+    setReply('')
+    setTerm(value)
+  }
+
+  async function search(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (tooLong || !term.trim()) return
+    active.current?.abort()
+    const controller = new AbortController()
+    active.current = controller
+    setReply('Searching…')
+    try {
+      const found = await call('drink', { query: { term } }, controller.signal)
+      if (!controller.signal.aborted) setReply(found.drink)
+    } catch {
+      if (!controller.signal.aborted) setReply('Menu unavailable. Try again.')
+    } finally {
+      if (active.current === controller) active.current = null
+    }
+  }
+
+  return (
+    <form role="search" onSubmit={search}>
+      <label htmlFor="drink">Find a drink</label>
+      <div>
+        <input id="drink" type="search" value={term} placeholder="Tea or café"
+          aria-describedby="size" aria-invalid={tooLong} onChange={e => edit(e.currentTarget.value)} />
+        <button disabled={tooLong || !term.trim()} type="submit">Search</button>
+      </div>
+      <small id="size">{bytes} of {termLimit} UTF-8 bytes</small>
+      <p aria-live="polite">{tooLong ? 'Shorten the search.' : reply}</p>
+    </form>
+  )
+}
 
 function Lunch() {
   const [state, setState] = useState<State>({ status: 'idle' })
@@ -91,6 +139,7 @@ function Lunch() {
           <strong>{money.format(state.result.quote.cents / 100)}</strong>
         </>}
       </section>
+      <FindDrink />
     </article>
   )
 }

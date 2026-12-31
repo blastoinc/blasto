@@ -49,7 +49,7 @@ export async function start() {
     const exe = join(dir, process.platform === 'win32' ? 'menu.exe' : 'menu')
     execFileSync(compiler, ['build', source, '--emit=server', '--cors-origin', origin,
       '--expect-route', 'GET', '/v1/menu', '--expect-route', 'POST', '/v1/menu',
-      '--expect-route', 'POST', '/v2/menu', '-o', exe], { stdio: 'inherit' })
+      '--expect-route', 'POST', '/v2/menu', '--expect-get', '/v2/drinks', '-o', exe], { stdio: 'inherit' })
     child = spawn(exe, ['--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] })
     closed = new Promise(resolve => child.once('close', resolve))
     const [line] = await Promise.race([

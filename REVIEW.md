@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a drink without losing a lunch quote
+
+In [the React menu](examples/react-quote/README.md#find-a-drink), search for `café` to see **Café latte**. A separate form reads `queryByteLimit('drink', 'term')` from the generated v2 client. It counts UTF-8 bytes before submission. An edit cancels the last request and clears the answer. The lunch quote keeps its own state. The v1 routes stay available.
+
+Five menu tests passed. Both TypeScript examples ran against the local server and printed `1050` and `Café latte`. An independent browser check ran in Chromium, Firefox and Playwright WebKit at 320 and 1,024 pixels wide. Each run preserved a $10.50 quote through five searches, blocked three invalid submissions and recovered after a dropped request. The [form test](examples/react-quote/test.mjs) also rebuilds the client with a four-byte limit and delays an earlier search. The public example needs a source build after 0.8.0. Keep private data out of URLs. These Linux runs cover simulated touch and keyboard input. Physical phones and Safari still need checks.
+
 ## Search a menu by name
 
 [The menu](examples/menu-search.blasto) returns `Café latte` for `café`. A GET handler can now take one string with a limit such as `term.bytes() <= 60`. The limit counts decoded UTF-8 bytes. HTTP, CGI and Worker Wasm split fields first and use the same text decoder. The server keeps the decoded input alive while writing a reply that borrows it. The browser entry and generated TypeScript client check the same limit. Integer inputs still need plain digits.

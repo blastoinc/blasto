@@ -17,5 +17,10 @@ button { color: white; background: #175443; border: 0; padding: .75rem 1rem; cur
 button + button { margin-left: .5rem; }
 button:disabled { background: #566960; cursor: wait; }
 :focus-visible { outline: 3px solid #b34410; outline-offset: 3px; }
-section { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 6rem; background: #f7d898; border-radius: 0 0 1.5rem 1.5rem; overflow-wrap: anywhere; }
+section { display: flex; align-items: center; justify-content: space-between; gap: .5rem; min-height: 6rem; background: #f7d898; overflow-wrap: anywhere; }
 strong { font: bold 1.75rem Georgia, serif; }
+form[role="search"] div { display: flex; gap: .5rem; margin: .4rem 0; }
+input[type="search"] { min-width: 0; margin: 0; }
+form[role="search"] button:disabled { cursor: default; }
+form[role="search"] p { font-weight: 650; min-height: 1.5em; margin-top: .5rem; }
+input[aria-invalid="true"] { border-color: #b34410; }

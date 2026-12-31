@@ -48,6 +48,49 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   const expect = text => status.filter({ hasText: text }).waitFor()
   const endpoint = app.api + '/v2/menu?extra=50'
 
+  const search = page.getByRole('searchbox', { name: 'Find a drink' })
+  const find = page.getByRole('button', { name: 'Search' })
+  const found = page.getByRole('search').locator('p')
+  const shows = text => found.filter({ hasText: text }).waitFor()
+  const searches = []
+  page.on('request', request => {
+    if (request.url().startsWith(app.api + '/v2/drinks?')) searches.push(request.url())
+  })
+  assert.equal(await find.isDisabled(), true)
+  await search.fill('café')
+  await search.press('Enter')
+  await shows('Café latte')
+  assert.equal(searches[0], app.api + '/v2/drinks?term=caf%C3%A9')
+  await search.fill('Tea & pie + 🍵')
+  await find.tap()
+  await shows('No match')
+  assert.equal(searches[1], app.api + '/v2/drinks?term=Tea+%26+pie+%2B+%F0%9F%8D%B5')
+  await search.fill('🍵'.repeat(15) + 'x')
+  await shows('Shorten the search')
+  assert.equal(await find.isDisabled(), true)
+  await search.press('Enter')
+  assert.equal(searches.length, 2)
+  await search.fill('🍵'.repeat(15))
+  await find.tap()
+  await shows('No match')
+  assert.equal(searches.length, 3)
+  const slow = Promise.withResolvers()
+  const old = app.api + '/v2/drinks?term=tea'
+  await page.route(old, route => slow.resolve(route), { times: 1 })
+  await search.fill('tea')
+  await search.press('Enter')
+  const first = await slow.promise
+  const stopped = page.waitForEvent('requestfailed', request => request.url() === old)
+  await search.fill('café')
+  await find.tap()
+  await shows('Café latte')
+  await first.continue()
+  await stopped
+  assert.equal(await found.textContent(), 'Café latte')
+  await search.fill('')
+  assert.equal(await found.textContent(), '')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+
   // The browser sends JSON across two loopback origins to the compiled API.
   const response = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST')
   await get.tap()
@@ -110,7 +153,8 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   const menu = readFileSync('../../tools/http-client/menu.blasto', 'utf8')
   writeFileSync(join(dir, 'app.tsx'), readFileSync('app.tsx'))
   for (const max of [100, 25]) {
-    writeFileSync(src, menu.replace('extra <= 200', 'extra <= ' + max))
+    writeFileSync(src, menu.replace('extra <= 200', 'extra <= ' + max)
+      .replace('term.bytes() <= 60', 'term.bytes() <= 4'))
     const client = execFileSync(process.execPath, ['../../tools/http-client/generate.mjs', src, 'v2'])
     writeFileSync(join(dir, 'menu.ts'), client)
     const rebuilt = await build({
@@ -121,6 +165,11 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
       contentType: 'text/javascript', body: Buffer.from(rebuilt.outputFiles[0].contents),
     }), { times: 1 })
     await page.reload()
+    await search.fill('🍵')
+    assert.equal(await find.isEnabled(), true)
+    await search.fill('🍵x')
+    await shows('Shorten the search')
+    assert.equal(await find.isDisabled(), true)
     assert.equal(await extra.getAttribute('max'), String(max))
     assert.equal(await extra.inputValue(), String(Math.min(max, 50)))
     assert.equal(await lunches.getAttribute('min'), '1')

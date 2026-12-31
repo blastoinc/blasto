@@ -139,7 +139,7 @@ All methods use the same numeric query rules. GET also accepts [a short search t
 
 ## Share a versioned API with TypeScript
 
-**Source preview after 0.8.0.** Keep an existing route at `/v1/menu` and add a new response at `/v2/menu`. The [client generator](../../tools/http-client/README.md) reads the compiler's OpenAPI document and generates one typed Fetch client for the selected version. Check for stale types in CI and keep testing the server rules independently.
+**Source preview after 0.8.0.** Keep an existing route at `/v1/menu` and add a new response at `/v2/menu`. The [client generator](../../tools/http-client/README.md) reads the compiler's OpenAPI document and generates one typed Fetch client for the selected version. The [React menu](../../examples/react-quote/README.md#find-a-drink) uses `queryByteLimit` to check a drink search before sending it to `/v2/drinks`. Check for stale types in CI and keep testing the server rules independently.
 
 ## Send a JSON object
 

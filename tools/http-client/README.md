@@ -12,7 +12,7 @@ node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 > menu.mts
 "$BLASTO" serve tools/http-client/menu.blasto
 ```
 
-The generator writes one TypeScript module to standard output. Choose a new file or an existing generated file you intend to replace. It asks the compiler for its OpenAPI description. Route names, integer ranges, body fields and reply types come from that description. The generated module works with the built-in Fetch API in a browser or Node.js.
+The generator writes one TypeScript module to standard output. Choose a new file or an existing generated file you intend to replace. It asks the compiler for its OpenAPI description. Route names, integer ranges, query byte limits, body fields and reply types come from that description. The generated module works with the built-in Fetch API in a browser or Node.js.
 
 With the server running, save this as `lunch.mts` beside `menu.mts`.
 
@@ -34,6 +34,24 @@ In another terminal in the same directory, run these commands. They print `1050`
 tsc --strict --target ES2022 --module NodeNext lunch.mts
 node lunch.mjs
 ```
+
+## Find a drink
+
+The [React example](../../examples/react-quote/README.md#find-a-drink) shows a byte count beside the search field. The same v2 client can read the declared maximum before it sends the request. Save this as `drink.mts` beside `menu.mts`.
+
+```ts
+import { createClient, queryByteLimit } from './menu.mjs'
+
+const call = createClient('http://127.0.0.1:3000')
+const max = queryByteLimit('drink', 'term')
+const term = 'café'
+if (new TextEncoder().encode(term).length <= max) {
+  const reply = await call('drink', { query: { term } })
+  console.log(reply.drink)
+}
+```
+
+With the menu server running, use `tsc --strict --target ES2022 --module NodeNext drink.mts` and `node drink.mjs`. This prints `Café latte`. Pass the operation and a text query field. An integer input, a body field or an unknown name fails the TypeScript check. JavaScript callers get a `TypeError`. The client still validates the complete request.
 
 ## Keep an older app working
 
@@ -75,7 +93,7 @@ For a single nested object, use the field names directly. For example, `integerL
 
 ## Handle limits and failures
 
-- Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [one text query](../../docs/language/web.md#search-by-name). A client generated from the menu search accepts `call('search', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
+- Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [one text query](../../docs/language/web.md#search-by-name). The v2 menu client accepts `call('drink', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
 - A TypeScript number still needs runtime checks. The client checks integer ranges, required, optional and nullable fields, lists and the 1 MiB request body limit before sending. It checks the parsed JSON shape on success. Use a trusted server. Fetch buffers the reply before checking its type.
 - A non-200 status throws `HttpError` with a numeric `status`. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
 - Pass an HTTP or HTTPS origin with no path. Requests omit credentials and refuse redirects. Use the same origin in a browser or configure [CORS](../../docs/language/web.md#allow-a-browser-origin) for public routes. Version selection does not enforce access control. This generator covers public Blasto HTTP operations and leaves out WebSockets.
