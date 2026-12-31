@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the discount that never reached the price
+
+The [discount example](examples/discount-price.blasto) prints `175`. If the helper returns the original 200 cents, [lint with `--unused`](docs/language/cli.md#find-a-missed-discount) points to the unused input on line 2, column 28. The equally named variable in the caller still counts as used. Plain lint keeps its layout checks. This is a source preview after 0.8.0.
+
+The [CLI tests](tests/style.rs) use an empty tool search path. The parser already knows which binding a use belongs to. The HTML template parser supplies names read from outside the template loop so an item called `name` can hide a local `name`. Decoded text never supplies edit positions for the editor.
+
+A separate check found the expected 500 unused names among 1,000 declarations. The broken price, corrected price, unused local, record, callback and template cases all printed the same lines on native and WASI. A survey of 81 accepted syntax programs and 89 example files reported nine unused names. Some are intentional, such as a list decoded only to check its shape. Five files with local imports and one with inline Rust were outside the check.
+
+Use the extra flag on one file. A reference counts even if execution never reaches it. The tool makes no edits, loads no other source files and runs no user code. No site or package was updated.
+
 ## Start the next shift with empty orders and guests
 
 The [next shift](examples/next-shift.blasto) prints `Soup for Mia`. Previously, the compiler looked for functions named `orders.clear` and `guests.clear`. In the source preview after 0.8.0, a standalone `.clear();` on a named local map or set drops the entries and resets the text count. Keep a copy with `let saved = orders;`. A declared dotted helper or a method on a trait parameter still works.

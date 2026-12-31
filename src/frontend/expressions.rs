@@ -939,6 +939,7 @@ impl<'a> Parser<'a> {
                     return self.error_with_hint(format!("html.template: {message}"), hint);
                 }
             };
+            self.bindings.template_inputs(&template.inputs);
             self.template_loops |= template.loops;
             return Ok(template.rust);
         }

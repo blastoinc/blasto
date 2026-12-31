@@ -1,6 +1,6 @@
 //! Record local sites only when building a source map. The parser already
 //! enters and leaves these scopes when resolving callbacks and dotted calls.
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 
 #[derive(Debug)]
@@ -23,6 +23,7 @@ struct Index<'a> {
     source: &'a str,
     active: HashMap<&'a str, Vec<usize>>,
     sites: Vec<LocalSite>,
+    template_uses: HashSet<usize>,
 }
 
 impl Index<'_> {
@@ -54,11 +55,25 @@ impl<'a> Bindings<'a> {
             source,
             active: HashMap::new(),
             sites: Vec::new(),
+            template_uses: HashSet::new(),
         });
     }
 
-    pub(super) fn sites(self) -> Vec<LocalSite> {
-        self.index.map(|index| index.sites).unwrap_or_default()
+    pub(super) fn sites(self) -> (Vec<LocalSite>, HashSet<usize>) {
+        self.index
+            .map(|index| (index.sites, index.template_uses))
+            .unwrap_or_default()
+    }
+
+    // Decoded template names have no reliable source span for a rename.
+    // Track the declaration only, without inventing editor locations.
+    pub(super) fn template_inputs(&mut self, inputs: &[&str]) {
+        let Some(index) = &mut self.index else { return };
+        for &name in inputs {
+            if let Some(&at) = index.active.get(name).and_then(|stack| stack.last()) {
+                index.template_uses.insert(at);
+            }
+        }
     }
 
     pub(super) fn push(&mut self, name: &'a str) {

@@ -113,6 +113,21 @@ To fix just one part, open [the ticket program](../../examples/tickets.blasto), 
 
 Use regular files up to 1 MiB. The formatter skips inline Rust, block comments, unfinished strings and unmatched delimiters. The CLI reports unsupported input and the editor offers no edits. Use `blasto check` for type and syntax errors. Layout checks do not resolve imports or run the program.
 
+### Find a missed discount
+
+**Source preview after 0.8.0.** The [discount example](../../examples/discount-price.blasto) subtracts 25 cents from 200 and prints `175`. Check for names that the calculation never uses.
+
+```sh
+target/release/blasto lint examples/discount-price.blasto --unused
+target/release/blasto run examples/discount-price.blasto
+```
+
+Try changing the return line in a copy to `return cents;`. The program prints `200`. Plain `lint` still accepts the layout. With `--unused`, the compiler points to `discount` at line 2, column 28 and exits with status 1. The variable in `main` has the same name and is still in use.
+
+- The extra check follows local variables, ordinary private helper inputs, callbacks and names in loops and patterns. It skips `_` and the inputs of `main`, routes, exported functions and dotted helpers.
+- A reference counts even in a branch that never runs. An assignment, shorthand record field or use in `html.template` counts too. Plain text and comments do not count. Before removing a line, check whether you still need the call it makes. For example, a guard can check that JSON is valid without using the decoded list.
+- Use a single file without local or package imports. The check parses the file without running the program or changing it. Check types with `blasto check` and verify the answer with `blasto test`.
+
 ## See errors as you type
 
 **Source preview.** The [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/main/editors/vscode) starts `blasto lsp` for you. It checks open Blasto programs and BlastoSpec files locally. In a Blasto file, hover over a function for help or jump to its definition, including a namespaced helper such as `cart.total`, an enum name such as `Light` in `Light.Red`, and a function imported from a local file or a `pkg:` package. A half-written line such as `function (` does not hide the functions below it. No program runs and no model is involved.
