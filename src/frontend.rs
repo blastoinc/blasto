@@ -74,6 +74,8 @@ pub struct Function {
 /// Public documentation is built from parsed names and types, never body text.
 #[derive(Debug)]
 pub struct Declaration {
+    /// Byte offset of the function name in the original project source.
+    pub(crate) name_offset: usize,
     pub exported: bool,
     pub asynchronous: bool,
     // Only needed for a standalone route selected with --public-get.
@@ -123,6 +125,8 @@ pub struct Translation {
     pub functions: Vec<Function>,
     /// All functions, including main, for documentation and browser bindings.
     pub declarations: Vec<Declaration>,
+    /// Map requests retain the parser's call and named callback sites.
+    pub(crate) helper_refs: Vec<(String, usize)>,
     pub records: Vec<Record>,
     pub enums: Vec<Enum>,
     /// Uses floats, bytes, collections, enums, match, type parameters or
@@ -977,6 +981,10 @@ fn generate_with_text(
     output.install_operator_hook(!parser.std_at.is_empty(), parser.rust_calls);
     // Keep this last. A host swaps the end of the file for its own transport.
     parser.emit_std(&mut output);
+    if layout.map {
+        output.helper_refs = parser.helper_refs;
+        output.helper_refs.extend(parser.void_calls);
+    }
     if mode == Mode::Edits {
         output.edits = parser.edits;
     }
@@ -2068,6 +2076,7 @@ impl<'a> Parser<'a> {
             };
             let signature = format!("{modifier}function {name}{parameters}({doc_args}): {ty}");
             output.declarations.push(Declaration {
+                name_offset: self.source.len() - name_start.len(),
                 exported,
                 asynchronous,
                 generated: first_line..output.lines.len(),

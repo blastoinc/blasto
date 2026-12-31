@@ -60,6 +60,12 @@ From the repository root, run `node playground/server.mjs` to [try trusted examp
 
 **Source preview.** The [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/main/editors/vscode) starts `blasto lsp` for you. It checks open Blasto programs and BlastoSpec files locally. In a Blasto file, hover over a function for help or jump to its definition, including a namespaced helper such as `cart.total`, an enum name such as `Light` in `Light.Red`, and a function imported from a local file or a `pkg:` package. A half-written line such as `function (` does not hide the functions below it. No program runs and no model is involved.
 
+**Source preview after 0.8.0.** In [the guest list](https://github.com/blastoinc/blasto/blob/main/examples/guests.blasto), use **Find All References** on the function named `count`. Its three tests and its call in `main` use the helper. The local counter in `guests` has the same name and stays separate. Try **Rename Symbol** to change the function to `countGuests`.
+
+- References cover functions in open `.blasto` files, including calls, callbacks and named imports. Open each caller you want to search. Use complete files that the compiler can map, up to 1 MiB each.
+- Rename works on a plain private helper in a file with `main`. Use a fresh name of up to 128 ASCII letters, digits or underscores. A name cannot start with a digit. The server checks the edited program before suggesting changes. It skips routes, exports, namespaced helpers, attached doc tests and projects with Rust code.
+- Review edits in your editor and run your tests. Names in strings, comments, external build commands and other files stay unchanged.
+
 Other editors can start the same command over standard input and output. Send full document changes. Positions use UTF-16.
 
 ## Check a spec offline

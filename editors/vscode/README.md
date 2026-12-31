@@ -27,6 +27,12 @@ In User Settings, set `blasto.executablePath` to the absolute path of the execut
 
 The default is `blasto` on the editor's PATH. Run **Developer: Reload Window** after changing the setting. Open `examples/market/main.blasto` and try F12 on a call to `apples`.
 
+## Find calls and rename a helper
+
+With a server built from source after 0.8.0, open [the guest list](../../examples/guests.blasto). Put the cursor on `count` in `function count`. Press Shift+F12 to see where it is called. Press F2 and try `countGuests`. The three tests and the call in `main` change along with the declaration. The local variable named `count` in `guests` stays the same.
+
+Open other callers before looking for references to an exported function. Rename is limited to plain private helpers in entry files. Review the [editor limits](../../docs/language/cli.md#see-errors-as-you-type) and run your tests after applying an edit.
+
 ## How it works
 
 In a trusted workspace, opening either file type starts `blasto lsp` over standard input and output. The client sends the full text of open files on changes, including unsaved edits. The server advertises the available features. If the server fails to start, check that the configured executable lists `lsp` in its help and look for Blasto in the Output panel.

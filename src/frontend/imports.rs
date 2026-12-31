@@ -20,7 +20,7 @@ pub(crate) struct Import {
     pub rust: Option<Crate>,
     /// `* as name` gives the whole crate one name.
     pub namespace: bool,
-    name_offsets: Vec<usize>,
+    pub(crate) name_offsets: Vec<usize>,
     pub line: usize,
     pub column: usize,
     pub end: usize,
