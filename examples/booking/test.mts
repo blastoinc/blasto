@@ -90,6 +90,68 @@ test('ordered pages filter before sorting and bind limits and offsets', () => {
   }
 })
 
+test('resume after the last cup even when earlier rows change', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec("CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT NOT NULL) STRICT")
+    db.exec("INSERT INTO pots VALUES (1,'Cup'), (3,'Cup'), (4,'Cup'), (5,'Cup'), (6,'Bowl')")
+    const ids = (query: ReturnType<typeof pots.select>) =>
+      db.prepare(query.sql).all(...query.params).map(pots.decode).map(row => row.id)
+    const filter = { label: 'Cup' }
+    const first = ids(pots.select(filter, 2, { orderBy: 'id' }))
+    assert.deepEqual(first, [1, 3])
+    const next = pots.select(filter, 2, { orderBy: 'id', after: first[1] })
+    assert.equal(next.sql, 'SELECT "id", "label" FROM "pots" WHERE "label" = ? AND "id" > ? ORDER BY "id" ASC LIMIT ?')
+    assert.deepEqual(next.params, ['Cup', 3, 2])
+    db.exec("INSERT INTO pots VALUES (2,'Cup')")
+    assert.deepEqual(ids(pots.select(filter, 2, { orderBy: 'id', offset: 2 })), [3, 4])
+    assert.deepEqual(ids(next), [4, 5])
+    db.exec('DELETE FROM pots WHERE id IN (1, 3)')
+    assert.deepEqual(ids(next), [4, 5])
+    assert.deepEqual(ids(pots.select(filter, 2, { orderBy: 'id', after: 5 })), [])
+    assert.deepEqual(ids(pots.select({}, 2, { orderBy: 'id', after: 0 })), [2, 4])
+    assert.deepEqual(ids(pots.select({}, 2, { orderBy: 'id', direction: 'desc', after: 5 })), [4, 2])
+  } finally {
+    db.close()
+  }
+})
+
+test('a cursor takes the type of its sort column and binds text unchanged', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT UNIQUE NOT NULL) STRICT')
+    const label = "Maya's cup"
+    for (const [id, name] of ['', 'Bowl', label, 'Vase'].entries()) {
+      const insert = pots.insert({ id, label: name })
+      db.prepare(insert.sql).run(...insert.params)
+    }
+    const next = pots.select({}, 3, { orderBy: 'label', direction: 'desc', after: label })
+    assert.equal(next.sql, 'SELECT "id", "label" FROM "pots" WHERE "label" < ? ORDER BY "label" DESC LIMIT ?')
+    assert.deepEqual(next.params, [label, 3])
+    assert.deepEqual(db.prepare(next.sql).all(...next.params).map(pots.decode).map(row => row.label), ['Bowl', ''])
+    const start = pots.select({}, 1, { orderBy: 'label', after: '' })
+    assert.equal(pots.decode(db.prepare(start.sql).get(...start.params)).label, 'Bowl')
+  } finally {
+    db.close()
+  }
+  // @ts-expect-error A cursor needs a sort key.
+  assert.throws(() => pots.select({}, 2, { after: 3 }), /column/)
+  // @ts-expect-error A cursor and an offset cannot be combined.
+  assert.throws(() => pots.select({}, 2, { orderBy: 'id', after: 3, offset: 0 }), /offset/)
+  // @ts-expect-error The ID column requires a number.
+  assert.throws(() => pots.select({}, 2, { orderBy: 'id', after: '3' }), /value for id/)
+  // @ts-expect-error The label column requires text.
+  assert.throws(() => pots.select({}, 2, { orderBy: 'label', after: 3 }), /value for label/)
+  for (const after of [0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => pots.select({}, 2, { orderBy: 'id', after }), /value for id/)
+  }
+  for (const after of ['a\0b', '\ud800', 'x'.repeat(4097)]) {
+    assert.throws(() => pots.select({}, 2, { orderBy: 'label', after }), /value for label/)
+  }
+})
+
 test('migrations upgrade once, detect drift and roll back an entire failed batch', () => temporary(async path => {
   migrate(path, [changes[0]])
   const first = new DatabaseSync(path)
