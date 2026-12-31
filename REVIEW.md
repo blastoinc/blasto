@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Time the same apple order on two servers
+
+The [optional Node.js comparison](examples/observed-api/README.md#compare-blasto-with-nodejs) runs a one-thread Blasto release build and a plain Node.js HTTP server in separate processes. A third process checks all replies and measures elapsed time. The default command still compares one and four Blasto threads.
+
+All ten tests passed with Collector 0.167.0. All 8,000 timed replies matched in a separate run. Node.js led three pairs and Blasto led one. Client work, new connections and other jobs on the host can affect the result. The Node.js example covers only the benchmark requests.
+
 ## Read a timer from a tea label
 
 The [optional llama.cpp client](examples/streaming/README.md#read-a-tea-label-with-llamacpp) streams text through the compiled card rule. In a local CPU run with SmolLM2 135M, four direct questions reached the token limit. With two worked examples, all eight sample labels produced the expected time. The client rejects a finished answer that differs from the label.

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { cpus, arch, platform, release } from 'node:os'
-import { exchange, executable, market } from './local.mjs'
+import { exchange, executable, market, nodeMarket, nodeSource } from './local.mjs'
 
 export function settings(args) {
   const [requests = '1000', concurrency = '16', pairs = '4'] = args
@@ -57,15 +57,19 @@ async function load(port, count, concurrency) {
 }
 
 export async function compare(args) {
-  const options = settings(args)
+  const versusNode = args[0] === '--node'
+  const options = settings(versusNode ? args.slice(1) : args)
   const { requests, concurrency, pairs } = options
   const warmup = 2 * concurrency
   const servers = []
   const trials = []
-  const totals = [1, 4].map(threads => ({ threads, elapsed: 0, times: [] }))
+  const targets = versusNode
+    ? [{ server: 'blasto', threads: 1 }, { server: 'node' }]
+    : [{ threads: 1 }, { threads: 4 }]
+  const totals = targets.map(target => ({ target, elapsed: 0, times: [] }))
   try {
     for (const run of totals) {
-      const server = await market(run.threads)
+      const server = run.target.server === 'node' ? await nodeMarket() : await market(run.target.threads)
       servers.push(server)
       await verify(server.port)
     }
@@ -77,15 +81,16 @@ export async function compare(args) {
         const { times, elapsedMs } = await load(port, requests, concurrency)
         run.elapsed += elapsedMs
         run.times.push(...times)
-        trials.push({ pair: pair + 1, threads: run.threads, ...summary(times, elapsedMs) })
+        trials.push({ pair: pair + 1, ...run.target, ...summary(times, elapsedMs) })
       }
     }
     return {
       host: { node: process.version, platform: platform(), release: release(), arch: arch(), cpu: cpus()[0]?.model },
       executableSha256: createHash('sha256').update(readFileSync(executable)).digest('hex'),
+      ...(versusNode ? { nodeSourceSha256: createHash('sha256').update(readFileSync(nodeSource)).digest('hex') } : {}),
       options: { ...options, warmup, keepAlive: false, gateway: false },
       trials,
-      totals: totals.map(run => ({ threads: run.threads, ...summary(run.times, run.elapsed) })),
+      totals: totals.map(run => ({ ...run.target, ...summary(run.times, run.elapsed) })),
     }
   } finally {
     await Promise.all(servers.map(s => s.close()))
