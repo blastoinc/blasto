@@ -1701,3 +1701,80 @@ function generic<Price>(rows: Price[]): void {
         assert!(fields(suffix).is_empty(), "{suffix}");
     }
 }
+
+#[test]
+fn editor_finds_the_seat_on_a_successfully_read_ticket() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///read-ticket.blasto";
+    let text = include_str!("../examples/read-ticket.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "seat}");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(items[0]["detail"], "seat: u32");
+    let info = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(info["contents"]["value"], "seat: u32");
+    let definition = server.request(4, "textDocument/definition", pos);
+    assert_eq!(definition["uri"], uri);
+    assert_eq!(
+        definition["range"]["start"],
+        on(uri, text, "seat: u32")["position"]
+    );
+}
+
+#[test]
+fn editor_uses_guard_types_only_in_the_success_branch() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///guard.blasto";
+    let text = r#"interface Ticket { seat: u32; }
+interface Envelope { body: string; }
+function read(row: Envelope, saved: string): void {
+    if (const row: Ticket = JSON.parse(row.input)) {
+        row.success;
+        if (const row: Envelope = JSON.parse(saved)) row.inner; else row.failure;
+        row.restored;
+    } else (const tooBig) { row.invalid; }
+    row.after;
+    if (let rows: Ticket[] = JSON.parse(saved)) {
+        for (const [index, row] of rows.entries()) row.entry;
+        row.outer;
+    } else { for (const row of rows) row.missing; }
+    if (const row = find()) row.unknown; else row.fallback;
+    if (const ticket: Ticket = JSON.parse(saved)) ticket.single; else ticket.absent;
+    ticket.past;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for suffix in ["success;", "failure;", "restored;", "entry;", "single;"] {
+        assert_eq!(fields(suffix), [json!("seat: u32")], "{suffix}");
+    }
+    for suffix in [
+        "input)",
+        "inner;",
+        "invalid;",
+        "after;",
+        "outer;",
+        "fallback;",
+    ] {
+        assert_eq!(fields(suffix), [json!("body: string")], "{suffix}");
+    }
+    for suffix in ["missing;", "unknown;", "absent;", "past;"] {
+        assert!(fields(suffix).is_empty(), "{suffix}");
+    }
+}
