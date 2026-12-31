@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Recover a workshop confirmation after a reload
+
+The [pottery studio](examples/booking/README.md#recover-a-lost-confirmation) used to lose the request ID on reload. The demo now keeps it with the fictional booking details on the page's history entry. A fresh visit starts without them. A browser that copies or restores history may carry the request along.
+
+Chromium, Firefox and Playwright WebKit lost a successful reply, reloaded and failed to read the schedule. Refresh showed the retry only after finding the same table, name and group size. No booking went out until the guest asked. The studio returned the original receipt. Another tab with the same details and a different ID got a conflict.
+
 ## Keep a local compiler on ARM64 Linux
 
 The [per-user installer](packaging/user-install/README.md) now accepts little-endian ARM64 Linux builds. Linux still uses `~/.blasto-local/blasto`. The installer checks the executable and receipt against the machine so a second computer sharing that folder cannot upgrade or remove the other architecture's copy.
