@@ -59,6 +59,12 @@ fn binding<'a>(prior: &[Token<'a>], name: &str, list: bool) -> Option<&'a str> {
             word if word == name && matches!(at(i - 1), "let" | "const") => {
                 if i >= 2 && at(i - 2) == "(" {
                     if inside_body(&function[i + 1..]) {
+                        // A guard introduces its name only in the success branch.
+                        // Resolve the initializer and the fallback in the outer scope.
+                        if i >= 3 && at(i - 3) == "if" {
+                            ty = annotated(i, &["="]);
+                            continue;
+                        }
                         if list {
                             return None;
                         }
