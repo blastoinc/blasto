@@ -70,6 +70,10 @@ With Vite's hot module replacement enabled, editing a calculation or a local Bla
 
 If an edit fails to compile, fix the error and save again. The last working calculation remains available in the meantime. If a successful edit changes the generated JavaScript adapter, the plugin reloads the page. This includes changes to the selected functions' input or result types, even a change from `u8` to `u16` where both use JavaScript numbers. Production builds call the generated functions directly.
 
+[Astro](../../examples/web-more/README.md#keep-the-guest-count-while-editing-in-astro) can reload the page on the save after a compiler error. To show the error in the page, set `hotErrors: 'event'` in the plugin options. The default is `'overlay'`.
+
+After a successful load, a failed compile logs a terminal warning, keeps the last working functions and sends a `blasto:error` event on `window`. A successful replacement sends `blasto:recovered`. Both events carry the entry path relative to the Vite root in `event.detail`. Use it to choose which message to update if you import several modules. This option only affects browser development with hot updates enabled. Without a working module the import fails. Fix the code and reload. Invalid production builds still fail.
+
 Try a live edit in [React, Vue or Svelte](../../examples/frameworks/README.md#keep-the-guest-count-while-editing) or [SolidJS](../../examples/web-more/README.md#keep-the-guest-count-while-editing-in-solidjs).
 
 ## Check imports in TypeScript

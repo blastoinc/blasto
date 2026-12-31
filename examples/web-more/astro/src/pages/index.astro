@@ -12,26 +12,33 @@ import '../../../style.css'
   <body>
     <main>
       <h1>Plan the seating</h1>
-      <p>Four guests fit in each row.</p>
+      <p>Move the slider to see how many rows you need.</p>
       <label for="guests">Guests: <span>4</span></label>
       <!-- Firefox can restore an enabled slider on reload before Wasm is ready. -->
       <input id="guests" type="range" min="1" max="8" value="4" autocomplete="off" disabled />
       <output for="guests">Loading…</output>
+      <p id="rule-error" role="alert" hidden>Check the rule in the terminal. Using the last working version.</p>
     </main>
     <script>
-      import { Blasto } from '../../../kit/blasto.mjs'
+      import { loadSeating } from '../../seating.js'
 
       const guests = document.querySelector<HTMLInputElement>('#guests')!
       const count = document.querySelector('label span')!
       const result = document.querySelector('output')!
       try {
-        const { seating } = await Blasto.load()
+        const { seating } = await loadSeating()
         function update() {
           count.textContent = guests.value
           result.textContent = seating(guests.valueAsNumber)
         }
         update()
         guests.addEventListener('input', update)
+        if (import.meta.hot) {
+          const notice = document.querySelector<HTMLElement>('#rule-error')!
+          window.addEventListener('blasto:error', () => { notice.hidden = false })
+          window.addEventListener('blasto:recovered', () => { notice.hidden = true })
+          import.meta.hot.on('vite:afterUpdate', update)
+        }
         guests.disabled = false
       } catch {
         result.textContent = 'Could not load seating.'

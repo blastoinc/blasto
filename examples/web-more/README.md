@@ -36,7 +36,17 @@ In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people
 
 The [live configuration](solid/vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input). When the plugin swaps the rule, [SolidJS](solid/src/main.jsx) updates the display with the current guest count. A compile error leaves the last working rule available. Changing the function signature can reload the page and reset the slider. Keep this development server local and edit only trusted files.
 
-Use `npm run test:live` with Chromium to start the app and [test edits on a temporary copy](../frameworks/compat/live.mjs). With the other browsers installed, use `node live.test.mjs chromium firefox webkit`. The [React, Vue and Svelte previews](../frameworks/README.md#keep-the-guest-count-while-editing) have their own npm project.
+## Keep the guest count while editing in Astro
+
+From `examples/web-more`, run `npm run astro:live`. Open the local page and move the slider to five. Make the same [seating edit](../browser/client/rows.blasto) described above. The display changes from **Two rows** to **One row** without moving the slider.
+
+Try typing `missing` in place of `5` in the comparison. The page shows a warning. You can still move the slider and use the last working rule. Look in the terminal for the compiler message. Undo the edits and save to clear the warning. If the first build fails, fix the source and reload. Changing a function signature can also reload the page.
+
+The [live server](astro/live.mjs) starts Astro on loopback with its development toolbar off. Vite serves the shared rule and the [page](astro/src/pages/index.astro) updates the answer after each edit. An ordinary `npm run astro` or production build uses the [generated kit](astro/seating.js). Keep the live server local and use trusted sources.
+
+## Test both live previews
+
+Use `npm run test:live` with Chromium to start both apps and [test edits on a temporary copy](../frameworks/compat/live.mjs). With the other browsers installed, use `node live.test.mjs chromium firefox webkit`. The [React, Vue and Svelte previews](../frameworks/README.md#keep-the-guest-count-while-editing) have their own npm project.
 
 ## Check production builds
 

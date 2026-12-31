@@ -101,3 +101,21 @@ test('rejects unlisted files and invalid module configuration', async t => {
   await assert.rejects(run({ 'price.blasto': ['price', 'price'] }), /plain function names/)
   await assert.rejects(run({ 'price.blasto': ['missing'] }), /pure helper/)
 })
+
+test('event reporting still fails a broken initial load and production build', async t => {
+  const config = await project(t)
+  await writeFile(join(config.root, 'unit.blasto'), 'export function unit(): u32 { return missing; }')
+  config.plugins = [blasto({ compiler, modules, hotErrors: 'event' })]
+  await assert.rejects(build(config), /missing/)
+  const server = await createServer(config)
+  try {
+    // A new tab has no previous Wasm module. It must fail before dispatching an event.
+    const plugin = config.plugins[0]
+    const raw = await plugin.load.call({ warn() {} }, join(config.root, 'price.blasto'))
+    assert.doesNotMatch(raw, /missing/)
+    await assert.rejects(import('data:text/javascript;base64,' + Buffer.from(raw).toString('base64')),
+      /Blasto compilation failed/)
+  } finally {
+    await server.close()
+  }
+})

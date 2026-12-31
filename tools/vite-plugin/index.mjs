@@ -12,11 +12,20 @@ function inside(root, file) {
   return !isAbsolute(path) && path !== '..' && !path.startsWith('..' + sep)
 }
 
+function exportsFor(names, hot) {
+  return names.map((name, i) => {
+    const key = JSON.stringify(name)
+    const fn = hot ? `(...args) => state.api[${key}](...args)` : `api[${key}]`
+    return `const fn${i} = ${fn}\nexport { fn${i} as ${name} }`
+  })
+}
+
 // Only the config can choose an executable, a source file or a public helper.
 // Do not interpret a query string from the dev server as compiler arguments.
-export default function blasto({ modules, compiler = 'blasto', declarations = false }) {
+export default function blasto({ modules, compiler = 'blasto', declarations = false, hotErrors = 'overlay' }) {
   const entries = new Map()
   const builds = new Set()
+  let root
   let cache
   let hot
 
@@ -25,7 +34,7 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
     enforce: 'pre',
 
     async configResolved(config) {
-      const root = await realpath(config.root)
+      root = await realpath(config.root)
       cache = config.cacheDir
       hot = config.command === 'serve' && config.server.hmr !== false
       entries.clear()
@@ -61,10 +70,23 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
       const out = join(dir, 'browser')
       const args = ['build', path, '--emit=browser', '--release', '-o', out]
       for (const name of names) args.push('--function', name)
+      const entry = JSON.stringify(relative(root, path).split(sep).join('/'))
       try {
         await run(compiler, args, { cwd: dirname(path) })
       } catch (error) {
-        this.error(error.stderr?.trim() || error.message)
+        const message = error.stderr?.trim() || error.message
+        if (!hot || hotErrors !== 'event') this.error(message)
+        // Astro reloads the whole page on the save following a server error.
+        // Report this edit locally. Never send compiler output to the page.
+        this.warn(message)
+        return [
+          'if (import.meta.hot) import.meta.hot.accept()',
+          'const state = import.meta.hot?.data',
+          'if (!state?.api) throw new Error("Blasto compilation failed. Check the terminal.")',
+          'state.failed = true',
+          `window.dispatchEvent(new CustomEvent('blasto:error', { detail: ${entry} }))`,
+          ...exportsFor(names, true),
+        ].join('\n')
       }
 
       if (declarations === true) await writeDeclaration(path, names, out)
@@ -91,14 +113,16 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
           '} else {',
           '  state.adapter = adapter',
           '  state.api = api',
+          ...(hotErrors === 'event' ? [
+            '  if (state.failed) {',
+            '    state.failed = false',
+            `    window.dispatchEvent(new CustomEvent('blasto:recovered', { detail: ${entry} }))`,
+            '  }',
+          ] : []),
           '}',
         )
       }
-      for (const [i, name] of names.entries()) {
-        const key = JSON.stringify(name)
-        const fn = hot ? `(...args) => state.api[${key}](...args)` : `api[${key}]`
-        lines.push(`const fn${i} = ${fn}`, `export { fn${i} as ${name} }`)
-      }
+      lines.push(...exportsFor(names, hot))
       return lines.join('\n')
     },
 
