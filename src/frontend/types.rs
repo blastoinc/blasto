@@ -18,6 +18,8 @@ pub(super) struct Features {
     pub bytes: bool,
     pub collections: bool,
     pub generics: bool,
+    pub option: bool,
+    pub result: bool,
     /// An enum declaration or a match.
     pub matching: bool,
     /// An array, a map, a set or an interface inside another value.
@@ -361,13 +363,22 @@ impl<'a> Parser<'a> {
             // Force a second pass even if a type is mentioned but never declared.
             self.needs_text = true;
             let interface = self.record_types.iter().find(|r| r.name == name);
-            let enumeration = self.enum_types.iter().any(|e| e.name == name);
-            if place == Place::Field && interface.is_some() {
+            let enumeration = self.known_enum(name);
+            if (place == Place::Field && interface.is_some())
+                || (!self.owned
+                    && matches!(name, "Option" | "Result")
+                    && self.rest.starts_with('<'))
+            {
                 self.nest();
             }
-            if !self.owned || enumeration || interface.is_some() {
+            if !self.owned || enumeration.is_some() || interface.is_some() {
                 self.use_type(name, offset);
-                let wanted = self.owned.then(|| interface.map_or(0, |r| r.params.len()));
+                let wanted = self.owned.then(|| {
+                    interface.map_or_else(
+                        || enumeration.map_or(0, |e| e.params.len()),
+                        |r| r.params.len(),
+                    )
+                });
                 return self.type_arguments(name, wanted);
             }
             self.rest = start;

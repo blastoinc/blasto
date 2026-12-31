@@ -36,11 +36,38 @@ pub struct Enum {
     pub name: String,
     pub line: usize,
     pub variants: Vec<Variant>,
+    pub(super) params: &'static [&'static str],
     /// A named union is a tagged choice with exactly one record per case.
     pub record_union: bool,
 }
 
 impl Enum {
+    pub(super) fn emit_size(&self, output: &mut Translation) {
+        let line = self.line;
+        output.emit(line, &self.implementation("BlastoItem"));
+        output.emit(line, "    fn blasto_bytes(&self) -> usize {");
+        output.emit(line, "        match self {");
+        for variant in &self.variants {
+            let binds: Vec<_> = (0..variant.fields.len()).map(|i| format!("a{i}")).collect();
+            let size: String = binds
+                .iter()
+                .map(|bind| format!(".saturating_add({bind}.blasto_bytes())"))
+                .collect();
+            let binds = if binds.is_empty() {
+                String::new()
+            } else {
+                format!("({})", binds.join(", "))
+            };
+            output.emit(
+                line,
+                &format!("            Self::{}{binds} => 0usize{size},", variant.name),
+            );
+        }
+        output.emit(line, "        }");
+        output.emit(line, "    }");
+        output.emit(line, "}");
+    }
+
     /// The declaration on one line, for docs and lookups.
     pub fn source(&self) -> String {
         let prefix = if self.exported { "export " } else { "" };
@@ -78,7 +105,7 @@ impl Enum {
     // field, as in {"Circle":{"radius":2.5}}.
     pub(super) fn emit_json(&self, output: &mut Translation) {
         let mut emit = |code: &str| output.emit(self.line, code);
-        emit(&format!("impl BlastoJson for Record_{} {{", self.name));
+        emit(&self.implementation("BlastoJson"));
         emit("    fn append_json(&self, out: &mut String) {");
         emit("        match self {");
         for variant in &self.variants {
@@ -128,7 +155,7 @@ impl Enum {
 
     pub(super) fn emit_decoder(&self, output: &mut Translation) {
         let mut emit = |code: &str| output.emit(self.line, code);
-        emit(&format!("impl BlastoDecode for Record_{} {{", self.name));
+        emit(&self.implementation("BlastoDecode"));
         emit("    fn decode(r: &mut BlastoReader<'_>) -> BlastoDecoded<Self> {");
         emit("        r.space();");
         emit("        if r.rest.starts_with('\"') {");
@@ -350,38 +377,19 @@ impl<'a> Parser<'a> {
             }
         }
         output.emit(line, "}");
-        output.emit(line, &format!("impl BlastoItem for Record_{name} {{"));
-        output.emit(line, "    fn blasto_bytes(&self) -> usize {");
-        output.emit(line, "        match self {");
-        for variant in &variants {
-            let binds: Vec<_> = (0..variant.fields.len()).map(|i| format!("a{i}")).collect();
-            let size: String = binds
-                .iter()
-                .map(|bind| format!(".saturating_add({bind}.blasto_bytes())"))
-                .collect();
-            let binds = if binds.is_empty() {
-                String::new()
-            } else {
-                format!("({})", binds.join(", "))
-            };
-            output.emit(
-                line,
-                &format!("            Self::{}{binds} => 0usize{size},", variant.name),
-            );
-        }
-        output.emit(line, "        }");
-        output.emit(line, "    }");
-        output.emit(line, "}");
-        if let Some(dependencies) = self.export_types.take() {
-            output.export(name, first_line, dependencies);
-        }
-        output.enums.push(Enum {
+        let choice = Enum {
+            params: &[],
             exported,
             name: name.to_owned(),
             line,
             variants,
             record_union,
-        });
+        };
+        choice.emit_size(output);
+        if let Some(dependencies) = self.export_types.take() {
+            output.export(name, first_line, dependencies);
+        }
+        output.enums.push(choice);
         Ok(())
     }
 
@@ -422,7 +430,10 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn known_enum(&self, name: &str) -> Option<&'a Enum> {
-        self.enum_types.iter().find(|e| e.name == name)
+        self.enum_types
+            .iter()
+            .find(|e| e.name == name)
+            .or_else(|| self.outcome(name))
     }
 
     /// The caller consumed the enum's name. A helper such as `Shape.area` can
@@ -439,6 +450,9 @@ impl<'a> Parser<'a> {
         }
         let member = probe.ident().unwrap_or_default();
         let name = &choice.name;
+        if !choice.params.is_empty() && self.helper_exists(&format!("{name}.{member}")) {
+            return Ok(None);
+        }
         let Some(variant) = choice.variants.iter().find(|v| v.name == member) else {
             if self.helper_exists(&format!("{name}.{member}")) {
                 return Ok(None);
@@ -480,7 +494,7 @@ impl<'a> Parser<'a> {
                 return self.error(usage);
             }
             // The declared type picks the interface for an object here.
-            values.push(self.item(depth + 1, Some(ty))?);
+            values.push(self.item(depth + 1, choice.params.is_empty().then_some(ty))?);
         }
         self.take(",");
         if !self.take(")") {

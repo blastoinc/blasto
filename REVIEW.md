@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Distinguish a missing reply from a group that needs another table
+
+The [seating example](examples/outcomes.blasto) combines `Option<u32>` and `Result<u32, string>`. The compiler reuses the enum checks for exhaustive matches, storage size and tagged JSON. Source declarations keep their existing names.
+
+[Type tests](tests/phase0_types.rs) exercise generic helpers, nested JSON, lists, name collisions and incorrect payloads. The [syntax suite](verification/syntax/README.md) checks the example on native and WASI. These built-in choices do not add user-defined generic enums or catch runtime failures.
+
 ## Build an application from source
 
 The [application guide](docs/applications.md) connects 28 tasks to examples and lists the limits for each host. It separates the language features from code supplied by a framework or a host. These changes are source previews after 0.8.0.

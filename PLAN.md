@@ -810,6 +810,10 @@ Blasto is a general-purpose language. The goal is to share a program’s logic a
 
 A Docker image is a packaging choice. The Workers profile is an event-driven WebAssembly build with its own host imports. It does not load the Docker image. A browser module, a WASI executable and a Worker can share core logic, but their host interfaces differ.
 
+### Return a missing value or a reason
+
+[Option and Result](docs/language/types.md#handle-a-missing-value-or-a-failed-calculation) are source previews. Keep explicit matching and the same tagged JSON across targets. Check zero and missing answers separately. User-defined generic enums and nested patterns remain open.
+
 ### Shared application logic on desktop, mobile and the web
 
 The [application guide](docs/applications.md) lists the current source previews, examples and limits. Check browser behavior beyond Chromium and exercise the SQL drivers with running PostgreSQL and MySQL servers. Before claiming mobile support, link the libraries with the platform tools and run the price cases in a packaged app on each device.

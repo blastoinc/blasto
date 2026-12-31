@@ -16,6 +16,8 @@ The [optional field cases](../../docs/language/syntax.md#leave-a-field-out) chec
 
 The [nullable field cases](../../docs/language/syntax.md#keep-a-key-with-a-null-value) require the key even when its value is `null`. JSON keeps the key. A duplicate key after `null` must fail.
 
+The [Option and Result cases](../../docs/language/types.md#handle-a-missing-value-or-a-failed-calculation) distinguish zero, absence and a failed calculation. They check both targets and reject missing alternatives and mistyped payloads.
+
 The [record union](../../docs/language/types.md#choose-between-records-with-a-union) checks keep two payments with identical fields distinct through a JSON round trip. Invalid aliases, mismatched constructors, unchecked reads and incomplete matches must fail.
 
 The [async helper](../../docs/language/syntax.md#wait-for-a-calculation) cases check nested waits, a deferred call that would fail if evaluated, lists, records and ordinary names such as `await`. An invalid promise type, a second await of the same promise or a change to a borrowed list must fail. The CLI tests check shared loop limits, checked overflow and browser entry selection.

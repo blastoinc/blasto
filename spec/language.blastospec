@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 111,
+  "revision": 112,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -179,6 +179,11 @@
     {
       "id": "type.enums",
       "rule": "After 0.6.0, main has enums, as in enum Shape { Circle(radius: float), Point }. A variant starts with an uppercase letter and holds nothing or 1 to 16 named values. Shape.Circle(2.5) and Shape.Point make a value, and === compares two. A program can have up to 32 enums with 32 variants each. An enum cannot contain itself.",
+      "severity": "must"
+    },
+    {
+      "id": "type.outcomes",
+      "rule": "After 0.8.0, Option<T> distinguishes Option.Some(value) from Option.None, and Result<T, E> distinguishes Result.Ok(value) from Result.Err(error). Match each choice using the enum rules. JSON uses the enum tags with fields value or error. Existing user type declarations and named helper calls keep their meanings.",
       "severity": "must"
     },
     {

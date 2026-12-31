@@ -245,6 +245,13 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn use_type(&mut self, name: &str, offset: usize) {
+        if self.outcome(name).is_some() {
+            self.uses.option |= name == "Option";
+            self.uses.result |= name == "Result";
+            self.uses.matching = true;
+            self.nest();
+            return;
+        }
         if let Some(types) = &mut self.export_types {
             types.push((name.to_owned(), offset));
         }
