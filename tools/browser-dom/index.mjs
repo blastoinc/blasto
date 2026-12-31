@@ -66,7 +66,20 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
     }
   }
 
-  for (const { target, event } of fields) target.addEventListener(event, refresh, { signal })
+  const forms = new Set([result.form])
+  for (const { target, event } of fields) {
+    target.addEventListener(event, refresh, { signal })
+    if (target.form) forms.add(target.form)
+  }
+  // A reset fires before the browser restores controls and output values.
+  // Wait for the default action and any later listener that cancels it.
+  for (const form of forms) {
+    form?.addEventListener('reset', event => {
+      setTimeout(() => {
+        if (!event.defaultPrevented) refresh()
+      }, 0)
+    }, { signal })
+  }
   refresh()
   return { refresh, dispose: () => controller.abort() }
 }
