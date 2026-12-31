@@ -6,7 +6,7 @@ The [Flutter app](app/lib/main.dart) shows **400 cents** for a 500-cent item at 
 
 ## Build a local app
 
-Run these commands from the repository root. Choose a new output folder. A graphical session is required to open the window.
+Run these commands from the repository root. Choose a new output folder. A graphical session and the OpenGL ES runtime (`libGLESv2.so.2` on Linux) are required to open the window. Debian supplies this library in `libgles2`.
 
 ```sh
 cargo build --release --locked
