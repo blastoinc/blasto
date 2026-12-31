@@ -1373,6 +1373,8 @@ The [standalone allocation driver](benchmarks/allocations/README.md) wraps the s
 
 ## Watch a local program
 
+The [market example](docs/language/cli.md#watch-a-wasi-command) can rebuild a WASI command after a save. One watch session keeps the same target and reuses its private Rust cache. The default stays native. The [watch tests](tests/watch.mjs) exercise both targets with changed and unchanged imports, missing files, type errors and recovery. They verify that a native filesystem call fails on WASI, that fixing the source restores a runnable Wasm file and that invalid target options fail before watching. The watcher does not execute the output.
+
 The [watch command](docs/language/cli.md#rebuild-after-a-save) compares local module contents and keeps a Rust incremental cache in a private temporary folder. The [save test](tests/watch.mjs) ran each new binary, recovered after deletion and type errors, skipped unchanged inputs and confirmed cleanup on Enter. A filesystem regression repeats a write and read across saves to check native library linking. This first version excludes package and Rust imports. Forced termination can leave the temporary directory behind.
 
 ## Editor preview

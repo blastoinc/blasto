@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 126,
+  "revision": 127,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -807,7 +807,7 @@
     },
     {
       "id": "cli.watch",
-      "rule": "After 0.8.0 blasto watch <file.blasto> builds a local native command without running it. Changes to the entry or its local imports trigger a rebuild with a session cache. Errors leave the watch active. Enter or end of input ends the session, cleans up its temporary output and returns the latest build status. Package imports, Rust imports and inline Rust are unsupported.",
+      "rule": "After 0.8.0 blasto watch <file.blasto> builds a local command without running it. Build for the native host by default or produce a WASI command with --target wasm32-wasip1. Reject other targets, repeated target flags and unsupported modules. Keep the selected target on every rebuild. Changes to the entry or its local imports trigger a rebuild with a session cache. Errors leave the watch active. Enter or end of input ends the session, cleans up its temporary output and returns the latest build status. Package imports, Rust imports and inline Rust are unsupported.",
       "severity": "must"
     },
     {

@@ -119,11 +119,30 @@ cargo build --release --locked
 target/release/blasto watch examples/tickets.blasto
 ```
 
-Each successful build prints the path to a temporary native command. Run it in another terminal while the watcher stays open. The watcher never runs your program. Press **Enter** to stop and remove the build folder. Closing standard input also stops the watch. The exit status reflects the last build.
+By default each successful build prints the path to a temporary native command. Run it in another terminal while the watcher stays open. The watcher never runs your program. Press **Enter** to stop and remove the build folder. Closing standard input also stops the watch. The exit status reflects the last build.
 
 Blasto reads the entry file and its local imports every quarter second between builds. A save with identical contents or a change to an unrelated file skips compilation. When the inputs change, Blasto translates the program and Rust reuses an incremental cache for this session. Correct a mistake and save again to resume. Wait for a new **Built** line before using the result. An old binary can remain after an error.
 
-Standard library calls use the same native implementations as a normal build. Some modules need Cargo to download dependencies. Use regular files without links and at most 1 MiB of source in total. Use `blasto build` for packages, inline Rust, Rust imports, permanent output or other targets.
+Use regular files without links and at most 1 MiB of source in total. Native builds can use the standard library. Some modules need Cargo to download dependencies. Use `blasto build` for packages, inline Rust, Rust imports, permanent output or targets other than the host and WASI.
+
+### Watch a WASI command
+
+Three bags of apples cost **375 cents**. To try [the market program](../../examples/market/README.md) with Node.js 22 or newer, install the WASI target and start the watcher.
+
+```sh
+rustup target add wasm32-wasip1
+target/release/blasto watch examples/market/main.blasto --target wasm32-wasip1
+```
+
+In a second terminal at the repository root, replace `path/to/output.wasm` with the path after **Built**.
+
+```sh
+node --no-warnings tests/wasi.mjs "path/to/output.wasm" 3
+```
+
+Expect `375`. Change the unit price in `main.blasto` from `125` to `150` in a working copy. Wait for **Built** and repeat the Node command to see `450`. Restore the price when you finish. Saving a change to the imported `prices.blasto` also rebuilds the command. Run tests separately.
+
+Use portable modules. For example, `blasto:fs` requires a native build. The watcher reports a target error and keeps watching so you can fix the program. Run only trusted code with Node’s WASI runner.
 
 ## Check a spec offline
 

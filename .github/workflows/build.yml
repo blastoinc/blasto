@@ -115,6 +115,8 @@ jobs:
           "$CLI" build examples/hello.blasto --target wasm32-wasip1 --release -o target/hello.wasm
           node tests/wasi.mjs target/hello.wasm | grep -Fx 'Hello, Blasto!'
           cargo test --locked --offline --test packages -- --ignored
+          node tests/watch.mjs "$CLI"
+          node tests/watch.mjs "$CLI" --target wasm32-wasip1
       - name: Check the class assistant and available project examples offline
         if: runner.os == 'Linux'
         run: |

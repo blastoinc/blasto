@@ -220,9 +220,11 @@
   Category: project
   - `--list-templates`: Print the starter names.
   Example: `blasto new --list-templates`
-- `blasto watch <file.blasto>` — Rebuild a local native program after a save. Press Enter to stop.
+- `blasto watch <file.blasto> [--target wasm32-wasip1]` — Rebuild a local program on save without running it. Press Enter to stop.
   Category: project
-  Example: `blasto watch src/main.blasto`
+  - `--target`: Build a WASI command with wasm32-wasip1. Omit for native code.
+  Example: `blasto watch examples/tickets.blasto`
+  Example: `blasto watch examples/market/main.blasto --target wasm32-wasip1`
 - `blasto doctor` — Check the native compiler and linker.
   Category: project
   - `--target=cloudflare-workers`: Check a Worker build of one file.

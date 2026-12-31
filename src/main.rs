@@ -128,7 +128,7 @@ Usage:
   blasto serve [file] --live-hotfix --function name --reply file.json --hidden-tests file [--port 3000] [--watch-ms 500] [--release]
     Local trial only. Review a saved fix in your terminal. Type approve, promote or rollback.
   blasto run [file] [--release] [--save-as new-file] [-- args...]
-  blasto watch <file.blasto>             Rebuild a local program on save until Enter
+  blasto watch <file.blasto> [--target wasm32-wasip1]  Rebuild on save until Enter
   blasto build [file] [--release] [-o path] [--emit=bin|asm|rust|server|cgi|worker|worker-module] [--target triple]
   blasto build [file] --emit=browser --function name [--function name...] [--public-get] [--persistent] [--npm-package name] [--release] [-o directory]
     Call pure helpers with blasto.mjs and program.wasm. TypeScript reads blasto.d.mts.
