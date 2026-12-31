@@ -2,6 +2,16 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Refresh the Next.js server rule when the seating changes
+
+Five guests need **Two rows**. [Change the row size to five](examples/frameworks/README.md#edit-the-server-rule) in the running server starter and refresh. The CLI used to show **One row** while both HTML and React Server Component replies still said **Two rows**. Both replies now follow the saved rule.
+
+In development, webpack watches the one seating file. The shared [loader](examples/frameworks/next/seating.cjs) compares the generated adapter with the one installed at startup. The Node.js server gets the new bytes in its own bundle and keeps the private package unchanged. Restart `npm run next-server` if the signature changes. Production still uses the packaged module and needs a rebuild. The development command listens on loopback.
+
+The [live test](examples/frameworks/next-live.test.mjs) checked an edit, an unknown name, a signature mismatch and recovery after each error. With JavaScript disabled, Chromium, Firefox and Playwright WebKit kept five guests after each refresh. They showed two rows, one row and two rows again. None requested a Wasm file. The [production tests](examples/frameworks/next-server/test.mjs) also checked concurrent requests, invalid inputs and the files on each side.
+
+This check used Next.js 16.5.3 on Linux. Other bundlers, the Edge runtime and physical devices remain outside this example. No package or site was published.
+
 ## Find the discount that never reached the price
 
 The [discount example](examples/discount-price.blasto) prints `175`. If the helper returns the original 200 cents, [lint with `--unused`](docs/language/cli.md#find-a-missed-discount) points to the unused input on line 2, column 28. The equally named variable in the caller still counts as used. Plain lint keeps its layout checks. This is a source preview after 0.8.0.
