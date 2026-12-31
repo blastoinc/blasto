@@ -125,9 +125,39 @@ headers. They never launch the fixtures. On Linux the Linux layout uses the nati
 The other two layouts use a portable copy for testing. Tests simulate a locked binary and interruption
 between the executable and receipt updates.
 
-On Linux x86-64 a separate run in a disposable home installed a debug
-build, upgraded to a release build and removed the copy. Both installed
-compilers ran the [pickup example](../../examples/calendar-money/README.md).
+## Run two real builds
+
+[The upgrade test](test-builds.py) installs a debug build in a temporary
+home and replaces it with a release build. Both installed compilers must
+report the expected version and calculate **375 cents** for three bags of
+[market apples](../../examples/market/README.md). After removal the test
+checks the original files and an unrelated file in the temporary home.
+
+Run only trusted builds. Use Python 3.11 or newer, Rust and the native
+linker. Build both compilers from the same checkout. From the repository
+root, start with these commands on all three systems.
+
+```sh
+cargo build --locked
+cargo build --release --locked
+```
+
+On Linux x86-64 or an Apple silicon Mac, run the following.
+
+```sh
+python3 -I packaging/user-install/test-builds.py target/debug/blasto target/release/blasto
+```
+
+On Windows x64, use PowerShell.
+
+```powershell
+py -3 -I packaging\user-install\test-builds.py target\debug\blasto.exe target\release\blasto.exe
+```
+
+The Linux run passed with both builds. The [native build workflow](../../.github/workflows/build.yml)
+includes this test and the fixture tests on all three hosts. Windows and
+macOS results are pending. The test passes a temporary home directly to
+the installer. It leaves your usual profile settings alone.
 
 Before distributing the helper, run the tests on Windows x64 and Apple
 silicon to exercise the native copy operations. In disposable standard
