@@ -24,7 +24,10 @@
       <h1>Studio notes</h1>
       <p>A local demo for two tabs. Use made-up notes only.</p>
       <p id="empty">Ask Owen which glaze to use. Open a second tab to reply.</p>
-      <ol role="log" aria-label="Recent notes"></ol>
+      <ol id="notes" role="log" aria-label="Recent notes" tabindex="0"></ol>
+      <div class="catch-up">
+        <button type="button" id="latest" aria-controls="notes" hidden>Jump to latest</button>
+      </div>
       <form>
         <div class="author">
           <label for="guest">Posting as</label>

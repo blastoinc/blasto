@@ -5,12 +5,14 @@ const statusText = document.querySelector('#status')
 const error = document.querySelector('#error')
 const guest = document.querySelector('#guest')
 const draft = document.querySelector('#draft')
-const button = document.querySelector('button')
+const button = form.querySelector('button')
+const latest = document.querySelector('#latest')
 const count = document.querySelector('#count')
 const clock = new Intl.DateTimeFormat([], { hour: 'numeric', minute: '2-digit' })
 
 function append(note) {
   const item = document.createElement('li')
+  item.dataset.id = note.id
   const badge = document.createElement('b')
   badge.setAttribute('aria-hidden', 'true')
   badge.textContent = note.author[0]
@@ -26,8 +28,56 @@ function append(note) {
   item.append(badge, name, text)
   log.append(item)
   if (log.children.length > 20) log.firstElementChild.remove()
-  empty.hidden = true
+}
+
+// Scroll positions can be fractional even though the heights are integers.
+function atEnd() {
+  return log.scrollHeight - log.clientHeight - log.scrollTop <= 2
+}
+
+function updateJump() {
+  latest.hidden = atEnd()
+}
+
+log.addEventListener('scroll', updateJump)
+new ResizeObserver(updateJump).observe(log)
+latest.onclick = () => {
+  log.focus()
   log.scrollTop = log.scrollHeight
+  updateJump()
+}
+
+// The browser may round scrollTop to whole pixels. Keep the original
+// offset across updates so the rounding never adds up while reading.
+let reading
+function readingPosition() {
+  if (atEnd()) return null
+  const top = log.getBoundingClientRect().top + log.clientTop
+  const first = Array.from(log.children).find(item => item.getBoundingClientRect().bottom > top)
+  if (!first) return null
+  const id = first.dataset.id
+  const offset = first.getBoundingClientRect().top - top
+  if (reading?.id === id && reading.scrollTop === log.scrollTop &&
+      Math.abs(reading.offset - offset) <= 1) return reading
+  return { id, offset }
+}
+
+function showNotes(notes, replace) {
+  reading = readingPosition()
+  if (replace) log.replaceChildren()
+  for (const note of notes) append(note)
+  empty.hidden = log.childElementCount > 0
+
+  if (!reading) {
+    log.scrollTop = log.scrollHeight
+  } else {
+    // Snapshots replace the elements. If the note expired, start at the oldest one left.
+    const same = Array.from(log.children).find(item => item.dataset.id === reading.id)
+    const top = log.getBoundingClientRect().top + log.clientTop
+    log.scrollTop = same ? log.scrollTop + same.getBoundingClientRect().top - top - reading.offset : 0
+    reading.scrollTop = log.scrollTop
+  }
+  updateJump()
 }
 
 let feed
@@ -88,12 +138,8 @@ function update() {
 
 function receive() {
   feed = new EventSource('/events')
-  feed.addEventListener('snapshot', event => {
-    log.replaceChildren()
-    empty.hidden = false
-    for (const note of JSON.parse(event.data)) append(note)
-  })
-  feed.addEventListener('note', event => append(JSON.parse(event.data)))
+  feed.addEventListener('snapshot', event => showNotes(JSON.parse(event.data), true))
+  feed.addEventListener('note', event => showNotes([JSON.parse(event.data)], false))
   feed.onopen = update
   feed.onerror = () => {
     update()

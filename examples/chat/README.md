@@ -22,6 +22,14 @@ The five Blasto tests should pass. Open [the room](http://127.0.0.1:3131/) twice
 
 By default, stopping the server clears the room. To keep up to 20 recent notes between runs, use `npm start -- --save` in this folder. Leave both tabs open, stop the server and start again with the same option. Drafts stay in the open tabs. The server saves accepted messages as unencrypted text in the ignored `history/notes.json`. Run one server per folder. Stop it before moving or removing the file. A broken file stops startup.
 
+## Read older notes
+
+Send enough notes to fill the list. Scroll up in Maya’s tab, then send another note from Owen’s tab. Maya can keep reading the same line. **Jump to latest** returns her to the end and follows new notes again. It leaves the draft alone.
+
+With a keyboard, focus **Recent notes** and use Page Up. Press Tab to reach **Jump to latest**, then Enter to return to the list. Scrolling to the end also resumes following new notes.
+
+The room keeps 20 notes. The [page](client.js) uses the first visible note’s ID to find it again after a reconnect. If that note has dropped out, the list starts at the oldest note left. Reloading the page opens at the latest note.
+
 ## Keep the room open during a restart
 
 Use Node.js 24.15 or later for this exercise. Stop the first server. In `examples/chat`, build once and create a fresh private folder on a local disk. Run these commands in a shell such as Bash.
@@ -90,5 +98,7 @@ npx playwright install firefox webkit
 BLASTO_CHAT_BROWSER=firefox npm run test:browser
 BLASTO_CHAT_BROWSER=webkit npm run test:browser
 ```
+
+The [browser checks](browser.mjs) read a note on a narrow screen as a wrapped line drops out, reconnect for a new snapshot and try the jump button with a draft in place.
 
 For compatible local builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download.

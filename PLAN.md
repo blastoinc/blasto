@@ -180,7 +180,7 @@ The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmat
 
 ### Resume a shopping cart
 
-After a [lost chat reply](examples/chat/README.md#reload-after-sending), restore a submitted note on reload in the same tab. Wait for the sender to retry. Check both [saved rooms](examples/chat/browser.mjs) with a second guest replying before the retry. Each guest should see one copy.
+After a [lost chat reply](examples/chat/README.md#reload-after-sending), restore a submitted note on reload in the same tab. Wait for the sender to retry. Check both [saved rooms](examples/chat/browser.mjs) with a second guest replying before the retry. Each guest should see one copy. Keep the [reader’s place](examples/chat/README.md#read-older-notes) through new notes and fresh snapshots. If the first visible note expires, start at the oldest remaining note. Check keyboard and touch access to the latest note.
 
 The [stationery shop](examples/local-shop/README.md#return-to-your-cart) keeps a draft in the current tab. Recheck prices and stock when the shopper returns. Test [draft and checkout rules](examples/local-shop/shop.blastospec) separately. A reload can reopen the cart, a pending request or a receipt without placing an order. If a [tab update fails](examples/local-shop/README.md#finish-checkout-after-a-tab-error) after checkout, keep the receipt or rejection visible. Retrying the update must send no order. Change a [receipt total](examples/local-shop/README.md#check-a-receipt-before-clearing-the-cart) by one cent. Keep the same key until a consistent reply arrives. Preserve the original prices on a saved receipt. Hold the [pricing rules](examples/local-shop/shop.blasto) open past eight seconds and retry the download with the saved quantities.
 
