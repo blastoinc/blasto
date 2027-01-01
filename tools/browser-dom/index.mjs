@@ -69,8 +69,20 @@ function source({ kind, id, query }) {
     return { target, event: 'change', read: () => target.value }
   }
   if (kind === 'selected' && target instanceof HTMLSelectElement && target.multiple) {
-    // selectedOptions is live. Give each call its own list in document order.
-    return { target, event: 'change', read: () => Array.from(target.selectedOptions, option => option.value) }
+    return {
+      target, event: 'change',
+      read() {
+        // selectedOptions includes closed choices. Check inherited disabled
+        // states too, from a fieldset on the menu or an optgroup on an option.
+        const values = []
+        if (!target.matches(':disabled')) {
+          for (const option of target.selectedOptions) {
+            if (!option.matches(':disabled')) values.push(option.value)
+          }
+        }
+        return target.required && !values.length ? undefined : values
+      },
+    }
   }
   throw new TypeError(`Expected a ${kind} control with id "${id}"`)
 }

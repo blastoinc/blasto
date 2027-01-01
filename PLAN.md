@@ -280,6 +280,7 @@ Next, check which collection types should cross application boundaries. Extend r
 - [Fill a missing calculation](docs/language/generation.md) with `blasto generate`. Mark one expression `?body`, supply expected answers and verify the result before inserting it.
 - [Import one typed PHP function](docs/language/migration.md). The compiler reads a small subset of PHP as text. Unsupported code produces an error.
 - [Call Blasto from JavaScript](docs/language/cli.md#call-blasto-from-javascript). Use `--emit=browser --function seating` for the [ticket desk](examples/browser/). The seat count stays on the device until the customer asks the server for a price.
+- After 0.8.0, [choose tour stops](tools/browser-dom/README.md#choose-tour-stops) with a multiple selection menu. Check the list against the values the browser would submit. Close a selected stop, disable a group and reopen both. A required menu needs at least one enabled selection.
 - [Build a Cloudflare Worker](docs/language/worker.md) with `--emit=worker`. Use one file for a native server, WebAssembly command and local Worker. The [cart example](examples/migration/) reuses an imported PHP calculation.
 
 - [Typed GET routes](docs/language/web.md) such as `@GET("/menu", "item")` generate a standalone native web server. [Route metadata](docs/language/web.md#inspect-routes-as-json) lets coding agents construct requests directly. The [Linux x64 SDK](packaging/sdk/) includes the development tools and precompiled server libraries for offline work.

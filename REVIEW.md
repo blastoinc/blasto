@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Leave closed stops off the route
+
+When the pier closed, [the tour form](tools/browser-dom/README.md#choose-tour-stops) still showed Market → Pier. Browsers keep disabled options in `selectedOptions`. The [adapter](tools/browser-dom/index.mjs) now checks the menu and its options on each read. If a required menu has no enabled selection, it waits to call the [itinerary helper](tools/browser-dom/example/booking.blasto).
+
+The [browser tests](tools/browser-dom/test.mjs) cover closing and reopening stops, disabled groups and fieldsets, required menus and reset. An extra check compared the list with `FormData` and applied [the required menu rule](spec/examples/tour-form.blastospec). In each of Chromium, Firefox and WebKit on Linux, the mismatches fell from 3,670 to zero across 4,096 combinations. This change covers multiple selection menus. Check Safari and mobile devices separately.
+
 ## Look for a row with two free seats
 
 In [the seat finder](examples/available-rows.blasto), the editor used to show nothing after `seats.`. The [language server](src/lsp/symbols/members.rs) now offers 26 ways to read the list. The hint for each search explains how to handle a miss. String lists also offer `join`. The server gets the item type from an annotation, a saved helper result or a saved copy of map values.

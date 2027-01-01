@@ -142,6 +142,12 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await route.textContent(), 'Market')
   await stops.selectOption(['Pier', 'Market'])
   assert.equal(await route.textContent(), 'Market → Pier')
+  // A stop can close while it is still selected.
+  await stops.evaluate(menu => {
+    menu.options[2].disabled = true
+    menu.dispatchEvent(new Event('change'))
+  })
+  assert.equal(await route.textContent(), 'Market')
   await stops.selectOption([])
   assert.equal(await route.textContent(), 'No stops')
   await stops.evaluate(menu => {
@@ -431,6 +437,54 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     return [snapshots, output.value]
   })
   assert.deepEqual(chosen, [[['🍵', '🍵'], ['🍵']], '1'])
+
+  const availability = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const form = document.createElement('form')
+    form.innerHTML = `<fieldset>
+      <select id="visits" name="visit" multiple>
+        <option selected disabled>Station</option>
+        <optgroup disabled label="Waterfront">
+          <option selected>Pier</option>
+          <option selected value="">Walk</option>
+        </optgroup>
+      </select>
+    </fieldset><output id="visiting"></output>`
+    document.body.append(form)
+    const menu = form.querySelector('select')
+    const group = form.querySelector('optgroup')
+    const output = form.querySelector('output')
+    const calls = []
+    const binding = bindOutput({
+      inputs: [{ kind: 'selected', id: 'visits' }], output: 'visiting', invalid: 'Invalid',
+      calculate(values) { calls.push(values); return values.length },
+    })
+    const results = [output.value]
+    function refresh() {
+      binding.refresh()
+      results.push(output.value)
+    }
+    menu.required = true
+    refresh()
+    group.disabled = false
+    refresh()
+    menu.disabled = true
+    refresh()
+    menu.disabled = false
+    form.querySelector('fieldset').disabled = true
+    menu.required = false
+    refresh()
+    form.querySelector('fieldset').disabled = false
+    menu.options[0].disabled = false
+    refresh()
+    binding.dispose()
+    form.remove()
+    return { calls, results }
+  })
+  assert.deepEqual(availability, {
+    calls: [[], ['Pier', ''], [], ['Station', 'Pier', '']],
+    results: ['0', 'Invalid', '2', 'Invalid', '0', '3'],
+  })
 
   // The input belongs to a different form than the output. A reset on
   // either form should refresh once, even with multiple controls.
