@@ -136,7 +136,9 @@ export async function openShop(path, port = 0) {
     if (typeof body?.key !== 'string' || !keyPattern.test(body.key) || !body.cart || Object.keys(body).length !== 2) {
       return res.writeHead(400).end()
     }
-    send(res, ...shop.checkout(body))
+    const [status, result] = shop.checkout(body)
+    // Only the submitting tab needs the key. Keep it off saved receipts.
+    send(res, status, { ...result, key: body.key })
   }
   const server = createServer({ requestTimeout: 10000 }, (req, res) => {
     route(req, res).catch(() => res.writeHead(503).end())

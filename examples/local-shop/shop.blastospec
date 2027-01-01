@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "local-stationery",
   "repo": "blastoinc/blasto",
-  "revision": 5,
+  "revision": 6,
   "purpose": "Try a stationery cart on one computer and save a pretend receipt once.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite", "Browser"],
   "compatibility": {
@@ -13,6 +13,8 @@
     "rules": ["Keep saved receipts readable without using new prices to recompute them."]
   },
   "invariants": [
+    { "id": "receipt.check", "rule": "Before displaying a receipt require an ID from 1 through 999999999 and one to three lines with nonblank titles, positive counts and positive unit prices. Each line must equal its count times its saved unit price and the total must equal the sum in whole cents. On a read require the requested ID. A bad read must offer Try again without sending an order.", "severity": "must" },
+    { "id": "checkout.reply", "rule": "Echo the submitted key on checkout replies and omit it from receipt reads. Before changing the shelf or clearing a pending request, check that key, stock and the outcome. Accept a receipt only with 201 or 200 and the ordered counts in catalog order. For 201 check the current names and unit prices. For 200 use the original saved names and prices. Accept a rejection only with 409 for a key conflict or insufficient stock, or 422 for an empty cart. After an inconsistent reply keep the draft and pending request. Offer Retry same order. Never resend automatically.", "severity": "must" },
     { "id": "demo", "rule": "Serve only 127.0.0.1. Require the local Host and a matching Origin on orders. Use synthetic items only and take no payment.", "severity": "must" },
     { "id": "catalog", "rule": "Start with three notebooks at 1200 cents, five pencil sets at 650 cents and four rolls of tape at 375 cents each. GET /api/stock returns the remaining counts.", "severity": "must" },
     { "id": "draft", "rule": "Save only the three editable quantities in tab storage. On reload check their shape and original catalog limits, recalculate prices and check current stock. Ignore malformed drafts. Permit reducing unavailable quantities. Show a warning if a write fails. Removing the last item or confirming the order clears the draft. Give a pending request and then a receipt priority over a draft. Restoring a draft must never send an order.", "severity": "must" },

@@ -40,6 +40,7 @@ test('one order survives a restart and retry, even when its items have sold out'
   assert.equal(response.status, 201)
   const saved = await response.json()
   assert.deepEqual(saved, {
+    key: body.key,
     stock: { book: 0, pencils: 5, tape: 3 },
     receipt: {
       id: 1, total: 3975,

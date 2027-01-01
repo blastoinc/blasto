@@ -186,6 +186,101 @@ async function checkShop(t, engine) {
   assert.deepEqual(errors, [])
 }
 
+async function checkReceipt(t, engine) {
+  const shop = await openShop(':memory:')
+  t.after(() => shop.close())
+  const browser = await engine.launch({
+    executablePath: process.env[engine.name().toUpperCase() + '_PATH'],
+    ...(engine === chromium ? { chromiumSandbox: true } : {}),
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const errors = []
+  const orders = []
+  page.on('pageerror', error => errors.push(error.message))
+  page.on('request', request => {
+    if (request.url().endsWith('/api/orders')) orders.push(request.postDataJSON())
+  })
+  await page.goto(shop.url)
+  for (const item of ['Pocket notebook', 'Paper tape', 'Paper tape']) {
+    await page.getByRole('button', { name: 'Add ' + item, exact: true }).click()
+  }
+
+  // Commit once, then damage only the replies reaching the tab.
+  const checkout = page.locator('#checkout')
+  const pending = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('pending')))
+  const draft = () => page.evaluate(() => JSON.parse(sessionStorage.getItem('stationery.cart.v1')))
+  const changes = [
+    result => { result.receipt.total++ },
+    result => { result.receipt.lines[0].cents++ },
+    result => { result.receipt.lines[0].unit++ },
+    result => { result.receipt.lines[0].title = ' ' },
+    result => { result.receipt.id = '1' },
+    result => { result.key = crypto.randomUUID() },
+    result => { result.stock.book = 4 },
+    result => { delete result.stock },
+    result => { result.error = 'Order key already used.' },
+    result => {
+      result.receipt.lines[0].count++
+      result.receipt.lines[0].cents += 1200
+      result.receipt.total += 1200
+    },
+  ]
+  for (const [index, change] of changes.entries()) {
+    await page.route('**/api/orders', async route => {
+      const response = await route.fetch()
+      const json = await response.json()
+      change(json)
+      await route.fulfill({ status: response.status(), json })
+    }, { times: 1 })
+    const reply = page.waitForResponse('**/api/orders')
+    await checkout.press('Enter')
+    assert.equal((await reply).status(), index === 0 ? 201 : 200)
+    await page.getByRole('button', { name: 'Retry same order', disabled: false }).waitFor()
+    assert.equal(orders.length, index + 1)
+    assert.deepEqual(orders.at(-1), orders[0])
+    assert.deepEqual(await pending(), orders[0])
+    assert.deepEqual(await draft(), orders[0].cart)
+    assert.equal(new URL(page.url()).hash, '')
+    assert.equal(await page.locator('#title').textContent(), 'Your cart')
+    assert.equal(await page.locator('#total').textContent(), '$19.50')
+    assert.equal(await page.locator('#book small').textContent(), '3 left')
+    assert.equal(await page.locator('#shelf button:enabled').count(), 0)
+  }
+  await page.reload()
+  await page.getByRole('button', { name: 'Retry same order' }).waitFor()
+  assert.equal(orders.length, changes.length)
+  await checkout.click()
+  await page.getByText('Receipt #1').waitFor()
+  assert.deepEqual(orders.at(-1), orders[0])
+  assert.equal(await pending(), null)
+  assert.equal(await draft(), null)
+  assert.equal(await page.locator('#total').textContent(), '$19.50')
+  assert.deepEqual(await (await fetch(shop.url + '/api/stock')).json(), { book: 2, pencils: 5, tape: 2 })
+  assert.equal((await fetch(shop.url + '/api/receipts/2')).status, 404)
+
+  // A read must match the address and add up at the prices on the receipt.
+  const url = shop.url + '/api/receipts/1'
+  const saved = await (await fetch(url)).json()
+  const retry = page.getByRole('button', { name: 'Try again' })
+  for (const bad of [{ ...saved, id: 2 }, { ...saved, total: 1951 }]) {
+    await page.route(url, route => route.fulfill({ json: bad }), { times: 1 })
+    await page.reload()
+    await retry.waitFor()
+    assert.equal(new URL(page.url()).hash, '#receipt-1')
+    assert.ok(await checkout.isHidden())
+    assert.ok(await page.locator('#sum').isHidden())
+  }
+  const old = { id: 1, total: 500, lines: [{ title: 'Old notebook', count: 2, unit: 250, cents: 500 }] }
+  await page.route(url, route => route.fulfill({ json: old }), { times: 1 })
+  await retry.click()
+  await page.getByText('Receipt #1').waitFor()
+  assert.equal(await page.locator('#total').textContent(), '$5.00')
+  assert.equal(await page.locator('.quantity').textContent(), '2 × $2.50')
+  assert.equal(orders.length, changes.length + 1)
+  assert.deepEqual(errors, [])
+}
+
 async function checkTabUpdate(t, engine) {
   const shop = await openShop(':memory:')
   t.after(() => shop.close())
@@ -263,6 +358,8 @@ for (const name of (process.env.BLASTO_TEST_BROWSERS ?? 'chromium').split(',')) 
   if (!engine) throw new Error('Choose chromium, firefox or webkit')
   test(name + ' recovers the cart and receipt without a second order', { timeout: 120000 },
     t => checkShop(t, engine))
+  test(name + ' keeps the same order until the receipt checks pass', { timeout: 60000 },
+    t => checkReceipt(t, engine))
   test(name + ' retries a tab update without resending a confirmed or rejected order', { timeout: 60000 },
     t => checkTabUpdate(t, engine))
 }
