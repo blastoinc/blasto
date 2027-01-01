@@ -96,7 +96,7 @@ Expect four passing tests. Open the local address Vite prints. Move the slider t
 
 Stop the server with Ctrl+C. Run `blasto test` and then `npm run build`. The build generates `src/main.d.blasto.ts`, checks the React component and writes the site to `dist`. Use `npm run preview` to try that build locally. Keep the Wasm file with the other assets.
 
-Creation writes local files only. The first npm install needs registry access or a populated cache. The project includes a copy of the [React preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite) and Vite plugin in `blasto/`. Keep that directory with the app. The installed CLI does not update those copies. To use a different compiler for Vite, set `BLASTO` to its absolute path.
+The starter pins Vite 7. The included [plugin](../../tools/vite-plugin/README.md) and preset also support Vite 8. Creation writes local files only. The first npm install needs registry access or a populated cache. The project includes a copy of the [React preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite) and Vite plugin in `blasto/`. Keep that directory with the app. The installed CLI does not update those copies. To use a different compiler for Vite, set `BLASTO` to its absolute path.
 
 ## Format a file and check its layout
 

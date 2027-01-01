@@ -282,7 +282,7 @@ const rows = shop.seating(5); // "Two rows"
 
 [Build the browser module](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device. The source preview also writes [TypeScript declarations](docs/language/cli.md#check-browser-calls-with-typescript) for the functions you select. For frequent calls you can [reuse one browser instance](docs/language/cli.md#reuse-a-browser-instance) with `--persistent`.
 
-**Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/) in a Vite 7 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper.
+**Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/) in a Vite 7 or 8 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper.
 
 **Browser worker preview.** [Run a calculation off the page's main thread](tools/browser-worker/) with a dedicated Web Worker. Calls return promises. You can close the worker and reject pending calls when the page no longer needs it.
 

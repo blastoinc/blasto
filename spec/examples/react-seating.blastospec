@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "react-seating",
   "repo": "blastoinc/blasto",
-  "revision": 2,
+  "revision": 3,
   "purpose": "Let a visitor start loading the seating rule before opening the React planner.",
   "runtime": ["React 18 or 19", "Blasto WebAssembly"],
   "compatibility": {
@@ -14,6 +14,7 @@
   },
   "invariants": [
     { "id": "install", "rule": "Accept React 18 and React 19 as peers of the local adapter. Share one React instance with the app and matching React DOM. Run the seating and ticket planners with both major versions.", "severity": "must" },
+    { "id": "vite", "rule": "Install the plugin and React preset together with Vite 7 or 8. Check JSX and TSX against fresh declarations before writing production assets. After a compatible local helper edit, refresh the calculation without resetting the form. Keep the previous calculation available during a compile error.", "severity": "must" },
     { "id": "server", "rule": "Server rendering and initial hydration show the loading state even if the bridge has a result. Server rendering alone never starts a load.", "severity": "must" },
     { "id": "hint", "rule": "Focusing the Plan seating button or moving the pointer over it calls preload on the same bridge that the planner uses. Leave the planner closed until activation.", "severity": "must" },
     { "id": "share", "rule": "Share one request and its result across preload hints, subscriptions and remounts on the same bridge. Keep separate bridges independent.", "severity": "must" },

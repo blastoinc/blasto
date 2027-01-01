@@ -1,5 +1,6 @@
 // Node-only Vite preset. The React runtime entry never imports build tools.
 import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { version } from 'vite'
 import blasto from '@blasto/vite-plugin'
 
 export default function blastoReact({ modules, compiler, project = 'tsconfig.json' }) {
@@ -9,17 +10,17 @@ export default function blastoReact({ modules, compiler, project = 'tsconfig.jso
     {
       name: 'blasto-react',
       config() {
-        return {
-          esbuild: { jsx: 'automatic', jsxImportSource: 'react' },
-          build: { target: 'esnext' },
-        }
+        const transform = version.startsWith('7.')
+          ? { esbuild: { jsx: 'automatic', jsxImportSource: 'react' } }
+          : { oxc: { jsx: { runtime: 'automatic', importSource: 'react' } } }
+        return { ...transform, build: { target: 'esnext' } }
       },
       configResolved(resolved) {
         if (resolved.build.ssr) throw new Error('Use blastoReact for a client build only')
         config = resolved
       },
       // All .blasto imports have now generated their declarations. Check
-      // before Rollup writes any assets, including on a first build.
+      // before Vite writes any assets, including on a first build.
       async buildEnd(error) {
         if (error || config.command !== 'build') return
         const { root } = config

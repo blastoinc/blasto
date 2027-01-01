@@ -24,6 +24,7 @@ in `dist`. Use `npm run preview` to try it locally. Keep the generated
 JavaScript and Wasm files together. The page needs a modern browser.
 
 The Vite plugin and React preset in `blasto/` came with the compiler.
-Keep them with the project. Vite writes `src/main.d.blasto.ts` on first
+Keep them with the project. The starter uses Vite 7. The plugin and preset
+also work with Vite 8. Vite writes `src/main.d.blasto.ts` on first
 load or build. Edit the calculation in `src/main.blasto` and let the
 plugin update its types.

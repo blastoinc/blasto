@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { once } from 'node:events'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -55,7 +54,7 @@ test('production bundle loads a hashed, external Wasm asset under the configured
   assert.equal(globalThis.blastoResult, 12)
 })
 
-test('dev server serves a self-accepting module and rebuilds a changed local dependency', async t => {
+test('dev server serves a self-accepting module and rebuilds a changed local dependency', { timeout: 30000 }, async t => {
   const config = await project(t)
   const server = await createServer(config)
   try {
@@ -83,9 +82,20 @@ test('dev server serves a self-accepting module and rebuilds a changed local dep
       return api.price(3)
     }
     assert.equal(await price(), 12)
-    const changed = once(server.watcher, 'change', { signal: AbortSignal.timeout(5000) })
+    // A file change can arrive before Vite invalidates the old module.
+    // Wait for the same update that tells the browser to fetch the new one.
+    const hot = server.environments.client.hot
+    const send = hot.send.bind(hot)
+    const changed = Promise.withResolvers()
+    t.mock.method(hot, 'send', (payload, ...args) => {
+      const result = send(payload, ...args)
+      if (payload.type === 'update' && payload.updates.some(item => item.path === '/price.blasto')) {
+        changed.resolve()
+      }
+      return result
+    })
     await writeFile(join(config.root, 'unit.blasto'), 'export function unit(): u32 { return 6; }')
-    await changed
+    await changed.promise
     assert.equal(await price(), 18)
   } finally {
     await server.close()
