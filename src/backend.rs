@@ -520,7 +520,7 @@ fn compiler_message(message: &str) -> String {
             ("delete", "`.delete()` requires a Map or a Set"),
             ("clear", "`.clear()` requires a Map or a Set"),
             ("reset_list", "`.length = 0` requires a local growable list"),
-            ("keys", "`.keys()` requires a Map"),
+            ("keys", "`.keys()` requires a Map or a Set"),
             ("loop_entries", "`.entries()` requires a list, array or Map"),
             (
                 "loop_values",

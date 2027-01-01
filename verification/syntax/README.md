@@ -8,6 +8,8 @@ Use the source build below for [sharing a public calculation](../../docs/languag
 
 ## What the examples protect
 
+The [guest list](../../examples/guest-list.blasto) turns three names into two sorted labels. In the source preview after 0.8.0, reject an argument to `keys()` or a list as its receiver.
+
 The [class lists](../../examples/class-lists.blasto) show all guests, guests in both classes, morning only and exactly one class. Check all four sorted results. Reject the wrong number of sets, different element types, a list or a map.
 
 The [packing example](../../examples/pack-a-bag.blasto) checks required items and items to leave out. The set cases cover both directions, overlap, duplicates and empty sets. Reject missing and extra arguments, a list, a map and different item types.

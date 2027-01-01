@@ -36,6 +36,25 @@
       "tests": 0
     },
     {
+      "name": "set-keys",
+      "source": [
+        "/// Make one label for each distinct name, in sorted order.",
+        "export function labels(names: string[]): string[] {",
+        "    const guests = new Set<string>(names);",
+        "    return guests.keys();",
+        "}",
+        "",
+        "test(labels([\"Mia\", \"Jo\", \"Mia\"]).join(\", \") === \"Jo, Mia\");",
+        "test(new Set<string>().keys().length === 0);",
+        "",
+        "function main(): void {",
+        "    console.log(labels([\"Mia\", \"Jo\", \"Mia\"]).join(\", \"));",
+        "}"
+      ],
+      "stdout": "Jo, Mia\n",
+      "tests": 2
+    },
+    {
       "name": "set-combinations",
       "source": [
         "/// List the guests who signed up for the first class only.",
@@ -3539,6 +3558,26 @@
       ],
       "code": "compile",
       "line": 3
+    },
+    {
+      "name": "reject-set-keys-argument",
+      "source": [
+        "function main(): void {",
+        "    console.log(new Set<u32>().keys(1));",
+        "}"
+      ],
+      "line": 2,
+      "code": "parse"
+    },
+    {
+      "name": "reject-set-keys-receiver",
+      "source": [
+        "function main(): void {",
+        "    console.log([1].keys().length);",
+        "}"
+      ],
+      "line": 2,
+      "code": "parse"
     },
     {
       "name": "reject-set-comparison-missing",

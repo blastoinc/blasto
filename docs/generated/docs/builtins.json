@@ -335,6 +335,15 @@
       "result": "boolean"
     },
     {
+      "description": "Copy the distinct values into a sorted list, just like values().",
+      "example": "new Set([\"Mia\", \"Jo\", \"Mia\"]).keys().join(\", \")",
+      "inputs": [
+        "Set<T>"
+      ],
+      "name": "Set.keys",
+      "result": "T[]"
+    },
+    {
       "description": "Count the values. `.length` gives the same number.",
       "example": "new Set([\"Tea\", \"Milk\"]).size",
       "inputs": [

@@ -564,6 +564,21 @@ fn set_comparison_names_allow_callbacks_for_forward_declared_helpers() {
 }
 
 #[test]
+fn set_keys_and_values_make_independent_sorted_copies() {
+    main_prints(
+        "",
+        r#"const seats = new Set<u32>([10, 2, 10]);
+        let numbers: u32[] = seats.keys();
+        numbers.push(5);
+        console.log(JSON.stringify(seats.keys()), " ", JSON.stringify(seats.values()));
+        seats.clear();
+        console.log(JSON.stringify(numbers), " ", seats.keys().length);
+        console.log(JSON.stringify(new Set([true, false, true]).keys()));"#,
+        &["[2,10] [2,10]", "[2,10,5] 0", "[false,true]"],
+    );
+}
+
+#[test]
 fn clear_empties_only_the_named_collection() {
     main_prints(
         "",
@@ -654,6 +669,18 @@ fn map_and_set_mistakes_are_explained() {
     let map = "const counts = new Map<string, u32>();\n";
     for (body, line, code, problem) in [
         ("counts.clear(1);", 4, "parse", "without arguments"),
+        (
+            "console.log(new Set<u32>().keys(1));",
+            4,
+            "parse",
+            "without arguments",
+        ),
+        (
+            "console.log([1].keys().length);",
+            4,
+            "compile",
+            "`.keys()` requires a Map or a Set",
+        ),
         (
             "console.log(counts.union(new Set<u32>()));",
             4,
