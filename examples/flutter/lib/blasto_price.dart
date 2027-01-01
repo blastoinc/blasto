@@ -17,7 +17,7 @@ final class PriceCalculationFailed implements Exception {
   const PriceCalculationFailed();
 }
 
-/// A synchronous binding for the version 1 price helper on Linux.
+/// A synchronous binding for the version 1 price helper on Linux and Android.
 final class BlastoPrice {
   final DynamicLibrary _library;
   final _Calculate _calculate;
@@ -28,7 +28,7 @@ final class BlastoPrice {
   /// Use only a trusted kit built for the current host.
   factory BlastoPrice.open(Directory kit) {
     if (!Platform.isLinux) {
-      throw UnsupportedError('The price example requires Linux.');
+      throw UnsupportedError('Opening a kit directory requires Linux.');
     }
     final folder = kit.absolute.path.replaceFirst(RegExp(r'/+$'), '');
     final path = '$folder/libblasto.so';
@@ -38,6 +38,10 @@ final class BlastoPrice {
             FileSystemEntityType.file) {
       throw const FileSystemException('Expected a regular price library.');
     }
+    return BlastoPrice._load(path);
+  }
+
+  factory BlastoPrice._load(String path) {
     final library = DynamicLibrary.open(path);
     try {
       final call = library.lookupFunction<_NativePrice, _Calculate>(
@@ -50,8 +54,11 @@ final class BlastoPrice {
     }
   }
 
-  /// Load lib/libblasto.so beside a Flutter Linux runner or Dart executable.
+  /// Load the Android app library or the kit beside a Linux executable.
   factory BlastoPrice.bundled() {
+    if (Platform.isAndroid) {
+      return BlastoPrice._load('libblasto_price.so');
+    }
     final base = File(Platform.resolvedExecutable).parent;
     return BlastoPrice.open(Directory('${base.path}/lib'));
   }

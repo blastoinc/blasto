@@ -55,9 +55,9 @@ The [packaging script](package.py) builds a local AAR with the same `Price.cents
 python3 -I examples/mobile/package.py android --blasto target/release/blasto --output target/price.aar
 ```
 
-The script compiles the Java class and generates its JNI header. For each CPU it builds the Blasto static library and uses the NDK to link that library into the JNI bridge. The script checks Android identification, CPU, system dependencies, 16 KiB load alignment and the exported JNI method before writing the AAR.
+The script compiles the Java class and generates its JNI header. For each CPU it builds the Blasto static library and uses the NDK to link that library into the JNI bridge. The script checks Android identification, CPU, system dependencies, 16 KiB load alignment and both exports before writing the AAR. Java uses the JNI method. The [Flutter app](../flutter/README.md#prepare-the-android-app) calls the versioned C function in that same library.
 
-The release build leaves out unused code and source-level debug data. It keeps the symbol table and the JNI entry point. In one Linux build with Rust 1.93.1 and NDK r28c, the two-CPU AAR shrank from 2,982,841 to 381,200 bytes. This measures the library archive only. The size of an installed app depends on the app build and the device.
+The release build leaves out unused code and source-level debug data. It keeps the symbol table and both entry points. In an earlier JNI-only build on Linux with Rust 1.93.1 and NDK r28c, the two-CPU AAR shrank from 2,982,841 to 381,200 bytes. This measures the library archive only. The size of an installed app depends on the app build and the device.
 
 The AAR includes `classes.jar`, the [shrinker rule](jvm/consumer-rules.pro), a manifest for API 24 or newer and one `libblasto_price.so` for each of `arm64-v8a` and `x86_64`. Copy it into your Android app's `libs` folder. In the app module's Kotlin Gradle file, add `implementation(files("libs/price.aar"))` inside `dependencies`. Use the Kotlin call above. Android loads the packaged library with `System.loadLibrary`. Leave out the Linux JVM libraries.
 

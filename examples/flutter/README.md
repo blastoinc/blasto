@@ -2,7 +2,7 @@
 
 The [Flutter app](app/lib/main.dart) shows **400 cents** for a 500-cent item at 20% off. Move the slider to 100% and the price becomes **0 cents**. The [Blasto function](../native/price.blasto) calculates the price locally and rounds down to a whole cent. If the library fails, the app shows **Price unavailable** and disables the slider.
 
-**Source preview after 0.8.0.** The same screen works in a browser or on Linux x86-64. The app uses a lockfile for Flutter 3.50.4 and Dart 3.14.4. Use Rust 1.88 or newer, Cargo and Python 3.10 or newer. Put the Flutter SDK's `bin` directory on your path for both `dart` and `flutter`. Flutter may download packages on the first build.
+**Source preview after 0.8.0.** The screen has run in a browser and on Linux x86-64. The Android version has been cross-compiled for Arm64 and x86-64. It still needs an APK build and a device test. The app uses a lockfile for Flutter 3.50.4 and Dart 3.14.4. Use Rust 1.88 or newer, Cargo and Python 3.10 or newer. Put the Flutter SDK's `bin` directory on your path for both `dart` and `flutter`. Flutter may download packages on the first build.
 
 ## Try the web app
 
@@ -41,6 +41,49 @@ as native Dart, change the discount, interrupt a Wasm load and reload the
 page. Set `CHROMIUM_PATH`, `FIREFOX_PATH` or `WEBKIT_PATH` to use a matching
 installed browser. The narrow viewport checks the web layout. Test phone
 hardware and native mobile packages separately.
+
+## Prepare the Android app
+
+The Android screen uses the same slider. The app loads `libblasto_price.so`
+from its Android library package (AAR) and calls the Blasto price function
+directly through Dart FFI. Use Flutter 3.50.4 with Android support and the
+[Android packaging tools](../mobile/README.md#build-an-android-library).
+From the repository root, choose a new folder.
+
+```sh
+cargo build --release --locked
+python3 -I examples/flutter/check.py --blasto target/release/blasto --android target/sale-android
+cd target/sale-android/app
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+```
+
+The [script](check.py) creates a Flutter Android project and adds a fresh
+`android/app/libs/price.aar` to the app module. Keep the parent folder with
+the project. It contains the [Dart package](lib/blasto_price.dart) and the
+[shared price checks](test/cases.dart). The app supports `arm64-v8a` and
+`x86_64` on Android API 24 or newer.
+
+### Check a test device
+
+Use a configured Android SDK and an approved test phone or emulator.
+The commands below build, debug-sign and install a test app. Set
+`ANDROID_SERIAL` to the device ID from `flutter devices`. Stop the first
+run before starting the second.
+
+```sh
+flutter run --no-pub -d "${ANDROID_SERIAL:?Set the device ID}" -t test/check_prices.dart
+flutter run --no-pub -d "${ANDROID_SERIAL:?Set the device ID}" -t lib/main.dart
+```
+
+The [test screen](app/test/check_prices.dart) should show **606 prices passed**.
+It also checks invalid inputs, recovery and closing the library. A failure
+shows **Price check failed** and prints the error in the run log.
+In the sale screen, check **400 cents** at 20% and **0 cents** at 100%.
+
+On Linux, Flutter compiled both screens ahead of time for both CPUs.
+A separate C caller linked to the packaged function for each CPU.
+Gradle assembly and execution on Android remain unverified.
 
 ## Build a local app on Linux
 
@@ -92,4 +135,4 @@ void main(List<String> args) {
 
 Use a trusted kit. Its native code runs synchronously in your process. The [versioned C interface](../native/README.md#check-each-call) receives signed 64-bit input values and validates them before narrowing. Cents outside 0 through 4294967295 or discounts outside 0 through 100 produce a `RangeError`. A failed calculation throws `PriceCalculationFailed`. An incompatible ABI, unexpected reply or call after close throws `StateError`.
 
-This native binding covers the price example on Linux. Other native platforms require their own libraries and packaging. The [Flutter screen](app/lib/main.dart) selects the JavaScript binding at compile time for web builds.
+Use `BlastoPrice.open` for a Linux kit directory. Use `BlastoPrice.bundled()` for the Android app or a Linux bundle. Other native platforms require their own libraries and packaging. The [Flutter screen](app/lib/main.dart) selects the JavaScript binding at compile time for web builds.
