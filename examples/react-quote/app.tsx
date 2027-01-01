@@ -3,7 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createClient, HttpError, integerLimits, checkQueryText, type RequestFor, type ResponseFor } from './menu'
 
 const root = document.getElementById('app')!
-const call = createClient(root.dataset.menu!)
+const call = createClient(root.dataset.menu!, { maxResponseBytes: 1024 })
 const extraLimits = integerLimits('quote', 'query', 'extra')
 const initialExtra = Math.max(extraLimits.min, Math.min(50, extraLimits.max))
 const guestLimits = integerLimits('quote', 'body', 'guests')

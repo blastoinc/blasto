@@ -143,6 +143,8 @@ All methods use the same numeric query rules. GET also accepts [checkbox choices
 
 In the [snack bag](../../tools/http-client/README.md#check-how-many-snacks-fit), `listLimit('store', 'body', 'snacks')` gives the number of snacks that fit. Use `integerLimits('store', 'body', 'snacks', '*', 'count')` for the allowed count on each snack. Both helpers read the generated description locally.
 
+The [React menu](../../examples/react-quote/README.md#when-a-quote-is-too-large) sets `maxResponseBytes` to 1024 when it calls `createClient`. The [optional limit](../../tools/http-client/README.md#limit-the-reply-size) counts the whole JSON reply after decompression. The client rejects damaged UTF-8 even when you omit the limit.
+
 For HTTP 429 and 503, the [generated client](../../tools/http-client/README.md#tell-someone-when-to-try-again) reads whole seconds from a visible `Retry-After` header. If the server sends a time instead, the client measures the wait from the reply's `Date` header. Expose both headers across origins for this to work. Check `HttpError.retryAfterSeconds` for `undefined` before showing a wait. The client leaves retries to the caller.
 
 ## Send a JSON object

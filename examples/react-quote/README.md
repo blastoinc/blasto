@@ -102,6 +102,10 @@ the clock. A browser can delay timers in a background tab. Stopping the
 request cannot undo a server action. This example only looks up prices
 and menu items.
 
+## When a quote is too large
+
+If the menu sends more than 1,024 bytes or damaged text, the form shows **Quote unavailable. Try again.** Your entries stay in place. Choose **Get quote** to try again. The [reply limit](../../tools/http-client/README.md#limit-the-reply-size) applies separately to quotes, drink searches and lunch specials. The [tests](test.mjs) check a reply of exactly 1,024 bytes, one extra space and a broken emoji.
+
 ## When the menu is busy
 
 If a server asks you to wait nine seconds, the page shows **Menu busy. Try again in 9 seconds.** It keeps your search or quote so you can try it again. The message reports the wait at the time of the reply. The page leaves the buttons available and never resends the request on its own.

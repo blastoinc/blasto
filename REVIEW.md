@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Limit a menu reply
+
+The [React form](examples/react-quote/README.md#when-a-quote-is-too-large) allows 1,024 bytes for each JSON reply. One more space or a damaged name leaves the entries ready to retry. The [generated client](tools/http-client/README.md#limit-the-reply-size) counts decompressed bytes across chunks and decodes UTF-8 strictly. It rejects unpaired surrogates in JSON fields before sending or returning a value. Keep using an abort signal for timeouts. Callers who omit the option have no byte limit. One chunk, the decoded text and the parsed value can each take memory.
+
+The [contract](spec/examples/menu-api.blastospec) covers text and size. [Client tests](tools/http-client/test.mjs) include a split emoji, invalid bytes, a misleading length header, a stalled cleanup and an HTTP delay. Checked TypeScript 5.4.5, 5.9.3 and 6.0.3. The [form tests](examples/react-quote/test.mjs) check the boundary, retry and keyboard focus in Chromium, Firefox and Playwright WebKit on Linux. Native Safari and phones still need testing.
+
 ## Check a booking after changing days
 
 The [React planner](tools/react/README.md#check-a-booking-after-a-request) shows one row for four guests today and two for five tomorrow. [`createAsyncHook`](tools/react/index.mjs) starts a read in a client effect after the shared module loads. Changing the day aborts that read. A fresh attempt keeps an old answer out of view even after a switch back to the first day. Retrying a calculation leaves the module and the other planner alone.

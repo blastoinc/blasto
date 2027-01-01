@@ -147,9 +147,21 @@ still fit in 1 MiB, even when every list is within its limit.
 ## Handle limits and failures
 
 - Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [Boolean flags](#send-a-checkbox-choice) and [one text query](../../docs/language/web.md#search-by-name). The v2 menu client accepts `call('drink', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
-- A TypeScript number still needs runtime checks. The client checks integer ranges, required, optional and nullable fields, lists and the 1 MiB request body limit before sending. It checks the parsed JSON shape on success. Use a trusted server. Fetch buffers the reply before checking its type.
+- A TypeScript number still needs runtime checks. The client checks integer ranges, required, optional and nullable fields, lists and the 1 MiB request body limit before sending. It checks the parsed JSON shape on success. Use a trusted server. The client reads the JSON text before checking its shape. You can [limit the reply size](#limit-the-reply-size).
 - A non-200 status throws `HttpError` with a numeric `status`. The client cancels the unread body and reports the status without waiting for cleanup. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
 - Pass an HTTP or HTTPS origin with no path. Requests omit credentials and refuse redirects. Use the same origin in a browser or configure [CORS](../../docs/language/web.md#allow-a-browser-origin) for public routes. Version selection does not enforce access control. This generator covers public Blasto HTTP operations and leaves out WebSockets.
+
+### Limit the reply size
+
+The [React menu](../../examples/react-quote/README.md#when-a-quote-is-too-large) needs only a short name and a price. It accepts a reply of exactly 1,024 bytes. One more byte stops the read with a `RangeError`. To use the same limit in `lunch.mts`, replace the line that creates the client.
+
+```ts
+const call = createClient('http://127.0.0.1:3000', { maxResponseBytes: 1024 })
+```
+
+Choose a positive safe integer. Omit the option for no client size limit. Each successful JSON reply gets its own count. Include the whole JSON body, even spaces. Fetch delivers bytes after decompression, so the client counts those instead of relying on the `Content-Length` header. A limit still allows Fetch to deliver a large chunk. The decoded text and parsed object also need memory. Use an abort signal to limit how long you wait.
+
+A name such as `Zoë 🍵` can arrive in several pieces. The client joins split characters and rejects damaged UTF-8 with a `TypeError`. It also rejects unpaired surrogates in JSON fields, including in a request before sending it. On a size or decoding error it cancels the reader without waiting for cleanup. A HEAD reply has no JSON to read. HTTP errors still report the status and any available retry delay.
 
 ### Tell someone when to try again
 

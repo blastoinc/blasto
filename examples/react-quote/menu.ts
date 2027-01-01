@@ -118,7 +118,8 @@ function valid(s: Schema, value: unknown): boolean {
     case 'string': {
       if (typeof value !== 'string') return false
       const max = s['x-maxBytes']
-      return max === undefined || (value.length <= max && measureText(value, max).problem === null)
+      if (max === undefined) return !/[\uD800-\uDFFF]/u.test(value)
+      return value.length <= max && measureText(value, max).problem === null
     }
     case 'boolean': return typeof value === 'boolean'
     case 'null': return value === null
@@ -165,7 +166,37 @@ export class HttpError extends Error {
   }
 }
 
-export function createClient(origin: string) {
+// Fetch supplies decompressed bytes. A character can span two chunks.
+async function readJson(reply: Response, limit: number | undefined): Promise<unknown> {
+  if (!reply.body) throw new SyntaxError('Empty JSON response')
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  const reader = reply.body.getReader()
+  let bytes = 0
+  let text = ''
+  try {
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      bytes += value.byteLength
+      if (limit !== undefined && bytes > limit) throw new RangeError('Response exceeds maxResponseBytes')
+      text += decoder.decode(value, { stream: true })
+    }
+    text += decoder.decode()
+  } catch (error) {
+    // Report the original failure even if cleanup stalls or fails.
+    void reader.cancel().catch(() => {})
+    throw error
+  } finally {
+    reader.releaseLock()
+  }
+  return JSON.parse(text)
+}
+
+export function createClient(origin: string, options: { maxResponseBytes?: number } = {}) {
+  const { maxResponseBytes } = options
+  if (maxResponseBytes !== undefined && (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1)) {
+    throw new RangeError('Expected a positive safe integer for maxResponseBytes')
+  }
   const base = new URL(origin)
   if (!['http:', 'https:'].includes(base.protocol) || base.username || base.password ||
       base.pathname !== '/' || base.search || base.hash) throw new TypeError('Expected an HTTP(S) origin')
@@ -200,7 +231,7 @@ export function createClient(origin: string) {
       throw new HttpError(reply.status, reply.headers.get('Retry-After'), reply.headers.get('Date'))
     }
     if (!route.output) return
-    const result: unknown = await reply.json()
+    const result = await readJson(reply, maxResponseBytes)
     if (!valid(route.output, result)) throw new TypeError('Invalid response')
     return result
   }
