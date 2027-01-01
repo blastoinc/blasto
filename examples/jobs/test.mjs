@@ -65,6 +65,32 @@ test('cancel and take cannot both win the same waiting order', async t => {
   }
 })
 
+test('stats counts each order once across retry and lease deadlines', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  const stats = time => call('stats', 0, 0, start + time)
+  const empty = { ready: 0, delayed: 0, active: 0, expired: 0, done: 0, cancelled: 0, dead: 0 }
+  assert.deepEqual(await stats(0), empty)
+
+  for (let id = 1; id <= 6; id++) await call('add', id, 13, start)
+  for (let id = 1; id <= 4; id++) assert.equal((await call('take', 0, 0, start)).id, id)
+  await call('finish', 1, 1, start + 1)
+  await call('cancel', 5)
+  await call('renew', 2, 1, start + 100)
+  await call('retry', 3, 1, start + 4800)
+
+  const mixed = { ready: 1, delayed: 1, active: 2, expired: 0, done: 1, cancelled: 1, dead: 0 }
+  assert.deepEqual(await stats(4999), mixed)
+  const expired = { ...mixed, active: 1, expired: 1 }
+  assert.deepEqual(await stats(5000), expired)
+  await restart()
+  assert.deepEqual(await stats(5049), expired)
+  const due = { ...expired, ready: 2, delayed: 0 }
+  assert.deepEqual(await stats(5050), due)
+  assert.deepEqual(await stats(5100), { ...due, active: 0, expired: 2 })
+  assert.equal((await call('take', 0, 0, start + 5100)).id, 6)
+})
+
 test('peek reports the next deadline without claiming or reserving an order', async t => {
   const { call, restart, close } = await bakery()
   t.after(close)
@@ -357,12 +383,18 @@ test('abandoning all three attempts also reaches a terminal state', async t => {
   for (const next of await race(() => call('peek', 0, 0, start + 15000))) {
     assert.deepEqual(next, { id: 7, due: start + 15000 })
   }
+  for (const counts of await race(() => call('stats', 0, 0, start + 15000))) {
+    assert.deepEqual(counts, { ready: 0, delayed: 0, active: 0, expired: 1, done: 0, cancelled: 0, dead: 0 })
+  }
   assert.deepEqual(await call('show', 7), expired)
   assert.deepEqual(await call('dead'), [])
   const dead = await call('take', 0, 0, start + 15000)
   assert.equal(dead.state, 'dead')
   assert.equal(dead.reason, 'lease expired')
   assert.deepEqual(await call('dead'), [7])
+  assert.deepEqual(await call('stats'), {
+    ready: 0, delayed: 0, active: 0, expired: 0, done: 0, cancelled: 0, dead: 1,
+  })
   assert.equal(await call('peek'), 'idle')
   assert.equal(await call('take', 0, 0, start + 15001), 'idle')
 })
@@ -380,6 +412,7 @@ test('reject unbounded work and keep all sixteen slots independent', async t => 
     assert.equal((await call('add', i, i, start)).state, 'waiting')
     ids.add(i)
   }
+  assert.equal((await call('stats', 0, 0, start)).ready, 16)
   for (let i = 1; i <= 16; i++) {
     const job = await call('take', 0, 0, start)
     assert.equal(job.id, i)

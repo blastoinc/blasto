@@ -44,6 +44,7 @@ any existing `REDIS_URL`.
 | --- | --- |
 | `add`, order ID and muffin count | Redis adds a record only if the ID is unused. The same count returns `duplicate`. A different count returns `conflict`. |
 | `cancel` and ID | Cancel a waiting order, including one waiting for another try. A repeat returns the saved cancellation. |
+| `stats` | [Count orders](#count-orders) in one read, leaving every order in place. |
 | `peek` | Read the next order ID and deadline, even if the deadline is in the future. Return `idle` when no orders are pending. |
 | `take` | Claim the earliest due order for five seconds. A successful claim has state `working` and a new attempt number. |
 | `renew`, ID and attempt | Keep the same attempt for another five seconds from the time of the call. |
@@ -107,6 +108,35 @@ order ID goes first, so 2 comes before 10. A future time must still wait.
 Another worker may claim the same order between the read and the write.
 The losing worker gets `busy` and must read again. Concurrent workers
 can finish in any order.
+
+## Count orders
+
+The bakery packed one order, cancelled one and set one aside after three
+failed attempts. The [demo](demo.mjs) prints `Packed: 1 Cancelled: 1 Failed: 1`.
+To check how much work remains, ask the same shop for all seven counts.
+
+```js
+const counts = await shop.call('stats')
+console.log(counts.ready, counts.active)
+```
+
+At the end of the demo this prints `0 0`. Each saved order counts once.
+
+| Count | Which orders it includes |
+| --- | --- |
+| `ready` | Waiting orders whose start or retry time has arrived |
+| `delayed` | Waiting orders with a future start or retry time |
+| `active` | Orders held by a worker whose lease is still valid |
+| `expired` | Orders whose lease has reached its deadline |
+| `done` | Orders with a saved packing plan |
+| `cancelled` | Orders the bakery stopped while they waited |
+| `dead` | Orders saved in the failure list |
+
+The [worker](bakery.blasto) counts up to 16 orders from one Redis read.
+An empty queue gives seven zeros. Even a third expired lease stays in
+`expired` until a worker selects it with `take` and records the failure.
+Another worker can change the counts between calls. Use `take` to claim
+an order.
 
 ## Check when to wake up
 

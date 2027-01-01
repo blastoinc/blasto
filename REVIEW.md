@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Count orders before the next bakery shift
+
+The [bakery](examples/jobs/README.md#count-orders) could show the same next deadline for one ready order and sixteen. The [worker](examples/jobs/bakery.blasto) now uses one Redis read to count each saved order once. At the deadline an order moves from delayed to ready or from active to expired in the summary. Reading the counts leaves the order alone. Only a worker selecting an expired third attempt saves the failure.
+
+The [tests](examples/jobs/test.mjs) first got `invalid` from the old worker. The updated [demo](examples/jobs/demo.mjs) and 18 integration tests passed with private Redis 6.2.14 on Node 24.15.0 and 24.22.3. Across 32 restarts, 1,581 summaries matched independent counts. Another 96 reads overlapped claims. The [queue rules](spec/examples/bakery-jobs.blastospec) assume one store and a trusted clock. A count can change before the next call.
+
 ## Choose a character before sending a React search
 
 The [React drink field](examples/react-quote/app.tsx) could show a length warning while someone was still choosing a character. It now cancels a pending search when composition starts and keeps the text editable. When composition ends, the [generated client](examples/react-quote/menu.ts) checks the whole field. The [example](examples/react-quote/README.md#find-a-drink) waits for the user to submit.
