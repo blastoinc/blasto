@@ -428,6 +428,8 @@ All ten tests passed with Collector 0.167.0. All 8,000 timed replies matched in 
 
 ## Read a timer from a tea label
 
+The [Ollama client](examples/streaming/ollama.mjs) used to turn an unmatched surrogate in a JSON string into a replacement character. It could accept a damaged card. Both local clients now pass each response string directly to [streamTokens](tools/async-js/README.md#read-strings-from-an-npm-package). The [card rules](examples/streaming/card.blastospec) distinguish a split network read from a broken response string. The [offline checks](examples/streaming/README.md#keep-the-whole-tea-cup) preserve a complete cup across reads and reject incomplete pieces before display. These fixtures use local HTTP servers and the compiled card rule. They do not establish compatibility with a live Ollama installation.
+
 The [optional llama.cpp client](examples/streaming/README.md#read-a-tea-label-with-llamacpp) streams text through the compiled card rule. In a local CPU run with SmolLM2 135M, four direct questions reached the token limit. With two worked examples, all eight sample labels produced the expected time. The client rejects a finished answer that differs from the label.
 
 The [fixture checks](examples/streaming/llama.test.mjs) cover partial events, a split UTF-8 character, cancellation, invalid text, cut-off replies, redirects and mismatched times. A separate offline run stopped after one draft and completed the next request. The example uses a single local model with fixed inputs. No model runs in the tests.

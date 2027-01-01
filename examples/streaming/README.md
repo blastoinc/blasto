@@ -37,6 +37,7 @@ The [optional client](ollama.mjs) asks how long tea takes. It prints each growin
 rustup target add wasm32-wasip1
 cargo build --release --locked
 export BLASTO="$PWD/target/release/blasto"
+"$BLASTO" spec check examples/streaming/card.blastospec
 node --test examples/streaming/ollama.test.mjs
 ```
 
@@ -59,6 +60,12 @@ node examples/streaming/ollama.mjs my-model
 The default address is `http://127.0.0.1:11434/api/generate`. For a different local port, put its number after the model name. The client ignores `OLLAMA_HOST` and refuses redirects. It accepts simple names and tags such as `tea:small`, without slashes or the word `cloud`. Only the server controls where inference happens. Use an offline server.
 
 Press Ctrl+C to stop. The [stream helper](../../tools/async-js/README.md) closes the request on cancellation or rejection. The request asks for at most 48 tokens. The client stops after 60 seconds or 64 KiB of reply data. Each line must be a UTF-8 JSON record with a text response and a boolean `done`. Use a single line of plain answer text. Control and formatting characters are rejected. The final record must include `"done_reason":"stop"`. A cut-off reply, an invalid record or a length limit cannot finish the card.
+
+### Keep the whole tea cup
+
+For the answer **Hot 🍵.**, the network can deliver part of the cup in one read and the rest in another. The client waits for the full JSON line before showing the draft. The [offline test](ollama.test.mjs) also splits the JSON spelling `\ud83c\udf75` across two reads.
+
+Each response string must contain complete characters. If two separate records each contain half of the cup, the [string reader](../../tools/async-js/README.md#read-strings-from-an-npm-package) rejects the first broken piece and closes the request. An earlier draft may still be visible. The [card rules](card.blastospec) apply to both local clients.
 
 ## Read a tea label with llama.cpp
 
