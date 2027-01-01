@@ -73,11 +73,12 @@ pub(super) const CLI: &[CliDoc] = &[
         ],
     },
     CliDoc {
-        command: "blasto packages [file] [--json] [--pkg-cache <dir>]",
+        command: "blasto packages [file] [--why <package>] [--json] [--pkg-cache <dir>]",
         summary: "List package imports, pinned commits and entry files offline. Read only the packages used by this entry file.",
         category: "check",
         flags: &[
-            flag("--json", "Include the content hash for each pin in a JSON report."),
+            flag("--why", "Show one shortest import chain to a package such as pkg:acme/prices@v1."),
+            flag("--json", "Include the content hash for each pin and the chain if requested."),
             flag("--pkg-cache", "Read cached packages from this folder."),
         ],
         examples: &["blasto packages examples/hello.blasto --json"],

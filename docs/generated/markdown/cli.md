@@ -26,9 +26,10 @@
   - `--pkg-offline`: Use only packages already in the cache and lockfile.
   Example: `blasto check examples/hello.blasto --json`
   Example: `blasto check examples/hello.blasto --json --suggest`
-- `blasto packages [file] [--json] [--pkg-cache <dir>]` — List package imports, pinned commits and entry files offline. Read only the packages used by this entry file.
+- `blasto packages [file] [--why <package>] [--json] [--pkg-cache <dir>]` — List package imports, pinned commits and entry files offline. Read only the packages used by this entry file.
   Category: check
-  - `--json`: Include the content hash for each pin in a JSON report.
+  - `--why`: Show one shortest import chain to a package such as pkg:acme/prices@v1.
+  - `--json`: Include the content hash for each pin and the chain if requested.
   - `--pkg-cache`: Read cached packages from this folder.
   Example: `blasto packages examples/hello.blasto --json`
 - `blasto check [file] --json --suggest [--save-as new.blasto]` — Show possible edits. Optionally save a type-checked copy without running it.

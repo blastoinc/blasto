@@ -80,3 +80,23 @@ The first command prints one line with `pkg:acme/prices@v1`, the full commit ID 
 The list follows imports through local files and packages. Each `pkg:` path appears once in alphabetical order. Two paths into the same package have separate pins. The list skips unused pins, standard modules and Rust crates. Omit the file to start at `src/main.blasto`. Use `--pkg-cache` to choose a different cache folder.
 
 The command reads local files and checks the cached contents against the lockfile. It never downloads packages, changes pins, compiles or runs the program. A missing pin, changed cache or unreadable import stops the report before it prints a list. Review the import before restoring a missing package. Run `blasto check` separately to check types and exported names.
+
+## Find out why a package is used
+
+**Source preview after 0.8.0.** A shop uses the prices package, but you cannot find it in the main file. To see which import brings it in, copy the full package name from the list above.
+
+```sh
+blasto packages main.blasto --why pkg:acme/prices@v1
+```
+
+For the first example on this page, the answer is just `pkg:acme/prices@v1`. That file imports prices directly.
+
+Now suppose the main file imports `./order.blasto`. That file uses the orders package, which in turn imports prices. The [offline shop test](../../tests/packages.rs) checks this answer.
+
+```text
+./order.blasto -> pkg:acme/orders@v1 -> pkg:acme/prices@v1
+```
+
+Read from left to right, starting at the entry file. Each step is the import as written in the previous file. Paths beginning with `./` are relative to that file, even inside a package. When several paths reach the same import, the command shows one with the fewest steps. Source order breaks ties.
+
+Add `--json` to keep the complete package list and get the same steps in a `chain` array. Include the version and any subpath in the name you ask for. An unused pin or a different import that points to the same file does not count. The command checks all reachable imports offline before showing an answer. It fails if a dependency cannot be read or the program does not use that import.

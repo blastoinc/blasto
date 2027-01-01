@@ -670,6 +670,8 @@ After 0.8.0, add [`--pkg-locked`](packages.md#keep-dependency-versions-fixed) to
 
 To [list the packages](packages.md#see-which-packages-a-program-uses) used by an entry file, run `blasto packages main.blasto` with a source build after 0.8.0. This reads the lockfile and cache offline. For example, `blasto packages examples/hello.blasto --json` prints `{"ok":true,"packages":{}}` from the repository root because Hello has no package imports.
 
+To [trace one import](packages.md#find-out-why-a-package-is-used), add `--why` and its full name. For example, `blasto packages main.blasto --why pkg:acme/prices@v1` shows one shortest chain of imports leading to the prices package. Add `--json` to include the chain with the list of pins.
+
 ## What does --release do?
 
 `blasto run main.blasto` is useful for quick edits. Add `--release` to optimize the program and strip debug data. Compilation takes longer. Both modes check integer overflow.

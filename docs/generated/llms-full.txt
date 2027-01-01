@@ -1865,7 +1865,7 @@ Example: `parse("name = \"Tea\"")`
 - `blasto check [file] [--json]`: Parse and type-check without running.
   Example: `blasto check examples/hello.blasto --json`
   Example: `blasto check examples/hello.blasto --json --suggest`
-- `blasto packages [file] [--json] [--pkg-cache <dir>]`: List package imports, pinned commits and entry files offline. Read only the packages used by this entry file.
+- `blasto packages [file] [--why <package>] [--json] [--pkg-cache <dir>]`: List package imports, pinned commits and entry files offline. Read only the packages used by this entry file.
   Example: `blasto packages examples/hello.blasto --json`
 - `blasto check [file] --json --suggest [--save-as new.blasto]`: Show possible edits. Optionally save a type-checked copy without running it.
   Example: `blasto check guests.blasto --json --suggest --save-as fixed.blasto`

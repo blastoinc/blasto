@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Trace a price back to its import
+
+The shop can use prices through `./order.blasto` and an orders package. [Ask why](docs/language/packages.md#find-out-why-a-package-is-used) to see the three steps. The [report](src/packages.rs) first verifies the full graph offline, then visits each file at most once in breadth-first order. It checks the import name before skipping a shared file. The answer uses source names and leaves out the cache location. The default report stays the same.
+
+The [package checks](tests/packages.rs) cover shared files, ties, an unused pin and a missing pin after a direct match. The [language contract](spec/language.blastospec) covers text and JSON. The command shows one shortest chain for an exact import. It still needs the pinned files in the local cache. Run `blasto check` separately to check types.
+
 ## Keep the cart when a receipt does not add up
 
 The [stationery shop](examples/local-shop/README.md#check-a-receipt-before-clearing-the-cart) used to show $19.51 and forget the pending request when only the total changed on a $19.50 order. The [Blasto check](examples/local-shop/shop.blasto) uses 64-bit arithmetic to check the saved prices and total. The [browser](examples/local-shop/client.js) checks the reply against the pending key and counts before changing the shelf or clearing the tab. The [server](examples/local-shop/server.mjs) echoes the key on checkout. Receipt reads still omit it.
