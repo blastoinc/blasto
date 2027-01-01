@@ -67,4 +67,10 @@ Use `:lint` to check layout alone. For a one-line `:keep`, the REPL adds four sp
 
 The REPL saves source in memory. A failed check leaves earlier entries intact. Each run starts a fresh process and repeats all saved statements, including any side effects. Use only trusted local calculations. Undo cannot reverse an earlier run. Standard input is reserved for the session. Use `blasto run` for a program that needs input.
 
-The generated program, including indentation and the `main` wrapper, must fit in 32 KiB. The terminal uses the same 10-second and 256 KiB output limits as the browser. In a pipe, successful lint is silent. Findings go to standard error. A piped session exits with a failure status if any command fails, even after a later clean check. Run `node --test tests/repl.mjs` from the repository root to check a session.
+### Recover from a long paste
+
+If a multiline `:def` or `:keep` entry grows past 32 KiB, the [REPL](repl.mjs) reports the problem once. It discards the rest of that entry, including lines that look like commands. Finish with `:end` or `:cancel` to return to the prompt. Try `:show` to check your earlier work. You can still exit with `:quit`.
+
+Each pasted line counts as its UTF-8 bytes plus one newline byte. At `:end`, the whole program must also fit in 32 KiB, including saved entries, indentation and the `main` wrapper.
+
+The terminal uses the same 10-second and 256 KiB output limits as the browser. In a pipe, successful lint is silent. Findings go to standard error. A piped session exits with a failure status if any command fails, even after a later clean check. Run `node --test tests/repl.mjs` from the repository root to check a session.
