@@ -1,0 +1,22 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "desktop-price",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Show the sale price and savings on the computer that built the app.",
+  "runtime": ["Python", "Tk", "Blasto host library"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the Linux folder layout and version 1 price call."]
+  },
+  "invariants": [
+    { "id": "library", "rule": "Use the native folder beside the app. Load only libblasto.so on Linux, libblasto.dylib on macOS or blasto.dll on Windows. Reject missing or linked kits and libraries, including Windows reparse points. Do not try another platform or a working directory copy.", "severity": "must" },
+    { "id": "package", "rule": "Build the native price helper on the current host. Check the sample calculation before copying. Refuse to overwrite an existing folder.", "severity": "must" },
+    { "id": "price", "rule": "Take integer cents and a whole percent from 0 to 100. Round the discounted price down to whole cents. At 20 percent off 500 cents, display $4.00. Editing clears the previous result. Reset restores the example.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

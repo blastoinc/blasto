@@ -14,7 +14,7 @@ target/price
 
 The last command prints `400`. The kit contains `blasto.h` and `libblasto.so` on Linux. Keep the two files together. The exported symbol includes the ABI version, input types, output type and function name. A change to the signature requires relinking the caller.
 
-Try the [Python, Java and C# callers](../managed/README.md) or open the [Linux desktop calculator](../desktop/README.md) to use the same helper.
+Try the [Python, Java and C# callers](../managed/README.md) or open the [desktop calculator](../desktop/README.md) to use the same helper.
 
 The [Arm64 Linux temperature monitor](../iot-monitor/README.md#try-arm64-linux-under-qemu) shows how to build an archive on an x86-64 host and test the linked program in QEMU.
 

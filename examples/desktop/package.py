@@ -1,4 +1,4 @@
-"""Build a fresh Linux folder containing the Tk app and its native price kit."""
+"""Build a fresh host folder containing the Tk app and its native price kit."""
 import argparse
 from pathlib import Path
 import shutil
@@ -12,8 +12,8 @@ def main():
     parser.add_argument("--blasto", required=True, type=Path, help="path to the source-built CLI")
     parser.add_argument("output", type=Path, help="new app folder in an existing directory")
     args = parser.parse_args()
-    if not sys.platform.startswith("linux"):
-        parser.error("this example packages a Linux library")
+    if sys.platform not in ("linux", "darwin", "win32"):
+        parser.error("build the app on Linux, macOS or Windows")
     if args.output.exists() or args.output.is_symlink():
         parser.error("choose a new output folder")
     if not args.output.parent.is_dir():

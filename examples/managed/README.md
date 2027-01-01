@@ -33,7 +33,7 @@ price = Price("target/price-kit")
 print(price.cents(500, 20))
 ```
 
-Keep the `Price` instance for later calls. Python checks both integers before passing them to `ctypes` so an oversized value cannot wrap around. Use a trusted absolute kit path when the working directory can change. The [desktop calculator](../desktop/README.md) uses the same binding.
+Keep the `Price` instance for later calls. Python checks both integers before passing them to `ctypes` so an oversized value cannot wrap around. Use a trusted absolute kit path when the working directory can change. The [desktop calculator](../desktop/README.md) uses the same binding. For a source preview of the Python caller on [macOS and Windows](../desktop/README.md#build-on-macos-or-windows), build a fresh kit on that computer. The combined check here still targets Linux.
 
 ## Java
 

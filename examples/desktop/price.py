@@ -1,4 +1,4 @@
-"""A small Linux desktop host for the generated Blasto price library."""
+"""A small desktop host for the generated Blasto price library."""
 import argparse
 from pathlib import Path
 import re
@@ -106,6 +106,8 @@ class Calculator:
             entry.bind("<FocusIn>", self.borders)
             entry.bind("<FocusOut>", self.borders)
             entry.bind("<Control-a>", self.select_all)
+            if root.tk.call("tk", "windowingsystem") == "aqua":
+                entry.bind("<Command-a>", self.select_all)
             self.inputs.append(entry)
             value.trace_add("write", self.edited)
 

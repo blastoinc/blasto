@@ -1,6 +1,8 @@
 """Python binding for the Blasto price example. No GUI packages are needed."""
 import ctypes
 from pathlib import Path
+import stat
+import sys
 
 
 ABI = 1
@@ -11,11 +13,29 @@ class Result(ctypes.Structure):
     _fields_ = [("status", ctypes.c_int64), ("value", ctypes.c_int64)]
 
 
+def library_name():
+    """Match the host library produced by a native build without --target."""
+    names = {"linux": "libblasto.so", "darwin": "libblasto.dylib", "win32": "blasto.dll"}
+    if sys.platform not in names:
+        raise RuntimeError("Build the example on Linux, macOS or Windows.")
+    return names[sys.platform]
+
+
+def regular(path, expected):
+    try:
+        info = path.lstat()
+    except OSError:
+        return False
+    # On Windows a directory junction is a reparse point, not a symlink.
+    reparse = getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+    return expected(info.st_mode) and not reparse
+
+
 def load_price(kit):
-    """Bind the versioned symbol in a trusted Linux kit."""
+    """Bind the versioned symbol in a trusted host kit."""
     kit = Path(kit).absolute()
-    library = kit / "libblasto.so"
-    if kit.is_symlink() or library.is_symlink() or not library.is_file():
+    library = kit / library_name()
+    if not regular(kit, stat.S_ISDIR) or not regular(library, stat.S_ISREG):
         raise RuntimeError("Expected a regular price library in a trusted folder.")
     try:
         price = ctypes.CDLL(str(library)).blasto_v1_u32_u8_to_u32_price

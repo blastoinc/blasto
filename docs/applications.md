@@ -73,8 +73,8 @@ To [share notes in two tabs](../examples/chat/README.md), send a draft over a We
 | 24. Compile JSX and TSX | [React Vite preset](../tools/react/README.md#build-jsx-and-tsx-with-vite) | Vite compiles components. Blasto builds Wasm and declarations. Direct Blasto imports require a client build. |
 | 25. Author React components | [Hook and component factory](../tools/react/README.md#connect-one-module) | Use the prebuilt bridge for server rendering and hydration. Keep `calculate` synchronous. Start network requests in event handlers or effects. |
 | 26. Share a price rule | [Swift and Kotlin](../examples/mobile/README.md), [Python, Java and C#](../examples/managed/README.md) or [Flutter and Dart](../examples/flutter/README.md) | Host tests use the versioned C interface and JNI on Linux. Kotlin/Native has a separate unverified sketch. |
-| 27. Open a desktop window | [Linux calculator](../examples/desktop/README.md) | The Tk host validates entries and formats the price. |
-| 28. Package for a device | [Local desktop folder](../examples/desktop/README.md#build-a-local-linux-app) and [mobile libraries](../examples/mobile/README.md) | Linux requires Python and Tk. Android AAR assembly requires the NDK. An iOS XCFramework requires Xcode. |
+| 27. Open a desktop window | [Python calculator](../examples/desktop/README.md) | The Tk host validates entries and formats the price. |
+| 28. Package for a device | [Local desktop folder](../examples/desktop/README.md#build-a-local-linux-app) and [mobile libraries](../examples/mobile/README.md) | The calculator requires Python and Tk. [Windows and macOS builds](../examples/desktop/README.md#build-on-macos-or-windows) still need native checks. Android AAR assembly requires the NDK. An iOS XCFramework requires Xcode. |
 
 [Preview a restaurant in Expo](../examples/expo/README.md). Blasto prepares the menu and booking button states when you build. React Native reads the saved results offline on each platform.
 
