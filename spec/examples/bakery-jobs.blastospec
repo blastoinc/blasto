@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "bakery-jobs",
   "repo": "blastoinc/blasto",
-  "revision": 5,
+  "revision": 6,
   "purpose": "Give a bakery worker the earliest due order and keep a single packing plan through retries.",
   "runtime": ["Blasto Wasm Worker", "Node.js", "Private Redis over a Unix socket"],
   "compatibility": {
@@ -15,6 +15,7 @@
   "invariants": [
     { "id": "add", "rule": "Accept IDs 1 through 16 and counts of 1 through 60 muffins. Save each ID once. A repeat with the same count returns duplicate. A different count returns conflict.", "severity": "must" },
     { "id": "ready", "rule": "A new order is due at arrival. A waiting order or expired claim is eligible when its due time in milliseconds is at or before the poll time. Skip done, dead and cancelled orders.", "severity": "must" },
+    { "id": "defer", "rule": "Postpone only a waiting order with the same attempt number. A missing order returns missing. Any other state or attempt returns stale. An equal or earlier deadline returns the saved record unchanged. For a later deadline compare and replace the original record atomically, changing only due. Return busy if another change won. After a restart, an order postponed to 600 ms is unavailable at 599 ms and ready at 600 ms.", "severity": "must" },
     { "id": "cancel", "rule": "Cancel only a waiting order, including one waiting to retry. Compare and replace the saved record atomically so cancellation and a claim cannot both win. Return busy if the record changed. Keep the ID, muffin count and attempt across restarts. Set state to cancelled, due and boxes to zero and reason to empty. A repeat returns the saved cancellation. Return missing for an absent order and stale for working, done or dead orders. Exclude cancellations from dead letters.", "severity": "must" },
     { "id": "order", "rule": "For take, select the earliest eligible due time in one read. Break ties by the smaller numeric ID. Return idle if none qualify. Given order 16 due at 251 ms and order 1 due at 2 ms, a poll at 251 ms selects order 1.", "severity": "must" },
     { "id": "stats", "rule": "Count each saved order once in one Redis read without changing it. Return ready and delayed for waiting orders, expired and active for working orders, and done, cancelled and dead for terminal orders. At the deadline a waiting order is ready and a lease is expired. Count an expired third lease as expired until take records the failure. Include all seven counts even when zero.", "severity": "must" },

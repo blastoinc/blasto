@@ -5,7 +5,9 @@ const shop = await bakery()
 try {
   await shop.call('add', 1, 13)
   console.log('Submitting order 1 again returned', await shop.call('add', 1, 13))
-  await shop.call('add', 2, 8)
+  const second = await shop.call('add', 2, 8)
+  const later = await shop.call('defer', 2, second.attempt, second.due + 500)
+  console.log('Order 2 will wait', later.due - second.due, 'ms.')
   await shop.call('add', 3, 6)
   await shop.call('cancel', 3)
 

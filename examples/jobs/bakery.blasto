@@ -60,14 +60,17 @@ function cancelled(job: Job): Job {
     return { id: job.id, muffins: job.muffins, state: "cancelled", attempt: job.attempt, due: 0, boxes: 0, reason: "" };
 }
 
-/// Duplicate or delayed updates must not shorten the current lease.
-function renew(job: Job, now: u64): Job {
-    const due = now + 5000;
+/// A late message cannot shorten a wait or a lease.
+function extend(job: Job, due: u64): Job {
     if (due <= job.due) {
         return job;
     }
     return { id: job.id, muffins: job.muffins, state: job.state, attempt: job.attempt,
         due: due, boxes: job.boxes, reason: job.reason };
+}
+
+function renew(job: Job, now: u64): Job {
+    return extend(job, now + 5000);
 }
 
 /// A lease lets another worker recover an abandoned order.
@@ -202,6 +205,16 @@ function order(action: string, id: u8, value: u8, now: u64): string {
         if (action === "show") {
             return saved;
         }
+        if (action === "defer") {
+            // The last argument is the requested start time in milliseconds.
+            if (job.state !== "waiting" || job.attempt !== value) {
+                return "stale";
+            }
+            if (now <= job.due) {
+                return saved;
+            }
+            return replace(saved, extend(job, now));
+        }
         if (action === "cancel") {
             if (job.state === "cancelled") {
                 return saved;
@@ -240,6 +253,10 @@ test(pending(claim(waiting(1, 13, 100), 100)) === true);
 test(pending(finish(claim(waiting(1, 13, 100), 100), true, 101)) === false);
 test(pending(cancelled(waiting(1, 13, 100))) === false);
 test(pending(dead(waiting(1, 13, 100), "failed")) === false);
+test(ready(extend(waiting(1, 13, 100), 600), 599) === false);
+test(ready(extend(waiting(1, 13, 100), 600), 600) === true);
+test(extend(waiting(1, 13, 100), 90).due === 100);
+test(extend(finish(claim(waiting(1, 13, 0), 1), false, 2), 600).attempt === 1);
 test(ready(waiting(1, 13, 100), 99) === false);
 test(ready(waiting(1, 13, 100), 100) === true);
 test(ready(cancelled(waiting(1, 13, 100)), 100) === false);

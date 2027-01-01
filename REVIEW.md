@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Postpone a bakery order
+
+The [bakery](examples/jobs/README.md#postpone-a-waiting-order) can now move a first attempt or retry to a later time. Before this change the worker returned `invalid` and claimed the order at 599 ms. After a private Redis restart, the [worker](examples/jobs/bakery.blasto) now waits until 600 ms and claims it on attempt one.
+
+The [tests](examples/jobs/test.mjs) cover competing updates, a claim during a deferral, stale attempts and terminal orders. The [rules](spec/examples/bakery-jobs.blastospec) keep the attempt and muffin count across a restart. Submitting and postponing are separate calls. A worker can claim the order in between. The example assumes a trusted clock and one private store.
+
 ## Find the last stop at the park
 
 The [bus route](examples/last-stop.blasto) visits the park at stops 1 and 3. The [last search](docs/language/syntax.md#find-the-last-stop) uses the position of the second visit. Both lists and text count from zero at the front. A missing match needs a fallback or an `else` branch.

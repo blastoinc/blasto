@@ -3,7 +3,7 @@
 Thirteen muffins need three boxes. Suppose the label printer stops
 before the first order gets a packing plan. The job waits, survives a
 Redis restart and gets its three boxes on the second attempt. A second
-order fails three times and stays in a list for review called **dead letters**.
+order waits half a second before its first try. It fails three times and stays in a list for review called **dead letters**.
 The bakery cancels a third order before anyone starts packing it.
 
 ## Try it
@@ -43,6 +43,7 @@ any existing `REDIS_URL`.
 | Call | What happens |
 | --- | --- |
 | `add`, order ID and muffin count | Redis adds a record only if the ID is unused. The same count returns `duplicate`. A different count returns `conflict`. |
+| `defer`, ID, attempt and start time | [Postpone a waiting order](#postpone-a-waiting-order) without spending an attempt. |
 | `cancel` and ID | Cancel a waiting order, including one waiting for another try. A repeat returns the saved cancellation. |
 | `stats` | [Count orders](#count-orders) in one read, leaving every order in place. |
 | `peek` | Read the next order ID and deadline, even if the deadline is in the future. Return `idle` when no orders are pending. |
@@ -66,6 +67,31 @@ can poll again. Every order value travels as a separate command argument.
 The only durable effect here is the saved result. For an outside effect
 such as printing a real label, the receiving system must also recognize
 the order ID to prevent duplicates after a lost reply.
+
+## Postpone a waiting order
+
+The bakery needs half a second to load paper for order 2. The
+[demo](demo.mjs) prints `Order 2 will wait 500 ms.` with these calls.
+
+```js
+const second = await shop.call('add', 2, 8)
+const later = await shop.call('defer', 2, second.attempt, second.due + 500)
+console.log('Order 2 will wait', later.due - second.due, 'ms.')
+```
+
+Use an absolute start time in milliseconds on the same clock as `add`.
+With a test clock starting at 100 ms, the order waits until 600 ms,
+even after a restart. An earlier or repeated time leaves it alone.
+The [local runner](local.mjs) requires a whole number from zero through
+`Number.MAX_SAFE_INTEGER - 5000` to leave room for a five-second lease.
+
+Pass attempt zero before the first claim. To extend a retry delay, pass
+the attempt from the waiting record. If the attempt changed or the order
+left the waiting state, the reply is `stale`. Even an expired lease stays
+with `take` for recovery. A missing order returns `missing`. If another
+worker wins the write, check `show` after the `busy` reply. Only a
+successful update guarantees the later start. A worker could claim an
+order between `add` and `defer`.
 
 ## Cancel a waiting order
 
@@ -100,8 +126,8 @@ worker restarts after both are ready, it picks **order 1** first.
 | 1 | 2 ms after opening | First |
 | 16 | 251 ms after opening | Second |
 
-Each poll compares the times in one Redis read. Use the arrival time
-for a new order, the next try for a delayed order and the end of the
+Each poll compares the times in one Redis read. Use the start time
+for a new or postponed order, the next try for a delayed order and the end of the
 lease for an abandoned order. If the times match, the smaller numeric
 order ID goes first, so 2 comes before 10. A future time must still wait.
 
