@@ -226,6 +226,8 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 
 The Node tests [find cups in a range](../../tools/sql-builder/README.md#find-cups-in-a-range)
 and keep both bounds when using an offset or a cursor.
+They [pick cups from a list](../../tools/sql-builder/README.md#pick-cups-from-a-list)
+and check that an empty selection returns no rows.
 They [read the next page of cups](../../tools/sql-builder/README.md#read-the-next-page)
 after earlier rows change. They [sort by label and ID](../../tools/sql-builder/README.md#keep-cups-with-the-same-label)
 to include every cup when a label appears on two pages. They also

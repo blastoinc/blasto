@@ -33,10 +33,14 @@ type PairPage<S extends Schema> = {
 type RangeFilter<S extends Schema> = {
   [K in Column<S>]: { readonly column: K, readonly min: Row<S>[K], readonly max: Row<S>[K] }
 }[Column<S>]
-type Page<S extends Schema> = { readonly direction?: Direction, readonly range?: RangeFilter<S> } & (
-  | SinglePage<S>
-  | PairPage<S>
-)
+type ChoiceFilter<S extends Schema> = {
+  [K in Column<S>]: { readonly column: K, readonly values: ReadonlyArray<Row<S>[K]> }
+}[Column<S>]
+type Page<S extends Schema> = {
+  readonly direction?: Direction
+  readonly range?: RangeFilter<S>
+  readonly oneOf?: ChoiceFilter<S>
+} & (SinglePage<S> | PairPage<S>)
 
 function sortOrder(direction: Direction) {
   if (direction === 'asc') return { suffix: ' ASC', compare: ' > ' }
@@ -146,12 +150,26 @@ export function table<const S extends Schema>(name: string, schema: S) {
       let order = ''
       let offset: number | undefined
       if (page !== undefined) {
-        const { orderBy, thenBy, direction = 'asc', thenDirection, range } = page
+        const { orderBy, thenBy, direction = 'asc', thenDirection, range, oneOf } = page
         if (range !== undefined) {
           if (!range || typeof range !== 'object' || Array.isArray(range)) throw new TypeError('Expected a range')
           const { column: field, min, max } = range
           conditions.push(column(field) + ' BETWEEN ? AND ?')
           values.push(valueFor(field, min), valueFor(field, max))
+        }
+        if (oneOf !== undefined) {
+          if (!oneOf || typeof oneOf !== 'object' || Array.isArray(oneOf)) throw new TypeError('Expected a choice list')
+          const { column: field, values: choices } = oneOf
+          const key = column(field)
+          if (!Array.isArray(choices)) throw new TypeError('Expected an array of choices')
+          const count = choices.length
+          if (count > 100) throw new RangeError('Expected at most 100 choices')
+          for (let i = 0; i < count; i++) {
+            if (!Object.hasOwn(choices, i)) throw new TypeError('Missing choice')
+            values.push(valueFor(field, choices[i]))
+          }
+          // An empty selection matches nothing. Omitting the filter would match everything.
+          conditions.push(count ? key + ' IN (' + Array(count).fill('?').join(', ') + ')' : '0')
         }
         if (thenBy === undefined && thenDirection !== undefined) throw new TypeError('thenDirection requires thenBy')
         const first = sortOrder(direction)
