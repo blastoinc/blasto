@@ -2,7 +2,7 @@
 
 The [Flutter app](app/lib/main.dart) shows **400 cents** for a 500-cent item at 20% off. Move the slider to 100% and the price becomes **0 cents**. The [Blasto function](../native/price.blasto) calculates the price locally and rounds down to a whole cent. If the library fails, the app shows **Price unavailable** and disables the slider.
 
-**Source preview after 0.8.0.** The screen has run in a browser and on Linux x86-64. The Android version has been cross-compiled for Arm64 and x86-64. It still needs an APK build and a device test. The app uses a lockfile for Flutter 3.50.4 and Dart 3.14.4. Use Rust 1.88 or newer, Cargo and Python 3.10 or newer. Put the Flutter SDK's `bin` directory on your path for both `dart` and `flutter`. Flutter may download packages on the first build.
+**Source preview after 0.8.0.** The screen has run in a browser and on Linux x86-64. The Android version has been cross-compiled for Arm64 and x86-64. It still needs an APK build and a device test. The iOS project has separate phone and simulator libraries. Linking and running it still require Xcode. The app uses a lockfile for Flutter 3.50.4 and Dart 3.14.4. Use Rust 1.88 or newer, Cargo and Python 3.10 or newer. Put the Flutter SDK's `bin` directory on your path for both `dart` and `flutter`. Flutter may download packages on the first build.
 
 ## Try the web app
 
@@ -85,6 +85,56 @@ On Linux, Flutter compiled both screens ahead of time for both CPUs.
 A separate C caller linked to the packaged function for each CPU.
 Gradle assembly and execution on Android remain unverified.
 
+## Prepare the iOS app
+
+The same slider should show **400 cents** at 20% off and **0 cents** at
+100%. The [Dart binding](lib/blasto_price.dart) looks up the price function
+in the running app. Closing the binding stops calls through that handle
+and leaves the app's code available to other handles.
+
+Use Flutter 3.50.4 and the three iOS Rust targets below. On macOS, install
+Xcode and its command line tools. On Linux you can prepare the project with
+`ar` and `llvm-objdump` on your path. Start in the repository root and choose
+a new folder.
+
+```sh
+cargo build --release --locked
+rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+python3 -I examples/flutter/check.py --blasto target/release/blasto --ios target/sale-ios
+cd target/sale-ios/app
+flutter pub get --enforce-lockfile
+flutter analyze --no-pub
+```
+
+Keep the whole `sale-ios` directory. The [builder](check.py) creates a
+Flutter runner and checks each object in three static archives. The
+settings in `ios/Flutter/Blasto.xcconfig` select an archive by SDK and CPU.
+An Arm64 iPhone and an Arm64 simulator require different builds. The Intel
+simulator uses x86-64. The linker keeps the price symbol even though only
+Dart calls it. The [Swift example](../mobile/README.md#build-an-ios-library)
+packages the same targets in an XCFramework.
+
+### Check an iOS simulator
+
+On a Mac, open an iOS simulator and set `IOS_SIMULATOR_ID` to its ID from
+`flutter devices`. Run these commands in the generated `app` directory.
+Stop the first run before starting the second.
+
+```sh
+flutter run --no-pub -d "${IOS_SIMULATOR_ID:?Set the simulator ID}" -t test/check_prices.dart
+flutter run --no-pub -d "${IOS_SIMULATOR_ID:?Set the simulator ID}" -t lib/main.dart
+```
+
+The [test screen](app/test/check_prices.dart) should show **606 prices
+passed**. Then try both slider values. If the sale shows **Price
+unavailable**, check the selected archive and the exported symbol
+`_blasto_v1_u32_u8_to_u32_price` in the linked app. Repeat the checks on
+a test iPhone with your usual signing setup, including a release build.
+
+Linux checks covered the archives, both Dart kernel files with iOS selected
+and [project setup failures](test_ios.py). Xcode linking, simulator runs,
+signing and physical phone tests remain open.
+
 ## Build a local app on Linux
 
 Use a C compiler and the [Flutter Linux desktop toolchain](https://docs.flutter.dev/platform-integration/linux/setup).
@@ -135,4 +185,4 @@ void main(List<String> args) {
 
 Use a trusted kit. Its native code runs synchronously in your process. The [versioned C interface](../native/README.md#check-each-call) receives signed 64-bit input values and validates them before narrowing. Cents outside 0 through 4294967295 or discounts outside 0 through 100 produce a `RangeError`. A failed calculation throws `PriceCalculationFailed`. An incompatible ABI, unexpected reply or call after close throws `StateError`.
 
-Use `BlastoPrice.open` for a Linux kit directory. Use `BlastoPrice.bundled()` for the Android app or a Linux bundle. Other native platforms require their own libraries and packaging. The [Flutter screen](app/lib/main.dart) selects the JavaScript binding at compile time for web builds.
+Use `BlastoPrice.open` for a Linux kit directory. Use `BlastoPrice.bundled()` for the Android or iOS app or a Linux bundle. On iOS it calls `BlastoPrice.linked()` to find the app's price symbol. Other native platforms require their own libraries and packaging. The [Flutter screen](app/lib/main.dart) selects the JavaScript binding at compile time for web builds.

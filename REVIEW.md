@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Prepare the Flutter sale for iPhone and simulator
+
+The [sale calculator](examples/flutter/README.md#prepare-the-ios-app) should show 400 cents at 20% and zero at 100%. Its [project builder](examples/flutter/check.py) shares the Swift example's archive checks. It selects a library by SDK and CPU so an Arm64 simulator gets its own build. The linker keeps the price function for [Dart](examples/flutter/lib/blasto_price.dart) to find. A Linux process supplied the same symbol to a compiled Dart caller. All 606 prices passed after a second binding closed.
+
+On Linux, Flutter 3.50.4 compiled [both screens](examples/flutter/app/test/check_prices.dart) to Dart kernel files with iOS selected. All 386 phone objects, 386 Arm64 simulator objects and 288 Intel simulator objects matched their targets. A separate linker fixture retained the symbol for each target. The [generator tests](examples/flutter/test_ios.py) check project layout, incompatible inputs and failed builds. Xcode linking, signing, simulator and iPhone runs remain open.
+
 ## Keep the first price
 
 In the source preview after 0.8.0, the [first offer](examples/first-price.blasto) sets the price. Tea stays at 150 cents and water stays free. [`getOrInsert`](docs/language/types.md#keep-the-first-price) works on a named local map. The key and default run once each in that order, even if the map has the key. Use `has` first if the default should run only for a missing key.

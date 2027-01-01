@@ -1,6 +1,9 @@
-"""Check the Dart price binding or prepare the Flutter app for Android, Linux or the web."""
+"""Check the Dart price binding or prepare the Flutter app for Android, iOS, Linux or the web."""
 import argparse
+import os
 from pathlib import Path
+import re
+import runpy
 import shutil
 import subprocess
 import sys
@@ -42,6 +45,11 @@ def check_dart(compiler, work):
     bundle.mkdir()
     exe = bundle / "price"
     run("dart", "compile", "exe", "test/price.dart", "-o", exe, cwd=work)
+    # Simulate a symbol supplied by the host. Only the child test process
+    # loads the price library built above, from its private kit directory.
+    run(exe, "unlinked", cwd=kit)
+    subprocess.run([exe, "linked"], cwd=kit, check=True,
+                   env={**os.environ, "LD_PRELOAD": "./libblasto.so"})
     run(exe, "missing", cwd=kit)
     folder = bundle / "lib"
     folder.symlink_to(kit, target_is_directory=True)
@@ -65,17 +73,22 @@ def prepare_app(work):
     return app
 
 
-def prepare_android(compiler, work, output):
+def mobile_project(work, platform):
     # Keep the path dependency on the Dart package immediately above the app.
     project = work / "sale"
     project.mkdir()
     copy_package(HERE, project)
     app = prepare_app(project)
-    run("flutter", "create", "--platforms=android", "--empty", "--no-pub",
+    run("flutter", "create", f"--platforms={platform}", "--empty", "--no-pub",
         "--project-name=blasto_sale", "runner", cwd=work)
     runner = work / "runner"
-    shutil.copytree(runner / "android", app / "android")
+    shutil.copytree(runner / platform, app / platform)
     shutil.copyfile(runner / ".metadata", app / ".metadata")
+    return app
+
+
+def prepare_android(compiler, work, output):
+    app = mobile_project(work, "android")
     module = app / "android/app"
     build_file = module / "build.gradle.kts"
     if not build_file.is_file():
@@ -98,8 +111,53 @@ dependencies {
     implementation(files("libs/price.aar"))
 }
 """)
-    shutil.copytree(project, output)
+    shutil.copytree(app.parent, output)
     print(f"Prepared {output / 'app'}. No APK was built or installed.")
+
+
+def prepare_ios(compiler, work, output):
+    app = mobile_project(work, "ios")
+    ios = app / "ios"
+    configs = [ios / "Flutter" / name for name in ("Debug.xcconfig", "Release.xcconfig")]
+    if not all(path.is_file() and '#include "Generated.xcconfig"' in path.read_text()
+               for path in configs):
+        sys.exit("Expected the Flutter iOS build settings. Use Flutter 3.50.4.")
+
+    # Share the archive builder and per-object platform checks with the Swift app.
+    builder = runpy.run_path(str(HERE.parent / "mobile/package.py"))
+    objdump = ("xcrun", "objdump") if sys.platform == "darwin" else ("llvm-objdump",)
+    symbol = "_" + builder["SYMBOL"]
+    settings = ["BLASTO_PRICE_TARGET = unsupported"]
+    previous = None
+    for triple, (cpu, platform) in builder["IOS"].items():
+        archive, header = builder["target"](compiler, work, triple)
+        if previous is not None and previous != header:
+            sys.exit("Apple price headers disagree.")
+        previous = header
+        count = builder["check_ios_objects"](archive, triple, *objdump)
+        symbols = builder["read"](*objdump, "--macho", "--syms", archive)
+        if not re.search(r"^\S+\s+g\s+F\s+__TEXT,__text\s+" + symbol + "$", symbols, re.M):
+            sys.exit(f"Missing price export for {triple}.")
+        folder = ios / "Blasto" / triple
+        folder.mkdir(parents=True)
+        shutil.move(archive, folder / "libblasto.a")
+        sdk = "iphoneos" if platform == "ios" else "iphonesimulator"
+        settings.append(f"BLASTO_PRICE_TARGET[sdk={sdk}*][arch={cpu}] = {triple}")
+        print(f"{triple} checked {count} Mach-O objects.")
+
+    # Only Dart references the price at run time. Pull it out of the static
+    # archive and preserve external names when Xcode strips the executable.
+    settings.extend([
+        f'OTHER_LDFLAGS = $(inherited) -Wl,-u,{symbol} '
+        '"$(SRCROOT)/Blasto/$(BLASTO_PRICE_TARGET)/libblasto.a"',
+        "STRIP_STYLE = non-global",
+    ])
+    (ios / "Flutter/Blasto.xcconfig").write_text("\n".join(settings) + "\n", encoding="utf-8")
+    for path in configs:
+        with path.open("a", encoding="utf-8") as config:
+            config.write('\n#include "Blasto.xcconfig"\n')
+    shutil.copytree(app.parent, output)
+    print(f"Prepared {output / 'app'}. No iOS app was linked or installed.")
 
 
 def build_web(compiler, work, output):
@@ -148,19 +206,28 @@ def main():
     parser.add_argument("--flutter", action="store_true", help="also run the Flutter widget tests")
     parser.add_argument("--output", type=Path, help="test Flutter and build a Linux app in a new folder")
     parser.add_argument("--android", type=Path, help="prepare an Android project in a new folder")
+    parser.add_argument("--ios", type=Path, help="prepare an iOS project in a new folder")
     parser.add_argument("--web", type=Path, help="build the Flutter web app in a new folder")
     args = parser.parse_args()
+    if args.ios and (args.android or args.web or args.output or args.flutter):
+        parser.error("prepare iOS separately from other platforms")
     if args.android and (args.web or args.output or args.flutter):
         parser.error("prepare Android separately from the web and Linux checks")
     if args.web and (args.output or args.flutter):
         parser.error("run the web build separately from the Linux checks")
-    if not (args.android or args.web) and sys.platform != "linux":
+    if not (args.ios or args.android or args.web) and sys.platform != "linux":
         parser.error("the desktop checks require Linux")
-    destination = args.android or args.web or args.output
+    destination = args.ios or args.android or args.web or args.output
     if destination and (destination.exists() or destination.is_symlink()):
         parser.error("choose a new output folder")
     with TemporaryDirectory(prefix="blasto-dart-") as temp:
         work = Path(temp).resolve()
+        if args.ios:
+            try:
+                prepare_ios(args.blasto.resolve(), work, args.ios)
+            except (OSError, ValueError, subprocess.CalledProcessError) as error:
+                sys.exit(f"Could not prepare the iOS project. {error}")
+            return
         if args.android:
             prepare_android(args.blasto.resolve(), work, args.android)
             return

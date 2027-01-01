@@ -75,6 +75,8 @@ The script also checks the price symbol. It combines the two simulator archives 
 
 Add the XCFramework to your Xcode app target as a static library with **Do Not Embed**. Copy [Price.swift](../native/Price.swift) into your target and add `import BlastoPrice` at the top of that copy to use the packaged C module. Then call `try price(cents: 500, discount: 20)`. Handle `PriceError` before showing a result.
 
+The [Flutter iOS project](../flutter/README.md#prepare-the-ios-app) uses the three checked archives directly. Xcode selects the library for the current SDK and CPU. Dart calls the linked price function.
+
 ## Exercise the price bridge
 
 [Prepare an Android instrumentation or iOS XCTest project](validation/README.md) with the packaged library and the same 606 price inputs. The guide separates Linux host tests and archive inspection from linking and running the tests on a mobile target.
