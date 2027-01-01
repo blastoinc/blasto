@@ -2379,6 +2379,27 @@ fn editor_offers_only_the_required_price_field() {
 }
 
 #[test]
+fn editor_follows_a_required_price_list() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///order-subtotal.blasto";
+    let text = include_str!("../examples/order-subtotal.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "prices;");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(items[0]["detail"], "prices: u32[]");
+    let hover = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(hover["contents"]["value"], "prices: u32[]");
+    let def = server.request(4, "textDocument/definition", pos);
+    assert_eq!(def["uri"], uri);
+    assert_eq!(
+        def["range"]["start"],
+        on(uri, text, "prices: u32[]")["position"]
+    );
+}
+
+#[test]
 fn editor_finds_the_imported_bound_of_a_loop_or_callback_item() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
@@ -2418,7 +2439,7 @@ fn editor_keeps_interface_requirements_in_their_scope() {
     let text = r#"interface Priced { cents: u32; }
 interface Named { title: string; }
 interface Optional { name?: string; }
-interface Grid { entries: u32[]; }
+interface Grid { entries: u32[][]; }
 interface Box<V> { code: string; }
 function read<A extends Priced, B extends Named>(item: A, other: B, rows: A[]): u32 {
     if (true) { const item: Named = other; item.inner; }

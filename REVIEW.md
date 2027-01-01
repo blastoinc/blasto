@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Add prices from different orders
+
+The [subtotal helper](examples/order-subtotal.blasto) adds a list of prices for two different kinds of orders. The pickup costs 375 cents and the delivery costs 250 cents. A source build after 0.8.0 accepts a one-dimensional list of scalar values as a [required field](docs/language/types.md#add-prices-from-different-orders). Each item must have the declared type.
+
+The [compiler tests](tests/phase0_types.rs) also read the first name in a guest list, handle an empty list and keep the guest count when returning the original record. Optional and nullable fields, nested lists and lists of records remain outside this requirement. The [language server tests](tests/lsp.rs) check completion, hover and Go to Definition for `prices`. The [syntax cases](verification/syntax/v2.json) cover both orders and two different rejections.
+
 ## Keep the receipt when a tab update fails
 
 A $3.75 receipt used to appear beside “No confirmation” if the browser could not clear the pending key. Choosing **Shop again** then showed an empty cart and offered to retry the order. The [shop](examples/local-shop/client.js) now keeps the answer visible and offers [Retry tab update](examples/local-shop/README.md#finish-checkout-after-a-tab-error). This updates only the browser. The [rules](examples/local-shop/shop.blastospec) keep a declined cart available for editing after recovery.

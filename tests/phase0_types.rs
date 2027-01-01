@@ -1580,6 +1580,39 @@ console.log(same.id);"#,
 }
 
 #[test]
+fn generic_helpers_require_matching_price_lists() {
+    let source = include_str!("../examples/order-subtotal.blasto");
+    prints(source, &[], &["375", "250"]);
+    tests_pass(source, 2);
+    main_prints(
+        r#"interface Labels { names: string[]; }
+interface Trip { names: string[]; guests: u32; }
+function first<T extends Labels>(trip: T): string { return trip.names[0] ?? "none"; }
+function keep<T extends Labels>(trip: T): T { return trip; }"#,
+        r#"const trip: Trip = { names: ["Bo", "Jo"], guests: 2 };
+const empty: Trip = { names: [], guests: 0 };
+const copy = keep(trip);
+console.log(first(copy));
+console.log(first(empty));
+console.log(copy.guests);"#,
+        &["Bo", "none", "2"],
+    );
+    for field in ["prices: u16[]", "prices?: u32[]", "prices: u32[] | null"] {
+        let source = format!("interface Order {{ prices: u32[]; }}\ninterface Cart {{ {field}; }}\nfunction keep<T extends Order>(it: T): T {{ return it; }}\nfunction main(): void {{ const cart: Cart = {{ prices: [2] }}; const saved = keep(cart); }}");
+        rejected(&source, 4, "compile", "required field named `prices`");
+    }
+    for field in [
+        "prices: u32[][]",
+        "prices: Item[]",
+        "size: u8[]",
+        "prices?: u32[]",
+    ] {
+        let source = format!("interface Item {{ id: u32; }}\ninterface Order {{ {field}; }}\nfunction keep<T extends Order>(it: T): T {{ return it; }}\nfunction main(): void {{}}");
+        rejected(&source, 3, "parse", "required scalar fields");
+    }
+}
+
+#[test]
 fn a_bounded_helper_can_index_a_concrete_list_of_records() {
     prints(
         r#"interface Named { name: string; }

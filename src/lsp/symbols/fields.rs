@@ -1026,11 +1026,16 @@ impl<'a> Record<'a> {
                 "<" => depth += 1,
                 ">" => depth = depth.checked_sub(1)?,
                 "," | ";" | "}" if depth == 0 => {
-                    // An interface bound is valid only with required scalar fields.
+                    // The compiler accepts required scalars and one-dimensional lists.
                     if constrained && i > start {
-                        let [name, colon, ty] = &parts[start..i] else {
+                        let [name, colon, ty, suffix @ ..] = &parts[start..i] else {
                             return None;
                         };
+                        if !suffix.is_empty()
+                            && !matches!(suffix, [open, close] if open.text == "[" && close.text == "]")
+                        {
+                            return None;
+                        }
                         if colon.text != ":"
                             || matches!(name.text, "length" | "size")
                             || !(matches!(ty.text, "string" | "boolean" | "float" | "f64")

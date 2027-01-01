@@ -1980,6 +1980,47 @@
       "tests": 2
     },
     {
+      "name": "required-price-list",
+      "source": [
+        "interface PricedOrder {",
+        "    prices: u32[];",
+        "}",
+        "",
+        "interface Pickup {",
+        "    prices: u32[];",
+        "    counter: string;",
+        "}",
+        "",
+        "interface Delivery {",
+        "    prices: u32[];",
+        "    street: string;",
+        "}",
+        "",
+        "/// Add the item prices in cents for either kind of order.",
+        "function subtotal<T extends PricedOrder>(order: T): u32 {",
+        "    const prices = order.prices;",
+        "    let total = u32(0);",
+        "    for (const price of prices) {",
+        "        total += price;",
+        "    }",
+        "    return total;",
+        "}",
+        "",
+        "test(subtotal({ prices: [125, 250], counter: \"A\" }) === 375);",
+        "test(subtotal({ prices: [200, 50], street: \"Oak\" }) === 250);",
+        "",
+        "function main(): void {",
+        "    const pickup: Pickup = { prices: [125, 250], counter: \"A\" };",
+        "    const delivery: Delivery = { prices: [200, 50], street: \"Oak\" };",
+        "    console.log(subtotal(pickup));",
+        "    console.log(subtotal(delivery));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "375\n250\n",
+      "tests": 2
+    },
+    {
       "name": "shipping-trait",
       "source": [
         "trait Shipping {",
@@ -5141,6 +5182,30 @@
       ],
       "code": "compile",
       "line": 6
+    },
+    {
+      "name": "reject-mismatched-price-list",
+      "source": [
+        "interface Order { prices: u32[]; }",
+        "interface Cart { prices: u16[]; }",
+        "function keep<T extends Order>(item: T): T { return item; }",
+        "function main(): void {",
+        "    const cart: Cart = { prices: [2] };",
+        "    const copy = keep(cart);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 6
+    },
+    {
+      "name": "reject-nested-price-requirement",
+      "source": [
+        "interface Order { prices: u32[][]; }",
+        "function keep<T extends Order>(item: T): T { return item; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
     },
     {
       "name": "reject-unknown-bound-interface",

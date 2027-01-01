@@ -593,7 +593,28 @@ function main(): void {
 
 Read `T extends Priced` as “every item must have the fields in `Priced`.” The compiler checks the names and types at each call. No extra declaration is needed on `Tea` or `Cake`. A helper that returns `T` keeps all the original fields.
 
-Use a visible interface with required fields of type string, boolean, float or integer. Leave out optional and nullable fields, type parameters and the names `length` and `size`. This form works on helper type parameters only.
+Use a visible interface with required fields. A field can be a string, boolean, float, integer or a list of one of those types. Leave out nested lists, optional and nullable fields, type parameters and the names `length` and `size`. This form works on helper type parameters only.
+
+### Add prices from different orders
+
+**Source preview after 0.8.0.** A pickup costs 375 cents and a delivery costs 250 cents. Both have a list of prices. The [order example](../../examples/order-subtotal.blasto) uses one helper for both.
+
+```blasto
+interface PricedOrder {
+    prices: u32[];
+}
+
+function subtotal<T extends PricedOrder>(order: T): u32 {
+    const prices = order.prices;
+    let total = u32(0);
+    for (const price of prices) {
+        total += price;
+    }
+    return total;
+}
+```
+
+The pickup can also have a counter and the delivery can have a street. Inside `subtotal`, only `prices` is guaranteed. An empty list adds up to zero. A list of `u16` prices fails the check because the helper requires `u32[]`.
 
 ## Require a method on a type parameter
 
