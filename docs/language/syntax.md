@@ -2586,8 +2586,10 @@ loop    = "for" "(" (declaration name "of" expr | counted) ")" body
         | "while" "(" expr ")" body
 match_steps = "match" "(" expr ")" "{" pattern "=>" block { [ "," ] pattern "=>" block } [ "," ] "}"
 match_value = "match" "(" expr ")" "{" pattern "=>" expr { "," pattern "=>" expr } [ "," ] "}"
-pattern = "_" | choice { "|" choice }
-choice  = enum_name "." interface_name [ "(" name { "," name } [ "," ] ")" ] | [ "-" ] decimal | string | "true" | "false"
+pattern = ( "_" | choice { "|" choice } ) [ "if" "(" expr ")" ]
+choice  = case_name [ "(" ( bindings | case_name [ "(" bindings [ "," ] ")" ] ) [ "," ] ")" ] | [ "-" ] decimal | string | "true" | "false"
+case_name = enum_name "." interface_name
+bindings = ( name | "_" ) { "," ( name | "_" ) }
 counted = "let" name [ ":" integer_type ] "=" expr ";" expr ";" update
 fail    = "fail" "(" string ")"
 print   = "console.log" "(" expr { "," expr } ")" | "process.stdout.write" "(" expr ")"
@@ -2638,6 +2640,8 @@ primary = "await" (promise | pair) | "Task.join" "(" task [ "," ] ")"
         | object | call | conversion "(" expr ")" | new | match_value | enum_name "." interface_name [ args ]
         | rust_block | "rust" "(" item ")" "{" rust_code "}"
 ```
+
+After 0.8.0 a [nested pattern](types.md#read-a-choice-inside-another-choice) can inspect the only value in an outer variant. Alternatives joined by `|` cannot bind names. A guard can read the names in its arm.
 
 The compiler also checks types, scope and limits. In the source preview after 0.8.0, `orders.clear();` empties a [local map or set](types.md#count-by-name-with-a-map). To [compare two sets](types.md#check-what-is-in-a-bag), use `isSubsetOf`, `isSupersetOf` or `isDisjointFrom` with one other set of the same type. To [make a new set](types.md#combine-two-class-lists), use `union`, `intersection`, `difference` or `symmetricDifference`. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. For a [record union](types.md#choose-between-records-with-a-union), use the same constructors and match patterns as an enum with one record per case. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
 

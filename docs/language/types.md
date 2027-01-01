@@ -465,6 +465,47 @@ Run [the example](../../examples/outcomes.blasto) with `target/release/blasto ru
 - JSON uses the same tags as an enum. Examples include `"None"`, `{"Some":{"value":0}}`, `{"Ok":{"value":2}}` and `{"Err":{"error":"Full"}}`. For a missing key or a literal null in a JSON object, use an optional or nullable field instead.
 - Existing interfaces and enums called `Option` or `Result` keep their meaning. A declared helper such as `Result.Ok` still takes precedence at a call. Rename a conflicting declaration to use the built-in choice.
 
+## Read a choice inside another choice
+
+**Source preview after 0.8.0.** A full table has zero seats left. A missing answer means the host has yet to reply. The [seat check](../../examples/nested-reply.blasto) keeps both answers separate from an error.
+
+```blasto
+/// Tell a full table from a missing reply.
+function remaining(reply: Result<Option<u32>, string>): string {
+    return match (reply) {
+        Result.Ok(Option.Some(left)) if (left === 0) => "Full",
+        Result.Ok(Option.Some(left)) => `${left} seats left`,
+        Result.Ok(Option.None) => "No reply",
+        Result.Err(reason) => reason,
+    };
+}
+
+test(remaining(Result.Ok(Option.Some(0))) === "Full");
+test(remaining(Result.Ok(Option.Some(3))) === "3 seats left");
+test(remaining(Result.Ok(Option.None)) === "No reply");
+test(remaining(Result.Err("Closed")) === "Closed");
+
+function main(): void {
+    console.log(remaining(Result.Ok(Option.Some(0))));
+    console.log(remaining(Result.Ok(Option.Some(3))));
+    console.log(remaining(Result.Ok(Option.None)));
+    console.log(remaining(Result.Err("Closed")));
+}
+```
+
+```output
+Full
+3 seats left
+No reply
+Closed
+```
+
+The first arm runs only for zero. If a count is present and the guard fails, the second arm gets that count. Removing the second arm leaves `Option.Some` uncovered.
+
+- Put one inner variant in an outer variant that holds exactly one value. The inner variant can bind several values. Use `_` for any you want to skip.
+- Cover the inner cases separately or finish that choice with a broader pattern such as `Result.Ok(_)`. A final `_` covers all remaining choices. Only arms without guards count toward coverage.
+- The same rule works with your own enums and in statement arms. Use a second `match` for a deeper choice or to inspect one of several outer values.
+
 ## Write one helper for many types
 
 A type parameter stands for a type you choose later. `last` works on a list of names and on a list of numbers.

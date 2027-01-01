@@ -3062,6 +3062,54 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
 }
 
 #[test]
+fn nested_reply_binds_the_name_in_its_guard_and_body_only() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///nested-reply.blasto";
+    let text = r#"interface Ticket { price: u32; }
+function read(reply: Result<Option<u32>, string>, item: Ticket): u32 {
+    return match (reply) {
+        Result.Ok(Option.Some(item),) if (item > 0) => item,
+        Result.Ok(_) => item.price,
+        Result.Err(_) => 0,
+    };
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item),)", "item > 0", "item,"],
+        true,
+    );
+    let fields = server.request(2, "textDocument/completion", on(uri, text, "price,"));
+    assert_eq!(fields[0]["detail"], "price: u32");
+    let partial = text
+        .replace("item > 0", "item.hidden > 0")
+        .replace("=> item,", "=> item.hidden,");
+    server.diagnostics(
+        "textDocument/didChange",
+        json!({
+            "textDocument":{"uri":uri,"version":2},
+            "contentChanges":[{"text":partial}],
+        }),
+    );
+    for marker in ["hidden >", "hidden,"] {
+        let fields = server.request(2, "textDocument/completion", on(uri, &partial, marker));
+        assert!(
+            !fields
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|i| i["detail"] == "price: u32"),
+            "{fields}"
+        );
+    }
+}
+
+#[test]
 fn editor_follows_outcome_fields_in_the_guard_and_body_of_one_arm() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

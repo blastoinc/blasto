@@ -1428,6 +1428,57 @@ fn outcomes_check_types_payloads_and_exhaustiveness() {
 }
 
 #[test]
+fn nested_replies_keep_inner_bindings_local() {
+    let source = include_str!("../examples/nested-reply.blasto");
+    prints(source, &[], &["Full", "3 seats left", "No reply", "Closed"]);
+    tests_pass(source, 4);
+    main_prints(
+        "enum Ticket { Pair(row: string, seats: u32), Cancelled }
+         enum Reply { Found(ticket: Ticket), Missing }",
+        r#"const row = "old";
+        const answer = Reply.Found(Ticket.Pair("A", 2));
+        match (answer) {
+            Reply.Found(Ticket.Pair(row, n)) if (n > 2) => { console.log("large"); }
+            Reply.Found(Ticket.Pair(row, n,),) => { console.log(row, n); }
+            Reply.Found(Ticket.Cancelled) | Reply.Missing => { console.log("none"); }
+        }
+        console.log(row);
+        console.log(match (answer) {
+            Reply.Found(Ticket.Cancelled) => "gone",
+            Reply.Found(_) => "found",
+            Reply.Missing => "none",
+        });
+        const saved: Option<Result<u32, string>> = Option.Some(Result.Err("busy"));
+        console.log(match (saved) {
+            Option.Some(Result.Ok(_)) | Option.None => "ok",
+            Option.Some(Result.Err(reason)) => reason,
+        });"#,
+        &["A2", "old", "found", "busy"],
+    );
+}
+
+#[test]
+fn nested_arms_need_complete_non_overlapping_cases() {
+    for (arms, reason) in [
+        ("Result.Ok(Option.Some(_)) => 1, Result.Err(_) => 2", "Result.Ok(Option.None)"),
+        ("Result.Ok(Option.None) => 1, Result.Ok(Option.Some(n)) if (n > 0) => 2, Result.Err(_) => 3", "Option.Some"),
+        ("Result.Ok(Option.None) => 1, Result.Ok(Option.None) => 2, _ => 3", "already handles"),
+        ("Result.Ok(Option.None) | Result.Ok(Option.None) => 1, _ => 2", "already handles"),
+        ("Result.Ok(_) => 1, Result.Ok(Option.None) => 2, _ => 3", "already handles"),
+        ("Result.Ok(Option.Some(_)) => 1, Result.Ok(Option.None) => 2, Result.Ok(_) => 3, _ => 4", "already handles"),
+        ("Result.Ok(Option.Some(n)) | Result.Ok(Option.None) => 1, _ => 2", "several patterns"),
+        ("Result.Ok(Option.Some) => 1, _ => 2", "holds 1 value"),
+        ("Result.Ok(Option.Empty) => 1, _ => 2", "has no variant"),
+        ("Result.Ok(Option.None) => 1, Result.Ok(Result.Ok(_)) => 2, _ => 3", "variants of `Option`"),
+        ("Result.Ok(Option.Some(_), _) => 1, _ => 2", "only value"),
+        ("Result.Ok(Option.Some(Option.None)) => 1, _ => 2", "nest one variant"),
+    ] {
+        let src = format!("function read(x: Result<Option<u32>, string>): u32 {{\nreturn match (x) {{ {arms} }};\n}}\nfunction main(): void {{}}");
+        rejected(&src, 2, "parse", reason);
+    }
+}
+
+#[test]
 fn guards_can_read_outcome_payloads() {
     main_prints(
         r#"function label(reply: Result<u32, string>): string {

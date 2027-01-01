@@ -1654,6 +1654,60 @@
       "tests": 4
     },
     {
+      "name": "nested-reply",
+      "source": [
+        "/// Tell a full table from a missing reply.",
+        "function remaining(reply: Result<Option<u32>, string>): string {",
+        "    return match (reply) {",
+        "        Result.Ok(Option.Some(left)) if (left === 0) => \"Full\",",
+        "        Result.Ok(Option.Some(left)) => `${left} seats left`,",
+        "        Result.Ok(Option.None) => \"No reply\",",
+        "        Result.Err(reason) => reason,",
+        "    };",
+        "}",
+        "",
+        "test(remaining(Result.Ok(Option.Some(0))) === \"Full\");",
+        "test(remaining(Result.Ok(Option.Some(3))) === \"3 seats left\");",
+        "test(remaining(Result.Ok(Option.None)) === \"No reply\");",
+        "test(remaining(Result.Err(\"Closed\")) === \"Closed\");",
+        "",
+        "function main(): void {",
+        "    console.log(remaining(Result.Ok(Option.Some(0))));",
+        "    console.log(remaining(Result.Ok(Option.Some(3))));",
+        "    console.log(remaining(Result.Ok(Option.None)));",
+        "    console.log(remaining(Result.Err(\"Closed\")));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "Full\n3 seats left\nNo reply\nClosed\n",
+      "tests": 4
+    },
+    {
+      "name": "nested-import",
+      "source": [
+        "import { Status, Reply } from \"./status.blasto\";",
+        "function table(answer: Reply): u32 {",
+        "    match (answer) {",
+        "        Reply.Ready(Status.Seated(row, _)) => { return row; }",
+        "        Reply.Ready(Status.Cancelled) | Reply.Waiting => { return 0; }",
+        "    }",
+        "}",
+        "test(table(Reply.Waiting) === 0);",
+        "function main(): void {",
+        "    console.log(table(Reply.Ready(Status.Seated(3, 5))));",
+        "}"
+      ],
+      "modules": {
+        "status.blasto": [
+          "export enum Status { Seated(row: u32, count: u32), Cancelled }",
+          "export enum Reply { Ready(status: Status), Waiting }"
+        ]
+      },
+      "args": [],
+      "stdout": "3\n",
+      "tests": 1
+    },
+    {
       "name": "match-guards",
       "source": [
         "enum Ticket { Group(size: u32), Cancelled }",
@@ -3595,6 +3649,81 @@
       ],
       "code": "parse",
       "line": 1
+    },
+    {
+      "name": "reject-nested-guard-only",
+      "source": [
+        "function seats(x: Result<Option<u32>, string>): u32 {",
+        "    return match (x) {",
+        "        Result.Ok(Option.None) => 0,",
+        "        Result.Ok(Option.Some(n)) if (n > 0) => n,",
+        "        Result.Err(_) => 0,",
+        "    };",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-nested-duplicate",
+      "source": [
+        "function seats(x: Result<Option<u32>, string>): u32 {",
+        "    return match (x) {",
+        "        Result.Ok(Option.None) => 0,",
+        "        Result.Ok(Option.None) => 1,",
+        "        Result.Err(_) => 0,",
+        "    };",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-nested-depth",
+      "source": [
+        "function seats(x: Result<Option<u32>, string>): u32 {",
+        "    return match (x) {",
+        "        Result.Ok(Option.None) => 0,",
+        "        Result.Ok(Option.Some(Option.None)) => 1,",
+        "        Result.Err(_) => 0,",
+        "    };",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-nested-binding-arity",
+      "source": [
+        "function seats(x: Result<Option<u32>, string>): u32 {",
+        "    return match (x) {",
+        "        Result.Ok(Option.None) => 0,",
+        "        Result.Ok(Option.Some(x, y)) => x,",
+        "        Result.Err(_) => 0,",
+        "    };",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
+    },
+    {
+      "name": "reject-nested-extra-value",
+      "source": [
+        "function seats(x: Result<Option<u32>, string>): u32 {",
+        "    return match (x) {",
+        "        Result.Ok(Option.None) => 0,",
+        "        Result.Ok(Option.Some(_), _) => 1,",
+        "        Result.Err(_) => 0,",
+        "    };",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 4
     },
     {
       "name": "reject-match-missing-variant",

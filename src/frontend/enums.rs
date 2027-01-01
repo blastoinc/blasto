@@ -231,10 +231,27 @@ struct Coverage<'a> {
     /// The enum named by the first pattern.
     name: Option<&'a str>,
     seen: Vec<String>,
+    // One outer payload can be split into its inner variants. Only add
+    // the outer member to seen once every inner variant is covered.
+    nested: Vec<NestedCase<'a>>,
     literal: bool,
     boolean: bool,
     text: bool,
     other: bool,
+}
+
+struct NestedCase<'a> {
+    outer: &'a str,
+    choice: &'a Enum,
+    member: &'a str,
+}
+
+fn variant_rust(name: &str, member: &str, binds: &[String]) -> String {
+    if binds.is_empty() {
+        format!("Record_{name}::{member}")
+    } else {
+        format!("Record_{name}::{member}({})", binds.join(", "))
+    }
 }
 
 struct Arm {
@@ -535,6 +552,7 @@ impl<'a> Parser<'a> {
         }
         let mut names = Vec::new();
         let before = coverage.seen.len();
+        let nested_before = coverage.nested.len();
         let mut patterns = Vec::new();
         loop {
             let start = self.rest;
@@ -559,6 +577,7 @@ impl<'a> Parser<'a> {
                 return self.error("use `_` on its own in a guarded arm");
             }
             coverage.seen.truncate(before);
+            coverage.nested.truncate(nested_before);
             coverage.other = false;
             self.expect("(")?;
             let guard = self.expression(depth + 1)?;
@@ -601,85 +620,169 @@ impl<'a> Parser<'a> {
         }
         let member = self.ident()?;
         let public = format!("{name}.{member}");
-        let mut binds = Vec::new();
         let parentheses = self.take("(");
-        if parentheses {
-            loop {
-                let start = self.rest;
-                // `_` skips a value.
-                let bind = self.name()?;
-                if bind == "_" {
-                    binds.push("_".to_owned());
-                } else {
-                    if names.contains(&bind) {
-                        self.rest = start;
-                        return self.error("give each value in a pattern a different name");
-                    }
-                    names.push(bind);
-                    binds.push(format!("v_{bind}"));
-                }
-                if self.take(")") {
-                    break;
-                }
-                if !self.take(",") {
-                    return self.error("write one name or `_` for each value");
-                }
-                if self.take(")") {
-                    break;
-                }
+        let mut nested = None;
+        let binds = if !parentheses {
+            Vec::new()
+        } else if self.starts_variant_pattern() {
+            let inner_start = self.rest;
+            let inner = self.ident()?;
+            self.expect(".")?;
+            let case = self.ident()?;
+            let parens = self.take("(");
+            let values = if parens {
+                self.pattern_bindings(names)?
+            } else {
+                Vec::new()
+            };
+            self.take(",");
+            if !self.take(")") {
+                return self.error("a nested pattern must be the only value in its outer variant");
             }
-        }
+            if self.owned {
+                let choice =
+                    self.pattern_variant(inner_start, inner, case, parens, values.len())?;
+                nested = Some(NestedCase {
+                    outer: member,
+                    choice,
+                    member: case,
+                });
+            }
+            vec![variant_rust(inner, case, &values)]
+        } else {
+            self.pattern_bindings(names)?
+        };
         if self.owned {
-            let problem = self.check_variant(coverage, name, member, parentheses, binds.len());
-            if let Some(problem) = problem {
+            self.pattern_variant(start, name, member, parentheses, binds.len())?;
+            if coverage.literal || coverage.name.is_some_and(|first| first != name) {
                 self.rest = start;
-                return self.error(problem);
+                return self.error("use variants of the same enum in every arm");
             }
-            self.use_type(name, self.source.len() - start.len());
+            // Discovery cannot distinguish two cases of the same outer
+            // variant yet. Check them once the enum definitions are known.
+            if let Some(case) = nested {
+                self.note_nested(coverage, start, case, &public)?;
+            } else {
+                self.note_pattern(coverage, start, member.to_owned(), &public)?;
+            }
         }
         coverage.name = Some(name);
-        self.note_pattern(coverage, start, member.to_owned(), &public)?;
-        let binds = if binds.is_empty() {
-            String::new()
-        } else {
-            format!("({})", binds.join(", "))
-        };
-        Ok(format!("Record_{name}::{member}{binds}"))
+        Ok(variant_rust(name, member, &binds))
     }
 
-    fn check_variant(
-        &self,
-        coverage: &Coverage<'_>,
+    fn starts_variant_pattern(&self) -> bool {
+        let mut probe = self.look_ahead();
+        probe.ident().is_ok() && probe.take(".")
+    }
+
+    fn pattern_bindings(&mut self, names: &mut Vec<&'a str>) -> Parsed<Vec<String>> {
+        let mut binds = Vec::new();
+        loop {
+            let start = self.rest;
+            let bind = self.name()?;
+            if self.rest.starts_with('.') {
+                return self.error(
+                    "nest one variant inside a single value, as in `Result.Ok(Option.Some(n))`",
+                );
+            }
+            if bind == "_" {
+                binds.push("_".to_owned());
+            } else {
+                if names.contains(&bind) {
+                    self.rest = start;
+                    return self.error("give each value in a pattern a different name");
+                }
+                names.push(bind);
+                binds.push(format!("v_{bind}"));
+            }
+            if self.take(")") {
+                return Ok(binds);
+            }
+            if !self.take(",") {
+                return self.error("write one name or `_` for each value");
+            }
+            if self.take(")") {
+                return Ok(binds);
+            }
+        }
+    }
+
+    fn note_nested(
+        &mut self,
+        coverage: &mut Coverage<'a>,
+        start: &'a str,
+        case: NestedCase<'a>,
+        public: &str,
+    ) -> Parsed<()> {
+        if coverage.seen.iter().any(|key| key == case.outer) {
+            self.rest = start;
+            return self.error(format!("another arm already handles `{public}`"));
+        }
+        let mut count = 1;
+        for prior in coverage
+            .nested
+            .iter()
+            .filter(|other| other.outer == case.outer)
+        {
+            if prior.choice.name != case.choice.name {
+                self.rest = start;
+                return self.error(format!(
+                    "use variants of `{}` inside `{public}`",
+                    prior.choice.name
+                ));
+            }
+            if prior.member == case.member {
+                self.rest = start;
+                return self.error(format!(
+                    "another arm already handles `{public}({}.{})`",
+                    case.choice.name, case.member
+                ));
+            }
+            count += 1;
+        }
+        if count == case.choice.variants.len() {
+            coverage.seen.push(case.outer.into());
+        }
+        coverage.nested.push(case);
+        Ok(())
+    }
+
+    fn pattern_variant(
+        &mut self,
+        start: &'a str,
         name: &str,
         member: &str,
         parentheses: bool,
         binds: usize,
-    ) -> Option<String> {
+    ) -> Parsed<&'a Enum> {
         let Some(choice) = self.known_enum(name) else {
-            return Some(format!("unknown enum `{name}`"));
+            self.rest = start;
+            return self.error(format!("unknown enum `{name}`"));
         };
-        if coverage.literal || coverage.name.is_some_and(|first| first != name) {
-            return Some("use variants of the same enum in every arm".into());
-        }
         let Some(variant) = choice.variants.iter().find(|v| v.name == member) else {
-            return Some(format!(
+            self.rest = start;
+            return self.error(format!(
                 "`{name}` has no variant `{member}`. Choose from {}",
                 choice.choices()
             ));
         };
         let wanted = variant.fields.len();
         if wanted == 0 && parentheses {
-            return Some(format!(
+            self.rest = start;
+            return self.error(format!(
                 "`{name}.{member}` holds no values. Remove the parentheses"
             ));
         }
-        (wanted != binds).then(|| {
-            format!(
+        if wanted != binds {
+            self.rest = start;
+            return self.error(format!(
                 "`{name}.{member}` holds {}. Name each one, as in `{name}.{member}({})`, or use `_`",
                 count(wanted, "value"),
                 variant.names()
-            )
-        })
+            ));
+        }
+        self.use_type(name, self.source.len() - start.len());
+        Ok(choice)
     }
 
     fn note_pattern(
@@ -730,12 +833,24 @@ impl<'a> Parser<'a> {
             return Ok(());
         }
         let missing: Vec<_> = if let Some(choice) = coverage.name.and_then(|n| self.known_enum(n)) {
-            choice
-                .variants
-                .iter()
-                .filter(|v| !coverage.seen.contains(&v.name))
-                .map(|v| format!("`{}.{}`", choice.name, v.name))
-                .collect()
+            let mut missing = Vec::new();
+            for variant in &choice.variants {
+                if coverage.seen.contains(&variant.name) {
+                    continue;
+                }
+                let outer = format!("{}.{}", choice.name, variant.name);
+                let cases = coverage.nested.iter().filter(|c| c.outer == variant.name);
+                if let Some(inner) = cases.clone().next().map(|case| case.choice) {
+                    for v in &inner.variants {
+                        if !cases.clone().any(|case| case.member == v.name) {
+                            missing.push(format!("`{outer}({}.{})`", inner.name, v.name));
+                        }
+                    }
+                } else {
+                    missing.push(format!("`{outer}`"));
+                }
+            }
+            missing
         } else if coverage.boolean {
             ["true", "false"]
                 .iter()

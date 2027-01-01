@@ -885,7 +885,7 @@ A Docker image is a packaging choice. The Workers profile is an event-driven Web
 
 ### Return a missing value or a reason
 
-[Option and Result](docs/language/types.md#handle-a-missing-value-or-a-failed-calculation) are source previews. Keep explicit matching and the same tagged JSON across targets. Check zero and missing answers separately. User-defined generic enums and nested patterns remain open.
+[Option and Result](docs/language/types.md#handle-a-missing-value-or-a-failed-calculation) are source previews. Keep explicit matching and the same tagged JSON across targets. Check zero and missing answers separately. The [nested reply](examples/nested-reply.blasto) handles one inner variant in an outer case with one value. Check guards and both forms of match on native and WASI. User-defined generic enums, deeper patterns and nested patterns in multi-value outer cases remain open.
 
 ### Shared application logic on desktop, mobile and the web
 
