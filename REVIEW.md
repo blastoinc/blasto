@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop a tea answer at the first conflicting line
+
+The [Ollama example](examples/streaming/ollama.mjs) checks the stop reason before passing each piece to the [draft reader](tools/async-js/README.md#read-strings-from-an-npm-package). A line that says the answer is still growing cannot also give a reason for stopping. The [card rules](examples/streaming/card.blastospec) still allow a final line with text.
+
+Two [offline tests](examples/streaming/ollama.test.mjs) failed before the change. A later stop made a cut-off answer look complete, and a stalled request waited for the timeout. With the change, only the earlier valid draft appeared and the stalled connection closed. These tests use a temporary local server. A live Ollama model remains unverified.
+
 ## Paste a flower order in the Linux Tauri window
 
 The [window check](examples/desktop-sheet/tauri/check-linux.py) puts two rows on the private Xvfb clipboard and sends Ctrl+V. GTK answers clipboard requests between accessibility reads. The check compares all 18 inputs with the expected order and reopens the worksheet in the same temporary profile. The [worksheet](examples/desktop-sheet/app/sheet.mjs) and native permissions stay unchanged.

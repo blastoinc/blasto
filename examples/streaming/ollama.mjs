@@ -58,7 +58,8 @@ async function* parts(model, port, signal) {
             typeof row.response !== 'string' || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(row.response)) {
           throw new Error('Invalid reply')
         }
-        if (row.done && row.done_reason !== 'stop') throw new Error('Incomplete reply')
+        const reason = row.done_reason ?? ''
+        if (reason !== (row.done ? 'stop' : '')) throw new Error('Incomplete reply')
         // Keep the JSON string intact. Encoding it here would silently
         // replace an unmatched surrogate before streamTokens can reject it.
         if (row.response) yield row.response

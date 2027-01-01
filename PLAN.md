@@ -792,6 +792,8 @@ A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supp
 
 After 0.8.0 [read a short reply as server-sent events](tools/async-js/README.md#read-server-sent-events). Split the tea service messages across reads and combine several in one read. Check the three drafts and the final card. Stopping after one event must prevent the next decoder call.
 
+For the [local Ollama example](examples/streaming/README.md#check-a-short-answer-from-a-local-model), test a draft that reports a length limit. Close the request before showing those words. Check both a stalled server and a normal stop in the same read.
+
 ### Mix languages at module boundaries
 
 [Python, Java and C#](examples/managed/README.md) share the price rule on Linux. Run the [Python](examples/managed/README.md#check-the-python-caller-on-one-computer), [Java](examples/managed/README.md#check-the-java-caller-on-one-computer) and [C# checks](examples/managed/README.md#check-the-c-app-on-one-computer) on Windows x64 and macOS with a matching native library. Check invalid input, ABI errors and a successful call after failure before adding another signature.
