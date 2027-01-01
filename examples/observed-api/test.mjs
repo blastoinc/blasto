@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { channel } from 'node:diagnostics_channel'
 import { test } from 'node:test'
 import { compare, settings, summary, verify } from './benchmark.mjs'
 import { exchange, listen, market } from './local.mjs'
@@ -283,6 +284,7 @@ test('native one and four thread trials alternate and verify every answer', asyn
   const report = await compare(['24', '4', '2'])
   assert.deepEqual(report.trials.map(x => x.threads), [1, 4, 4, 1])
   assert.deepEqual(report.totals.map(x => x.count), [48, 48])
+  assert.ok([...report.trials, ...report.totals].every(s => !('byStatus' in s)))
   assert.match(report.executableSha256, /^[a-f0-9]{64}$/)
   for (const sample of [...report.trials, ...report.totals]) {
     assert.ok(sample.p50Ms <= sample.p95Ms && sample.p95Ms <= sample.p99Ms)
@@ -302,4 +304,59 @@ test('compare the same prices on one Blasto worker and a separate Node server', 
   })
   assert.match(report.nodeSourceSha256, /^[a-f0-9]{64}$/)
   assert.match(report.executableSha256, /^[a-f0-9]{64}$/)
+})
+
+test('mixed trials keep the two latency distributions separate', () => {
+  const options = { requests: 1000, concurrency: 16, pairs: 4, mixed: true }
+  assert.deepEqual(settings(['--mixed']), options)
+  assert.deepEqual(settings(['--mixed', '20000', '64', '4']),
+    { ...options, requests: 20000, concurrency: 64 })
+  for (const args of [['6', '1'], ['9', '2'], ['20000', '1', '6'], ['--mixed'], ['8', '--node']]) {
+    assert.throws(() => settings(['--mixed', ...args]))
+  }
+  // The invalid quantities bookend each group of eight, even across trials.
+  const times = [104, 6, 5, 4, 3, 2, 1, 102, 101, 7, 8, 9, 10, 11, 12, 103]
+  const result = summary(times, 200, true)
+  assert.deepEqual(result.byStatus, {
+    200: { count: 12, p50Ms: 6, p95Ms: 12, p99Ms: 12 },
+    400: { count: 4, p50Ms: 102, p95Ms: 104, p99Ms: 104 },
+  })
+  assert.equal(result.requestsPerSecond, 80)
+  assert.equal(result.p50Ms, 8)
+  assert.equal(times[0], 104)
+})
+
+test('time accepted and rejected orders on native workers and Node', async () => {
+  for (const args of [['--mixed'], ['--node', '--mixed'], ['--mixed', '--node']]) {
+    const replies = channel('http.client.response.finish')
+    const counts = new Map()
+    const countReply = ({ response }) => {
+      const status = response.statusCode
+      counts.set(status, (counts.get(status) ?? 0) + 1)
+    }
+    replies.subscribe(countReply)
+    let report
+    try {
+      report = await compare([...args, '24', '3', '2'])
+    } finally {
+      replies.unsubscribe(countReply)
+    }
+    // Two preflights (6 + 2 each), four warmups (5 + 1 each) and
+    // four measured trials (18 + 6 each). Count actual HTTP replies.
+    assert.deepEqual(Object.fromEntries(counts), { 200: 104, 400: 32 })
+    assert.equal(report.options.mixed, true)
+    assert.equal(report.options.warmup, 6)
+    assert.deepEqual(report.trials.map(x => x.server ?? x.threads),
+      args.includes('--node') ? ['blasto', 'node', 'node', 'blasto'] : [1, 4, 4, 1])
+    for (const sample of [...report.trials, ...report.totals]) {
+      const { count, byStatus } = sample
+      assert.equal(count, sample.pair ? 24 : 48)
+      assert.equal(byStatus[200].count, count * 3 / 4)
+      assert.equal(byStatus[400].count, count / 4)
+      for (const group of Object.values(byStatus)) {
+        assert.ok(group.p50Ms > 0 && group.p50Ms <= group.p95Ms && group.p95Ms <= group.p99Ms)
+      }
+    }
+  }
+  await assert.rejects(compare(['--node', '--node']), /Use 6/)
 })

@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "market-benchmark",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Time local market orders and check every price or rejection before counting it.",
+  "runtime": ["Node.js client", "Blasto market server", "Optional Node.js market server"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Without --mixed, time only valid orders and keep the existing report fields."]
+  },
+  "invariants": [
+    { "id": "verify", "rule": "Before timing each server, check zero through seven bags. Expect HTTP 200 with 125 cents per bag for one through six and HTTP 400 with invalid_request for zero and seven. Check the status, JSON content type and response bytes for every request. Stop on a mismatch.", "severity": "must" },
+    { "id": "pairs", "rule": "Compare one and four Blasto workers or use --node to compare one worker with Node.js. Alternate the first server across an even number of pairs. Keep the same request order and client count on both sides. Exclude startup, preflight and warmup from reported samples.", "severity": "must" },
+    { "id": "mix", "rule": "With --mixed, require a multiple of eight requests per trial. Schedule zero through seven bags in each cycle. Each measured group of eight includes six prices and two rejections. Keep the limit of 100000 timed requests per server.", "severity": "must" },
+    { "id": "latency", "rule": "Report combined throughput and nearest-rank p50, p95 and p99 in milliseconds. In mixed mode include counts and latency percentiles for HTTP 200 and 400 separately. Compute each total from all measured samples for that server.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

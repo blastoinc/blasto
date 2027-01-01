@@ -204,3 +204,45 @@ Node.js led three pairs and Blasto led one. Individual trials ranged
 from 1,003 to 2,529 requests/s on this shared host. Compare the servers
 within the same run. The earlier thread comparison ran under different
 load. These numbers include the client and the cost of opening a connection.
+
+## Time prices and rejected orders together
+
+Three bags cost 375 cents. Seven bags get a rejection. To time both
+kinds of reply, add `--mixed` to either comparison. Build the release
+server first and run from `examples/observed-api`.
+
+```sh
+node benchmark.mjs --mixed 1000 16 4
+node benchmark.mjs --node --mixed 1000 16 4
+```
+
+Use a multiple of eight requests per trial. Each group asks for zero
+through seven bags in that order. The six valid orders return HTTP 200.
+Zero and seven return HTTP 400. Every response must match the
+[market rules](benchmark.blastospec). Without `--mixed`, only valid
+orders enter the timings.
+
+In each trial, look for 750 prices and 250 rejections under `byStatus`.
+Each server's totals show 3,000 prices and 1,000 rejections. The 95th
+percentile tells you how long it took to get 95% of those replies.
+The totals use all recorded times for that server. Requests per second
+includes both kinds of reply.
+
+### One mixed run on a shared host
+
+All 16,000 timed replies matched across the two commands above. The run
+used the market at `381a3f1`, Node 24.22.3 and Rust 1.88.0 on Linux
+6.18.64 x64, Intel Xeon Platinum 8573C. The release executable digest
+began with `9f9ddcc6594b` and the Node source digest with `117566d86aab`.
+
+| Comparison | Server | Requests/s | Price p95 ms | Rejection p95 ms |
+| --- | --- | ---: | ---: | ---: |
+| Threads | Blasto, one worker | 3,255 | 9.7 | 10.1 |
+| Threads | Blasto, four workers | 2,997 | 8.4 | 8.5 |
+| Node.js | Blasto, one worker | 4,020 | 8.3 | 8.2 |
+| Node.js | Node.js | 4,527 | 6.8 | 7.1 |
+
+Each thread count led in two pairs. Node.js led in three pairs and
+Blasto led in one. The same one-worker executable varied from 3,255 to
+4,020 requests/s between comparisons. Compare results within each pair
+and repeat on an idle host before choosing a server.

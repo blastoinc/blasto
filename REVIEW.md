@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Time a rejected market order
+
+The [mixed benchmark](examples/observed-api/README.md#time-prices-and-rejected-orders-together) checks six prices and two rejected orders in every cycle. It keeps separate latency samples for HTTP 200 and 400 and reports the overall request rate. The original comparisons still time only prices.
+
+The [tests](examples/observed-api/test.mjs) count HTTP replies independently of the report. Both comparisons matched all 16,000 timed responses on a shared Linux host. One and four workers each led two pairs. Node.js led three pairs against one Blasto worker. The local client opens a new connection for every request and shares the host with the servers. Repeat on an idle host with your own workload.
+
 ## Count guests from a file
 
 The [guest counter](tools/browser-dom/README.md#count-guests-from-a-file) passes the selected file's text to a Blasto helper on the device. The binding checks every input before opening any file. It reads one file per picker and skips the calculation if a newer choice arrives first. The read itself can finish in the background.
