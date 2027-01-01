@@ -3,21 +3,30 @@
 const owned = new WeakSet()
 const validName = name => typeof name === 'string' && name !== 'then' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
 
-export function connect(worker, { timeoutMs = 30000 } = {}) {
+export function connect(worker, { timeoutMs = 30000, signal } = {}) {
   if (!(worker instanceof Worker) || owned.has(worker)) {
     throw new TypeError('Pass a new dedicated Worker to connect')
   }
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2147483647) {
     throw new RangeError('Expected a positive worker timeout in milliseconds up to 2147483647')
   }
+  // A separate signal keeps another listener on the caller's signal from
+  // stopping delivery. Older browsers can listen to the original directly.
+  const cancellation = signal !== undefined && AbortSignal.any ? AbortSignal.any([signal]) : signal
+  if (cancellation !== undefined && !(cancellation instanceof AbortSignal)) {
+    throw new TypeError('Expected an AbortSignal')
+  }
   owned.add(worker)
-  let stopped
+  let stopped = false
+  let reason
   let next = 0
   const pending = new Map()
 
   function stop(error) {
     if (stopped) return
-    stopped = error
+    stopped = true
+    reason = error
+    cancellation?.removeEventListener('abort', cancel)
     worker.removeEventListener('error', failed)
     worker.removeEventListener('messageerror', unreadable)
     worker.removeEventListener('message', reply)
@@ -27,6 +36,10 @@ export function connect(worker, { timeoutMs = 30000 } = {}) {
       call.reject(error)
     }
     pending.clear()
+  }
+
+  function cancel() {
+    if (cancellation.aborted) stop(cancellation.reason)
   }
 
   function failed(event) {
@@ -49,7 +62,7 @@ export function connect(worker, { timeoutMs = 30000 } = {}) {
 
   function request(name, args) {
     return new Promise((resolve, reject) => {
-      if (stopped) return reject(stopped)
+      if (stopped) return reject(reason)
       if (pending.size >= 128) return reject(new RangeError('Too many pending Blasto calls'))
       const id = next++
       const timer = setTimeout(() => stop(new Error('Blasto worker timed out')), timeoutMs)
@@ -67,7 +80,10 @@ export function connect(worker, { timeoutMs = 30000 } = {}) {
   worker.addEventListener('error', failed)
   worker.addEventListener('messageerror', unreadable)
   worker.addEventListener('message', reply)
+  if (cancellation?.aborted) cancel()
+  else cancellation?.addEventListener('abort', cancel)
   const ready = request(null, []).then(names => {
+    if (stopped) throw reason
     if (!Array.isArray(names) || !names.length || !names.every(validName)) {
       throw new Error('Invalid Blasto worker exports')
     }

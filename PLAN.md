@@ -751,6 +751,8 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 
 The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use the same Wasm module as [React, Vue, Svelte and Next.js](examples/frameworks/README.md). Check each production build in Chromium, Firefox and WebKit. A missing or stalled Wasm download should disable the slider until a successful reload. The [Next.js server](examples/frameworks/README.md#build-the-server-with-turbopack) can use webpack or Turbopack for [live edits](examples/frameworks/README.md#edit-with-turbopack) and production. Keep checking recovery after a broken or missing import with both bundlers. The [Next.js client](examples/frameworks/README.md#export-the-nextjs-client-with-turbopack) supports [live edits](examples/frameworks/README.md#edit-the-slider-with-turbopack) and static exports with either bundler. Check a new tab and an existing tab while a helper is missing. Repeat the keyboard and touch checks on Safari and physical devices.
 
+[Cancel a dedicated browser worker](tools/browser-worker/README.md#cancel-a-seating-calculation) when the guest leaves the page. Check cancellation before loading, while loading and with all 128 calls waiting. Keep the original reason on later calls and leave a second worker running.
+
 ### Build React components with a Blasto calculation
 
 In the source preview, the [React lunch special](examples/react-quote/README.md#choose-a-lunch-special) sends two Boolean fields to the v2 menu. Check all four combinations, retry with the same choices and change one box while a suggestion is pending. The latest dish must stay visible when the old reply arrives.

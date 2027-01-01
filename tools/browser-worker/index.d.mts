@@ -9,7 +9,11 @@ export type WorkerMethods<T> = {
 /** Pass the generated BlastoExports as T. This takes ownership of the worker. */
 export declare function connect<T extends object = Record<string, (...args: unknown[]) => unknown>>(
   worker: Worker,
-  options?: { timeoutMs?: number },
+  options?: {
+    timeoutMs?: number
+    /** Abort the entire worker, including loading and all pending calls. */
+    signal?: AbortSignal
+  },
 ): {
   readonly ready: Promise<WorkerMethods<T>>
   dispose(): void

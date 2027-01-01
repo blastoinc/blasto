@@ -6,7 +6,11 @@ import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
-import { chromium } from 'playwright'
+import { chromium, firefox, webkit } from 'playwright'
+
+const engines = { chromium, firefox, webkit }
+const engine = process.env.BLASTO_WORKER_BROWSER ?? 'chromium'
+assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
 
 for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle in a dedicated module worker`, { timeout: 180000 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'blasto-worker-'))
@@ -26,7 +30,12 @@ for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle i
   writeFileSync(join(dir, 'example.mts'), `
     import type { BlastoExports } from './kit/blasto.mjs'
     import { connect } from './index.mjs'
-    const worker = connect<BlastoExports>(new Worker('./worker.mjs', { type: 'module' }))
+    const controller = new AbortController()
+    const worker = connect<BlastoExports>(new Worker('./worker.mjs', { type: 'module' }), {
+      signal: controller.signal,
+    })
+    // @ts-expect-error Pass the signal, not its controller.
+    connect(new Worker('./worker.mjs'), { signal: controller })
     const api = await worker.ready
     const count: Promise<number> = api.nextCount(4)
     const id: Promise<bigint> = api.identity(3n)
@@ -68,10 +77,59 @@ for (const mode of ['fresh', 'persistent']) test(`use a ${mode} browser bundle i
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => server.close())
-  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+  const browser = await engines[engine].launch({
+    executablePath: process.env[engine.toUpperCase() + '_PATH'],
+    ...(engine === 'chromium' && { chromiumSandbox: true }),
+  })
+  t.diagnostic(engine + ' ' + browser.version())
   t.after(() => browser.close())
   const page = await browser.newPage()
   await page.goto('http://127.0.0.1:' + server.address().port)
+  const cancelled = await page.evaluate(async () => {
+    const { connect } = await import('./index.mjs')
+    const worker = (name = 'worker') => new Worker('./' + name + '.mjs', { type: 'module' })
+    const rejectsWith = (promise, reason) => promise.then(() => false, error => error === reason)
+    const before = new AbortController()
+    before.abort(new Error('Left the page'))
+    const unused = worker()
+    let sent = 0
+    const post = unused.postMessage.bind(unused)
+    unused.postMessage = (...args) => { sent++; post(...args) }
+    const early = connect(unused, { signal: before.signal })
+    const skipped = await rejectsWith(early.ready, before.signal.reason)
+
+    const loading = new AbortController()
+    const boot = connect(worker('silent'), { signal: loading.signal })
+    loading.abort()
+    const interrupted = await rejectsWith(boot.ready, loading.signal.reason)
+
+    const thread = worker()
+    const controller = new AbortController()
+    try {
+      connect(thread, { signal: controller })
+      throw new Error('Accepted an invalid signal')
+    } catch (error) {
+      if (!(error instanceof TypeError)) throw error
+    }
+    // Bad options did not take ownership. One signal stops this client only.
+    const active = connect(thread, { signal: controller.signal })
+    const other = connect(worker())
+    const [api, sibling] = await Promise.all([active.ready, other.ready])
+    const first = await api.nextCount(4)
+    const waiting = Array.from({ length: 128 }, (_, n) => api.nextCount(n))
+    const full = await api.nextCount(1).then(() => false, error => error instanceof RangeError)
+    controller.abort(null)
+    active.dispose()
+    waiting.push(api.nextCount(2))
+    const stopped = await Promise.all(waiting.map(call => rejectsWith(call, null)))
+    const unaffected = await sibling.nextCount(6)
+    other.dispose()
+    return { sent, skipped, interrupted, first, full, stopped: stopped.filter(Boolean).length, unaffected }
+  })
+  assert.deepEqual(cancelled, {
+    sent: 0, skipped: true, interrupted: true, first: 5, full: true, stopped: 129, unaffected: 7,
+  })
+
   const results = await page.evaluate(async () => {
     const { connect, serve } = await import('./index.mjs')
     const worker = (file = 'worker') => new Worker('./' + file + '.mjs', { type: 'module' })
