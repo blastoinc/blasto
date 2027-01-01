@@ -179,12 +179,49 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   await route.continue()
   await aborted
 
+  // Submit from a field, then use only the keyboard to cancel and retry.
+  const cancel = page.getByRole('button', { name: 'Cancel' })
+  const focused = locator => locator.evaluate(element => document.activeElement === element)
+  const before = posts.length
+  const held = Promise.withResolvers()
+  await page.route(endpoint, route => held.resolve(route), { times: 1 })
+  await name.press('Enter')
+  const pending = await held.promise
+  await expect('Getting quote')
+  assert.ok(await focused(cancel), 'Enter in a field should focus Cancel')
+  const cancelled = page.waitForEvent('requestfailed', request => request.url() === endpoint)
+  await page.keyboard.press('Space')
+  await expect('Request cancelled.')
+  assert.ok(await focused(get), 'Cancel should return focus to Get quote')
+  assert.equal(await name.inputValue(), ' <img src=x> ')
+  await pending.continue()
+  await cancelled
+  assert.equal(posts.length, before + 1)
+  await page.keyboard.press('Enter')
+  await expect('$10.50')
+  assert.ok(await focused(get), 'A successful quote should return focus')
+  assert.deepEqual(posts.slice(before), [posts[1], posts[1]])
+
+  // A late reply should leave someone typing in the other form alone.
+  const delayed = Promise.withResolvers()
+  await page.route(endpoint, route => delayed.resolve(route), { times: 1 })
+  await page.keyboard.press('Enter')
+  const later = await delayed.promise
+  await expect('Getting quote')
+  assert.ok(await focused(cancel))
+  await search.fill('tea')
+  await later.continue()
+  await expect('$10.50')
+  assert.ok(await focused(search))
+  assert.equal(await search.inputValue(), 'tea')
+
   await page.route(endpoint, route => route.fulfill({
     headers: { 'Access-Control-Allow-Origin': app.origin },
     json: { quote: { name: 'Guest', cents: '1050' } },
   }), { times: 1 })
-  await get.click()
+  await get.press('Enter')
   await expect('Quote unavailable')
+  assert.ok(await focused(get), 'A failed quote should return focus')
   const dated = {
     ...exposed,
     'Access-Control-Expose-Headers': 'Retry-After, Date',

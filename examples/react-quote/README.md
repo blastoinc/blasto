@@ -72,6 +72,12 @@ npm run check
 
 The form uses `integerLimits('quote', 'query', 'extra')` for the input’s minimum, maximum and validation message. The generated body limit for `guests` comes from `u8`. The form also requires at least one lunch.
 
+## Cancel a quote with the keyboard
+
+Enter a name and press Enter. While the quote is pending, focus moves to **Cancel**. Press Space to cancel. Your entries stay in the form and focus returns to **Get quote**. Press Enter to try again. The local server often answers too quickly to cancel, so the [test](test.mjs) holds a request open for this check.
+
+If you stay on **Cancel**, focus returns to **Get quote** when the server answers or the request fails. If you move to **Find a drink** while waiting, you can keep typing there when the quote arrives.
+
 ## When the menu is busy
 
 If a server asks you to wait nine seconds, the page shows **Menu busy. Try again in 9 seconds.** It keeps your search or quote so you can try it again. The message reports the wait at the time of the reply. The page leaves the buttons available and never resends the request on its own.
@@ -87,7 +93,7 @@ npm test
 
 To reuse an installed Chromium, skip the install and set `CHROMIUM_PATH` to its executable. The [tests](test.mjs) detect a stale client and a renamed response field. Two temporary menus import a price of 600 cents and cap extra charges at 100 and 25 cents. The preview rejects an extra cent over each limit locally. At the limit two lunches cost $13.00 and $12.25 respectively. Both previews leave `menu.ts` alone.
 
-Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds one request for cancellation and supplies a malformed reply before retrying against the native API.
+Chromium uses keyboard input and simulated touch to request real quotes, check the allowed origin, verify omitted and escaped names and reject invalid counts before posting. The test holds requests for cancellation and a late reply. It checks keyboard focus after a retry and a malformed reply.
 
 The tests check that a pasted tab and a control character leave Search disabled and that a valid edit works again. The search checks also regenerate a menu with a four-byte limit. One 🍵 fits. Adding a letter disables the button. One check drops a request and retries the same search. Another holds a request while a second search finishes and checks that the older reply cannot replace the answer.
 
