@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Complete a Set operation in the editor
+
+In [the packing list](examples/pack-a-bag.blasto), `needs.` now offers `isSubsetOf`. The [language server](docs/language/cli.md#see-errors-as-you-type) uses the item type on the Set, or `T` for a constructor with no item type. It reads the same file for a simple helper's result. It skips chains and keeps a declared dotted helper when a name overlaps. It uses the existing catalog for the method descriptions. The two count properties share the same help. The separate `clear` statement is available on a local Set.
+
+[Protocol tests](tests/lsp.rs) check the example, hidden names, incomplete calls and UTF-16 edits. In a separate Linux run all 47 suggestions across four local sets and one function input compiled with sample arguments. The input had seven choices and each local had ten. A first pass offered Map methods to a Set named Map. After the fix, eight different input names gave the same seven choices. The editor replaced just the member in 237 unsaved edits and showed matching help at 30 complete names. A function cannot change a Set it receives. The [extension guide](editors/vscode/README.md#complete-a-name-after-a-dot) gives a manual check. Desktop VS Code and Cursor still need testing.
+
 ## Check that a bag has everything on the list
 
 The [packing example](examples/pack-a-bag.blasto) accepts water and an apple. Leaving out water or adding tea changes the answer to false. The [three comparisons](docs/language/types.md#check-what-is-in-a-bag) borrow the two sets and use the sorted values they already hold. Each returns a Boolean. They require two sets with the same item type. Duplicates count once. A dotted helper or a bound trait method with the same name still runs. Review found that the first parsing pass rejected a local arrow passed to a dotted helper. The parser now waits for the helper signature before deciding whether that argument can be a callback.

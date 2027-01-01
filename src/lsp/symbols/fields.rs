@@ -26,6 +26,7 @@ enum Source {
     Record,
     List,
     Map,
+    Set,
     Entries,
     SomeValue,
     OkValue,
@@ -39,6 +40,14 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
     let ty = at(0);
     match source {
         Source::Record => Some((ty, start + 1)),
+        Source::Set
+            if ty == "Set"
+                && at(1) == "<"
+                && at(2).starts_with(super::identifier)
+                && at(3) == ">" =>
+        {
+            Some((at(2), start + 4))
+        }
         Source::SomeValue if ty == "Option" && at(1) == "<" && at(3) == ">" => {
             Some((at(2), start + 4))
         }
@@ -114,6 +123,36 @@ fn binding<'a>(
     decls: &[Declaration<'a>],
     imports: &[frontend::Import],
 ) -> Option<&'a str> {
+    lookup(prior, name, source, decls, imports).map(|binding| binding.ty)
+}
+
+pub(super) struct Binding<'a> {
+    pub(super) ty: &'a str,
+    pub(super) parameter: bool,
+}
+
+pub(super) fn set_binding<'a>(
+    words: &[Token<'a>],
+    receiver: usize,
+    decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
+) -> Option<Binding<'a>> {
+    lookup(
+        &words[..receiver],
+        words[receiver].text,
+        Source::Set,
+        decls,
+        imports,
+    )
+}
+
+fn lookup<'a>(
+    prior: &[Token<'a>],
+    name: &str,
+    source: Source,
+    decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
+) -> Option<Binding<'a>> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
     let function = &prior[start..];
     let body = function.iter().position(|w| w.text == "{")?;
@@ -163,6 +202,25 @@ fn binding<'a>(
                 return None;
             }
             return helper_result(decls, helper, source, &function[..i], &inputs);
+        }
+        if source == Source::Set
+            && end == ";"
+            && at(i + 1) == "="
+            && at(i + 2) == "new"
+            && at(i + 3) == "Set"
+        {
+            // A constructor without a type argument gets its item type
+            // from a list. Keep T in the help until that type is known.
+            let (item, open) = if at(i + 4) == "(" {
+                ("T", i + 4)
+            } else {
+                record_type(function, i + 3, source)?
+            };
+            if at(open) != "(" || (open == i + 4 && at(open + 1) == ")") {
+                return None;
+            }
+            let close = open + 1 + boundary(&function[open + 1..], &[])?;
+            return (at(close) == ")" && at(close + 1) == ";").then_some(item);
         }
         if matches!(source, Source::Map | Source::Entries)
             && end == ";"
@@ -225,12 +283,13 @@ fn binding<'a>(
         };
         binding(&function[..i - 1], rows, kind, decls, imports)
     };
+    let mut parameter = ty.is_some();
     let mut scopes = Vec::new();
     for i in body..function.len() {
         match at(i) {
-            "{" => scopes.push((i, ty)),
+            "{" => scopes.push((i, ty, parameter)),
             "}" => {
-                ty = scopes.pop()?.1;
+                (_, ty, parameter) = scopes.pop()?;
                 if scopes.is_empty() {
                     return None;
                 }
@@ -241,6 +300,7 @@ fn binding<'a>(
                         // A guard introduces its name only in the success branch.
                         // Resolve the initializer and the fallback in the outer scope.
                         if i >= 3 && at(i - 3) == "if" {
+                            parameter = false;
                             ty = local(i, ")");
                             continue;
                         }
@@ -268,6 +328,7 @@ fn binding<'a>(
                 }
                 // The initializer can still read the previous binding.
                 if boundary(&function[i + 1..], &[";"]).is_some() {
+                    parameter = false;
                     ty = local(i, ";");
                 }
             }
@@ -307,10 +368,12 @@ fn binding<'a>(
     // parameters. Pickup in Pickup.quote and Priced in T extends Priced
     // still refer to their interfaces.
     ty.filter(|t| {
-        !function[..open]
-            .windows(2)
-            .any(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == *t)
+        source == Source::Set
+            || !function[..open]
+                .windows(2)
+                .any(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == *t)
     })
+    .map(|ty| Binding { ty, parameter })
 }
 
 // Find the opening parenthesis paired with the one just before the brace.

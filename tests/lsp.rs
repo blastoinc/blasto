@@ -1581,6 +1581,189 @@ function show(order: Order): string {
 }
 
 #[test]
+fn editor_completes_the_packing_list_and_explains_set_comparisons() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///bag.blasto";
+    let text = include_str!("../examples/pack-a-bag.blasto");
+    open_program(&mut server, uri, text);
+    for name in ["isSubsetOf", "isDisjointFrom"] {
+        let pos = on(uri, text, name);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        let items = items.as_array().unwrap();
+        assert_eq!(items.len(), 10);
+        let item = items.iter().find(|i| i["label"] == name).unwrap();
+        assert_eq!(item["textEdit"]["newText"], name);
+        assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
+        assert_eq!(item["detail"], format!("{name}(Set<string>): boolean"));
+        assert_eq!(item["kind"], 2);
+        let help = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(help["range"], item["textEdit"]["range"]);
+        assert_eq!(help["contents"]["kind"], "plaintext");
+        assert_eq!(
+            help["contents"]["value"],
+            format!(
+                "{}\n\n{}",
+                item["detail"].as_str().unwrap(),
+                item["documentation"].as_str().unwrap()
+            )
+        );
+        assert!(server.request(4, "textDocument/definition", pos).is_null());
+    }
+}
+
+#[test]
+fn editor_limits_set_changes_to_locals_and_restores_the_outer_binding() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///sets.blasto";
+    let text = r#"function list(n: u32): Set<u8> { return new Set<u8>(); }
+function read(bag: Set<string>): void {
+    bag.before;
+    if (true) {
+        const bag = list(Math.max(1, 2));
+        bag.local;
+    }
+    bag.after;
+    const marked: Set<u32> = new Set();
+    marked.size;
+    const words = new Set(["Tea", "Water"]);
+    console.log("🍵", words.haxx);
+    const fresh = new Set<string>();
+    fresh.
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    for (site, ty, mutable) in [
+        ("before;", "string", false),
+        ("after;", "string", false),
+        ("local;", "u8", true),
+        ("size;", "u32", true),
+        ("xx);", "T", true),
+        ("fresh.\n", "string", true),
+    ] {
+        let mut pos = on(uri, text, site);
+        if site == "fresh.\n" {
+            pos["position"]["character"] = json!("    fresh.".len());
+        }
+        let reply = server.request(2, "textDocument/completion", pos);
+        let items = reply.as_array().unwrap();
+        assert_eq!(items.len(), if mutable { 10 } else { 7 }, "{site} {reply}");
+        for name in ["clear", "add", "delete"] {
+            assert_eq!(items.iter().any(|i| i["label"] == name), mutable, "{site}");
+        }
+        for property in ["size", "length"] {
+            let item = items.iter().find(|i| i["label"] == property).unwrap();
+            assert_eq!(item["kind"], 10);
+            assert_eq!(item["detail"], format!("{property}: u32"));
+        }
+        let has = items.iter().find(|i| i["label"] == "has").unwrap();
+        assert_eq!(has["detail"], format!("has({ty}): boolean"));
+        if site == "xx);" {
+            let start = on(uri, text, "haxx")["position"].clone();
+            let end = on(uri, text, ");\n    const fresh")["position"].clone();
+            assert_eq!(
+                has["textEdit"],
+                json!({"range":{"start":start,"end":end},"newText":"has"})
+            );
+        }
+    }
+}
+
+#[test]
+fn set_inputs_named_like_catalog_types_only_offer_read_operations() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///names.blasto";
+    let text = r#"function read(Set: Set<string>, Map: Set<u32>, array: Set<u8>): void {
+    console.log(Set.size);
+    console.log(Map.length);
+    console.log(array.values().length);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for site in ["size);", "length);", "values()"] {
+        let reply = server.request(2, "textDocument/completion", on(uri, text, site));
+        let items = reply.as_array().unwrap();
+        assert_eq!(items.len(), 7, "{site} {reply}");
+        assert!(items.iter().any(|i| i["label"] == "isSubsetOf"));
+        assert!(items
+            .iter()
+            .all(|i| i["label"] != "add" && i["label"] != "delete"));
+    }
+}
+
+#[test]
+fn editor_keeps_dotted_helpers_and_skips_ambiguous_set_receivers() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///scope.blasto";
+    let text = r#"function bag.has(n: u32): u32 { return n; }
+function size(): boolean { return false; }
+function load(): Set<string> { return new Set<string>(); }
+function main(): void {
+    const bag = new Set(["Tea"]);
+    bag.has(1);
+    bag.size;
+    const other = new Set<u32>();
+    if (true) { const other = 2; other.hidden; }
+    other.visible;
+    const rows = new Set(["Tea"]).values();
+    rows.chained;
+    const load = (n: u32): u32 => n;
+    const amount = load(1);
+    amount.shadow;
+    order.other.nested;
+    for (const other of rows) other.item;
+    rows.map(other => other.callback);
+    const many: Set<string>[] = [];
+    many.list;
+}
+function testScope(): void { other.closed; }"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    for site in [
+        "hidden;",
+        "chained;",
+        "shadow;",
+        "nested;",
+        "item;",
+        "callback)",
+        "list;",
+        "closed;",
+    ] {
+        let reply = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(reply, json!([]), "{site}");
+    }
+    let visible = server.request(3, "textDocument/completion", on(uri, text, "visible;"));
+    assert_eq!(visible.as_array().unwrap().len(), 10);
+    let pos = on(uri, text, "has(1)");
+    let reply = server.request(4, "textDocument/completion", pos.clone());
+    let names = reply
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["filterText"] == "has")
+        .collect::<Vec<_>>();
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[0]["label"], "bag.has");
+    let help = server.request(5, "textDocument/hover", pos);
+    assert!(help["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .contains("function bag.has"));
+    let size = server.request(6, "textDocument/hover", on(uri, text, "size;"));
+    assert!(size["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .starts_with("size: u32"));
+}
+
+#[test]
 fn editor_finds_both_market_order_fields() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
