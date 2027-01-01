@@ -15,7 +15,7 @@ fn embedded_projects_work_outside_the_checkout() {
         String::from_utf8(output.stdout).unwrap()
     };
     let names = [
-        "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte",
+        "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte", "next",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -90,6 +90,43 @@ fn embedded_projects_work_outside_the_checkout() {
             .success());
         assert_eq!(fs::read_to_string(app).unwrap(), "Keep my component");
     }
+    let created = run(".", &["create", "Next app", "--template", "next"]);
+    assert!(created.contains("npm ci --ignore-scripts"));
+    let next = root.join("Next app");
+    for file in [
+        "README.md",
+        "package.json",
+        "package-lock.json",
+        "next.config.mjs",
+        "app/page.jsx",
+        "app/form.css",
+        "app/api/seating/route.js",
+        "app/style.css",
+        "blasto/LICENSE",
+        "app/layout.jsx",
+        "app/seating.js",
+        "blasto/build.mjs",
+        "blasto/loader.cjs",
+    ] {
+        assert!(next.join(file).is_file(), "{file}");
+    }
+    let ignored = fs::read_to_string(next.join(".gitignore")).unwrap();
+    for fresh in ["node_modules", ".next", ".build-*"] {
+        assert!(!next.join(fresh).exists());
+        assert!(ignored.contains(fresh));
+    }
+    assert!(!next.join("vite.config.mjs").exists());
+    assert_eq!(run("Next app", &["run"]), "Two rows\n");
+    let route = next.join("app/api/seating/route.js");
+    fs::write(&route, "Keep my route").unwrap();
+    assert!(!Command::new(env!("CARGO_BIN_EXE_blasto"))
+        .current_dir(&root)
+        .args(["new", "--template", "next", "Next app"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert_eq!(fs::read_to_string(route).unwrap(), "Keep my route");
     let bad = Command::new(env!("CARGO_BIN_EXE_blasto"))
         .current_dir(&root)
         .args(["new", "bad", "--template", "missing"])

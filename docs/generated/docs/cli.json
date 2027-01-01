@@ -770,11 +770,12 @@
         "blasto create seating --template browser",
         "blasto create planner --template react",
         "blasto create workshop --template vue",
-        "blasto create studio --template svelte"
+        "blasto create studio --template svelte",
+        "blasto create planner --template next"
       ],
       "flags": [
         {
-          "description": "Start from a named project, such as browser, react, vue or svelte.",
+          "description": "Start from a named project, such as browser, react, vue, svelte or next.",
           "name": "--template"
         },
         {
