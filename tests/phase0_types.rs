@@ -1729,6 +1729,30 @@ function main(): void {}"#,
 }
 
 #[test]
+fn bytes_are_not_list_arguments_even_when_the_program_uses_nested_lists() {
+    rejected(
+        r#"trait Rate { cost(weights: u8[]): u32; }
+function price<T extends Rate>(van: T, data: bytes): u32 {
+    return van.cost(data);
+}
+function main(): void {}"#,
+        3,
+        "compile",
+        "expected a list argument, not `bytes`",
+    );
+    rejected(
+        r#"function cost(weights: u8[]): u32 { return weights.length; }
+function price(data: bytes, rows: u8[][]): u32 {
+    return cost(data);
+}
+function main(): void {}"#,
+        3,
+        "compile",
+        "expected a list argument, not `bytes`",
+    );
+}
+
+#[test]
 fn trait_errors_show_the_expected_signature_and_call_size() {
     rejected(
         "trait Rate { price(item: u32, rush: boolean): u32; }\ninterface Van implements Rate { fee: u32; }\nfunction Van.price(x: Van, rush: boolean, count: u32): u32 { return count; }\nfunction main(): void {}",

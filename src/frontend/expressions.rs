@@ -99,6 +99,15 @@ impl<'a> Parser<'a> {
         }
     }
 
+    // Accept owned and borrowed lists without converting bytes to u8[].
+    pub(super) fn list_argument(&self, value: String) -> String {
+        if self.uses.nested && self.owned {
+            format!("BlastoListArgument::list_argument(&({value}))")
+        } else {
+            value
+        }
+    }
+
     /// Read a list from inside another value as a view.
     pub(super) fn nested_view(&self, value: String) -> String {
         if self.uses.nested && self.owned {
@@ -1078,7 +1087,7 @@ impl<'a> Parser<'a> {
                 if is(|sig| &sig.borrow) {
                     Self::record_argument(arg, source)
                 } else if is(|sig| &sig.lists) {
-                    self.nested_view(arg)
+                    self.list_argument(arg)
                 } else if is(|sig| &sig.open) {
                     self.stored(arg)
                 } else {

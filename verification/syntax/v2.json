@@ -4967,6 +4967,18 @@
       "line": 2
     },
     {
+      "name": "reject-trait-bytes-as-list",
+      "source": [
+        "trait Rate { cost(weights: u8[]): u32; }",
+        "function price<T extends Rate>(van: T, data: bytes): u32 {",
+        "    return van.cost(data);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
       "name": "reject-trait-list-call-type",
       "source": [
         "trait Rate { cost(weights: u32[]): u32; }",

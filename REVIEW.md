@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 The [box example](examples/box-rates.blasto) can charge per box. To charge by weight, [pass a list](docs/language/types.md#pass-a-list-of-parcel-weights) to the same method on two different records. In [parcel rates](examples/parcel-rates.blasto), pickup and delivery read the same list. A method can also read a list returned by a helper.
 
-Native, WASI and a local Worker agreed on 34 quotes for orders of up to 1,024 parcels. The [compiler tests](tests/phase0_types.rs) check list literals, caller changes and a wrong item type. Trait methods still return scalars. Keep traits private in the entry file.
+Native, WASI and a local Worker agreed on 34 quotes for orders of up to 1,024 parcels. The [compiler tests](tests/phase0_types.rs) check list literals, caller changes and a wrong item type. A raw `bytes` value cannot stand in for `u8[]` at a method or helper call. Trait methods still return scalars. Keep traits private in the entry file.
 
 ## Read the words from a streaming reply
 

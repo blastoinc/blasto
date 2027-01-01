@@ -70,3 +70,32 @@ fn blasto_pairs<T: BlastoItem>(first: &[T], second: &[T]) -> BlastoList<BlastoLi
     let pairs = first.iter().zip(second);
     blasto_collect(pairs.map(|(a, b)| BlastoList::from_items(&[a.clone(), b.clone()])))
 }
+
+// Only lists are valid arguments for a list parameter. The general indexing
+// view also accepts bytes because Vec<u8> dereferences to a slice.
+#[diagnostic::on_unimplemented(message = "expected a list argument")]
+trait BlastoListArgument {
+    type Item;
+    fn list_argument(&self) -> &[Self::Item];
+}
+
+impl<T> BlastoListArgument for &[T] {
+    type Item = T;
+    fn list_argument(&self) -> &[T] {
+        self
+    }
+}
+
+impl<T, const N: usize> BlastoListArgument for &[T; N] {
+    type Item = T;
+    fn list_argument(&self) -> &[T] {
+        &self[..]
+    }
+}
+
+impl<T: BlastoItem> BlastoListArgument for BlastoList<T> {
+    type Item = T;
+    fn list_argument(&self) -> &[T] {
+        self
+    }
+}

@@ -289,7 +289,7 @@ impl<'a> Parser<'a> {
         let mut args = vec![format!("&v_{receiver}")];
         args.extend(inputs.into_iter().zip(lists).map(|((value, _), list)| {
             if list {
-                self.nested_view(value)
+                self.list_argument(value)
             } else {
                 value
             }
