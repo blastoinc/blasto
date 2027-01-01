@@ -16,7 +16,11 @@ let modulePromise
 export async function seating(guests) {
   modulePromise ??= load().catch(error => {
     modulePromise = undefined
-    throw error
+    if (process.env.NODE_ENV !== 'production') throw error
+    console.error('Could not load the seating rule. Check the server package and program.wasm.')
+    return null
   })
-  return (await modulePromise).seating(guests)
+  // Only a failed load offers a retry. Let errors in the calculation surface.
+  const rule = await modulePromise
+  return rule === null ? null : rule.seating(guests)
 }
