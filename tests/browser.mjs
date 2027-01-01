@@ -147,6 +147,34 @@ function main(): void { console.log("shop-example-main"); }`
     await assert.rejects(Blasto.load(invalid), TypeError)
   }
 
+  // Bundlers can identify the module by a file URL while the browser
+  // receives a root-relative asset path. Keep the page's port as well.
+  const location = globalThis.location
+  try {
+    globalThis.location = new URL('https://shop.test:8443/tickets/')
+    const path = '/_next/static/media/price.wasm'
+    const asset = new URL(path, globalThis.location)
+    for (const input of [path, asset, asset.href]) {
+      const urls = []
+      globalThis.fetch = async (url, options) => {
+        assert.equal(options.mode, 'same-origin')
+        assert.equal(options.redirect, 'error')
+        urls.push(url.href)
+        return new Response(bytes)
+      }
+      assert.equal((await Blasto.load(input)).seating(4), 5)
+      assert.deepEqual(urls, [asset.href])
+    }
+    globalThis.fetch = noNetwork
+    for (const invalid of ['//other.test/shop.wasm', '//shop.test/shop.wasm',
+      '//user@shop.test:8443/shop.wasm', sibling]) {
+      await assert.rejects(Blasto.load(invalid), TypeError)
+    }
+  } finally {
+    if (location === undefined) delete globalThis.location
+    else globalThis.location = location
+  }
+
   // The original entry point would trap. Calling the selected helper must never run it.
   const yes = await build('open', `function open(flag: boolean): boolean { return flag; }
 function fail(n: u32): u32 { return 1 / n; }

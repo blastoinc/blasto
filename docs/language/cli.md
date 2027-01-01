@@ -842,7 +842,7 @@ Keep callbacks synchronous, short and free of side effects. The host runs them o
 
 - In 0.5.0, keep browser code in a file without routes. Keep `main` for command-line use or leave it empty. The compiler checks it and the browser skips it. Choose one helper that returns a value with `--function`. The name `then` is reserved for JavaScript promises.
 - Treat browser files and results as public. Keep secrets, permission checks and final decisions on the server. See the [browser example](https://github.com/blastoinc/blasto/tree/main/examples/browser).
-- `await Blasto.load()` looks for `program.wasm` beside `blasto.mjs`. You can pass a same-origin URL string or `URL` object. In Node.js, pass a precompiled `WebAssembly.Module`. Load only reviewed files from fixed locations. Never let a visitor choose the program or its URL.
+- `await Blasto.load()` looks for `program.wasm` beside `blasto.mjs`. You can pass a same-origin URL string or `URL` object. In the source preview after 0.8.0, a root-relative path such as `/seat-kit/program.wasm` uses the page’s origin even when the bundler gives the JavaScript module a file URL. In Node.js, pass a precompiled `WebAssembly.Module`. Load only reviewed files from fixed locations. Never let a visitor choose the program or its URL.
 - Call `shop.seating(5)` without `await`. Calls run synchronously. By default each gets a fresh WebAssembly instance. Long calculations can block the page. Failed loads reject the promise and failed calls throw an error.
 - `seating` is a method on the JavaScript object. The generated module passes WASI arguments to the compiled program and reads its printed result. The Wasm file has no direct `seating` export.
 
