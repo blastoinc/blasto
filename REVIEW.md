@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the fields in a ticket reply
+
+The [ticket example](examples/ticket-reply.blasto) prints **Seat B costs 375 cents**. The [editor](docs/language/cli.md#see-errors-as-you-type) can follow a named `Option` or `Result` into one arm of a match. The [field lookup](src/lsp/symbols/fields.rs) reads the type at the match header. It uses the record in `Some`, `Ok` or `Err` for the guard and the answer. A closing brace ends a statement arm even when the comma is left out.
+
+The [protocol tests](tests/lsp.rs) check completion, hover, definition, references and rename. They include nested matches, a name shared with an outer variable and a custom type called `Option`. The [language rules](spec/language.blastospec) cover simple type arguments. A call inside the match header and nested type arguments are outside this lookup.
+
 ## Read the server's retry time
 
 The [generated client](tools/http-client/README.md#tell-someone-when-to-try-again) measures the suggested wait on HTTP 429 or 503 using the server's two dates. The [template](tools/http-client/runtime.ts.template) checks that converting each date back to GMT gives exactly the original text. It still accepts whole seconds alone. A missing server clock leaves a date-based wait unknown.

@@ -1,0 +1,35 @@
+interface Ticket {
+    seat: string;
+    cents: u32;
+}
+
+interface Problem {
+    reason: string;
+}
+
+function findSeat(choice: Option<Ticket>): Result<Ticket, Problem> {
+    const missing: Problem = { reason: "Choose a ticket" };
+    return match (choice) {
+        Option.Some(ticket) if (ticket.seat === "") => Result.Err(missing),
+        Option.Some(ticket) => Result.Ok(ticket),
+        Option.None => Result.Err(missing),
+    };
+}
+
+function message(choice: Option<Ticket>): string {
+    const reply = findSeat(choice);
+    return match (reply) {
+        Result.Ok(ticket) if (ticket.cents === 0) => `Free seat ${ticket.seat}`,
+        Result.Ok(ticket) => `Seat ${ticket.seat} costs ${ticket.cents} cents`,
+        Result.Err(problem) => problem.reason,
+    };
+}
+
+test(message(Option.None) === "Choose a ticket");
+test(message(Option.Some({ seat: "", cents: 375 })) === "Choose a ticket");
+test(message(Option.Some({ seat: "A", cents: 0 })) === "Free seat A");
+test(message(Option.Some({ seat: "B", cents: 375 })) === "Seat B costs 375 cents");
+
+function main(): void {
+    console.log(message(Option.Some({ seat: "B", cents: 375 })));
+}

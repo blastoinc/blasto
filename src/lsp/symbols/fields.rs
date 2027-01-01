@@ -10,12 +10,14 @@ pub(super) fn annotation<'a>(
     words: &[Token<'a>],
     receiver: usize,
     decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
 ) -> Option<&'a str> {
     binding(
         &words[..receiver],
         words[receiver].text,
         Source::Record,
         decls,
+        imports,
     )
 }
 
@@ -25,6 +27,9 @@ enum Source {
     List,
     Map,
     Entries,
+    SomeValue,
+    OkValue,
+    ErrValue,
 }
 
 // Return the record name and the end of its type. Callers check the
@@ -34,6 +39,15 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
     let ty = at(0);
     match source {
         Source::Record => Some((ty, start + 1)),
+        Source::SomeValue if ty == "Option" && at(1) == "<" && at(3) == ">" => {
+            Some((at(2), start + 4))
+        }
+        Source::OkValue | Source::ErrValue
+            if ty == "Result" && at(1) == "<" && at(3) == "," && at(5) == ">" =>
+        {
+            let index = if source == Source::OkValue { 2 } else { 4 };
+            Some((at(index), start + 6))
+        }
         Source::List | Source::Entries if at(1) == "[" && at(2) == "]" => Some((ty, start + 3)),
         Source::Map | Source::Entries
             if ty == "Map" && at(1) == "<" && at(3) == "," && at(5) == ">" =>
@@ -74,6 +88,7 @@ fn binding<'a>(
     name: &str,
     source: Source,
     decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
 ) -> Option<&'a str> {
     let start = prior.iter().rposition(|w| w.text == "function")?;
     let function = &prior[start..];
@@ -150,7 +165,7 @@ fn binding<'a>(
             && at(i + 1) == "="
             && map_values(i + 2, end)
         {
-            return binding(&function[..i - 1], at(i + 2), Source::Map, decls);
+            return binding(&function[..i - 1], at(i + 2), Source::Map, decls, imports);
         }
         if source != Source::Record || at(i + 1) == ":" {
             return annotated(i, &["="]);
@@ -195,14 +210,14 @@ fn binding<'a>(
             }
             _ => return None,
         };
-        binding(&function[..i - 1], rows, kind, decls)
+        binding(&function[..i - 1], rows, kind, decls, imports)
     };
     let mut scopes = Vec::new();
     for i in body..function.len() {
         match at(i) {
-            "{" => scopes.push(ty),
+            "{" => scopes.push((i, ty)),
             "}" => {
-                ty = scopes.pop()?;
+                ty = scopes.pop()?.1;
                 if scopes.is_empty() {
                     return None;
                 }
@@ -231,7 +246,7 @@ fn binding<'a>(
                         } else {
                             return None;
                         };
-                        ty = binding(&function[..start], rows, kind, decls);
+                        ty = binding(&function[..start], rows, kind, decls, imports);
                     }
                     continue;
                 }
@@ -248,7 +263,8 @@ fn binding<'a>(
                     return None;
                 }
                 if at(i - 1) == "(" {
-                    ty = callback_item(function, i, decls);
+                    ty = outcome_item(function, i, scopes.last()?.0, decls, imports)
+                        .or_else(|| callback_item(function, i, decls, imports));
                     continue;
                 }
                 // Only the second binding can be a record. A plain pair
@@ -269,7 +285,7 @@ fn binding<'a>(
                     }
                     _ => return None,
                 };
-                ty = binding(&function[..start], rows, kind, decls);
+                ty = binding(&function[..start], rows, kind, decls, imports);
             }
             _ => {}
         }
@@ -284,10 +300,54 @@ fn binding<'a>(
     })
 }
 
+// Resolve the input at the match header, before any arm can shadow it.
+// Only a single named input and a single payload name are unambiguous.
+fn outcome_item<'a>(
+    words: &[Token<'a>],
+    i: usize,
+    brace: usize,
+    decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
+) -> Option<&'a str> {
+    let at = |n: usize| words.get(n).map_or("", |t| t.text);
+    let start = brace.checked_sub(4)?;
+    let header = std::array::from_fn(|n| at(start + n));
+    let ["match", "(", input, ")"] = header else {
+        return None;
+    };
+    let pattern = i.checked_sub(5)?;
+    if !matches!(at(pattern), "{" | "," | "}")
+        || at(i) == "_"
+        || at(i + 1 + usize::from(at(i + 1) == ",")) != ")"
+    {
+        return None;
+    }
+    let wrapper = at(i - 4);
+    let kind = match (wrapper, at(i - 3), at(i - 2)) {
+        ("Option", ".", "Some") => Source::SomeValue,
+        ("Result", ".", "Ok") => Source::OkValue,
+        ("Result", ".", "Err") => Source::ErrValue,
+        _ => return None,
+    };
+    if decls.iter().any(|d| d.name.text == wrapper)
+        || imports
+            .iter()
+            .any(|import| import.names.iter().any(|n| n == wrapper))
+    {
+        return None;
+    }
+    binding(&words[..start], input, kind, decls, imports)
+}
+
 // A single callback parameter gets its type from the named list in
 // rows.map(row => ...). Parentheses and a matching annotation are optional.
 // Look back only as far as the method receiver. Never follow a call chain.
-fn callback_item<'a>(words: &[Token<'a>], i: usize, decls: &[Declaration<'a>]) -> Option<&'a str> {
+fn callback_item<'a>(
+    words: &[Token<'a>],
+    i: usize,
+    decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
+) -> Option<&'a str> {
     let at = |n: usize| words.get(n).map_or("", |t| t.text);
     let (call, annotation) = match at(i + 1) {
         "=" if at(i + 2) == ">" => (i - 1, None),
@@ -307,7 +367,7 @@ fn callback_item<'a>(words: &[Token<'a>], i: usize, decls: &[Declaration<'a>]) -
     {
         return None;
     }
-    let item = binding(&words[..start], at(start), Source::List, decls)?;
+    let item = binding(&words[..start], at(start), Source::List, decls, imports)?;
     annotation.is_none_or(|ty| ty == item).then_some(item)
 }
 
@@ -413,6 +473,19 @@ fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
         return false;
     };
     let end = i + 1 + close;
+    // Statement arms may omit the comma between two blocks. A binding
+    // ends at its own closing brace even when the next arm has no comma.
+    let arrow = if at(end + 1) == "if" && at(end + 2) == "(" {
+        let Some(close) = boundary(&words[end + 3..], &[]) else {
+            return true;
+        };
+        end + 4 + close
+    } else {
+        end + 1
+    };
+    if at(arrow) == "=" && at(arrow + 1) == ">" && at(arrow + 2) == "{" {
+        return boundary(&words[arrow + 3..], &[]).is_none();
+    }
     match at(end) {
         "]" if at(end + 1) == "of" => inside_body(&words[end + 2..]),
         ")" if at(end + 1) == "if" => active(end + 2),
