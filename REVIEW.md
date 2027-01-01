@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a smaller Android price library
+
+The [Android release build](examples/mobile/package.py) drops unused sections and debug data. On Linux x86-64 with Rust 1.93.1, JDK 21 and NDK r28c, the [two-CPU AAR](examples/mobile/README.md#build-an-android-library) measured 2,982,841 bytes before the change, 2,075,949 with unused sections removed and 381,200 after also removing debug data. Both libraries kept the symbol table, the JNI export and 16 KiB load alignment. The Java class, manifest and shrinker rules were unchanged.
+
+The [Linux check](examples/mobile/validation/README.md#check-the-android-package-on-linux) read the two libraries back from the AAR. The packaged Java class passed 606 prices, bounds and recovery with Linux JNI. The host XCTest and five static archive checks passed. The [package tests](examples/mobile/tests/package.py) caught leftover debug data and the [project tests](examples/mobile/validation/test_prepare.py) caught an incorrect CPU in either folder. Android execution, Xcode linking and device tests remain open.
+
 ## Retry a studio note after editing the spaces around it
 
 After a lost receipt and a reply from Owen, adding spaces around Maya’s draft could post a second copy. The [chat page](examples/chat/client.js) now reuses the pending send ID for the same guest and trimmed text. It sends the current draft in full so the [history helper](examples/chat/history.mjs) can still reject a pasted tab.
