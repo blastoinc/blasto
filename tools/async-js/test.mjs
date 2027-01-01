@@ -10,7 +10,7 @@ import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
 import { pathToFileURL } from 'node:url'
 import { chromium, firefox, webkit } from 'playwright'
-import { callHost, streamText, streamTokens } from './index.mjs'
+import { callHost, streamEvents, streamText, streamTokens } from './index.mjs'
 
 const encode = text => new TextEncoder().encode(text)
 const review = (text, done) => ({ text, done, error: '' })
@@ -111,6 +111,86 @@ test('apply the same reply limits to web streams and async iterators', async () 
   }
 })
 
+const eventText = options => streamEvents({ ...options, decode: data => data })
+
+test('read events across every byte split and join data lines before review', async () => {
+  const signal = new AbortController().signal
+  const input = encode('\ufeff: hello\r\nevent: unused\r\rid: 3\ndata:  Hot 🍵\rdata:tea\r\n\r\n' +
+    'event: old\nevent: end\ndata\ndata: .:!\n\n: keep alive\n\n')
+  for (let i = 0; i <= input.length; i++) {
+    const parts = [input.slice(0, i), input.slice(i)]
+    for (const open of [reply(...parts), async function* () { yield* parts }]) {
+      const decoded = []
+      const drafts = []
+      const result = await streamEvents({
+        signal, open, review,
+        decode(data, event) { decoded.push([event, data]); return data },
+        update(draft) { drafts.push(draft.text) },
+      })
+      assert.deepEqual(decoded, [['message', ' Hot 🍵\ntea'], ['end', '\n.:!']])
+      assert.deepEqual(drafts, [' Hot 🍵\ntea', ' Hot 🍵\ntea\n.:!'])
+      assert.deepEqual(result, review(drafts.at(-1), true))
+    }
+  }
+})
+
+test('reject broken event data and limit the input, event count and decoded text', async () => {
+  const signal = new AbortController().signal
+  const read = (input, decode = data => data) =>
+    streamEvents({ signal, open: reply(encode(input)), review, update, decode })
+  const event = 'data: x\n\n'
+  for (const tail of ['data', 'data:', 'data: Tea', 'data: Tea\n', 'data: Tea\r\n: wait']) {
+    await assert.rejects(read(event + tail), /Incomplete/)
+  }
+  await assert.rejects(read(event, null), TypeError)
+  await assert.rejects(read(event, JSON.parse), SyntaxError)
+  for (const bad of [null, 1, '\ud800', '\udc00']) {
+    await assert.rejects(read(event, () => bad), TypeError)
+  }
+  await assert.rejects(eventText({ signal, open: reply(Uint8Array.of(0xf0)), review, update }), TypeError)
+  await assert.rejects(eventText({ signal, open: reply('data'), review, update }), TypeError)
+  const full = '🍵'.repeat(2048)
+  assert.deepEqual(await read(event, () => full), review(full, true))
+  await assert.rejects(read(event.repeat(2), () => full), RangeError)
+  await assert.rejects(read(event, () => '🍵'.repeat(2049)), RangeError)
+  assert.equal((await read(event.repeat(256))).text.length, 256)
+  await assert.rejects(read('data:\n\n'.repeat(257)), RangeError)
+  const padding = ':' + ' '.repeat(8190) + '\n'
+  assert.deepEqual(await read(padding), review('', true))
+  await assert.rejects(read(padding + '\n'), RangeError)
+  const chunks = Array(256).fill(encode(''))
+  assert.deepEqual(await eventText({ signal, open: reply(...chunks), review, update }), review('', true))
+  await assert.rejects(eventText({ signal, open: reply(...chunks, encode('')), review, update }), RangeError)
+})
+
+test('stop before decoding the next event in the same read', async () => {
+  for (const phase of ['decode', 'review', 'update']) {
+    const controller = new AbortController()
+    const failure = new Error(phase)
+    let cancelled = 0
+    const web = new ReadableStream({
+      start(source) { source.enqueue(encode('data: Tea\r\rdata: Late\r\r')) },
+      cancel() { cancelled++ },
+    })
+    const events = []
+    const job = streamEvents({
+      signal: controller.signal, open: () => web,
+      decode(data) {
+        events.push(data)
+        if (phase === 'decode') throw failure
+        return data
+      },
+      review(text) { return { text, error: phase === 'review' ? 'Rejected' : '' } },
+      async update() { await setImmediate(); controller.abort(failure) },
+    })
+    if (phase === 'review') assert.equal((await job).error, 'Rejected')
+    else await assert.rejects(job, error => error === failure)
+    assert.deepEqual(events, ['Tea'])
+    assert.equal(cancelled, 1)
+    assert.equal(web.locked, false)
+  }
+})
+
 async function checkWebStream(run, value) {
   for (const phase of ['open', 'read', 'update', 'rejected', 'thrown', 'sink']) {
     const controller = new AbortController()
@@ -165,6 +245,7 @@ async function checkWebStream(run, value) {
 test('stop web streams on late open, blocked read, blocked update and failed review', async () => {
   await checkWebStream(streamText, encode('Tea'))
   await checkWebStream(streamTokens, 'Tea')
+  await checkWebStream(eventText, encode('data: Tea\r\r'))
 })
 
 const engines = { chromium, firefox, webkit }
@@ -194,6 +275,8 @@ test('load the private packages in Node and play a simulated reply in ' + name, 
   assert.deepEqual(consumer.webTokens, consumer.final)
   assert.deepEqual(consumer.bytes, { text: '🍵 Tea.', error: '' })
   assert.deepEqual(consumer.tokens, consumer.card)
+  assert.deepEqual(consumer.events, consumer.card)
+  assert.deepEqual(consumer.eventDrafts, ['Tea takes ', expected])
   assert.deepEqual(consumer.final, { text: 'Hot tea.', error: '' })
 
   const files = new Map([['/', readFileSync('example/index.html')]])
@@ -201,6 +284,11 @@ test('load the private packages in Node and play a simulated reply in ' + name, 
     files.set('/' + file, readFileSync(join(dir, file)))
   }
   const server = createServer(({ url }, response) => {
+    if (url === '/events') {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream' })
+      response.write('data: {"text":"🍵 "}\r\n\r')
+      return response.end('\ndata: {"text":"Tea."}\n\n')
+    }
     if (!files.has(url)) return response.writeHead(404).end()
     const type = url === '/' ? 'text/html' : url.endsWith('.wasm') ? 'application/wasm' : 'text/javascript'
     response.writeHead(200, { 'Content-Type': type }).end(files.get(url))
@@ -221,7 +309,7 @@ test('load the private packages in Node and play a simulated reply in ' + name, 
   await page.clock.pauseAt(new Date('2026-01-01T01:00:00Z'))
   await page.goto('http://127.0.0.1:' + server.address().port)
   const tokens = await page.evaluate(async () => {
-    const { streamText, streamTokens } = await import('/index.mjs')
+    const { streamEvents, streamText, streamTokens } = await import('/index.mjs')
     const { Blasto } = await import('/kit/blasto.mjs')
     const tea = await Blasto.load()
     const drafts = []
@@ -239,6 +327,14 @@ test('load the private packages in Node and play a simulated reply in ' + name, 
       },
       review: tea.review,
       update(card) { decoded.push(card.text) },
+    })
+    const parts = []
+    const events = await streamEvents({
+      signal: new AbortController().signal,
+      async open(signal) { return (await fetch('/events', { signal })).body },
+      decode(data) { return JSON.parse(data).text },
+      review: tea.review,
+      update(card) { parts.push(card.text) },
     })
     const web = new ReadableStream({
       start(controller) {
@@ -263,12 +359,14 @@ test('load the private packages in Node and play a simulated reply in ' + name, 
       signal: stop.signal, open: () => quiet, review: tea.review,
       update() { throw new Error('unexpected draft') },
     }).then(() => false, error => error === stop.signal.reason)
-    return { drafts, answer, decoded, bytes, shown, card, aborted, cancelled, locked: quiet.locked || web.locked }
+    return { drafts, answer, decoded, bytes, parts, events, shown, card, aborted, cancelled, locked: quiet.locked || web.locked }
   })
   assert.deepEqual(tokens.drafts, ['🍵 ', '🍵 Tea.'])
   assert.deepEqual(tokens.decoded, ['🍵', '🍵 ', '🍵 T', '🍵 Te', '🍵 Tea', '🍵 Tea.'])
   assert.deepEqual(tokens.answer, { text: '🍵 Tea.', error: '' })
   assert.deepEqual(tokens.bytes, tokens.answer)
+  assert.deepEqual(tokens.parts, tokens.drafts)
+  assert.deepEqual(tokens.events, tokens.answer)
   assert.deepEqual(tokens.shown, tokens.drafts)
   assert.deepEqual(tokens.card, tokens.answer)
   assert.equal(tokens.aborted, true)
@@ -338,6 +436,7 @@ async function checkPulls(stream, chunk) {
 test('read strings and bytes on demand and close an early reply', async () => {
   await checkPulls(streamTokens, text => text)
   await checkPulls(streamText, encode)
+  await checkPulls(eventText, text => encode('data: ' + text + '\n\n'))
 })
 
 test('bound string streams by UTF-8 bytes and token count', async () => {
@@ -414,4 +513,5 @@ async function checkAbort(stream, value) {
 test('abort a late iterator, pending read or update without waiting for cleanup', async () => {
   await checkAbort(streamTokens, 'Tea')
   await checkAbort(streamText, encode('Tea'))
+  await checkAbort(eventText, encode('data: Tea\n\n'))
 })

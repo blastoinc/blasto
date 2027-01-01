@@ -22,3 +22,9 @@ export function streamText<T extends { error: string }>(options: StreamOptions<T
 export function streamTokens<T extends { error: string }>(options: StreamOptions<T> & {
   open: (signal: AbortSignal) => Source<string> | Promise<Source<string>>
 }): Promise<T>
+
+/** Decode each complete server-sent event into a piece of the reply. */
+export function streamEvents<T extends { error: string }>(options: StreamOptions<T> & {
+  open: (signal: AbortSignal) => Source<Uint8Array> | Promise<Source<Uint8Array>>
+  decode: (data: string, event: string) => string
+}): Promise<T>

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "streaming-card",
   "repo": "blastoinc/blasto",
-  "revision": 1,
+  "revision": 2,
   "purpose": "Show a growing tea answer and keep a finished card only after a normal stop.",
   "runtime": ["Node.js", "Blasto browser module"],
   "compatibility": {
@@ -13,6 +13,7 @@
     "rules": ["Keep the text and draft order for valid replies from the local Ollama and llama.cpp examples."]
   },
   "invariants": [
+    { "id": "events", "rule": "For a finite streamEvents reply, decode UTF-8 across reads. Accept CR, LF and CRLF. At each blank line dispatch an event with data to the synchronous decoder. Join data lines with a newline. Default the event name to message and ignore comments. Reject unfinished data at end of input. Allow at most 8192 input bytes, 256 chunks, 256 events and 8192 UTF-8 bytes of decoded text. Review each nonempty piece in the growing answer. Wait for each update before decoding the next event. On rejection or cancellation stop before later events in the same read. Review once more on normal completion.", "severity": "must" },
     { "id": "reads", "rule": "A network read may split a UTF-8 character or a JSON escape. A complete response containing Hot 🍵. must retain the cup when read across a split.", "severity": "must" },
     { "id": "tokens", "rule": "Each JSON text piece must be complete Unicode on its own. Reject a lone surrogate before showing that piece or issuing a final card, even if a later piece contains its other half.", "severity": "must" },
     { "id": "limit", "rule": "Check drafts before showing them. Reject text over 40 characters and close the request on rejection or cancellation.", "severity": "must" },

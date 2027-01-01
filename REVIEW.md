@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read the words from a streaming reply
+
+Passing the [practice service](examples/streaming/service.mjs) directly to a plain text reader filled the card with event fields. The [event reader](tools/async-js/README.md#read-server-sent-events) now gives a JavaScript decoder each complete message. The [card](tools/async-js/example/answer.blasto) saw three growing drafts and accepted Tea takes about three minutes.
+
+The [package tests](tools/async-js/test.mjs) cover split lines, malformed data, limits, cancellation, private npm imports and the Wasm rule. In each of Chromium, Firefox and WebKit on Linux, 840 byte splits preserved both events. Stopping at each of 256 events in a single read released the reader without decoding another event. The [limits](examples/streaming/card.blastospec) suit short replies. The reader has no retry or resume support. Check Safari and physical devices separately.
+
 ## Ask for a new departure when a tour sells out
 
 The [tour form](tools/browser-dom/README.md#choose-a-departure) kept showing Meet at 10:45 after the 11 am departure sold out. The [browser adapter](tools/browser-dom/index.mjs) now reads enabled choices from the same group and form. A disabled radio button cannot supply the time or block a valid choice. A single selection menu also needs an enabled choice. A valid empty string still reaches the helper.
