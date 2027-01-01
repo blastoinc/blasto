@@ -80,6 +80,60 @@ impl Index {
         Some(Value::Array(locations.collect()))
     }
 
+    // A trait and its implementations are private to the entry file. Selecting
+    // the method links them. The qualifier still selects one dotted helper.
+    fn trait_references(&self, uri: &str, text: &str, at: usize, include: bool) -> Option<Value> {
+        if self.code.traits.is_empty() {
+            return None;
+        }
+        let implementation = self.select(at).and_then(|(decl, start)| {
+            let (record, member) = decl.name.split_once('.')?;
+            if at <= start + record.len() {
+                return None;
+            }
+            let interface = self.code.records.iter().find(|r| r.name == record)?;
+            Some((interface.implements.as_deref()?, member))
+        });
+        for contract in &self.code.traits {
+            for method in &contract.methods {
+                let len = method.name.len();
+                let selected = |start: usize| (start..start + len).contains(&at);
+                if implementation != Some((&contract.name, &method.name))
+                    && !selected(method.name_offset)
+                    && !method.calls.iter().copied().any(selected)
+                {
+                    continue;
+                }
+
+                let helpers: HashSet<_> = self
+                    .code
+                    .records
+                    .iter()
+                    .filter(|r| r.implements.as_ref() == Some(&contract.name))
+                    .map(|r| format!("{}.{}", r.name, method.name))
+                    .collect();
+                let mut sites = method.calls.clone();
+                for (name, start) in self.sites() {
+                    if helpers.contains(name) {
+                        sites.push(start + name.len() - len);
+                    }
+                }
+                if include {
+                    sites.push(method.name_offset);
+                    for decl in &self.code.declarations {
+                        if helpers.contains(&decl.name) {
+                            sites.push(decl.name_offset + decl.name.len() - len);
+                        }
+                    }
+                }
+                let locations =
+                    ranges(text, sites, len).map(|span| json!({"uri":uri,"range":span}));
+                return Some(Value::Array(locations.collect()));
+            }
+        }
+        None
+    }
+
     fn owner(&self, decl: &frontend::Declaration) -> &modules::Unit {
         let files = &self.project.files;
         &files[files.partition_point(|file| file.start <= decl.name_offset) - 1]
@@ -380,6 +434,9 @@ impl Server {
             return Ok(Value::Null);
         }
         if method == "textDocument/references" {
+            if let Some(sites) = index.trait_references(uri, text, at, include) {
+                return Ok(sites);
+            }
             return Ok(index.select(at).map_or(Value::Null, |(decl, _)| {
                 index.references(self, uri, decl, include)
             }));

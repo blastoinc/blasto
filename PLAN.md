@@ -262,7 +262,7 @@ After 0.8.0 a helper can [require fields on a type parameter](docs/language/type
 
 After 0.8.0, show the shared price in [the editor](editors/vscode/README.md#complete-a-name-after-a-dot). Follow `T extends Priced` in [the price example](examples/priced.blasto) and on an item in a list of `T`. Check edits to imported fields before saving and after discarding them.
 
-After 0.8.0, complete `method.quote` in [parcel rates](examples/parcel-rates.blasto). Follow the parameter to its [trait](docs/language/types.md#require-a-method-on-a-type-parameter) for the signature and definition. Keep suggestions local to the scope of that parameter.
+After 0.8.0, complete `method.quote` in [parcel rates](examples/parcel-rates.blasto). Follow the parameter to its [trait](docs/language/types.md#require-a-method-on-a-type-parameter) for the signature and definition. Keep suggestions local to the scope of that parameter. Check [Find All References](editors/vscode/README.md#find-calls-and-rename-a-helper-or-a-variable) from the trait, both implementations and the call. Keep a second trait with a method named `quote` separate.
 
 After 0.8.0, follow [the seat reply](examples/seat-reply.blasto) in the [editor](docs/language/cli.md#see-errors-as-you-type). Check the row on each seat and the reason for a failed booking. Test either side of a reply with a list and keep suggestions inside the matching case.
 

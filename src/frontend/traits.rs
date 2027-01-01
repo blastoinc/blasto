@@ -8,12 +8,14 @@ use super::{
 pub(crate) struct Trait {
     pub name: String,
     pub line: usize,
-    methods: Vec<Method>,
+    pub methods: Vec<Method>,
 }
 
 #[derive(Debug)]
-struct Method {
-    name: String,
+pub(crate) struct Method {
+    pub name: String,
+    pub name_offset: usize,
+    pub calls: Vec<usize>,
     inputs: Vec<(String, String)>,
     result: String,
 }
@@ -126,6 +128,7 @@ impl<'a> Parser<'a> {
             if methods.len() == 8 || self.rest.starts_with('}') {
                 return self.error("declare one to eight methods in a trait");
             }
+            let name_offset = self.offset();
             let method = self.name()?;
             // Bound calls resolve first. Keep existing traits that used these
             // names before the collection methods were added.
@@ -154,6 +157,8 @@ impl<'a> Parser<'a> {
             self.expect(";")?;
             let method = Method {
                 name: method.to_owned(),
+                name_offset,
+                calls: Vec::new(),
                 inputs: names.into_iter().map(str::to_owned).zip(types).collect(),
                 result: ty.into_owned(),
             };
@@ -256,12 +261,18 @@ impl<'a> Parser<'a> {
         };
         let Some(signature) = self
             .traits
-            .iter()
+            .iter_mut()
             .find(|t| t.name == name)
-            .and_then(|t| t.methods.iter().find(|m| m.name == method))
+            .and_then(|t| t.methods.iter_mut().find(|m| m.name == method))
         else {
             return Ok(None);
         };
+        // Keep the exact member token, including after whitespace or comments.
+        if self.bindings.tracking() {
+            if let Some(at) = super::bindings::offset(self.source, method) {
+                signature.calls.push(at);
+            }
+        }
         let returns_list = signature.result.ends_with("[]");
         let lists: Vec<_> = signature
             .inputs

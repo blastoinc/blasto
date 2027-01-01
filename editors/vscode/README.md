@@ -45,7 +45,7 @@ Use a trusted source checkout on a Linux desktop. Build the release CLI as above
 node tests/vscode.mjs /path/to/VSCode-linux-x64/code target/release/blasto
 ```
 
-The runner opens a temporary profile with copies of three examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and waits for the editor to clear the import error. A successful run prints the editor version and the seven checks that passed.
+The runner opens a temporary profile with copies of four examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). It checks that each `quote` in [parcel rates](../../examples/parcel-rates.blasto) finds the same four locations. Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and waits for the editor to clear the import error. A successful run prints the editor version and the seven checks that passed.
 
 ### Check a local VSIX
 
@@ -94,6 +94,8 @@ In [the packing list](../../examples/pack-a-bag.blasto), request completions jus
 ## Find calls and rename a helper or a variable
 
 With a server built from source after 0.8.0, open [the guest list](../../examples/guests.blasto). Put the cursor on `count` in `function count`. Press Shift+F12 to see where it is called. Press F2 and try `countGuests`. The three tests and the call in `main` change along with the declaration. The local variable named `count` in `guests` stays the same.
+
+In [parcel rates](../../examples/parcel-rates.blasto), press Shift+F12 on `quote` in `method.quote(weights)`. You should see the signature in `Shipping`, the methods for `Pickup` and `Delivery`, and the call in `shippingFee`. Select `Pickup` in `Pickup.quote` to look up just that helper. Rename stays unavailable for trait methods.
 
 Now place the cursor on the second `count` in `count = count + 1;`. Press F12 to jump to `let count = 0;`. Shift+F12 finds the local counter's reads and writes. Press F2 and change the counter to `total`. You should see four edits. The helper and its calls keep their names. In [the waiting list](../../examples/waiting-list.blasto), try the same commands on each `guest`. The two successful reads and the loop each introduce a different guest.
 
