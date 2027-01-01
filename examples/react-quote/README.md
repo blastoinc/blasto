@@ -72,7 +72,7 @@ The form uses `integerLimits('quote', 'query', 'extra')` for the input’s minim
 
 If a server asks you to wait nine seconds, the page shows **Menu busy. Try again in 9 seconds.** It keeps your search or quote so you can try it again. The message reports the wait at the time of the reply. The page leaves the buttons available and never resends the request on its own.
 
-The local menu has no rate limit. The [browser tests](test.mjs) supply HTTP 429 for a search and 503 for a quote. Both use the [generated delay](../../tools/http-client/README.md#tell-someone-when-to-try-again) when available. If the browser cannot read a whole number of seconds, the page suggests trying later.
+The local menu has no rate limit. The [browser tests](test.mjs) supply HTTP 429 for a search and 503 for a quote. Both use the [generated delay](../../tools/http-client/README.md#tell-someone-when-to-try-again) when available. The server can give a number of seconds or a time to try again. For a time, the browser also needs to see the server's `Date` header. If it cannot read the wait, the page suggests trying later.
 
 ## Run the checks
 

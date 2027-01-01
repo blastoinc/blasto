@@ -185,14 +185,22 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   }), { times: 1 })
   await get.click()
   await expect('Quote unavailable')
-  for (const [value, message] of [
+  const dated = {
+    ...exposed,
+    'Access-Control-Expose-Headers': 'Retry-After, Date',
+    Date: 'Tue, 29 Feb 2028 23:59:56 GMT',
+  }
+  for (const [value, message, headers = exposed] of [
     ['1', 'Try again in 1 second.'],
     ['soon', 'Try again later.'],
     ['0', 'You can try again now.'],
+    ['Wed, 01 Mar 2028 00:00:05 GMT', 'Try again in 9 seconds.', dated],
+    ['Tue, 29 Feb 2028 23:59:55 GMT', 'You can try again now.', dated],
+    ['Wed, 01 Mar 2028 00:00:05 GMT', 'Try again later.', { ...exposed, Date: dated.Date }],
   ]) {
     const previous = posts.length
     await page.route(endpoint, route => route.fulfill({
-      status: 503, headers: { ...exposed, 'Retry-After': value }, body: 'private',
+      status: 503, headers: { ...headers, 'Retry-After': value }, body: 'private',
     }), { times: 1 })
     await get.click()
     await expect('Menu busy. ' + message)

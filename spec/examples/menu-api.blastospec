@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 8,
+  "revision": 9,
   "purpose": "Keep the original menu total available while new clients request a named quote or find a drink.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
@@ -13,8 +13,9 @@
     "rules": ["Keep the price and total on v1. Serve the quote object on v2."]
   },
   "invariants": [
+    { "id": "error-body", "rule": "For a non-200 reply, cancel any unread response body once. Report the HTTP status and available retry delay even if cancellation rejects or stays pending.", "severity": "must" },
     { "id": "price", "rule": "Each lunch costs 500 cents. Two lunches cost 1000 cents.", "severity": "must" },
-    { "id": "retry-delay", "rule": "For HTTP 429 and 503, expose a visible Retry-After header of decimal digits as retryAfterSeconds when it fits a safe integer. Preserve zero. Leave the delay undefined for other statuses, missing or hidden headers, dates and invalid values. Show the wait in the React menu or suggest trying later when no delay is available. Keep the input and never repeat a request automatically.", "severity": "must" },
+    { "id": "retry-delay", "rule": "For HTTP 429 and 503, expose a visible Retry-After count as retryAfterSeconds for decimal digits through the largest safe integer, including zero. For a date, require both Retry-After and Date in standard IMF-fixdate form with correct weekdays. Subtract Date from Retry-After in seconds, with a minimum of zero. Ignore the local clock. Leave the delay undefined for other statuses or when a required value is missing, hidden or invalid. Show the wait in the React menu or suggest trying later. Keep the input and never repeat a request automatically.", "severity": "must" },
     { "id": "preview", "rule": "On each React development preview start, generate the v2 client and build the API from the same temporary menu and sibling Blasto sources. Check the form against the generated types before starting the servers. Leave the checked-in client unchanged on success and failure. Keep the stale client check on normal start and test.", "severity": "must" },
     { "id": "watch", "rule": "In watch mode, check for changes to the form, its TypeScript configuration and the menu folder's Blasto files between builds. Build one snapshot at a time. After startup keep the current page and API available during a build and after a failed edit. Switch both together when the replacement listens. Reload the page at the same address and retire the previous API. A late request for an older script must reload the page without running a mismatched client.", "severity": "must" },
     { "id": "limits", "rule": "Expose the extra query range from 0 through 200 and the guests body range from 0 through 255 to generated TypeScript clients. The React form requires at least one lunch. After client regeneration use the new extra range in both the control and the local error message.", "severity": "must" },

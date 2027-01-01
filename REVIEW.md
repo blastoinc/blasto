@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read the server's retry time
+
+The [generated client](tools/http-client/README.md#tell-someone-when-to-try-again) measures the suggested wait on HTTP 429 or 503 using the server's two dates. The [template](tools/http-client/runtime.ts.template) checks that converting each date back to GMT gives exactly the original text. It still accepts whole seconds alone. A missing server clock leaves a date-based wait unknown.
+
+The [client checks](tools/http-client/test.mjs) cover leap day, impossible dates, wrong weekdays and repeated headers. They also check that a failed or stalled cancellation of the unread body leaves the status and wait available. The [React tests](examples/react-quote/test.mjs) check the nine-second wait, an elapsed time and a hidden header while keeping the name and sending each quote once. The [menu spec](spec/examples/menu-api.blastospec) leaves the next request to the visitor.
+
 ## Retry a studio note after a lost reply
 
 The [chat page](examples/chat/README.md#try-again-after-a-lost-reply) keeps a send ID until a receipt arrives or the guest submits a different draft. The [history helper](examples/chat/history.mjs) checks a retry against the saved guest and trimmed text inside the same operation that adds a new note. Both [shared servers](examples/chat/shared.mjs) can confirm the same send. Only the first writes it. The [chat rules](spec/examples/chat.blastospec) keep the last 20 notes and allow older clients.
