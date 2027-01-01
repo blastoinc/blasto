@@ -120,6 +120,30 @@ console.log(count.min, count.max) // 0 255
 
 For a single nested object, use the field names directly. For example, `integerLimits('store', 'body', 'sample', 'discount')` gives 0 through 65535. No sample order or list index is needed. Optional or nullable fields still allow omission or null according to the API. The limits describe the value when it is an integer.
 
+### Check how many snacks fit
+
+A bag can have 1,024 snacks. If you have already added 1,020, the form
+can show **4 places left**. The generated client reads the maximum from
+the API description without sending a request.
+
+With the v2 client from the [bag example](test.mjs), import `listLimit`
+alongside `integerLimits`. The first call below checks the whole bag.
+The second checks the labels on one snack.
+
+```ts
+const capacity = listLimit('store', 'body', 'snacks')
+const perSnack = listLimit('store', 'body', 'snacks', '*', 'labels')
+console.log(capacity - 1020, perSnack) // 4 1024
+```
+
+Stop at the list whose size you want. Use `'*'` only to go inside a list.
+For example, `listLimit('store', 'body', 'names')` gives the maximum number
+of names. An index like `0` or a field like `count` fails the type check.
+JavaScript callers get a `TypeError` for an invalid path.
+
+The maximum applies when the list is present. The whole JSON request must
+still fit in 1 MiB, even when every list is within its limit.
+
 ## Handle limits and failures
 
 - Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [Boolean flags](#send-a-checkbox-choice) and [one text query](../../docs/language/web.md#search-by-name). The v2 menu client accepts `call('drink', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
@@ -174,6 +198,6 @@ Use the [framework browser setup](../../examples/frameworks/compat/README.md#run
 node tools/http-client/test.mjs benchmarks/open-model/typescript/node_modules/typescript/bin/tsc --browsers
 ```
 
-The [browser check](../../examples/frameworks/compat/http.mjs) supplies the local page, generated scripts and Wasm file. Each browser rejects a count of 256 locally. It sends one PUT with counts of 0 and 255 to the running Blasto server. Chromium, Firefox and WebKit must receive a 200 reply and get the original bag back after another Wasm call. Chromium needs its sandbox available.
+The [browser check](../../examples/frameworks/compat/http.mjs) supplies the local page, generated scripts and Wasm file. Each browser rejects a count of 256 and a list of 1,025 labels locally. It sends two PUT requests to the running Blasto server. The first carries 1,024 numbered labels and the second carries counts of 0 and 255. Chromium, Firefox and WebKit must get both bags back with the original values in order after another Wasm call. Chromium needs its sandbox available.
 
 The [page example](../../tests/http-query.mjs) gives the search term eight UTF-8 bytes, allows pages 1 through 3 and accepts 1 through 20 results per page. Read the limits with `queryByteLimit('pageLabel', 'term')` and `integerLimits('pageLabel', 'query', 'size')`. With 20 results per page, page 3 starts at result 41. Each browser compares that answer with the local Wasm call. A fourth page, a ninth byte or a size of 21 must fail before the client sends a request.

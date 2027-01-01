@@ -11,12 +11,13 @@ export type RequestFor<K extends keyof Operations> = Operations[K]['input']
 export type ResponseFor<K extends keyof Operations> = Operations[K]['output']
 
 // Each '*' follows the schema shared by all items of a list.
-type IntegerPath<T> =
-  T extends number ? [] :
-  T extends readonly (infer Item)[] ? ['*', ...IntegerPath<Item>] :
-  T extends object ? {
-    [P in keyof T & string]: [P, ...IntegerPath<T[P]>]
-  }[keyof T & string] : never
+type InputPath<T, Target> =
+  T extends readonly (infer Item)[]
+    ? (T extends Target ? [] : never) | ['*', ...InputPath<Item, Target>]
+    : T extends Target ? []
+    : T extends object ? {
+      [P in keyof T & string]-?: [P, ...InputPath<T[P], Target>]
+    }[keyof T & string] : never
 
 // A nullable field has one concrete schema and a null alternative.
 function concrete(schema: Schema) {
@@ -25,27 +26,41 @@ function concrete(schema: Schema) {
     : schema
 }
 
-// Return a fresh pair so changing a control cannot change the API contract.
-export function integerLimits<K extends keyof Operations, S extends keyof RequestFor<K> & ('body' | 'query')>(
-  name: K, section: S, ...path: IntegerPath<RequestFor<K>[S]>
-): { min: number; max: number }
-export function integerLimits(name: keyof Operations, ...path: string[]) {
+function inputField(name: keyof Operations, path: string[]) {
   if (!Object.hasOwn(routes, name)) throw new TypeError('Unknown operation')
   let value: Schema = routes[name]!.input
   for (const key of path) {
     const parent = concrete(value)
-    if (!parent || !('type' in parent) || typeof key !== 'string') throw new TypeError('Expected an integer input')
+    if (!parent || !('type' in parent) || typeof key !== 'string') return undefined
     if (parent.type === 'object' && Object.hasOwn(parent.properties, key)) {
       value = parent.properties[key]!
     } else if (parent.type === 'array' && key === '*') {
       value = parent.items
     } else {
-      throw new TypeError('Expected an integer input')
+      return undefined
     }
   }
-  const field = concrete(value)
+  return concrete(value)
+}
+
+// Return a fresh pair so changing a control cannot change the API contract.
+export function integerLimits<K extends keyof Operations, S extends keyof RequestFor<K> & ('body' | 'query')>(
+  name: K, section: S, ...path: InputPath<RequestFor<K>[S], number>
+): { min: number; max: number }
+export function integerLimits(name: keyof Operations, ...path: string[]) {
+  const field = inputField(name, path)
   if (!field || !('type' in field) || field.type !== 'integer') throw new TypeError('Expected an integer input')
   return { min: field.minimum, max: field.maximum }
+}
+
+// Read the maximum number of items without constructing a sample request.
+export function listLimit<K extends keyof Operations, S extends keyof RequestFor<K> & ('body' | 'query')>(
+  name: K, section: S, ...path: InputPath<RequestFor<K>[S], readonly unknown[]>
+): number
+export function listLimit(name: keyof Operations, ...path: string[]) {
+  const field = inputField(name, path)
+  if (!field || !('type' in field) || field.type !== 'array') throw new TypeError('Expected a list input')
+  return field.maxItems
 }
 
 type TextQueryKey<T> = T extends { query: infer Q }

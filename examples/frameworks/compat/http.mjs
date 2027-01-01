@@ -36,7 +36,7 @@ export async function checkBrowserClient(t, dir, origin, bag) {
       await page.goto(origin + '/')
       const result = await page.evaluate(async input => {
         const { Blasto } = await import('/browser/blasto.mjs')
-        const { createClient, integerLimits } = await import('/v2.mjs')
+        const { createClient, integerLimits, listLimit } = await import('/v2.mjs')
         const local = await Blasto.load()
         const call = createClient(location.origin)
         const box = document.createElement('input')
@@ -52,6 +52,17 @@ export async function checkBrowserClient(t, dir, origin, bag) {
           .then(() => false, error => error instanceof TypeError)
         if (!refusedFlag) throw new Error('Expected a boolean')
         const { min, max } = integerLimits('store', 'body', 'snacks', '*', 'count')
+        const labelsMax = listLimit('store', 'body', 'snacks', '*', 'labels')
+        const labels = Array.from({ length: labelsMax + 1 }, (_, i) => 'Label ' + i)
+        const crowded = { ...input, snacks: [{ ...input.snacks[0], labels }] }
+        const tooMany = await call('store', { body: crowded }).then(() => false, e => e instanceof TypeError)
+        if (labelsMax !== 1024 || !tooMany) throw new Error('Expected the declared label limit')
+        labels.pop()
+        const full = await call('store', { body: local.pack(crowded) })
+        const returned = local.pack(full.result).snacks[0].labels
+        if (returned.length !== labelsMax || !returned.every((label, i) => label === 'Label ' + i)) {
+          throw new Error('Expected a full list of labels')
+        }
         const bad = { ...input, snacks: [{ name: 'Tea', count: max + 1 }] }
         const rejected = await call('store', { body: bad }).then(() => false, e => e instanceof TypeError)
         const saved = await call('store', { body: local.pack(input) })
@@ -75,7 +86,7 @@ export async function checkBrowserClient(t, dir, origin, bag) {
         }
         return { bag: local.pack(saved.result), soups, min, max, rejected, search, tooLong, label, same }
       }, bag)
-      assert.deepEqual(statuses, [200])
+      assert.deepEqual(statuses, [200, 200])
       assert.equal(pageRequests.length, 1)
       assert.deepEqual(soupRequests, ['?vegetarian=false', '?vegetarian=true', '?vegetarian=false'])
       assert.deepEqual(result, { bag, soups: ['Chicken soup', 'Bean soup', 'Chicken soup'], min: 0, max: 255, rejected: true, search: { term: 'Tea & pie + 🍵' }, tooLong: true, label: '🍵🍵 #41', same: true })
