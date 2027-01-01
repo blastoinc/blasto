@@ -1,0 +1,24 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "browser-worker",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Run seating calculations in a dedicated browser worker and stop them when a guest leaves.",
+  "runtime": ["Dedicated Web Worker", "Blasto WebAssembly"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep signals optional and preserve timeout and disposal behavior without a signal."]
+  },
+  "invariants": [
+    { "id": "ownership", "rule": "Check the options before taking ownership. Use each worker for one client only. The worker loads a fixed browser module.", "severity": "must" },
+    { "id": "startup", "rule": "If the signal is already aborted, terminate the worker without sending a startup message. If cancellation precedes readiness, reject ready with the signal reason.", "severity": "must" },
+    { "id": "queue", "rule": "Allow at most 128 pending calls. A call over the limit fails without stopping the worker. A failed calculation leaves the worker available for another call.", "severity": "must" },
+    { "id": "cancel", "rule": "Stop the dedicated worker once and reject pending and later calls with the original signal reason, including null. Preserve completed answers and calls in another independently controlled worker.", "severity": "must" },
+    { "id": "cleanup", "rule": "Clear pending timers and remove listeners on termination. A later disposal or cancellation must not replace the first reason.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop a seating worker when the guest leaves
+
+With a signal already cancelled, the [adapter](tools/browser-worker/index.mjs) used to send the startup message and wait for a timeout. Now it stops the dedicated worker before sending. The [page](tools/browser-worker/README.md#cancel-a-seating-calculation) can also cancel during loading or after a calculation starts. A separate flag records that the worker stopped because even `null` can be the reason.
+
+The [checks](tools/browser-worker/test.mjs) ran fresh and persistent Wasm in Chromium, Firefox and Playwright WebKit on Linux. All 128 pending calls and a later call kept the cancellation reason. Another worker returned 7. The [rules](spec/examples/browser-worker.blastospec) cover the whole worker. Physical devices and Safari still need verification.
+
 ## Find cups in a range
 
 The [pottery example](tools/sql-builder/README.md#find-cups-in-a-range) asks for cups numbered 2 through 4. The old JavaScript call ignored the new option and included 1 and 5. TypeScript rejected the option. The [builder](tools/sql-builder/index.mts) now checks the column and both values, then binds an inclusive range alongside the equality filters. The [tests](examples/booking/test.mts) return 2 and 4 and skip the bowl at 3.

@@ -79,6 +79,44 @@ try {
 }
 ```
 
+## Cancel a seating calculation
+
+A guest leaves the seating page while the worker is still loading. Pass
+the page’s `AbortSignal` to `connect` to stop that worker. For example,
+use the same `public/worker.mjs` and replace the script in the page above
+with this module.
+
+```html
+<script type="module">
+  import { connect } from './index.mjs'
+
+  const answer = document.querySelector('output')
+  const controller = new AbortController()
+  const { signal } = controller
+  window.addEventListener('pagehide', () => controller.abort(), { once: true })
+  const client = connect(new Worker('./worker.mjs', { type: 'module' }), { signal })
+  try {
+    const rules = await client.ready
+    answer.textContent = await rules.seating(5)
+  } catch (error) {
+    if (!signal.aborted) answer.textContent = 'Could not calculate seating.'
+  } finally {
+    client.dispose()
+  }
+</script>
+```
+
+The answer is **Two rows** if the page stays open. For a component, create
+one worker and controller per mount and call `controller.abort()` in the
+cleanup function. Use a fresh worker and controller when starting again.
+
+Cancellation stops the entire worker. A signal that is already aborted
+prevents the startup message. During loading, `ready` rejects with
+`signal.reason`. After loading, pending and future calls reject with that
+reason. Completed answers stay unchanged. The first stop wins, so a later
+`dispose()` keeps the same reason. Use separate workers for calculations
+that must stop independently.
+
 ## Limits and failures
 
 - Give `connect` a new dedicated module worker. It owns that worker. Use the
@@ -107,5 +145,18 @@ npm test
 
 Set `BLASTO` to the compiler path if needed. To use installed Chromium, skip
 the browser download and set `CHROMIUM_PATH` to the executable. The test builds
-two real functions, checks their TypeScript signatures and exercises calls,
-errors and cleanup in a headless browser.
+three real functions, checks their TypeScript signatures and exercises calls,
+errors and cleanup with fresh and persistent Wasm instances. The [tests](test.mjs)
+also cancel a full queue of 128 calls and check that a second worker keeps
+answering. Chromium runs with its sandbox enabled.
+
+To repeat the checks in other engines, install the matching Playwright
+browsers and run these commands in Bash.
+
+```sh
+npx playwright install firefox webkit
+BLASTO_WORKER_BROWSER=firefox npm test
+BLASTO_WORKER_BROWSER=webkit npm test
+```
+
+Linux WebKit does not establish Safari behavior on an Apple device.

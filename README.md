@@ -284,7 +284,7 @@ const rows = shop.seating(5); // "Two rows"
 
 **Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/README.md) in a Vite 7 or 8 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper. You can [reduce the Wasm download](tools/vite-plugin/README.md#reduce-the-wasm-download) in production builds.
 
-**Browser worker preview.** [Run a calculation off the page's main thread](tools/browser-worker/) with a dedicated Web Worker. Calls return promises. You can close the worker and reject pending calls when the page no longer needs it.
+**Browser worker preview.** [Run a calculation off the page's main thread](tools/browser-worker/README.md) with a dedicated Web Worker. Calls return promises. Use [an abort signal](tools/browser-worker/README.md#cancel-a-seating-calculation) or close the worker to reject pending calls when the page no longer needs them.
 
 **Source preview.** [Check in a pottery class](examples/check-in/) with one public calculation for the browser and the Worker. The page shows three seats left after two arrivals. Build from this checkout for `export function`. You can also [look up the latest price](examples/catalog/) with `findLast`. A free item shows zero. An item without a price shows `missing`.
 
