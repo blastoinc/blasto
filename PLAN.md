@@ -318,6 +318,8 @@ Next, compare full and selected context across three model families with two siz
 
 **Next milestone.** Keep the same review boundary when considering hosted services. Preserve typed source spans for local variables and expressions. Compare edits on held-out tests and measure failures with real model servers. Keep remote access and production changes disabled by default.
 
+**Market API after 0.8.0.** [Time prices and rejected orders together](examples/observed-api/README.md#time-prices-and-rejected-orders-together). For each eight orders, check six prices and two refusals. Compare one and four Blasto workers or one worker and Node.js. Track latency for each kind of reply and repeat on an idle host.
+
 **Current measurement.** The [benchmark](benchmarks/) compares one small calculation with handwritten Rust. It checks results and measures build time, program startup and repeated calculations separately. See the [review](REVIEW.md) for a first run. The larger search workload below remains a goal.
 
 ## Development priorities
