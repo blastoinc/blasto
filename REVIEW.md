@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Test the language client in VS Code
+
+The [desktop checks](editors/vscode/README.md#test-the-extension-in-vs-code) run the source extension in a separate profile. The [test](tests/vscode-host.cjs) checks hover and completion, waits for a diagnostic to appear and clear, then follows the guest counter to its definition and checks every reference. Renaming it leaves the helper of the same name alone. Adding a closed file to the workspace clears the missing import in the market example.
+
+VS Code 1.109.5 passed on a Linux virtual display with networking isolated. A separate check showed that [the runner](tests/vscode.mjs) fails on a missing executable, an error exit or a successful exit without the test report. Each temporary folder was removed. Cursor, packaged extensions, keyboard shortcuts, Windows and macOS remain unverified.
+
 ## Find a string method while editing the drink search
 
 The editor gave no suggestions or hover help for `term.trim()` in [the drink search](examples/menu-search.blasto). The [language server](src/lsp/symbols/members.rs) now gets the 26 string operations from the builtin catalog. It leaves the string itself out of the argument list and shows `length` as a property.
