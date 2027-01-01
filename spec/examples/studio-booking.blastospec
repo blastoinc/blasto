@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 12,
+  "revision": 13,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -28,6 +28,7 @@
     { "id": "pool", "rule": "Use two worker connections and at most eight waiting operations. Reject excess work with 503.", "severity": "must" },
     { "id": "keys", "rule": "Before committing migrations and starting the pool, require bookings.slot as the sole booking primary key and receipts.confirmation as the integer rowid primary key. Require separate, nonpartial unique keys on receipts.requestId and receipts.slot and a single-column foreign key from receipts.slot to bookings.slot. Require binary comparison on single-column unique indexes for requestId. Look up request IDs with binary comparison so Maya and maya can recover their own receipts.", "severity": "must" },
     { "id": "columns", "rule": "At each startup, check bookings and receipts against the worker's table definitions before committing migrations and opening the pool. Require a single STRICT table of each name in the main database with exactly the declared writable, non-null INTEGER and TEXT columns in any order. Accept an INTEGER PRIMARY KEY. Stop on a mismatch even when the migration history matches.", "severity": "must" },
+    { "id": "saved", "rule": "Before committing an upgrade or opening the pool on restart, decode all bookings and require the same guest, capacity and clay rules as a new booking. Reject embedded NUL in booking text and receipts pointing to missing bookings. Allow bookings without receipts and empty legacy timestamps. Leave preexisting bad rows for explicit repair.", "severity": "must" },
     { "id": "rollback", "rule": "Apply all pending migrations in one transaction or leave the previous schema and rows unchanged.", "severity": "must" }
   ],
   "provides": [],

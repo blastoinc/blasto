@@ -102,8 +102,24 @@ the studio checks the keys it uses to reserve a table and find its receipt.
   case by default, `Maya` and `maya` can book two different times.
   Retrying either ID returns its original confirmation.
 
-These checks inspect the schema. Verify existing data, triggers, other
-indexes and business rules separately.
+### Check saved bookings at startup
+
+Three people cannot share the two seats at 9 AM. If a migration moves
+that group to 9 AM, the studio stops and rolls back every pending step.
+The earlier booking and receipt stay together.
+
+On every start, the [runner](migrate.mts) checks each saved booking
+with the same [Blasto function](studio.blasto) used for a new reservation.
+It checks the guest, table size and number of clay blocks. Each receipt
+must point to a booking. Older bookings can still have an empty timestamp
+or no receipt.
+
+If a bad row was already on disk, startup leaves it there. Back up the
+database and test a correction on a copy before trying again. Check
+triggers, other indexes, timestamp formats and receipt values separately.
+The studio also checks confirmation numbers when issuing a receipt.
+
+### When the pool is busy
 
 The pool admits eight waiting jobs and waits up to two seconds for a locked
 database per operation. A full queue or database failure returns 503.

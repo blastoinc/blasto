@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the group before moving a booking
+
+The [studio](examples/booking/README.md#check-saved-bookings-at-startup) used to accept a migration that seated three people at a two-seat table. The [runner](examples/booking/migrate.mts) now uses the same [plan](examples/booking/studio.blasto) as the server. It checks the final rows and receipt links before committing, including on a restart with no new steps. A failed upgrade leaves the previous rows and migration history in place.
+
+The [tests](examples/booking/test.mts) reproduced an invalid restart, an invalid upgrade and a receipt without a booking. Node 24.15.0 and 24.22.3 passed the fixes. A separate SQLite check tried 648 combinations on each version. All 24 valid bookings reopened and all 624 invalid changes rolled back. Chromium, Firefox and WebKit passed the reservation and retry flow on Linux. Existing errors still need a separate repair. Check production databases, triggers and receipt contents separately.
+
 ## Recover a draft when the room stops replying
 
 The [chat page](examples/chat/client.js) could leave a note locked if its receipt never arrived and the socket stayed open. The sender now waits ten seconds before reconnecting. The tab keeps receiving notes and leaves the [retry](examples/chat/README.md#try-again-after-a-lost-reply) to the guest. Only the current socket can clear the draft.

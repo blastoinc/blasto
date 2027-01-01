@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import { constants, DatabaseSync } from 'node:sqlite'
-import { assertBookingSchema } from './schema.mts'
+import { rules, sessions } from './rules.mts'
+import { assertBookingSchema, bookings } from './schema.mts'
 
 // Keep applied steps unchanged. Append new steps in order.
 export const changes = [
@@ -17,6 +18,29 @@ export const changes = [
     slot INTEGER NOT NULL UNIQUE REFERENCES bookings(slot)
   ) STRICT`,
 ] as const
+
+function assertSavedBookings(db: DatabaseSync) {
+  // Reject embedded NUL before Node 24.15 can truncate a name or timestamp.
+  const rows = db.prepare(`
+    SELECT slot, people, blocks,
+      CASE WHEN instr(guest, char(0)) = 0 THEN guest END AS guest,
+      CASE WHEN instr(createdAt, char(0)) = 0 THEN createdAt END AS createdAt
+    FROM main.bookings LIMIT ?
+  `).all(sessions.length + 1)
+  if (rows.length > sessions.length) throw new Error('Too many saved bookings')
+  for (const row of rows) {
+    try {
+      const { slot, guest, people, blocks } = bookings.decode(row)
+      const plan = rules.plan({ slot, guest, people })
+      if (!plan.blocks || plan.blocks !== blocks) throw new Error('Check the guest, group size and clay')
+    } catch (cause) {
+      throw new Error('Invalid saved booking for slot ' + row.slot, { cause })
+    }
+  }
+  if (db.prepare('PRAGMA main.foreign_key_check(receipts)').get()) {
+    throw new Error('A saved receipt has no matching booking')
+  }
+}
 
 export function migrate(path: string, steps: readonly string[] = changes) {
   const db = new DatabaseSync(path, { timeout: 2000 })
@@ -52,7 +76,10 @@ export function migrate(path: string, steps: readonly string[] = changes) {
       // A shorter, unchanged prefix creates an old database for upgrade tests.
       // On every current startup, also check the tables when no step ran.
       const historical = steps.length < changes.length && steps.every((sql, i) => sql === changes[i])
-      if (!historical) assertBookingSchema(db)
+      if (!historical) {
+        assertBookingSchema(db)
+        assertSavedBookings(db)
+      }
       db.exec('COMMIT')
     } catch (error) {
       if (db.isTransaction) db.exec('ROLLBACK')
