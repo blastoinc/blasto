@@ -5,7 +5,7 @@ import { request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
-import { streamText } from '../../tools/async-js/index.mjs'
+import { streamTokens } from '../../tools/async-js/index.mjs'
 
 export async function loadCard() {
   const cli = process.env.BLASTO || 'blasto'
@@ -42,7 +42,6 @@ function generate(model, port, signal) {
 async function* parts(model, port, signal) {
   const reply = await generate(model, port, signal)
   const decoder = new TextDecoder('utf-8', { fatal: true })
-  const encoder = new TextEncoder()
   let pending = ''
   let bytes = 0
   try {
@@ -60,7 +59,9 @@ async function* parts(model, port, signal) {
           throw new Error('Invalid reply')
         }
         if (row.done && row.done_reason !== 'stop') throw new Error('Incomplete reply')
-        if (row.response) yield encoder.encode(row.response)
+        // Keep the JSON string intact. Encoding it here would silently
+        // replace an unmatched surrogate before streamTokens can reject it.
+        if (row.response) yield row.response
         if (row.done) return
       }
     }
@@ -77,9 +78,9 @@ export async function writeCard({ model, port = 11434, signal, card, update }) {
   }
   const stop = new AbortController()
   try {
-    return await streamText({
+    return await streamTokens({
       signal: AbortSignal.any([signal, stop.signal, AbortSignal.timeout(60000)]),
-      open: signal => ReadableStream.from(parts(model, port, signal)),
+      open: signal => parts(model, port, signal),
       review: (text, finished) => card.review(text, finished),
       update,
     })

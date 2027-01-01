@@ -55,6 +55,42 @@ test('show a draft before the next record, including a split UTF-8 character', a
   assert.match(body.prompt, /tea/)
 })
 
+test('a complete character can cross reads within one JSON record', async t => {
+  const { run } = await fixture(t, res => {
+    res.write('{"response":"Hot \\ud83c')
+    setImmediate(() => res.end('\\udf75.","done":true,"done_reason":"stop"}\n'))
+  })
+  const drafts = []
+  const result = await run(draft => drafts.push(draft.text))
+  assert.deepEqual(drafts, ['Hot 🍵.'])
+  assert.deepEqual(result, { text: 'Hot 🍵.', error: '' })
+})
+
+test('do not replace an incomplete character in a draft or final card', async t => {
+  const replies = [
+    part('\ud83c.') + finish,
+    part('\udf75.') + finish,
+    part('\ud83c') + part('\udf75.') + finish,
+    JSON.stringify({ response: '\ud83c.', done: true, done_reason: 'stop' }) + '\n',
+  ]
+  const { run } = await fixture(t, res => res.end(part('Hot ') + replies.shift()))
+  while (replies.length) {
+    const drafts = []
+    await assert.rejects(run(draft => drafts.push(draft.text)), /complete Unicode token/)
+    assert.deepEqual(drafts, ['Hot '])
+  }
+})
+
+test('reject a broken character without waiting for the server to finish', { timeout: 10000 }, async t => {
+  const closed = Promise.withResolvers()
+  const { run } = await fixture(t, res => {
+    res.once('close', closed.resolve)
+    res.write(part('\ud83c'))
+  })
+  await assert.rejects(run(() => assert.fail('unexpected draft')), /complete Unicode token/)
+  await closed.promise
+})
+
 test('abort closes a stalled connection and keeps later drafts out', { timeout: 10000 }, async t => {
   const closed = Promise.withResolvers()
   const controller = new AbortController()

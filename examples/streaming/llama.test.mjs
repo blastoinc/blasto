@@ -80,6 +80,7 @@ test('require a normal stop and a complete final event', async t => {
     valid + finish.trimEnd(), valid + event({}, 'stop') + text('Later') + done,
     role + role + valid + finish, 'data: {broken}\n\n', 'data: {"error":"failed"}\n\n',
     event({ tool_calls: [] }) + valid + finish, text(1) + finish, text('\u001b[0m') + finish,
+    text('\ud83c') + text('\udf75.') + finish, text('\udf75.') + finish,
     Buffer.from([0xff, 10, 10]), 'x'.repeat(65537),
   ]
   const { run, calls } = await fixture(t, res => {
