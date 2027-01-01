@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Count a malformed Collector reply as a drop
+
+The [market exporter](examples/observed-api/traces.mjs) counted `{"partialSuccess":false}` as a success. It also read an empty list or a Boolean false as zero rejections. The [delivery rules](examples/observed-api/telemetry.blastospec) now check the shape of each reply. A warning with zero rejections still counts as success. The [guide](examples/observed-api/README.md#read-the-delivery-counts) explains how a trace can fail while its log succeeds.
+
+The [reply tests](examples/observed-api/test.mjs) failed on both signals before the change and now cover recovery after a bad reply. Across 256 combinations of local log and trace replies, every request for three bags returned 375 cents. Each signal had 96 successes and 160 drops. The [Collector check](examples/observed-api/collector.mjs) matched four logs to six spans with version 0.167.0 on Linux. The example uses loopback only and has no persistent storage.
+
 ## Check the iOS platform of every price object
 
 Adding one simulator object to a price archive with 386 device objects made the old [Linux check](examples/mobile/validation/check.py) accept it as a simulator build. The [packaging script](examples/mobile/package.py) and Linux check now compare the archive listing with the Mach-O objects and check each CPU and platform. The [price rules](spec/examples/mobile-price.blastospec) keep the arm64 phone and simulator libraries separate. The [package tests](examples/mobile/tests/package.py) cover missing, mixed and conflicting platforms and an object skipped by the inspection tool.
