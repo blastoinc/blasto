@@ -3,6 +3,11 @@ package dev.blasto.price;
 /** The price helper in examples/native/price.blasto, callable from Kotlin or Java. */
 public final class Price {
     static {
+        // Windows does not search java.library.path for dependencies of
+        // the bridge. Load the sibling DLL from the same kit first.
+        if ("blasto.dll".equals(System.mapLibraryName("blasto"))) {
+            System.loadLibrary("blasto");
+        }
         System.loadLibrary("blasto_price");
     }
 

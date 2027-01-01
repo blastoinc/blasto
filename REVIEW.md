@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Share a JVM price kit on one computer
+
+The [JVM builder](examples/mobile/check.py) now accepts macOS and Windows x64. The [Java check](examples/managed/README.md#check-the-java-caller-on-one-computer) runs the example from the copied kit. Windows builds a temporary import library and loads the price DLL before the bridge. macOS checks the sibling library path before applying a local ad hoc signature to the bridge. The [contract](examples/managed/price.blastospec) keeps the error library out of the kit.
+
+On Linux x86-64, Java and Kotlin passed 606 prices after each of three moves. Removing either library stopped the Java price check from loading. Python and C# also passed. The two-CPU Android archive passed inspection and its Java class ran on Linux. The [command tests](examples/mobile/tests/jvm.py) simulate the tools. Clang and LLD linked Windows x64 and macOS Arm64 and x86-64 bridges with test fixtures on Linux. Windows and macOS toolchains, loading on those hosts, Android and iOS still need native runs.
+
 ## Trace a price back to its import
 
 The shop can use prices through `./order.blasto` and an orders package. [Ask why](docs/language/packages.md#find-out-why-a-package-is-used) to see the three steps. The [report](src/packages.rs) first verifies the full graph offline, then visits each file at most once in breadth-first order. It checks the import name before skipping a shared file. The answer uses source names and leaves out the cache location. The default report stays the same.

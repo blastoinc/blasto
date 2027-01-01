@@ -33,7 +33,7 @@ price = Price("target/price-kit")
 print(price.cents(500, 20))
 ```
 
-Keep the `Price` instance for later calls. Python checks both integers before passing them to `ctypes` so an oversized value cannot wrap around. Use a trusted absolute kit path when the working directory can change. The [desktop calculator](../desktop/README.md) uses the same binding. For a source preview of the Python caller on [macOS and Windows](../desktop/README.md#build-on-macos-or-windows), build a fresh kit on that computer. Run the combined check on Linux.
+Keep the `Price` instance for later calls. Python checks both integers before passing them to `ctypes` so an oversized value cannot wrap around. Use a trusted absolute kit path when the working directory can change. The [desktop calculator](../desktop/README.md) uses the same binding. For a source preview of the Python caller on [macOS and Windows](../desktop/README.md#build-on-macos-or-windows), build a fresh kit on that computer. The combined check has passed on Linux.
 
 ### Check the Python caller on one computer
 
@@ -65,6 +65,22 @@ python3 -I examples/mobile/check.py --blasto target/release/blasto --output targ
 ```
 
 Use `Price.cents(500L, 20L)` from application code. The same class is available to Kotlin.
+
+### Check the Java caller on one computer
+
+Use the [JVM build tools](../mobile/README.md#build-and-test-the-jvm-package) for Linux or follow the [macOS or Windows steps](../mobile/README.md#build-on-macos-or-windows). After building the CLI, run the Java check from the repository root.
+
+```sh
+python3 -I examples/managed/check.py --host java --blasto target/release/blasto
+```
+
+On Windows x64 use Developer PowerShell.
+
+```powershell
+py -3 -I examples/managed/check.py --host java --blasto target/release/blasto.exe
+```
+
+Expect 606 passing prices and a JNI exception check. The script runs `Example.java` against the copied kit and checks for `400`. Omit `--host java` to include Python and C# if their tools are installed. Windows and macOS still need native checks.
 
 ## C#
 
