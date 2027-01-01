@@ -84,7 +84,7 @@ npm run test:compat
 
 With a current build, run `node test.mjs firefox webkit` to check only those engines. A missing browser fails the run. See the [browser requirements and manual checks](../frameworks/compat/README.md) for compatible executables, Safari and physical devices.
 
-Each engine tries a desktop keyboard and a 390 × 844 touch viewport. The checks start with four guests and move to five, eight and one. They verify the label, slider value, row count, page width and same-origin Wasm load. Both an interrupted request and a 404 must show **Could not load seating.** and disable the slider. Restoring the file and reloading must show **One row** with four guests and a working slider.
+Each engine tries a desktop keyboard and a 390 × 844 touch viewport. The checks start with four guests and move to five, eight and one. They verify the label, slider value, row count, page width and same-origin Wasm load. Both an interrupted request and a 404 must show **Could not load seating.** and disable the slider. The desktop check also holds the Wasm download open. Each app starts an eight-second timer when it calls the loader. A timeout shows the same message. A background tab or a slow compiler can delay it. Restoring the file and reloading must show **One row** with four guests and a working slider.
 
 Use `npm run build` to build without launching browsers. The static sites are in `angular/dist/browser/`, `astro/dist/`, `solid/dist/` and `nuxt/.output/public/`. Serve each folder at the root of its own site.
 

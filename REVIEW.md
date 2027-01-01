@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Recover from a stalled download in eight seating apps
+
+React and SolidJS still showed “Loading…” after nine seconds when a local server stopped before the headers or partway through the Wasm file. The [four shared starters](examples/frameworks/seating.js) and the [four additional apps](examples/web-more/README.md) now give the Wasm load eight seconds. If it times out, the slider stays disabled and the page shows **Could not load seating.** Reload to start again with four guests. The timer starts after any JavaScript imports. A background tab or compilation can delay the message.
+
+The [keyboard checks](examples/frameworks/compat/seating.mjs) hold a download open in each app. Separate local server checks on Linux measured when Chromium, Firefox and WebKit closed the connection. After a reload, moving to five guests showed **Two rows**. Check Safari and physical devices separately.
+
 ## Retry a stalled React seating calculation
 
 Two open planners could show “Loading seating…” indefinitely if the server sent only part of the Wasm file. The [example](tools/react/example.tsx) now gives each shared attempt an [eight-second signal](docs/language/cli.md#cancel-a-wasm-load). A retry gets a fresh signal. Other apps keep their existing loading policy.
