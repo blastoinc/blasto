@@ -883,6 +883,10 @@ const STARTERS: &[(&str, &str)] = &[
         include_str!("../templates/browser/src/main.blasto"),
     ),
     ("vue", include_str!("../templates/browser/src/main.blasto")),
+    (
+        "svelte",
+        include_str!("../templates/browser/src/main.blasto"),
+    ),
 ];
 
 // Keep the Vite integration in sync with the source packages. The starter
@@ -931,6 +935,32 @@ const VUE_FILES: &[(&str, &str)] = &[
     ("index.html", include_str!("../templates/vue/index.html")),
     ("src/main.ts", include_str!("../templates/vue/main.ts")),
     ("src/App.vue", include_str!("../templates/vue/App.vue")),
+];
+
+const SVELTE_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/svelte/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/svelte/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/svelte/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/svelte/tsconfig.json"),
+    ),
+    (
+        "vite.config.mjs",
+        include_str!("../templates/svelte/vite.config.mjs"),
+    ),
+    ("index.html", include_str!("../templates/svelte/index.html")),
+    ("src/main.ts", include_str!("../templates/svelte/main.ts")),
+    (
+        "src/App.svelte",
+        include_str!("../templates/svelte/App.svelte"),
+    ),
 ];
 
 const VITE_FILES: &[(&str, &str)] = &[
@@ -993,7 +1023,9 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let src = path.join("src");
     let ignored = match template {
         Some("browser") => "/target/\n/public/kit/\n",
-        Some("react" | "vue") => "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n",
+        Some("react" | "vue" | "svelte") => {
+            "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n"
+        }
         _ => "/target/\n",
     };
     fs::create_dir(&src)
@@ -1003,6 +1035,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let framework = match template {
         Some("react") => Some(REACT_FILES),
         Some("vue") => Some(VUE_FILES),
+        Some("svelte") => Some(SVELTE_FILES),
         _ => None,
     };
     if let Some(files) = framework {

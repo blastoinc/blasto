@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start a Svelte seating planner
+
+With a source build after 0.8.0, [create a Svelte app](docs/language/cli.md#start-a-svelte-project). Five guests need two rows. Raise the limit to five in [the seating rule](templates/browser/src/main.blasto) and the [component](templates/svelte/App.svelte) shows one row without moving the slider. The [build](templates/svelte/vite.config.mjs) generates the rule’s types before checking the component. A string guest count failed the first build before it wrote any site files.
+
+The [CLI tests](tests/templates.rs) cover ten starters. Both aliases and flag orders gave identical Svelte files across four folder names. The [standalone test](examples/frameworks/svelte/starter.test.mjs) checked a production build, a missing Wasm file and live edits in Chromium, Firefox and Playwright WebKit. Across six sessions at 320 and 1024 pixels, four rule changes gave 192 correct answers without a page reload. These checks used Linux. Safari and physical touch screens still need separate testing.
+
 ## Start a Vue app with one command
 
 With a source build after 0.8.0, [create a Vue planner](docs/language/cli.md#start-a-vue-project) and move the slider to five guests. Increasing the number of seats in a row changes **Two rows** to **One row** without resetting the slider. The [Vue component](templates/vue/App.vue) imports the same [Blasto calculation](templates/browser/src/main.blasto) as the React starter. Both projects carry the [Vite plugin](tools/vite-plugin/README.md) with them.

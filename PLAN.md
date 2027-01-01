@@ -756,7 +756,7 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 
 ### Share a seating rule across web frameworks
 
-Generate separate [React](docs/language/cli.md#start-a-react-project) and [Vue](docs/language/cli.md#start-a-vue-project) projects outside the checkout. Keep the slider at five while changing the rule. A build should reject a string in place of the guest count. Check a missing Wasm file on the production page.
+Generate separate [React](docs/language/cli.md#start-a-react-project), [Vue](docs/language/cli.md#start-a-vue-project) and [Svelte](docs/language/cli.md#start-a-svelte-project) projects outside the checkout. Keep the slider at five while changing the rule. A build should reject a string in place of the guest count. Check a missing Wasm file on the production page.
 
 The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use the same Wasm module as [React, Vue, Svelte and Next.js](examples/frameworks/README.md). Check each production build in Chromium, Firefox and WebKit. A missing or stalled Wasm download should disable the slider until a successful reload. The [Next.js server](examples/frameworks/README.md#build-the-server-with-turbopack) can use webpack or Turbopack for [live edits](examples/frameworks/README.md#edit-with-turbopack) and production. Keep checking recovery after a broken or missing import with both bundlers. The [Next.js client](examples/frameworks/README.md#export-the-nextjs-client-with-turbopack) supports [live edits](examples/frameworks/README.md#edit-the-slider-with-turbopack) and static exports with either bundler. Check a new tab and an existing tab while a helper is missing. Repeat the keyboard and touch checks on Safari and physical devices.
 

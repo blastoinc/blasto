@@ -72,6 +72,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 | --- | --- |
 | `react` | [Change a seating rule](#start-a-react-project) while keeping the slider at five. |
 | `vue` | [Edit a Vue planner](#start-a-vue-project) and check the component against the Blasto types. |
+| `svelte` | [Build a Svelte planner](#start-a-svelte-project) and change the seating rule while the app is open. |
 | `browser` | Move the guest slider from four to five. The result changes from **One row** to **Two rows**. |
 | `api` | Change the price per cup and update the test. |
 | `worker` | Install the `wasm32-wasip1` Rust target. Follow the build command in `wrangler.toml` with a fresh output folder, then run `wrangler dev --local`. |
@@ -119,6 +120,25 @@ Expect four passing tests. Open the local address Vite prints and move the slide
 Stop the server with Ctrl+C. Run `blasto test` and `npm run build`. Vite generates `src/main.d.blasto.ts` and `vue-tsc` checks the [Vue component](../../templates/vue/App.vue) before Vite writes the site. Try passing `"five"` instead of `guests` to `kit.seating`. The build should report that the rule expects a number. Undo the edit and build again. Use `npm run preview` to try the site in `dist`.
 
 The starter pins Vite 7. Keep the bundled [Blasto plugin](../../tools/vite-plugin/README.md) in `blasto/` with the project. Creation writes local files only. The first npm install needs registry access or a populated cache. To use another Blasto compiler for Vite, set `BLASTO` to its absolute path.
+
+### Start a Svelte project
+
+**Source preview after 0.8.0.** Five guests need two rows. Change the seats per row in Blasto and see the answer change in Svelte. Use Node.js 22.12 or newer and npm. Build with `cargo build --release --locked` and put the checkout’s `target/release` directory first on PATH.
+
+```sh
+rustup target add wasm32-wasip1
+blasto create studio --template svelte
+cd studio
+blasto test
+npm ci --ignore-scripts
+npm run dev
+```
+
+Expect four passing tests. At the local address Vite prints, move the slider to five guests. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save both edits together. The count stays at five and **Two rows** becomes **One row**. Changing the function signature can reload the page.
+
+Stop the server with Ctrl+C. Run `blasto test` and `npm run build`. The [build](../../templates/svelte/vite.config.mjs) generates `src/main.d.blasto.ts` before `svelte-check` checks the [component](../../templates/svelte/App.svelte). Passing `"five"` to `kit.seating` should fail the build because the rule expects a number. Keep the JavaScript and Wasm files together in `dist` and use `npm run preview` to try the site.
+
+The starter uses Svelte 5, TypeScript and Vite 7. Keep the bundled plugin in `blasto/` with the project. Creation runs locally. The first npm install needs registry access or a populated cache. Set `BLASTO` to an absolute path to select another compiler for Vite.
 
 ## Format a file and check its layout
 

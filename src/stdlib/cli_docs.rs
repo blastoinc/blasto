@@ -402,8 +402,8 @@ pub(super) const CLI: &[CliDoc] = &[
         command: "blasto create <directory> [--template <name>]",
         summary: "Create the same project as blasto new.",
         category: "project",
-        flags: &[flag("--template", "Start from a named project, such as browser, react or vue."), flag("--list-templates", "Print the starter names.")],
-        examples: &["blasto create seating --template browser", "blasto create planner --template react", "blasto create workshop --template vue"],
+        flags: &[flag("--template", "Start from a named project, such as browser, react, vue or svelte."), flag("--list-templates", "Print the starter names.")],
+        examples: &["blasto create seating --template browser", "blasto create planner --template react", "blasto create workshop --template vue", "blasto create studio --template svelte"],
     },
     CliDoc {
         command: "blasto new --list-templates",

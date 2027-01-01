@@ -218,11 +218,12 @@
   Example: `blasto new my-app --template api`
 - `blasto create <directory> [--template <name>]` — Create the same project as blasto new.
   Category: project
-  - `--template`: Start from a named project, such as browser, react or vue.
+  - `--template`: Start from a named project, such as browser, react, vue or svelte.
   - `--list-templates`: Print the starter names.
   Example: `blasto create seating --template browser`
   Example: `blasto create planner --template react`
   Example: `blasto create workshop --template vue`
+  Example: `blasto create studio --template svelte`
 - `blasto new --list-templates` — List the embedded starter templates.
   Category: project
   - `--list-templates`: Print the starter names.
