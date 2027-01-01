@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the cart when a receipt does not add up
+
+The [stationery shop](examples/local-shop/README.md#check-a-receipt-before-clearing-the-cart) used to show $19.51 and forget the pending request when only the total changed on a $19.50 order. The [Blasto check](examples/local-shop/shop.blasto) uses 64-bit arithmetic to check the saved prices and total. The [browser](examples/local-shop/client.js) checks the reply against the pending key and counts before changing the shelf or clearing the tab. The [server](examples/local-shop/server.mjs) echoes the key on checkout. Receipt reads still omit it.
+
+The [browser checks](examples/local-shop/browser.mjs) interrupt checkout after the database commits. A reload sends no order and a manual retry recovers the saved receipt. The [rules](examples/local-shop/shop.blastospec) keep old prices readable. On Node 24.15.0 and 24.22.3 the Wasm check accepted 478 receipts and refused 17,159 invalid inputs per version. The shop trusts the local host. A consistent reply can still be wrong. Closing the tab can lose the pending key.
+
 ## Limit a menu reply
 
 The [React form](examples/react-quote/README.md#when-a-quote-is-too-large) allows 1,024 bytes for each JSON reply. One more space or a damaged name leaves the entries ready to retry. The [generated client](tools/http-client/README.md#limit-the-reply-size) counts decompressed bytes across chunks and decodes UTF-8 strictly. It rejects unpaired surrogates in JSON fields before sending or returning a value. Keep using an abort signal for timeouts. Callers who omit the option have no byte limit. One chunk, the decoded text and the parsed value can each take memory.

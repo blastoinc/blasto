@@ -59,6 +59,50 @@ export function quote(cart: Cart, left: Cart): Quote {
     return { book: book, pencils: pencils, tape: tape, total: book + pencils + tape, problem: checkStock(cart, left) };
 }
 
+export interface Line {
+    title: string;
+    count: u8;
+    unit: u32;
+    cents: u32;
+}
+
+export interface Receipt {
+    id: u32;
+    lines: Line[];
+    total: u32;
+}
+
+/// Check the saved prices, even if today's catalog has changed.
+export function validReceipt(receipt: Receipt): boolean {
+    if (receipt.id === 0 || receipt.id > 999999999) {
+        return false;
+    }
+    if (receipt.lines.length === 0 || receipt.lines.length > 3) {
+        return false;
+    }
+    let sum = u64(0);
+    for (const line of receipt.lines) {
+        if (line.title.trim() === "" || line.count === 0 || line.unit === 0) {
+            return false;
+        }
+        if (u64(line.unit) * u64(line.count) !== u64(line.cents)) {
+            return false;
+        }
+        sum += u64(line.cents);
+    }
+    return sum === u64(receipt.total);
+}
+
+function saved(tape: u32, total: u32): Receipt {
+    const book: Line = { title: "Pocket notebook", count: 1, unit: 1200, cents: 1200 };
+    const rolls: Line = { title: "Paper tape", count: 2, unit: 375, cents: tape };
+    return { id: 1, lines: [book, rolls], total: total };
+}
+
+test(validReceipt(saved(750, 1950)) === true);
+test(validReceipt(saved(750, 1951)) === false);
+test(validReceipt(saved(751, 1951)) === false);
+
 function sample(book: u8, pencils: u8, tape: u8): Quote {
     const cart: Cart = { book: book, pencils: pencils, tape: tape };
     const left: Cart = { book: 2, pencils: 1, tape: 3 };

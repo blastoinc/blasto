@@ -35,6 +35,14 @@ If the [pricing rules](shop.blasto), stock or receipt stop downloading, the shop
 
 A pending order takes priority over a draft. Use **Retry same order** to check the original order. A successful checkout clears the draft. If you open an older receipt while shopping, **Shop again** returns to the unfinished cart.
 
+## Check a receipt before clearing the cart
+
+One notebook and two rolls of tape cost **$19.50**. If the lines add up to $19.50 but the reply says $19.51, the shop keeps your cart. Choose **Retry same order**. If the server already saved it, the retry brings back the original receipt without taking any more stock. You can reload this tab before retrying.
+
+[Blasto](shop.blasto) checks each quantity times the saved unit price and adds the lines in whole cents. The [browser](client.js) checks the order key, the stock and the quantities in catalog order. A new receipt must also match the current titles and prices. A saved receipt keeps the titles and prices from checkout. When you open a saved receipt, its number must match the address. **Try again** repeats the read only.
+
+These checks catch inconsistent replies in a trusted local demo. They cannot prove that a consistent receipt is authentic. The key identifies a retry and stays out of the receipt address and saved receipt reads.
+
 ## Finish checkout after a tab error
 
 If the shop saved the order but the browser could not update the tab,
@@ -83,6 +91,8 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
 Each browser opens a desktop and a phone-sized page. The test interrupts the rules download, holds a second download open while a $39.75 draft is waiting, loses a confirmation after the order is saved and interrupts the stock check after a reload. It recovers the same pending order, reopens the receipt after two failed reads and checks a stale cart. The phone-sized page uses simulated touch. The tests leave the demo database untouched.
 
 The [draft checks](browser.mjs) reload before checkout, after a stock rejection and after removing the last item. They also try damaged data, an extra price field, an impossible quantity and a failed storage write.
+
+The [receipt checks](browser.mjs) change ten replies to the same order. A reload and manual retry recover one receipt. The tests also try a different receipt number, a wrong total and an older price.
 
 The [checkout checks](browser.mjs) interrupt both the first tab update
 and a manual retry. They count requests across two saved orders and one

@@ -24,7 +24,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 [Get a lunch quote in React](../examples/react-quote/README.md). Send a group size to a native Blasto server, cancel a request and [try again after a timeout](../examples/react-quote/README.md#when-the-menu-stops-replying). See how the form [handles an oversized quote](../examples/react-quote/README.md#when-a-quote-is-too-large). Check that the TypeScript client still matches the API.
 
-[Try a stationery shop](../examples/local-shop/README.md). Add an item, check stock and save a sample receipt. Retrying the same order retrieves the saved result. No payment is taken.
+[Try a stationery shop](../examples/local-shop/README.md). Add an item, check stock and save a sample receipt. If the [receipt does not add up](../examples/local-shop/README.md#check-a-receipt-before-clearing-the-cart), retry the same order to retrieve the saved result. No payment is taken.
 
 ## Express application rules
 

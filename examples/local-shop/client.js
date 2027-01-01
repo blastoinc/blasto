@@ -103,6 +103,39 @@ function updateTab() {
   render(error)
 }
 
+// Validate the whole reply before changing the shelf, receipt or pending order.
+function checkShelf(left) {
+  const quote = rules.quote(pending?.cart ?? empty(), left)
+  if (Object.keys(catalog).some(code => left[code] > catalog[code].quantity)) throw new Error()
+  return quote
+}
+
+function checkOrder(status, result) {
+  if (result.key !== pending.key) throw new Error()
+  const quote = checkShelf(result.stock)
+  const { receipt: saved, error } = result
+  if (status === 409 || status === 422) {
+    const conflict = status === 409 && error === 'Order key already used.'
+    const declined = status === (quote.total ? 409 : 422) && quote.problem && error === quote.problem
+    if (saved !== undefined || !(conflict || declined)) throw new Error()
+    return
+  }
+  if ((status !== 200 && status !== 201) || error !== undefined || !rules.validReceipt(saved)) {
+    throw new Error()
+  }
+  // The server lists the chosen items in catalog order. A retry can return
+  // an older receipt with the titles and prices in use at the time.
+  const codes = Object.keys(catalog).filter(code => pending.cart[code])
+  if (codes.length !== saved.lines.length) throw new Error()
+  for (const [i, code] of codes.entries()) {
+    const line = saved.lines[i]
+    if (line.count !== pending.cart[code]) throw new Error()
+    if (status === 201 && (line.title !== catalog[code].title || line.unit !== catalog[code].cents)) {
+      throw new Error()
+    }
+  }
+}
+
 async function submit() {
   if (busy) return
   if (tabUpdate) return updateTab()
@@ -131,11 +164,8 @@ async function submit() {
       body: JSON.stringify(pending), signal: AbortSignal.timeout(8000),
     })
     const result = await response.json()
-    if (response.ok && result.receipt?.id) {
-      receipt = result.receipt
-    } else if (![409, 422].includes(response.status) || !result.error) {
-      throw new Error()
-    }
+    checkOrder(response.status, result)
+    receipt = result.receipt
     stock = result.stock
     tabUpdate = result
   } catch {
@@ -177,12 +207,17 @@ async function openShop() {
       catalog = rules.catalog()
       fillShelf()
     }
-    stock = await get('/api/stock')
+    const left = await get('/api/stock')
+    checkShelf(left)
+    stock = left
     pending = JSON.parse(sessionStorage.getItem('pending'))
     const number = /^#receipt-([1-9]\d*)$/.exec(location.hash)
     if (pending) cart = pending.cart
-    else if (number) receipt = await get('/api/receipts/' + number[1])
-    else cart = readDraft()
+    else if (number) {
+      const saved = await get('/api/receipts/' + number[1])
+      if (!rules.validReceipt(saved) || saved.id !== Number(number[1])) throw new Error()
+      receipt = saved
+    } else cart = readDraft()
     render(pending ? 'No confirmation. Retry to check the same order.' : undefined)
     checkout.onclick = submit
     checkout.hidden = false
