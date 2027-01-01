@@ -135,3 +135,50 @@ pub(super) fn complete(
         true
     });
 }
+
+// Present the catalog as calls on this value. The first catalog input is
+// the receiver. Only a local Set can be changed by the current function.
+pub(super) fn set_members(set: &super::fields::Binding<'_>, span: &Value) -> Vec<Value> {
+    let mut items = Vec::new();
+    let mut add = |name: &str, detail: String, doc: &str, kind: u8| {
+        items.push(
+            json!({"label":name,"filterText":name,"kind":kind,"detail":detail,
+            "documentation":doc,"textEdit":{"range":span,"newText":name}}),
+        );
+    };
+    for entry in super::builtins() {
+        let Some(name) = super::field(entry, "name").strip_prefix("Set.") else {
+            continue;
+        };
+        if set.parameter && matches!(name, "add" | "delete") {
+            continue;
+        }
+        let doc = super::field(entry, "description");
+        if name == "size" {
+            for property in ["size", "length"] {
+                add(property, format!("{property}: u32"), doc, 10);
+            }
+            continue;
+        }
+        let args = entry["inputs"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .skip(1)
+            .filter_map(Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", ")
+            .replace('T', set.ty);
+        let result = super::field(entry, "result").replace('T', set.ty);
+        add(name, format!("{name}({args}): {result}"), doc, 2);
+    }
+    if !set.parameter {
+        add(
+            "clear",
+            "clear(): void".into(),
+            "Remove all values. Write this call on its own line.",
+            2,
+        );
+    }
+    items
+}

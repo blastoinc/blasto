@@ -55,6 +55,8 @@ In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup i
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
 
+In [the packing list](../../examples/pack-a-bag.blasto), request completions just after `bag.` in `bag.isDisjointFrom(skip)`. Hover over `isDisjointFrom` to see why the bag must have nothing in common with the list of items to leave out. A function input offers only the Set operations that leave it unchanged.
+
 ## Find calls and rename a helper or a variable
 
 With a server built from source after 0.8.0, open [the guest list](../../examples/guests.blasto). Put the cursor on `count` in `function count`. Press Shift+F12 to see where it is called. Press F2 and try `countGuests`. The three tests and the call in `main` change along with the declaration. The local variable named `count` in `guests` stays the same.
