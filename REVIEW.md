@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Ask the Next.js server for the row count
+
+The [Route Handler](examples/frameworks/next-server/app/api/seating/route.js) and [page](examples/frameworks/next-server/app/page.jsx) share the [guest check](examples/frameworks/next-server/app/seating.js). Five guests get two rows. A repeated count returns HTTP 400. When the production Wasm file is missing, the [JSON example](examples/frameworks/README.md#get-the-seating-as-json) returns HTTP 503 and the form keeps the guest count.
+
+The [production tests](examples/frameworks/next-server/test.mjs) checked both webpack and Turbopack builds. The running servers recovered when the file was restored. On Turbopack, 176 queries gave matching answers across HTML, JSON and React Server Component requests. The [development tests](examples/frameworks/next-live.test.mjs) checked edits to the rule and an imported helper. The [spec](spec/examples/next-seating.blastospec) applies to the local Node.js server.
+
 ## Paste two rows into the flower order
 
 The [flower sheet](examples/desktop-sheet/README.md#paste-several-cells) now checks the whole block before updating any cell. An invalid last price names C2 and leaves the sample at $324.50. With both prices valid, [Blasto](examples/desktop-sheet/order.blasto) returns 24 bunches and $193.00. Reloading without saving brings the previous order back.

@@ -119,6 +119,23 @@ npm run next-server
 
 Open the local address printed in the terminal. Try `/?guests=4` and `/?guests=5`. The page reads the guest count on each request. It defaults to four when the parameter is missing. It accepts one digit from 1 to 8. A repeated or invalid value shows **Enter one number from 1 to 8.**
 
+### Get the seating as JSON
+
+Open `/api/seating?guests=5` on the same server. The [Route Handler](next-server/app/api/seating/route.js)
+runs the [same check](next-server/app/seating.js) as the page. The Blasto
+module stays on the Node.js server.
+
+| Request | HTTP status | JSON body |
+| --- | --- | --- |
+| `GET /api/seating` | 200 | `{"guests":4,"rows":"One row"}` |
+| `GET /api/seating?guests=5` | 200 | `{"guests":5,"rows":"Two rows"}` |
+| `GET /api/seating?guests=5&guests=6` | 400 | `{"error":"Enter one number from 1 to 8."}` |
+
+A missing or incomplete Wasm file on the first production load gives
+HTTP 503 with `{"error":"Seating unavailable. Try again."}`. Retry the
+same request after restoring the file. Each JSON reply asks clients to
+skip caching with `Cache-Control: no-store`.
+
 ### Edit with Turbopack
 
 **Source preview after 0.8.0.** Stop the other server first. To work on the [Server Component](next-server/app/page.jsx) with Turbopack, run this command in `examples/frameworks`.
