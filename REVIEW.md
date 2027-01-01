@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Check that a bag has everything on the list
 
-The [packing example](examples/pack-a-bag.blasto) accepts water and an apple. Leaving out water or adding tea changes the answer to false. The [three comparisons](docs/language/types.md#check-what-is-in-a-bag) borrow the two sets and use the sorted values they already hold. Each returns a Boolean. They require two sets with the same item type. Duplicates count once. A dotted helper or a bound trait method with the same name still runs.
+The [packing example](examples/pack-a-bag.blasto) accepts water and an apple. Leaving out water or adding tea changes the answer to false. The [three comparisons](docs/language/types.md#check-what-is-in-a-bag) borrow the two sets and use the sorted values they already hold. Each returns a Boolean. They require two sets with the same item type. Duplicates count once. A dotted helper or a bound trait method with the same name still runs. Review found that the first parsing pass rejected a local arrow passed to a dotted helper. The parser now waits for the helper signature before deciding whether that argument can be a callback.
 
 The [collection tests](tests/phase0_types.rs) cover empty sets, temporary values and 1,024 entries. The [syntax cases](verification/syntax/v2.json) reject a list, a map, different item types and wrong argument counts. The [editor checks](tests/lsp.rs) cover catalog completions and local references. A Linux command, a local Worker and browser Wasm in Node, Chromium, Firefox and Playwright WebKit agreed on 1,030 cases. The browser test used entry-file exports. The command and Worker imported the helpers. Safari and physical phones still need separate checks.
 

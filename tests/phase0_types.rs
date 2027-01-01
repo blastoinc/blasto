@@ -460,6 +460,31 @@ fn set_comparisons_keep_dotted_helpers_and_bound_trait_calls() {
 }
 
 #[test]
+fn set_comparison_names_allow_callbacks_for_forward_declared_helpers() {
+    prints(
+        r#"function main(): void {
+            const bag = new Set<u32>();
+            const plus = (n: u32): u32 => n + 1;
+            console.log(bag.isSubsetOf(plus));
+            console.log(bag.isSupersetOf(2, plus));
+            bag.isDisjointFrom(plus);
+        }
+        function bag.isSubsetOf(f: (n: u32) => u32): u32 { return f(1); }
+        function bag.isSupersetOf(n: u32, f: (n: u32) => u32): u32 { return f(n); }
+        function bag.isDisjointFrom(f: (n: u32) => u32): void { console.log(f(3)); }"#,
+        &[],
+        &["2", "3", "4"],
+    );
+    main_rejected(
+        "",
+        "const bag = new Set<u32>();\nconst plus = (n: u32): u32 => n + 1;\nconsole.log(bag.isSubsetOf(plus));",
+        5,
+        "parse",
+        "call `plus` or pass it as a callback",
+    );
+}
+
+#[test]
 fn clear_empties_only_the_named_collection() {
     main_prints(
         "",

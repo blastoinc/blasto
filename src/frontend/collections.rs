@@ -218,8 +218,11 @@ impl<'a> Parser<'a> {
     ) -> Parsed<Result<String, String>> {
         let first = self.offset();
         self.needs_text = true;
-        let args = self.call_arguments(depth)?;
         let known = self.signatures.is_some();
+        // During signature discovery this might still be a dotted helper
+        // that accepts a local callback. Only the second pass can tell.
+        let possible_helper = (!known && set_comparison(method).is_some()).then_some(method);
+        let args = self.arguments_for(depth, possible_helper)?;
         if known && method == "clear" {
             self.rest = start;
             return self.error("write `.clear()` as its own statement on a named Map or Set");
