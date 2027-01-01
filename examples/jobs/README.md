@@ -4,6 +4,7 @@ Thirteen muffins need three boxes. Suppose the label printer stops
 before the first order gets a packing plan. The job waits, survives a
 Redis restart and gets its three boxes on the second attempt. A second
 order fails three times and stays in a list for review called **dead letters**.
+The bakery cancels a third order before anyone starts packing it.
 
 ## Try it
 
@@ -21,8 +22,8 @@ node demo.mjs
 ```
 
 The [demo](demo.mjs) prints each attempt. Look for `duplicate` when order
-1 is submitted twice, then `Order 1 needs 3 boxes.` and
-`Dead letters contain order 2`. Rerun
+1 is submitted twice, then `Order 1 needs 3 boxes.`,
+`Dead letters contain order 2` and `Order 3 was cancelled before packing.` Rerun
 `node build.mjs` after changing the Blasto file.
 
 The local runner starts its own `redis-server` executable. Set
@@ -42,6 +43,7 @@ any existing `REDIS_URL`.
 | Call | What happens |
 | --- | --- |
 | `add`, order ID and muffin count | Redis adds a record only if the ID is unused. The same count returns `duplicate`. A different count returns `conflict`. |
+| `cancel` and ID | Cancel a waiting order, including one waiting for another try. A repeat returns the saved cancellation. |
 | `take` | Claim the earliest due order for five seconds. A successful claim has state `working` and a new attempt number. |
 | `renew`, ID and attempt | Keep the same attempt for another five seconds from the time of the call. |
 | `finish`, ID and attempt | Save the packing plan and mark the order `done` in the same write. |
@@ -62,6 +64,29 @@ can poll again. Every order value travels as a separate command argument.
 The only durable effect here is the saved result. For an outside effect
 such as printing a real label, the receiving system must also recognize
 the order ID to prevent duplicates after a lost reply.
+
+## Cancel a waiting order
+
+Order 3 is for six muffins. In the [demo](demo.mjs), the bakery cancels
+it before the first poll. These calls use the same local shop.
+
+```js
+await shop.call('add', 3, 6)
+const order = await shop.call('cancel', 3)
+console.log(order.state)
+```
+
+The result is `cancelled`. The order keeps its ID, muffin count and
+number of previous attempts after a restart. It has no deadline or boxes.
+The worker skips it and the dead letter list leaves it out. Submitting the
+same order again returns `duplicate`.
+
+Only `waiting` orders can be cancelled. This includes a delayed retry.
+If a claim and a cancellation race, only one can change the waiting
+record. A `busy` reply means the record changed during the call. Check
+`show` before trying again. A missing ID returns `missing`. Orders already
+marked `working`, `done` or `dead` return `stale`. Even after a lease
+expires, leave the `working` order for the next poll to recover.
 
 ## Choose the next order
 
@@ -118,7 +143,7 @@ node --test test.mjs
 
 The [integration tests](test.mjs) race six workers, renew a slow job, check both sides of
 retry and lease deadlines, interrupt the private Redis process and recover
-pending, completed and failed jobs. The tests pass exact timestamps. The
+pending, cancelled, completed and failed jobs. The tests pass exact timestamps. The
 demo waits in real time.
 
 Each run uses a new temporary directory. Redis syncs its append-only

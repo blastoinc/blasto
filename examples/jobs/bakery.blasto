@@ -36,6 +36,11 @@ function dead(job: Job, reason: string): Job {
     return { id: job.id, muffins: job.muffins, state: "dead", attempt: job.attempt, due: 0, boxes: 0, reason: reason };
 }
 
+/// Keep the order number and previous attempts so a duplicate cannot restart it.
+function cancelled(job: Job): Job {
+    return { id: job.id, muffins: job.muffins, state: "cancelled", attempt: job.attempt, due: 0, boxes: 0, reason: "" };
+}
+
 /// Duplicate or delayed updates must not shorten the current lease.
 function renew(job: Job, now: u64): Job {
     const due = now + 5000;
@@ -133,6 +138,15 @@ function order(action: string, id: u8, value: u8, now: u64): string {
         if (action === "show") {
             return saved;
         }
+        if (action === "cancel") {
+            if (job.state === "cancelled") {
+                return saved;
+            }
+            if (job.state !== "waiting") {
+                return "stale";
+            }
+            return replace(saved, cancelled(job));
+        }
         if (action !== "finish" && action !== "retry" && action !== "renew") {
             return "invalid";
         }
@@ -159,6 +173,8 @@ test(delay(1) === 250);
 test(delay(2) === 500);
 test(ready(waiting(1, 13, 100), 99) === false);
 test(ready(waiting(1, 13, 100), 100) === true);
+test(ready(cancelled(waiting(1, 13, 100)), 100) === false);
+test(cancelled(finish(claim(waiting(1, 13, 0), 1), false, 2)).attempt === 1);
 test(earlier(waiting(10, 8, 99), waiting(2, 13, 100)) === true);
 test(earlier(waiting(2, 13, 100), waiting(10, 8, 99)) === false);
 test(earlier(waiting(2, 13, 100), waiting(10, 8, 100)) === true);

@@ -7,6 +7,64 @@ import { bakery } from './local.mjs'
 const start = 1_800_000_000_000
 const race = run => Promise.all(Array.from({ length: 6 }, run))
 
+test('cancel a waiting order and keep its ID across a restart', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  assert.equal(await call('cancel', 0), 'invalid')
+  assert.equal(await call('cancel', 17), 'invalid')
+  assert.equal(await call('cancel', 1), 'missing')
+  await call('add', 1, 13, start)
+  await call('add', 2, 8, start + 1)
+  const cancelled = await call('cancel', 1)
+  assert.deepEqual(cancelled, {
+    id: 1, muffins: 13, state: 'cancelled', attempt: 0, due: 0, boxes: 0, reason: '',
+  })
+  await restart()
+  assert.deepEqual(await call('show', 1), cancelled)
+  assert.deepEqual(await call('cancel', 1), cancelled)
+  assert.equal(await call('add', 1, 13), 'duplicate')
+  assert.equal(await call('add', 1, 7), 'conflict')
+  assert.equal((await call('take', 0, 0, start + 2)).id, 2)
+  assert.equal(await call('take', 0, 0, start + 2), 'idle')
+  assert.deepEqual(await call('dead'), [])
+})
+
+test('cancel a delayed retry without losing its attempt count', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  await call('add', 16, 60, start)
+  const first = await call('take', 0, 0, start)
+  const retry = await call('retry', 16, first.attempt, start + 1)
+  const cancelled = await call('cancel', 16, 0, retry.due - 1)
+  assert.deepEqual(cancelled, { ...retry, state: 'cancelled', due: 0 })
+  await restart()
+  for (const action of ['finish', 'retry', 'renew']) {
+    assert.equal(await call(action, 16, first.attempt, retry.due), 'stale')
+  }
+  assert.equal(await call('take', 0, 0, retry.due), 'idle')
+  assert.deepEqual(await call('show', 16), cancelled)
+  assert.deepEqual(await call('dead'), [])
+})
+
+test('cancel and take cannot both win the same waiting order', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  await call('add', 1, 13, start)
+  const [cancel, take] = await Promise.all([
+    call('cancel', 1, 0, start),
+    call('take', 0, 0, start),
+  ])
+  const saved = await call('show', 1)
+  if (take.state === 'working') {
+    assert.ok(cancel === 'busy' || cancel === 'stale')
+    assert.deepEqual(saved, take)
+  } else {
+    assert.ok(take === 'busy' || take === 'idle')
+    assert.equal(cancel.state, 'cancelled')
+    assert.deepEqual(saved, cancel)
+  }
+})
+
 test('an older waiting order goes before a retry even after restart', async t => {
   const { call, restart, close } = await bakery()
   t.after(close)
@@ -85,6 +143,7 @@ test('delayed retries survive restart and the third failure goes to dead letters
   assert.equal(dead.reason, 'failed three times')
   assert.equal(dead.boxes, 0)
   await restart()
+  assert.equal(await call('cancel', 1), 'stale')
   assert.deepEqual(await call('dead'), [1])
   assert.deepEqual(await call('show', 1), dead)
   assert.equal(await call('add', 1, 4), 'duplicate')
@@ -100,10 +159,12 @@ test('a crashed worker loses its lease and cannot overwrite a later result', asy
   await call('add', 5, 60, start)
   const abandoned = await call('take', 0, 0, start)
   assert.equal(abandoned.due, start + 5000)
+  assert.equal(await call('cancel', 5, 0, start + 1), 'stale')
   await restart()
   assert.deepEqual(await call('show', 5), abandoned)
   assert.equal(await call('take', 0, 0, abandoned.due - 1), 'idle')
   assert.equal(await call('finish', 5, 1, abandoned.due), 'stale')
+  assert.equal(await call('cancel', 5, 0, abandoned.due), 'stale')
   const next = await call('take', 0, 0, abandoned.due)
   assert.equal(next.attempt, 2)
   assert.equal(await call('retry', 5, 1, abandoned.due + 1), 'stale')
@@ -111,6 +172,7 @@ test('a crashed worker loses its lease and cannot overwrite a later result', asy
   const receipt = await call('finish', 5, 2, abandoned.due + 2)
   assert.equal(receipt.boxes, 10)
   await restart()
+  assert.equal(await call('cancel', 5), 'stale')
   assert.deepEqual(await call('show', 5), receipt)
   assert.equal(await call('finish', 5, 2, abandoned.due + 3), 'stale')
   assert.deepEqual(await call('dead'), [])

@@ -57,7 +57,7 @@ Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboa
 
 [Greet a visitor](../examples/oidc-local/README.md) using one field from a checked sample OIDC identity. The Python host checks the fictional reply in memory. Blasto receives only the first name. This exercise creates no accounts or sessions.
 
-[Retry a bakery order](../examples/jobs/README.md) after a worker disappears. A private Redis process keeps the order and its packing plan across restarts. Failed orders stop after three attempts.
+[Retry a bakery order](../examples/jobs/README.md) after a worker disappears or [cancel it while it waits](../examples/jobs/README.md#cancel-a-waiting-order). A private Redis process keeps packing plans and cancellations across restarts. Failed orders stop after three attempts.
 
 To [share notes in two tabs](../examples/chat/README.md), send a draft over a WebSocket and listen for server-sent events. The example runs on one computer with pretend guests. Use the restart test to check saved history and a draft.
 
