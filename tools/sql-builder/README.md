@@ -74,8 +74,26 @@ Choose two different columns whose **pair** is unique, fixed and non-null.
 Use the same filters and sort order for every page. Pass both values from
 the last row in column order. SQLite compares the label first, using its
 collation, and uses the ID only when the labels compare equal. Setting
-`direction: 'desc'` reverses both columns. You can also use `offset`
+`direction: 'desc'` reverses both columns by default. You can also use `offset`
 with this order if you leave out `after`.
+
+## Show the highest ID first within each label
+
+Keep labels in alphabetical order and show cup 3 before cup 2. With
+the same four pots, the first page now shows 3 and 2. The second page
+shows cup 1 and vase 4.
+
+```ts
+const byLabel = { orderBy: 'label', thenBy: 'id', thenDirection: 'desc' } as const
+const morePots = pots.select({}, 2, { ...byLabel, after: ['Cup', 2] })
+const rest = db.prepare(morePots.sql).all(...morePots.params).map(pots.decode)
+console.log(rest.map(item => item.id)) // [1, 4]
+```
+
+Use `thenDirection` only with `thenBy`. It accepts `'asc'` or `'desc'`.
+Leave it out to follow the first column's direction. Keep both directions
+the same across pages. The [booking tests](../../examples/booking/test.mts)
+also show how a shelf filter applies to both cups and vases.
 
 ## Check a table after a migration
 

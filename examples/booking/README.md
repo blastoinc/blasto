@@ -155,7 +155,9 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 
 The Node tests [read the next page of cups](../../tools/sql-builder/README.md#read-the-next-page)
 after earlier rows change. They [sort by label and ID](../../tools/sql-builder/README.md#keep-cups-with-the-same-label)
-to include every cup when a label appears on two pages.
+to include every cup when a label appears on two pages. They also
+[show higher IDs first](../../tools/sql-builder/README.md#show-the-highest-id-first-within-each-label)
+for each label and keep cups from other shelves off the list.
 They also check type errors, bound values,
 upgrades, rollback, queue limits, invalid requests and competing servers.
 Each browser checks two guests at desktop and phone widths. It interrupts

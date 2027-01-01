@@ -13,23 +13,30 @@ type Offset = { readonly offset?: number, readonly after?: never }
 type SingleCursor<S extends Schema> = {
   [K in Column<S>]: { readonly orderBy: K } & Cursor<Row<S>[K]>
 }[Column<S>]
-type SinglePage<S extends Schema> = { readonly thenBy?: never } & (
+type Direction = 'asc' | 'desc'
+type SinglePage<S extends Schema> = { readonly thenBy?: never, readonly thenDirection?: never } & (
   | ({ readonly orderBy: Column<S> } & Offset)
   | SingleCursor<S>
 )
 // Each distinct column pair determines the types of the two cursor values.
 type PairPage<S extends Schema> = {
   [K in Column<S>]: {
-    [T in Exclude<Column<S>, K>]: { readonly orderBy: K, readonly thenBy: T } & (
+    [T in Exclude<Column<S>, K>]: { readonly orderBy: K, readonly thenBy: T, readonly thenDirection?: Direction } & (
       | Offset
       | Cursor<readonly [Row<S>[K], Row<S>[T]]>
     )
   }[Exclude<Column<S>, K>]
 }[Column<S>]
-type Page<S extends Schema> = { readonly direction?: 'asc' | 'desc' } & (
+type Page<S extends Schema> = { readonly direction?: Direction } & (
   | SinglePage<S>
   | PairPage<S>
 )
+
+function sortOrder(direction: Direction) {
+  if (direction === 'asc') return { suffix: ' ASC', compare: ' > ' }
+  if (direction === 'desc') return { suffix: ' DESC', compare: ' < ' }
+  throw new TypeError('Expected asc or desc direction')
+}
 
 function quote(name: string) {
   if (typeof name !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,62}$/.test(name)) {
@@ -108,26 +115,33 @@ export function table<const S extends Schema>(name: string, schema: S) {
       let order = ''
       let offset: number | undefined
       if (page !== undefined) {
-        const { orderBy, thenBy, direction = 'asc' } = page
-        if (direction !== 'asc' && direction !== 'desc') throw new TypeError('Expected asc or desc direction')
+        const { orderBy, thenBy, direction = 'asc', thenDirection } = page
+        if (thenBy === undefined && thenDirection !== undefined) throw new TypeError('thenDirection requires thenBy')
+        const first = sortOrder(direction)
+        const second = thenDirection === undefined ? first : sortOrder(thenDirection)
         const key = column(orderBy)
-        const suffix = direction === 'desc' ? ' DESC' : ' ASC'
-        order = ' ORDER BY ' + key + suffix
+        order = ' ORDER BY ' + key + first.suffix
         const tie = thenBy === undefined ? undefined : column(thenBy)
         if (tie === key) throw new TypeError('Choose two different order columns')
-        if (tie !== undefined) order += ', ' + tie + suffix
+        if (tie !== undefined) order += ', ' + tie + second.suffix
         if ('after' in page) {
           if ('offset' in page) throw new TypeError('Choose either after or offset')
-          const compare = direction === 'desc' ? ' < ' : ' > '
           const { after } = page
           if (thenBy === undefined) {
-            conditions.push(key + compare + '?')
+            conditions.push(key + first.compare + '?')
             values.push(valueFor(orderBy, after))
           } else {
             if (!Array.isArray(after) || after.length !== 2) throw new TypeError('Expected two values after a row')
-            // SQLite compares row values left to right, using each column's collation.
-            conditions.push('(' + key + ', ' + tie + ')' + compare + '(?, ?)')
-            values.push(valueFor(orderBy, after[0]), valueFor(thenBy, after[1]))
+            const firstValue = valueFor(orderBy, after[0])
+            const secondValue = valueFor(thenBy, after[1])
+            if (first.compare === second.compare) {
+              conditions.push('(' + key + ', ' + tie + ')' + first.compare + '(?, ?)')
+              values.push(firstValue, secondValue)
+            } else {
+              // A row comparison cannot reverse just the tie. Keep both branches under the filters.
+              conditions.push('(' + key + first.compare + '? OR (' + key + ' = ? AND ' + tie + second.compare + '?))')
+              values.push(firstValue, firstValue, secondValue)
+            }
           }
         } else {
           const { offset: skip = 0 } = page
