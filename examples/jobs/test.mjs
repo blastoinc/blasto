@@ -7,6 +7,108 @@ import { bakery } from './local.mjs'
 const start = 1_800_000_000_000
 const race = run => Promise.all(Array.from({ length: 6 }, run))
 
+test('defer a first attempt until the exact deadline across a restart', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  const due = start + 500
+  assert.equal(await call('defer', 17, 0, due), 'invalid')
+  assert.equal(await call('defer', 3, 0, due), 'missing')
+  const order = await call('add', 3, 6, start)
+  const delayed = { ...order, due }
+  assert.deepEqual(await call('defer', 3, 0, due), delayed)
+  await restart()
+  assert.equal(await call('add', 3, 6, start), 'duplicate')
+  assert.deepEqual(await call('defer', 3, 0, due), delayed)
+  assert.deepEqual(await call('defer', 3, 0, start), delayed)
+  assert.deepEqual(await call('show', 3), delayed)
+  assert.deepEqual(await call('peek'), { id: 3, due })
+  assert.equal((await call('stats', 0, 0, due - 1)).delayed, 1)
+  assert.equal(await call('take', 0, 0, due - 1), 'idle')
+  assert.equal((await call('stats', 0, 0, due)).ready, 1)
+  const taken = await call('take', 0, 0, due)
+  assert.deepEqual(taken, { ...delayed, attempt: 1, state: 'working', due: due + 5000 })
+  assert.equal(await call('defer', 3, 1, taken.due + 1), 'stale')
+  assert.deepEqual(await call('show', 3), taken)
+  const packed = await call('finish', 3, 1, due + 1)
+  assert.equal(await call('defer', 3, 1, due + 100), 'stale')
+  assert.deepEqual(await call('show', 3), packed)
+})
+
+test('defer only the current retry and keep all previous attempts', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  await call('add', 1, 13, start)
+  await call('take', 0, 0, start)
+  const retry = await call('retry', 1, 1, start + 5)
+  assert.deepEqual(await call('defer', 1, 1, retry.due - 1), retry)
+  const due = retry.due + 500
+  assert.equal(await call('defer', 1, 0, due + 100), 'stale')
+  assert.deepEqual(await call('defer', 1, 1, due), { ...retry, due })
+  await restart()
+  assert.equal(await call('take', 0, 0, due - 1), 'idle')
+  assert.equal((await call('take', 0, 0, due)).attempt, 2)
+  const next = await call('retry', 1, 2, due + 1)
+  assert.equal(await call('defer', 1, 1, next.due + 500), 'stale')
+  assert.deepEqual(await call('show', 1), next)
+  const third = await call('take', 0, 0, next.due)
+  assert.equal(await call('defer', 1, 3, third.due + 1), 'stale')
+  assert.equal((await call('take', 0, 0, third.due)).state, 'dead')
+  assert.equal(await call('defer', 1, 3, third.due + 1), 'stale')
+  await call('add', 2, 6, start)
+  await call('cancel', 2)
+  assert.equal(await call('defer', 2, 0, due), 'stale')
+})
+
+test('defer needs an exact start time with space for the five second lease', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  const order = await call('add', 1, 13, start)
+  for (const attempt of [undefined, -1, 1.5, '0', 256]) {
+    assert.equal(await call('defer', 1, attempt, start + 1), 'invalid')
+  }
+  const last = Number.MAX_SAFE_INTEGER - 5000
+  for (const due of [undefined, -1, 1.5, NaN, Infinity, last + 1, '600']) {
+    assert.equal(await call('defer', 1, 0, due), 'invalid')
+  }
+  assert.deepEqual(await call('show', 1), order)
+  assert.equal((await call('defer', 1, 0, last)).due, last)
+  assert.equal((await call('take', 0, 0, last)).due, Number.MAX_SAFE_INTEGER)
+})
+
+test('competing deferrals can only move a deadline later', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  const order = await call('add', 1, 13, start)
+  const due = start + 600
+  const replies = await race((_, i) => call('defer', 1, 0, due - i * 100))
+  const accepted = replies.filter(r => r !== 'busy')
+  assert.ok(accepted.length > 0)
+  const latest = Math.max(...accepted.map(r => r.due))
+  assert.deepEqual(await call('show', 1), { ...order, due: latest })
+  assert.deepEqual(await call('defer', 1, 0, due), { ...order, due })
+  await restart()
+  assert.deepEqual(await call('show', 1), { ...order, due })
+})
+
+test('a deferral and a claim cannot both win the same waiting order', async t => {
+  const { call, close } = await bakery()
+  t.after(close)
+  const order = await call('add', 1, 13, start)
+  const due = start + 500
+  const [later, taken] = await Promise.all([
+    call('defer', 1, 0, due),
+    call('take', 0, 0, start),
+  ])
+  if (taken.state === 'working') {
+    assert.ok(later === 'busy' || later === 'stale')
+    assert.deepEqual(await call('show', 1), taken)
+  } else {
+    assert.ok(taken === 'busy' || taken === 'idle')
+    assert.deepEqual(later, { ...order, due })
+    assert.deepEqual(await call('show', 1), later)
+  }
+})
+
 test('cancel a waiting order and keep its ID across a restart', async t => {
   const { call, restart, close } = await bakery()
   t.after(close)

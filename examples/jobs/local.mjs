@@ -72,7 +72,15 @@ export async function bakery() {
   }
   paths.set(host, path)
   return {
-    async call(action, id = 0, value = 0, now = Date.now()) {
+    async call(action, id = 0, value, now) {
+      if (action === 'defer') {
+        // Require an explicit attempt and a start time that leaves room for a lease.
+        if (!Number.isInteger(value) || value < 0 || value > 255) return 'invalid'
+        if (!Number.isSafeInteger(now) || now < 0 || now > Number.MAX_SAFE_INTEGER - 5000) return 'invalid'
+      } else {
+        if (value === undefined) value = 0
+        if (now === undefined) now = Date.now()
+      }
       const args = [action, String(id), String(value), String(now)]
       const output = await run(program, args, { REDIS_URL: 'redis://' + host }, { maxBytes: 1024 })
       if (output.startsWith('error ')) throw new Error(output.slice(6))
