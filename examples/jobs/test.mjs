@@ -153,6 +153,57 @@ test('delayed retries survive restart and the third failure goes to dead letters
   assert.equal((await call('finish', 2, 1, now)).boxes, 2)
 })
 
+test('dead letters list only failed orders and leave the queue untouched', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  for (const id of [16, 2, 10]) await call('add', id, 8, start)
+  for (const ms of [0, 250, 750]) {
+    for (const id of [2, 10, 16]) {
+      const job = await call('take', 0, 0, start + ms)
+      assert.equal(job.id, id)
+      if (id === 10 && job.attempt === 3) continue
+      await call('retry', id, job.attempt, start + ms)
+    }
+  }
+
+  // Only take can turn an expired third lease into a failure.
+  assert.deepEqual(await call('dead', 0, 0, start + 5750), [2, 16])
+  const expired = await call('take', 0, 0, start + 5750)
+  assert.equal(expired.id, 10)
+  assert.equal(expired.reason, 'lease expired')
+
+  const now = start + 6000
+  for (const id of [1, 3, 4, 5, 6]) await call('add', id, 9, now)
+  await call('cancel', 1)
+  for (const id of [3, 4, 5]) {
+    assert.equal((await call('take', 0, 0, now)).id, id)
+    if (id === 3) await call('finish', id, 1, now)
+    if (id === 4) await call('retry', id, 1, now)
+  }
+  const snapshot = () => Promise.all([1, 2, 3, 4, 5, 6, 10, 16].map(id => call('show', id)))
+  const saved = await snapshot()
+  assert.deepEqual(saved.map(job => job.state),
+    ['cancelled', 'dead', 'done', 'waiting', 'working', 'waiting', 'dead', 'dead'])
+  assert.deepEqual(await call('dead'), [2, 10, 16])
+  await restart()
+  assert.deepEqual(await call('dead'), [2, 10, 16])
+  assert.deepEqual(await snapshot(), saved)
+  assert.equal((await call('take', 0, 0, now)).id, 6)
+})
+
+test('dead letters sort all sixteen IDs numerically across a restart', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  const ids = Array.from({ length: 16 }, (_, i) => i + 1)
+  for (const id of ids.toReversed()) await call('add', id, 1, start)
+  for (const ms of [0, 5000, 10000, 15000]) {
+    for (const id of ids) assert.equal((await call('take', 0, 0, start + ms)).id, id)
+  }
+  assert.deepEqual(await call('dead'), ids)
+  await restart()
+  assert.deepEqual(await call('dead'), ids)
+})
+
 test('a crashed worker loses its lease and cannot overwrite a later result', async t => {
   const { call, close, restart } = await bakery()
   t.after(close)

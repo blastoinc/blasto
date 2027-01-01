@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Review failed bakery orders
+
+The [bakery](examples/jobs/README.md#review-failed-orders) used to show failed orders in whatever order Redis returned them. The same eight orders appeared in four sequences over three restarts. The [worker](examples/jobs/bakery.blasto) now sorts the IDs for display. Claims still use the earliest due time.
+
+The [queue checks](examples/jobs/test.mjs) cover all 16 slots and a mix of retries, expired leases, cancellations and completed orders. Reading the list left every saved record unchanged across a private Redis restart. The example still reads the entire queue and limits it to 16 orders.
+
 ## Search a drink menu on the device
 
 The [menu rule](examples/menu-search.blasto) already ran in Wasm, but connecting a search box raised a type error. The [drink finder](tools/browser-dom/README.md#find-a-drink) now shows Café latte for café. Clearing the field passes an empty string. Pressing Enter keeps the result on screen. The menu still limits the search to 60 UTF-8 bytes.

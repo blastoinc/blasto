@@ -91,7 +91,7 @@ function scan(action: string, now: u64): string {
         let original = "";
         for (const saved of rows) {
             const job: Job = JSON.parse(saved);
-            if (job.state === "dead") {
+            if (action === "dead" && job.state === "dead") {
                 failed.push(job.id);
             }
             if (action === "take" && ready(job, now)) {
@@ -104,7 +104,7 @@ function scan(action: string, now: u64): string {
         if (original !== "") {
             return replace(original, claim(first, now));
         }
-        return action === "dead" ? JSON.stringify(failed) : "idle";
+        return action === "dead" ? JSON.stringify(failed.sort()) : "idle";
     } else (const reason) {
         return "error " + reason;
     }
