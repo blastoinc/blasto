@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the lunch entries when the menu stops replying
+
+A stalled quote could leave the form disabled until the guest cancelled. Each [React form](examples/react-quote/app.tsx) now gives its request [ten seconds](examples/react-quote/README.md#when-the-menu-stops-replying). The timer aborts the request and shows a retry message even if a response reader keeps waiting. Completing, editing or cancelling a request clears its timer.
+
+The [browser test](examples/react-quote/test.mjs) first reproduced the missing timeout in Chromium. It now holds all three replies until after the guest tries again. A separate loopback check in Chromium, Firefox and WebKit on Linux saw all nine connections close in about ten seconds. Keyboard focus stayed in the drink field and all three forms kept their values. Browser scheduling can delay the message. Stopping a request cannot reverse server work.
+
 ## Stop a platform lookup when the departure changes
 
 The [tour form](tools/browser-dom/README.md#stop-an-earlier-request) can now give Fetch a fresh signal on every read. The [adapter](tools/browser-dom/index.mjs) ends the previous signal before checking the next input. If an abort listener asks for a new read or closes the form, the older read stops there. Existing `bindOutput` calls still receive only the values from their controls.
