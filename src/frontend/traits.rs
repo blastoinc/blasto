@@ -43,11 +43,14 @@ impl Method {
 
     fn rust_signature(&self) -> String {
         let mut params = vec!["&self".to_owned()];
-        params.extend(
-            self.inputs
-                .iter()
-                .map(|(name, ty)| format!("v_{name}: {}", rust_type(ty, true))),
-        );
+        params.extend(self.inputs.iter().map(|(name, ty)| {
+            // As for ordinary helpers, borrow the list for the duration of the call.
+            if let Some(item) = ty.strip_suffix("[]") {
+                format!("v_{name}: &[{}]", rust_type(item, true))
+            } else {
+                format!("v_{name}: {}", rust_type(ty, true))
+            }
+        }));
         format!(
             "fn method_{}({}) -> {}",
             self.name,
@@ -135,8 +138,11 @@ impl<'a> Parser<'a> {
                 return self.error(format!("duplicate method `{method}` in `{name}`"));
             }
             let (names, types) = self.named_parameters("trait method")?;
-            if !types.iter().all(|ty| scalar_type(ty)) {
-                return self.error("a trait method takes only scalar inputs");
+            if !types
+                .iter()
+                .all(|ty| scalar_type(ty.strip_suffix("[]").unwrap_or(ty)))
+            {
+                return self.error("a trait method takes scalar values or lists of scalar values");
             }
             self.expect(":")?;
             let ty = self.ty(Place::Input)?;
@@ -190,8 +196,8 @@ impl<'a> Parser<'a> {
             let helper = format!("{record}.{}", method.name);
             if let Some(all) = self.signatures {
                 let signature = all.get(&helper).and_then(|s| s.method.as_ref());
-                let expected =
-                    std::iter::once(record).chain(method.inputs.iter().map(|(_, ty)| ty.as_str()));
+                let expected = std::iter::once(record.into())
+                    .chain(method.inputs.iter().map(|(_, ty)| public_type(ty)));
                 if !signature.is_some_and(|(params, result)| {
                     result == &method.result && expected.eq(params.iter().map(String::as_str))
                 }) {
@@ -245,12 +251,17 @@ impl<'a> Parser<'a> {
         let Some(name) = self.trait_receiver(receiver) else {
             return Ok(None);
         };
-        let Some(arity) = self
+        let Some(lists) = self
             .traits
             .iter()
             .find(|t| t.name == name)
             .and_then(|t| t.methods.iter().find(|m| m.name == method))
-            .map(|m| m.inputs.len())
+            .map(|m| {
+                m.inputs
+                    .iter()
+                    .map(|(_, ty)| ty.ends_with("[]"))
+                    .collect::<Vec<_>>()
+            })
         else {
             return Ok(None);
         };
@@ -259,6 +270,7 @@ impl<'a> Parser<'a> {
         self.name()?;
         self.expect("(")?;
         let inputs = self.call_arguments(depth)?;
+        let arity = lists.len();
         if inputs.len() != arity {
             self.rest = start;
             let noun = if arity == 1 { "argument" } else { "arguments" };
@@ -275,7 +287,13 @@ impl<'a> Parser<'a> {
             }
         }
         let mut args = vec![format!("&v_{receiver}")];
-        args.extend(inputs.into_iter().map(|(value, _)| value));
+        args.extend(inputs.into_iter().zip(lists).map(|((value, _), list)| {
+            if list {
+                self.list_argument(value)
+            } else {
+                value
+            }
+        }));
         Ok(Some(format!(
             "BlastoTrait_{name}::method_{method}({})",
             args.join(", ")

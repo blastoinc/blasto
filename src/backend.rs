@@ -650,6 +650,20 @@ fn source_names(message: &str) -> String {
 /// Write a generated type the way the program does, as in `Map<string, float>`.
 /// Other types and names keep their existing spelling.
 fn source_type(part: &str) -> Option<String> {
+    // A list parameter is a borrowed slice in the generated signature.
+    if let Some(item) = part.strip_prefix("&[").and_then(|s| s.strip_suffix(']')) {
+        let label = match item {
+            "String" | "std::string::String" => "string",
+            "bool" => "boolean",
+            "f64" => "float",
+            "{integer}" => "integer",
+            ty if crate::frontend::INTEGERS.contains(&ty) => ty,
+            _ => "",
+        };
+        if !label.is_empty() {
+            return Some(format!("{label}[]"));
+        }
+    }
     let part = part.trim_start_matches('&');
     let generated = [
         "BlastoList<",
@@ -1154,6 +1168,10 @@ mod tests {
         for (rust, source) in [
             ("`f64`", "`float`"),
             ("`Vec<u8>`", "`bytes`"),
+            ("`&[String]`", "`string[]`"),
+            ("`&[bool]`", "`boolean[]`"),
+            ("`&[u32]`", "`u32[]`"),
+            ("`&[f64]`", "`float[]`"),
             (
                 "`&BlastoMap<std::string::String, f64>`",
                 "`Map<string, float>`",

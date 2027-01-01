@@ -503,7 +503,7 @@ fn generate(source: &str, mode: Mode, probe: Option<FixProbe>) -> Parsed<Transla
 // On the first pass, remember which arguments take records. The second pass
 // can then borrow a record even when the helper is declared after the call.
 struct HelperSignature {
-    // Exact receiver, scalar inputs and result for a possible trait implementation.
+    // Receiver and full input labels (including []) plus the scalar result for a trait method.
     method: Option<(Vec<String>, String)>,
     task_compatible: bool,
     asynchronous: bool,
@@ -1978,12 +1978,12 @@ impl<'a> Parser<'a> {
                             && params.first().is_some_and(Parameter::record)
                             && params[1..]
                                 .iter()
-                                .all(|p| !p.list && p.callback.is_none() && scalar_type(&p.ty))
+                                .all(|p| p.callback.is_none() && scalar_type(&p.ty))
                             && returned_function.is_none()
                             && scalar_type(&ty))
                         .then(|| {
                             (
-                                params.iter().map(|p| p.ty.to_string()).collect(),
+                                params.iter().map(Parameter::label).collect(),
                                 ty.to_string(),
                             )
                         }),
