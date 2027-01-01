@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Use the same Android library from Flutter and Java
+
+The [Flutter project builder](examples/flutter/check.py) prepares a local Android app for Arm64 and x86-64. The [Dart binding](examples/flutter/lib/blasto_price.dart) opens the price library by name on Android. The [NDK build](examples/mobile/package.py) now exposes only the JNI method and the versioned C price function. On both CPUs, a separate C caller failed to link against the previous AAR and linked against the new one. The Java class stayed identical. The [package tests](examples/mobile/tests/package.py) rejected a missing or extra export.
+
+On Linux, Flutter 3.50.4 compiled the [sale](examples/flutter/app/lib/main.dart) and the [606-price check](examples/flutter/app/test/check_prices.dart) ahead of time for both Android CPUs. Dart VM, compiled Dart, Flutter widgets, Java, Swift and three web engines passed their host checks. The [device instructions](examples/flutter/README.md#check-a-test-device) still need a Gradle build and an Android run. No APK was installed.
+
 ## Check a smaller Android price library
 
 The [Android release build](examples/mobile/package.py) drops unused sections and debug data. On Linux x86-64 with Rust 1.93.1, JDK 21 and NDK r28c, the [two-CPU AAR](examples/mobile/README.md#build-an-android-library) measured 2,982,841 bytes before the change, 2,075,949 with unused sections removed and 381,200 after also removing debug data. Both libraries kept the symbol table, the JNI export and 16 KiB load alignment. The Java class, manifest and shrinker rules were unchanged.

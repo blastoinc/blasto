@@ -1,5 +1,5 @@
 name: blasto_sale
-description: A Flutter Linux example using a Blasto price calculation.
+description: A Flutter example for Android, Linux and the web using a Blasto price calculation.
 publish_to: none
 environment:
   sdk: ^3.14.0

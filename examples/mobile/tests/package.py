@@ -20,6 +20,7 @@ REPORT = """
   LOAD 0x000000 0x000000 0x000000 0x4000 0x4000 R E 0x4000
   0x0000000000000001 (NEEDED) Shared library: [libc.so]
   123: 0000000000034ec0 64 FUNC GLOBAL DEFAULT 16 Java_dev_blasto_price_Price_cents
+  124: 0000000000034f10 52 FUNC GLOBAL DEFAULT 16 blasto_v1_u32_u8_to_u32_price
 Displaying notes found in: .note.android.ident
   Android 0x00000084 NT_VERSION
 """
@@ -48,7 +49,12 @@ class Packages(unittest.TestCase):
             dest.write_bytes(self.jni)
         elif args[0] == self.root / "clang":
             triple = args[1].split("=")[1]
-            self.assertIn("-Wl,-z,defs,-z,max-page-size=16384,--exclude-libs,ALL", args)
+            self.assertIn("-Wl,-z,defs,-z,max-page-size=16384", args)
+            script = args[args.index("-Xlinker") + 1]
+            self.assertTrue(script.startswith("--version-script="))
+            self.assertEqual(Path(script.split("=", 1)[1]).read_text().strip(),
+                             "{ global: Java_dev_blasto_price_Price_cents; "
+                             "blasto_v1_u32_u8_to_u32_price; local: *; };")
             self.assertIn("-Wl,--gc-sections,--strip-debug", args)
             self.assertIn(BUILD["JVM"] / "price_jni.c", args)
             bridge = args[-1]
@@ -136,6 +142,15 @@ class Packages(unittest.TestCase):
         image.write_bytes(elf(62))
         with self.assertRaisesRegex(ValueError, "CPU"):
             MODULE["check_android"](image, 183, "unused")
+
+    def test_android_exports_only_the_two_price_functions(self):
+        output = self.root / "price.aar"
+        for report in (REPORT.replace(BUILD["SYMBOL"], "wrong_price"),
+                       REPORT + "  125: 0000000000034f60 12 FUNC GLOBAL DEFAULT 16 helper\n"):
+            self.report = report
+            with self.assertRaisesRegex(SystemExit, "exports"):
+                self.package("android", output)
+            self.assertFalse(output.exists())
 
     def test_android_release_rejects_debug_data(self):
         output = self.root / "price.aar"

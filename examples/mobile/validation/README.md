@@ -73,4 +73,4 @@ python3 -I examples/mobile/validation/check.py --blasto target/release/blasto \
   --junit "$JUNIT_JAR" --hamcrest "$HAMCREST_JAR" --android-aar
 ```
 
-The [check](check.py) builds a fresh AAR and reads both JNI libraries back from the archive. It checks their CPUs, Android markers, dependencies, 16 KiB alignment and JNI export. It also checks that no debug sections remain. The check compiles and runs the 606 JUnit price cases with the archive’s `classes.jar` and the **Linux** JNI library. Use the [Android test](#android) above to run the packaged native code.
+The [check](check.py) builds a fresh AAR and reads both JNI libraries back from the archive. It checks their CPUs, Android markers, dependencies, 16 KiB alignment and the Java and Dart exports. It also checks that no debug sections remain. The check compiles and runs the 606 JUnit price cases with the archive’s `classes.jar` and the **Linux** JNI library. Use the [Android test](#android) above to run the packaged native code.

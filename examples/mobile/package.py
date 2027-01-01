@@ -95,8 +95,12 @@ def check_android(library, machine, readelf):
     needed = set(re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", report))
     require("libc.so" in needed and needed <= {"libc.so", "libm.so", "liblog.so", "libdl.so"}
             and "GLIBC_" not in report, "Unexpected Android library dependency")
-    require(re.search(r"\bFUNC\s+GLOBAL\s+DEFAULT\s+\d+\s+" + JNI + r"\s*$", report, re.M),
-            "Missing the JNI price export")
+    # Defined dynamic symbols only. Imported Android functions have index UND.
+    exports = re.findall(
+        r"^\s*\d+:\s+\S+\s+\S+\s+(\S+)\s+(GLOBAL|WEAK)\s+(DEFAULT|PROTECTED)\s+"
+        r"(?:\d+|ABS)\s+(\S+)", report, re.M)
+    require(set(exports) == {("FUNC", "GLOBAL", "DEFAULT", name) for name in (JNI, SYMBOL)},
+            "Expected only the Java and Dart price exports")
     loads = [line.split()[-1] for line in report.splitlines() if line.lstrip().startswith("LOAD ")]
     require(loads and all(int(align, 0) >= 16384 for align in loads),
             "Expected 16 KiB aligned Android load segments")
@@ -105,6 +109,9 @@ def check_android(library, machine, readelf):
 def android(compiler, work):
     tools, java = android_tools()
     jar = java_api(work, java)
+    # Java calls JNI. Dart calls the versioned C function in the same library.
+    exports = work / "price.map"
+    exports.write_text(f"{{ global: {JNI}; {SYMBOL}; local: *; }};\n", encoding="ascii")
     manifest = (f'<manifest xmlns:android="http://schemas.android.com/apk/res/android" '
                 f'package="dev.blasto.price"><uses-sdk android:minSdkVersion="{API}"/></manifest>\n')
     package = work / "price.aar"
@@ -123,7 +130,8 @@ def android(compiler, work):
             # Use the NDK's <jni.h>, never the host JDK's. Fold the static
             # archive into this bridge so there is only one library to load.
             run(tools / "clang", f"--target={triple}{API}", "-std=c11", "-fPIC", "-shared",
-                "-O2", "-Wl,-z,defs,-z,max-page-size=16384,--exclude-libs,ALL",
+                "-O2", "-Wl,-z,defs,-z,max-page-size=16384",
+                "-Xlinker", f"--version-script={exports}",
                 "-Wl,--gc-sections,--strip-debug",
                 "-Wl,-soname,libblasto_price.so", "-iquote", work, "-iquote", archive.parent,
                 JVM / "price_jni.c", archive, "-lunwind", "-llog", "-ldl", "-lm", "-o", bridge)

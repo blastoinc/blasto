@@ -1,4 +1,4 @@
-"""Check the Dart price binding or build the Flutter app for Linux or the web."""
+"""Check the Dart price binding or prepare the Flutter app for Android, Linux or the web."""
 import argparse
 from pathlib import Path
 import shutil
@@ -65,6 +65,43 @@ def prepare_app(work):
     return app
 
 
+def prepare_android(compiler, work, output):
+    # Keep the path dependency on the Dart package immediately above the app.
+    project = work / "sale"
+    project.mkdir()
+    copy_package(HERE, project)
+    app = prepare_app(project)
+    run("flutter", "create", "--platforms=android", "--empty", "--no-pub",
+        "--project-name=blasto_sale", "runner", cwd=work)
+    runner = work / "runner"
+    shutil.copytree(runner / "android", app / "android")
+    shutil.copyfile(runner / ".metadata", app / ".metadata")
+    module = app / "android/app"
+    build_file = module / "build.gradle.kts"
+    if not build_file.is_file():
+        sys.exit("Expected the Flutter Android Kotlin template. Use Flutter 3.50.4.")
+    (module / "libs").mkdir(exist_ok=True)
+    run(sys.executable, "-I", HERE.parent / "mobile/package.py", "android",
+        "--blasto", compiler, "--output", module / "libs/price.aar", cwd=work)
+    with build_file.open("a", encoding="utf-8") as gradle:
+        gradle.write("""
+android {
+    defaultConfig {
+        ndk {
+            abiFilters.clear()
+            abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
+        }
+    }
+}
+
+dependencies {
+    implementation(files("libs/price.aar"))
+}
+""")
+    shutil.copytree(project, output)
+    print(f"Prepared {output / 'app'}. No APK was built or installed.")
+
+
 def build_web(compiler, work, output):
     copy_package(HERE, work)
     app = prepare_app(work)
@@ -110,17 +147,23 @@ def main():
     parser.add_argument("--blasto", type=Path, required=True, help="source-built Blasto CLI")
     parser.add_argument("--flutter", action="store_true", help="also run the Flutter widget tests")
     parser.add_argument("--output", type=Path, help="test Flutter and build a Linux app in a new folder")
+    parser.add_argument("--android", type=Path, help="prepare an Android project in a new folder")
     parser.add_argument("--web", type=Path, help="build the Flutter web app in a new folder")
     args = parser.parse_args()
+    if args.android and (args.web or args.output or args.flutter):
+        parser.error("prepare Android separately from the web and Linux checks")
     if args.web and (args.output or args.flutter):
         parser.error("run the web build separately from the Linux checks")
-    if not args.web and sys.platform != "linux":
-        parser.error("the native example targets Linux")
-    destination = args.web or args.output
+    if not (args.android or args.web) and sys.platform != "linux":
+        parser.error("the desktop checks require Linux")
+    destination = args.android or args.web or args.output
     if destination and (destination.exists() or destination.is_symlink()):
         parser.error("choose a new output folder")
     with TemporaryDirectory(prefix="blasto-dart-") as temp:
         work = Path(temp).resolve()
+        if args.android:
+            prepare_android(args.blasto.resolve(), work, args.android)
+            return
         if args.web:
             build_web(args.blasto.resolve(), work, args.web)
             return
