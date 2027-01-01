@@ -4,9 +4,9 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Find the fields in a ticket reply
 
-The [ticket example](examples/ticket-reply.blasto) prints **Seat B costs 375 cents**. The [editor](docs/language/cli.md#see-errors-as-you-type) can follow a named `Option` or `Result` into one arm of a match. The [field lookup](src/lsp/symbols/fields.rs) reads the type at the match header. It uses the record in `Some`, `Ok` or `Err` for the guard and the answer. A closing brace ends a statement arm even when the comma is left out.
+The [ticket example](examples/ticket-reply.blasto) prints **Seat B costs 375 cents**. The [editor](docs/language/cli.md#see-errors-as-you-type) follows a named value or a call such as `match (findSeat(choice))` into each arm. The [field lookup](src/lsp/symbols/fields.rs) reads the helper's declared result at the call site. It uses the record in `Some`, `Ok` or `Err` for the guard and the answer. A closing brace ends a statement arm even when the comma is left out.
 
-The [protocol tests](tests/lsp.rs) check completion, hover, definition, references and rename. They include nested matches, a name shared with an outer variable and a custom type called `Option`. The [language rules](spec/language.blastospec) cover simple type arguments. A call inside the match header and nested type arguments are outside this lookup.
+The [protocol tests](tests/lsp.rs) check completion, hover, definition, references and rename. They include the ticket file, nested calls, a custom type called `Option` and a loop that hides a helper until the loop ends. The [language rules](spec/language.blastospec) cover simple type arguments. Direct calls need one plain local helper. Generic helpers, imports, chains and fallback expressions still need a named result with an explicit type.
 
 ## Read the server's retry time
 

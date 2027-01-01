@@ -1997,15 +1997,13 @@ function show(item: Problem, list: Option<Ticket[]>, scalar: Option<u32>): void 
             .map(|item| item["detail"].clone())
             .collect::<Vec<_>>()
     };
-    for site in ["first;", "restored;", "after;", "local;"] {
+    for site in ["first;", "restored;", "after;", "local;", "call;"] {
         assert_eq!(fields(site), [json!("price: u32")], "{site}");
     }
     for site in ["inner;", "failure;", "outer;"] {
         assert_eq!(fields(site), [json!("reason: string")], "{site}");
     }
-    for site in [
-        "list;", "scalar;", "wrong;", "call;", "discard;", "outside;",
-    ] {
+    for site in ["list;", "scalar;", "wrong;", "discard;", "outside;"] {
         assert!(fields(site).is_empty(), "{site}");
     }
     for (version, prefix) in [
@@ -2021,6 +2019,93 @@ function show(item: Problem, list: Option<Ticket[]>, scalar: Option<u32>): void 
         );
         let items = server.request(3, "textDocument/completion", on(uri, &source, "local;"));
         assert_eq!(items, json!([]), "{prefix}");
+    }
+}
+
+#[test]
+fn editor_follows_outcome_calls_in_the_ticket_reply() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///ticket-reply.blasto";
+    let text = include_str!("../examples/ticket-reply.blasto");
+    open_program(&mut server, uri, text);
+    for (site, detail) in [
+        ("cents ===", "cents: u32"),
+        ("seat} costs", "seat: string"),
+        ("reason,", "reason: string"),
+    ] {
+        let pos = on(uri, text, site);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert!(
+            items
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|item| item["detail"] == detail),
+            "{site}: {items}"
+        );
+        let hover = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(hover["contents"]["value"], detail);
+        let target = server.request(4, "textDocument/definition", pos);
+        assert_eq!(target["range"]["start"], on(uri, text, detail)["position"]);
+    }
+}
+
+#[test]
+fn editor_follows_outcome_calls_only_when_the_local_helper_is_unambiguous() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///calls.blasto";
+    let text = r#"interface Ticket { seat: string; }
+function read(): Option<Ticket> {}
+function choose(n: u32, m: u32): Option<Ticket> {}
+function pick<T>(n: T): Option<Ticket> {}
+function twice(): Option<Ticket> {}
+function twice(): Option<Ticket> {}
+function shop.read(): Option<Ticket> {}
+function show(items: u32[], check: (read: u32) => u32): void {
+    match (choose(count(1, 2), 3)) { Option.Some(row) => { row.nested; } }
+    match (read() ?? read()) { Option.Some(row) => { row.fallback; } }
+    match (read().read()) { Option.Some(row) => { row.chain; } }
+    match (shop.read()) { Option.Some(row) => { row.dotted; } }
+    match (pick(1)) { Option.Some(row) => { row.generic; } }
+    match (twice()) { Option.Some(row) => { row.ambiguous; } }
+    if (true) {
+        const read = () => 1;
+        match (read()) { Option.Some(row) => { row.local; } }
+    }
+    for (const read of items) {
+        match (read()) { Option.Some(row) => { row.loop; } }
+    }
+    const values = items.map(read => match (read()) { Option.Some(row) => row.arrow, _ => 0 });
+    match (read()) { Option.Some(read) => { read.restored; } }
+}
+function other(read: () => u32): void {
+    match (read()) { Option.Some(row) => { row.parameter; } }
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    for site in ["nested;", "restored;"] {
+        let items = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(items[0]["detail"], "seat: string", "{site}");
+    }
+    for site in [
+        "fallback;",
+        "chain;",
+        "dotted;",
+        "generic;",
+        "ambiguous;",
+        "local;",
+        "loop;",
+        "arrow,",
+        "parameter;",
+    ] {
+        let items = server.request(3, "textDocument/completion", on(uri, text, site));
+        assert_eq!(items, json!([]), "{site}");
     }
 }
 

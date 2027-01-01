@@ -17,8 +17,7 @@ function findSeat(choice: Option<Ticket>): Result<Ticket, Problem> {
 }
 
 function message(choice: Option<Ticket>): string {
-    const reply = findSeat(choice);
-    return match (reply) {
+    return match (findSeat(choice)) {
         Result.Ok(ticket) if (ticket.cents === 0) => `Free seat ${ticket.seat}`,
         Result.Ok(ticket) => `Seat ${ticket.seat} costs ${ticket.cents} cents`,
         Result.Err(problem) => problem.reason,

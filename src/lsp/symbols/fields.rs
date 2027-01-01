@@ -60,7 +60,31 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
 
 // A call can supply a type even if the user is still writing the body.
 // Only use a unique, non-generic helper declared in this file.
-fn helper_result<'a>(decls: &[Declaration<'a>], name: &str, source: Source) -> Option<&'a str> {
+fn helper_result<'a>(
+    decls: &[Declaration<'a>],
+    name: &str,
+    source: Source,
+    prior: &[Token<'_>],
+    inputs: &[&str],
+) -> Option<&'a str> {
+    // Check the scope at the call, before a saved result or match arm
+    // can bind a new name. A callback input or local can hide the helper.
+    let body = prior.iter().position(|w| w.text == "{")?;
+    let hidden = |i: usize| {
+        if prior[i].text != name {
+            return false;
+        }
+        if !matches!(prior[i - 1].text, "let" | "const") {
+            return possible_binding(prior, i);
+        }
+        if prior[i - 2].text == "(" {
+            return inside_body(&prior[i + 1..]);
+        }
+        boundary(&prior[i..], &[]).is_none()
+    };
+    if inputs.contains(&name) || (body + 1..prior.len()).any(hidden) {
+        return None;
+    }
     let mut matches = decls.iter().filter(|d| d.name.text == name);
     let decl = matches.next()?;
     if matches.next().is_some() || !decl.signature.starts_with("function") {
@@ -138,18 +162,7 @@ fn binding<'a>(
             if at(close) != ")" || at(close + 1) != ";" {
                 return None;
             }
-            // A callback parameter or local arrow can hide the helper.
-            if inputs.contains(&helper)
-                || (body..i).any(|j| {
-                    at(j) == helper
-                        && (possible_binding(&function[..i], j)
-                            || (matches!(at(j - 1), "let" | "const")
-                                && boundary(&function[j..i], &[]).is_none()))
-                })
-            {
-                return None;
-            }
-            return helper_result(decls, helper, source);
+            return helper_result(decls, helper, source, &function[..i], &inputs);
         }
         if matches!(source, Source::Map | Source::Entries)
             && end == ";"
@@ -263,7 +276,7 @@ fn binding<'a>(
                     return None;
                 }
                 if at(i - 1) == "(" {
-                    ty = outcome_item(function, i, scopes.last()?.0, decls, imports)
+                    ty = outcome_item(function, i, scopes.last()?.0, decls, imports, &inputs)
                         .or_else(|| callback_item(function, i, decls, imports));
                     continue;
                 }
@@ -300,21 +313,35 @@ fn binding<'a>(
     })
 }
 
+// Find the opening parenthesis paired with the one just before the brace.
+// The arguments can contain calls and even another match.
+fn match_start(words: &[Token<'_>], brace: usize) -> Option<usize> {
+    let close = brace.checked_sub(1)?;
+    if words[close].text != ")" {
+        return None;
+    }
+    let mut depth = 0;
+    for i in (1..close).rev() {
+        match words[i].text {
+            ")" => depth += 1,
+            "(" if depth == 0 => return (words[i - 1].text == "match").then_some(i - 1),
+            "(" => depth -= 1,
+            _ => {}
+        }
+    }
+    None
+}
+
 // Resolve the input at the match header, before any arm can shadow it.
-// Only a single named input and a single payload name are unambiguous.
 fn outcome_item<'a>(
     words: &[Token<'a>],
     i: usize,
     brace: usize,
     decls: &[Declaration<'a>],
     imports: &[frontend::Import],
+    inputs: &[&str],
 ) -> Option<&'a str> {
     let at = |n: usize| words.get(n).map_or("", |t| t.text);
-    let start = brace.checked_sub(4)?;
-    let header = std::array::from_fn(|n| at(start + n));
-    let ["match", "(", input, ")"] = header else {
-        return None;
-    };
     let pattern = i.checked_sub(5)?;
     if !matches!(at(pattern), "{" | "," | "}")
         || at(i) == "_"
@@ -336,7 +363,17 @@ fn outcome_item<'a>(
     {
         return None;
     }
-    binding(&words[..start], input, kind, decls, imports)
+    let start = match_start(words, brace)?;
+    let prior = &words[..start];
+    match &words[start + 2..brace - 1] {
+        [input] => binding(prior, input.text, kind, decls, imports),
+        [helper, open, args @ .., close]
+            if open.text == "(" && close.text == ")" && boundary(args, &[]).is_none() =>
+        {
+            helper_result(decls, helper.text, kind, prior, inputs)
+        }
+        _ => None,
+    }
 }
 
 // A single callback parameter gets its type from the named list in
