@@ -18,6 +18,7 @@ async function check(page, url, touch) {
   // Routing disables the cache. Allow only the local production site.
   const requests = []
   let mode = 'load'
+  let held
   await page.route(/^https?:\/\//, route => {
     const asset = new URL(route.request().url())
     if (asset.origin !== url) {
@@ -26,6 +27,10 @@ async function check(page, url, touch) {
     }
     if (!asset.pathname.endsWith('.wasm')) return route.continue()
     requests.push(mode)
+    if (mode === 'stall') {
+      held = route
+      return
+    }
     if (mode === 'abort') return route.abort()
     if (mode === 'missing') return route.fulfill({ status: 404, contentType: 'text/plain', body: 'Missing' })
     return route.continue()
@@ -60,15 +65,18 @@ async function check(page, url, touch) {
   }
   assert.deepEqual(modules, [[url, 200]])
 
-  for (mode of ['abort', 'missing']) {
+  const failures = touch ? ['abort', 'missing'] : ['abort', 'missing', 'stall']
+  for (mode of failures) {
     await page.reload()
     await output.filter({ hasText: 'Could not load seating.' }).waitFor()
     assert.ok(await slider.isDisabled())
+    // Release the route only after the app has reported the timeout.
+    if (mode === 'stall') await held.abort()
   }
   mode = 'load'
   await page.reload()
   await expect(4, 'One row')
-  assert.deepEqual(requests, ['load', 'abort', 'missing', 'load'])
+  assert.deepEqual(requests, ['load', ...failures, 'load'])
   assert.deepEqual(modules, [[url, 200], [url, 404], [url, 200]])
   assert.deepEqual(errors, [])
 }

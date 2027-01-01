@@ -86,6 +86,10 @@ the loader resolves it against the page address. The components wait until they
 mount before loading it.
 This also lets Next.js render the initial page without fetching a browser asset on the server.
 
+If the Wasm download stalls, the app gives it eight seconds. The slider stays
+disabled and the page shows **Could not load seating.** Reload to try again
+with four guests. A background tab or a slow compiler can delay the message.
+
 Keep the Wasm file on the same origin as the page. The rule is public.
 Keep secrets and final booking decisions on the server.
 
