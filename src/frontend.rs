@@ -131,7 +131,7 @@ pub struct Translation {
     /// Map requests retain the parser's call and named callback sites.
     pub(crate) helper_refs: Vec<(String, usize)>,
     pub(crate) local_sites: Vec<bindings::LocalSite>,
-    pub(crate) template_uses: std::collections::HashSet<usize>,
+    pub(crate) unmapped_template_uses: std::collections::HashSet<usize>,
     pub records: Vec<Record>,
     pub(crate) traits: Vec<traits::Trait>,
     pub enums: Vec<Enum>,
@@ -1011,7 +1011,7 @@ trait BlastoField_{field}<V> {{ fn blasto_field_{field}(&self) -> &V; }}"#));
     if layout.map_end.is_some() {
         output.helper_refs = parser.helper_refs;
         output.helper_refs.extend(parser.void_calls);
-        (output.local_sites, output.template_uses) = parser.bindings.sites();
+        (output.local_sites, output.unmapped_template_uses) = parser.bindings.sites();
         // A bare menu.at(...) can resolve to a helper after initially
         // parsing menu as a list receiver. Keep the final decision.
         let calls: std::collections::HashSet<_> = output

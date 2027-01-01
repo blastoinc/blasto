@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename a value from the page that shows it
+
+Start on `{{ totalCents }}` in [the packing slip](examples/job_021.blasto) and rename it to `amountCents`. The declaration and addition change with the page. In [the menu](examples/job_067.blasto), renaming the main dish leaves both loops free to call each side or drink `item`. The [compiler](src/frontend/bindings.rs) keeps track of any read it cannot locate. Lint still counts that read. The [language server](src/lsp/references.rs) skips the rename if a use is missing and checks that the edited program still links exactly the same uses to the declaration.
+
+Six [protocol checks](tests/lsp.rs) reproduced the old restriction. Across 225 templates all 675 requests from declarations and template reads returned the expected edits. A page with 256 markers returned 257 edits. The server rejected 232 conflicting requests across eight loop depths. Applying eight renames with 20 edits to the packing slip and menu kept the HTML identical on native and WASI. Names introduced inside template loops and inputs to `main` stay fixed. A desktop editor session still needs a separate check.
+
 ## Follow a name from an HTML page to its calculation
 
 In [the packing slip](examples/job_021.blasto), jump from `{{ totalCents }}` to the line that starts the total at zero. Find All References includes the addition and the page. The [language server](src/lsp/references.rs) also follows conditions and loop sources. The [template parser](src/template.rs) identifies which names come from the surrounding program. The [source map](src/frontend/bindings.rs) accounts for escapes and Windows line endings before recording the original positions. Plain text and names introduced by template loops stay separate.

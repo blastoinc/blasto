@@ -126,7 +126,7 @@ fn report_unused(project: &modules::Project) -> Result<bool, String> {
             err.message
         )
     })?;
-    let mut used = code.template_uses;
+    let mut used = code.unmapped_template_uses;
     let mut declared = Vec::new();
     for site in code.local_sites {
         match site.role {

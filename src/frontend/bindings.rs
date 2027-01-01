@@ -23,7 +23,7 @@ struct Index<'a> {
     source: &'a str,
     active: HashMap<&'a str, Vec<usize>>,
     sites: Vec<LocalSite>,
-    template_uses: HashSet<usize>,
+    unmapped_template_uses: HashSet<usize>,
 }
 
 // A name must be a slice of this exact string, even when the parser
@@ -53,13 +53,13 @@ impl<'a> Bindings<'a> {
             source,
             active: HashMap::new(),
             sites: Vec::new(),
-            template_uses: HashSet::new(),
+            unmapped_template_uses: HashSet::new(),
         });
     }
 
     pub(super) fn sites(self) -> (Vec<LocalSite>, HashSet<usize>) {
         self.index
-            .map(|index| (index.sites, index.template_uses))
+            .map(|index| (index.sites, index.unmapped_template_uses))
             .unwrap_or_default()
     }
 
@@ -81,21 +81,21 @@ impl<'a> Bindings<'a> {
             let Some(&declaration) = index.active.get(name).and_then(|stack| stack.last()) else {
                 continue;
             };
-            index.template_uses.insert(declaration);
-            let Some(pos) = offset(decoded, name) else {
-                continue;
-            };
-            let start = pos + escapes.partition_point(|&at| at < pos);
-            let Some(token) = raw.get(start..start + name.len()).filter(|&s| s == name) else {
-                continue;
-            };
-            if let Some(at) = offset(index.source, token) {
+            let at = offset(decoded, name).and_then(|pos| {
+                let start = pos + escapes.partition_point(|&at| at < pos);
+                let token = raw.get(start..start + name.len()).filter(|&s| s == name)?;
+                offset(index.source, token)
+            });
+            if let Some(at) = at {
                 index.sites.push(LocalSite {
                     role: LocalRole::Reference,
                     declaration,
                     at,
-                    len: token.len(),
+                    len: name.len(),
                 });
+            } else {
+                // Lint must count the read, but rename needs every source span.
+                index.unmapped_template_uses.insert(declaration);
             }
         }
     }
@@ -175,5 +175,29 @@ impl<'a> Bindings<'a> {
                 });
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_unmapped_read_blocks_a_partial_template_rename() {
+        let source = "fee {{ fee }} {{ tax }}";
+        let mut bindings = Bindings::default();
+        bindings.track(source);
+        bindings.push_variable(&source[..3]);
+        // Simulate a mismatch between the decoded template and the source.
+        let decoded = "{{ fee }} {{ fee }}";
+        bindings.template_inputs(
+            &source[4..],
+            decoded,
+            &[],
+            &[&decoded[3..6], &decoded[13..16]],
+        );
+        let (sites, unmapped) = bindings.sites();
+        assert_eq!(sites.iter().map(|s| s.at).collect::<Vec<_>>(), [0, 7]);
+        assert_eq!(unmapped, HashSet::from([0]));
     }
 }
