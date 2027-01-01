@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Choose a lunch special in React
+
+With [both boxes checked](examples/react-quote/README.md#choose-a-lunch-special), the [menu](tools/http-client/menu.blasto) returns Spicy bean tacos. An unchecked box becomes an explicit false. The [generated client](examples/react-quote/menu.ts) requires both fields. The older menu routes keep their inputs and replies. The two lookups share the same React hook and keep separate requests. Editing a choice clears the dish and cancels its request.
+
+The [browser tests](examples/react-quote/test.mjs) tried all four dishes, retried after a dropped request and delivered a late reply after a new dish appeared. The new suggestion, quote and drink stayed visible. A [watch reload](examples/react-quote/watch.test.mjs) cleared the choice and dish. At widths of 320, 390 and 1280 pixels, Chromium, Firefox and Playwright WebKit on Linux returned the expected dish on all 81 requests. On each of the native server, CGI and a local Worker, eight valid requests covered both field orders and 48 malformed requests returned 400. The menu uses public URLs and sample choices. Safari and physical phones still need testing.
+
 ## Send a checkbox choice to a GET route
 
 The [soup example](examples/soup.blasto) returns bean soup for `true` and chicken soup for `false`. A [GET flag](docs/language/web.md#send-a-checkbox-choice) takes either raw lowercase word exactly once. The native server, CGI and Worker reject other values with HTTP 400. Numeric and byte limits on flags fail at the annotation. Other methods and WebSocket query inputs keep their existing rules.

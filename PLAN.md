@@ -713,6 +713,8 @@ The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use
 
 ### Build React components with a Blasto calculation
 
+In the source preview, the [React lunch special](examples/react-quote/README.md#choose-a-lunch-special) sends two Boolean fields to the v2 menu. Check all four combinations, retry with the same choices and change one box while a suggestion is pending. The latest dish must stay visible when the old reply arrives.
+
 The [lunch menu](examples/react-quote/README.md#when-the-menu-is-busy) can show a server's suggested wait after a failed search or quote. Check a visible delay, zero, a pair of GMT dates crossing midnight, missing or malformed values and a manual retry with unchanged input. Keep cross-origin header access explicit. A failed POST must never cause an automatic repeat.
 
 The [seating button](tools/react/README.md#load-seating-before-opening-the-planner) can start a shared load on keyboard focus or pointer entry. Check that the planner stays closed until activation, opening it reuses the request and only an explicit retry repeats a failed load.

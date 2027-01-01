@@ -24,35 +24,50 @@ function failure(error: unknown, fallback: string) {
   return `Menu busy. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`
 }
 
-function FindDrink() {
-  const [term, setTerm] = useState('')
+// Each form owns its request. An edit invalidates even a reply already in flight.
+function useMenuLookup() {
   const [reply, setReply] = useState('')
   const active = useRef<AbortController | null>(null)
-  const { bytes, maxBytes, problem } = checkQueryText('drink', 'term', term)
-  const blocked = problem !== null || !term.trim()
 
-  function edit(value: string) {
+  function clear() {
     active.current?.abort()
     active.current = null
     setReply('')
-    setTerm(value)
   }
 
-  async function search(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (blocked) return
+  async function lookup(read: (signal: AbortSignal) => Promise<string>) {
     active.current?.abort()
     const controller = new AbortController()
     active.current = controller
     setReply('Searching…')
     try {
-      const found = await call('drink', { query: { term } }, controller.signal)
-      if (!controller.signal.aborted) setReply(found.drink)
+      const result = await read(controller.signal)
+      if (!controller.signal.aborted) setReply(result)
     } catch (error) {
       if (!controller.signal.aborted) setReply(failure(error, 'Menu unavailable. Try again.'))
     } finally {
       if (active.current === controller) active.current = null
     }
+  }
+
+  return { reply, clear, lookup }
+}
+
+function FindDrink() {
+  const [term, setTerm] = useState('')
+  const { reply, clear, lookup } = useMenuLookup()
+  const { bytes, maxBytes, problem } = checkQueryText('drink', 'term', term)
+  const blocked = problem !== null || !term.trim()
+
+  function edit(value: string) {
+    clear()
+    setTerm(value)
+  }
+
+  function search(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (blocked) return
+    return lookup(async signal => (await call('drink', { query: { term } }, signal)).drink)
   }
 
   return (
@@ -69,6 +84,30 @@ function FindDrink() {
         problem === 'too-long' ? 'Shorten the search.'
           : problem === 'characters' ? 'Remove tabs or other control characters.' : reply
       }</p>
+    </form>
+  )
+}
+
+function FindSpecial() {
+  const { reply, clear, lookup } = useMenuLookup()
+
+  function suggest(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    // An unchecked box is absent from FormData. The menu needs an explicit false.
+    const query = { vegetarian: data.has('vegetarian'), spicy: data.has('spicy') }
+    return lookup(async signal => (await call('special', { query }, signal)).dish)
+  }
+
+  return (
+    <form className="special" onSubmit={suggest} onChange={clear} autoComplete="off">
+      <fieldset>
+        <legend>Lunch special</legend>
+        <label><input type="checkbox" name="vegetarian" /> Vegetarian</label>
+        <label><input type="checkbox" name="spicy" /> Spicy</label>
+      </fieldset>
+      <button type="submit">Suggest lunch</button>
+      <p id="special-message" aria-live="polite">{reply}</p>
     </form>
   )
 }
@@ -169,6 +208,7 @@ function Lunch() {
         </>}
       </section>
       <FindDrink />
+      <FindSpecial />
     </article>
   )
 }

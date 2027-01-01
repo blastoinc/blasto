@@ -16,7 +16,7 @@ npm start
 
 Open the printed loopback address. Stop both servers with Ctrl+C. The first build may need to download Rust dependencies for the HTTP server. Once the dependencies are cached, set `CARGO_NET_OFFLINE=true` to run offline.
 
-The [local host](server.mjs) serves the bundled page and starts the native menu API on a second loopback port. The compiler checks all four expected routes. The server allows the page’s exact origin for [cross-origin requests](../../docs/language/web.md#allow-a-browser-origin). Anyone with access to those local ports can call these public routes. Use fictional names on a trusted machine.
+The [local host](server.mjs) serves the bundled page and starts the native menu API on a second loopback port. The compiler checks all five expected routes. The server allows the page’s exact origin for [cross-origin requests](../../docs/language/web.md#allow-a-browser-origin). Anyone with access to those local ports can call these public routes. Use fictional names on a trusted machine.
 
 ## Preview a menu change
 
@@ -30,7 +30,7 @@ Open the printed address. **Extra cents** now starts at 25. Choose **Get quote**
 
 On each start the [preview](dev.mjs) copies the menu and its sibling `.blasto` files into a temporary folder. It generates the v2 client there, type-checks the form, then bundles React and builds the local API from those copies. A change that breaks the form, such as renaming `quote.cents`, stops the preview with a TypeScript error. The checked-in client stays untouched.
 
-Use this with the example's single form and same-folder Blasto imports. Stop with Ctrl+C and restart after edits, or use watch mode below. Restore the 200-cent limit after this exercise. To keep an intentional change, regenerate and review the client as described below. The usual start and test commands still check the checked-in client.
+Use this with the example's single page and same-folder Blasto imports. Stop with Ctrl+C and restart after edits, or use watch mode below. Restore the 200-cent limit after this exercise. To keep an intentional change, regenerate and review the client as described below. The usual start and test commands still check the checked-in client.
 
 ## Reload after a save
 
@@ -48,7 +48,7 @@ The [watcher](dev.mjs) checks `app.tsx`, `tsconfig.json` and the menu folder's r
 
 Try the same change after entering **3** lunches and **80** extra cents. The form keeps **3** lunches. The new limit rules out 80 cents, so the form uses the new default of **25**. Choose **Get quote** to see **$15.25**.
 
-The [watch script](reload.js) keeps valid edits to the two number fields in the current tab's history for one reload. It checks each number against the new form. Unchanged, empty and invalid fields get the new defaults. If the browser cannot save the numbers or a newer build has already replaced the expected one, the defaults apply. The script leaves out names, drink searches and earlier replies. A reload can interrupt pending requests. It never submits the form for you.
+The [watch script](reload.js) keeps valid edits to the two number fields in the current tab's history for one reload. It checks each number against the new form. Unchanged, empty and invalid fields get the new defaults. If the browser cannot save the numbers or a newer build has already replaced the expected one, the defaults apply. The script leaves out names, drink searches, lunch choices and earlier replies. A reload can interrupt pending requests. It never submits the form for you.
 
 The address stays the same. Restart for changes to styles, the HTML page, installed packages or tooling. Stop with Ctrl+C. A build in progress may need to finish before cleanup.
 
@@ -57,6 +57,14 @@ The address stays the same. Restart for changes to styles, the HTML page, instal
 Type `café` under **Find a drink** and press Enter. The menu returns **Café latte**. Try `tea` for **Mint tea** or `soda` for **No match**. Editing the term clears the answer and cancels any pending search. A search leaves the lunch quote alone.
 
 The form calls `checkQueryText('drink', 'term', term)` in the generated client. It shows the UTF-8 byte count and the limit from the menu. One 🍵 takes four bytes. Fifteen fit the current 60-byte limit. Add one letter and the form asks for a shorter search before sending anything. If you paste a tab between `mint` and `tea`, the form asks you to remove it and disables Search. Replace the tab with a space to search again. A blank search stays on the page too. Search terms travel in the URL, so keep private details out.
+
+## Choose a lunch special
+
+Select **Suggest lunch** with both boxes empty for **Chicken rice bowl**. Check **Vegetarian** and try again for **Garden pasta**. Add **Spicy** for **Spicy bean tacos**. Clear **Vegetarian** for **Chilli chicken**. These suggestions leave the price and drink alone.
+
+The [form](app.tsx) reads each box with `FormData.has`. This gives the [generated client](menu.ts) both Boolean values even when a box is unchecked. Spicy alone sends `GET /v2/special?vegetarian=false&spicy=true`. The choices appear in the URL. Use sample choices only.
+
+Changing either box clears the dish and cancels a pending lookup. A late answer cannot replace your next suggestion. If the connection fails, choose **Suggest lunch** again to retry with the same boxes checked.
 
 ## Follow a quote
 
@@ -97,7 +105,9 @@ Chromium uses keyboard input and simulated touch to request real quotes, check t
 
 The tests check that a pasted tab and a control character leave Search disabled and that a valid edit works again. The search checks also regenerate a menu with a four-byte limit. One 🍵 fits. Adding a letter disables the button. One check drops a request and retries the same search. Another holds a request while a second search finishes and checks that the older reply cannot replace the answer.
 
-To repeat the quote, search and limit checks in Firefox and Playwright WebKit, run these commands from the same folder.
+The special checks use Space and simulated taps to try all four dishes. They drop one request, retry it and hold an older answer until a new dish appears.
+
+To repeat the quote, search, special and limit checks in Firefox and Playwright WebKit, run these commands from the same folder.
 
 ```sh
 npx playwright install firefox webkit
@@ -107,4 +117,4 @@ BLASTO_QUOTE_BROWSER=webkit npm test
 
 If you already have compatible builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download.
 
-Run `npm run test:watch` for the [watch checks](watch.test.mjs) in Chromium. With all three engines installed, use `BLASTO_QUOTE_BROWSER=chromium,firefox,webkit npm run test:watch`. The test saves a new price, breaks the form's response type during the rebuild, and restores it with a 25-cent limit. Two lunches at the new price of 600 cents then cost **$12.25**. A second tab keeps three lunches and shows **$18.25** after a fresh request.
+Run `npm run test:watch` for the [watch checks](watch.test.mjs) in Chromium. With all three engines installed, use `BLASTO_QUOTE_BROWSER=chromium,firefox,webkit npm run test:watch`. The test saves a new price, breaks the form's response type during the rebuild, and restores it with a 25-cent limit. Two lunches at the new price of 600 cents then cost **$12.25**. A second tab keeps three lunches and shows **$18.25** after a fresh request. Its previous lunch choice and dish disappear.
