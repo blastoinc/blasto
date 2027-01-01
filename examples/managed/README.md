@@ -33,7 +33,27 @@ price = Price("target/price-kit")
 print(price.cents(500, 20))
 ```
 
-Keep the `Price` instance for later calls. Python checks both integers before passing them to `ctypes` so an oversized value cannot wrap around. Use a trusted absolute kit path when the working directory can change. The [desktop calculator](../desktop/README.md) uses the same binding. For a source preview of the Python caller on [macOS and Windows](../desktop/README.md#build-on-macos-or-windows), build a fresh kit on that computer. The combined check here still targets Linux.
+Keep the `Price` instance for later calls. Python checks both integers before passing them to `ctypes` so an oversized value cannot wrap around. Use a trusted absolute kit path when the working directory can change. The [desktop calculator](../desktop/README.md) uses the same binding. For a source preview of the Python caller on [macOS and Windows](../desktop/README.md#build-on-macos-or-windows), build a fresh kit on that computer. Run the combined check on Linux.
+
+### Check the Python caller on one computer
+
+**Source preview after 0.8.0.** Check the [Python caller](tests/check_price.py) without opening a window. Build and run on the same computer with Python 3.10 or newer and Rust 1.88 or newer. Use the same architecture for both. Linux passed with Python 3.12 and 3.13. Windows and macOS still need native runs.
+
+On Linux install a C compiler. On macOS install the Xcode command line tools. Run from the repository root.
+
+```sh
+cargo build --release --locked
+python3 -I examples/managed/check.py --host python --blasto target/release/blasto
+```
+
+On Windows x64 use Rust for MSVC, Visual Studio 2022 C++ Build Tools and the Python launcher. Run in an x64 Developer PowerShell where `cl` is available.
+
+```powershell
+cargo build --release --locked
+py -3 -I examples/managed/check.py --host python --blasto target/release/blasto.exe
+```
+
+Expect `Python passed 606 prices, bounds, status mapping and recovery.` The [checks](check.py) also try a missing folder, a missing library and links to working copies. Record any link checks that Windows skips. Each process exits before the next library takes its place.
 
 ## Java
 
