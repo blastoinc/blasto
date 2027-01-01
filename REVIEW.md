@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check how many snacks fit
+
+The [generated client](tools/http-client/README.md#check-how-many-snacks-fit) already checked the number of items before sending a request. A form can now read that limit with `listLimit`. The helper follows the same field names and list steps as `integerLimits`. Regenerate the client when the API changes.
+
+In the [browser check](examples/frameworks/compat/http.mjs), Chromium, Firefox and WebKit kept 1,024 numbered labels in order through Wasm and a local Blasto server. A 1,025th label stopped the request in each browser. TypeScript and JavaScript agreed on 232 paths in two generated clients. List capacity alone cannot guarantee that a request fits in the 1 MiB body limit.
+
 ## Pause for tea by name
 
 In [tea orders](examples/tea-orders.blasto), `break 6 if name === "Tea"` skips cake and pauses before tea. The [debugger](tools/debugger/README.md#stop-for-a-drink-by-name) keeps spaces inside the quotes and checks the spelling against the same display used by `print`. A bad edit leaves the previous breakpoint in place.

@@ -23,11 +23,14 @@ test('generate and call two versions of a Blasto service', { timeout: 180000 }, 
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const src = join(dir, 'menu.blasto')
   const source = readFileSync(menu, 'utf8') + soupRoute + pageRoute + `
-export interface Snack { name: string; count: u8; discount?: u16; }
+export interface Snack { name: string; count: u8; discount?: u16; labels?: string[]; }
 export interface Bag { names: string[]; open: boolean | null; snacks?: Snack[]; sample?: Snack; points: u16 | null; }
 export function pack(bag: Bag): Bag { return bag; }
 @PUT("/v2/bag")
 function store(bag: Bag): Bag { return bag; }
+interface Card { tags: string[] | null; }
+@PUT("/v2/card")
+function saveCard(card: Card): Card { return card; }
 @HEAD("/v2/menu")
 function check(): u8 { return 1; }
 @GET("/v2/search", "term", term.bytes() <= 16)
@@ -53,7 +56,7 @@ function other(): u8 { return 1; }
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
-import { createClient, HttpError, integerLimits, queryByteLimit, checkQueryText, type RequestFor, type ResponseFor } from './v2.mjs'
+import { createClient, HttpError, integerLimits, listLimit, queryByteLimit, checkQueryText, type RequestFor, type ResponseFor } from './v2.mjs'
 const busy = new HttpError(429)
 const wait: number | undefined = busy.retryAfterSeconds
 // @ts-expect-error a delay may be missing
@@ -82,6 +85,25 @@ const guests: number = integerLimits('quote', 'body', 'guests').min
 integerLimits('quote', 'query', 'guests')
 // @ts-expect-error note is a string
 integerLimits('quote', 'body', 'note')
+const cardMax: number = listLimit('saveCard', 'body', 'tags')
+const namesMax: number = listLimit('store', 'body', 'names')
+const snacksMax: number = listLimit('store', 'body', 'snacks')
+const labelsMax: number = listLimit('store', 'body', 'snacks', '*', 'labels')
+const sampleMax: number = listLimit('store', 'body', 'sample', 'labels')
+// @ts-expect-error an integer field is not a list
+listLimit('store', 'body', 'snacks', '*', 'count')
+// @ts-expect-error a list item is a record
+listLimit('store', 'body', 'snacks', '*')
+// @ts-expect-error missing list step
+listLimit('store', 'body', 'snacks', 'labels')
+// @ts-expect-error indices are not schema steps
+listLimit('store', 'body', 'snacks', '0', 'labels')
+// @ts-expect-error names only belong to the bag
+listLimit('quote', 'body', 'names')
+// @ts-expect-error no list in the quote query
+listLimit('quote', 'query', 'extra')
+// @ts-expect-error wrong API version
+listLimit('estimate', 'body', 'names')
 const limit = integerLimits('store', 'body', 'snacks', '*', 'count')
 const discount: number = integerLimits('store', 'body', 'sample', 'discount').max
 const points: number = integerLimits('store', 'body', 'points').max
@@ -177,6 +199,17 @@ console.log(response.total)
   assert.throws(() => v2.integerLimits('quote', 'query', 'guests'), /integer input/)
   assert.throws(() => v2.integerLimits('quote', 'body', 'constructor'), /integer input/)
   assert.throws(() => v2.integerLimits('toString', 'body', 'guests'), /Unknown operation/)
+  assert.equal(v2.listLimit('saveCard', 'body', 'tags'), 1024)
+  const namesMax = v2.listLimit('store', 'body', 'names')
+  assert.equal(namesMax, 1024)
+  assert.equal(v2.listLimit('store', 'body', 'snacks'), 1024)
+  assert.equal(v2.listLimit('store', 'body', 'snacks', '*', 'labels'), 1024)
+  assert.equal(v2.listLimit('store', 'body', 'sample', 'labels'), 1024)
+  assert.throws(() => v1.listLimit('store', 'body', 'names'), /Unknown operation/)
+  for (const path of [[], ['sample'], ['names', '*'], ['snacks', '*'], ['snacks', 'labels'],
+    ['snacks', '*', 'count'], ['snacks', '0', 'labels'], ['snacks', 0, 'labels'], ['constructor']]) {
+    assert.throws(() => v2.listLimit('store', 'body', ...path), /list input/)
+  }
   const count = v2.integerLimits('store', 'body', 'snacks', '*', 'count')
   assert.deepEqual(count, { min: 0, max: 255 })
   assert.deepEqual(v2.integerLimits('store', 'body', 'sample', 'discount'), { min: 0, max: 65535 })
@@ -205,6 +238,9 @@ console.log(response.total)
   const order = { query: { extra: 50 }, body }
   assert.deepEqual(await call('quote', order), { quote: { name: 'Ann', cents: 1050 } })
   assert.equal(await call('check', {}), undefined)
+  for (const tags of [null, [], ['Lunch']]) {
+    assert.deepEqual(await call('saveCard', { body: { tags } }), { result: { tags } })
+  }
   const bag = { names: ['Ann', 'Jo'], open: null, points: null,
     snacks: [{ name: 'Tea', count: count.min }, { name: 'Cake', count: count.max }] }
   for (const snack of [{ name: 'Tea' }, { name: 'Tea', count: 256 }, { ...bag.snacks[0], extra: 1 }]) {
@@ -260,7 +296,9 @@ console.log(response.total)
   }
   await assert.rejects(call('quote', { ...order, query: { extra: 201 } }), /Invalid request/)
   await assert.rejects(call('quote', { ...order, body: { guests: 1, note: 'é'.repeat(524288) } }), /1 MiB/)
-  await assert.rejects(call('store', { body: { ...bag, names: Array(1025).fill('A') } }), /Invalid request/)
+  const full = { ...bag, names: Array(namesMax).fill('A') }
+  assert.deepEqual((await call('store', { body: full })).result, full)
+  await assert.rejects(call('store', { body: { ...full, names: [...full.names, 'B'] } }), /Invalid request/)
   await assert.rejects(call('store', { body: { ...bag, names: Array(1) } }), /Invalid request/)
   assert.throws(() => v2.createClient('file:///'), /origin/)
   t.mock.method(globalThis, 'fetch', async () => Response.json({ quote: { cents: '1' } }))

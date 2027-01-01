@@ -141,6 +141,8 @@ All methods use the same numeric query rules. GET also accepts [checkbox choices
 
 **Source preview after 0.8.0.** Keep an existing route at `/v1/menu` and add a new response at `/v2/menu`. The [client generator](../../tools/http-client/README.md) reads the compiler's OpenAPI document and generates one typed Fetch client for the selected version. The [React menu](../../examples/react-quote/README.md#find-a-drink) uses `checkQueryText` to check a drink search before sending it to `/v2/drinks`. It can tell you to remove a tab or to shorten the search. Use `queryByteLimit` to read just the maximum. Check for stale types in CI and keep testing the server rules independently.
 
+In the [snack bag](../../tools/http-client/README.md#check-how-many-snacks-fit), `listLimit('store', 'body', 'snacks')` gives the number of snacks that fit. Use `integerLimits('store', 'body', 'snacks', '*', 'count')` for the allowed count on each snack. Both helpers read the generated description locally.
+
 For HTTP 429 and 503, the [generated client](../../tools/http-client/README.md#tell-someone-when-to-try-again) reads whole seconds from a visible `Retry-After` header. If the server sends a time instead, the client measures the wait from the reply's `Date` header. Expose both headers across origins for this to work. Check `HttpError.retryAfterSeconds` for `undefined` before showing a wait. The client leaves retries to the caller.
 
 ## Send a JSON object
