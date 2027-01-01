@@ -216,9 +216,10 @@ impl Index {
             .iter()
             .find(|site| (site.at..site.at + site.len).contains(&at))
         {
-            // Template references support navigation only. Recheck the edited
-            // source too, in case the new name binds a missing template input.
-            if self.code.template_uses.contains(&selected.declaration)
+            if self
+                .code
+                .unmapped_template_uses
+                .contains(&selected.declaration)
                 || self.code.interop.shares_top_level()
                 || self.code.interop.block_at.is_some()
             {
@@ -315,6 +316,7 @@ impl Index {
         edited.push_str(&text[cursor..]);
         // Check every changed site again. A contextual name can turn a call
         // into a statement or change how a callback argument is parsed.
+        // A template loop could also hide a read under the new name.
         let valid = Self::read(server, uri, &edited).is_some_and(|index| {
             index.target(expected[0]).is_some_and(|actual| {
                 actual.name == new && actual.local == target.local && actual.sites == expected

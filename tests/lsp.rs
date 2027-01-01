@@ -4434,7 +4434,7 @@ fn local_rename_versions_unsaved_edits_and_keeps_record_keys() {
 }
 
 #[test]
-fn local_rename_refuses_invalid_names_conflicts_and_html_templates() {
+fn local_rename_checks_names_and_accepts_spaced_template_calls() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
     let uri = "file:///C:/shop/price.blasto";
@@ -4476,13 +4476,7 @@ fn local_rename_refuses_invalid_names_conflicts_and_html_templates() {
             &r#"function main(): void { const fee = 3; console.log(CALL("<p>{{ fee }}</p>")); }"#
                 .replace("CALL", call);
         open_program(&mut server, uri, text);
-        let mut query = on(uri, text, "fee =");
-        assert_eq!(
-            server.request(4, "textDocument/prepareRename", query.clone()),
-            Value::Null
-        );
-        query["newName"] = json!("price");
-        assert_eq!(server.request(5, "textDocument/rename", query), Value::Null);
+        check_local(&mut server, uri, text, "fee", &["fee =", "fee }}"], true);
     }
     let uri = "file:///C:/shop/receipt.blasto";
     let text = r#"function main(): void { const fee = 3; console.log("html.template", fee); }"#;
@@ -4491,7 +4485,7 @@ fn local_rename_refuses_invalid_names_conflicts_and_html_templates() {
 }
 
 #[test]
-fn template_rename_protects_only_the_inputs_used_by_the_page() {
+fn template_rename_follows_values_conditions_and_loop_sources() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
     let uri = "file:///C:/shop/packing.blasto";
@@ -4511,7 +4505,7 @@ fn template_rename_protects_only_the_inputs_used_by_the_page() {
         text,
         "hasItems",
         &["hasItems =", "hasItems %}"],
-        false,
+        true,
     );
     check_local(
         &mut server,
@@ -4519,7 +4513,7 @@ fn template_rename_protects_only_the_inputs_used_by_the_page() {
         text,
         "lines",
         &["lines:", "lines.push", "lines %}"],
-        false,
+        true,
     );
     check_local(
         &mut server,
@@ -4527,7 +4521,7 @@ fn template_rename_protects_only_the_inputs_used_by_the_page() {
         text,
         "totalCents",
         &["totalCents =", "totalCents +=", "totalCents }}"],
-        false,
+        true,
     );
 }
 
@@ -4560,7 +4554,7 @@ fn template_rename_separates_shadowed_names_and_checks_the_edited_scope() {
         text,
         "item",
         &["item = \"Soup", "item }}</p>"],
-        false,
+        true,
     );
 
     // A draft can mention a missing input. Do not silently bind it by renaming a local.
@@ -4596,7 +4590,7 @@ function main(): void { console.log(page("Tea")); }"#
         &text,
         "title",
         &["title:", "title }}", "title}} and", "title}}</p>"],
-        false,
+        true,
     );
     let query = on(uri, &text, "title \\\\");
     assert_eq!(
@@ -4622,7 +4616,7 @@ fn a_template_loop_hides_the_outer_name_only_in_its_body() {
         text,
         "item",
         &["item =", "item }}{%", "item }}'"],
-        false,
+        true,
     );
     check_local(
         &mut server,
@@ -4630,7 +4624,7 @@ fn a_template_loop_hides_the_outer_name_only_in_its_body() {
         text,
         "meals",
         &["meals =", "meals %}"],
-        false,
+        true,
     );
     for marker in ["item in", "item}}"] {
         let query = on(uri, text, marker);
@@ -4639,4 +4633,64 @@ fn a_template_loop_hides_the_outer_name_only_in_its_body() {
             Value::Null
         );
     }
+}
+
+#[test]
+fn template_rename_rejects_a_loop_that_would_hide_a_read() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/labels.blasto";
+    let text = r#"function main(): void {
+    const label = "Price";
+    const items = ["Tea"];
+    console.log(html.template("<p>{{ label }}</p>{% for item in items %}{{ label }} {{ item }}{% endfor %}"));
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "label",
+        &["label =", "label }}</p>", "label }} {{"],
+        true,
+    );
+    for marker in ["label =", "label }}</p>", "label }} {{"] {
+        let mut query = on(uri, text, marker);
+        query["newName"] = json!("item");
+        server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":query}));
+        let reply = server.receive();
+        assert_eq!(reply["error"]["code"], -32803, "{reply}");
+        assert!(reply.get("result").is_none());
+    }
+    for marker in ["item in", "item }}"] {
+        let mut query = on(uri, text, marker);
+        assert_eq!(
+            server.request(10, "textDocument/prepareRename", query.clone()),
+            Value::Null
+        );
+        query["newName"] = json!("drink");
+        assert_eq!(
+            server.request(11, "textDocument/rename", query),
+            Value::Null
+        );
+    }
+}
+
+#[test]
+fn template_rename_keeps_main_inputs_fixed() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/welcome.blasto";
+    let text = r#"function main(guest: string): void {
+    console.log(html.template("<p>{{ guest }}</p>"));
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "guest",
+        &["guest:", "guest }}"],
+        false,
+    );
 }
