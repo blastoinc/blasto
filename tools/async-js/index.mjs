@@ -42,6 +42,27 @@ export function streamEvents(options) {
   return consume(options, 'events')
 }
 
+export function streamJsonLines(options) {
+  return consume(options, 'jsonLines')
+}
+
+function jsonLineParser(decode, signal) {
+  if (typeof decode !== 'function') throw new TypeError('Expected a JSON Lines decoder')
+  let tail = ''
+  let count = 0
+  return function* parse(chunk, done) {
+    const lines = (tail + chunk).split('\n')
+    tail = lines.pop()
+    if (done && tail) lines.push(tail)
+    for (const line of lines) {
+      signal.throwIfAborted()
+      if (++count > 256) throw new RangeError('Reply exceeds the record limit')
+      // JSON.parse accepts the CR in CRLF and rejects an empty line.
+      yield decode(JSON.parse(line))
+    }
+  }
+}
+
 // Keep a partial line across reads. End a line on CR immediately so a server
 // that sends CR alone can pause after an event without delaying its display.
 function eventParser(decode, signal) {
@@ -97,7 +118,8 @@ function iteratorReader(source) {
 }
 
 async function consume({ signal, open, review, update, decode }, mode) {
-  const events = mode === 'events' ? eventParser(decode, signal) : null
+  const parse = mode === 'events' ? eventParser(decode, signal)
+    : mode === 'jsonLines' ? jsonLineParser(decode, signal) : null
   let reader
   let closed = false
   try {
@@ -110,7 +132,10 @@ async function consume({ signal, open, review, update, decode }, mode) {
       if (signal.aborted) cancel(stream)
       else reader = web ? stream.getReader() : stream
     })
-    const decoder = mode === 'tokens' ? null : new TextDecoder('utf-8', { fatal: true })
+    // Preserve a leading BOM for JSON.parse to reject as required by JSON Lines.
+    const decoder = mode === 'tokens' ? null : new TextDecoder('utf-8', {
+      fatal: true, ignoreBOM: mode === 'jsonLines',
+    })
     const encoder = mode === 'text' ? null : new TextEncoder()
     let text = ''
     let bytes = 0
@@ -138,10 +163,10 @@ async function consume({ signal, open, review, update, decode }, mode) {
           chunk = decoder.decode(chunk, { stream: true })
         }
       }
-      for (const part of events ? events(chunk, closed) : [chunk]) {
+      for (const part of parse ? parse(chunk, closed) : [chunk]) {
         signal.throwIfAborted()
         if (encoder) {
-          // A host decoder can expand a short event into a longer string.
+          // A host decoder can expand a short record into a longer string.
           if (typeof part !== 'string') throw new TypeError('Expected a string token')
           if (part.length > 8192 - textBytes) throw new RangeError('Reply exceeds the stream limit')
           if (!part.isWellFormed()) throw new TypeError('Expected a complete Unicode token')

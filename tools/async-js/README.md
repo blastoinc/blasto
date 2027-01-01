@@ -56,9 +56,39 @@ For a stream, call `streamText` with the following options.
 
 The adapter handles split UTF-8 characters and reviews accumulated text after each decoded piece. It calls `review` with `finished` set to true at the end, even for empty input. The promise resolves to the final review or the first review with an error. Rejected drafts never reach `update`. Handle the returned result separately.
 
-The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and callback failures. The limits bound repeated calculations for short replies. The host must separately limit any upstream buffering. For server-sent events, use [streamEvents](#read-server-sent-events). The [native streaming example](../../examples/streaming/README.md) reads events directly.
+The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and callback failures. The limits bound repeated calculations for short replies. The host must separately limit any upstream buffering. Use [streamJsonLines](#read-json-lines) for one JSON value per line or [streamEvents](#read-server-sent-events) for server-sent events. The [native streaming example](../../examples/streaming/README.md) reads events directly.
 
 Call `controller.abort()` to reject a pending operation with the signal's reason and cancel the stream reader. The adapter ignores late replies. Pass the signal through to the host and check it before applying delayed UI changes. Cancellation cannot undo side effects or interrupt a synchronous Wasm call.
+
+## Read JSON Lines
+
+Two lines of JSON make one card that says **Hot 🍵.** The first draft shows **Hot** followed by a space. The second adds the cup and period. Try this after loading `tea` above.
+
+```ts
+const { streamJsonLines } = await import('@blasto/async-js')
+const signal = new AbortController().signal
+const lines = await streamJsonLines({
+  signal,
+  async *open() {
+    yield new TextEncoder().encode('{"text":"Hot "}\n{"text":"🍵."}\n')
+  },
+  decode(value) {
+    if (!value || typeof value !== 'object' || !('text' in value) || typeof value.text !== 'string') {
+      throw new Error('Expected a text field')
+    }
+    return value.text
+  },
+  review: tea.review,
+  update(draft) { console.log(draft.text) },
+})
+if (lines.error) throw new Error(lines.error)
+```
+
+Give `open` a byte stream or async iterator as for [streamText](#read-bytes-from-an-npm-package). The adapter parses one JSON value per line. TypeScript treats each value as `unknown`. Check its shape in `decode` and return a complete string immediately. Return an empty string to skip a draft or throw to stop. The adapter waits for each update before decoding another record.
+
+Use UTF-8 with LF or CRLF. The last value can end without a newline. Blank lines, a leading byte order mark and broken JSON fail the read. The adapter uses JavaScript’s `JSON.parse`. Send large identifiers as strings to keep every digit.
+
+A reply can contain up to 256 records in up to 256 chunks. The input including line endings and the combined text from `decode` each have an 8,192-byte limit. If the service requires a particular final record, check it separately before using the result. See the [local model example](../../examples/streaming/README.md#check-a-short-answer-from-a-local-model).
 
 ## Read server-sent events
 

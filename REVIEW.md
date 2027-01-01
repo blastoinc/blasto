@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a tea card one JSON line at a time
+
+The [JavaScript adapter](tools/async-js/index.mjs) can read [JSON Lines](tools/async-js/README.md#read-json-lines) from a web stream or an async iterator. The [TypeScript example](tools/async-js/consumer.mts) checks each value before passing its text to the Blasto rule. The card says **Hot 🍵.**
+
+The [tests](tools/async-js/test.mjs) split the input at every byte and check both drafts. They cover blank lines, broken input, reply limits and stopping between records in one read. The [card rules](examples/streaming/card.blastospec) cover short replies. A host that expects a special stop record still needs to check it.
+
 ## Keep the original booking after a bad reply
 
 The [workshop page](examples/booking/client.js) used to show Owen’s name after Maya booked a table if the reply named the wrong guest. It now [checks the receipt](examples/booking/README.md#check-a-confirmation) before clearing the request ID. Each schedule or booking request can wait up to eight seconds of active time for the whole reply.

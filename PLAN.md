@@ -796,6 +796,8 @@ The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vit
 
 A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host. A [JavaScript adapter](tools/async-js/README.md) can wait for an npm promise, read a web stream or pull [UTF-8 bytes](tools/async-js/README.md#read-bytes-from-an-npm-package) or [complete strings](tools/async-js/README.md#read-strings-from-an-npm-package) from an async iterator. For [web streams of strings](tools/async-js/README.md#stop-a-web-stream-of-strings), stopping a pending read releases the reader lock. Abort pending work before reusing the page. Synchronous Wasm calls still run to completion.
 
+After 0.8.0 [read JSON Lines](tools/async-js/README.md#read-json-lines) in the JavaScript host. Split a cup character and a JSON escape across reads. Check a last value without a newline and stop before decoding the next line if the first draft fails.
+
 After 0.8.0 [read a short reply as server-sent events](tools/async-js/README.md#read-server-sent-events). Split the tea service messages across reads and combine several in one read. Check the three drafts and the final card. Stopping after one event must prevent the next decoder call.
 
 For the [local Ollama example](examples/streaming/README.md#check-a-short-answer-from-a-local-model), test a draft that reports a length limit. Close the request before showing those words. Check both a stalled server and a normal stop in the same read.
