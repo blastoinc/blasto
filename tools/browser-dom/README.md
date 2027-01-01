@@ -33,7 +33,7 @@ From `tools/browser-dom`, use the same setup as the tour form and a new `guests`
 mkdir guests
 cp index.mjs index.d.mts example/guests.mts guests/
 cp example/guests.html guests/index.html
-blasto build example/guests.blasto --emit=browser --release --function guestCount -o guests/kit
+blasto build example/guests.blasto --emit=browser --release --function guestCount --function groupCount -o guests/kit
 npx tsc --strict --target es2022 --module nodenext guests/guests.mts
 python3 -m http.server 4175 --bind 127.0.0.1 --directory guests
 ```
@@ -43,6 +43,14 @@ Open [the counter](http://127.0.0.1:4175/). Its [binding](example/guests.mts) pa
 The adapter checks the controls and size before reading. Choose one file per input. An absent file, a disabled picker, a failed read or invalid UTF-8 shows the error message and skips the calculation. An initial UTF-8 byte order mark counts toward the limit and is removed during decoding. Line breaks stay intact.
 
 Reading is asynchronous. A new selection or disposal makes the adapter ignore an earlier read. An operation already in progress can still finish. Use a trusted calculation and page. The calculation receives the full text and decides how to use it.
+
+## Count several guest lists
+
+In the same [guest counter](example/guests.html), use **Team lists** to pick two files together. Put Mia in one and Jo in the other. The counter shows **2 guests** even when neither file ends in a line break. **Clear teams** resets this count and leaves the single list alone.
+
+The [page](example/guests.mts) pairs `{ kind: 'fileTexts', id: 'lists', maxFiles: 3, maxBytes: 1000 }` with `<input type="file" multiple id="lists">`. The [calculation](example/guests.blasto) gets a `string[]` in the order the browser lists the files, even if a later file finishes reading first. It inserts a line break between files. The page sends no files over the network.
+
+Set both limits as whole numbers. Choose `maxFiles` from 1 to 16 and `maxBytes` from 1 to 1,048,576 for the entire selection. The [adapter](index.mjs) checks both limits before reading any file. Each file must decode as UTF-8 on its own. Each initial byte order mark counts toward the total and is removed. Empty files are valid. An empty selection, a failed read or one malformed file skips the entire calculation. A new selection or reset replaces the previous result.
 
 ## Find a drink
 
@@ -259,6 +267,7 @@ const binding = bindOutput({
 | --- | --- | --- |
 | `text` | Text input or textarea | String |
 | `fileText` | Single file input with a binding limit of `maxBytes` | UTF-8 text |
+| `fileTexts` | Multiple file input with `maxFiles` and a combined `maxBytes` limit | List of UTF-8 strings |
 | `search` | Search input | String |
 | `email` | Email input | String, including a comma-separated list with `multiple` |
 | `url` | URL input | String |
@@ -296,7 +305,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover guest list files, menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover one or several guest lists, out-of-order reads, menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 

@@ -11,6 +11,13 @@
     <button type="reset">Clear list</button>
   </form>
   <p><output id="count" for="list">Loading…</output></p>
+  <h2>Count several lists together</h2>
+  <p>Choose up to three UTF-8 files, 1,000 bytes in total. Each file starts a new line.</p>
+  <form>
+    <label>Team lists <input type="file" id="lists" accept=".txt,text/plain" multiple></label>
+    <button type="reset">Clear teams</button>
+  </form>
+  <p><output id="total" for="lists">Loading…</output></p>
 </main>
 <script type="module" src="./guests.mjs"></script>
 </html>

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Count several guest lists together
+
+Pick two lists in the [guest counter](tools/browser-dom/README.md#count-several-guest-lists). A final name without a line break stays separate from the next file’s first name. The [browser adapter](tools/browser-dom/index.mjs) checks the count and combined bytes before reading. It decodes each file separately and passes a list of strings to [Blasto](tools/browser-dom/example/guests.blasto) in selection order.
+
+The [browser checks](tools/browser-dom/test.mjs) cover repeated file names, a malformed second file, reversed completion order, reselection, reset and disposal. Chromium, Firefox and Playwright WebKit each accepted 425 combinations, refused 94 before reading and rejected four malformed selections on Linux. The files were synthetic. Physical pickers and Safari still need testing. Replacing the selection ignores the old result, though an earlier read can still finish.
+
 ## Correct one field with Quick Fix
 
 In [the ticket message](examples/nested-ticket.blasto), type `ticket.seat` and choose **Change field to `seats`**. The [server](src/lsp.rs) uses the name and range from the latest spelling check. The editor receives one edit for the current document version. The user chooses whether to apply it.

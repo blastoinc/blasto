@@ -35,7 +35,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     ['booking', 'itinerary', 'meet', 'picnic', 'nextTicket', 'gate'])
   addPage('/shop/', calendar + '.html', calendar + '.mts', calendar + '.blasto', ['pickupTime', 'orderBy'])
   addPage('/drinks/', 'example/search.html', 'example/search.mts', '../../examples/menu-search.blasto', ['search'])
-  addPage('/guests/', 'example/guests.html', 'example/guests.mts', 'example/guests.blasto', ['guestCount'])
+  addPage('/guests/', 'example/guests.html', 'example/guests.mts', 'example/guests.blasto', ['guestCount', 'groupCount'])
   copyFileSync('typecheck.mts', join(dir, 'typecheck.mts'))
   execFileSync(process.execPath, [
     'node_modules/typescript/bin/tsc', '--strict', '--target', 'es2022', '--module', 'nodenext',
@@ -92,6 +92,28 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   await choose('Mia\nJo\n', '2 guests')
   await page.getByRole('button', { name: 'Clear list' }).click()
   await count.filter({ hasText: prompt }).waitFor({ timeout: 5000 })
+  const lists = page.getByLabel('Team lists')
+  const total = page.locator('#total')
+  const groupPrompt = 'Choose up to three UTF-8 lists totaling at most 1,000 bytes.'
+  async function chooseGroup(files, expected) {
+    await lists.setInputFiles(files.map(bytes => ({
+      name: 'names.txt', mimeType: 'text/plain', buffer: Buffer.from(bytes),
+    })))
+    await total.filter({ hasText: expected }).waitFor({ timeout: 5000 })
+    assert.equal(await total.textContent(), expected)
+  }
+  await total.filter({ hasText: groupPrompt }).waitFor({ timeout: 5000 })
+  await chooseGroup(['Mia', 'Jo\nMia', '\uFEFF  '], '3 guests')
+  await chooseGroup(['Mia', [0xc3, 0x28]], groupPrompt)
+  await chooseGroup(['é'.repeat(498), 'Jo', 'Bo'], '3 guests')
+  await chooseGroup(['é'.repeat(498), 'Jo', 'Mia'], groupPrompt)
+  await chooseGroup([''], '0 guests')
+  await chooseGroup(['', '', '', ''], groupPrompt)
+  await chooseGroup(['Bo'], '1 guest')
+  await choose('Mia\nJo', '2 guests')
+  await page.getByRole('button', { name: 'Clear teams' }).click()
+  await total.filter({ hasText: groupPrompt }).waitFor({ timeout: 5000 })
+  assert.equal(await count.textContent(), '2 guests')
   page.off('request', record)
   assert.deepEqual(uploads, [])
 
@@ -181,6 +203,87 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.deepEqual(reads, {
     states: ['Invalid', 0, 'Reading', 'new', 'Invalid', 'Closed', 'one', 1],
     calls: ['new', 'one'], stopped: ['one'],
+  })
+
+  // Control completion order independently of the chooser order.
+  const groups = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.multiple = true
+    input.id = 'teams'
+    document.body.append(input)
+    const calls = []
+    const delayed = []
+    const output = document.getElementById('total')
+    const source = { kind: 'fileTexts', id: input.id, maxBytes: 4, maxFiles: 2 }
+    const options = {
+      output: 'total', invalid: 'Invalid', pending: 'Reading',
+      calculate: texts => { calls.push(texts); return texts.join('|') },
+    }
+    for (const invalid of [
+      ...[undefined, '2', 0, 1.5, 17].map(maxFiles => ({ ...source, maxFiles })),
+      { ...source, maxBytes: 0 }, { ...source, id: 'list' }, { ...source, kind: 'fileText' },
+    ]) {
+      try {
+        bindOutput({ ...options, inputs: [invalid] })
+        throw new Error('Accepted an invalid picker')
+      } catch (e) {
+        if (!(e instanceof TypeError)) throw e
+      }
+    }
+    const binding = bindOutput({ ...options, inputs: [source] })
+    function select(...texts) {
+      const transfer = new DataTransfer()
+      for (const text of texts) {
+        const file = new File([text ?? ''], 'same.txt')
+        file.arrayBuffer = () => {
+          if (text === null) return Promise.reject(new Error('Read failed'))
+          return new Promise(resolve => {
+            delayed.push(() => resolve(new TextEncoder().encode(text).buffer))
+          })
+        }
+        transfer.items.add(file)
+      }
+      input.files = transfer.files
+      input.dispatchEvent(new Event('change'))
+    }
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+    select('abc', 'de')
+    select('a', 'b', 'c')
+    const states = [output.value, delayed.length]
+    select('old')
+    select('AB', 'CD')
+    delayed[2]()
+    await tick()
+    states.push(output.value)
+    delayed[1]()
+    await tick()
+    delayed[0]()
+    await tick()
+    states.push(output.value)
+    select('a', 'b')
+    const reverse = new DataTransfer()
+    reverse.items.add(input.files[1])
+    reverse.items.add(input.files[0])
+    input.files = reverse.files
+    delayed[3]()
+    delayed[4]()
+    await tick()
+    states.push(output.value)
+    select('ok', null)
+    delayed[5]()
+    await tick()
+    states.push(output.value)
+    select('last')
+    binding.dispose()
+    output.value = 'Closed'
+    delayed[6]()
+    await tick()
+    return { states, calls, final: output.value }
+  })
+  assert.deepEqual(groups, {
+    states: ['Invalid', 0, 'Reading', 'AB|CD', 'Invalid', 'Invalid'], calls: [['AB', 'CD']], final: 'Closed',
   })
 
   await page.goto(origin + '/drinks/')
