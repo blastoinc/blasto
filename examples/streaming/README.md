@@ -23,6 +23,8 @@ The sentence grows on one line, a few words at a time.
 Tea takes about three minutes.
 ```
 
+**Source preview after 0.8.0.** The [JavaScript adapter](../../tools/async-js/README.md#read-server-sent-events) can read the same service in Node.js. It passes each message to a decoder so only the words go into the card.
+
 Try the [browser version](../../tools/async-js/README.md) to stop the simulated reply or check its length as it arrives. It runs entirely on your device.
 
 For other services, see [read a reply while it arrives](../../docs/language/http.md#read-a-reply-while-it-arrives).

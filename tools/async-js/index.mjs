@@ -31,11 +31,59 @@ function cancel(source) {
 }
 
 export function streamText(options) {
-  return consume(options, false)
+  return consume(options, 'text')
 }
 
 export function streamTokens(options) {
-  return consume(options, true)
+  return consume(options, 'tokens')
+}
+
+export function streamEvents(options) {
+  return consume(options, 'events')
+}
+
+// Keep a partial line across reads. End a line on CR immediately so a server
+// that sends CR alone can pause after an event without delaying its display.
+function eventParser(decode, signal) {
+  if (typeof decode !== 'function') throw new TypeError('Expected an event decoder')
+  let line = ''
+  let afterCR = false
+  let type = ''
+  let data = []
+  let count = 0
+  return function* parse(chunk, done) {
+    for (const character of chunk) {
+      const paired = afterCR && character === '\n'
+      afterCR = character === '\r'
+      if (paired) continue
+      if (!afterCR && character !== '\n') {
+        line += character
+        continue
+      }
+      if (!line) {
+        if (data.length) {
+          if (++count > 256) throw new RangeError('Reply exceeds the event limit')
+          // Yield one event at a time. Let the caller stop before decoding
+          // another event from the same network read.
+          signal.throwIfAborted()
+          yield decode(data.join('\n'), type || 'message')
+          data = []
+        }
+        type = ''
+        continue
+      }
+      const colon = line.indexOf(':')
+      const field = colon < 0 ? line : line.slice(0, colon)
+      const value = colon < 0 ? '' : line.slice(colon + 1).replace(/^ /, '')
+      if (field === 'data') data.push(value)
+      if (field === 'event') type = value
+      line = ''
+    }
+    // Never give a truncated answer a successful final review.
+    if (done && (data.length || line === 'data' || line.startsWith('data:'))) {
+      throw new TypeError('Incomplete server-sent event')
+    }
+  }
 }
 
 // Pull exactly one chunk per read. Even a synchronous throw from return()
@@ -48,7 +96,8 @@ function iteratorReader(source) {
   }
 }
 
-async function consume({ signal, open, review, update }, tokens) {
+async function consume({ signal, open, review, update, decode }, mode) {
+  const events = mode === 'events' ? eventParser(decode, signal) : null
   let reader
   let closed = false
   try {
@@ -61,39 +110,51 @@ async function consume({ signal, open, review, update }, tokens) {
       if (signal.aborted) cancel(stream)
       else reader = web ? stream.getReader() : stream
     })
-    const decoder = tokens ? null : new TextDecoder('utf-8', { fatal: true })
-    const encoder = tokens ? new TextEncoder() : null
+    const decoder = mode === 'tokens' ? null : new TextDecoder('utf-8', { fatal: true })
+    const encoder = mode === 'text' ? null : new TextEncoder()
     let text = ''
     let bytes = 0
+    let textBytes = 0
     let chunks = 0
+    function check(done) {
+      const result = review(text, done)
+      if (typeof result?.error !== 'string') throw new TypeError('Expected a review with an error string')
+      return result
+    }
     while (true) {
       const step = await wait(signal, () => reader.read())
       signal.throwIfAborted()
-      const done = Boolean(step.done)
-      closed = done
-      if (done) {
-        if (decoder) text += decoder.decode()
+      closed = Boolean(step.done)
+      let chunk
+      if (closed) {
+        chunk = decoder ? decoder.decode() : ''
       } else {
-        const value = step.value
-        if (tokens) {
-          if (typeof value !== 'string') throw new TypeError('Expected a string token')
-          // Reject oversized strings before allocating their UTF-8 encoding.
-          if (value.length > 8192 - bytes) throw new RangeError('Reply exceeds the stream limit')
-          if (!value.isWellFormed()) throw new TypeError('Expected a complete Unicode token')
-          bytes += encoder.encode(value).byteLength
-        } else {
-          if (!(value instanceof Uint8Array)) throw new TypeError('Expected UTF-8 bytes')
-          bytes += value.byteLength
+        if (++chunks > 256) throw new RangeError('Reply exceeds the stream limit')
+        chunk = step.value
+        if (decoder) {
+          if (!(chunk instanceof Uint8Array)) throw new TypeError('Expected UTF-8 bytes')
+          bytes += chunk.byteLength
+          if (bytes > 8192) throw new RangeError('Reply exceeds the stream limit')
+          chunk = decoder.decode(chunk, { stream: true })
         }
-        if (bytes > 8192 || ++chunks > 256) throw new RangeError('Reply exceeds the stream limit')
-        const part = tokens ? value : decoder.decode(value, { stream: true })
+      }
+      for (const part of events ? events(chunk, closed) : [chunk]) {
+        signal.throwIfAborted()
+        if (encoder) {
+          // A host decoder can expand a short event into a longer string.
+          if (typeof part !== 'string') throw new TypeError('Expected a string token')
+          if (part.length > 8192 - textBytes) throw new RangeError('Reply exceeds the stream limit')
+          if (!part.isWellFormed()) throw new TypeError('Expected a complete Unicode token')
+          textBytes += encoder.encode(part).byteLength
+          if (textBytes > 8192) throw new RangeError('Reply exceeds the stream limit')
+        }
         if (!part) continue
         text += part
+        const result = check(false)
+        if (result.error) return result
+        await wait(signal, signal => update(result, signal))
       }
-      const result = review(text, done)
-      if (typeof result?.error !== 'string') throw new TypeError('Expected a review with an error string')
-      if (result.error || done) return result
-      await wait(signal, signal => update(result, signal))
+      if (closed) return check(true)
     }
   } finally {
     if (reader) {

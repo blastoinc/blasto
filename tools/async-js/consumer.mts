@@ -1,4 +1,4 @@
-import { callHost, streamText, streamTokens } from '@blasto/async-js'
+import { callHost, streamEvents, streamText, streamTokens } from '@blasto/async-js'
 import { Blasto } from '@tea/answer'
 
 const tea = await Blasto.load()
@@ -58,7 +58,29 @@ export const webTokens = await streamTokens({
   update(draft) { drafts.push(draft.text) },
 })
 
+export const eventDrafts: string[] = []
+export const events = await streamEvents({
+  signal,
+  async *open() {
+    yield new TextEncoder().encode('data: {"text":"Tea takes "}\n\ndata: {"text":"about three minutes."}\n\n')
+  },
+  decode(data, event) {
+    if (event !== 'message') throw new Error('Unexpected event')
+    return JSON.parse(data).text
+  },
+  review: tea.review,
+  update(draft) { eventDrafts.push(draft.text) },
+})
+
 function typeChecks() {
+  streamEvents({
+    signal,
+    open: () => new ReadableStream<Uint8Array>(),
+    // @ts-expect-error The decoder must return a string synchronously.
+    async decode(data) { return data },
+    review: tea.review,
+    update(draft) { console.log(draft.text) },
+  })
   streamTokens({
     signal,
     // @ts-expect-error Byte streams belong to streamText.

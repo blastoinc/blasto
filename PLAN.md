@@ -731,6 +731,8 @@ The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vit
 
 A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host. A [JavaScript adapter](tools/async-js/README.md) can wait for an npm promise, read a web stream or pull [UTF-8 bytes](tools/async-js/README.md#read-bytes-from-an-npm-package) or [complete strings](tools/async-js/README.md#read-strings-from-an-npm-package) from an async iterator. For [web streams of strings](tools/async-js/README.md#stop-a-web-stream-of-strings), stopping a pending read releases the reader lock. Abort pending work before reusing the page. Synchronous Wasm calls still run to completion.
 
+After 0.8.0 [read a short reply as server-sent events](tools/async-js/README.md#read-server-sent-events). Split the tea service messages across reads and combine several in one read. Check the three drafts and the final card. Stopping after one event must prevent the next decoder call.
+
 ### Mix languages at module boundaries
 
 [Python, Java and C#](examples/managed/README.md) share the price rule on Linux. Check invalid input, ABI errors and a successful call after failure before adding another signature.

@@ -56,9 +56,40 @@ For a stream, call `streamText` with the following options.
 
 The adapter handles split UTF-8 characters and reviews accumulated text after each decoded piece. It calls `review` with `finished` set to true at the end, even for empty input. The promise resolves to the final review or the first review with an error. Rejected drafts never reach `update`. Handle the returned result separately.
 
-The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and callback failures. The limits bound repeated calculations for short replies. The host must separately limit any upstream buffering. For server-sent events, decode the event format before handing plain text to the adapter. The [native streaming example](../../examples/streaming/README.md) reads events directly.
+The adapter rejects malformed UTF-8, streams over 8,192 bytes or 256 chunks, and callback failures. The limits bound repeated calculations for short replies. The host must separately limit any upstream buffering. For server-sent events, use [streamEvents](#read-server-sent-events). The [native streaming example](../../examples/streaming/README.md) reads events directly.
 
 Call `controller.abort()` to reject a pending operation with the signal's reason and cancel the stream reader. The adapter ignores late replies. Pass the signal through to the host and check it before applying delayed UI changes. Cancellation cannot undo side effects or interrupt a synchronous Wasm call.
+
+## Read server-sent events
+
+**Source preview after 0.8.0.** The [practice service](../../examples/streaming/service.mjs) sends three messages. The first draft says **Tea takes**. The finished card says **Tea takes about three minutes.** The [Blasto rule](example/answer.blasto) counts only the answer.
+
+Start the service with `node examples/streaming/service.mjs` from the repository root. In the Node.js project above, try this after loading `tea`.
+
+```ts
+const { streamEvents } = await import('@blasto/async-js')
+const answer = await streamEvents({
+  signal: AbortSignal.timeout(10000),
+  async open(signal) {
+    const reply = await fetch('http://127.0.0.1:8901/chat', {
+      method: 'POST', signal,
+      body: JSON.stringify({ stream: true, question: 'How long does tea take?' }),
+    })
+    if (!reply.ok || !reply.body) throw new Error('No reply')
+    return reply.body
+  },
+  decode(data) { return JSON.parse(data).text },
+  review: tea.review,
+  update(draft) { console.log(draft.text) },
+})
+console.log(answer.error || answer.text)
+```
+
+The last draft and the finished answer print the same sentence. Stop the practice service with Ctrl+C. On a web page, use a server on the same origin or one that permits requests from your page.
+
+Give `open` the same byte sources as `streamText`. For each blank line ending an event with data, `decode(data, event)` receives the data lines joined with a newline and the event name (default `message`). Return a complete string immediately. Return an empty string to skip an update. Throw to reject a message. The adapter waits for each update before decoding the next event, even when both arrive together.
+
+The adapter accepts LF, CRLF and CR line endings. It ignores comments, IDs and retry hints. It rejects a final data field without a closing blank line. It allows up to 8,192 input bytes including framing, 256 chunks, 256 events and 8,192 UTF-8 bytes of decoded text. Use this for a finite reply. It never reconnects. Services that require a special stop message need their own completion check, as in the [timer example](../../examples/streaming/llama.mjs).
 
 ## Read bytes from an npm package
 
