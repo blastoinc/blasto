@@ -20,7 +20,7 @@ We want to help you catch that missing rule while you’re building the app. Onc
 
 ### Blasto Vibe
 
-**Bring your own AI. Build and manage your apps in one place.** [Blasto Vibe](https://blasto.dev/vibe/) is a private workspace available by invitation. [Our goal](PLAN.md#blasto-vibe) is to give you one dashboard to see what’s running, what changed and what’s ready to ship across all your projects.
+**Bring your own AI. Build and manage your apps in one place.** [Blasto Vibe](https://blasto.dev/vibe/) is a free, private workspace that you run yourself. [Our goal](PLAN.md#blasto-vibe) is to give you one dashboard to see what’s running, what changed and what’s ready to ship across all your projects.
 
 Imagine opening a browser and picking up any app you’ve built, even a year after the last chat. If you’re vibe coding, describe a change and try it in a private preview. If you’re a developer, open the same project, edit the source, run the tests and review the pull request. Switch between the two whenever you like.
 

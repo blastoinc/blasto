@@ -2,6 +2,10 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Describe the Blasto products as free
+
+The README, goals and plan said Blasto Vibe is available by invitation. Every Blasto product is now free, needs no invitation and runs on the owner's own computers or cloud account. The [Blasto Node note](docs/blasto-node.md) and the agent guides say the same. Only text changed. The compiler, its license and the self-hosting guide stay as they are. No website or package was published.
+
 ## Read the server's retry time
 
 The [generated client](tools/http-client/README.md#tell-someone-when-to-try-again) measures the suggested wait on HTTP 429 or 503 using the server's two dates. The [template](tools/http-client/runtime.ts.template) checks that converting each date back to GMT gives exactly the original text. It still accepts whole seconds alone. A missing server clock leaves a date-based wait unknown.

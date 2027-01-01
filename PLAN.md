@@ -144,7 +144,7 @@ The [design notebook](BRAINSTORM.md) collects language proposals, the [Restless 
 
 ## Blasto Vibe
 
-[Blasto Vibe](https://blasto.dev/vibe/) is a private workspace available by invitation. [Our goals for Vibe](GOALS.md#blasto-vibe) guide the next steps. Bring Blasto AI, Blasto Spec and the language together in one browser dashboard. Show each app’s live version, pending changes, checks and recent releases. Keep each tool usable independently.
+[Blasto Vibe](https://blasto.dev/vibe/) is a free, private workspace that you run yourself. [Our goals for Vibe](GOALS.md#blasto-vibe) guide the next steps. Bring Blasto AI, Blasto Spec and the language together in one browser dashboard. Show each app’s live version, pending changes, checks and recent releases. Keep each tool usable independently.
 
 ### How the restaurant grows
 
