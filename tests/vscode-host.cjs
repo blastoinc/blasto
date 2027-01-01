@@ -1,0 +1,98 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { constants, copyFileSync, writeFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { setTimeout: wait } = require('node:timers/promises');
+const vscode = require('vscode');
+
+const workspace = process.env.BLASTO_EDITOR_TEST;
+const provide = (name, doc, position, ...args) =>
+  vscode.commands.executeCommand('vscode.execute' + name + 'Provider', doc.uri, position, ...args);
+
+async function open(name) {
+  const doc = await vscode.workspace.openTextDocument(join(workspace, name));
+  assert.equal(doc.languageId, 'blasto');
+  return vscode.window.showTextDocument(doc);
+}
+
+async function expectErrors(doc, expected) {
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const issues = vscode.languages.getDiagnostics(doc.uri)
+      .filter(d => d.severity === vscode.DiagnosticSeverity.Error);
+    if (Boolean(issues.length) === expected) return issues;
+    await wait(50);
+  }
+  assert.fail((expected ? 'Missing error in ' : 'Error remained in ') + doc.fileName);
+}
+
+async function search() {
+  const editor = await open('menu-search.blasto');
+  const doc = editor.document;
+  await vscode.extensions.getExtension('blastoinc.blasto').activate();
+  const original = doc.getText();
+  const start = doc.positionAt(original.indexOf('trim()'));
+  const hover = await provide('Hover', doc, start);
+  assert.match(hover[0].contents[0].value.replaceAll('&nbsp;', ' '), /Remove spaces/);
+
+  assert.ok(await editor.edit(edit => edit.delete(new vscode.Range(start, start.translate(0, 4)))));
+  const issues = await expectErrors(doc, true);
+  assert.equal(issues[0].range.start.line, start.line);
+  const result = await provide('CompletionItem', doc, start);
+  const trim = result.items.find(item => item.label === 'trim');
+  assert.equal(trim.detail, 'trim(): string');
+  const range = trim.range.replacing || trim.range;
+  assert.ok(range.isEmpty && range.start.isEqual(start));
+  assert.ok(await editor.edit(edit => edit.replace(range, trim.insertText || trim.label)));
+  assert.equal(doc.getText(), original);
+  await expectErrors(doc, false);
+}
+
+async function guests() {
+  const { document: doc } = await open('guests.blasto');
+  const original = doc.getText();
+  const local = doc.positionAt(original.indexOf('count = 0'));
+  const read = doc.positionAt(original.indexOf('count + 1'));
+  const definitions = await provide('Definition', doc, read);
+  assert.equal(definitions.length, 1);
+  assert.equal(definitions[0].uri.toString(), doc.uri.toString());
+  assert.ok(definitions[0].range.start.isEqual(local));
+  const refs = await provide('Reference', doc, read);
+  const helper = original.indexOf('function count(');
+  const localText = original.slice(0, helper);
+  const offsets = refs.map(ref => {
+    assert.equal(ref.uri.toString(), doc.uri.toString());
+    assert.equal(doc.getText(ref.range), 'count');
+    return doc.offsetAt(ref.range.start);
+  });
+  assert.deepEqual(offsets.sort((a, b) => a - b),
+    Array.from(localText.matchAll(/\bcount\b/g), match => match.index));
+  const change = await provide('DocumentRename', doc, local, 'arrivals');
+  assert.equal(change.size, 1);
+  assert.equal(change.get(doc.uri).length, 4);
+  assert.ok(await vscode.workspace.applyEdit(change));
+  const renamed = localText.replace(/\bcount\b/g, 'arrivals');
+  assert.equal(doc.getText(), renamed + original.slice(helper));
+}
+
+async function market() {
+  // Add a missing import from outside the editor. No document edits or saves.
+  const { document: doc } = await open('market/main.blasto');
+  const issues = await expectErrors(doc, true);
+  assert.equal(issues[0].range.start.line, 0);
+  assert.match(issues[0].message, /prices\.blasto/);
+  copyFileSync(join(__dirname, '..', 'examples', 'market', 'prices.blasto'),
+    join(workspace, 'market', 'prices.blasto'), constants.COPYFILE_EXCL);
+  await expectErrors(doc, false);
+}
+
+exports.run = async function () {
+  assert.ok(workspace);
+  assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, workspace);
+  await search();
+  await guests();
+  await market();
+  writeFileSync(join(workspace, 'passed.txt'),
+    'VS Code ' + vscode.version + ' passed hover, completion, diagnostics, definition, references, rename and file watching.',
+    { flag: 'wx' });
+};

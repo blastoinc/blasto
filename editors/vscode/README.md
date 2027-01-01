@@ -37,6 +37,18 @@ In User Settings, set `blasto.executablePath` to the absolute path of the execut
 
 The default is `blasto` on the editor's PATH. Run **Developer: Reload Window** after changing the setting. Open `examples/market/main.blasto` and try F12 on a call to `apples`.
 
+## Test the extension in VS Code
+
+Use a trusted source checkout on a Linux desktop. Build the release CLI as above and install the pinned client with `npm ci --ignore-scripts` in this directory. From the repository root, give the [test runner](../../tests/vscode.mjs) the desktop executable from an extracted VS Code build and the Blasto executable.
+
+```sh
+node tests/vscode.mjs /path/to/VSCode-linux-x64/code target/release/blasto
+```
+
+The runner opens a temporary profile with copies of three examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and waits for the editor to clear the import error. A successful run prints the editor version and the seven checks that passed.
+
+The checks use VS Code commands and the extension API. Try the steps below to check the keyboard shortcuts and the views in your editor.
+
 ## Find the price of an item
 
 With a server built after 0.8.0, open [the market calculation](../../examples/market/prices.blasto). Place the cursor just after the dot in `order.unitCents` and request completions. The editor offers `unitCents` and `quantity`. Hover over either field to see its type. **Go to Definition** takes you to that field inside `Order`.
