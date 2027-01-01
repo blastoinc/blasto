@@ -665,6 +665,46 @@ test('a confirmation must survive an exact read before the table is reserved', (
   }
 }))
 
+for (const keyed of [false, true]) {
+  test('a new booking must still match after all writes, ' + (keyed ? 'with ID' : 'without ID'), () => temporary(async path => {
+    const app = await openStudio(path)
+    const db = new DatabaseSync(path)
+    const reserve = () => keyed ? submit(app.url, 'again') : post(app.url, sample)
+    try {
+      const table = keyed ? 'receipts' : 'bookings'
+      for (const change of [
+        "UPDATE bookings SET guest = 'Owen'",
+        'UPDATE bookings SET people = 1, blocks = 2',
+        'UPDATE bookings SET blocks = 1',
+        "UPDATE bookings SET createdAt = createdAt || char(0) || 'x'",
+        ...(keyed ? [] : ['DELETE FROM bookings']),
+      ]) {
+        db.exec('CREATE TRIGGER changed AFTER INSERT ON ' + table + ' BEGIN ' + change + '; END')
+        const result = await reserve()
+        assert.equal(result.status, 503, change)
+        assert.equal(await result.text(), '')
+        assert.equal(db.prepare('SELECT count(*) AS n FROM bookings').get()?.n, 0)
+        assert.equal(db.prepare('SELECT count(*) AS n FROM receipts').get()?.n, 0)
+        db.exec('DROP TRIGGER changed')
+      }
+      const success = await reserve()
+      assert.equal(success.status, 201)
+      const retry = await reserve()
+      assert.equal(retry.status, keyed ? 200 : 409)
+      if (keyed) assert.deepEqual(await retry.json(), await success.json())
+
+      // A failed claim must also undo any work done before the conflict.
+      db.exec("CREATE TRIGGER changed BEFORE INSERT ON bookings BEGIN UPDATE bookings SET guest = 'Owen'; END")
+      const conflict = await (keyed ? submit(app.url, 'other') : post(app.url, sample))
+      assert.equal(conflict.status, 409)
+      assert.equal(db.prepare('SELECT guest FROM bookings').get()?.guest, 'Maya')
+    } finally {
+      db.close()
+      await app.close()
+    }
+  }))
+}
+
 test('a failed receipt write rolls back the claim and leaves the request reusable', () => temporary(async path => {
   const app = await openStudio(path)
   const db = new DatabaseSync(path)
