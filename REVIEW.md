@@ -1116,6 +1116,10 @@ In a strict TypeScript project, importing the generated JavaScript produced TS70
 
 The default loader now uses a literal URL for the sibling Wasm file. A production Vite 7 test under `/store/` failed on 0.8.0 because the build omitted the asset. With the source build the test found the hashed Wasm file and the correct price. The [browser test](tests/browser.mjs) checks the declaration files and runs strict TypeScript cases when supplied a path to tsc. [The language spec](spec/language.blastospec) records the new artifact in revision 88. No package or site was published.
 
+## Describe the Blasto products as free
+
+The README, goals and plan said Blasto Vibe is available by invitation. Every Blasto product is now free, needs no invitation and runs on the owner's own computers or cloud account. The [Blasto Node note](docs/blasto-node.md) and the agent guides say the same. Only text changed. The compiler, its license and the self-hosting guide stay as they are. No website or package was published.
+
 ## Put several functions in one browser module
 
 Source preview. A browser build exposed one helper, so a page with three calculations loaded three WebAssembly files. `--function` can now be repeated up to 64 times in `blasto build --emit=browser`. JavaScript gets one method per name. Browser functions can also take and return `float`.
