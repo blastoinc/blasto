@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { cli, rules, source } from './rules.mjs'
+import { validReport } from './report.mjs'
 import { openDashboard } from './server.mjs'
 
 const run = (bin, ...args) => execFileSync(bin, args, { encoding: 'utf8', timeout: 120000 })
@@ -73,6 +74,42 @@ const latest = '/api/usage?workspace=harbor&week=latest'
 const previous = '/api/usage?workspace=harbor&week=previous'
 const spruce = '/api/usage?workspace=spruce&week=latest'
 
+test('the browser accepts Blasto totals and rejects a change to any one field', () => {
+  for (const included of [1, 30, 600, 1000, 65535]) {
+    for (const daily of [
+      [0, 0, 0, 0, 0, 0, 0],
+      [1, 2, 3, 4, 5, 6, 7],
+      [included - 1, 0, 0, 0, 0, 0, 0],
+      [0, 0, 0, included, 0, 0, 0],
+      [0, 0, 1, 0, 0, 0, included],
+      Array(7).fill(65535),
+    ]) {
+      const totals = rules.summarize(daily, included)
+      assert.equal(validReport({ daily, included, totals }), true)
+      for (const field of ['used', 'remaining', 'extra', 'cents', 'percent']) {
+        const changed = { ...totals, [field]: totals[field] + 1 }
+        assert.equal(validReport({ daily, included, totals: changed }), false, field)
+      }
+    }
+  }
+})
+
+test('report inputs stay within the daily and plan limits even when the arithmetic agrees', () => {
+  const daily = [1, 0, 0, 0, 0, 0, 0]
+  const totals = { used: 1, remaining: 0, extra: 0, cents: 0, percent: 100 }
+  for (const days of [daily.slice(0, 6), [...daily, 0], [0.5, 0.5, 0, 0, 0, 0, 0],
+    [-1, 2, 0, 0, 0, 0, 0], [1, null, 0, 0, 0, 0, 0]]) {
+    assert.equal(validReport({ daily: days, included: 1, totals }), false)
+  }
+  assert.equal(validReport({ daily, included: 0, totals: { ...totals, extra: 1, cents: 8 } }), false)
+  assert.equal(validReport({ daily, included: 65536, totals: { ...totals, remaining: 65535, percent: 0 } }), false)
+  assert.equal(validReport({
+    daily: [65536, 0, 0, 0, 0, 0, 0], included: 65535,
+    totals: { ...totals, used: 65536, extra: 1, cents: 8 },
+  }), false)
+  assert.equal(validReport({ daily, included: 1, totals: null }), false)
+})
+
 test('all four reports use their own daily values and plan', async t => {
   const app = await openDashboard()
   t.after(app.close)
@@ -98,7 +135,7 @@ test('only local GETs with one known workspace and week are served', async t => 
   const app = await openDashboard()
   t.after(app.close)
   assert.equal(new URL(app.url).hostname, '127.0.0.1')
-  for (const path of ['/', '/style.css', '/client.js']) {
+  for (const path of ['/', '/style.css', '/client.js', '/report.mjs']) {
     const page = await get(app, path)
     assert.equal(page.status, 200)
     assert.match(page.headers['content-security-policy'], /frame-ancestors 'none'/)

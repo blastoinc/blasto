@@ -19,6 +19,7 @@ const workspaces = new Map([
 ])
 
 const assets = new Map([
+  ['/report.mjs', 'text/javascript', 'report.mjs'],
   ['/', 'text/html', 'index.html'],
   ['/style.css', 'text/css', 'style.css'],
   ['/client.js', 'text/javascript', 'client.js'],

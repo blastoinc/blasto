@@ -33,7 +33,21 @@ async function checkDashboard(browser) {
       await visible('percent', '78%')
       await visible('remaining', '220')
       assert.equal(await page.getByRole('listitem').count(), 7)
-      await choose('Previous week')
+      // A successful HTTP reply can still give the wrong estimate. Keep
+      // the report hidden until the selected week's real reply arrives.
+      const daily = [1, 2, 3, 4, 5, 6, 7]
+      const totals = { used: 28, remaining: 2, extra: 0, cents: 0, percent: 93 }
+      let action = 'Previous week'
+      for (const change of [{ cents: 12345 }, { used: 29 }, { remaining: 3 }, { extra: 1 }, { percent: 94 }]) {
+        const json = { workspace: 'harbor', week: 'previous', daily, included: 30, totals: { ...totals, ...change } }
+        await page.route('**/api/usage?workspace=harbor&week=previous', route => route.fulfill({ json }), { times: 1 })
+        await choose(action)
+        await status('Usage is unavailable.')
+        assert.ok(await page.locator('#report').isHidden())
+        await visible('retry', 'Try again')
+        action = 'Try again'
+      }
+      await choose('Try again')
       await status('Harbor Studio · Oct 26')
       await visible('used', '1,000')
       await visible('price', '$0.00')

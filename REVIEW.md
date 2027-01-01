@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a weekly estimate before showing it
+
+The [usage dashboard](examples/saas-dashboard/README.md#check-a-weekly-estimate) accepted a sample reply with no extra minutes and a $123.45 overage. The browser now checks all five totals before showing the week. The same reply hides the report and offers **Try again**. A correct reply restores the $0.00 estimate.
+
+The [host tests](examples/saas-dashboard/test.mjs) compare the check with the Blasto module at the plan limit, above and below it and with seven maximum days. The [browser tests](examples/saas-dashboard/browser.mjs) changed one total at a time in Chromium, Firefox and WebKit. Keep the eight-cent rate and rounding in sync with the host. The example uses synthetic counts and cannot detect incorrect source data if all totals agree with it.
+
 ## Update a React ticket price on save
 
 Changing the [ticket rule](tools/react/planner/src/tickets.blasto) from $4 to $5 used to leave five tickets at $20 until the next input. The page also had a fixed $4 label. Now [both prices](tools/react/README.md#refresh-a-price-on-save) come from the rule. After a Vite update, `refresh()` gives React a fresh snapshot of the loaded API. The group keeps its name and sees $25 right away.
