@@ -16,10 +16,12 @@
     "next": "npm run kit && next dev next --webpack --hostname 127.0.0.1",
     "next-server": "node build-kit.mjs --server && next dev next-server --webpack --hostname 127.0.0.1",
     "build:server": "node build-kit.mjs --server && next build next-server --webpack",
+    "build:server:turbo": "node build-kit.mjs --server && next build next-server --turbopack",
     "start:server": "next start next-server",
     "build": "npm run kit && vite build react && vite build vue && vite build svelte && next build next --webpack",
     "test:live": "node --test live.test.mjs && node --test next-live.test.mjs",
     "test:server": "npm run build:server && node --test next-server/test.mjs",
+    "test:server:turbo": "npm run build:server:turbo && node --test next-server/test.mjs",
     "test": "npm run build && node test.mjs && npm run test:server && npm run test:live"
   },
   "dependencies": {

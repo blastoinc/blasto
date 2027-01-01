@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Build the seating server with Turbopack
+
+The [Next.js server example](examples/frameworks/README.md#build-the-server-with-turbopack) has a second production build. Turbopack links to the local seating package with a relative path. The [retry test](examples/frameworks/next-server/test.mjs) used to copy that link as an absolute path, so a copy without its own Wasm file still answered **Two rows**. Preserving the link let the test exercise the missing file and restore it without changing the original app.
+
+On Linux with Next.js 16.5.3 and Node 24.22.3, webpack and Turbopack both passed the three server tests. Chromium, Firefox and WebKit kept the guest count with JavaScript on and off through missing, incomplete and mismatched files. Each server handled 64 simultaneous requests after recovery. Live editing still uses webpack. Check link handling on Windows and macOS.
+
 ## Check a price from C# on the build host
 
 The [C# binding](examples/managed/dotnet/Price.cs) picks the file produced by the host build. It refuses linked kits and files, including Windows reparse points. The [test driver](examples/managed/check.py) puts loadable files under the other two names and checks that they are ignored.

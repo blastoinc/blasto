@@ -110,12 +110,27 @@ For a production build, stop the development server and run these commands.
 
 ```sh
 npm run build:server
-npm run start:server
+npm run start:server -- --hostname 127.0.0.1
 ```
 
 The [build script](build-kit.mjs) compiles the rule into a [private npm package](../../docs/language/cli.md#share-a-private-npm-package) in `next-server/node_modules/@tour/seating`. Nothing is published. The [server helper](next-server/app/seating.js) imports `server-only` so a Client Component cannot import it by mistake. Next.js [leaves the package for Node to load](next-server/next.config.mjs). Keep the package and its Wasm file together with the app. Production uses this package until you rebuild.
 
-The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime and webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app with a static export.
+The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime. The commands above use webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app with a static export.
+
+### Build the server with Turbopack
+
+**Source preview after 0.8.0.** To try the same Server Component with Next.js 16.5.3 and Turbopack, stop the other server first. Both builds write to `next-server/.next`. From `examples/frameworks`, run these commands.
+
+```sh
+npm run build:server:turbo
+npm run start:server -- --hostname 127.0.0.1
+```
+
+Open `/?guests=5` at the local address. Expect **Two rows** even with JavaScript turned off. The [development server](#edit-the-server-rule) still uses webpack for live edits.
+
+If you move the app, preserve the relative links inside `.next` and keep the [private package](#build-the-server-app) in the same place beside it. Otherwise the copy may still read the original app's seating rule. Keep the Node.js and Next.js dependencies available too.
+
+Stop the server and run `npm run test:server:turbo` to rebuild and run the [three production checks](next-server/test.mjs). They check which files the browser receives, compare HTML with React Server Component responses and [retry a failed load](#retry-a-seating-check) in a separate copy. The checks ran on Linux. Other systems need support for creating symbolic links.
 
 ### Retry a seating check
 
@@ -123,7 +138,7 @@ The server shares the compiled module and starts a fresh Wasm instance for each 
 
 The [server helper](next-server/app/seating.js) retries on the next valid request. Once the rule loads, the server reuses it. A running process that already loaded the file can still answer if the file disappears. Keep the private package installed for new processes. Errors in the calculation and development build errors still surface separately.
 
-To try this safely, run `npm run test:server`. The [production test](next-server/test.mjs) uses a temporary copy of the build. It removes the file from that copy, writes an incomplete file and then restores the original. See the [seating rules](../../spec/examples/next-seating.blastospec).
+To try this safely with webpack, run `npm run test:server`. For [Turbopack](#build-the-server-with-turbopack), run `npm run test:server:turbo`. The [production test](next-server/test.mjs) uses a temporary copy of the build. It removes the file from that copy, writes an incomplete file and then restores the original. See the [seating rules](../../spec/examples/next-seating.blastospec).
 
 ## Check all four apps
 
