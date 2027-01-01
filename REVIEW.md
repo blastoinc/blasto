@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the right receipt when two IDs differ only in case
+
+With a case-insensitive column, an ordinary filter for `Maya`, `maya` or `MAYA` returned the first receipt in a two-row example. The [booking worker](examples/booking/worker.mts) used a handwritten query to keep those IDs separate. It now prepares one [typed lookup](tools/sql-builder/README.md#find-a-receipt-by-its-exact-spelling) per connection. It gets receipt 1, receipt 2 and no receipt, respectively. Ordinary filters keep their existing behavior.
+
+Two [tests](examples/booking/test.mts) reproduced the missing builder method. Across three SQLite comparison rules and four table widths, 6,456 reads found the expected row, 6,456 found no match and 3,228 duplicate keys raised errors. Each lookup reused one statement across inserts and a rollback. Node 24.15.0 cut a label at its first NUL, while 24.22.3 returned the whole label. The query now flags that field in SQLite so both versions reject it. Keep a unique binary index on the key. The tests cover local Node SQLite connections. Check other database drivers separately.
+
 ## Rename one item in a template loop
 
 Rename the first `item` in [the menu](examples/job_067.blasto) to `side`. The declaration and the side dish change together. The drinks loop and main dish keep their names. The [template parser](src/template.rs) looks up the list before introducing its item, so the list can come from an outer loop. The [compiler](src/frontend/bindings.rs) records which declaration each use belongs to. The editor checks those connections again before returning edits.

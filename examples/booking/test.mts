@@ -54,6 +54,64 @@ test('typed queries bind all values and check every returned field', () => {
   assert.throws(() => orders.insert(row, 'other'))
 })
 
+test('an exact lookup uses the binary key even when ordinary filters fold case', () => {
+  const orders = table('order', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE "order" (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE NOT NULL) STRICT')
+    db.exec('CREATE UNIQUE INDEX exact ON "order"(label COLLATE BINARY)')
+    const find = orders.prepareExactLookup(db, 'label')
+    assert.equal(find('Maya'), undefined)
+    const labels = ['Maya', 'maya', "Maya's kiln ?", 'Maya ', '', '🍵'.repeat(2048)]
+    for (const [id, label] of labels.entries()) {
+      const insert = orders.insert({ id, label })
+      db.prepare(insert.sql).run(...insert.params)
+    }
+    const ordinary = orders.select({ label: 'MAYA' }, 5, { orderBy: 'id' })
+    assert.deepEqual(db.prepare(ordinary.sql).all(...ordinary.params).map(row => row.id), [0, 1])
+    assert.equal(find('MAYA'), undefined)
+    for (const [id, label] of labels.entries()) {
+      const row = find(label)
+      const foundId: number | undefined = row?.id
+      assert.equal(foundId, id)
+      assert.deepEqual(row, { id, label })
+    }
+    // @ts-expect-error Only text columns can be looked up by exact spelling.
+    assert.throws(() => orders.prepareExactLookup(db, 'id'), /text column/)
+    // @ts-expect-error The column must be in the schema.
+    assert.throws(() => orders.prepareExactLookup(db, 'missing'), /Unknown column/)
+    // @ts-expect-error A number must not be converted to text.
+    assert.throws(() => find(0), /value for label/)
+    for (const text of ['A\0B', '\ud800', 'a'.repeat(4097)]) {
+      assert.throws(() => find(text), /value for label/)
+    }
+  } finally {
+    db.close()
+  }
+})
+
+test('an exact lookup rejects duplicate matches and validates the entire row', () => {
+  const pots = table('pots', { id: 'integer', code: 'text', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, code TEXT COLLATE RTRIM NOT NULL, label TEXT NOT NULL) STRICT')
+    db.exec("INSERT INTO pots VALUES (1, 'A', 'Cup'), (2, 'A ', 'Vase')")
+    db.prepare("INSERT INTO pots VALUES (3, 'B', ?)").run('x'.repeat(4097))
+    const find = pots.prepareExactLookup(db, 'code')
+    assert.equal(find('A')?.label, 'Cup')
+    assert.equal(find('A ')?.label, 'Vase')
+    assert.throws(() => find('B'), /value for label/)
+    db.exec("INSERT INTO pots VALUES (4, 'A', 'Bowl')")
+    assert.throws(() => find('A'), /multiple rows/)
+    assert.equal(find('A ')?.id, 2)
+    // An older driver can turn this label into an apparently valid 'Cup'.
+    db.exec("INSERT INTO pots VALUES (5, 'C', 'Cup' || char(0) || 'board')")
+    assert.throws(() => find('C'), /value for label/)
+  } finally {
+    db.close()
+  }
+})
+
 test('the SQLite schema check accepts different column order and rejects incompatible empty tables', () => {
   const pots = table('pots', { id: 'integer', label: 'text' })
   const db = new DatabaseSync(':memory:')

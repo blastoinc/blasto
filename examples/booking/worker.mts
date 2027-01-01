@@ -16,7 +16,7 @@ const db = new DatabaseSync(workerData, { timeout: 2000 })
 const select = bookings.select({}, 3, { orderBy: 'slot' })
 const list = db.prepare(select.sql)
 // Match the unique index even when the column has a different default collation.
-const lookup = db.prepare('SELECT confirmation, requestId, slot FROM receipts WHERE requestId COLLATE BINARY = ?')
+const lookup = receipts.prepareExactLookup(db, 'requestId')
 const issue = db.prepare('INSERT INTO receipts (requestId, slot) VALUES (?, ?)')
 
 function claim(row: Booking) {
@@ -26,9 +26,9 @@ function claim(row: Booking) {
 
 function bookOnce(row: Booking, requestId: string): Reply {
   if (!isRequestId(requestId)) throw new TypeError('Invalid request ID')
-  const previous = lookup.get(requestId)
+  const previous = lookup(requestId)
   if (previous) {
-    const { slot, confirmation } = receipts.decode(previous)
+    const { slot, confirmation } = previous
     const saved = bookings.select({ slot }, 1)
     const booking = bookings.decode(db.prepare(saved.sql).get(...saved.params))
     if (slot !== row.slot || booking.guest !== row.guest || booking.people !== row.people) {
@@ -40,9 +40,9 @@ function bookOnce(row: Booking, requestId: string): Reply {
   issue.run(requestId, row.slot)
   // A retry must read this exact receipt. lastInsertRowid can round a large
   // integer or refer to an earlier insert if SQLite skipped the write.
-  const { confirmation, slot } = receipts.decode(lookup.get(requestId))
-  if (slot !== row.slot) throw new Error('Receipt does not match the reserved slot')
-  return { receipt: { ...row, confirmation }, created: true }
+  const saved = lookup(requestId)
+  if (saved?.slot !== row.slot) throw new Error('Receipt does not match the reserved slot')
+  return { receipt: { ...row, confirmation: saved.confirmation }, created: true }
 }
 
 function run(job: Job): Reply {

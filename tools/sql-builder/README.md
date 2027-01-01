@@ -19,6 +19,35 @@ The apostrophe stays in the bound value. Use `pots.insert({ id: 1, label: 'Cup' 
 for a full row. Passing `'id'` as the second argument adds
 `ON CONFLICT ("id") DO NOTHING` when the database has that unique key.
 
+## Find a receipt by its exact spelling
+
+A guest who booked with `maya` should get receipt 2 even if someone
+else used `Maya` first. Try this with a fresh SQLite connection.
+
+```ts
+db.exec(`
+  CREATE TABLE receipts (id INTEGER PRIMARY KEY, code TEXT COLLATE NOCASE NOT NULL) STRICT;
+  CREATE UNIQUE INDEX byCode ON receipts(code COLLATE BINARY);
+  INSERT INTO receipts VALUES (1, 'Maya'), (2, 'maya');
+`)
+const receipts = table('receipts', { id: 'integer', code: 'text' })
+const find = receipts.prepareExactLookup(db, 'code')
+console.log(find('maya')?.id) // 2
+console.log(find('MAYA')) // undefined
+```
+
+Prepare the lookup once per connection, as in the [booking worker](../../examples/booking/worker.mts).
+Each call checks and binds one text value. SQLite compares it with
+`COLLATE BINARY`, so case and trailing spaces matter. Ordinary `select`
+filters still use the column's own comparison rule.
+
+Use a unique binary index for the key. The lookup returns a decoded row
+or `undefined` for a missing key. It throws if two rows match, a field
+fails validation or the lookup column is missing from the declared schema
+or has an integer type. The lookup checks for embedded NUL characters in
+SQLite because some Node versions truncate text there. Close the connection
+after the last lookup.
+
 ## Read the next page
 
 Show two cups at a time. Suppose the cups have IDs 1, 3, 4 and 5.
