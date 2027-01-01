@@ -288,6 +288,8 @@ const rows = shop.seating(5); // "Two rows"
 
 **Source preview.** [Check in a pottery class](examples/check-in/) with one public calculation for the browser and the Worker. The page shows three seats left after two arrivals. Build from this checkout for `export function`. You can also [look up the latest price](examples/catalog/) with `findLast`. A free item shows zero. An item without a price shows `missing`.
 
+**Source preview after 0.8.0.** [Find two seats in the same row](examples/available-rows.blasto). Use [`findIndex` and `findLastIndex`](docs/language/syntax.md#find-the-position-of-a-match) to choose a row near the front or back.
+
 To share a calculation between files, [try the market example](examples/market/). In a source build, `target/release/blasto run examples/market/main.blasto -- 3` prints `375` cents for three bags of apples.
 
 ### Put the ticket desk on your own site

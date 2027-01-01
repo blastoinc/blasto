@@ -97,6 +97,76 @@ fn wasi() {
 }
 
 #[test]
+fn matching_positions_use_the_original_order_and_reserve_all_visits() {
+    let source = r#"interface Seat { free: u32; }
+function row(saved: string): u32 {
+    if (const rows: Seat[] = JSON.parse(saved)) {
+        if (const i = rows.findLastIndex((row: Seat) => { return row.free >= 2; })) {
+            rows.remove(i);
+            return i;
+        } else { return 99; }
+    } else { return 98; }
+}
+function first(words: string[], prefix: string): u32 {
+    const matches = (word: string): boolean => word.startsWith(prefix);
+    return words.map(w => w.trim()).findIndex(matches) ?? words.length;
+}
+function budget(n: u32): u32 {
+    for (let i = 0; i < n; i++) {}
+    return [0, 5].findLastIndex(x => 10 / x === 2) ?? 9;
+}
+test(row('[{"free":2},{"free":4},{"free":1}]') === 1);
+test(row('[{"free":2},{"free":1}]') === 0);
+test(row('[]') === 99);
+test(row('[{}]') === 98);
+test(first(["Tea", " Jo ", "Jay"], "J") === 1);
+test(first(["Tea"], "J") === 1);
+test([true, false].findIndex(flag => flag) ?? [9][8] === 0);
+test(budget(999998) === 1);
+function main(): void {}"#;
+    assert_eq!(report(source, &["test"], 0)["tests"], 8);
+    for (bad, reason) in [
+        (source.replace("999998", "999999"), "loop limit exceeded"),
+        (source.replace("[0, 5]", "[5, 0]"), "divide by zero"),
+    ] {
+        let error = report(&bad, &["test"], 1);
+        assert_eq!(error["code"], "runtime", "{error}");
+        assert!(
+            error["message"].as_str().unwrap().contains(reason),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn position_methods_keep_existing_dotted_helpers_and_require_a_match_choice() {
+    let source = r#"function old(): u32 {
+    const menu = [2, 4];
+    return menu.findIndex(3) + menu.findLastIndex(6);
+}
+function menu.findIndex(id: u32): u32 { return id; }
+function menu.findLastIndex(id: u32): u32 { return id; }
+test(old() === 9);
+function main(): void {}"#;
+    assert_eq!(report(source, &["test"], 0)["tests"], 1);
+    for method in ["findIndex", "findLastIndex"] {
+        for suffix in ["", "?.toString()"] {
+            let source =
+                format!("function main(): void {{ const i = [1].{method}(n => true){suffix}; }}");
+            let error = report(&source, &["check"], 1);
+            assert!(
+                error["docs"].as_str().unwrap().ends_with("#missing-match"),
+                "{error}"
+            );
+            assert!(
+                error["message"].as_str().unwrap().contains(method),
+                "{error}"
+            );
+        }
+    }
+}
+
+#[test]
 fn optional_chaining_points_to_the_operator_and_leaves_the_missing_case_open() {
     for method in ["find", "findLast"] {
         let search = format!(r#"prices.{method}(row => row.item === "🍵?.cents")"#);

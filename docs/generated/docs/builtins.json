@@ -383,6 +383,16 @@
       "result": "T"
     },
     {
+      "description": "Source preview after 0.8.0. Get the first matching position, counting from zero. Use ?? or an if binding with else for a miss.",
+      "example": "[8, 3, 6, 2, 9].findIndex(price => price < 5) ?? 5",
+      "inputs": [
+        "T[]",
+        "(item: T) => boolean"
+      ],
+      "name": "array.findIndex",
+      "result": "u32"
+    },
+    {
       "description": "Use an arrow or a named helper taking one item. Search from the end and stop at the first match. Handle a miss with ?? or an if binding with else.",
       "example": "[4, 0, 6].findLast(price => price <= 5) ?? 5",
       "inputs": [
@@ -391,6 +401,16 @@
       ],
       "name": "array.findLast",
       "result": "T"
+    },
+    {
+      "description": "Source preview after 0.8.0. Search from the end and return the matching position counted from the start. Use ?? or an if binding with else for a miss.",
+      "example": "[8, 3, 6, 2, 9].findLastIndex(price => price < 5) ?? 5",
+      "inputs": [
+        "T[]",
+        "(item: T) => boolean"
+      ],
+      "name": "array.findLastIndex",
+      "result": "u32"
     },
     {
       "description": "Use an arrow that gives an array for each item. Join the results into one array.",

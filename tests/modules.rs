@@ -420,7 +420,10 @@ fn named_predicates_follow_the_same_import_rules_as_calls() {
     let entry = r#"import { inStock, count } from "./stock.blasto";
 export function last(): u32 {
     const stock: u32[] = [1, 3, 0];
-    return stock.findLast(inStock) ?? 0;
+    const first = stock.findIndex(inStock) ?? 9;
+    const lastIndex = stock.findLastIndex(inStock) ?? 9;
+    if (first === 0 && lastIndex === 1) { return stock.findLast(inStock) ?? 0; }
+    return 9;
 }
 test(last() === 3);
 function main(): void { console.log(last()); }"#;
@@ -434,8 +437,11 @@ function main(): void { console.log(last()); }"#;
         .as_str()
         .unwrap()
         .ends_with("#missing-import"));
-    let wrong = project.reject(&entry.replace("findLast(inStock)", "findLast(count)"));
-    assert!(wrong["message"].as_str().unwrap().contains("boolean"));
+    for method in ["findLast", "findIndex", "findLastIndex"] {
+        let wrong = project
+            .reject(&entry.replace(&format!("{method}(inStock)"), &format!("{method}(count)")));
+        assert!(wrong["message"].as_str().unwrap().contains("boolean"));
+    }
     project.write("stock.blasto", library.replacen("export ", "", 1).as_str());
     let private = project.reject(entry);
     assert!(private["message"]

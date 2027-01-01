@@ -27,6 +27,7 @@ try {
     'JSON.parse': '3', 'JSON.stringify': '[4,3,2]', 'array.length': '3',
     'array.parallelMap': '[2,4,6]', 'array.map': '[2,4,6]', 'array.filter': '[2,3]', 'array.reduce': '6', 'array.includes': 'true',
     'array.some': 'true', 'array.every': 'false', 'array.find': '2',
+    'array.findIndex': '1', 'array.findLastIndex': '3',
     'scalar.toString': '42',
     'array.findLast': '0', 'array.slice': 'Milk, Bread', 'array.at': 'Tea',
     'array.all': 'true', 'array.any': 'true', 'array.chunk': '[[1,2],[3]]', 'array.contains': 'true', 'array.flatMap': 'a,b,c',

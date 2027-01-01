@@ -439,6 +439,8 @@ pub(crate) fn is_array_callback(name: &str) -> bool {
             | "every"
             | "find"
             | "findLast"
+            | "findIndex"
+            | "findLastIndex"
             | "any"
             | "all"
             | "flatMap"
@@ -461,6 +463,8 @@ pub(crate) fn is_recent(name: &str) -> bool {
                 | "all"
                 | "flatMap"
                 | "sortBy"
+                | "findIndex"
+                | "findLastIndex"
                 | "indexOf"
                 | "contains"
                 | "replace"
@@ -611,6 +615,20 @@ fn catalog() -> Vec<Entry> {
             result: "T".into(),
             example: "[4, 0, 6].findLast(price => price <= 5) ?? 5",
             description: "Use an arrow or a named helper taking one item. Search from the end and stop at the first match. Handle a miss with ?? or an if binding with else.",
+        },
+        Entry {
+            name: "array.findIndex",
+            inputs: vec!["T[]".into(), "(item: T) => boolean".into()],
+            result: "u32".into(),
+            example: "[8, 3, 6, 2, 9].findIndex(price => price < 5) ?? 5",
+            description: "Source preview after 0.8.0. Get the first matching position, counting from zero. Use ?? or an if binding with else for a miss.",
+        },
+        Entry {
+            name: "array.findLastIndex",
+            inputs: vec!["T[]".into(), "(item: T) => boolean".into()],
+            result: "u32".into(),
+            example: "[8, 3, 6, 2, 9].findLastIndex(price => price < 5) ?? 5",
+            description: "Source preview after 0.8.0. Search from the end and return the matching position counted from the start. Use ?? or an if binding with else for a miss.",
         },
         Entry {
             name: "array.reduce",
@@ -851,7 +869,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 44);
+        assert_eq!(entries.len(), TABLE.len() + 46);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {

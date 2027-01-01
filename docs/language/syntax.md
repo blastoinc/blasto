@@ -935,7 +935,7 @@ Run `target/release/blasto examples/seat-numbers.blasto`. Change the condition t
 ### Loop limits
 
 - Each run, test or web request gets 1,000,000 iterations across loops and helper calls by default. In a source build, [lower the limit](cli.md#lower-the-loop-limit) with `--loop-limit`. A counted loop or `while` uses one iteration each time its condition is true. Exceeding the limit stops the calculation. A web handler returns HTTP 500.
-- Like `map`, the source preview methods `some`, `every`, `find` and `findLast` count the full list length toward this limit, even when the search stops early.
+- Like `map`, the source preview methods `some`, `every`, `find`, `findLast`, `findIndex` and `findLastIndex` count the full list length toward this limit, even when the search stops early.
 - You can nest statement blocks 32 levels deep, including up to 16 loops. An `if` can have up to 256 `else if` branches, and together they count as one level. When an `if` sits inside a branch of another list, both lists share the 256.
 - Files with loops or mutable locals support tests and coverage. The current `fix`, `replay`, `generate` and live hotfix commands reject them.
 
@@ -1063,6 +1063,38 @@ No price
 - To read the first entry by position, use `if (const price = prices[0])`. Read `price.cents` inside the block and handle an empty list in `else`. The source build points to `?.` in `prices[0]?.cents`. A plain `prices[0].cents` stops the calculation if the list is empty.
 - For a fallback of the same type, write `[4, 0, 6].findLast(price => price <= 5) ?? 5`. The answer is `0`. Blasto evaluates the fallback only when nothing matches.
 - You can search a list returned by another method, as in `names.map(n => n.trim()).findLast(n => n.startsWith("J")) ?? "Guest"`. The fallback covers only the final search. An error in an earlier step still stops the calculation.
+
+### Find the position of a match
+
+**Source preview after 0.8.0.** Two friends want seats in the same row. Each number tells them how many seats are free. Which rows can they choose closest to the front and back?
+
+```blasto
+function main(): void {
+    const seats = [1, 3, 0, 2, 1];
+    if (const front = seats.findIndex(free => free >= 2)) {
+        console.log(front + 1);
+    } else {
+        console.log("No seats");
+    }
+    if (const back = seats.findLastIndex(free => free >= 2)) {
+        console.log(back + 1);
+    } else {
+        console.log("No seats");
+    }
+}
+```
+
+```output
+2
+4
+```
+
+Both searches count positions from zero at the front. The first match is at position 1 and the last is at position 3. Add one to print the row number. [Run the seat finder](../../examples/available-rows.blasto) to see what happens when only the first row has space.
+
+- Give either method an arrow or a [named helper](#reuse-a-helper-on-a-list) that takes one item and returns a boolean. The search stops at the first match in its direction. The [loop limit](#loop-limits) counts the whole list.
+- The position is a `u32`. Zero means the first item matched. An empty list or a search with no match runs the `else` branch.
+- For a numeric fallback, use `seats.findIndex(free => free >= 2) ?? seats.length`. Only a miss evaluates the fallback. The list length is outside the valid positions. Check it before reading a seat count.
+- If your file already declares a helper called `seats.findIndex`, that name still calls the helper. Give the list a different name to use the list method.
 
 ### Pass a record to a helper
 
@@ -2567,7 +2599,7 @@ side_cmp = sum [ other sum ]
 expr    = condition [ "?" expr ":" expr ]
 condition = and { "||" and } | fallback
 fallback = lookup "??" compare
-lookup  = chain ("." name | "[" expr "]" | "." "charAt" "(" expr ")" | "." "at" "(" expr [ "," ] ")" | "." ("find" | "findLast") "(" callback [ "," ] ")" | "." "indexOf" "(" expr [ "," ] ")" | "." "get" "(" expr [ "," ] ")") | ("float" | "f64") "(" expr ")" | bytes_call
+lookup  = chain ("." name | "[" expr "]" | "." "charAt" "(" expr ")" | "." "at" "(" expr [ "," ] ")" | "." ("find" | "findLast" | "findIndex" | "findLastIndex") "(" callback [ "," ] ")" | "." "indexOf" "(" expr [ "," ] ")" | "." "get" "(" expr [ "," ] ")") | ("float" | "f64") "(" expr ")" | bytes_call
 bytes_call = "Bytes" "." ("toString" | "fromHex" | "fromBase64" | "fromBase64Url") args
 and     = compare { "&&" compare }
 compare = sum [ ("===" | other) sum ]
