@@ -4,7 +4,10 @@ import { useState } from 'react'
 import { createBlasto } from '@blasto/react'
 import { Blasto } from './kit/blasto.mjs'
 
-const { component, useBlasto, preload } = createBlasto(Blasto)
+const { component, useBlasto, preload } = createBlasto({
+  // Each attempt gets a new signal, shared by all planners waiting for it.
+  load: () => Blasto.load(undefined, { signal: AbortSignal.timeout(8000) }),
+})
 
 type Group = { label: string, guests: number }
 

@@ -85,7 +85,15 @@ Render `<Planner />` or reuse the label directly with `<Seating label="Dinner" g
 
 With the [prebuilt example](./example.tsx) above, render `<PlannerToggle />`. Press Tab to focus **Plan seating** or move the pointer over it. The browser starts loading the seating calculation while the planner is still closed. Open it to see **Lunch: One row** for four guests.
 
-Take `preload` from the same `createBlasto(Blasto)` call as `component` and `useBlasto`. In the example, the button and the planner share that bridge.
+Take `preload`, `component` and `useBlasto` from the same `createBlasto` call. The button and all planners then share one request. With a current source build after 0.8.0, the [example](./example.tsx) gives that request eight seconds.
+
+```ts
+const { component, useBlasto, preload } = createBlasto({
+  load: () => Blasto.load(undefined, { signal: AbortSignal.timeout(8000) }),
+})
+```
+
+If the download stalls, open the planner and choose **Try again**. Closing and reopening the planner keeps the retry button. Creating the [signal](../../docs/language/cli.md#cancel-a-wasm-load) inside `load` gives each attempt its own time limit. Rebuild the kit to get this loader. Other apps choose their own limits. Browser scheduling and compilation can delay the message.
 
 ```tsx
 export function PlannerToggle() {
@@ -157,7 +165,7 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:react18
 
 For one engine, try `BLASTO_TEST_BROWSERS=firefox npm test`. Use the names above, separated by commas without spaces. The optional `FIREFOX_PATH` and `WEBKIT_PATH` overrides need builds that match Playwright. Linux WebKit covers the rendering engine. Check Safari on Apple devices separately.
 
-The tests compile the real helper, check TSX types and expected mistakes, and render two copies of the planner on the server. The first planner retries a missing Wasm file. When the second planner starts, it keeps its original slider and uses the loaded module. Moving the second slider to six leaves the first at five. The checks also cover unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
+The tests compile the real helper, check TSX types and expected mistakes, and render two copies of the planner on the server. The [preload check](./test.mjs) stalls the download, closes and reopens the planner, then retries with Enter. The first server-rendered planner retries a missing Wasm file. When the second planner starts, it keeps its original slider and uses the loaded module. Moving the second slider to six leaves the first at five. The checks also cover unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
 
 The [development test](./vite.test.mjs) edits the ticket rule and a helper in a temporary copy. It checks the prices, input focus and recovery after a compile error. The production test builds the ticket planner from a clean source tree. Each selected engine opens the same build under `/tickets/` and retries a missing Wasm file. The test then checks that invalid JSX props and a changed Blasto signature fail the next build.
 

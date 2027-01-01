@@ -112,7 +112,7 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
 
 async function checkPreload(page, dir, client) {
   const wasm = { contentType: 'application/wasm', body: readFileSync(join(dir, 'kit/program.wasm')) }
-  for (const action of ['focus', 'hover']) {
+  for (const action of ['focus', 'hover', 'timeout']) {
     let requests = 0
     const first = Promise.withResolvers()
     await page.route('http://localhost/preview/**', route => {
@@ -134,24 +134,36 @@ async function checkPreload(page, dir, client) {
     const toggle = page.getByRole('button', { name: 'Plan seating' })
     await toggle.waitFor()
     assert.equal(requests, 0)
-    if (action === 'focus') await page.keyboard.press('Tab')
+    if (action !== 'hover') await page.keyboard.press('Tab')
     else await toggle.hover()
     const pending = await first.promise
     assert.equal(await page.getByRole('slider').count(), 0)
     await toggle.click()
     await page.getByText('Loading seating…').waitFor()
-    if (action === 'focus') {
-      await pending.fulfill({ status: 404 })
-      await page.getByRole('button', { name: 'Try again' }).click()
-    } else {
+    if (action === 'hover') {
       await pending.fulfill(wasm)
+    } else {
+      const retry = page.getByRole('button', { name: 'Try again' })
+      if (action === 'timeout') {
+        await retry.waitFor()
+        await pending.abort()
+        // Remounting must keep the failure until the guest retries.
+        await toggle.click()
+        await retry.waitFor({ state: 'detached' })
+        await toggle.click()
+        await retry.waitFor()
+        assert.equal(requests, 1)
+      } else {
+        await pending.fulfill({ status: 404 })
+      }
+      await retry.press('Enter')
     }
     await page.getByText('Lunch: One row').waitFor()
     await toggle.click()
     await page.getByRole('slider').waitFor({ state: 'detached' })
     await toggle.click()
     await page.getByText('Lunch: One row').waitFor()
-    assert.equal(requests, action === 'focus' ? 2 : 1)
+    assert.equal(requests, action === 'hover' ? 1 : 2)
     await page.unroute('http://localhost/preview/**')
   }
 }
