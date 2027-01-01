@@ -684,6 +684,35 @@ fn diff_reports_public_routes_limits_main_helpers_and_tests() {
 }
 
 #[test]
+fn changing_a_query_to_a_boolean_removes_its_numeric_range() {
+    let work = Work::new();
+    let before = r#"@GET("/soup") function soup(hot: u8): u8 { return 1; }
+        function main(): void {}"#;
+    fs::write(work.0.join("a.blasto"), before).unwrap();
+    fs::write(
+        work.0.join("b.blasto"),
+        before.replace("hot: u8", "hot: boolean"),
+    )
+    .unwrap();
+    let doc = work.ok(&["doc", "b.blasto"]);
+    assert!(doc.contains("`hot` accepts `true` or `false`."), "{doc}");
+    let openapi = work.ok(&["doc", "b.blasto", "--openapi"]);
+    assert!(openapi.contains("raw true or false") && !openapi.contains("form encoding"));
+    let args = ["diff", "a.blasto", "b.blasto", "--json"];
+    let report = work.ok(&args);
+    assert!(
+        report.contains(r#""api_changed":true"#) && report.contains(r#""get_changed":true"#),
+        "{report}"
+    );
+    assert!(report.contains(r#""name":"hot","type":"boolean""#));
+    let diff = work.ok(&args[..3]);
+    assert!(
+        diff.contains("hot <= 255") && diff.contains("hot: boolean") && !diff.contains("hot <= 0"),
+        "{diff}"
+    );
+}
+
+#[test]
 fn route_minimum_is_part_of_the_checked_api() {
     let work = Work::new();
     let old = r#"@GET("/catalog", "id", n <= 5)

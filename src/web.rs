@@ -14,8 +14,15 @@ pub struct Bound {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueryKind {
+    Integer,
+    Text,
+    Boolean,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct QueryParam {
-    pub text: bool,
+    pub kind: QueryKind,
     pub name: String,
     pub min: u32,
     pub max: u32,
@@ -23,18 +30,20 @@ pub struct QueryParam {
 
 impl QueryParam {
     fn decode(&self, index: usize) -> String {
-        if self.text {
-            format!("blasto_query_text(values[{index}], {})?", self.max)
-        } else {
-            format!(
+        match self.kind {
+            QueryKind::Boolean => format!("values[{index}].parse::<bool>().map_err(|_| 400u16)?"),
+            QueryKind::Text => format!("blasto_query_text(values[{index}], {})?", self.max),
+            QueryKind::Integer => format!(
                 "crate::query_number(values[{index}], {}, {})?.try_into().map_err(|_| 400u16)?",
                 self.min, self.max
-            )
+            ),
         }
     }
 
     pub fn limits_json(&self) -> String {
-        if self.text {
+        if self.kind == QueryKind::Boolean {
+            r#""type":"boolean""#.into()
+        } else if self.kind == QueryKind::Text {
             format!(r#""type":"string","maxBytes":{}"#, self.max)
         } else if self.min == 0 {
             format!(r#""max":{}"#, self.max)
@@ -251,25 +260,27 @@ impl Route {
             });
             return Ok(());
         }
-        let text = ty == "str";
-        let max = if text && self.bounds.get(name).is_some_and(|b| b.text) {
-            4096
-        } else {
-            Self::integer_max(ty).ok_or_else(|| {
-                if self.method == "GET" && !self.websocket && text {
-                    format!(
-                        "GET text query parameters need a byte limit, as in {name}.bytes() <= 120"
-                    )
+        let get = self.method == "GET" && !self.websocket;
+        let (kind, max) = match ty {
+            "bool" if get => (QueryKind::Boolean, 0),
+            "bool" => return Err("only GET accepts a boolean query parameter".into()),
+            "str" if get && self.bounds.get(name).is_some_and(|b| b.text) => (QueryKind::Text, 4096),
+            "str" if get => return Err(format!(
+                "GET text query parameters need a byte limit, as in {name}.bytes() <= 120"
+            )),
+            _ => (QueryKind::Integer, Self::integer_max(ty).ok_or_else(|| {
+                if get {
+                    "GET query parameters must be u8, u16, u32, boolean or a string with a byte limit".to_owned()
                 } else {
                     format!("{} query parameters must be u8, u16 or u32", self.method)
                 }
-            })?
+            })?),
         };
         if self.params.iter().any(|param| param.name == name) {
             return Err(format!("duplicate {} query parameter", self.method));
         }
         self.params.push(QueryParam {
-            text,
+            kind,
             name: name.into(),
             min: 0,
             max,
@@ -293,7 +304,12 @@ impl Route {
             let Some(param) = self.params.iter_mut().find(|p| &p.name == key) else {
                 return Err(format!("{} bound names an unknown parameter", self.method));
             };
-            if bound.text != param.text {
+            if param.kind == QueryKind::Boolean {
+                return Err(format!(
+                    "remove the limit on `{key}`. A boolean takes true or false"
+                ));
+            }
+            if bound.text != (param.kind == QueryKind::Text) {
                 return Err("use .bytes() only on a string query parameter".into());
             }
             let max = bound.max.unwrap_or(param.max);
@@ -359,7 +375,7 @@ impl Route {
     }
 
     pub(crate) fn has_text_query(&self) -> bool {
-        self.params.iter().any(|p| p.text)
+        self.params.iter().any(|p| p.kind == QueryKind::Text)
     }
 
     fn query_fields(&self) -> String {
@@ -390,7 +406,7 @@ impl Route {
         let mut args = Vec::new();
         for (i, param) in self.params.iter().enumerate() {
             inputs += &format!("let p{i} = {}; ", param.decode(i));
-            args.push(if param.text {
+            args.push(if param.kind == QueryKind::Text {
                 format!("p{i}.as_str().into()")
             } else {
                 format!("p{i}")
@@ -687,6 +703,44 @@ mod tests {
             old.routes,
             translate(&after.replace("/menu", "/other")).unwrap().routes
         );
+    }
+
+    #[test]
+    fn get_flags_are_required_and_have_no_numeric_limits() {
+        let source = r#"@GET("/soup", "name", cups >= 1, term.bytes() <= 12)
+            function soup(hot: boolean, cups: u8, term: string, vegan: boolean): string { return term; }
+            function main(): void {}"#;
+        let code = translate_docs(source).unwrap();
+        let route = &code.routes[0];
+        assert_eq!(
+            route
+                .params
+                .iter()
+                .map(super::QueryParam::limits_json)
+                .collect::<Vec<_>>(),
+            [
+                r#""type":"boolean""#,
+                r#""min":1,"max":255"#,
+                r#""type":"string","maxBytes":12"#,
+                r#""type":"boolean""#
+            ]
+        );
+        assert!(route.json().contains(r#"{"name":"hot","type":"boolean"}"#));
+        let flag = r#"@GET("/soup") function soup(hot: boolean): u8 { return hot ? 1 : 0; }
+            function main(): void {}"#;
+        for verb in ["HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"] {
+            assert!(
+                translate_docs(&flag.replace("GET", verb)).is_err(),
+                "{verb}"
+            );
+        }
+        let socket = r#"@WEBSOCKET("/soup") function chat(visitor: string, hot: boolean): void {}
+            function main(): void {}"#;
+        assert!(translate_docs(socket).is_err());
+        for limit in ["hot <= 1", "hot >= 0", "hot.bytes() <= 20"] {
+            let bounded = flag.replace(r#""/soup")"#, &format!(r#""/soup", "item", {limit})"#));
+            assert!(translate_docs(&bounded).is_err(), "{limit}");
+        }
     }
 
     #[test]

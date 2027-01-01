@@ -3,7 +3,7 @@
 use crate::backend::{self, Failure, Scratch};
 use crate::frontend::Translation;
 use crate::stdlib::{self, Host, Module};
-use crate::web::Route;
+use crate::web::{QueryKind, Route};
 use crate::Options;
 use std::fs;
 use std::path::PathBuf;
@@ -50,7 +50,14 @@ fn dispatch(code: &mut Translation, routes: &[Route]) {
         code.emit(line, &format!(r#"Some("{index}") => {{"#));
         let mut args = Vec::new();
         for (i, param) in route.params.iter().enumerate() {
-            if param.text {
+            if param.kind == QueryKind::Boolean {
+                code.emit(line, &format!(
+                    "let p{i} = args.next().and_then(|s| s.parse::<bool>().ok()).unwrap_or_else(|| std::process::exit(2));"
+                ));
+                args.push(format!("p{i}"));
+                continue;
+            }
+            if param.kind == QueryKind::Text {
                 // The host prefixes raw text so a value cannot be confused with
                 // the marker separating host replies from route arguments.
                 code.emit(line, &format!(

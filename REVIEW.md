@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Send a checkbox choice to a GET route
+
+The [soup example](examples/soup.blasto) returns bean soup for `true` and chicken soup for `false`. A [GET flag](docs/language/web.md#send-a-checkbox-choice) takes either raw lowercase word exactly once. The native server, CGI and Worker reject other values with HTTP 400. Numeric and byte limits on flags fail at the annotation. Other methods and WebSocket query inputs keep their existing rules.
+
+The [shared requests](tests/http-query.mjs) check the flag alone and with a second flag, a number and a short string. The [OpenAPI checks](tests/serve.mjs) verify required Boolean fields. The [generated client](tools/http-client/README.md#send-a-checkbox-choice) already checks Boolean values. The [browser check](examples/frameworks/compat/http.mjs) used a checkbox in Chromium, Firefox and WebKit on Linux. All three sent false, true and false in order and matched local Wasm. A string failed before sending a request. Another 144 requests per host covered all 24 orders of four fields for each pair of choices and 48 invalid requests. These checks used local servers and a local Worker. Safari and physical phones still need separate checks.
+
 ## Complete a Set operation in the editor
 
 In [the packing list](examples/pack-a-bag.blasto), `needs.` now offers `isSubsetOf`. The [language server](docs/language/cli.md#see-errors-as-you-type) uses the item type on the Set, or `T` for a constructor with no item type. It reads the same file for a simple helper's result. It skips chains and keeps a declared dotted helper when a name overlaps. It uses the existing catalog for the method descriptions. The two count properties share the same help. The separate `clear` statement is available on a local Set.

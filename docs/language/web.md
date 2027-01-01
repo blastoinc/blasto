@@ -35,7 +35,7 @@ The check prints `{"ok":true}`. If a change adds a second route, Blasto stops an
 
 Use the same check with `serve`, `doctor --target=cloudflare-workers` or a server, CGI or Worker build. Use it separately from `check --suggest`. It compares the public methods and paths. It cannot spot a change to what an existing route returns. Omitting the option keeps all declared routes available. The generated OpenAPI description marks the API as public with `security: []` on each operation.
 
-Handlers take numbers, calculate and return JSON. They have no shell, login or cookie API. In the source preview, a handler can [call a web service](http.md#use-it-in-a-web-server) with `blasto:http`, [exchange messages over a WebSocket](websocket.md), [let visitors in over one](websocket.md#let-visitors-in) or read a [SQL](sql.md), [PostgreSQL](postgres.md), [MySQL](mysql.md) or [MongoDB](mongodb.md) database. It can also use a [Redis](redis.md) or [Memcached](memcached.md) cache, send a message with [Kafka](kafka.md), [RabbitMQ](rabbitmq.md) or [SQS](sqs.md), [encrypt text](crypto.md) with `blasto:crypto`, call [AWS](aws.md), [Google Cloud](gcp.md), [Azure](azure.md), [DigitalOcean](digitalocean.md) or [Cloudflare](cloudflare.md), keep a file in [S3](s3.md) or [R2](r2.md), look up a user with [Supabase](supabase.md), [Firebase](firebase.md), [Auth0](auth0.md) or [Clerk](clerk.md), report a problem with [Datadog](datadog.md), [Sentry](sentry.md) or [PagerDuty](pagerduty.md), or read files from [Bunny Storage](bunny.md), [Dropbox](dropbox.md) or [Google Drive](gdrive.md). It can also call a [web service module](sdks.md) such as OpenWeather. It can also read [Gmail](gmail.md), [Outlook](outlook.md) or [Fastmail](fastmail.md), or call the other REST modules. The [core modules](core-modules.md) read local files, settings and the clock, [start another program](core-modules.md#other-programs) without a shell and [share values](core-modules.md#shared-values) between visits. They also read [CSV](core-modules.md#spreadsheets), [YAML](core-modules.md#settings-in-yaml) and [TOML](core-modules.md#settings-in-toml). A separate host must enforce access rules and protect sessions. For HTML, insert values as text with [HTML templates](syntax.md#html-templates). Ordinary strings can contain markup.
+Handlers read inputs, calculate and return JSON. They have no shell, login or cookie API. In the source preview, a handler can [call a web service](http.md#use-it-in-a-web-server) with `blasto:http`, [exchange messages over a WebSocket](websocket.md), [let visitors in over one](websocket.md#let-visitors-in) or read a [SQL](sql.md), [PostgreSQL](postgres.md), [MySQL](mysql.md) or [MongoDB](mongodb.md) database. It can also use a [Redis](redis.md) or [Memcached](memcached.md) cache, send a message with [Kafka](kafka.md), [RabbitMQ](rabbitmq.md) or [SQS](sqs.md), [encrypt text](crypto.md) with `blasto:crypto`, call [AWS](aws.md), [Google Cloud](gcp.md), [Azure](azure.md), [DigitalOcean](digitalocean.md) or [Cloudflare](cloudflare.md), keep a file in [S3](s3.md) or [R2](r2.md), look up a user with [Supabase](supabase.md), [Firebase](firebase.md), [Auth0](auth0.md) or [Clerk](clerk.md), report a problem with [Datadog](datadog.md), [Sentry](sentry.md) or [PagerDuty](pagerduty.md), or read files from [Bunny Storage](bunny.md), [Dropbox](dropbox.md) or [Google Drive](gdrive.md). It can also call a [web service module](sdks.md) such as OpenWeather. It can also read [Gmail](gmail.md), [Outlook](outlook.md) or [Fastmail](fastmail.md), or call the other REST modules. The [core modules](core-modules.md) read local files, settings and the clock, [start another program](core-modules.md#other-programs) without a shell and [share values](core-modules.md#shared-values) between visits. They also read [CSV](core-modules.md#spreadsheets), [YAML](core-modules.md#settings-in-yaml) and [TOML](core-modules.md#settings-in-toml). A separate host must enforce access rules and protect sessions. For HTML, insert values as text with [HTML templates](syntax.md#html-templates). Ordinary strings can contain markup.
 
 In this preview, JSON replies from Blasto’s HTTP, CGI and Worker adapters ask browsers to block scripts and framing and omit referrers. They also disable caching and content sniffing. These headers cover application replies, including errors. Check the final headers at your host too. A page that displays the JSON needs its own protections.
 
@@ -135,7 +135,7 @@ target/release/blasto serve cart.blasto --expect-get /cart --expect-route POST /
 
 In another terminal, run `curl -X POST 'http://127.0.0.1:3000/cart?n=3'` to get `{"size":4}`. The same path with GET and no query returns `{"result":1}`. The check needs both routes. Listing only `--expect-get /cart` fails as soon as the POST route appears. Use `--expect-route GET /cart` in place of `--expect-get /cart` if you prefer. The browser flag `--public-get` still requires a GET handler.
 
-All methods use the same numeric query rules. GET also accepts [a short search term](#search-by-name) in the source preview. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto keeps [cross-origin response sharing](#allow-a-browser-origin) off by default. It does not authenticate callers. Keep private operations behind access checks in the host app.
+All methods use the same numeric query rules. GET also accepts [checkbox choices](#send-a-checkbox-choice) and [a short search term](#search-by-name) in the source preview. Only a route with a [typed JSON body](#send-a-json-object) accepts a request body. HEAD runs its own calculation and sends no body, even on errors. A successful OPTIONS response includes an `Allow` header listing the declared methods for that path. Blasto keeps [cross-origin response sharing](#allow-a-browser-origin) off by default. It does not authenticate callers. Keep private operations behind access checks in the host app.
 
 ## Share a versioned API with TypeScript
 
@@ -211,6 +211,21 @@ target/release/blasto build orders.blasto --emit=worker --expect-route POST /ord
 - By default the adapters send no CORS sharing headers. With a list, a supported request from a listed origin gets `Access-Control-Allow-Origin` even on input errors. Responses vary by origin. OPTIONS also varies by the requested method and headers. A preflight can request `Content-Type` only for a typed JSON body. Other requested headers, credentials and private network access are outside this preview.
 - CORS controls which browser pages can read a reply. It cannot stop callers from sending ordinary requests. Protect sensitive operations in your host app. Blasto never adds `Access-Control-Allow-Credentials` and omits sharing headers when the request carries a cookie or authorization header.
 - The flag applies to HTTP routes only. WebSocket origin checks stay in place. Classic CGI forms and live hotfix trials cannot use the flag.
+
+## Send a checkbox choice
+
+**Source preview after 0.8.0.** The [soup example](../../examples/soup.blasto) offers bean soup when a guest checks **Vegetarian** and chicken soup when they leave it unchecked.
+
+From the repository root, use a current source build.
+
+```sh
+target/release/blasto test examples/soup.blasto
+target/release/blasto serve examples/soup.blasto --expect-get /v2/soup
+```
+
+In another terminal, run `curl 'http://127.0.0.1:3000/v2/soup?vegetarian=true'` for `{"item":"Bean soup"}`. Change `true` to `false` for `{"item":"Chicken soup"}`.
+
+Declare the input as `vegetarian: boolean`. Pass the checkbox's `checked` value to the [generated TypeScript client](../../tools/http-client/README.md#send-a-checkbox-choice). A regular HTML form can omit an unchecked box or send `on` for a checked one. Send the field once either way, using the exact lowercase word `true` or `false`. Missing, repeated or encoded values, `on`, `1` and `0` all get a 400 response.
 
 ## Search by name
 
@@ -392,7 +407,7 @@ Run `target/release/blasto doc greeting.blasto --json`. In `functions`, find `he
 
 Ordinary functions and `main` omit `route`. The [repository example](https://github.com/blastoinc/blasto/blob/main/examples/web.blasto) includes a second route with inputs. Its [generated JSON](#inspect-routes-as-json) lists each parameter's `name` and inclusive `max`.
 
-In the source preview, a positive minimum adds `min`. For example, `target/release/blasto doc examples/catalog/price.blasto --json` shows `{"name":"item","min":1,"max":3}` in `params`. An omitted `min` means zero.
+In the source preview, a positive minimum adds `min`. For example, `target/release/blasto doc examples/catalog/price.blasto --json` shows `{"name":"item","min":1,"max":3}` in `params`. For numbers an omitted `min` means zero. A [checkbox choice](#send-a-checkbox-choice) has a type instead of a range, as in `{"name":"vegetarian","type":"boolean"}`.
 
 ## Route reference
 
@@ -410,9 +425,10 @@ upper = parameter "<=" decimal
 - Put `///` comments above the HTTP annotation. Place the annotation immediately before a helper that returns a value. In the [source preview](syntax.md#share-a-public-calculation), you can put `export` between the annotation and `function` to share that calculation with a browser. Keep one `main`. Serving skips `main` and the tests.
 - Use a double-quoted path that is unique for the method. Start with `/` and separate segments with slashes. Each segment must match `[A-Za-z0-9_-]+`. Only the root path can end in a slash.
 - Accept zero or more `u8`, `u16` or `u32` parameters. Pass each name once in the query string with unsigned decimal digits. Use raw ASCII without percent encoding.
+- In the source preview after 0.8.0, only GET accepts [Boolean query fields](#send-a-checkbox-choice). Use no numeric or byte limit on a flag. The route metadata and OpenAPI schema use `"type":"boolean"`.
 - A GET route may also take one `string` input. Write `term.bytes() <= 60` with a maximum from 1 through 4096. The route metadata includes `"type":"string"` and `"maxBytes":60`. OpenAPI uses `x-maxBytes`.
 - For each numeric limit, name one query parameter. Separate [different inputs](#limit-several-inputs) with commas. A JSON body and a WebSocket visitor are outside the query. In the [source preview](#limit-a-get-input), use a minimum (`item >= 1`), a maximum (`item <= 3`) or both in either order with `&&`. Write each limit at most once and repeat the same parameter name. Both limits are inclusive and must fit the parameter type. The minimum cannot exceed the maximum.
-- In the source preview, `@WEBSOCKET` [keeps a visitor's connection open](websocket.md#let-visitors-in). Its function returns `void`, and its first input is a `string` that stands for the visitor. The other rules are the same.
+- In the source preview, `@WEBSOCKET` [keeps a visitor's connection open](websocket.md#let-visitors-in). Its function returns `void`, and its first input is a `string` that stands for the visitor. Use only numeric query inputs after the visitor.
 - Return `u8`, `u16`, `u32` or `string`. A handler other than HEAD can also return a [JSON record](#send-a-json-object) in the source preview. Write the return type after `):`. The second argument to the annotation names the response field. It defaults to `result`. For example, `@GET("/price", "cents", pct <= 100)` puts the answer in `cents` and limits `pct` to 100.
 
 ## Request failures and limits

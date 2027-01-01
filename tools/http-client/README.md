@@ -69,6 +69,27 @@ Keep a copy of the client in the app. In CI, run the generator with the same ver
 node tools/http-client/generate.mjs tools/http-client/menu.blasto v2 --check menu.mts
 ```
 
+## Send a checkbox choice
+
+**Source preview after 0.8.0.** Check **Vegetarian** for bean soup. Leave it unchecked for chicken soup. Build a client for the [soup example](../../examples/soup.blasto) from the repository root with the same source compiler as above.
+
+```sh
+node tools/http-client/generate.mjs examples/soup.blasto v2 > soup.mts
+"$BLASTO" serve examples/soup.blasto
+```
+
+In another terminal save this as `choose.mts` beside `soup.mts`.
+
+```ts
+import { createClient } from './soup.mjs'
+
+const call = createClient('http://127.0.0.1:3000')
+const reply = await call('soup', { query: { vegetarian: false } })
+console.log(reply.item)
+```
+
+Run `tsc --strict --target ES2022 --module NodeNext choose.mts` and `node choose.mjs`. This prints `Chicken soup`. In a browser, pass `box.checked` in place of `false`. The [browser check](../../examples/frameworks/compat/http.mjs) tries both choices and compares the reply with local Wasm. The client rejects strings such as `"false"` before sending a request.
+
 ## Use the API limits in a form
 
 A menu can accept up to 200 extra cents. Read both ends of that range from the generated module. After regenerating it, the same form picks up a new limit.
@@ -99,7 +120,7 @@ For a single nested object, use the field names directly. For example, `integerL
 
 ## Handle limits and failures
 
-- Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [one text query](../../docs/language/web.md#search-by-name). The v2 menu client accepts `call('drink', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
+- Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [Boolean flags](#send-a-checkbox-choice) and [one text query](../../docs/language/web.md#search-by-name). The v2 menu client accepts `call('drink', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
 - A TypeScript number still needs runtime checks. The client checks integer ranges, required, optional and nullable fields, lists and the 1 MiB request body limit before sending. It checks the parsed JSON shape on success. Use a trusted server. Fetch buffers the reply before checking its type.
 - A non-200 status throws `HttpError` with a numeric `status`. The client cancels the unread body and reports the status without waiting for cleanup. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
 - Pass an HTTP or HTTPS origin with no path. Requests omit credentials and refuse redirects. Use the same origin in a browser or configure [CORS](../../docs/language/web.md#allow-a-browser-origin) for public routes. Version selection does not enforce access control. This generator covers public Blasto HTTP operations and leaves out WebSockets.

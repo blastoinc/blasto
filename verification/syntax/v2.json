@@ -783,6 +783,26 @@
       "tests": 3
     },
     {
+      "name": "get-boolean-query",
+      "source": [
+        "/// Choose the soup for one lunch.",
+        "@GET(\"/v2/soup\", \"item\")",
+        "export function soup(vegetarian: boolean): string {",
+        "    return vegetarian ? \"Bean soup\" : \"Chicken soup\";",
+        "}",
+        "",
+        "test(soup(true) === \"Bean soup\");",
+        "test(soup(false) === \"Chicken soup\");",
+        "",
+        "function main(): void {",
+        "    console.log(soup(true));",
+        "    console.log(soup(false));",
+        "}"
+      ],
+      "stdout": "Bean soup\nChicken soup\n",
+      "tests": 2
+    },
+    {
       "name": "get-text-query",
       "source": [
         "/// Find a drink by part of its name.",
@@ -1972,6 +1992,36 @@
     }
   ],
   "reject": [
+    {
+      "name": "boolean-query-numeric-limit",
+      "source": [
+        "@GET(\"/soup\", \"item\", flag <= 1)",
+        "function soup(flag: boolean): u8 { return flag ? 1 : 0; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "boolean-query-byte-limit",
+      "source": [
+        "@GET(\"/soup\", \"item\", flag.bytes() <= 10)",
+        "function soup(flag: boolean): u8 { return flag ? 1 : 0; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "boolean-query-post",
+      "source": [
+        "@POST(\"/soup\")",
+        "function soup(flag: boolean): u8 { return flag ? 1 : 0; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
     {
       "name": "get-limits-duplicate",
       "source": [

@@ -1,6 +1,7 @@
 //! Render the declarations from a successfully type-checked program.
 use crate::backend::{quoted, Failure};
 use crate::frontend::{Declaration, Translation};
+use crate::web::QueryKind;
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;
 
@@ -379,11 +380,19 @@ pub fn openapi(functions: &[Declaration]) -> String {
         r#"{"openapi":"3.1.0","info":{"title":"Blasto API","version":"unversioned","#,
         r#""description":"These HTTP routes are public. Blasto does not check who calls them. "#
     ));
-    if functions
-        .iter()
-        .any(|f| f.route.as_ref().is_some_and(|r| r.has_text_query()))
-    {
-        out.push_str("Send each listed query field once with no extra fields. Use raw decimal digits for integers. For strings use form encoding and respect x-maxBytes after UTF-8 decoding. ");
+    let routes = || functions.iter().filter_map(|f| f.route.as_ref());
+    let text = routes().any(|r| r.has_text_query());
+    let boolean = routes().any(|r| r.params.iter().any(|p| p.kind == QueryKind::Boolean));
+    if text || boolean {
+        out.push_str("Send each listed query field once with no extra fields. Use raw decimal digits for integers. ");
+        if boolean {
+            out.push_str("Use raw true or false for booleans. ");
+        }
+        if text {
+            out.push_str(
+                "For strings use form encoding and respect x-maxBytes after UTF-8 decoding. ",
+            );
+        }
     } else {
         out.push_str(
             "Send each listed query field once as decimal digits with no extra fields or escapes. ",
@@ -448,7 +457,9 @@ pub fn openapi(functions: &[Declaration]) -> String {
                     out,
                     r#"{{"name":{},"in":"query","required":true,"schema":{}}}"#,
                     quoted(&param.name),
-                    if param.text {
+                    if param.kind == QueryKind::Boolean {
+                        r#"{"type":"boolean"}"#.to_owned()
+                    } else if param.kind == QueryKind::Text {
                         format!(r#"{{"type":"string","x-maxBytes":{},"description":"UTF-8 text without control characters, up to {} bytes"}}"#, param.max, param.max)
                     } else {
                         integer(param.min, param.max)
@@ -582,7 +593,11 @@ fn markdown(code: &Translation) -> String {
                 .unwrap();
             }
             for param in &route.params {
-                if param.text {
+                if param.kind == QueryKind::Boolean {
+                    writeln!(out, "\n- `{}` accepts `true` or `false`.", param.name).unwrap();
+                    continue;
+                }
+                if param.kind == QueryKind::Text {
                     writeln!(
                         out,
                         "\n- `{}` accepts UTF-8 text without control characters, up to {} bytes.",
