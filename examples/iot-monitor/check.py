@@ -120,17 +120,20 @@ def read_line(stream):
     raise ValueError("Unexpected monitor output")
 
 
-def check_idle(command):
+def check_interval(command, option):
     for value in ("", "0", "-1", "+1", " 1", "01", "1.5", "60001", "9" * 100):
-        assert not run(*command, "--idle-ms", value, status=2)
-    assert not run(*command, "--idle-ms", status=2)
-    assert not run(*command, "--idle-ms", "1", "--idle-ms", "2", status=2)
+        assert not run(*command, option, value, status=2)
+    assert not run(*command, option, status=2)
+    for other in ("--idle-ms", "--stale-ms"):
+        assert not run(*command, option, "1", other, "2", status=2)
     for value in ("1", "60000"):
         # Provide immediate EOF even if the parent gets descheduled at startup.
-        result = subprocess.run([*command, "--idle-ms", value], stdin=subprocess.DEVNULL,
+        result = subprocess.run([*command, option, value], stdin=subprocess.DEVNULL,
                                 capture_output=True, timeout=5, check=True)
         assert not result.stdout
 
+
+def check_idle(command):
     started = time.monotonic()
     with subprocess.Popen([*command, "--idle-ms", "150"], bufsize=0, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
@@ -161,13 +164,57 @@ def check_idle(command):
     print("Idle checks passed startup, one event per gap, split frames, overflow and EOF.")
 
 
-def check_serial(command, disconnect=False, idle=False):
+def check_stale(command):
+    # Keep poll readable for the entire gap. Waiting for a poll timeout
+    # alone would let a noisy source hide a missing reading indefinitely.
+    with TemporaryDirectory() as directory:
+        path = Path(directory) / "noise"
+        with path.open("wb") as stream:
+            for _ in range(16):
+                stream.write(b"x" * 1048576)
+            stream.write(b"T=30\nT=29\n")
+        with path.open("rb") as stream:
+            result = subprocess.run([*command, "--stale-ms", "1"], stdin=stream,
+                                    capture_output=True, timeout=30, check=True)
+        assert list(map(json.loads, result.stdout.splitlines())) == [
+            {"error": "stale"}, {"error": "too_long"}, {"celsius": 29, "warning": False}]
+
+    with subprocess.Popen([*command, "--stale-ms", "150"], bufsize=0, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            def expect(error):
+                assert json.loads(read_line(child.stdout)) == {"error": error}
+
+            expect("stale")
+            child.stdin.write(b"noise\nT=126\nabcdefgh\nT=3")
+            for error in ("syntax", "range", "too_long"):
+                expect(error)
+            assert not select.select([child.stdout], [], [], 0.35)[0]
+            started = time.monotonic()
+            child.stdin.write(b"0\nnoise\nT=2")
+            assert json.loads(read_line(child.stdout)) == {"celsius": 30, "warning": True}
+            expect("syntax")
+            expect("stale")
+            assert time.monotonic() - started >= 0.14
+            child.stdin.write(b"9\n")
+            assert json.loads(read_line(child.stdout)) == {"celsius": 29, "warning": False}
+            expect("stale")
+            child.stdin.close()
+            assert child.wait(timeout=5) == 0
+            assert not child.stdout.read() and not child.stderr.read()
+        finally:
+            if child.poll() is None:
+                child.kill()
+    print("Stale checks passed continuous noise, invalid readings, partial lines and recovery.")
+
+
+def check_serial(command, disconnect=False, mode=None):
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     try:
         args = [*command, "--device", os.ttyname(slave)]
-        if idle:
-            args += ["--idle-ms", "650"]  # Longer than one shutdown poll.
+        if mode:
+            args += [f"--{mode}-ms", "650"]  # Longer than one shutdown poll.
         with subprocess.Popen(args, bufsize=0,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
             try:
@@ -185,12 +232,13 @@ def check_serial(command, disconnect=False, idle=False):
                 assert not attrs[2] & (termios.PARENB | termios.CSTOPB | termios.CRTSCTS)
                 assert not attrs[3] & (termios.ICANON | termios.ECHO)
                 assert not attrs[0] & (termios.IXON | termios.IXOFF)
-                if idle:
+                if mode == "idle":
                     assert json.loads(read_line(child.stdout)) == {"error": "idle"}
                 started = time.monotonic()
                 os.write(master, b"T=2")
-                if idle:
-                    assert json.loads(read_line(child.stdout)) == {"error": "idle"}
+                if mode:
+                    assert json.loads(read_line(child.stdout)) == {"error": mode}
+                if mode == "idle":
                     assert time.monotonic() - started >= 0.64
                 assert not select.select([child.stdout, master], [], [], 0.75)[0]
                 os.write(master, b"9\r\nT=30\nT=31\nT=abc\nT=126\nT=-40\n")
@@ -209,14 +257,18 @@ def check_serial(command, disconnect=False, idle=False):
             os.close(master)
         os.close(slave)
     print("Pseudo-terminal passed 9600 8N1, split and combined frames, recovery and settings restore.",
-          "Idle reporting enabled." if idle else "Default mode.")
+          f"{mode.title()} reporting enabled." if mode else "Default mode.")
 
 
 def check_monitor(*command):
     check_stream(command)
+    for option in ("--idle-ms", "--stale-ms"):
+        check_interval(command, option)
     check_idle(command)
+    check_stale(command)
     check_serial(command)
-    check_serial(command, idle=True)
+    check_serial(command, mode="idle")
+    check_serial(command, mode="stale")
     check_serial(command, disconnect=True)
 
 

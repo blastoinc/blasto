@@ -924,7 +924,7 @@ Start with Linux x86-64 and ARM64. Add RISC-V 64 as the first portability check.
 
 **First embedded test (planned).** Start with a temperature warning light. Check that it stays off at 29°C and turns on at 30°C and 31°C. Run the same function on the command line and on one named microcontroller. Record the board, boot steps, flash use and peak RAM. Check the output pin after a cold boot without a computer attached. Reject unsupported file or network calls at build time. List the board as supported only after those checks pass on hardware.
 
-**Linux sensor preview.** The [temperature reader](examples/iot-monitor/README.md#notice-a-quiet-sensor) can report a pause between bytes. Check the [reader rules](examples/iot-monitor/monitor.blastospec) with pipes and pseudo-terminals on Linux x86-64 and Arm64 under QEMU. A board, serial driver and physical sensor still need a separate run.
+**Linux sensor preview.** The reader can report a [pause between bytes](examples/iot-monitor/README.md#notice-a-quiet-sensor) or a [missing temperature](examples/iot-monitor/README.md#notice-a-missing-temperature) even while noise keeps arriving. Check the [reader rules](examples/iot-monitor/monitor.blastospec) with files, pipes and pseudo-terminals on Linux x86-64 and Arm64 under QEMU. A board, serial driver and physical sensor still need a separate run.
 
 ### Release tests
 
