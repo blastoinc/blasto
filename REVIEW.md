@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Catch a misspelled seat count
+
+Changing `ticket.seats` to `ticket.seat` in [the message](examples/nested-ticket.blasto) used to leave the editor quiet until a compiler check. The [language server](src/lsp/symbols/fields.rs) now uses the compiler’s binding for each read and its [field spelling rule](src/frontend/records.rs). It marks just the field and suggests a name if exactly one is close.
+
+The [editor tests](tests/lsp.rs) check the range after an emoji, a hidden name and an unsaved edit to an imported interface. The [desktop test](tests/vscode-host.cjs) makes and repairs three mistakes in VS Code on Linux. This check needs a mapped program and an explicit type on the record or matched input. It skips generic records, calls, inferred types and ambiguous spellings. Keep running `blasto check` for other errors.
+
 ## Find the fields in a ticket reply
 
 In [the ticket example](examples/nested-ticket.blasto), a successful reply can contain a ticket or no answer yet. The [language server](src/lsp/symbols/fields.rs) reads both sides of the result. It finds the seat count in the guard and message, and the reason in a failed reply. On the previous build all three lookups came back empty.

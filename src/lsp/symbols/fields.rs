@@ -601,6 +601,27 @@ fn outcome_item<'a>(
     imports: &[frontend::Import],
     inputs: &[&str],
 ) -> Option<&'a str> {
+    let kind = outcome_source(words, i, list, decls, imports)?;
+    let start = match_start(words, brace)?;
+    let prior = &words[..start];
+    match &words[start + 2..brace - 1] {
+        [input] => binding(prior, input.text, kind, decls, imports),
+        [helper, open, args @ .., close]
+            if open.text == "(" && close.text == ")" && boundary(args, &[]).is_none() =>
+        {
+            helper_result(decls, helper.text, kind, prior, inputs)
+        }
+        _ => None,
+    }
+}
+
+fn outcome_source(
+    words: &[Token<'_>],
+    i: usize,
+    list: bool,
+    decls: &[Declaration<'_>],
+    imports: &[frontend::Import],
+) -> Option<Source> {
     let at = |n: usize| words.get(n).map_or("", |t| t.text);
     let read_arm = |start: usize| {
         let wrapper = at(start);
@@ -639,18 +660,96 @@ fn outcome_item<'a>(
     if !matches!(at(before), "{" | "," | "}") {
         return None;
     }
-    let kind = Source::Outcome { arm, inner, list };
-    let start = match_start(words, brace)?;
-    let prior = &words[..start];
-    match &words[start + 2..brace - 1] {
-        [input] => binding(prior, input.text, kind, decls, imports),
-        [helper, open, args @ .., close]
-            if open.text == "(" && close.text == ")" && boundary(args, &[]).is_none() =>
-        {
-            helper_result(decls, helper.text, kind, prior, inputs)
-        }
-        _ => None,
+    Some(Source::Outcome { arm, inner, list })
+}
+
+// A diagnostic needs a known declaration. Use the compiler's binding for
+// each read, even when a callback or another match arm reuses that name.
+pub(in crate::lsp) fn field_spelling(
+    source: &str,
+    code: &frontend::Translation,
+    imports: &[frontend::Import],
+) -> Option<Value> {
+    if code.records.is_empty() || code.interop.block_at.is_some() {
+        return None;
     }
+    let words = super::tokenize(source, true);
+    let decls = declarations(source, &words);
+    let sites: HashMap<_, _> = code
+        .local_sites
+        .iter()
+        .map(|s| (s.at, s.declaration))
+        .collect();
+    let mut annotations = HashMap::new();
+    let mut types = HashMap::new();
+    let mut scopes = Vec::new();
+    let at = |i: usize| words.get(i).map_or("", |w| w.text);
+    for (i, word) in words.iter().enumerate() {
+        match word.text {
+            "{" => {
+                // Only follow match (name) when the input has a written type.
+                let input =
+                    if i >= 4 && at(i - 4) == "match" && at(i - 3) == "(" && at(i - 1) == ")" {
+                        sites
+                            .get(&words[i - 2].start)
+                            .and_then(|d| annotations.get(d))
+                            .copied()
+                    } else {
+                        None
+                    };
+                scopes.push(input);
+            }
+            "}" => {
+                scopes.pop();
+            }
+            _ => {}
+        }
+        let Some(&declaration) = sites.get(&word.start) else {
+            continue;
+        };
+        if declaration == word.start {
+            if at(i + 1) == ":" {
+                annotations.insert(declaration, i + 2);
+                if matches!(at(i + 3), "," | ")" | "=") {
+                    types.insert(declaration, at(i + 2));
+                }
+            } else if let Some(&Some(input)) = scopes.last() {
+                if let Some((ty, _)) = outcome_source(&words, i, false, &decls, imports)
+                    .and_then(|kind| record_type(&words, input, kind))
+                {
+                    types.insert(declaration, ty);
+                }
+            }
+            continue;
+        }
+        if at(i + 1) != "."
+            || !at(i + 2).starts_with(super::identifier)
+            || call_parenthesis(&words[i + 3..]).is_some()
+        {
+            continue;
+        }
+        let Some(&ty) = types.get(&declaration) else {
+            continue;
+        };
+        let mut records = code.records.iter().filter(|r| r.name == ty);
+        let Some(record) = records.next() else {
+            continue;
+        };
+        let field = words[i + 2];
+        if records.next().is_some()
+            || !record.params.is_empty()
+            || record.fields.iter().any(|(name, _)| name == field.text)
+        {
+            continue;
+        }
+        if let Some(key) = record.suggested_field(field.text, &[]) {
+            return Some(
+                json!({"range":range(source,field.start,field.end()),"severity":1,
+                "source":"Blasto","message":format!("unknown field `{}` in `{ty}`. Did you mean `{key}`?",field.text)}),
+            );
+        }
+    }
+    None
 }
 
 // A single callback parameter gets its type from the named list in

@@ -3062,6 +3062,118 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
 }
 
 #[test]
+fn field_spelling_points_to_the_read_and_clears_after_a_correction() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///nested-ticket.blasto";
+    let text = include_str!("../examples/nested-ticket.blasto")
+        .replace("${ticket.seats}", "🎟 ${ticket.seats}");
+    open_program(&mut server, uri, &text);
+    let mut version = 1;
+    let mut edit = |source: &str| {
+        version += 1;
+        server.diagnostics(
+            "textDocument/didChange",
+            json!({
+                "textDocument":{"uri":uri,"version":version},"contentChanges":[{"text":source}]
+            }),
+        )
+    };
+    for (site, ty, name, typo) in [
+        ("seats ===", "Ticket", "seats", "seat"),
+        ("seats}", "Ticket", "seats", "saets"),
+        ("reason,", "Problem", "reason", "reson"),
+    ] {
+        let broken = text.replace(site, &site.replace(name, typo));
+        let errors = edit(&broken);
+        let start = &on(uri, &text, site)["position"];
+        let mut end = start.clone();
+        end["character"] = json!(start["character"].as_u64().unwrap() + typo.len() as u64);
+        assert_eq!(
+            errors,
+            json!([{
+                "range":{"start":start,"end":end},"severity":1,"source":"Blasto",
+                "message":format!("unknown field `{typo}` in `{ty}`. Did you mean `{name}`?")
+            }])
+        );
+        assert_eq!(edit(&text), json!([]));
+    }
+}
+
+#[test]
+fn field_spelling_follows_the_binding_and_skips_uncertain_suggestions() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///tickets.blasto";
+    let text = r#"interface Ticket { seats: u32; }
+interface Other { seat: u32; }
+interface Pair { left: u32; lift: u32; }
+function ticket.seat(): u32 { return 1; }
+function show(ticket: Ticket, rows: Other[], pair: Pair): void {
+    console.log(ticket.seats, ticket.seat(), "ticket.seat");
+    // A second ticket.seat belongs to Other.
+    for (const ticket of rows) { console.log(ticket.seat); }
+    console.log(pair.loft, pair.unknown);
+    const saved: Ticket = ticket;
+    console.log(saved.seats);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for (i, read) in ["ticket.seat", "saved.Seats"].iter().enumerate() {
+        let edited = text.replace("saved.seats", read);
+        let errors = server.diagnostics(
+            "textDocument/didChange",
+            json!({
+                "textDocument":{"uri":uri,"version":i+2},"contentChanges":[{"text":edited}]
+            }),
+        );
+        assert!(
+            errors[0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("Did you mean `seats`?"),
+            "{errors}"
+        );
+        assert_eq!(errors[0]["range"]["start"]["line"], 10);
+    }
+}
+
+#[test]
+fn field_spelling_tracks_unsaved_imported_fields() {
+    let app = PackageApp::new();
+    let dir = app.root.join("app");
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    let entry = file_uri(&dir.join("entry.blasto"));
+    let library = file_uri(&dir.join("ticket.blasto"));
+    let ticket = "export interface Ticket { seats: u32; }";
+    open_program(&mut server, &library, ticket);
+    let text = r#"import { Ticket } from "./ticket.blasto";
+function count(ticket: Ticket): u32 { return ticket.seats; }
+function main(): void {}"#;
+    open_program(&mut server, &entry, text);
+    for (i, key) in ["seat", "seats"].iter().enumerate() {
+        let updated = ticket.replace("seats", key);
+        let local = server.diagnostics(
+            "textDocument/didChange",
+            json!({
+                "textDocument":{"uri":library,"version":i+2},"contentChanges":[{"text":updated}]
+            }),
+        );
+        assert_eq!(local, json!([]));
+        let errors = server.published(&entry);
+        if i == 0 {
+            assert_eq!(
+                errors[0]["message"],
+                "unknown field `seats` in `Ticket`. Did you mean `seat`?"
+            );
+        } else {
+            assert_eq!(errors, json!([]));
+        }
+    }
+}
+
+#[test]
 fn nested_outcome_fields_follow_both_sides_and_the_guard() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

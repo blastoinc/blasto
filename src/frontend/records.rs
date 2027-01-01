@@ -107,13 +107,18 @@ impl Record {
             .join("; ")
     }
 
-    fn unknown_field(&self, field: &str, seen: &[&str]) -> String {
+    pub(crate) fn suggested_field(&self, field: &str, seen: &[&str]) -> Option<&str> {
         let mut matches = self
             .fields
             .iter()
             .filter(|(key, _)| !seen.contains(&key.as_str()) && close_spelling(field, key));
+        let (key, _) = matches.next()?;
+        matches.next().is_none().then_some(key)
+    }
+
+    fn unknown_field(&self, field: &str, seen: &[&str]) -> String {
         let problem = format!("unknown field `{field}` in `{}`.", self.name);
-        if let (Some((key, _)), None) = (matches.next(), matches.next()) {
+        if let Some(key) = self.suggested_field(field, seen) {
             return format!("{problem} Did you mean `{key}`?");
         }
         let names = self

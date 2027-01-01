@@ -78,12 +78,13 @@ async function guests() {
 }
 
 async function tickets() {
-  const { document: doc } = await open('nested-ticket.blasto');
+  const editor = await open('nested-ticket.blasto');
+  const doc = editor.document;
   const text = doc.getText();
-  for (const [marker, field] of [
-    ['seats ===', 'seats: u32'],
-    ['seats}', 'seats: u32'],
-    ['reason,', 'reason: string'],
+  for (const [marker, field, typo] of [
+    ['seats ===', 'seats: u32', 'seat'],
+    ['seats}', 'seats: u32', 'saets'],
+    ['reason,', 'reason: string', 'reson'],
   ]) {
     const position = doc.positionAt(text.indexOf(marker));
     const result = await provide('CompletionItem', doc, position);
@@ -95,6 +96,18 @@ async function tickets() {
     assert.equal(definitions.length, 1);
     assert.equal(definitions[0].uri.toString(), doc.uri.toString());
     assert.equal(doc.offsetAt(definitions[0].range.start), text.indexOf(field));
+
+    const name = field.split(':')[0];
+    const range = new vscode.Range(position, position.translate(0, name.length));
+    assert.ok(await editor.edit(edit => edit.replace(range, typo)));
+    const issues = await expectErrors(doc, true);
+    assert.equal(issues.length, 1);
+    assert.ok(issues[0].range.start.isEqual(position));
+    assert.equal(doc.getText(issues[0].range), typo);
+    assert.ok(issues[0].message.includes('Did you mean `' + name + '`?'));
+    assert.ok(await editor.edit(edit => edit.replace(issues[0].range, name)));
+    assert.equal(doc.getText(), text);
+    await expectErrors(doc, false);
   }
 }
 

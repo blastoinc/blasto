@@ -1,6 +1,7 @@
 //! Editor lookups also need to work with a half-written declaration or import.
 mod fields;
 mod members;
+pub(super) use fields::field_spelling;
 
 use super::{file_path, file_uri, range};
 use crate::{frontend, modules, packages};
