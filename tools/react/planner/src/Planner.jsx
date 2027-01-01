@@ -7,7 +7,6 @@ export function Planner() {
   return (
     <main>
       <h1>Plan a group visit</h1>
-      <p>Tickets cost $4 each.</p>
       <label>Group
         <input value={group} onChange={event => setGroup(event.target.value)} />
       </label>

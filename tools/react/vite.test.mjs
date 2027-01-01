@@ -4,15 +4,77 @@ import { cpSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync }
 import { basename, join } from 'node:path'
 import test from 'node:test'
 import { inBrowsers } from './browsers.mjs'
-import { build } from 'vite'
+import { build, createServer } from 'vite'
 
-test('build and render JSX and TSX against fresh Blasto declarations', { timeout: 240000 }, async t => {
+function copyPlanner(t) {
   const root = mkdtempSync(join(import.meta.dirname, '.test-vite-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   cpSync('planner', root, {
     recursive: true,
     filter: path => !['dist', 'node_modules'].includes(basename(path)) && !path.endsWith('.d.blasto.ts'),
   })
+  return root
+}
+
+test('refresh ticket prices on save without replacing the form', { timeout: 300000 }, async t => {
+  await inBrowsers(t, async page => {
+    const root = copyPlanner(t)
+    const entry = join(root, 'src/tickets.blasto')
+    const source = readFileSync(entry, 'utf8')
+    const helper = join(root, 'src/price.blasto')
+    const setPrice = value => writeFileSync(helper,
+      `export function price(): u32 { return ${value}; }\n`)
+    setPrice(6)
+    const server = await createServer({
+      root, logLevel: 'silent', cacheDir: join(root, 'node_modules/.vite'),
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    try {
+      await server.listen()
+      page.setDefaultTimeout(60000)
+      await page.goto(server.resolvedUrls.local[0])
+      await page.getByText('Lunch: $12').waitFor()
+      const group = page.getByRole('textbox')
+      const count = page.getByRole('spinbutton')
+      await group.fill('Tea')
+      await count.fill('5')
+      await page.getByText('Tea: $20').waitFor()
+      await page.evaluate(() => { window.originalForm = document.querySelector('main') })
+
+      async function expectPrice(one) {
+        await page.getByText(`Tea: $${one * 5}`, { exact: true }).waitFor()
+        await page.getByText(`One ticket costs $${one}.`, { exact: true }).waitFor()
+        assert.equal(await group.inputValue(), 'Tea')
+        assert.equal(await count.inputValue(), '5')
+        assert.equal(await page.evaluate(() => window.originalForm === document.querySelector('main')), true)
+      }
+
+      writeFileSync(entry, source.replace('* 4', '* 5').replace('=== 12', '=== 15'))
+      await expectPrice(5)
+      assert.equal(await count.evaluate(input => input === document.activeElement), true)
+
+      writeFileSync(entry, `import { price } from "./price.blasto";
+export function total(count: u8): u32 { return u32(count) * price(); }
+function main(): void { console.log(total(3)); }
+`)
+      await expectPrice(6)
+      setPrice('missing')
+      await page.locator('vite-error-overlay').waitFor({ state: 'attached' })
+      assert.equal(await page.locator('output').textContent(), 'Tea: $30')
+      setPrice(7)
+      await expectPrice(7)
+      await count.fill('256')
+      await page.getByRole('alert').waitFor()
+      await count.fill('3')
+      await page.getByText('Tea: $21').waitFor()
+    } finally {
+      await server.close()
+    }
+  })
+})
+
+test('build and render JSX and TSX against fresh Blasto declarations', { timeout: 240000 }, async t => {
+  const root = copyPlanner(t)
   const bundle = options => build({ root, base: '/tickets/', logLevel: 'silent', ...options })
   await assert.rejects(bundle({ build: { ssr: 'src/Price.tsx' } }), /client build only/)
   const read = file => readFileSync(join(root, file), 'utf8')
