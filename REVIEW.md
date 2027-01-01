@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a budget after packing
+
+The [shop](examples/calendar-money/main.blasto) leaves USD 1.37 from USD 5 after packing 1.25 kg of apples. The [budget command](examples/calendar-money/budget.blasto) also accepts two amounts directly. [Money](examples/calendar-money/money.blasto) keeps the currency and [decimal subtraction](examples/calendar-money/decimal.blasto) widens both inputs before subtracting. Even the smallest amount minus itself gives zero.
+
+The [comparison](examples/calendar-money/check.py) checks 72 balances and errors against Python on native, WASI and browser Wasm under Node. Chromium, Firefox and Playwright WebKit on Linux each matched integer arithmetic on 20,529 pairs and rejected 66 invalid inputs. The [shop rules](examples/calendar-money/shop.blastospec) cover two decimal places and three currencies. There is no conversion between currencies.
+
 ## Count several guest lists together
 
 Pick two lists in the [guest counter](tools/browser-dom/README.md#count-several-guest-lists). A final name without a line break stays separate from the next file’s first name. The [browser adapter](tools/browser-dom/index.mjs) checks the count and combined bytes before reading. It decodes each file separately and passes a list of strings to [Blasto](tools/browser-dom/example/guests.blasto) in selection order.

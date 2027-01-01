@@ -1,0 +1,46 @@
+import { readDecimal } from "./decimal.blasto";
+import { Money, subtractMoney, moneyText } from "./money.blasto";
+
+export interface Balance {
+    balance: string;
+    error: string;
+}
+
+/// Subtract the ticket from the budget. A negative result shows the shortfall.
+export function remainingBudget(currency: string, budget: string, ticketCurrency: string, ticket: string): Balance {
+    match (readDecimal(budget)) {
+        Result.Err(reason) => { return { balance: "", error: reason }; }
+        Result.Ok(amount) => {
+            const available: Money = { currency: currency, amount: amount };
+            const result: Result<Money, string> = match (readDecimal(ticket)) {
+                Result.Err(reason) => Result.Err(reason),
+                Result.Ok(cost) => subtractMoney(available, { currency: ticketCurrency, amount: cost }),
+            };
+            return match (result) {
+                Result.Ok(value) => { balance: moneyText(value), error: "" },
+                Result.Err(reason) => { balance: "", error: reason },
+            };
+        }
+    }
+}
+
+test(remainingBudget("USD", "5", "USD", "3.63").balance === "USD 1.37");
+test(remainingBudget("EUR", "3", "EUR", "3.63").balance === "EUR -0.63");
+test(remainingBudget("GBP", "5", "GBP", "-3.63").balance === "GBP 8.63");
+test(remainingBudget("USD", "-0", "USD", "0").balance === "USD 0.00");
+test(remainingBudget("USD", "", "USD", "1").error === "Invalid decimal.");
+test(remainingBudget("USD", "5", "USD", "1.005").error === "Invalid decimal.");
+test(remainingBudget("USD", "5", "GBP", "3.63").error === "Different currencies.");
+test(remainingBudget("JPY", "5", "JPY", "1").error === "Unsupported currency.");
+test(remainingBudget("EUR", "21474836.47", "EUR", "-0.01").error === "Decimal out of range.");
+
+function main(currency: string, budget: string, ticketCurrency: string, ticket: string): void {
+    const result = remainingBudget(currency, budget, ticketCurrency, ticket);
+    match (result.error) {
+        "" => { console.log(result.balance); }
+        "Invalid decimal." => { fail("Invalid decimal."); }
+        "Decimal out of range." => { fail("Decimal out of range."); }
+        "Different currencies." => { fail("Different currencies."); }
+        _ => { fail("Unsupported currency."); }
+    }
+}

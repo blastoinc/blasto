@@ -1,6 +1,6 @@
 import { CalendarDate, ClockTime, Moment, addMinutes, momentText } from "./calendar.blasto";
 import { Decimal, readDecimal } from "./decimal.blasto";
-import { Money, addMoney, lineTotal, pricePerKg, moneyText } from "./money.blasto";
+import { Money, addMoney, subtractMoney, lineTotal, pricePerKg, moneyText } from "./money.blasto";
 
 /// Apples cost USD 2.50 per kilogram. Add USD 0.50 for packing.
 function price(weight: Decimal): Result<Money, string> {
@@ -50,6 +50,22 @@ function appleRate(cents: i32, weight: i32): string {
     };
 }
 
+/// Compare the packed order with the shopper's budget in cents.
+function afterOrder(cents: i32, weight: Decimal): string {
+    const budget: Money = { currency: "USD", amount: { units: cents } };
+    const balance: Result<Money, string> = match (price(weight)) {
+        Result.Ok(total) => subtractMoney(budget, total),
+        Result.Err(reason) => Result.Err(reason),
+    };
+    return match (balance) {
+        Result.Ok(value) => moneyText(value),
+        Result.Err(reason) => reason,
+    };
+}
+
+test(afterOrder(500, { units: 125 }) === "USD 1.37");
+test(afterOrder(500, { units: 200 }) === "USD -0.50");
+test(afterOrder(500, { units: 0 }) === "Choose a positive weight.");
 test(appleRate(313, 125) === "USD 2.50");
 test(ticket(order(2028, 2, 29, 23, 45, "1.25")) === "USD 3.63 | Pickup 2028-03-01 00:20");
 test(ticket(order(2026, 12, 31, 23, 25, "2")) === "USD 5.50 | Pickup 2027-01-01 00:00");

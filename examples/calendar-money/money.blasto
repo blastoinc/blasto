@@ -1,4 +1,4 @@
-import { Decimal, addDecimal, multiplyDecimal, divideDecimal, decimalText } from "./decimal.blasto";
+import { Decimal, addDecimal, subtractDecimal, multiplyDecimal, divideDecimal, decimalText } from "./decimal.blasto";
 
 export interface Money {
     currency: string;
@@ -25,6 +25,17 @@ export function addMoney(left: Money, right: Money): Result<Money, string> {
     }
     return match (addDecimal(left.amount, right.amount)) {
         Result.Ok(total) => inCurrency(left.currency, total),
+        Result.Err(reason) => Result.Err(reason),
+    };
+}
+
+/// Subtract a cost in the same currency. A refund increases the balance.
+export function subtractMoney(left: Money, right: Money): Result<Money, string> {
+    if (left.currency !== right.currency) {
+        return Result.Err("Different currencies.");
+    }
+    return match (subtractDecimal(left.amount, right.amount)) {
+        Result.Ok(balance) => inCurrency(left.currency, balance),
         Result.Err(reason) => Result.Err(reason),
     };
 }
