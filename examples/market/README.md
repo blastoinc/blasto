@@ -48,3 +48,5 @@ node examples/market/check.mjs
 Expect three Blasto tests to pass. [The runner](check.mjs) checks all six quantities in native and WASI commands, a local Worker and the browser WebAssembly module. For three bags the Worker answers `GET /apples?bags=3` with `{"cents":375}` and the browser call `apples(3)` gives `375`.
 
 The browser exposes only `apples`. It uses `subtotal` internally. The runner checks that the unused `pickup` helper’s message stays out of both browser files. No deployment or AI service is involved.
+
+To see how long a customer might wait for the calculation, [time the first price on a new page](../../benchmarks/market/README.md#time-the-first-price-on-a-new-page). This local test leaves out network delays and drawing the answer.

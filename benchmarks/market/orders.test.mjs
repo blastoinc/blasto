@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { timeOrders } from './orders.mjs'
+import { firstPrice, timePages } from './startup.mjs'
 
 const cents = [125, 250, 375, 500, 625, 750]
 function apples(bags) {
@@ -46,5 +47,64 @@ test('a missing bound, another exception or a stalled clock invalidates the run'
   assert.throws(() => timeOrders(() => { throw new TypeError('broken') }, cents), /broken/)
   for (const value of [0, NaN, Infinity]) {
     assert.throws(() => timeOrders(apples, cents, () => value), /Cannot time/)
+  }
+})
+
+test('read the page clock around import, load and the first call', async () => {
+  let time = 1
+  const adapter = async () => {
+    await Promise.resolve()
+    time += 3
+    return { Blasto: { async load() {
+      await Promise.resolve()
+      time += 8
+      return { apples(bags) {
+        time++
+        return apples(bags)
+      } }
+    } } }
+  }
+  assert.deepEqual(await firstPrice(3, adapter, () => time),
+    { price: 375, start: 1, imported: 4, loaded: 12, end: 13 })
+  await assert.rejects(firstPrice(3, async () => {
+    throw new Error('missing adapter')
+  }), /missing adapter/)
+})
+
+test('discard one pass and keep four passes in page order, including short calls', async () => {
+  let count = 0
+  const result = await timePages(bags => {
+    assert.equal(bags, 1 + count % 6)
+    const end = 30 - count++
+    return { price: apples(bags), start: 0, imported: 1, loaded: end, end }
+  }, cents)
+  assert.equal(count, 30)
+  assert.equal(result.warmup_pages, 6)
+  assert.equal(result.median_ms, 12.5)
+  assert.deepEqual(result.samples, Array.from({ length: 24 }, (_, i) => ({
+    bags: 1 + i % 6, cents: cents[i % 6], page_ms: 0, import_ms: 1,
+    load_ms: 23 - i, call_ms: 0, total_ms: 24 - i,
+  })))
+})
+
+test('stop on a wrong first price even on a warm-up page or the final page', async () => {
+  for (const wrong of [1, 30]) {
+    let count = 0
+    await assert.rejects(timePages(bags => ({
+      price: apples(bags) + Number(++count === wrong), start: 1, imported: 2, loaded: 3, end: 4,
+    }), cents), /Wrong first price/)
+    assert.equal(count, wrong)
+  }
+})
+
+test('reject missing prices and invalid page clocks', async () => {
+  await assert.rejects(timePages(apples, []), /six prices/)
+  for (const [start, imported, loaded, end] of [
+    [-1, 1, 2, 3], [2, 1, 2, 3], [1, 2, 1, 3], [1, 2, 3, 2],
+    [0, 0, 0, 0], [0, NaN, 1, 2], [1, 2, 3, Infinity],
+  ]) {
+    await assert.rejects(timePages(bags => ({
+      price: apples(bags), start, imported, loaded, end,
+    }), cents), /Invalid page timing/)
   }
 })

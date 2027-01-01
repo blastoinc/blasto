@@ -80,7 +80,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blasto", type=Path, default=ROOT / ("target/release/blasto" + EXE))
     parser.add_argument("--browsers", action="store_true",
-                        help="also compare the loaded browser API in Node, Chromium, Firefox and WebKit")
+                        help="also time loaded calls in Node and three browsers, plus first prices on fresh pages")
     args = parser.parse_args()
     cli = args.blasto.resolve()
     cpu = platform.processor()
@@ -97,9 +97,15 @@ if __name__ == "__main__":
         report = {"host": host, "profile": "release", "cents": ORDERS, "targets": results}
         if args.browsers:
             # This child starts three engines in sequence. Leave room for slower hosts.
-            engines, _ = run(["node", HERE / "browsers.mjs", bundle, json.dumps(ORDERS)], timeout=300)
+            output, _ = run(["node", HERE / "browsers.mjs", bundle, json.dumps(ORDERS)], timeout=420)
+            engines = json.loads(output)
+            digest = hashlib.sha256((bundle / "program.wasm").read_bytes()).hexdigest()
             report["loaded_browser"] = {
-                "wasm_sha256": hashlib.sha256((bundle / "program.wasm").read_bytes()).hexdigest(),
-                "engines": json.loads(engines),
+                "wasm_sha256": digest,
+                "engines": engines["loaded"],
+            }
+            report["page_startup"] = {
+                "wasm_sha256": digest,
+                "engines": engines["startup"],
             }
     print(json.dumps(report, indent=2))

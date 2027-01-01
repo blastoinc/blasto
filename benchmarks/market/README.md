@@ -45,7 +45,7 @@ node benchmarks/market/orders.test.mjs
 python3 -I benchmarks/market/run.py --browsers > target/market-browsers.json
 ```
 
-The run uses the installed tools. It loads the page and its three assets from local files through Playwright. No web server is needed. Set `CHROMIUM_PATH`, `FIREFOX_PATH` or `WEBKIT_PATH` for [compatible executables](../../examples/frameworks/compat/README.md#run-the-browser-checks). A missing engine or wrong price stops the whole run. WebKit here does not establish Safari or iPhone performance.
+The run uses the installed tools. It loads each page and its assets from local files through Playwright. No web server is needed. Set `CHROMIUM_PATH`, `FIREFOX_PATH` or `WEBKIT_PATH` for [compatible executables](../../examples/frameworks/compat/README.md#run-the-browser-checks). A missing engine or wrong price stops the whole run. WebKit here does not establish Safari or iPhone performance.
 
 Look under `loaded_browser` for the Wasm digest, engine versions and timings. Each host runs the [same loop](orders.mjs).
 
@@ -67,3 +67,32 @@ Each cell is the median time per checked order in milliseconds. Both runs used t
 | Playwright WebKit 27.2 | 2.655 | 2.537 |
 
 Firefox took less time than Chromium in the first run. Chromium took less time in the second. A single run on this machine cannot predict the faster browser for a customer.
+
+## Time the first price on a new page
+
+How soon can the page calculate 375 cents for three bags? The same `--browsers` run also reports `page_startup`. Each [browser](browsers.mjs) stays open after the loaded calls. Each order gets a new page in its own browser context. Playwright serves the files from memory with the HTTP cache disabled.
+
+For each browser, try one through six bags once to warm up, then repeat four times. Check all 30 prices. Keep the 24 timed orders in sequence under `samples`, with `bags` and `cents` for each. The median of their total times is `median_ms`.
+
+The [page clock](startup.mjs) starts at navigation. Each sample breaks `total_ms` into four parts.
+
+| Field | What happens |
+| --- | --- |
+| `page_ms` | Read the page and start the measurement script. |
+| `import_ms` | Import the generated browser adapter. |
+| `load_ms` | Run `Blasto.load()`, including fetching and compiling the local Wasm. |
+| `call_ms` | Call `apples` once and get the answer. |
+
+A short step can take less than one clock tick and read zero. The [checks](orders.test.mjs) reject a clock that goes backwards or gives zero for the whole order. The total includes local request handling. It excludes launching the browser, creating the context, sending the answer back to the test and drawing a price on screen. A fresh page can still benefit from a running browser and system caches.
+
+### Two local runs on fresh pages
+
+Each cell is the median time from navigation to the first answer on a shared Linux x86-64 host with an Intel Xeon Platinum 8573C. Both runs used the market source at `16b11f2`, Rust 1.88.0, Node 24.22.3 and Playwright 1.66.1. The Wasm digest began with `c62e5efc49c8`.
+
+| Browser | Run 1 (ms) | Run 2 (ms) |
+| --- | ---: | ---: |
+| Chromium 156.0.8078.79 | 80.3 | 75.4 |
+| Firefox 162.0.1 | 77.5 | 73.0 |
+| Playwright WebKit 27.2 | 29.0 | 27.0 |
+
+All 180 pages returned the expected price. Use these results as a local baseline. A customer loading the files over a mobile connection can see different times.

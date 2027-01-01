@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Time the first price on a new page
+
+Three bags cost 375 cents on a [fresh page](benchmarks/market/README.md#time-the-first-price-on-a-new-page). The optional [market run](benchmarks/market/run.py) keeps the existing loaded measurements and adds the time from navigation through one correct answer. The browser stays open. Every page gets a separate context. The [clock](benchmarks/market/startup.mjs) runs inside the page so returning the answer to Playwright adds no time to the order.
+
+Across two local runs, Chromium, Firefox and Playwright WebKit returned the expected price on all 180 pages. The 144 timed orders exclude the first six per browser per run. Each timing matched the sum of the four steps and each median matched the raw samples. [Tests](benchmarks/market/orders.test.mjs) also check bad prices, clock errors and a missing adapter. Files came from memory. Measure browser launch, network delays and drawing the answer separately on real customer devices.
+
 ## Find the deadline for an apple order
 
 For a [pickup at 00:20 on March 1](examples/calendar-money/README.md#work-back-from-pickup), order by 23:45 on leap day in 2028. The new [datetime-local binding](tools/browser-dom/README.md#read-a-date-and-time-together) sends one string to Blasto. It preserves the browser's normalized value, including seconds when the control allows them. The [shop](examples/calendar-money/form.blasto) accepts whole minutes and subtracts 35. Both answers reset together. No order is placed.
