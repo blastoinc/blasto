@@ -37,7 +37,7 @@ impl Index {
         if !uri.ends_with(".blasto") || text.len() > modules::MAX_FILE as usize {
             return None;
         }
-        let project = open_project(&path, text, &server.documents, true).ok()?;
+        let project = open_project(&path, text, &server.documents, true, |_| {}).ok()?;
         let code = frontend::translate_map(&project).ok()?;
         // Never offer an edit at a synthetic or stale source location.
         let spelled = |name: &str, at: usize| project.source.get(at..at + name.len()) == Some(name);

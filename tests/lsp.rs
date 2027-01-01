@@ -77,14 +77,18 @@ impl Server {
     }
 
     fn diagnostics(&mut self, method: &str, params: Value) -> Value {
-        let uri = &params["textDocument"]["uri"];
+        let uri = params["textDocument"]["uri"].as_str().unwrap();
         self.send(json!({"jsonrpc":"2.0","method":method,"params":params}));
+        self.published(uri)
+    }
+
+    fn published(&self, uri: &str) -> Value {
         let message = self.receive();
         assert_eq!(
             message["method"], "textDocument/publishDiagnostics",
             "{message}"
         );
-        assert_eq!(message["params"]["uri"], *uri);
+        assert_eq!(message["params"]["uri"], uri);
         message["params"]["diagnostics"].clone()
     }
 }
@@ -642,7 +646,7 @@ fn nested_load_errors_point_to_the_import_that_started_the_lookup() {
         .unwrap()
         .contains("bill.blasto"));
 
-    // Recheck the entry against an unsaved repair. Neither file has been saved by the server.
+    // Repair the helper without touching the entry, then discard the unsaved repair.
     let change = |path: &Path, text: &str| {
         json!({
             "textDocument":{"uri":file_uri(path),"version":2},"contentChanges":[{"text":text}]
@@ -653,12 +657,102 @@ fn nested_load_errors_point_to_the_import_that_started_the_lookup() {
         server.diagnostics("textDocument/didChange", change(&bill, fixed)),
         json!([])
     );
-    assert_eq!(
-        server.diagnostics("textDocument/didChange", change(&main, text)),
-        json!([])
+    assert_eq!(server.published(&file_uri(&main)), json!([]));
+    server.diagnostics(
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":file_uri(&bill)}}),
     );
+    assert_eq!(server.published(&file_uri(&main)), errors);
     assert_eq!(fs::read_to_string(&bill).unwrap(), broken);
     assert!(!dir.join("blasto.lock").exists());
+}
+
+#[test]
+fn opening_a_missing_helper_refreshes_only_open_importers_with_changed_diagnostics() {
+    let app = PackageApp::new();
+    let dir = app.root.join("app");
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    let first = file_uri(&dir.join("first.blasto"));
+    let second = file_uri(&dir.join("second.blasto"));
+    let price = file_uri(&dir.join("price.blasto"));
+    let open = |uri: &str, text: &str| json!({"textDocument":{"uri":uri,"text":text,"version":1,"languageId":"blasto"}});
+    let entry = "import { price } from \"./price.blasto\";\nfunction main(): void { console.log(price()); }";
+    let fixed = "export function price(): u32 { return 6; }";
+    for uri in [&second, &first] {
+        let errors = server.diagnostics("textDocument/didOpen", open(uri, entry));
+        assert!(errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("cannot load price.blasto"));
+    }
+    assert_eq!(
+        server.diagnostics("textDocument/didOpen", open(&price, fixed)),
+        json!([])
+    );
+    assert_eq!(server.published(&first), json!([]));
+    assert_eq!(server.published(&second), json!([]));
+    // No duplicate publication on save, and closing an importer drops its subscription.
+    server.diagnostics(
+        "textDocument/didSave",
+        json!({"textDocument":{"uri":price},"text":fixed}),
+    );
+    server.diagnostics(
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":first}}),
+    );
+    let broken = "export function price(): u32 { return ; }";
+    server.diagnostics(
+        "textDocument/didSave",
+        json!({"textDocument":{"uri":price},"text":broken}),
+    );
+    let errors = server.published(&second);
+    assert!(
+        errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("price.blasto"),
+        "{errors}"
+    );
+    server.request(2, "shutdown", Value::Null);
+}
+
+#[test]
+fn refreshing_an_importer_does_not_fetch_a_newly_reachable_package() {
+    let app = PackageApp::new();
+    let dir = app.root.join("app");
+    let main = file_uri(&dir.join("main.blasto"));
+    let fee = file_uri(&dir.join("fee.blasto"));
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    let source = concat!(
+        "import { fee } from \"./fee.blasto\";\n",
+        "import { price } from \"pkg:acme/prices@v1\";\n",
+        "function main(): void { console.log(price() + fee()); }"
+    );
+    let errors = server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":main,"text":source,"version":1,"languageId":"blasto"}}),
+    );
+    assert!(errors[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("cannot load fee.blasto"));
+    open_program(
+        &mut server,
+        &fee,
+        "export function fee(): u32 { return 2; }",
+    );
+    let errors = server.published(&main);
+    assert!(
+        errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("not in the lockfile"),
+        "{errors}"
+    );
+    assert!(!dir.join("blasto.lock").exists());
+    assert_eq!(fs::read_dir(app.root.join("cache")).unwrap().count(), 0);
 }
 
 #[test]
