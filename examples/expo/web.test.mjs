@@ -42,6 +42,19 @@ try {
     const choose = name => touch ? button(name).tap() : button(name).press('Enter')
     const visible = text => page.getByText(text, { exact: true }).waitFor()
     const party = count => count === 1 ? '1 guest' : count + ' guests'
+    const message = 'OpenTable would confirm your reservation. This preview makes no booking.'
+    async function checkPreview(open) {
+      const toggle = button(open ? 'Close preview' : 'Reserve')
+      await toggle.waitFor()
+      assert.equal(await toggle.getAttribute('aria-expanded'), String(open))
+      assert.equal(await toggle.getAttribute('aria-controls'), open ? 'booking-preview' : null)
+      if (open) {
+        await visible(message)
+        assert.equal(await page.locator('#booking-preview').textContent(), message)
+      } else {
+        assert.equal(await page.getByText(message).count(), 0)
+      }
+    }
     async function checkChoices(day, guests, link) {
       const active = page.getByRole('button', { pressed: true })
       const inactive = page.locator('[aria-pressed="false"]')
@@ -56,27 +69,31 @@ try {
     await visible('$16')
     await checkChoices('Tonight', 2, 'Verified')
     await page.context().setOffline(true)
+    await checkPreview(false)
     await choose('Reserve')
-    await visible('OpenTable would confirm your reservation. This preview makes no booking.')
+    await checkPreview(true)
     await choose('6 guests')
     await checkChoices('Tonight', 6, 'Verified')
-    await button('Reserve').waitFor()
+    await checkPreview(false)
     await choose('Reserve')
-    await button('Close preview').waitFor()
+    await checkPreview(true)
     await choose('Tomorrow')
     await visible('Wild mushrooms')
     await visible('$18')
     await visible('Dinner · 5 – 10 pm')
     await checkChoices('Tomorrow', 6, 'Verified')
-    assert.equal(await button('Close preview').count(), 0)
+    await checkPreview(false)
     for (const label of ['Changed', 'Removed', 'Missing']) {
       await choose('Verified')
+      await checkPreview(false)
       await choose('Reserve')
+      await checkPreview(true)
       await choose(label)
       await visible('Booking link unavailable')
       await checkChoices('Tomorrow', 6, label)
       assert.equal(await button('Reserve').count(), 0)
       assert.equal(await button('Close preview').count(), 0)
+      assert.equal(await page.getByText(message).count(), 0)
       await visible('Wild mushrooms')
     }
     for (const day of ['Tomorrow', 'Tonight']) {
@@ -90,9 +107,14 @@ try {
     await choose('Verified')
     await visible('Charred asparagus')
     await visible('$16')
+    await checkPreview(false)
     await choose('Reserve')
-    await choose('Close preview')
-    await button('Reserve').waitFor()
+    await checkPreview(true)
+    // Space closes the same focused button that Enter opened.
+    if (touch) await choose('Close preview')
+    else await page.keyboard.press('Space')
+    await checkPreview(false)
+    if (!touch) assert.ok(await button('Reserve').evaluate(node => node === document.activeElement))
     await checkChoices('Tonight', 6, 'Verified')
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
     assert.deepEqual(errors, [])

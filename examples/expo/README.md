@@ -38,16 +38,22 @@ Edit tomorrow's side in `menu.blasto` and run `npm run menu` again to refresh an
 
 This approach works for a small, fixed set of inputs. Blasto runs on the build computer. The phone reads the results without a WebAssembly runtime or a local API. A live reservation system would still need to verify each current destination and confirm bookings with the provider.
 
+## Open and close the booking preview
+
+With **Verified** selected, focus **Reserve** and press Enter in a browser. The button changes to **Close preview** and reports that it’s expanded. The message explains that no booking was made. Press Space to close it. Focus stays on **Reserve**, which reports that it’s collapsed. The button points to the message with `aria-controls` only while the message is on screen.
+
+On a phone, try the same steps with VoiceOver or TalkBack. Listen for the button’s name and expanded state before and after each double tap. With the message open, choose another party size. Check that the message disappears and **Reserve** is collapsed again. Choose **Missing** and check that the button is gone.
+
 ## Check all three exports
 
-From `examples/expo` with `BLASTO` set, run the host checks alone using `npm test`. They check the [dinner examples](../../spec/examples/dinner.blastospec) and compare all 12 prices with each of the four [link states](../../spec/website/growth-reserve.blastospec). The build below runs those checks before exporting to `dist/`. It [checks each Hermes bundle](bundles.mjs) for the restaurant name, both menus, subtotals, hours and link labels.
+From `examples/expo` with `BLASTO` set, run the host checks alone using `npm test`. They check the [dinner examples](../../spec/examples/dinner.blastospec) and compare all 12 prices with each of the four [link states](../../spec/website/growth-reserve.blastospec). The build below runs those checks before exporting to `dist/`. It [checks each Hermes bundle](bundles.mjs) for the restaurant name, both menus, subtotals, hours, link labels and booking preview text.
 
 ```sh
 npm run build
 CHROMIUM_PATH=/usr/bin/chromium npm run test:web
 ```
 
-Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries simulated touch at 320 pixels and keyboard controls at 1024 pixels. It checks the three pressed choices, every food subtotal and whether the booking button is available.
+Point `CHROMIUM_PATH` at your installed Chromium executable or omit it if Playwright already has its browser installed. The [browser test](web.test.mjs) serves only files from the export, switches the browser offline and tries simulated touch at 320 pixels and keyboard controls at 1024 pixels. It checks the three pressed choices, every food subtotal, booking button availability, expanded state and keyboard focus.
 
 To check the same export in Firefox and Playwright WebKit, use these commands in the same folder.
 

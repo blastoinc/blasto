@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Tell guests when the booking preview is open
+
+The [Expo menu](examples/expo/README.md#open-and-close-the-booking-preview) changed the button label without exposing the expanded state. The [screen](examples/expo/index.js) now takes that state from the same [menu rule](examples/expo/preview.mjs) that shows the explanation. On the web, the button points to the explanation only while it’s visible.
+
+The [browser test](examples/expo/web.test.mjs) checks keyboard focus, opening and closing the preview, and changing the day, party size or booking link. The [Hermes checks](examples/expo/bundles.mjs) look for the explanation and its identifier in both native exports. VoiceOver and TalkBack still need checks on devices. The preview makes no booking.
+
 ## Read a booking confirmation before reserving the table
 
 The [pottery studio](examples/booking/README.md#why-read-the-receipt-before-replying) could send HTTP 201 when SQLite skipped the receipt insert or assigned a number that JavaScript could round. The [worker](examples/booking/worker.mts) now reads the receipt using the same lookup and decoder as a retry. A missing receipt, an unsafe integer or a different slot stops the transaction. The guest gets HTTP 503 and the new claim rolls back.
