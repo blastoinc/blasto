@@ -3,6 +3,7 @@ type Source<T> =
   | (bigint extends T ? { kind: 'bigint', id: string } : never)
   | (string extends T ? { kind: 'text' | 'search' | 'email' | 'url' | 'tel' | 'date' | 'time' | 'datetime-local' | 'select' | 'radio', id: string } : never)
   | (string extends T ? { kind: 'fileText', id: string, maxBytes: number } : never)
+  | (string[] extends T ? { kind: 'fileTexts', id: string, maxFiles: number, maxBytes: number } : never)
   | (string[] extends T ? { kind: 'selected' | 'checkboxes', id: string } : never)
   | (boolean extends T ? { kind: 'checked', id: string } | { kind: 'media', query: string } : never)
 

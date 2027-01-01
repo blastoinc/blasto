@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 10,
+  "revision": 11,
   "purpose": "Count guests, plan a tour, schedule a pickup and search a drink menu with typed form controls on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
@@ -13,6 +13,8 @@
     "rules": ["Keep number and range controls as JavaScript numbers. Use an explicit bigint binding for 64-bit inputs."]
   },
   "invariants": [
+    { "id": "file-texts", "rule": "Bind fileTexts to an enabled multiple file input. Require integer maxFiles from 1 to 16 and integer maxBytes from 1 to 1048576 for the entire selection. Before reading, check all controls, a nonempty selection, the file count and the combined size including byte order marks. Decode each file separately as strict UTF-8, removing its initial byte order mark. Preserve empty files and selection order in one list of strings. Skip the whole calculation on a failed read, invalid text or a changed selection. Ignore stale results after refresh, reset or disposal.", "severity": "must" },
+    { "id": "guest-files", "rule": "Count guests in up to three lists totaling at most 1000 bytes on the device. Start each list on a new line. Keep repeated names. Reset this picker independently of the single list.", "severity": "must" },
     { "id": "file-text", "rule": "Bind fileText to a single file input with maxBytes from 1 to 1048576 inclusive. Require a whole number. Check the controls and each file size before reading. Require one selected file per enabled picker. Skip the calculation for disabled pickers, failed reads and invalid UTF-8. Strip an initial UTF-8 byte order mark. Keep other text unchanged. Ignore stale reads before calling the helper and stale results after it returns.", "severity": "must" },
     { "id": "guest-file", "rule": "Count one guest for every nonblank line of the selected UTF-8 text file on the device. Count repeated names. Show 0 guests for an empty file. Accept at most 1000 bytes and restore the prompt after reset.", "severity": "must" },
     { "id": "text-controls", "rule": "Match search, email, url and tel bindings to inputs of the same type. Pass the browser value as one string on input, refresh and reset, including an empty string for a valid optional field. Skip invalid values. Keep the text binding limited to text inputs and textareas.", "severity": "must" },

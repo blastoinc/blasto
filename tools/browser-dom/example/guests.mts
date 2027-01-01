@@ -10,7 +10,15 @@ try {
     pending: 'Counting…',
     invalid: 'Choose a UTF-8 list up to 1,000 bytes.',
   })
+  bindOutput({
+    calculate: tour.groupCount,
+    inputs: [{ kind: 'fileTexts', id: 'lists', maxFiles: 3, maxBytes: 1000 }],
+    output: 'total',
+    pending: 'Counting…',
+    invalid: 'Choose up to three UTF-8 lists totaling at most 1,000 bytes.',
+  })
 } catch {
-  const output = document.querySelector<HTMLOutputElement>('#count')
-  if (output) output.value = 'Could not load the guest counter.'
+  for (const output of document.querySelectorAll('output')) {
+    output.value = 'Could not load the guest counter.'
+  }
 }

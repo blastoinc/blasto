@@ -1,4 +1,9 @@
-function source({ kind, id, query, maxBytes }) {
+async function readText(file) {
+  const bytes = await file.arrayBuffer()
+  return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+}
+
+function source({ kind, id, query, maxBytes, maxFiles }) {
   if (kind === 'media') {
     if (typeof query !== 'string' || !query.trim()) throw new TypeError('Expected a media query')
     const media = window.matchMedia(query)
@@ -10,20 +15,33 @@ function source({ kind, id, query, maxBytes }) {
   if (kind === 'number' && input && ['number', 'range'].includes(target.type)) {
     return { target, event: 'input', read: () => target.valueAsNumber }
   }
-  if (kind === 'fileText' && input && target.type === 'file' && !target.multiple) {
+  const multiple = kind === 'fileTexts'
+  if ((kind === 'fileText' || multiple) && input && target.type === 'file' && target.multiple === multiple) {
+    const limit = multiple ? maxFiles : 1
+    if (!Number.isInteger(limit) || limit < 1 || limit > 16) {
+      throw new TypeError('Expected a limit of 1 to 16 files')
+    }
     if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 1048576) {
       throw new TypeError('Expected a file limit of 1 to 1048576 bytes')
     }
     return {
       target, event: 'change',
       read() {
-        if (target.matches(':disabled') || target.multiple || target.files?.length !== 1) return undefined
-        const file = target.files[0]
-        return file.size <= maxBytes ? file : undefined
+        if (target.matches(':disabled') || target.multiple !== multiple) return undefined
+        const files = target.files
+        if (!files?.length || files.length > limit) return undefined
+        // Snapshot the bounded selection before any asynchronous reads.
+        const selected = Array.from(files)
+        const bytes = selected.reduce((sum, file) => sum + file.size, 0)
+        return bytes <= maxBytes ? selected : undefined
       },
-      async decode(file) {
-        const bytes = await file.arrayBuffer()
-        return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      decode(files) {
+        // Decode separately so a partial character cannot span files.
+        return multiple ? Promise.all(files.map(readText)) : readText(files[0])
+      },
+      current(files) {
+        const now = this.read()
+        return now?.length === files.length && files.every((file, i) => file === now[i])
       },
     }
   }
@@ -150,7 +168,7 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
         Promise.all(fields.map((field, i) => field.decode ? field.decode(args[i]) : args[i]))
           .then(values => {
             if (signal.aborted || request !== latest) return
-            if (fields.some((field, i) => field.decode && field.read() !== args[i])) return invalid
+            if (fields.some((field, i) => field.decode && !field.current(args[i]))) return invalid
             return run(values)
           }).then(show, () => show(invalid))
         return

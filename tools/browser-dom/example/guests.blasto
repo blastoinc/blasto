@@ -10,6 +10,16 @@ export function guestCount(text: string): string {
     return guests === 1 ? "1 guest" : `${guests} guests`;
 }
 
+/// Start each guest list on a new line, even if the last name has no line break.
+export function groupCount(lists: string[]): string {
+    return guestCount(lists.join("\n"));
+}
+
+test(groupCount(["Mia", "Jo"]) === "2 guests");
+test(groupCount(["Mia\r\nJo", "", "Mia"]) === "3 guests");
+test(groupCount([" \n", "茶"]) === "1 guest");
+test(groupCount(["", ""]) === "0 guests");
+
 test(guestCount("Mia\nJo\n") === "2 guests");
 test(guestCount("Mia\r\nMia\rBo") === "3 guests");
 test(guestCount(" \n茶\n\t") === "1 guest");

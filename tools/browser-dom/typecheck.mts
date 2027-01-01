@@ -56,6 +56,17 @@ bindOutput({ ...options, calculate: (text: string) => text, inputs: [{ kind: 'fi
 // @ts-expect-error File contents are decoded as text.
 bindOutput({ ...options, calculate: (n: number) => n, inputs: [file] })
 
+const lists = { kind: 'fileTexts', id: 'lists', maxBytes: 1000, maxFiles: 3 } as const
+bindOutput({ ...options, calculate: (texts: string[]) => texts.length, inputs: [lists] })
+// @ts-expect-error Each picker needs a file count limit.
+bindOutput({ ...options, calculate: (texts: string[]) => texts.length, inputs: [{ kind: 'fileTexts', id: 'lists', maxBytes: 1000 }] })
+// @ts-expect-error Each picker needs a combined byte limit.
+bindOutput({ ...options, calculate: (texts: string[]) => texts.length, inputs: [{ kind: 'fileTexts', id: 'lists', maxFiles: 3 }] })
+// @ts-expect-error A multiple picker supplies a list even for one file.
+bindOutput({ ...options, calculate: (text: string) => text, inputs: [lists] })
+// @ts-expect-error A single picker supplies a string.
+bindOutput({ ...options, calculate: (texts: string[]) => texts.length, inputs: [file] })
+
 const picnic = { kind: 'checkboxes', id: 'water' } as const
 bindOutput({ ...options, calculate: api.picnic, inputs: [picnic] })
 // @ts-expect-error A group supplies a list, even if only one item is checked.
