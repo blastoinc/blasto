@@ -768,6 +768,8 @@ The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use
 
 ### Build React components with a Blasto calculation
 
+The [React booking hook](tools/react/README.md#check-a-booking-after-a-request) reads the guest count for one day. Change days twice while waiting and ignore both old replies. Check that retrying a missing count keeps the loaded Wasm module and the other planner's answer.
+
 In the source preview, the [React lunch special](examples/react-quote/README.md#choose-a-lunch-special) sends two Boolean fields to the v2 menu. Check all four combinations, retry with the same choices and change one box while a suggestion is pending. The latest dish must stay visible when the old reply arrives.
 
 The React forms [stop waiting after ten seconds](examples/react-quote/README.md#when-the-menu-stops-replying). Hold a quote, drink search and dish suggestion open together. Check focus, preserved entries and independent retries. A late reply must leave a newer result alone.

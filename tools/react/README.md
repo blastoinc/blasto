@@ -112,6 +112,46 @@ Call `preload()` from a client event handler. It returns immediately. Repeated e
 
 Use this option when the visitor is likely to open the planner. The download can finish even if they never open it. To wait until the planner appears, leave off the two preload handlers.
 
+## Check a booking after a request
+
+**Source preview after 0.8.0.** Choose **Today** for four guests and see **One row**. Choose **Tomorrow** for five guests and see **Two rows**. If today's count arrives late, the planner keeps tomorrow's answer.
+
+Follow [Use a prebuilt kit in an app](#use-a-prebuilt-kit-in-an-app). In your local app, serve two small JSON files at the paths below. Each contains just one number. Render `<BookedRows />` from the copied [example](./example.tsx).
+
+| Public path | File contents |
+| --- | --- |
+| `/today.json` | `4` |
+| `/tomorrow.json` | `5` |
+
+The browser reads the count. Blasto calculates the number of rows. Try changing tomorrow's file to `9` and switching back to **Tomorrow**. The page shows **Seating unavailable**. Restore `5` and choose **Try again**. The file is fetched again and the Wasm module stays loaded. The example also stops waiting for the count after eight seconds.
+
+### Make a hook for an asynchronous calculation
+
+Define the hook once outside your components. Here `readGuests(day, signal)` is your JavaScript or npm function. It returns a promise for a checked count from 1 to 8. Pass the signal to the underlying request. The [complete example](./example.tsx) includes the fetch, time limit and validation.
+
+```tsx
+const { createAsyncHook } = createBlasto(Blasto)
+const useBookedRows = createAsyncHook(async (api, day: string, signal) => {
+  const guests = await readGuests(day, signal)
+  return api.seating(guests)
+})
+
+export function RowsForDay({ day }: { day: string }) {
+  const rows = useBookedRows(day)
+  if (rows.status === 'ready') return <output>{rows.value}</output>
+  if (rows.status === 'load-error' || rows.status === 'calculation-error') {
+    return <button onClick={rows.retry}>Try again</button>
+  }
+  return <p>{rows.status === 'loading' ? 'Loading seating…' : 'Checking guests…'}</p>
+}
+```
+
+- Pass one string, number, boolean, bigint or `null`. React compares it with `Object.is`. Use an ID for a record. Calling the hook twice shares the module and gives each call its own calculation.
+- The server and the first client render show `loading`. After the module loads, a client effect starts the calculation. While waiting, the hook returns `calculating`. On success, `ready` includes the resolved `value`.
+- A new input, a [bridge refresh](#refresh-a-price-on-save) or a calculation retry replaces the previous attempt. Each attempt gets a fresh signal. Cleanup aborts it, including on unmount. A late reply or failure is ignored even if the original day is selected again.
+- A `load-error` retries the shared module. A `calculation-error` retries just that hook. Both include `error` and `retry`. Retrying an old calculation after switching days has no effect.
+- Use this for repeatable reads. An abort cannot undo a server change. React can repeat effects, and a Vite refresh can follow an unrelated edit. Keep submissions in event handlers. A synchronous Wasm call still runs on the page thread. For long calculations consider a [Web Worker](../browser-worker/README.md).
+
 ## Connect one module
 
 Define the bridge and components once, outside render functions. Each bridge shares the loaded module across its components.
@@ -141,7 +181,7 @@ export function Availability() {
 ```
 
 - The hook returns `loading` on the server and during initial hydration. The first client subscription starts a single shared load unless `preload()` already started it. A load failure includes an `error` and a `retry()` action. Unmounting removes the subscription. An in-flight fetch can still finish and its result stays cached for the bridge.
-- In the `ready` state the hook exposes `api`. A component calls `calculate` with the current props on every render. Keep it pure, short and synchronous. React may render more than once. Slow calculations block the UI thread. TypeScript rejects an async calculation. If JavaScript returns a promise or an object with a callable `then`, the fallback receives a `calculation-error` immediately. A later promise rejection does not change the display. Start asynchronous work in an event handler or effect and pass the finished value as a prop.
+- In the `ready` state the hook exposes `api`. A component calls `calculate` with the current props on every render. Keep it pure, short and synchronous. React may render more than once. Slow calculations block the UI thread. TypeScript rejects an async calculation. If JavaScript returns a promise or an object with a callable `then`, the fallback receives a `calculation-error` immediately. A later promise rejection does not change the display. For a request, use [an asynchronous hook](#make-a-hook-for-an-asynchronous-calculation) or pass the finished value as a prop.
 - A thrown calculation gives the fallback `calculation-error` and `error`. Updating the props tries the calculation again. Render and fallback exceptions reach the nearest React error boundary. Return React nodes, interpolate text with braces and keep hooks in components, outside these callbacks.
 
 ## Run the checks
@@ -166,6 +206,8 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:react18
 For one engine, try `BLASTO_TEST_BROWSERS=firefox npm test`. Use the names above, separated by commas without spaces. The optional `FIREFOX_PATH` and `WEBKIT_PATH` overrides need builds that match Playwright. Linux WebKit covers the rendering engine. Check Safari on Apple devices separately.
 
 The tests compile the real helper, check TSX types and expected mistakes, and render two copies of the planner on the server. The [preload check](./test.mjs) stalls the download, closes and reopens the planner, then retries with Enter. The first server-rendered planner retries a missing Wasm file. When the second planner starts, it keeps its original slider and uses the loaded module. Moving the second slider to six leaves the first at five. The checks also cover unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
+
+The [booking checks](./test.mjs) switch days with a request in flight, time out a stalled count and retry missing or invalid data. Two hooks also receive deliberately late answers, a rejection, a bridge refresh and an unmount.
 
 The [development test](./vite.test.mjs) edits the ticket rule and a helper in a temporary copy. It checks the prices, input focus and recovery after a compile error. The production test builds the ticket planner from a clean source tree. Each selected engine opens the same build under `/tickets/` and retries a missing Wasm file. The test then checks that invalid JSX props and a changed Blasto signature fail the next build.
 

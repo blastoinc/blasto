@@ -2,7 +2,7 @@ import { createBlasto } from '@blasto/react'
 import { Blasto } from './kit/blasto.mjs'
 import { Seating } from './example.js'
 
-const { component, useBlasto, preload } = createBlasto(Blasto)
+const { component, useBlasto, preload, createAsyncHook } = createBlasto(Blasto)
 // @ts-expect-error preload starts the request, only the ready state exposes the API
 preload().seating(4)
 const Badge = component({
@@ -59,3 +59,34 @@ component({
   render: () => null,
   fallback: () => null,
 })
+
+const useRows = createAsyncHook(async (api, guests: number, signal) => {
+  signal.throwIfAborted()
+  // @ts-expect-error the generated helper takes a number
+  api.seating('5')
+  return api.seating(guests)
+})
+
+export function Booking() {
+  const state = useRows(5)
+  // @ts-expect-error a number is required
+  useRows('5')
+  // @ts-expect-error a pending calculation has no answer
+  state.value
+  if (state.status === 'ready') {
+    // @ts-expect-error the hook exposes the resolved string
+    state.value.toFixed()
+    return <output>{state.value.toUpperCase()}</output>
+  }
+  if (state.status === 'load-error' || state.status === 'calculation-error') {
+    return <button onClick={state.retry}>Retry</button>
+  }
+  // @ts-expect-error no retry while loading or calculating
+  state.retry()
+  return null
+}
+
+// @ts-expect-error a fresh object on each render could keep restarting the calculation
+createAsyncHook(async (api, input: { guests: number }) => api.seating(input.guests))
+// @ts-expect-error use component for synchronous results
+createAsyncHook((api, guests: number) => api.seating(guests))

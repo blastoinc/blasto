@@ -55,7 +55,7 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
     '--module', 'nodenext', '--jsx', 'react-jsx', join(dir, 'typecheck.tsx'),
   ], { stdio: 'inherit' })
 
-  const { Planner } = await import(join(dir, 'example.js'))
+  const { Planner, BookedRows } = await import(join(dir, 'example.js'))
   const markup = renderToString(createElement(Planner))
   assert.match(markup, /Loading seating/)
   const { outputFiles } = await build({
@@ -104,8 +104,29 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
       createRoot(document.querySelector('#app')).render(<StrictMode><PlannerToggle /></StrictMode>)
     ` },
   })
+  const booked = renderToString(createElement(BookedRows))
+  assert.match(booked, /Loading seating/)
+  const bookings = await build({
+    bundle: true, write: false, format: 'esm', jsx: 'automatic',
+    stdin: { resolveDir: dir, loader: 'jsx', contents: `
+      import { StrictMode } from 'react'
+      import { hydrateRoot } from 'react-dom/client'
+      import { BookedRows } from './example.js'
+      window.errors = []
+      window.signals = []
+      const fetch = window.fetch
+      window.fetch = (url, options) => {
+        if (String(url).endsWith('.json')) window.signals.push(options.signal)
+        return fetch(url, options)
+      }
+      hydrateRoot(document.querySelector('#app'), <StrictMode><BookedRows /></StrictMode>, {
+        onRecoverableError: error => window.errors.push(error.message),
+      })
+    ` },
+  })
   await inBrowsers(t, async page => {
     await checkPreload(page, dir, preview.outputFiles[0].text)
+    await checkBookings(page, dir, booked, bookings.outputFiles[0].text)
     await checkHydration(page, dir, markup, outputFiles)
   })
 })
@@ -232,3 +253,131 @@ async function checkHydration(page, dir, markup, outputFiles) {
   assert.equal(await page.evaluate(() => !!(window.called || window.unhandled)), false)
   assert.equal(requests, 2)
 }
+
+async function checkBookings(page, dir, markup, client) {
+  let modules = 0
+  let today = 0
+  let tomorrow = 0
+  const first = Promise.withResolvers()
+  const stalled = Promise.withResolvers()
+  await page.route('http://localhost/**', route => {
+    switch (new URL(route.request().url()).pathname) {
+      case '/': return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        body: `<div id="app">${markup}</div><script type="module" src="/client.mjs"></script>`,
+      })
+      case '/client.mjs': return route.fulfill({ contentType: 'text/javascript', body: client })
+      case '/program.wasm':
+        if (++modules === 1) return route.fulfill({ status: 404 })
+        return route.fulfill({ contentType: 'application/wasm', body: readFileSync(join(dir, 'kit/program.wasm')) })
+      case '/today.json':
+        if (++today === 1) return first.resolve(route)
+        return route.fulfill({ json: 4 })
+      case '/tomorrow.json':
+        if (++tomorrow === 1) return route.fulfill({ status: 503 })
+        if (tomorrow === 4) return stalled.resolve(route)
+        return route.fulfill({ json: tomorrow === 2 ? 9 : 5 })
+      default: return route.abort()
+    }
+  })
+  await page.goto('http://localhost/')
+  const retry = page.getByRole('button', { name: 'Try again' })
+  await retry.waitFor()
+  assert.equal(today, 0)
+  await retry.press('Enter')
+  const pending = await first.promise
+  await page.getByText('Checking guests…').waitFor()
+  await page.getByRole('button', { name: 'Tomorrow' }).click()
+  await retry.waitFor()
+  assert.equal(await page.evaluate(() => window.signals[0].aborted), true)
+  await pending.abort()
+  await retry.press('Enter')
+  await page.waitForFunction(() => window.signals.length === 3)
+  await retry.press('Enter')
+  await page.getByText('Two rows').waitFor()
+  await page.getByRole('button', { name: 'Today' }).click()
+  await page.getByText('One row').waitFor()
+  await page.getByRole('button', { name: 'Tomorrow' }).click()
+  const late = await stalled.promise
+  await page.getByText('Checking guests…').waitFor()
+  await retry.waitFor()
+  assert.equal(await page.evaluate(() => window.signals.at(-1).aborted), true)
+  await late.abort()
+  await retry.press('Enter')
+  await page.getByText('Two rows').waitFor()
+  assert.deepEqual(await page.evaluate(() => window.errors), [])
+  assert.deepEqual([modules, today, tomorrow], [2, 2, 5])
+  await page.unroute('http://localhost/**')
+}
+
+test('each async hook ignores superseded answers, failures and retries', async t => {
+  const { outputFiles } = await build({
+    bundle: true, write: false, format: 'esm', jsx: 'automatic',
+    stdin: { resolveDir: import.meta.dirname, loader: 'jsx', contents: `
+      import { StrictMode } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { createBlasto } from '@blasto/react'
+      const bridge = createBlasto({ load: async () => ({}) })
+      window.refresh = bridge.refresh
+      window.calls = []
+      const useSeats = bridge.createAsyncHook((api, day, signal) => {
+        if (day === 'bad') throw Error('bad day')
+        return new Promise((resolve, reject) => window.calls.push({ day, signal, resolve, reject }))
+      })
+      function Answer({ day }) {
+        const answer = useSeats(day)
+        if (answer.status === 'calculation-error') {
+          return <button onClick={() => {
+            window.previousRetry = answer.retry
+            answer.retry()
+          }}>Retry</button>
+        }
+        return <output>{answer.status === 'ready' ? answer.value : answer.status}</output>
+      }
+      const root = createRoot(document.body.appendChild(document.createElement('main')))
+      window.show = day => root.render(<StrictMode>
+        {day && <Answer key="first" day={day} />}
+        <Answer key="second" day="second" />
+      </StrictMode>)
+      window.show('A')
+    ` },
+  })
+  await inBrowsers(t, async page => {
+    await page.addScriptTag({ type: 'module', content: outputFiles[0].text })
+    const wait = n => page.waitForFunction(n => window.calls.length === n, n)
+    const show = day => page.evaluate(day => window.show(day), day)
+    await wait(2)
+    await show('B')
+    await wait(3)
+    await show('A')
+    await wait(4)
+    assert.deepEqual(await page.evaluate(() => window.calls.map(c => [c.day, c.signal.aborted])),
+      [['A', true], ['second', false], ['B', true], ['A', false]])
+    await page.evaluate(() => {
+      const [first, second, third, fourth] = window.calls
+      fourth.resolve('new')
+      second.resolve('other')
+      first.resolve('old')
+      third.reject(Error('late'))
+    })
+    await page.getByText('new', { exact: true }).waitFor()
+    await page.getByText('other', { exact: true }).waitFor()
+    await page.evaluate(() => window.refresh())
+    await wait(6)
+    assert.deepEqual(await page.locator('output').allTextContents(), ['calculating', 'calculating'])
+    await page.evaluate(() => {
+      window.calls[4].reject(Error('failed'))
+      window.calls[5].resolve('saved')
+    })
+    await page.getByRole('button', { name: 'Retry' }).click()
+    await wait(7)
+    await page.evaluate(() => window.previousRetry())
+    await show(null)
+    await page.waitForFunction(() => window.calls[6].signal.aborted)
+    await page.evaluate(() => window.calls[6].resolve('unmounted'))
+    await show('bad')
+    await page.getByRole('button', { name: 'Retry' }).waitFor()
+    assert.equal(await page.locator('output').textContent(), 'saved')
+    assert.equal(await page.evaluate(() => window.calls.length), 7)
+  })
+})
