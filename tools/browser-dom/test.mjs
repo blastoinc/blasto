@@ -15,7 +15,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   execFileSync(compiler, ['test', 'example/booking.blasto'], { stdio: 'inherit' })
   execFileSync(compiler, ['build', 'example/booking.blasto', '--emit=browser', '--release',
     '--function', 'booking', '--function', 'itinerary', '--function', 'meet',
-    '--function', 'nextTicket', '--function', 'gate', '-o', join(dir, 'kit')], { stdio: 'inherit' })
+    '--function', 'picnic', '--function', 'nextTicket', '--function', 'gate', '-o', join(dir, 'kit')], { stdio: 'inherit' })
   for (const file of ['index.mjs', 'index.d.mts', 'typecheck.mts']) {
     copyFileSync(file, join(dir, file))
   }
@@ -139,6 +139,13 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await route.textContent(), 'Check your stops.')
   await stops.selectOption('Garden')
   assert.equal(await route.textContent(), 'Garden')
+  const bag = page.locator('#bag')
+  assert.equal(await bag.textContent(), 'Water')
+  await page.getByLabel('Water').uncheck()
+  assert.equal(await bag.textContent(), 'Nothing packed')
+  await page.getByLabel('Apple').check()
+  await page.getByLabel('Sandwich').check()
+  assert.equal(await bag.textContent(), 'Sandwich, Apple')
   await page.getByLabel('Include a guide').check()
   await expect('Mia needs two rows')
   const guests = page.getByLabel('Guests')
@@ -168,6 +175,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await entrance.textContent(), 'North gate on 2028-02-28')
   assert.equal(await meeting.textContent(), 'Meet at 8:45')
   assert.equal(await next.textContent(), '42')
+  assert.equal(await bag.textContent(), 'Water')
 
   const dates = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')
@@ -296,6 +304,60 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
 
   assert.equal(await route.textContent(), 'Market')
+  const bags = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const box = document.createElement('div')
+    box.innerHTML = `<form id="van">
+      <input type="checkbox" id="tea" name="bag[]" value="🍵" checked>
+      <input type="checkbox" id="empty" name="bag[]" value="">
+      <input type="radio" id="other-kind" name="bag[]" value="other">
+      <fieldset disabled><input type="checkbox" name="bag[]" value="skip" checked></fieldset>
+    </form>
+    <form><input type="checkbox" id="other-bag" name="bag[]" value="other"></form>
+    <output id="packed"></output>`
+    document.body.append(box)
+    const tea = box.querySelector('#tea')
+    const empty = box.querySelector('#empty')
+    const output = box.querySelector('output')
+    const calls = []
+    const results = []
+    const binding = bindOutput({
+      inputs: [{ kind: 'checkboxes', id: 'tea' }], output: 'packed', invalid: 'Invalid',
+      calculate(values) { calls.push(values); return values.length },
+    })
+    box.querySelector('#other-bag').click()
+    box.querySelector('#other-kind').click()
+    empty.click()
+    const extra = document.createElement('input')
+    extra.type = 'checkbox'
+    extra.name = 'bag[]'
+    extra.value = '🍵'
+    extra.setAttribute('form', 'van')
+    box.append(extra)
+    extra.click()
+    results.push(output.value)
+    extra.required = true
+    extra.click()
+    results.push(output.value)
+    extra.disabled = true
+    tea.setCustomValidity('Unavailable')
+    binding.refresh()
+    results.push(output.value)
+    tea.disabled = true
+    binding.refresh()
+    results.push(output.value)
+    empty.click()
+    results.push(output.value)
+    binding.dispose()
+    empty.click()
+    box.remove()
+    return { calls, results }
+  })
+  assert.deepEqual(bags, {
+    calls: [['🍵'], ['🍵', ''], ['🍵', '', '🍵'], [''], []],
+    results: ['3', 'Invalid', 'Invalid', '1', '0'],
+  })
+
   const chosen = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')
     const snapshots = []
@@ -418,6 +480,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'date', id: 'name' }] },
       { inputs: [{ kind: 'time', id: 'day' }] },
       { inputs: [{ kind: 'radio', id: 'guide' }] },
+      { inputs: [{ kind: 'checkboxes', id: 'guide' }] },
+      { inputs: [{ kind: 'checkboxes', id: 'early' }] },
       { inputs: [{ kind: 'number', id: 'missing' }] },
     ]) {
       try {
@@ -431,12 +495,13 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    ...Array(10).fill('TypeError'),
+    ...Array(12).fill('TypeError'),
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
   await expect('Could not load seating.')
   assert.equal(await route.textContent(), 'Could not load stops.')
+  assert.equal(await bag.textContent(), 'Could not load picnic items.')
   await page.getByRole('button', { name: 'Start over' }).click()
   assert.equal(await meeting.textContent(), 'Could not load the meeting time.')
   assert.equal(await entrance.textContent(), 'Could not load the gate.')

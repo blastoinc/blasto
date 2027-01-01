@@ -34,6 +34,15 @@ bindOutput({ ...options, calculate: api.booking, inputs: [name, ticket, guide, n
 // @ts-expect-error choose a scalar to display before returning from the calculation
 bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
 
+const picnic = { kind: 'checkboxes', id: 'water' } as const
+bindOutput({ ...options, calculate: api.picnic, inputs: [picnic] })
+// @ts-expect-error A group supplies a list, even if only one item is checked.
+bindOutput({ ...options, calculate: api.booking, inputs: [name, guests, picnic, narrow] })
+// @ts-expect-error A single checkbox supplies a Boolean.
+bindOutput({ ...options, calculate: api.picnic, inputs: [guide] })
+// @ts-expect-error Group values are strings.
+bindOutput({ ...options, calculate: (counts: number[]) => counts.length, inputs: [picnic] })
+
 const stops = { kind: 'selected', id: 'stops' } as const
 const day = { kind: 'date', id: 'day' } as const
 const clock = { kind: 'time', id: 'clock' } as const

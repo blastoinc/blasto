@@ -23,6 +23,12 @@
         <option>Pier</option>
       </select>
     </label></p>
+    <fieldset>
+      <legend>Pack a picnic</legend>
+      <label><input type="checkbox" name="picnic" id="water" value="Water" checked> Water</label>
+      <label><input type="checkbox" name="picnic" id="sandwich" value="Sandwich"> Sandwich</label>
+      <label><input type="checkbox" name="picnic" id="apple" value="Apple"> Apple</label>
+    </fieldset>
     <p><label>Last ticket number <input id="ticket" type="text" inputmode="numeric" value="41" required></label></p>
     <button type="reset">Start over</button>
   </form>
@@ -30,6 +36,7 @@
   <p><output id="entrance" for="day">Loading…</output></p>
   <p><output id="meeting" for="early late">Loading…</output></p>
   <p>Route: <output id="route" for="stops">Loading…</output></p>
+  <p>Picnic: <output id="bag" for="water sandwich apple">Loading…</output></p>
   <p>Next ticket: <output id="next" for="ticket">Loading…</output></p>
 </main>
 <script type="module" src="./main.mjs"></script>
