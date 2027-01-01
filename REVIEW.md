@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Follow a name from an HTML page to its calculation
+
+In [the packing slip](examples/job_021.blasto), jump from `{{ totalCents }}` to the line that starts the total at zero. Find All References includes the addition and the page. The [language server](src/lsp/references.rs) also follows conditions and loop sources. The [template parser](src/template.rs) identifies which names come from the surrounding program. The [source map](src/frontend/bindings.rs) accounts for escapes and Windows line endings before recording the original positions. Plain text and names introduced by template loops stay separate.
+
+Four [editor tests](tests/lsp.rs) failed before the change. Across 225 variations the server found all 450 template reads and skipped 450 matching words in plain text. A page with 256 markers returned all 257 locations including the declaration. Native and WASI output for the packing slip and menu stayed identical after renaming unrelated locals. Template inputs remain read-only in the editor. A future rename must also check whether a loop would hide the new name. The tests use the editor protocol over pipes. Desktop editors still need a separate check.
+
 ## Rename a calculation on an HTML page
 
 In [the packing slip](examples/job_021.blasto), changing `subtotal` to `lineCents` updates three places and keeps the total at 375 cents for three teas. A single template used to block all local renames in the file. The [language server](src/lsp/references.rs) now checks which declaration each template reads. It repeats that check after the proposed edits so a new name cannot pick up a missing template input. Keep names used directly by templates unchanged until the editor can map them back to exact positions in the source.

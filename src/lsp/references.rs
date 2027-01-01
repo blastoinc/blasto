@@ -216,9 +216,8 @@ impl Index {
             .iter()
             .find(|site| (site.at..site.at + site.len).contains(&at))
         {
-            // The compiler knows which declaration a template reads, but its
-            // decoded string has no reliable source span for an edit. Recheck
-            // this after renaming too, in case the new name binds a template input.
+            // Template references support navigation only. Recheck the edited
+            // source too, in case the new name binds a missing template input.
             if self.code.template_uses.contains(&selected.declaration)
                 || self.code.interop.shares_top_level()
                 || self.code.interop.block_at.is_some()

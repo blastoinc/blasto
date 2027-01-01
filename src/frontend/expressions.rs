@@ -952,7 +952,13 @@ impl<'a> Parser<'a> {
             if !literal.starts_with(['"', '\'', '`']) {
                 return self.error("html.template requires one string literal");
             }
-            let value = self.string_value()?;
+            let mut escapes = Vec::new();
+            let tracking = self.bindings.tracking();
+            let value = self.fixed_string(|at| {
+                if tracking {
+                    escapes.push(at);
+                }
+            })?;
             self.expect(")")?;
             let template = match crate::template::compile(&value) {
                 Ok(template) => template,
@@ -971,7 +977,8 @@ impl<'a> Parser<'a> {
                     return self.error_with_hint(format!("html.template: {message}"), hint);
                 }
             };
-            self.bindings.template_inputs(&template.inputs);
+            self.bindings
+                .template_inputs(&literal[1..], &value, &escapes, &template.inputs);
             self.template_loops |= template.loops;
             return Ok(template.rust);
         }
@@ -1753,12 +1760,16 @@ impl<'a> Parser<'a> {
     // A literal is parsed once and quoted by Rust's Debug formatter. Neither
     // backslashes nor braces from user text can become Rust syntax.
     pub(super) fn string_value(&mut self) -> Parsed<String> {
+        self.fixed_string(|_| {})
+    }
+
+    fn fixed_string(&mut self, shortened: impl FnMut(usize)) -> Parsed<String> {
         self.has_strings = true;
         let Some(quote @ ('"' | '\'' | '`')) = self.rest.chars().next() else {
             return self.error("expected a string literal");
         };
         self.rest = &self.rest[1..];
-        let value = self.string_part(quote)?;
+        let value = self.string_part(quote, shortened)?;
         if !self.take(quote.encode_utf8(&mut [0; 4])) {
             return self.error(
                 "use a fixed string here. In html.template use {{ name }} for escaped text",
@@ -1770,7 +1781,7 @@ impl<'a> Parser<'a> {
     fn template_string(&mut self, depth: usize) -> Parsed<String> {
         self.has_strings = true;
         self.rest = &self.rest[1..];
-        let mut text = self.string_part('`')?;
+        let mut text = self.string_part('`', |_| {})?;
         if self.take("`") {
             return Ok(if self.owned {
                 format!("String::from({text:?})")
@@ -1789,7 +1800,7 @@ impl<'a> Parser<'a> {
                 return self.error("expected `}` after the interpolated expression");
             };
             self.rest = rest;
-            text = self.string_part('`')?;
+            text = self.string_part('`', |_| {})?;
             result.push_str(&format!("blasto_append_value(&mut blasto_text, &({value})); blasto_template_add(&mut blasto_text, {text:?});"));
         }
         self.expect("`")?;
@@ -1797,7 +1808,8 @@ impl<'a> Parser<'a> {
         Ok(result)
     }
 
-    fn string_part(&mut self, quote: char) -> Parsed<String> {
+    // Report each decoded byte that consumed two source bytes.
+    fn string_part(&mut self, quote: char, mut shortened: impl FnMut(usize)) -> Parsed<String> {
         let mut value = String::new();
         while let Some(ch) = self.rest.chars().next() {
             if ch == quote || quote == '`' && self.rest.starts_with("${") {
@@ -1816,11 +1828,13 @@ impl<'a> Parser<'a> {
                         Some(b'\\') => '\\',
                         _ => return self.error("unsupported string escape"),
                     };
+                    shortened(value.len());
                     value.push(escape);
                     self.rest = &self.rest[2..];
                 }
                 '\n' | '\r' if quote != '`' => return self.error("unterminated string"),
                 '\r' if self.rest.starts_with("\r\n") => {
+                    shortened(value.len());
                     value.push('\n');
                     self.rest = &self.rest[2..];
                 }
