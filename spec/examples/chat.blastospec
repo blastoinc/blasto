@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-chat",
   "repo": "blastoinc/blasto",
-  "revision": 4,
+  "revision": 5,
   "purpose": "Share short notes between two tabs on the same computer.",
   "runtime": ["Node.js loopback server", "Blasto Wasm", "Browser WebSocket and EventSource"],
   "compatibility": {
@@ -19,6 +19,7 @@
     { "id": "shared", "rule": "With --shared, processes on one computer use the same private SQLite room. Check the previous committed note and save the new history in one write transaction. Only one simultaneous copy of a duplicate can succeed. Deliver committed notes in the same order to both servers, resuming from each stream cursor or replacing expired history with a snapshot.", "severity": "must" },
     { "id": "retry", "rule": "A send may include a lowercase UUIDv4 sendId. While its note remains in history, return the original receipt for the same guest and valid trimmed text. Never append or publish it again. Reject conflicting use and malformed IDs. Keep send IDs out of events. Accept old notes and clients without send IDs.", "severity": "must" },
     { "id": "resume", "rule": "At /events replay notes after a known Last-Event-ID. Otherwise send a snapshot of at most the last 20 notes.", "severity": "must" },
+    { "id": "timeout", "rule": "If the socket stays open without a reply for ten seconds after sending, unlock the draft and reconnect the sender. Keep the incoming feed open. Never resend automatically. Ignore late replies and close events from a previous socket.", "severity": "must" },
     { "id": "client", "rule": "Render text literally. Preserve the draft on disconnect or rejection and clear it after acknowledgment. In the same open tab, reuse the pending send ID for the same guest and trimmed text. Send the current untrimmed draft for validation on every attempt. Use a fresh ID for another guest, changed trimmed text or a new send after acknowledgment.", "severity": "must" }
   ],
   "provides": [],
