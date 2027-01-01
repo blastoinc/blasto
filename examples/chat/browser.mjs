@@ -98,7 +98,12 @@ async function exchange(t, shared) {
   await maya.getByText('Perfect.', { exact: true }).waitFor()
   assert.equal(await maya.getByRole('textbox').inputValue(), 'At noon?')
   await maya.getByText('Connected', { exact: true }).waitFor()
-  await maya.getByRole('button').click()
+  // The server must still see an invalid control character in a retry.
+  await send(maya, '\tAt noon?')
+  await maya.getByText('Send one line of plain text.').waitFor()
+  assert.equal(await maya.getByRole('textbox').inputValue(), '\tAt noon?')
+  // Changing only spaces around the note should recover the lost receipt.
+  await send(maya, '\u00a0At noon?  ')
   await maya.waitForFunction(() => document.querySelector('#draft').value === '')
   await send(maya, 'See you then.')
   for (const page of [maya, owen]) {

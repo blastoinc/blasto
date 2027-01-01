@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Retry a studio note after editing the spaces around it
+
+After a lost receipt and a reply from Owen, adding spaces around Maya’s draft could post a second copy. The [chat page](examples/chat/client.js) now reuses the pending send ID for the same guest and trimmed text. It sends the current draft in full so the [history helper](examples/chat/history.mjs) can still reject a pasted tab.
+
+The [browser test](examples/chat/browser.mjs) checks both saved files and shared SQLite rooms. The [chat rules](spec/examples/chat.blastospec) and [retry example](examples/chat/README.md#try-again-after-a-lost-reply) cover manual retries. The guest must keep the tab open and the original note must still be in the room’s last 20 notes.
+
 ## Cancel a bakery order before packing
 
 In the [bakery demo](examples/jobs/demo.mjs), order 3 stays cancelled after a Redis restart. The [queue](examples/jobs/bakery.blasto) uses the same atomic comparison for a cancellation and a claim. Only a waiting order can change to `cancelled`. It keeps its ID and previous attempts so a duplicate submission cannot start it again.
