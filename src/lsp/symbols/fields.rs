@@ -138,9 +138,15 @@ struct Binding<'a> {
     parameter: bool,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Kind<'a> {
+    Set,
+    Map(&'a str),
+    List,
+}
+
 pub(super) struct Collection<'a> {
-    // Sets have only an item type. Maps also need the key type.
-    pub(super) key: Option<&'a str>,
+    pub(super) kind: Kind<'a>,
     pub(super) item: &'a str,
     pub(super) parameter: bool,
 }
@@ -160,12 +166,21 @@ pub(super) fn collection<'a>(
             imports,
         )
     };
-    let (key, binding) = match find(Source::Set) {
-        Some(set) => (None, set),
-        None => (Some(find(Source::MapKey)?.ty), find(Source::Map)?),
+    let (kind, binding) = if let Some(set) = find(Source::Set) {
+        (Kind::Set, set)
+    } else if let Some(key) = find(Source::MapKey) {
+        (Kind::Map(key.ty), find(Source::Map)?)
+    } else {
+        // Only offer the full list catalog for types that support both
+        // equality and ordering. Records need a key for sorting.
+        let list = find(Source::List)?;
+        if !matches!(list.ty, "string" | "boolean") && !frontend::INTEGERS.contains(&list.ty) {
+            return None;
+        }
+        (Kind::List, list)
     };
     Some(Collection {
-        key,
+        kind,
         item: binding.ty,
         parameter: binding.parameter,
     })

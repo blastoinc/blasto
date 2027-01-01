@@ -142,19 +142,21 @@ pub(super) fn collection_members(
     binding: &super::fields::Collection<'_>,
     span: &Value,
 ) -> Vec<Value> {
-    let prefix = if binding.key.is_some() {
-        "Map."
-    } else {
-        "Set."
+    use super::fields::Kind;
+    let prefix = match binding.kind {
+        Kind::Map(_) => "Map.",
+        Kind::Set => "Set.",
+        Kind::List => "array.",
     };
-    // Substitute an entire catalog type at once. A record name may itself
-    // contain K, V or T.
-    let concrete = |ty: &str| match ty {
-        "K" => binding.key.unwrap_or("K").to_owned(),
-        "K[]" => format!("{}[]", binding.key.unwrap_or("K")),
-        "V" | "T" => binding.item.to_owned(),
-        "V[]" | "T[]" => format!("{}[]", binding.item),
-        "Set<T>" => format!("Set<{}>", binding.item),
+    // List callbacks can mention T inside an argument. Substitute only
+    // catalog placeholders, never letters inside a supplied record name.
+    let concrete = |ty: &str| match (binding.kind, ty) {
+        (Kind::List, _) => ty.replace('T', binding.item),
+        (Kind::Map(key), "K") => key.to_owned(),
+        (Kind::Map(key), "K[]") => format!("{key}[]"),
+        (_, "V" | "T") => binding.item.to_owned(),
+        (_, "V[]" | "T[]") => format!("{}[]", binding.item),
+        (_, "Set<T>") => format!("Set<{}>", binding.item),
         _ => ty.to_owned(),
     };
     let mut items = Vec::new();
@@ -168,14 +170,17 @@ pub(super) fn collection_members(
         let Some(name) = super::field(entry, "name").strip_prefix(prefix) else {
             continue;
         };
-        if binding.parameter && matches!(name, "add" | "set" | "delete") {
+        if (binding.parameter && matches!(name, "add" | "set" | "delete"))
+            || (name == "join" && binding.item != "string")
+        {
             continue;
         }
         let doc = super::field(entry, "description");
-        if name == "size" {
-            for property in ["size", "length"] {
-                add(property, format!("{property}: u32"), doc, 10);
+        if matches!(name, "size" | "length") {
+            if name == "size" {
+                add("size", "size: u32".into(), doc, 10);
             }
+            add("length", "length: u32".into(), doc, 10);
             continue;
         }
         let args = entry["inputs"]
@@ -190,7 +195,16 @@ pub(super) fn collection_members(
         let result = concrete(super::field(entry, "result"));
         add(name, format!("{name}({args}): {result}"), doc, 2);
     }
-    if let Some(key) = binding.key {
+    if binding.kind == Kind::List {
+        add(
+            "entries",
+            format!("entries() for pairs of u32 and {}", binding.item),
+            "Use for (const [index, item] of items.entries()) to visit each item with its position, counting from zero. Use your list name in place of items.",
+            2,
+        );
+        return items;
+    }
+    if let Kind::Map(key) = binding.kind {
         add(
             "entries",
             format!("entries() for pairs of {key} and {}", binding.item),

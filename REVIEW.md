@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Look for a row with two free seats
+
+In [the seat finder](examples/available-rows.blasto), the editor used to show nothing after `seats.`. The [language server](src/lsp/symbols/members.rs) now offers 26 ways to read the list. The hint for each search explains how to handle a miss. String lists also offer `join`. The server gets the item type from an annotation, a saved helper result or a saved copy of map values.
+
+The [editor tests](tests/lsp.rs) cover the two searches, hidden names and callback types. Over pipes, the server replaced just the member name in 551 unsaved edits and returned help for all 79 completed names. The compiler checked all read operations for each of the eight integer types, booleans and strings. Suggestions for changing lists, records and nested lists remain open. Check desktop editors separately.
+
 ## Look up a map operation in the editor
 
 In [the tea orders](examples/tea-orders.blasto), the editor used to leave `orders.` empty. It now offers ten choices, including `set(string, u32): void`. A function can read a map input, so it gets seven choices. The [language server](src/lsp/symbols/members.rs) takes the signatures from the compiler catalog. It adds help for `length`, the `entries()` loop and the `clear()` statement.

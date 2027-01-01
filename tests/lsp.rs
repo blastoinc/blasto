@@ -1806,6 +1806,156 @@ function testScope(): void { other.closed; }"#;
 }
 
 #[test]
+fn editor_explains_both_seat_searches() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///available-rows.blasto";
+    let text = include_str!("../examples/available-rows.blasto");
+    open_program(&mut server, uri, text);
+    for method in ["findIndex", "findLastIndex"] {
+        let pos = on(uri, text, method);
+        let reply = server.request(2, "textDocument/completion", pos.clone());
+        let items = reply.as_array().unwrap();
+        let found = items.iter().find(|i| i["label"] == method).unwrap();
+        let detail = format!("{method}((item: u32) => boolean): u32");
+        assert_eq!(found["detail"], detail);
+        let doc = found["documentation"].as_str().unwrap();
+        assert!(doc.contains("??") && doc.contains("if binding"));
+        let help = server.request(3, "textDocument/hover", pos);
+        assert_eq!(
+            help["contents"],
+            json!({"kind":"plaintext","value":format!("{detail}\n\n{doc}")})
+        );
+        assert_eq!(help["range"], found["textEdit"]["range"]);
+    }
+}
+
+#[test]
+fn list_members_follow_the_visible_item_type() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///lists.blasto";
+    let text = r#"function labels(n: u8): string[] { return []; }
+function show(rows: i64[], flags: Map<string, boolean>): void {
+    rows.before;
+    if (true) {
+        const rows = labels(Math.max(1, 2));
+        console.log("🍵", rows.joxx);
+    }
+    rows.after;
+    const saved = flags.values();
+    saved.read;
+    const seats: u32[] = [];
+    seats.
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    for (site, ty) in [
+        ("before;", "i64"),
+        ("xx);", "string"),
+        ("after;", "i64"),
+        ("read;", "boolean"),
+        ("seats.\n", "u32"),
+    ] {
+        let mut pos = on(uri, text, site);
+        if site == "seats.\n" {
+            pos["position"]["character"] = json!("    seats.".len());
+        }
+        let reply = server.request(2, "textDocument/completion", pos);
+        let items = reply.as_array().unwrap();
+        assert_eq!(
+            items.len(),
+            if ty == "string" { 27 } else { 26 },
+            "{site} {reply}"
+        );
+        assert!(!items
+            .iter()
+            .any(|i| matches!(i["label"].as_str(), Some("size" | "clear"))));
+        let item = |name: &str| items.iter().find(|i| i["label"] == name).unwrap();
+        assert_eq!(item("length")["kind"], 10);
+        assert_eq!(item("length")["detail"], "length: u32");
+        assert_eq!(item("chunk")["detail"], format!("chunk(u32): {ty}[][]"));
+        assert_eq!(
+            item("filter")["detail"],
+            format!("filter((item: {ty}) => boolean): {ty}[]")
+        );
+        assert_eq!(
+            item("reduce")["detail"],
+            format!("reduce((total: U, item: {ty}) => U, U): U")
+        );
+        assert_eq!(
+            item("zip")["detail"],
+            format!("zip(U[], (first: {ty}, second: U) => V): V[]")
+        );
+        assert_eq!(
+            item("entries")["detail"],
+            format!("entries() for pairs of u32 and {ty}")
+        );
+        assert!(item("parallelMap")["documentation"]
+            .as_str()
+            .unwrap()
+            .contains("Native host CLI only"));
+        assert_eq!(items.iter().any(|i| i["label"] == "join"), ty == "string");
+        if ty == "string" {
+            let start = on(uri, text, "joxx")["position"].clone();
+            let end = on(uri, text, ");\n    }")["position"].clone();
+            assert_eq!(
+                item("join")["textEdit"],
+                json!({"newText":"join","range":{"start":start,"end":end}})
+            );
+        }
+    }
+}
+
+#[test]
+fn list_members_skip_unknown_types_and_preserve_dotted_helpers() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///names.blasto";
+    let text = r#"interface Row { seats: u8; }
+function seats.map(x: u8): u8 { return x; }
+function show(rows: Row[], nested: u8[][], seats: u8[], names: string[]): void {
+    rows.records;
+    nested.outer;
+    seats.map(1);
+    const copy = names.slice(0, 1);
+    copy.unknown;
+    const plain = [1, 2];
+    plain.untyped;
+    if (true) { const names = 1; names.hidden; }
+    box.names.field;
+    for (const names of seats) names.inner;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    for site in [
+        "records;", "outer;", "unknown;", "untyped;", "hidden;", "field;", "inner;",
+    ] {
+        let reply = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(reply, json!([]), "{site}");
+    }
+    let pos = on(uri, text, "map(1)");
+    let reply = server.request(2, "textDocument/completion", pos.clone());
+    let labels = reply
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["filterText"] == "map")
+        .map(|i| &i["label"])
+        .collect::<Vec<_>>();
+    assert_eq!(labels, [&json!("seats.map")]);
+    let help = server.request(3, "textDocument/hover", pos);
+    assert!(help["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .contains("function seats.map"));
+}
+
+#[test]
 fn editor_completes_tea_orders_and_explains_pair_loops() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
