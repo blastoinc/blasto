@@ -18,7 +18,7 @@ type Options<Args extends unknown[]> = {
 }
 
 type Binding = {
-  /** Read the inputs again after changing them programmatically. */
+  /** Read programmatic changes. During character composition, wait for the committed text. */
   refresh(): void
   /** Stop listening and ignore outstanding results. */
   dispose(): void
@@ -29,7 +29,7 @@ export declare function bindOutput<Args extends unknown[]>(options: Options<Args
   calculate: (...args: Args) => Value | PromiseLike<Value>
 }): Binding
 
-/** Abort the previous signal on each new read and the current one on disposal. */
+/** Abort the current signal on a new read, the start of character composition or disposal. */
 export declare function bindAsyncOutput<Args extends unknown[]>(options: Options<Args> & {
   calculate: (signal: AbortSignal, ...args: Args) => Value | PromiseLike<Value>
 }): Binding

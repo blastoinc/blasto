@@ -290,6 +290,19 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   const search = page.getByRole('searchbox', { name: 'Drink name' })
   const drink = page.locator('#drink')
   await drink.filter({ hasText: 'Mint tea' }).waitFor()
+  // The browser can send its final input before or after compositionend.
+  const interim = await search.evaluate(field => {
+    field.dispatchEvent(new CompositionEvent('compositionstart'))
+    field.value = 'é'.repeat(31)
+    field.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    const before = document.querySelector('#drink').value
+    field.value = 'café'
+    field.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    field.dispatchEvent(new CompositionEvent('compositionend'))
+    return before
+  })
+  assert.equal(interim, 'Mint tea')
+  await drink.filter({ hasText: 'Café latte' }).waitFor()
   await search.fill(' café ')
   await search.press('Enter')
   assert.equal(await drink.textContent(), 'Café latte')
@@ -302,6 +315,80 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   await page.getByRole('button', { name: 'Start over' }).click()
   await drink.filter({ hasText: 'Mint tea' }).waitFor()
   assert.equal(await search.inputValue(), 'tea')
+
+  const composition = await page.evaluate(async () => {
+    const { bindAsyncOutput } = await import('./index.mjs')
+    const form = document.createElement('form')
+    form.innerHTML = '<textarea id="word">tea</textarea><input id="iced" type="checkbox"><output id="answer"></output>'
+    document.body.append(form)
+    const [word, iced, answer] = form.elements
+    const calls = []
+    const tick = () => new Promise(resolve => setTimeout(resolve, 10))
+    const binding = bindAsyncOutput({
+      inputs: [{ kind: 'text', id: 'word' }, { kind: 'checked', id: 'iced' }],
+      output: 'answer', invalid: 'Invalid', pending: 'Waiting',
+      calculate: (signal, value, cold) => new Promise(resolve => calls.push({ signal, value, cold, resolve })),
+    })
+    function begin() {
+      word.dispatchEvent(new CompositionEvent('compositionstart'))
+      word.value = 'ちゃ'
+      word.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    }
+    function end() {
+      word.value = '茶'
+      word.dispatchEvent(new CompositionEvent('compositionend'))
+    }
+
+    calls[0].signal.addEventListener('abort', () => binding.refresh())
+    begin()
+    const aborted = calls[0].signal.aborted
+    calls[0].resolve('Too late')
+    iced.click()
+    binding.refresh()
+    await tick()
+    const states = [answer.value, calls.length]
+    end()
+    word.dispatchEvent(new InputEvent('input'))
+    await tick()
+    calls[1].resolve('Iced tea')
+    await tick()
+    states.push(answer.value, calls.length)
+
+    begin()
+    form.addEventListener('reset', event => event.preventDefault(), { once: true })
+    form.reset()
+    await tick()
+    states.push(calls.length)
+    form.reset()
+    await tick()
+    states.push(calls.length)
+
+    // A reset finishes in a later task. It cannot end the next composition.
+    begin()
+    form.reset()
+    begin()
+    await tick()
+    states.push(calls.length)
+    end()
+    await tick()
+    states.push(calls.length)
+
+    // A binding that missed the start can also see only the input flags.
+    word.value = 'c'
+    word.dispatchEvent(new InputEvent('input', { isComposing: true }))
+    word.value = 'café'
+    word.dispatchEvent(new InputEvent('input'))
+    begin()
+    end()
+    binding.dispose()
+    await tick()
+    form.remove()
+    return { aborted, states, inputs: calls.map(({ value, cold }) => [value, cold]) }
+  })
+  assert.deepEqual(composition, {
+    aborted: true, states: ['Waiting', 1, 'Iced tea', 2, 2, 3, 3, 4],
+    inputs: [['tea', false], ['茶', true], ['tea', false], ['茶', false], ['café', false]],
+  })
 
   const readings = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')

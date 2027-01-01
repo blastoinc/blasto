@@ -130,10 +130,40 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
   const fields = inputs.map(source)
   const controller = new AbortController()
   const { signal } = controller
+  const composing = new Map()
+  let commitTimer
   let latest
 
+  function begin(event) {
+    // Block every way to read this binding before notifying abort listeners.
+    composing.set(event.currentTarget, { implicit: event.type === 'input' })
+    clearTimeout(commitTimer)
+    const previous = latest
+    latest = undefined
+    if (cancellable) previous?.abort()
+  }
+
+  function input(event) {
+    // A binding can start listening partway through a composition.
+    if (event.isComposing) {
+      if (!composing.has(event.currentTarget)) begin(event)
+      return
+    }
+    // If we only saw the input flag, an ordinary input also ends that pause.
+    if (composing.get(event.currentTarget)?.implicit) composing.delete(event.currentTarget)
+    refresh()
+  }
+
+  function end(event) {
+    if (!composing.delete(event.currentTarget) || composing.size) return
+    // Some browsers commit with a final input after compositionend.
+    // Use that read if it arrives this turn, otherwise read on the next turn.
+    commitTimer = setTimeout(refresh, 0)
+  }
+
   function refresh() {
-    if (signal.aborted) return
+    clearTimeout(commitTimer)
+    if (signal.aborted || composing.size) return
     // Only the most recent read may publish a result, including a failure.
     const previous = latest
     const request = cancellable ? new AbortController() : {}
@@ -192,6 +222,10 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
       document.addEventListener(event, e => {
         if (member(e.target)) refresh()
       }, { signal, capture: true })
+    } else if (event === 'input') {
+      target.addEventListener('compositionstart', begin, { signal })
+      target.addEventListener('input', input, { signal })
+      target.addEventListener('compositionend', end, { signal })
     } else {
       target.addEventListener(event, refresh, { signal })
     }
@@ -201,14 +235,23 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
   // Wait for the default action and any later listener that cancels it.
   for (const form of forms) {
     form?.addEventListener('reset', event => {
+      // Only end compositions that this reset interrupted. Another form
+      // can still be composing, or a new edit may start before this runs.
+      const interrupted = Array.from(composing).filter(([target]) => target.form === form)
       setTimeout(() => {
-        if (!event.defaultPrevented) refresh()
+        if (signal.aborted || event.defaultPrevented) return
+        for (const [target, start] of interrupted) {
+          if (composing.get(target) === start) composing.delete(target)
+        }
+        refresh()
       }, 0)
     }, { signal })
   }
   refresh()
   function dispose() {
     controller.abort()
+    clearTimeout(commitTimer)
+    composing.clear()
     if (cancellable) latest?.abort()
   }
   return { refresh, dispose }
