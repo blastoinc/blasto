@@ -1,8 +1,9 @@
 import { exchange, listen, market } from './local.mjs'
 import { exporter, recorder, trace } from './traces.mjs'
 
-export async function gateway(marketPort, collectorPort, log) {
+export async function gateway(marketPort, collectorPort, log, { exportLogs = false } = {}) {
   const output = exporter(collectorPort)
+  const logs = exportLogs ? exporter(collectorPort, 'logs') : null
   let skippedLogs = 0
   const server = await listen(async (req, res) => {
     const matched = req.url.split('?', 1)[0] === '/apples'
@@ -32,18 +33,25 @@ export async function gateway(marketPort, collectorPort, log) {
     const event = request.finish(status)
     if (!log(event.log)) skippedLogs++
     output.send(event.payload)
+    logs?.send(event.logPayload())
   })
   return {
     port: server.port,
     async close() {
       await server.close()
-      return { ...await output.flush(), skippedLogs }
+      const counts = { ...await output.flush(), skippedLogs }
+      if (logs) counts.logs = await logs.flush()
+      return counts
     },
   }
 }
 
 async function main(args) {
-  if (args.length && (args.length !== 1 || args[0] !== '--once')) throw new Error('Use node observe.mjs [--once]')
+  if (new Set(args).size !== args.length || args.some(arg => !['--once', '--logs'].includes(arg))) {
+    throw new Error('Use node observe.mjs [--once] [--logs]')
+  }
+  const once = args.includes('--once')
+  const exportLogs = args.includes('--logs')
   const api = await market(1)
   try {
     const collector = await recorder()
@@ -53,9 +61,9 @@ async function main(args) {
         process.stdout.write(JSON.stringify(record) + '\n')
         return true
       }
-      const app = await gateway(api.port, collector.port, gatewayLog)
+      const app = await gateway(api.port, collector.port, gatewayLog, { exportLogs })
       try {
-        if (args.length) {
+        if (once) {
           for (const bags of [3, 7]) {
             const response = await exchange(app.port, '/apples?bags=' + bags)
             console.error(response.status, response.body.trim())
@@ -70,7 +78,8 @@ async function main(args) {
       } finally {
         const counts = await app.close()
         console.error('Trace delivery and log counts', counts)
-        if (args.length && (counts.accepted !== 2 || counts.dropped || counts.skippedLogs)) {
+        if (once && (counts.accepted !== 2 || counts.dropped || counts.skippedLogs ||
+            (exportLogs && (counts.logs.accepted !== 2 || counts.logs.dropped)))) {
           throw new Error('Incomplete local demo')
         }
       }

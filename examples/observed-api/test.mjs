@@ -43,6 +43,7 @@ test('privacy and trace links across the gateway, log and OTLP recorder', async 
   assert.equal(received.length, 1)
   assert.equal(received[0].path, '/apples?bags=3')
   assert.equal(collector.records.length, 4)
+  assert.deepEqual(collector.logs, [])
   assert.deepEqual(logs.map(l => l.status), [200, 400, 404, 405])
   assert.equal(new Set(logs.map(l => l.trace_id)).size, 4)
   assert.doesNotMatch(JSON.stringify([logs, collector.records]), /sample-private|bags=|cookie|1234567890123456/)
@@ -93,6 +94,76 @@ test('recorder rejects oversized and malformed data and keeps only 32 recent rep
   assert.deepEqual(await output.flush(), { accepted: 36, dropped: 0 })
 })
 
+test('send one private log per request even when stdout is busy', async t => {
+  const api = await listen(async (req, res) => res.destroy())
+  t.after(api.close)
+  const collector = await recorder()
+  t.after(collector.close)
+  const app = await gateway(api.port, collector.port, () => false, { exportLogs: true })
+  try {
+    assert.equal((await exchange(app.port, '/apples?bags=2')).status, 502)
+    assert.equal((await exchange(app.port, '/sample-private', {
+      headers: { cookie: 'sample-private' },
+    })).status, 404)
+  } finally {
+    assert.deepEqual(await app.close(), {
+      accepted: 2, dropped: 0, skippedLogs: 2, logs: { accepted: 2, dropped: 0 },
+    })
+  }
+  assert.equal(collector.logs.length, 2)
+  assert.doesNotMatch(JSON.stringify(collector.logs), /sample-private|bags=|cookie/)
+  for (const data of collector.logs) {
+    const [resource] = data.resourceLogs
+    assert.equal(attribute(resource.resource, 'service.name').stringValue, 'market-gateway')
+    const [scope] = resource.scopeLogs
+    assert.equal(scope.scope.name, 'market.http')
+    assert.equal(scope.logRecords.length, 1)
+    const [entry] = scope.logRecords
+    const root = collector.records.map(record => getSpans(record)[0]).find(s => s.traceId === entry.traceId)
+    assert.equal(entry.spanId, root.spanId)
+    assert.equal(entry.timeUnixNano, root.endTimeUnixNano)
+    assert.equal(entry.body.stringValue, 'request')
+    assert.equal(entry.flags, 1)
+    const status = attribute(entry, 'http.response.status_code').intValue
+    assert.equal(status, attribute(root, 'http.response.status_code').intValue)
+    assert.deepEqual([entry.severityNumber, entry.severityText], status === '502' ? [17, 'ERROR'] : [13, 'WARN'])
+    assert.deepEqual(attribute(entry, 'http.route'), attribute(root, 'http.route'))
+  }
+})
+
+test('rejected log records do not count as rejected traces', async t => {
+  const collector = await listen(async (req, res) => {
+    req.resume()
+    res.end(req.url === '/v1/logs' ? '{"partialSuccess":{"rejectedLogRecords":"1"}}' : '{}')
+  })
+  t.after(collector.close)
+  const app = await gateway(collector.port, collector.port, () => true, { exportLogs: true })
+  try {
+    assert.equal((await exchange(app.port, '/wrong')).status, 404)
+  } finally {
+    assert.deepEqual(await app.close(), {
+      accepted: 1, dropped: 0, skippedLogs: 0, logs: { accepted: 0, dropped: 1 },
+    })
+  }
+})
+
+test('a full log exporter leaves room for traces', async t => {
+  const collector = await recorder()
+  t.after(collector.close)
+  const logs = exporter(collector.port, 'logs')
+  const traces = exporter(collector.port)
+  for (let i = 0; i < 3; i++) {
+    const event = trace('GET', true).finish(200)
+    for (let j = 0; j < 17; j++) logs.send(event.logPayload())
+    traces.send(event.payload)
+    await Promise.all([logs.flush(), traces.flush()])
+  }
+  assert.deepEqual(await logs.flush(), { accepted: 48, dropped: 3 })
+  assert.deepEqual(await traces.flush(), { accepted: 3, dropped: 0 })
+  assert.equal(collector.logs.length, 32)
+  assert.equal(collector.records.length, 3)
+})
+
 test('delivery bounds, redirect refusal and partial failures', async t => {
   let attempts = 0
   const server = await listen(async (req, res) => {
@@ -112,13 +183,15 @@ test('a stalled collector times out without blocking the market reply', { timeou
   t.after(api.close)
   const stalled = await listen(async req => req.resume())
   t.after(stalled.close)
-  const app = await gateway(api.port, stalled.port, () => true)
+  const app = await gateway(api.port, stalled.port, () => true, { exportLogs: true })
   try {
     const reply = await exchange(app.port, '/apples?bags=3')
     assert.equal(reply.status, 200)
     assert.equal(reply.body, '{"cents":375}\n')
   } finally {
-    assert.deepEqual(await app.close(), { accepted: 0, dropped: 1, skippedLogs: 0 })
+    assert.deepEqual(await app.close(), {
+      accepted: 0, dropped: 1, skippedLogs: 0, logs: { accepted: 0, dropped: 1 },
+    })
   }
 })
 

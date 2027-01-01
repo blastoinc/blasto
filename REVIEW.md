@@ -484,7 +484,9 @@ The [client checks](tools/http-client/test.mjs) cover optional and nullable inpu
 
 ## Match market logs with a local Collector
 
-The [optional market check](examples/observed-api/README.md#check-a-real-collector) sent four requests through the gateway. OpenTelemetry Collector 0.167.0 on Linux decoded six spans. The four trace IDs matched the logs and both calls to Blasto had the expected parent. No traces or logs were dropped.
+The [market gateway](examples/observed-api/README.md#send-the-logs-too) can now send a log record to `/v1/logs` with `--logs`. Its [exporters](examples/observed-api/traces.mjs) count dropped logs and traces separately. A full log queue leaves room for traces. The [tests](examples/observed-api/test.mjs) also check skipped standard output, rejected records and a stalled receiver.
+
+The [optional market check](examples/observed-api/README.md#check-a-real-collector) sent four requests through the gateway. OpenTelemetry Collector 0.167.0 on Linux decoded four logs and six spans in separate files. The trace IDs, server span IDs, end times, durations and status codes matched. Both calls to Blasto had the expected parent. No traces or logs were dropped.
 
 The default tests still use the small local recorder. The extra check needs an installed Collector and a built market server. It covers OTLP over HTTP with JSON and a temporary file. Production storage and dashboards remain unverified.
 

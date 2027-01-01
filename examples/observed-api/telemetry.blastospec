@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "market-gateway",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Match a market request to its local log and OpenTelemetry trace.",
+  "runtime": ["Node.js loopback gateway", "Blasto market server", "OTLP/HTTP JSON"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep JSON output and trace delivery unchanged by default. Enable a second delivery to /v1/logs only on request."]
+  },
+  "invariants": [
+    { "id": "link", "rule": "With --logs, send one log record per request using the server span's trace ID, span ID, end time, status and method. Record the elapsed milliseconds. Use INFO for 200, WARN for 4xx and ERROR for 5xx.", "severity": "must" },
+    { "id": "privacy", "rule": "Include only the fixed route when matched. Omit raw paths, query values, headers, cookies, request bodies and caller addresses from logs and spans.", "severity": "must" },
+    { "id": "delivery", "rule": "Limit each exporter to 16 pending deliveries with a 1.5 second timeout. Count rejected log records, dropped traces and skipped stdout lines separately. Never retry or follow a redirect. Deliver the market response independently.", "severity": "must" },
+    { "id": "example", "rule": "Three bags cost 375 cents. Seven bags fail the market check. A malformed quantity and an unknown route stop at the gateway. Together the four requests produce four logs and six spans when both deliveries succeed.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}
