@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a sensor at 115200 baud
+
+The [Linux reader](examples/iot-monitor/monitor.c) used to reject `--baud 115200`. Now it checks the speed reported by Linux before reading the first line. A reader started with only `--device` still uses 9600 baud. The [guide](examples/iot-monitor/README.md#connect-a-serial-source) lists all five choices.
+
+The [checks](examples/iot-monitor/check.py) use a pseudo-terminal on x86-64 Linux and Arm64 Linux under QEMU. They compare both speeds, read split lines and check that Ctrl+C restores the saved settings. The [reader rules](examples/iot-monitor/monitor.blastospec) reject a speed without a device. A simulated speed mismatch stopped the reader and restored the port before any samples appeared. The actual bit rate and sensor wiring need a hardware test.
+
 ## Restore a print statement in the terminal
 
 The [REPL](playground/repl.mjs) moves whole entries between the saved program and a list of undone entries. Each redo restores a previously checked program. The [seat example](playground/README.md#restore-a-line-you-removed) prints 3 only after the visitor asks to run it. Undo and redo only change the source in memory. They cannot reverse effects from an earlier run.

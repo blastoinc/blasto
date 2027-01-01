@@ -93,13 +93,21 @@ cross-compiler or emulator.
 
 Use a dedicated serial device you already have permission to read. For a Linux single-board computer such as a Raspberry Pi running 64-bit Raspberry Pi OS, build from source on the board or on a matching Linux machine. An x86-64 executable cannot run directly on ARM. The board workflow remains untested.
 
-1. Configure your sensor or USB adapter to send ASCII lines such as `T=29` at 9600 baud, eight data bits, no parity, one stop bit and no flow control. Use a device that speaks this format. A sensor sending binary data needs a different reader.
+1. Configure your sensor or USB adapter to send ASCII lines such as `T=29` at its documented speed with eight data bits, no parity, one stop bit and no flow control. Use a device that speaks this format. A sensor sending binary data needs a different reader.
 2. Substitute your dedicated port for `/dev/ttyUSB0` in the command below. The reader temporarily changes serial settings and discards buffered input at startup. Wait for `Serial input ready.` on standard error.
 3. Compare the events at 29, 30 and 31°C with the sample output. Send a bad line followed by a valid reading. Press **Ctrl+C** to stop and restore the saved serial settings.
 
 ```sh
 target/temperature/monitor --device /dev/ttyUSB0
 ```
+
+The reader defaults to **9600 baud**. For a sensor that sends at **115200 baud**, use this command instead.
+
+```sh
+target/temperature/monitor --device /dev/ttyUSB0 --baud 115200
+```
+
+With `--device`, you can give `--baud` once. Choose `9600`, `19200`, `38400`, `57600` or `115200` exactly as written. Either timer works at every speed. The reader checks the input and output speeds reported by Linux before announcing readiness. It cannot detect the speed of the sensor itself.
 
 ## Input and error handling
 
@@ -121,7 +129,7 @@ The reader uses a 256-byte input block and at most seven bytes of pending line d
 
 Omit `--output` to run the [checks](check.py) in a temporary directory. The same eight inline tests run on native Linux and WASI. Each target also produces a report for the [six nonnegative examples](warning.blastospec). BlastoSpec uses unsigned inputs, so the checks run −41 and −40°C separately.
 
-The C reader is exercised over all 1,999 integers from −999 through 999, malformed bytes, a 1 MiB line, a partial final line and simulated library failures. A 16 MiB stream of noise checks that the stale timer can still fire when there is always another byte to read. A Linux pseudo-terminal tests both timers, split and combined readings, serial settings, recovery, disconnect and clean shutdown.
+The C reader is exercised over all 1,999 integers from −999 through 999, malformed bytes, a 1 MiB line, a partial final line and simulated library failures. A 16 MiB stream of noise checks that the stale timer can still fire when there is always another byte to read. A Linux pseudo-terminal tests the default and all five speeds, both timers, split and combined readings, serial settings, recovery, disconnect and clean shutdown.
 
 The [reader rules](monitor.blastospec) cover idle reporting separately from the temperature calculation. The checks cover startup silence, a partial reading, an oversized line, recovery and end of input. The serial test also checks a delay longer than one polling cycle.
 

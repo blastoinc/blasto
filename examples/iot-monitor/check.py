@@ -67,20 +67,35 @@ def build_arm64(cli, kit):
     return monitor
 
 
-def check_rule_failure(work):
-    # Simulate a library error and an unexpected result. Neither is warning-off.
+def check_failures(work):
+    # Simulate a library error, an unexpected result and a driver reporting the wrong speed.
     faulty = b"""
     #include "blasto.h"
+    #include <termios.h>
+    speed_t wrong_speed(const struct termios *settings) { return B4800; }
     BlastoResult blasto_v1_i16_to_u8_warning(uint32_t version, int64_t degrees) {
         if (degrees == 29) return (BlastoResult){BLASTO_CALCULATION_ERROR, 0};
         return (BlastoResult){BLASTO_OK, 3};
     }
     """
     program = work / "faulty"
-    run("cc", "-std=c11", "-I", work / "kit", HERE / "monitor.c", "-x", "c", "-", "-o", program,
+    run("cc", "-std=c11", "-Dcfgetispeed=wrong_speed", "-I", work / "kit",
+        HERE / "monitor.c", "-x", "c", "-", "-o", program,
         data=faulty)
     for data in (b"T=29\n", b"T=30\n"):
         assert not run(program, data=data, status=1)
+
+    master, slave = pty.openpty()
+    try:
+        before = termios.tcgetattr(slave)
+        result = subprocess.run([program, "--device", os.ttyname(slave), "--baud", "115200"],
+                                capture_output=True, timeout=5)
+        assert result.returncode == 1 and not result.stdout
+        assert result.stderr == b"Serial speed did not match.\n"
+        assert termios.tcgetattr(slave) == before
+    finally:
+        os.close(master)
+        os.close(slave)
 
 
 def check_stream(command):
@@ -208,11 +223,23 @@ def check_stale(command):
     print("Stale checks passed continuous noise, invalid readings, partial lines and recovery.")
 
 
-def check_serial(command, disconnect=False, mode=None):
+def check_baud_errors(command):
+    # The source file would cause a serial setup error if opened.
+    device = ["--device", SOURCE]
+    for value in ("", "0", "4800", "9601", "09600", "+9600", " 9600", "9600 ", "115200x", "9" * 100):
+        assert not run(*command, *device, "--baud", value, status=2)
+    assert not run(*command, *device, "--baud", status=2)
+    assert not run(*command, *device, "--baud", "9600", "--baud", "19200", status=2)
+    assert not run(*command, "--baud", "115200", status=2)
+
+
+def check_serial(command, disconnect=False, mode=None, baud=None):
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     try:
-        args = [*command, "--device", os.ttyname(slave)]
+        device = ["--device", os.ttyname(slave)]
+        speed = ["--baud", str(baud)] if baud else []
+        args = [*command, *speed, *device] if mode else [*command, *device, *speed]
         if mode:
             args += [f"--{mode}-ms", "650"]  # Longer than one shutdown poll.
         with subprocess.Popen(args, bufsize=0,
@@ -227,7 +254,8 @@ def check_serial(command, disconnect=False, mode=None):
                     print("A disconnected input stops the monitor.")
                     return
                 attrs = termios.tcgetattr(slave)
-                assert attrs[4:6] == [termios.B9600, termios.B9600]
+                expected_speed = getattr(termios, f"B{baud or 9600}")
+                assert attrs[4:6] == [expected_speed, expected_speed]
                 assert attrs[2] & termios.CSIZE == termios.CS8
                 assert not attrs[2] & (termios.PARENB | termios.CSTOPB | termios.CRTSCTS)
                 assert not attrs[3] & (termios.ICANON | termios.ECHO)
@@ -256,7 +284,7 @@ def check_serial(command, disconnect=False, mode=None):
         if master is not None:
             os.close(master)
         os.close(slave)
-    print("Pseudo-terminal passed 9600 8N1, split and combined frames, recovery and settings restore.",
+    print(f"Pseudo-terminal passed {baud or 9600} 8N1, split and combined frames, recovery and settings restore.",
           f"{mode.title()} reporting enabled." if mode else "Default mode.")
 
 
@@ -266,9 +294,14 @@ def check_monitor(*command):
         check_interval(command, option)
     check_idle(command)
     check_stale(command)
+    check_baud_errors(command)
     check_serial(command)
     check_serial(command, mode="idle")
     check_serial(command, mode="stale")
+    for baud in (9600, 19200, 38400):
+        check_serial(command, baud=baud)
+    check_serial(command, mode="idle", baud=57600)
+    check_serial(command, mode="stale", baud=115200)
     check_serial(command, disconnect=True)
 
 
@@ -287,7 +320,7 @@ def main():
         check_targets(cli, work)
         monitor = build(cli, work / "kit")
         check_monitor(monitor)
-        check_rule_failure(work)
+        check_failures(work)
         if args.arm64:
             print("Checking the Arm64 Linux monitor under QEMU.")
             arm = build_arm64(cli, work / "arm64")
