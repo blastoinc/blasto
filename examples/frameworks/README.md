@@ -47,7 +47,8 @@ You can also set `BLASTO` to the full path of your compiler.
 | [React](react/vite.live.mjs) | `npm run react:live` |
 | [Vue](vue/vite.live.mjs) | `npm run vue:live` |
 | [Svelte](svelte/vite.live.mjs) | `npm run svelte:live` |
-| [Next.js](next/next.config.mjs) | `npm run next` |
+| [Next.js with webpack](next/next.config.mjs) | `npm run next` |
+| [Next.js with Turbopack](#edit-the-slider-with-turbopack) | `npm run next:turbo` |
 
 Open the local address, focus the slider and press Right Arrow once. Five guests need **Two rows**.
 
@@ -55,7 +56,7 @@ Try a row with five seats. In [rows.blasto](../browser/client/rows.blasto), chan
 
 For React, Vue and Svelte, the [shared development configuration](vite.live.mjs) uses the [Vite plugin](../../tools/vite-plugin/README.md) to rebuild the rule on save. Each app draws the result again with the current guest count. If an edit fails to compile, the previous rule stays active. Fix the error and save again. A change to the function's input or result type can reload the page and reset the count. Keep development servers local and use trusted source files.
 
-The Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches the seating rule and [local helpers](#edit-a-local-helper). A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The [Server Component starter](#calculate-the-rows-on-the-server) also watches the rule during development.
+By default the Next.js client uses [webpack](next/seating.cjs) and Fast Refresh. It watches the seating rule and [local helpers](#edit-a-local-helper). A compile error opens the Next.js error panel. Fix the rule and save to continue. If you change the input or result type, stop and restart `npm run next` to rebuild the matching JavaScript loader. The [Server Component starter](#calculate-the-rows-on-the-server) also watches the rule during development.
 
 Run `npm run test:live` with Chromium to start each app and check edits and recovery in [Vite](live.test.mjs) and [Next.js](next-live.test.mjs) on temporary copies. This check also runs in `npm test`. To repeat the same edits in all three browser engines, install the [compatibility test browsers](compat/README.md) and run the following from `examples/frameworks`.
 
@@ -66,10 +67,18 @@ node next-live.test.mjs chromium firefox webkit
 
 Try the same edit in [Angular](../web-more/README.md#keep-the-guest-count-while-editing-in-angular), [Nuxt](../web-more/README.md#keep-the-guest-count-while-editing-in-nuxt), [SolidJS](../web-more/README.md#keep-the-guest-count-while-editing-in-solidjs) or [Astro](../web-more/README.md#keep-the-guest-count-while-editing-in-astro) from their shared npm project.
 
+### Edit the slider with Turbopack
+
+**Source preview after 0.8.0.** Start with a working rule. Stop the other app and run `npm run next:turbo` in `examples/frameworks`. Move the slider to five and [try the five-seat edit](#keep-the-guest-count-while-editing). The answer changes to **One row** without a page refresh. This also works when you [edit a local helper](#edit-a-local-helper).
+
+Try changing `people <= 5` to `people <= missing`. The page shows `E0425` and keeps using the last working rule. Look in the terminal for details. A tab you open during the error shows **Unavailable** and disables the slider. Fix the name and save to update both tabs. If you change the input or result type, restart `npm run next:turbo` to rebuild the kit.
+
+Only during Turbopack development does the [loader](next/seating.cjs) supply the new Wasm bytes or an error through [seating-preview.json](next/seating-preview.json). Leave that file set to `null`. The [static export](#export-the-nextjs-client-with-turbopack) serves a separate Wasm file.
+
 ### Rebuild the shared kit
 
 For the regular `react`, `vue` and `svelte` commands, edit [rows.blasto](../browser/client/rows.blasto), update its tests and restart the app.
-Each start, including `npm run next`, compiles the rule into the ignored `kit/` folder.
+Each start, including `npm run next` and `npm run next:turbo`, compiles the rule into the ignored `kit/` folder.
 [seating.js](seating.js) loads the module once per page in production. The literal
 `new URL('./kit/program.wasm', import.meta.url)` lets Vite and webpack include the
 file in production builds. Next.js can return a path starting with a slash, so
@@ -92,7 +101,7 @@ Serve `next/out` over HTTP. Moving from four guests to five changes **One row** 
 
 To rebuild and [check the export](test.mjs) with Chromium, follow the [browser setup](#check-all-four-apps) and run `npm run test:next:turbo`. The test tries four guest counts and checks that a missing file disables the slider.
 
-The [live client](#start-one-app) uses webpack. To calculate rows on the server instead, try the [Server Component](#calculate-the-rows-on-the-server).
+To see changes as you save, [start the live client](#edit-the-slider-with-turbopack). To calculate rows on the server instead, try the [Server Component](#calculate-the-rows-on-the-server).
 
 ## Calculate the rows on the server
 
@@ -116,7 +125,7 @@ npm run next-server:turbo
 
 Open `/?guests=5` at the local address. Expect **Two rows**. Try the [edit below](#edit-the-server-rule) to change the answer without restarting the server. Both development commands use the same folder for generated files, so run one at a time.
 
-The [Next.js configuration](next-server/next.config.mjs) includes the shared rule under `examples/browser/client` in Turbopack's project root. The [loader](next/seating.cjs) compiles that rule for the Node.js server during development. The client starter uses webpack for live edits and can [export with Turbopack](#export-the-nextjs-client-with-turbopack).
+The [Next.js configuration](next-server/next.config.mjs) includes the shared rule under `examples/browser/client` in Turbopack's project root. The [loader](next/seating.cjs) compiles that rule for the Node.js server during development. The client starter can [update the slider](#edit-the-slider-with-turbopack) or [export with Turbopack](#export-the-nextjs-client-with-turbopack).
 
 ### Edit the server rule
 

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "react-seating",
   "repo": "blastoinc/blasto",
-  "revision": 6,
+  "revision": 7,
   "purpose": "Share seating rules across React planners and update ticket prices while editing.",
   "runtime": ["React 18 or 19", "Blasto WebAssembly"],
   "compatibility": {
@@ -22,6 +22,7 @@
     { "id": "hint", "rule": "Focusing the Plan seating button or moving the pointer over it calls preload on the same bridge that the planner uses. Leave the planner closed until activation.", "severity": "must" },
     { "id": "share", "rule": "Share one request and its result across preload hints, subscriptions and remounts on the same bridge. Keep separate bridges independent.", "severity": "must" },
     { "id": "retry", "rule": "Keep a failed load visible to later subscribers. Only an explicit retry starts another attempt on that bridge.", "severity": "must" },
+    { "id": "turbo", "rule": "In Next.js development with Turbopack, update the seating rule and its local helpers without reloading the page or resetting the guest count. On a broken edit or changed signature, show a warning. Use the last working rule if available. Otherwise disable the slider until a working rule arrives.", "severity": "must" },
     { "id": "static", "rule": "A static Next.js export with webpack or Turbopack loads the seating rule from its own origin. Disable the slider and show Could not load seating. if the Wasm file is missing.", "severity": "must" },
     { "id": "rows", "rule": "Four guests need one row and five guests need two. Keep each mounted planner's guest count separate.", "severity": "must" }
   ],

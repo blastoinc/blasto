@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Edit the Next.js slider with Turbopack
+
+An error while building a Wasm asset could reload the page and lose the guest count. For the [Turbopack development command](examples/frameworks/README.md#edit-the-slider-with-turbopack), the [loader](examples/frameworks/next/seating.cjs) now returns the rule or a short error as JSON. React keeps the last working rule with a warning. A new tab waits for a valid rule. Start with a successful build and restart after a signature change.
+
+On Linux with Node 24.22.3 and Next.js 16.5.3, the [edit tests](examples/frameworks/next-live.test.mjs) passed for both clients and both servers. A separate run kept three, five and seven guests selected in Chromium, Firefox and WebKit through 36 answer checks and nine warnings. Both static exports contained one Wasm file matching the kit. Safari and real devices still need checks.
+
 ## Export the seating slider with Turbopack
 
 The [static Next.js export](examples/frameworks/README.md#export-the-nextjs-client-with-turbopack) built successfully but displayed **Could not load seating.** Turbopack gave the Wasm file a root-relative path and the module a file URL. The [browser adapter](src/browser.mjs.template) now resolves that path on the page with the browser's URL constructor. The [loader tests](tests/browser.mjs) check the page port, origin, credentials, redirect policy and ordinary sibling files.
