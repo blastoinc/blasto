@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the files installed from the editor package
+
+The [desktop runner](tests/vscode.mjs) takes an optional path to a local VSIX. It installs the package in a temporary profile. The [extension test](tests/vscode-host.cjs) checks which copy VS Code loaded before looking up a method. This catches a missing client dependency even when the source checkout has its own dependencies installed.
+
+VS Code 1.109.5 on Linux ran the same seven checks with the source and the [installed package](editors/vscode/README.md#check-a-local-vsix). The package came from the documented VSCE 3.6.2 command. A damaged archive failed during installation. The ordinary editor window asked for workspace trust, which an automated test window could not answer. These checks use the extension development host. A normal interactive install, other editors and other operating systems still need separate checks.
+
 ## Test the language client in VS Code
 
 The [desktop checks](editors/vscode/README.md#test-the-extension-in-vs-code) run the source extension in a separate profile. The [test](tests/vscode-host.cjs) checks hover and completion, waits for a diagnostic to appear and clear, then follows the guest counter to its definition and checks every reference. Renaming it leaves the helper of the same name alone. Adding a closed file to the workspace clears the missing import in the market example.

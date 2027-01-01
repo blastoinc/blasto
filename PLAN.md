@@ -272,7 +272,7 @@ After 0.8.0, complete [the tea orders](examples/tea-orders.blasto) in the [edito
 
 After 0.8.0 [guards](examples/match-guards.blasto) check a condition on a matched value. Keep tests for fallthrough and missing cases on native and WASI targets.
 
-Run the [desktop checks](editors/vscode/README.md#test-the-extension-in-vs-code) on Linux. Verify an unfinished search, a renamed counter and a restored import through the source extension. Check shortcuts and views in VS Code and Cursor separately.
+Run the [desktop checks](editors/vscode/README.md#test-the-extension-in-vs-code) on Linux. Verify an unfinished search, a renamed counter and a restored import through the source extension. Repeat with a [local VSIX](editors/vscode/README.md#check-a-local-vsix) and confirm that VS Code loads the installed files. Check shortcuts and views in VS Code and Cursor separately.
 
 After 0.8.0 the editor offers [string operations](docs/language/cli.md#see-errors-as-you-type) on a named string. Keep signatures and help in sync with the builtin catalog. Check partial names in [the drink search](examples/menu-search.blasto).
 

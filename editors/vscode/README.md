@@ -47,6 +47,16 @@ node tests/vscode.mjs /path/to/VSCode-linux-x64/code target/release/blasto
 
 The runner opens a temporary profile with copies of three examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and waits for the editor to clear the import error. A successful run prints the editor version and the seven checks that passed.
 
+### Check a local VSIX
+
+To check what the package includes, build `editors/vscode/blasto.vsix` with the steps under [Install the source preview](#install-the-source-preview). Only test a trusted local build. From the repository root, run the same checks with the package path at the end.
+
+```sh
+node tests/vscode.mjs /path/to/VSCode-linux-x64/code target/release/blasto editors/vscode/blasto.vsix
+```
+
+The [runner](../../tests/vscode.mjs) calls the `bin/code` installer next to the desktop executable. It installs the VSIX in an empty temporary extensions folder. The development host loads those installed files. The [test](../../tests/vscode-host.cjs) checks the loaded path before asking for completions. A successful run prints `Installed VSIX` and the test result. Your normal editor profile stays separate.
+
 The checks use VS Code commands and the extension API. Try the steps below to check the keyboard shortcuts and the views in your editor.
 
 ## Find the price of an item
