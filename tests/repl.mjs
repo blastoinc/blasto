@@ -45,3 +45,76 @@ test('show failed tests, retain the failure status and let the next command run'
   assert.match(result.stdout, /0 passed, 1 failed/);
   assert.match(result.stdout, /1 passed, 0 failed/);
 });
+
+test('show a formatted copy without changing the entry, running it or consuming undo', () => {
+  const result = session([
+    ':keep', 'console.log("Zoë");  ', ':end',
+    ':show', ':format', ':show', ':undo', ':format',
+  ]);
+  const saved = 'function main(): void {\nconsole.log("Zoë");  \n\n}\n';
+  const formatted = 'function main(): void {\n    console.log("Zoë");\n\n}\n';
+  assert.equal(result.stdout, saved + formatted + saved + 'function main(): void {\n}\n');
+  assert.equal(result.stderr, '');
+});
+
+test('lint locates a helper line and keeps the failed status after recovery', () => {
+  const result = session([
+    ':def', 'function double(n: u32): u32 {', 'return n * 2;', '}', ':end',
+    ':lint', ':format', ':lint', ':undo', ':lint', ':show',
+  ], 1);
+  assert.equal(result.stderr, 'main.blasto:2: use four spaces per indentation level\n'.repeat(2));
+  assert.equal(result.stdout,
+    'function double(n: u32): u32 {\n    return n * 2;\n}\n\nfunction main(): void {\n}\n' +
+    'function main(): void {\n}\n');
+});
+
+test('inline statements have the indentation of main and lint never runs them', () => {
+  const result = session([
+    ':keep const seats = 3;', ':keep console.log(seats);',
+    ':lint', ':lint --unused', ':show', ':format', ':run',
+  ]);
+  const source = 'function main(): void {\n    const seats = 3;\n    console.log(seats);\n}\n';
+  assert.equal(result.stdout, source + source + '3\n');
+  assert.equal(result.stderr, '');
+});
+
+test('only the optional name check reports an unused value in the saved program', () => {
+  const result = session([
+    ':keep const seats = 3;', 'seats + 1', ':lint', ':lint --unused',
+    ':keep console.log(seats);', ':lint --unused', ':run',
+  ], 1);
+  assert.equal(result.stdout, '4\n3\n');
+  assert.equal(result.stderr, 'main.blasto:2:11: unused name `seats`\n');
+});
+
+test('reject other options and keep commands inside an unfinished entry as text', () => {
+  const result = session([
+    ':keep', ':format', ':lint', ':cancel',
+    ':format file.blasto', ':lint --project', ':lint --unused extra', ':show',
+  ], 1);
+  assert.equal(result.stdout, 'function main(): void {\n}\n');
+  assert.equal(result.stderr, 'Unknown command. Try :help.\n'.repeat(3));
+});
+
+test('count generated spaces and UTF-8 bytes before saving an inline entry', () => {
+  const wrapper = 'function main(): void {\n    // 🍵\n}';
+  const padding = 'x'.repeat(32768 - Buffer.byteLength(wrapper));
+  const entry = ':keep // 🍵' + padding;
+  const result = session([entry + 'x', ':show', entry, ':format', ':undo', ':show'], 1);
+  const empty = 'function main(): void {\n}\n';
+  assert.equal(result.stdout, empty + wrapper.replace('🍵', '🍵' + padding) + '\n' + empty);
+  assert.equal(result.stderr, 'Program exceeds 32 KiB.\n');
+});
+
+test('a template keeps its spacing across a preview, name check and run', () => {
+  const block = ['    console.log(html.template(`<p>', '  {{ name }}', '</p>`));'];
+  const result = session([
+    ':keep const name = "Zoë";', ':keep', ...block, ':end',
+    ':lint --unused', ':format', ':show', ':run',
+  ]);
+  const source = [
+    'function main(): void {', '    const name = "Zoë";', ...block, '', '}', '',
+  ].join('\n');
+  assert.equal(result.stdout, source + source + '<p>\n  Zoë\n</p>\n');
+  assert.equal(result.stderr, '');
+});

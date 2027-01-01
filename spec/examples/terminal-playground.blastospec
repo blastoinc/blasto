@@ -1,0 +1,29 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "terminal-playground",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Check and preview a saved Blasto program in a trusted local terminal before running it.",
+  "runtime": [
+    "Node.js REPL",
+    "Local Blasto CLI"
+  ],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep prompts out of piped output. Write diagnostics to standard error."
+    ]
+  },
+  "invariants": [
+    { "id": "entries", "rule": "Place :def entries before main and :keep entries in main. Indent an inline statement by four spaces and keep multiline spacing as entered. Count the generated source in UTF-8 bytes. Reject a program over 32 KiB without saving the entry.", "severity": "must" },
+    { "id": "preview", "rule": "Show a formatted copy with :format. Keep :show, :undo and the next run tied to the original entries. Do not execute the saved code during formatting or linting.", "severity": "must" },
+    { "id": "layout", "rule": "Use :lint for layout. Point to line numbers in the program shown by :show. In a pipe, clean lint produces no output.", "severity": "must" },
+    { "id": "unused", "rule": "With :lint --unused, also check the saved names. Using a name only in a temporary expression does not count. After :keep const seats = 3; the unused name starts at line 2, column 11.", "severity": "must" },
+    { "id": "recovery", "rule": "Continue accepting entries after a finding. A piped session exits with a failure status even when a later check succeeds.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

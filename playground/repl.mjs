@@ -12,6 +12,7 @@ const help = [
   'Use :keep followed by a complete local statement to keep it.',
   'Use :def followed by a declaration or test to keep it outside main.',
   'Use :keep or :def alone for several lines, then :end. Discard with :cancel.',
+  'Preview with :format or check layout with :lint. Add --unused to check names too.',
   ':show  :undo  :clear  :run  :test  :help  :quit',
 ].join('\n');
 
@@ -35,7 +36,10 @@ async function evaluate(command, addition, expression) {
   const source = program(addition, expression);
   if (Buffer.byteLength(source) > limit) throw new Error('Program exceeds 32 KiB.');
   const result = await execute(command, source);
-  if (command !== 'check') process.stdout.write(result.stdout);
+  if (command === 'fmt') {
+    // The generated program ends at the closing brace. Keep the next prompt separate.
+    if (result.ok) console.log(result.stdout);
+  } else if (command !== 'check') process.stdout.write(result.stdout);
   if (result.stderr) console.error(result.stderr.trimEnd());
   if (!result.ok) {
     if (!terminal) process.exitCode = 1;
@@ -43,6 +47,7 @@ async function evaluate(command, addition, expression) {
   }
   if (addition) entries.push(addition);
   if (command === 'check' && terminal) console.log('Saved.');
+  if (terminal && command.startsWith('lint')) console.log('No lint issues.');
 }
 
 async function accept(line) {
@@ -64,12 +69,17 @@ async function accept(line) {
   if (text === ':show') return console.log(program());
   if (text === ':undo') { entries.pop(); return; }
   if (text === ':clear') { entries.length = 0; return; }
-  if (text === ':run' || text === ':test') return evaluate(text.slice(1));
+  if (text === ':format') return evaluate('fmt');
+  if ([':run', ':test', ':lint', ':lint --unused'].includes(text)) return evaluate(text.slice(1));
   const match = /^:(keep|def)(?:\s+(.*))?$/.exec(text);
   if (match) {
     const entry = { where: match[1], source: match[2] ?? '' };
     if (!entry.source) block = entry;
-    else await evaluate('check', entry);
+    else {
+      // Inline statements start inside main. Multiline entries keep their own spacing.
+      if (entry.where === 'keep') entry.source = '    ' + entry.source;
+      await evaluate('check', entry);
+    }
     return;
   }
   if (text.startsWith(':')) throw new Error('Unknown command. Try :help.');

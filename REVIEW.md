@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Preview a saved terminal program and check its names
+
+The [terminal playground](playground/repl.mjs) now previews a formatted copy with `:format`. Use `:lint` for layout or `:lint --unused` to [find a seat count that nobody reads](playground/README.md#find-an-unused-value). All three use the [local compiler](playground/execute.mjs) without running the program. A one-line `:keep` now starts four spaces inside `main`. Multiline entries keep their original spacing. The four spaces count toward the 32 KiB limit.
+
+The [session tests](tests/repl.mjs) cover undo, multiline templates, output, failure recovery and the exact byte limit. The [terminal rules](spec/examples/terminal-playground.blastospec) cover saved entries and piped sessions. An interactive Linux terminal recovered after a finding. Across 32 piped sessions, previews, findings and exit codes agreed with the CLI. The [browser playground checks](tests/playground.mjs) still passed. The preview never applies an edit. Use `:undo` and save a corrected entry to change the program.
+
 ## Use the same Android library from Flutter and Java
 
 The [Flutter project builder](examples/flutter/check.py) prepares a local Android app for Arm64 and x86-64. The [Dart binding](examples/flutter/lib/blasto_price.dart) opens the price library by name on Android. The [NDK build](examples/mobile/package.py) now exposes only the JNI method and the versioned C price function. On both CPUs, a separate C caller failed to link against the previous AAR and linked against the new one. The Java class stayed identical. The [package tests](examples/mobile/tests/package.py) rejected a missing or extra export.
