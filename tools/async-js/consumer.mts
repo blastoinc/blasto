@@ -1,4 +1,4 @@
-import { callHost, streamEvents, streamText, streamTokens } from '@blasto/async-js'
+import { callHost, streamEvents, streamJsonLines, streamText, streamTokens } from '@blasto/async-js'
 import { Blasto } from '@tea/answer'
 
 const tea = await Blasto.load()
@@ -72,7 +72,31 @@ export const events = await streamEvents({
   update(draft) { eventDrafts.push(draft.text) },
 })
 
+export const lineDrafts: string[] = []
+export const lines = await streamJsonLines({
+  signal,
+  async *open() {
+    yield new TextEncoder().encode('{"text":"Hot "}\n{"text":"🍵."}\n')
+  },
+  decode(value) {
+    if (!value || typeof value !== 'object' || !('text' in value) || typeof value.text !== 'string') {
+      throw new Error('Expected a text field')
+    }
+    return value.text
+  },
+  review: tea.review,
+  update(draft) { lineDrafts.push(draft.text) },
+})
+
 function typeChecks() {
+  streamJsonLines({
+    signal,
+    open: () => new ReadableStream<Uint8Array>(),
+    // @ts-expect-error Check each unknown JSON value before using its fields.
+    decode(value) { return value.text },
+    review: tea.review,
+    update(draft) { console.log(draft.text) },
+  })
   streamEvents({
     signal,
     open: () => new ReadableStream<Uint8Array>(),

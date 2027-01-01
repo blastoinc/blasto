@@ -23,6 +23,12 @@ export function streamTokens<T extends { error: string }>(options: StreamOptions
   open: (signal: AbortSignal) => Source<string> | Promise<Source<string>>
 }): Promise<T>
 
+/** Parse each JSON line and let the host check its shape before returning text. */
+export function streamJsonLines<T extends { error: string }>(options: StreamOptions<T> & {
+  open: (signal: AbortSignal) => Source<Uint8Array> | Promise<Source<Uint8Array>>
+  decode: (value: unknown) => string
+}): Promise<T>
+
 /** Decode each complete server-sent event into a piece of the reply. */
 export function streamEvents<T extends { error: string }>(options: StreamOptions<T> & {
   open: (signal: AbortSignal) => Source<Uint8Array> | Promise<Source<Uint8Array>>
