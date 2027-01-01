@@ -327,7 +327,8 @@ fn blasto_list_at<T: BlastoItem>(items: &[T], index: i64) -> Option<T> {
 }
 
 #[track_caller]
-fn blasto_list_with<T: BlastoItem>(items: &[T], index: i64, value: T) -> BlastoList<T> {
+fn blasto_list_with<T: BlastoItem>(visits: std::slice::Iter<'_, T>, index: i64, value: T) -> BlastoList<T> {
+    let items = visits.as_slice();
     let position = blasto_list_position(items.len(), index).expect(BLASTO_INDEX_ERROR);
     // Count only the final contents against the list limits.
     let mut result = BlastoList::new();

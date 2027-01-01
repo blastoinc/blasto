@@ -6,6 +6,8 @@ The website source left this repository. Specs that remain here live under `spec
 
 The [guest list](examples/change-guest.blasto) used to fail with an unknown function error at `names.with(-1, name)`. Now the [copy](src/lists.rs.template) uses the same position rules as `at` and counts only the resulting items against the list limits. The original still shows Sam and Lee after Jo takes Lee’s place.
 
+Review caught that the copy skipped the loop limit. A three-item copy now needs three visits. Two copies need six. The [built-in reference](docs/generated/markdown/builtins.md) marks the method as a source preview after 0.8.0.
+
 The [method tests](tests/list_text_methods.rs) cover records, nested lists, a replacement read from the same list, text limits and an existing dotted helper. [Editor tests](tests/lsp.rs) check the input and result types. The [syntax cases](verification/syntax/README.md) reject a missing value, a wrong type and a discarded result.
 
 Native, a local Worker module, Node.js, Chromium, Firefox and WebKit matched JavaScript on 1,024 updates. Optimized native and WASI programs agreed on both ends, empty lists, positions beyond 32 bits and the text limit. [Check the position first](docs/language/syntax.md#change-one-guest) when it may be missing. An invalid position stops the program.

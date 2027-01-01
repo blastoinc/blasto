@@ -744,7 +744,7 @@ fn catalog() -> Vec<Entry> {
             inputs: vec!["T[]".into(), "i64".into(), "T".into()],
             result: "T[]".into(),
             example: r#"["Sam", "Lee"].with(-1, "Jo").join(", ")"#,
-            description: "Copy the list and replace one item. Count from zero or use -1 for the last item. A position outside the list stops the program.",
+            description: "Source preview after 0.8.0. Copy the list and replace one item. Count from zero or use -1 for the last item. A position outside the list stops the program.",
         },
         Entry {
             name: "array.zip",

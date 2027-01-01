@@ -393,7 +393,7 @@
     },
     {
       "id": "list.copies",
-      "rule": "After 0.6.0, sort, sortBy, reverse, unique, chunk, zip and flatMap give a new list and never change the old one. After 0.8.0, items.with(position, value) copies a list with one item replaced by a value of the same type. Use an i64 position from zero or count from the end with -1 for the last item. An out-of-range position stops the program. Check list limits on the resulting contents. Using one as a statement is an error. sort takes no arguments and works on numbers, strings and booleans. sortBy takes a callback that gives one of those, and equal items keep their order. chunk needs a size of at least 1. zip stops at the shorter list. Without a callback it pairs two lists of the same type.",
+      "rule": "After 0.6.0, sort, sortBy, reverse, unique, chunk, zip and flatMap give a new list and never change the old one. After 0.8.0, items.with(position, value) copies a list with one item replaced by a value of the same type. Use an i64 position from zero or count from the end with -1 for the last item. An out-of-range position stops the program. Reserve one loop visit per input item, including the replaced item. Check list limits on the resulting contents. Using one as a statement is an error. sort takes no arguments and works on numbers, strings and booleans. sortBy takes a callback that gives one of those, and equal items keep their order. chunk needs a size of at least 1. zip stops at the shorter list. Without a callback it pairs two lists of the same type.",
       "severity": "must"
     },
     {

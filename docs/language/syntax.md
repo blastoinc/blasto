@@ -1118,7 +1118,7 @@ Sam, Lee
 - `with(position, value)` makes a new list. Save the result or pass it to another function. The replacement must have the same type as the other items.
 - Use an `i64` position. In this list, `0` and `-2` select Sam. Both `1` and `-1` select Lee.
 - A position outside the list stops the program. For an unknown position, [check it with `at`](#read-the-last-shopping-item) first. An empty list has no position to replace.
-- [Try the guest list](../../examples/change-guest.blasto). The [list limits](#growable-list-limits) apply to the new contents.
+- [Try the guest list](../../examples/change-guest.blasto). The copy uses one loop iteration per item, including the one you replace. The [list limits](#growable-list-limits) apply to the new contents.
 
 ### Find the last stop
 

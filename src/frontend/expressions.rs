@@ -1709,7 +1709,9 @@ impl<'a> Parser<'a> {
                     return self.error(hint);
                 }
                 self.expect(")")?;
-                let call = format!("blasto_list_with({receiver}, {position}, {item})");
+                // Reserve the full traversal, including the replaced item.
+                let call =
+                    format!("blasto_list_with(blasto_items({receiver}), {position}, {item})");
                 return Ok(self.mark_operator(offset, call));
             }
             "chunk" => {

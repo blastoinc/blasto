@@ -258,6 +258,23 @@ fn method_mistakes_are_explained() {
 }
 
 #[test]
+fn with_reserves_one_visit_per_item_for_each_copy() {
+    for (edits, visits) in [(".with(-1, 4)", 3), (".with(0, 5).with(-1, 4)", 6)] {
+        let work = Work::new(&format!(
+            "function main(): void {{ console.log([1, 2, 3]{edits}[2]); }}"
+        ));
+        let run =
+            |limit: u32| work.command(&["run", "main.blasto", "--loop-limit", &limit.to_string()]);
+        let short = run(visits - 1);
+        assert!(!short.status.success());
+        assert!(text(short.stderr).contains("loop limit exceeded"));
+        let exact = run(visits);
+        assert!(exact.status.success(), "{}", text(exact.stderr));
+        assert_eq!(text(exact.stdout), "4\n");
+    }
+}
+
+#[test]
 fn a_size_out_of_range_stops_the_program() {
     for (body, problem) in [
         (
