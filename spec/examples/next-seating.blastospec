@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "next-seating",
   "repo": "blastoinc/blasto",
-  "revision": 1,
+  "revision": 2,
   "purpose": "Let a guest check the seating on the server and retry a failed load without losing the guest count.",
   "runtime": ["Next.js App Router", "Node.js", "Blasto WebAssembly"],
   "compatibility": {
@@ -14,11 +14,12 @@
   },
   "invariants": [
     { "id": "guests", "rule": "Default to four guests. Accept one digit from 1 to 8. Reject invalid or repeated values before loading the rule.", "severity": "must" },
-    { "id": "rows", "rule": "Return the same answer in HTML and React Server Component responses. With the original rule, four guests need one row and five need two.", "severity": "must" },
+    { "id": "rows", "rule": "Return the same answer in HTML, JSON and React Server Component responses. With the original rule, four guests need one row and five need two.", "severity": "must" },
+    { "id": "json", "rule": "GET /api/seating returns HTTP 200 with numeric guests and the rows label. Return only an error message in the error field for bad input (400) or an unavailable production rule (503). Set Cache-Control to no-store on each JSON response.", "severity": "must" },
     { "id": "retry", "rule": "If the production server cannot load the Wasm file, keep the valid count and the Check rows button. Show Seating unavailable. Try again. A later request retries the load on the same running server.", "severity": "must" },
     { "id": "reuse", "rule": "Share a successful load across requests. Give each calculation its own guest count. Keep the module and package paths out of client assets and responses.", "severity": "must" },
     { "id": "production", "rule": "The webpack and Turbopack server builds must use the package that travels with each app. A moved copy with a missing Wasm file must show the retry message even while the original package still works.", "severity": "must" },
-    { "id": "development", "rule": "During development with webpack and Turbopack, refresh HTML and Server Component answers after an edit to the rule or a local helper. Report a missing or broken helper and recover when it is restored. A signature change names the matching restart command. Leave the packaged Wasm unchanged.", "severity": "must" }
+    { "id": "development", "rule": "During development with webpack and Turbopack, refresh HTML, JSON and Server Component answers after an edit to the rule or a local helper. Report a missing or broken helper and recover when it is restored. A signature change names the matching restart command. Leave the packaged Wasm unchanged.", "severity": "must" }
   ],
   "provides": [],
   "consumes": []

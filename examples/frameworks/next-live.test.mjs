@@ -225,6 +225,11 @@ async function checkServer(bundler) {
       const body = await flight.text()
       assert.ok(body.includes(rows))
       assert.doesNotMatch(body, /program\.wasm|@tour\/seating|AGFzbQEAAAA/)
+
+      // Next compiles the Route Handler separately from the page.
+      const api = await fetch(server.url + '/api/seating?guests=5')
+      assert.equal(api.status, 200)
+      assert.deepEqual(await api.json(), { guests: 5, rows })
     }
 
     await expect('Two rows')

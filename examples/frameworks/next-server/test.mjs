@@ -10,9 +10,11 @@ import next from 'next'
 test('trace the Blasto files on the server and keep them out of client assets', () => {
   // A deployment needs the package beside the server bundle. The browser
   // should never receive the module or have to calculate the result.
-  const trace = JSON.parse(readFileSync('next-server/.next/server/app/page.js.nft.json', 'utf8'))
-  for (const file of ['node.mjs', 'blasto.mjs', 'program.wasm']) {
-    assert.ok(trace.files.some(path => path.endsWith('/@tour/seating/' + file)), file)
+  for (const entry of ['page', 'api/seating/route']) {
+    const trace = JSON.parse(readFileSync('next-server/.next/server/app/' + entry + '.js.nft.json', 'utf8'))
+    for (const file of ['node.mjs', 'blasto.mjs', 'program.wasm']) {
+      assert.ok(trace.files.some(path => path.endsWith('/@tour/seating/' + file)), entry + ' ' + file)
+    }
   }
   const assets = 'next-server/.next/static'
   for (const file of readdirSync(assets, { recursive: true })) {
@@ -23,7 +25,15 @@ test('trace the Blasto files on the server and keep them out of client assets', 
   }
 })
 
-test('return the seating result in HTML and React Server Component responses', { timeout: 60_000 }, async () => {
+async function checkApi(origin, query, status, expected) {
+  const response = await fetch(new URL('/api/seating' + query, origin))
+  assert.equal(response.status, status, query || 'default')
+  assert.match(response.headers.get('content-type'), /^application\/json/)
+  assert.match(response.headers.get('cache-control'), /\bno-store\b/)
+  assert.deepEqual(await response.json(), expected)
+}
+
+test('return the seating result in HTML, JSON and React Server Component responses', { timeout: 60_000 }, async () => {
   const app = next({ dev: false, dir: 'next-server' })
   await app.prepare()
   const server = createServer(app.getRequestHandler())
@@ -39,11 +49,15 @@ test('return the seating result in HTML and React Server Component responses', {
       return html.match(/<output[^>]*>([^<]+)<\/output>/)?.[1]
     }
     assert.equal(await result(''), 'One row')
+    await checkApi(url, '', 200, { guests: 4, rows: 'One row' })
     const counts = [1, 5, 4, 8]
     assert.deepEqual(await Promise.all(counts.map(n => result('?guests=' + n))),
       ['One row', 'Two rows', 'One row', 'Two rows'])
-    for (const value of ['', '0', '9', '2.5', '5x', '5&guests=6']) {
+    await Promise.all(Array.from({ length: 8 }, (_, i) => checkApi(url, '?guests=' + (i + 1), 200,
+      { guests: i + 1, rows: i < 4 ? 'One row' : 'Two rows' })))
+    for (const value of ['', '0', '9', '2.5', '5x', '04', '5&guests=6', '5&guests=5']) {
       assert.equal(await result('?guests=' + value), 'Enter one number from 1 to 8.')
+      await checkApi(url, '?guests=' + value, 400, { error: 'Enter one number from 1 to 8.' })
     }
     const flight = await fetch(url + '?guests=5', { headers: { RSC: '1' } })
     assert.equal(flight.status, 200)
@@ -102,14 +116,19 @@ test('keep the form usable until the server can load the seating rule', { timeou
       }
     }
     await check(9, 'Enter one number from 1 to 8.')
+    await checkApi(origin, '?guests=9', 400, { error: 'Enter one number from 1 to 8.' })
+    await checkApi(origin, '?guests=5', 503, { error: retry })
     await Promise.all([check(5, retry), check(2, retry), check(8, retry, true)])
     await writeFile(wasm, 'incomplete')
     await check(5, retry)
+    await checkApi(origin, '?guests=5', 503, { error: retry })
     await writeFile(wasm, bytes)
+    await checkApi(origin, '?guests=5', 200, { guests: 5, rows: 'Two rows' })
     await Promise.all([check(5, 'Two rows'), check(2, 'One row'), check(8, 'Two rows', true)])
     // A successful load stays available for later requests in this process.
     await unlink(wasm)
     await check(4, 'One row')
+    await checkApi(origin, '?guests=4', 200, { guests: 4, rows: 'One row' })
   } finally {
     server.close()
     await app.close()
