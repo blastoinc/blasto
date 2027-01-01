@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { createBlasto } from '@blasto/react'
 import { Blasto } from './kit/blasto.mjs'
 
-const { component, useBlasto } = createBlasto(Blasto)
+const { component, useBlasto, preload } = createBlasto(Blasto)
 
 type Group = { label: string, guests: number }
 
@@ -30,5 +30,16 @@ export function Planner() {
       </label>
       <Seating label="Lunch" guests={guests} />
     </main>
+  )
+}
+
+export function PlannerToggle() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" aria-expanded={open} onFocus={preload} onPointerEnter={preload}
+        onClick={() => setOpen(value => !value)}>Plan seating</button>
+      {open && <Planner />}
+    </>
   )
 }

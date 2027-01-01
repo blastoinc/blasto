@@ -18,6 +18,27 @@ test('server rendering uses the fallback without starting the loader', async () 
   assert.equal(calls, 0)
 })
 
+test('preload shares one attempt and leaves a failed load for explicit retry', async () => {
+  for (const fail of [false, true]) {
+    let calls = 0
+    const { preload, component } = createBlasto({
+      load() {
+        calls++
+        if (fail) throw new Error('missing file')
+        return Promise.resolve({})
+      },
+    })
+    const Status = component({ fallback: state => state.status })
+    preload()
+    preload()
+    await new Promise(resolve => setImmediate(resolve))
+    preload()
+    await Promise.resolve()
+    assert.equal(calls, 1)
+    assert.equal(renderToString(createElement(Status)), 'loading')
+  }
+})
+
 test('typecheck, hydrate and update the seating example', { timeout: 180000 }, async t => {
   const dir = mkdtempSync(join(process.cwd(), '.test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -71,8 +92,66 @@ test('typecheck, hydrate and update the seating example', { timeout: 180000 }, a
       }
     ` },
   })
-  await inBrowsers(t, page => checkHydration(page, dir, markup, outputFiles))
+  const preview = await build({
+    bundle: true, write: false, format: 'esm', jsx: 'automatic',
+    stdin: { resolveDir: dir, loader: 'jsx', contents: `
+      import { StrictMode } from 'react'
+      import { createRoot } from 'react-dom/client'
+      import { PlannerToggle } from './example.js'
+      createRoot(document.querySelector('#app')).render(<StrictMode><PlannerToggle /></StrictMode>)
+    ` },
+  })
+  await inBrowsers(t, async page => {
+    await checkPreload(page, dir, preview.outputFiles[0].text)
+    await checkHydration(page, dir, markup, outputFiles)
+  })
 })
+
+async function checkPreload(page, dir, client) {
+  const wasm = { contentType: 'application/wasm', body: readFileSync(join(dir, 'kit/program.wasm')) }
+  for (const action of ['focus', 'hover']) {
+    let requests = 0
+    const first = Promise.withResolvers()
+    await page.route('http://localhost/preview/**', route => {
+      const path = new URL(route.request().url()).pathname
+      if (path === '/preview/') return route.fulfill({
+        contentType: 'text/html',
+        body: '<div id="app"></div><script type="module" src="client.mjs"></script>',
+      })
+      if (path === '/preview/client.mjs') return route.fulfill({ contentType: 'text/javascript', body: client })
+      if (path !== '/preview/program.wasm') return route.abort()
+      if (++requests === 1) {
+        first.resolve(route)
+        return
+      }
+      return route.fulfill(wasm)
+    })
+    await page.mouse.move(0, 0)
+    await page.goto('http://localhost/preview/')
+    const toggle = page.getByRole('button', { name: 'Plan seating' })
+    await toggle.waitFor()
+    assert.equal(requests, 0)
+    if (action === 'focus') await page.keyboard.press('Tab')
+    else await toggle.hover()
+    const pending = await first.promise
+    assert.equal(await page.getByRole('slider').count(), 0)
+    await toggle.click()
+    await page.getByText('Loading seating…').waitFor()
+    if (action === 'focus') {
+      await pending.fulfill({ status: 404 })
+      await page.getByRole('button', { name: 'Try again' }).click()
+    } else {
+      await pending.fulfill(wasm)
+    }
+    await page.getByText('Lunch: One row').waitFor()
+    await toggle.click()
+    await page.getByRole('slider').waitFor({ state: 'detached' })
+    await toggle.click()
+    await page.getByText('Lunch: One row').waitFor()
+    assert.equal(requests, action === 'focus' ? 2 : 1)
+    await page.unroute('http://localhost/preview/**')
+  }
+}
 
 async function checkHydration(page, dir, markup, outputFiles) {
   const first = Promise.withResolvers()
