@@ -311,14 +311,35 @@ fn blasto_try_at<T: BlastoItem>(items: &[T], index: u32) -> Option<T> {
 
 // Compare the full distance before indexing, even on 32-bit Wasm.
 // unsigned_abs also covers i64::MIN without negating it.
-fn blasto_list_at<T: BlastoItem>(items: &[T], index: i64) -> Option<T> {
+fn blasto_list_position(len: usize, index: i64) -> Option<usize> {
     let distance = usize::try_from(index.unsigned_abs()).ok()?;
     let position = if index < 0 {
-        items.len().checked_sub(distance)?
+        len.checked_sub(distance)?
     } else {
         distance
     };
-    items.get(position).cloned()
+    (position < len).then_some(position)
+}
+
+fn blasto_list_at<T: BlastoItem>(items: &[T], index: i64) -> Option<T> {
+    let position = blasto_list_position(items.len(), index)?;
+    Some(items[position].clone())
+}
+
+#[track_caller]
+fn blasto_list_with<T: BlastoItem>(visits: std::slice::Iter<'_, T>, index: i64, value: T) -> BlastoList<T> {
+    let items = visits.as_slice();
+    let position = blasto_list_position(items.len(), index).expect(BLASTO_INDEX_ERROR);
+    // Count only the final contents against the list limits.
+    let mut result = BlastoList::new();
+    for item in &items[..position] {
+        result.blasto_push(item.clone());
+    }
+    result.blasto_push(value);
+    for item in &items[position + 1..] {
+        result.blasto_push(item.clone());
+    }
+    result
 }
 
 #[track_caller]

@@ -56,6 +56,12 @@ const LISTS: &[&str] = &[
     r#"["pear", "fig", "kiwi"].sortBy(word => word.length) === ["fig", "pear", "kiwi"]"#,
     "[1, 3, 2].sortBy(n => -n) === [3, 2, 1]",
     "[1, 2, 3].reverse() === [3, 2, 1]",
+    "[1, 2, 3].with(1, 4) === [1, 4, 3]",
+    "[1, 2, 3].with(-3, 9).reverse().with(-1, 5,) === [3, 2, 5]",
+    "[false].with(0, true) === [true]",
+    r#"["é".repeat(524288), ""].with(0, "Jo") === ["Jo", ""]"#,
+    r#"["Tea", "Cake"].with(-1, "🍵").join(", ") === "Tea, 🍵""#,
+    "[[1], [2, 3]].with(0, [4, 5]) === [[4, 5], [2, 3]]",
     "[1, 2, 3].slice(1, 3) === [2, 3]",
     "[1, 2, 3, 4, 5].chunk(2) === [[1, 2], [3, 4], [5]]",
     "[1, 2].chunk(9) === [[1, 2]]",
@@ -118,8 +124,10 @@ console.log(list.sort().length + list.reverse().length + list.unique().length + 
 list.push("b");
 list.push("a");
 const sorted = list.sort();
+const edited = list.with(-1, list[0]);
+console.log(items.with(0, items[1])[0].name, " ", items[0].name);
 list.push("c");
-console.log(sorted.join(""), " ", list.join(""));
+console.log(sorted.join(""), " ", list.join(""), " ", edited.join(""));
 list = list.reverse();
 console.log(list.join(""));
 for (const pair of list.chunk(2)) { console.log(pair.join("")); }"#;
@@ -139,7 +147,8 @@ fn methods_work_together_and_leave_the_first_list_alone() {
             "missing",
             "none",
             "0",
-            "ab bac",
+            "Cake Tea",
+            "ab bac bb",
             "cab",
             "ca",
             "b",
@@ -157,14 +166,15 @@ fn methods_build_without_warnings() {
 #[test]
 fn a_helper_can_keep_the_name_of_a_newer_method() {
     prints(
-        r#"function names.lastIndexOf(): string { return "ok"; }
+        r#"function names.with(): string { return "saved"; }
+function names.lastIndexOf(): string { return "ok"; }
 function names.sort(first: string): string { return first + "!"; }
 function main(): void {
     const names = ["b", "a"];
-    console.log(names.sort("c"), " ", names.reverse()[0], " ", names.lastIndexOf());
+    console.log(names.sort("c"), " ", names.reverse()[0], " ", names.lastIndexOf(), " ", names.with());
 }"#,
         &[],
-        &["c! a ok"],
+        &["c! a ok saved"],
     );
 }
 
@@ -195,6 +205,26 @@ fn method_mistakes_are_explained() {
             "const names = [\"b\"];\nnames.sort();",
             "parse",
             "does not change `names`",
+        ),
+        (
+            "const names = [1];\nnames.with(0, 2);",
+            "parse",
+            "does not change `names`",
+        ),
+        (
+            "console.log([1].with(0).length);",
+            "parse",
+            "a position and a replacement",
+        ),
+        (
+            "console.log([1].with(0, 2, 3).length);",
+            "parse",
+            "a position and a replacement",
+        ),
+        (
+            "console.log([true].with(0, 2).length);",
+            "compile",
+            "mismatched types",
         ),
         (
             "console.log([1, 2].chunk().length);",
@@ -228,8 +258,41 @@ fn method_mistakes_are_explained() {
 }
 
 #[test]
+fn with_reserves_one_visit_per_item_for_each_copy() {
+    for (edits, visits) in [(".with(-1, 4)", 3), (".with(0, 5).with(-1, 4)", 6)] {
+        let work = Work::new(&format!(
+            "function main(): void {{ console.log([1, 2, 3]{edits}[2]); }}"
+        ));
+        let run =
+            |limit: u32| work.command(&["run", "main.blasto", "--loop-limit", &limit.to_string()]);
+        let short = run(visits - 1);
+        assert!(!short.status.success());
+        assert!(text(short.stderr).contains("loop limit exceeded"));
+        let exact = run(visits);
+        assert!(exact.status.success(), "{}", text(exact.stderr));
+        assert_eq!(text(exact.stdout), "4\n");
+    }
+}
+
+#[test]
 fn a_size_out_of_range_stops_the_program() {
     for (body, problem) in [
+        (
+            "console.log([1].with(-2, 3).length);",
+            "list index out of bounds",
+        ),
+        (
+            "console.log([1].with(1, 3).length);",
+            "list index out of bounds",
+        ),
+        (
+            "console.log([1].with(-9223372036854775808, 3).length);",
+            "list index out of bounds",
+        ),
+        (
+            r#"console.log(["é".repeat(524288), ""].with(1, "X").length);"#,
+            "list text limit exceeded (1 MiB)",
+        ),
         (
             "console.log([1, 2].chunk(0).length);",
             "chunk needs a positive size",

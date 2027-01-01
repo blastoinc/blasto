@@ -1981,7 +1981,7 @@ function show(rows: i64[], flags: Map<string, boolean>): void {
         let items = reply.as_array().unwrap();
         assert_eq!(
             items.len(),
-            if ty == "string" { 28 } else { 27 },
+            if ty == "string" { 29 } else { 28 },
             "{site} {reply}"
         );
         assert!(!items
@@ -1991,6 +1991,7 @@ function show(rows: i64[], flags: Map<string, boolean>): void {
         assert_eq!(item("length")["kind"], 10);
         assert_eq!(item("length")["detail"], "length: u32");
         assert_eq!(item("chunk")["detail"], format!("chunk(u32): {ty}[][]"));
+        assert_eq!(item("with")["detail"], format!("with(i64, {ty}): {ty}[]"));
         assert_eq!(
             item("lastIndexOf")["detail"],
             format!("lastIndexOf({ty}): u32")

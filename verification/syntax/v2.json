@@ -1170,6 +1170,20 @@
       "tests": 1
     },
     {
+      "name": "list-with",
+      "source": [
+        "test([1, 2].with(-2, 3) === [3, 2]);",
+        "function main(): void {",
+        "    const names = [\"Sam\", \"Lee\"];",
+        "    const updated = names.with(-1, \"Jo\");",
+        "    console.log(updated.join(\", \"));",
+        "    console.log(names.join(\", \"));",
+        "}"
+      ],
+      "stdout": "Sam, Jo\nSam, Lee\n",
+      "tests": 1
+    },
+    {
       "name": "last-position",
       "source": [
         "function main(): void {",
@@ -4264,6 +4278,39 @@
         "}"
       ],
       "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-list-with-unused",
+      "source": [
+        "function main(): void {",
+        "    const names = [\"Sam\", \"Lee\"];",
+        "    names.with(0, \"Jo\");",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-list-with-missing",
+      "source": [
+        "function main(): void {",
+        "    const names = [\"Sam\", \"Lee\"];",
+        "    console.log(names.with(0).length);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-list-with-type",
+      "source": [
+        "function main(): void {",
+        "    const names = [\"Sam\", \"Lee\"];",
+        "    console.log(names.with(-1, true).length);",
+        "}"
+      ],
+      "code": "compile",
       "line": 3
     },
     {

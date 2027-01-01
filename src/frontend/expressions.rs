@@ -1695,6 +1695,25 @@ impl<'a> Parser<'a> {
         let items = format!("blasto_items({receiver}).cloned()");
         let offset = self.source.len() - start.len();
         let result = match method {
+            "with" => {
+                let hint = "give with a position and a replacement, as in `names.with(-1, name)`";
+                if self.rest.starts_with([',', ')']) {
+                    return self.error(hint);
+                }
+                let position = self.expression(depth)?;
+                if !self.take(",") || self.rest.starts_with([',', ')']) {
+                    return self.error(hint);
+                }
+                let item = self.item(depth, None)?;
+                if self.take(",") && !self.rest.starts_with(')') {
+                    return self.error(hint);
+                }
+                self.expect(")")?;
+                // Reserve the full traversal, including the replaced item.
+                let call =
+                    format!("blasto_list_with(blasto_items({receiver}), {position}, {item})");
+                return Ok(self.mark_operator(offset, call));
+            }
             "chunk" => {
                 self.nest();
                 if self.rest.starts_with([',', ')']) {

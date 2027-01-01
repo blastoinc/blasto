@@ -60,6 +60,8 @@ The [guest list](../../examples/guest-names.blasto) in the source preview after 
 
 The `findLast` cases distinguish zero from a missing price. One search stops before dividing by zero and skips an out-of-bounds fallback. The compiler rejects a missing fallback, a fallback of the wrong type and a check that returns a number. If a search continues on the next line with `?.cents`, the error belongs on that line. The [CLI tests](../../tests/find_last.rs) also check the column and run the corrected searches.
 
+The [guest list](../../examples/change-guest.blasto) uses `with` to replace an item in a copy. Check both ends, an unchanged original, an unused result, a missing replacement and a wrong item type.
+
 The [last stop](../../examples/last-stop.blasto) uses `lastIndexOf`. The cases cover an empty list, an empty search string after two Unicode characters, overlapping matches and a skipped fallback. An unhandled miss and a number passed to a text search must fail.
 
 The [position searches](../../docs/language/syntax.md#find-the-position-of-a-match) check both directions, position zero, an empty list and a skipped fallback. Rejections cover an unhandled miss, a text fallback and an arrow that returns a number.
