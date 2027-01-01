@@ -29,6 +29,8 @@ try {
       await shop.restart()
     }
   }
+  const counts = await shop.call('stats')
+  console.log('Packed:', counts.done, 'Cancelled:', counts.cancelled, 'Failed:', counts.dead)
   const packed = await shop.call('show', 1)
   const cancelled = await shop.call('show', 3)
   const failed = await shop.call('dead')

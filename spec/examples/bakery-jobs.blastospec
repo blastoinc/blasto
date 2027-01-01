@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "bakery-jobs",
   "repo": "blastoinc/blasto",
-  "revision": 4,
+  "revision": 5,
   "purpose": "Give a bakery worker the earliest due order and keep a single packing plan through retries.",
   "runtime": ["Blasto Wasm Worker", "Node.js", "Private Redis over a Unix socket"],
   "compatibility": {
@@ -17,6 +17,7 @@
     { "id": "ready", "rule": "A new order is due at arrival. A waiting order or expired claim is eligible when its due time in milliseconds is at or before the poll time. Skip done, dead and cancelled orders.", "severity": "must" },
     { "id": "cancel", "rule": "Cancel only a waiting order, including one waiting to retry. Compare and replace the saved record atomically so cancellation and a claim cannot both win. Return busy if the record changed. Keep the ID, muffin count and attempt across restarts. Set state to cancelled, due and boxes to zero and reason to empty. A repeat returns the saved cancellation. Return missing for an absent order and stale for working, done or dead orders. Exclude cancellations from dead letters.", "severity": "must" },
     { "id": "order", "rule": "For take, select the earliest eligible due time in one read. Break ties by the smaller numeric ID. Return idle if none qualify. Given order 16 due at 251 ms and order 1 due at 2 ms, a poll at 251 ms selects order 1.", "severity": "must" },
+    { "id": "stats", "rule": "Count each saved order once in one Redis read without changing it. Return ready and delayed for waiting orders, expired and active for working orders, and done, cancelled and dead for terminal orders. At the deadline a waiting order is ready and a lease is expired. Count an expired third lease as expired until take records the failure. Include all seven counts even when zero.", "severity": "must" },
     { "id": "peek", "rule": "In one read select the earliest deadline among waiting and working orders, including future deadlines and expired leases. Break ties by the smaller numeric ID. Return only id and due in milliseconds, or idle if no orders are pending. Do not reserve work or change any record. Only take may claim work or mark an expired third attempt dead.", "severity": "must" },
     { "id": "claim", "rule": "Compare the original saved record and replace it in one Redis operation. A changed record returns busy. Each successful claim increments the attempt and lasts 5000 ms.", "severity": "must" },
     { "id": "renew", "rule": "Renew a current claim until at least 5000 ms from the call without shortening the lease or spending an attempt.", "severity": "must" },
