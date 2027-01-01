@@ -69,6 +69,7 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `array.sort`: Copy numbers, strings or booleans from smallest to largest. The original list stays the same. Example: `JSON.stringify([10, 9, 1].sort())`
 - `array.sortBy`: Copy the items in the order of the value the callback gives. Equal ones keep their order. Example: `JSON.stringify([1, 2, 3].sortBy(n => 3 - n))`
 - `array.unique`: Copy each different item once, in the order it first appears. Example: `JSON.stringify([1, 2, 1].unique())`
+- `array.with`: Copy the list and replace one item. Count from zero or use -1 for the last item. A position outside the list stops the program. Example: `["Sam", "Lee"].with(-1, "Jo").join(", ")`
 - `array.zip`: Combine items at the same position. Without the callback, two arrays of one type give pairs as T[][]. Stop at the end of the shorter array. Example: `["Tea", "Milk"].zip([4, 3], (name, price) => `${name} $${price}`).join(", ")`
 - `bytes.length`: Count the bytes. Example: `Bytes.fromString("Tea").length`
 - `bytes.slice`: Copy bytes from start up to, but excluding, end. Example: `Bytes.toHex(Bytes.fromString("Tea").slice(0, 2))`

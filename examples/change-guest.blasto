@@ -1,0 +1,15 @@
+/// Replace the last guest while keeping the original list.
+export function changeGuest(names: string[], name: string): string[] {
+    return names.with(-1, name);
+}
+
+test(changeGuest(["Sam", "Lee"], "Jo") === ["Sam", "Jo"]);
+test(changeGuest(["Lee"], "Jo") === ["Jo"]);
+test(["Sam", "Lee"].with(0, "Jo") === ["Jo", "Lee"]);
+
+function main(): void {
+    const names = ["Sam", "Lee"];
+    const updated = changeGuest(names, "Jo");
+    console.log(updated.join(", "));
+    console.log(names.join(", "));
+}

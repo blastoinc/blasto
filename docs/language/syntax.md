@@ -1097,6 +1097,29 @@ Both searches count positions from zero at the front. The first match is at posi
 - For a numeric fallback, use `seats.findIndex(free => free >= 2) ?? seats.length`. Only a miss evaluates the fallback. The list length is outside the valid positions. Check it before reading a seat count.
 - If your file already declares a helper called `seats.findIndex`, that name still calls the helper. Give the list a different name to use the list method.
 
+### Change one guest
+
+**Source preview after 0.8.0.** Jo takes Lee’s place. Keep the old list so you can show who changed.
+
+```blasto
+function main(): void {
+    const names = ["Sam", "Lee"];
+    const updated = names.with(-1, "Jo");
+    console.log(updated.join(", "));
+    console.log(names.join(", "));
+}
+```
+
+```output
+Sam, Jo
+Sam, Lee
+```
+
+- `with(position, value)` makes a new list. Save the result or pass it to another function. The replacement must have the same type as the other items.
+- Use an `i64` position. In this list, `0` and `-2` select Sam. Both `1` and `-1` select Lee.
+- A position outside the list stops the program. For an unknown position, [check it with `at`](#read-the-last-shopping-item) first. An empty list has no position to replace.
+- [Try the guest list](../../examples/change-guest.blasto). The [list limits](#growable-list-limits) apply to the new contents.
+
 ### Find the last stop
 
 **Source preview after 0.8.0.** A bus visits the park twice. To get off at the second visit, take the third stop.
@@ -1195,6 +1218,7 @@ Tea
 | `items.sort()` | The items from low to high. It works on numbers, text and booleans. |
 | `items.sortBy(item => item.price)` | The items in order of the number, text or boolean you pick. Equal ones keep their order. |
 | `items.reverse()` | The items from last to first. |
+| `items.with(-1, value)` | [Copy the list and replace the last item](#change-one-guest). Source preview after 0.8.0. |
 | `items.unique()` | One of each item. The first one stays. |
 | `items.chunk(2)` | Lists of up to two items each. |
 | `items.zip(others)` | Pairs from two lists of the same type. It stops at the shorter list. |
@@ -2640,12 +2664,12 @@ product = atom { ("*" | "/" | "%") atom }
 atom    = ("-" | "!") atom | chain
 chain   = primary { "[" expr "]" | "." member }
 member  = name | ordinary_method args | "toString" "(" ")"
-        | "slice" "(" expr "," expr [ "," ] ")"
+        | ("slice" | "with") "(" expr "," expr [ "," ] ")"
         | ("map" | "filter" | "some" | "every" | "any" | "all" | "flatMap" | "sortBy") "(" callback [ "," ] ")"
         | "zip" "(" expr [ "," reducer ] [ "," ] ")"
         | "parallelMap" "(" callback "," ("2" | "3" | "4" | "5" | "6" | "7" | "8") [ "," ] ")"
         | "reduce" "(" reducer "," expr [ "," ] ")"
-ordinary_method = ? method name other than at, slice, toString or an array callback method ?
+ordinary_method = ? method name other than at, slice, with, toString or an array callback method ?
 args    = "(" [ expr { "," expr } [ "," ] ] ")"
 local_name = ? name of a local arrow, saved function or callback parameter in scope ?
 callback = helper_name | local_name | arrow

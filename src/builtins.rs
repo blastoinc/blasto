@@ -450,7 +450,10 @@ pub(crate) fn is_array_callback(name: &str) -> bool {
 
 /// Array methods that take values instead of a callback first.
 pub(crate) fn is_array_copy(name: &str) -> bool {
-    matches!(name, "sort" | "reverse" | "unique" | "chunk" | "zip")
+    matches!(
+        name,
+        "sort" | "reverse" | "unique" | "chunk" | "zip" | "with"
+    )
 }
 
 /// Methods added after 0.6.0. A program may already have a helper such as
@@ -737,6 +740,13 @@ fn catalog() -> Vec<Entry> {
             description: "Copy each different item once, in the order it first appears.",
         },
         Entry {
+            name: "array.with",
+            inputs: vec!["T[]".into(), "i64".into(), "T".into()],
+            result: "T[]".into(),
+            example: r#"["Sam", "Lee"].with(-1, "Jo").join(", ")"#,
+            description: "Copy the list and replace one item. Count from zero or use -1 for the last item. A position outside the list stops the program.",
+        },
+        Entry {
             name: "array.zip",
             inputs: vec!["T[]".into(), "U[]".into(), "(first: T, second: U) => V".into()],
             result: "V[]".into(),
@@ -947,7 +957,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 57);
+        assert_eq!(entries.len(), TABLE.len() + 58);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {

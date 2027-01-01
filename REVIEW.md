@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Change one guest and keep the original list
+
+The [guest list](examples/change-guest.blasto) used to fail with an unknown function error at `names.with(-1, name)`. Now the [copy](src/lists.rs.template) uses the same position rules as `at` and counts only the resulting items against the list limits. The original still shows Sam and Lee after Jo takes Lee’s place.
+
+The [method tests](tests/list_text_methods.rs) cover records, nested lists, a replacement read from the same list, text limits and an existing dotted helper. [Editor tests](tests/lsp.rs) check the input and result types. The [syntax cases](verification/syntax/README.md) reject a missing value, a wrong type and a discarded result.
+
+Native, a local Worker module, Node.js, Chromium, Firefox and WebKit matched JavaScript on 1,024 updates. Optimized native and WASI programs agreed on both ends, empty lists, positions beyond 32 bits and the text limit. [Check the position first](docs/language/syntax.md#change-one-guest) when it may be missing. An invalid position stops the program.
+
 ## Keep five guests selected in SolidJS
 
 Run [`blasto create picnic --template solid`](docs/language/cli.md#start-a-solidjs-project) with a source build after 0.8.0. The [component](templates/solid/App.tsx) keeps the guest count and the rule in separate signals. When a compatible edit changes the rule, SolidJS recalculates the answer without moving the slider. A signature change can reload the page.

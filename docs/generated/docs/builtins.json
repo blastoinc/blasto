@@ -652,6 +652,17 @@
       "result": "T[]"
     },
     {
+      "description": "Copy the list and replace one item. Count from zero or use -1 for the last item. A position outside the list stops the program.",
+      "example": "[\"Sam\", \"Lee\"].with(-1, \"Jo\").join(\", \")",
+      "inputs": [
+        "T[]",
+        "i64",
+        "T"
+      ],
+      "name": "array.with",
+      "result": "T[]"
+    },
+    {
       "description": "Combine items at the same position. Without the callback, two arrays of one type give pairs as T[][]. Stop at the end of the shorter array.",
       "example": "[\"Tea\", \"Milk\"].zip([4, 3], (name, price) => `${name} $${price}`).join(\", \")",
       "inputs": [
