@@ -59,9 +59,59 @@ class Debugger(unittest.TestCase):
         self.assertNotIn("if guests", cleared)
         self.assertNotIn("* 11", cleared)
 
+    def test_stop_above_the_ticket_limit(self):
+        commands = "break 12 if total > 10\nlist\nc\np total\nclear 12\nc\n"
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn(" * 12 | console.log(total);\n        if total > 10\n", result.stderr)
+        self.assertEqual(result.stderr.count("debug>  12 | console.log"), 1)
+        self.assertIn("debug> total = 15\n", result.stderr)
+
+    def test_order_integers_across_zero_and_different_digit_counts(self):
+        self.file.write_text("""function main(): void {
+    let n: i32 = -10;
+    while (n <= 10) {
+        console.log(n);
+        n++;
+    }
+}
+""")
+        for condition, hits in [("< -9", [-10]), ("<= -9", [-10, -9]),
+                                ("> 9", [10]), (">= 9", [9, 10]), (">= 0", list(range(11)))]:
+            with self.subTest(condition=condition):
+                commands = f"b 4 if n {condition}\nc\n" + "p n\nc\n" * len(hits)
+                result = session(self.file, commands)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "".join(f"{n}\n" for n in range(-10, 11)))
+                stops = [line for line in result.stderr.splitlines() if line.startswith("debug> n =")]
+                self.assertEqual(stops, [f"debug> n = {n}" for n in hits])
+
+    def test_order_full_width_integers_but_skip_text_and_booleans(self):
+        self.file.write_text("""function main(): void {
+    const ticket: u64 = 18446744073709551615;
+    const refund: i64 = -9223372036854775808;
+    const label = "15";
+    const paid = true;
+    console.log(label);
+    console.log(paid);
+}
+""")
+        commands = ("b 3 if ticket > 18446744073709551614\n"
+                    "b 4 if refund < -9223372036854775807\n"
+                    "b 6 if label > 10\nb 7 if paid >= 0\nc\np ticket\nc\np refund\nc\n")
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "15\ntrue\n")
+        self.assertIn("debug> ticket = 18446744073709551615\n", result.stderr)
+        self.assertIn("debug> refund = -9223372036854775808\n", result.stderr)
+        self.assertNotIn("| console.log", result.stderr)
+
     def test_invalid_edits_preserve_the_condition_at_the_target_line(self):
         bad = ["== 2", "=== +2", "=== 02", "=== -0", "=== 2.0", "=== 1 + 1",
-               "=== -9223372036854775809", "=== 18446744073709551616"]
+               "=== -9223372036854775809", "=== 18446744073709551616",
+               "> true", "<= false", ">= +2", "< 02", "> -0", "<= 2.0", "> 1 + 1",
+               "< -9223372036854775809", ">= 18446744073709551616", "=> 2", "<"]
         commands = ("b 11 if guests === 3\nb 11 if total === 10\nclear 11 if guests === 3\n"
                     + "".join(f"b 11 if guests {expr}\n" for expr in bad)
                     + "c\np guests\nc\n")

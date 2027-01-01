@@ -20,7 +20,11 @@ struct Session {
 
 enum Breakpoint {
     Always,
-    When { name: String, expected: String },
+    When {
+        name: String,
+        operator: String,
+        expected: String,
+    },
 }
 
 impl Breakpoint {
@@ -28,18 +32,46 @@ impl Breakpoint {
         match self {
             Self::Always => true,
             // Compare exactly what print would show. Never evaluate a command as code.
-            Self::When { name, expected } => locals
-                .iter()
-                .any(|(key, value)| key == name && format!("{value:?}") == *expected),
+            Self::When {
+                name,
+                operator,
+                expected,
+            } => locals.iter().any(|(key, value)| {
+                key == name && compare(&format!("{value:?}"), operator, expected)
+            }),
         }
     }
 }
 
-fn literal(text: &str) -> bool {
-    matches!(text, "true" | "false")
-        || text.parse::<i128>().is_ok_and(|n| {
-            (i64::MIN as i128..=u64::MAX as i128).contains(&n) && n.to_string() == text
-        })
+// Use one exact range for both signed and unsigned Blasto integers.
+fn integer(text: &str) -> Option<i128> {
+    text.parse::<i128>()
+        .ok()
+        .filter(|n| (i64::MIN as i128..=u64::MAX as i128).contains(n) && n.to_string() == text)
+}
+
+fn valid_condition(operator: &str, expected: &str) -> bool {
+    match operator {
+        "===" if matches!(expected, "true" | "false") => true,
+        "===" | "<" | "<=" | ">" | ">=" => integer(expected).is_some(),
+        _ => false,
+    }
+}
+
+fn compare(actual: &str, operator: &str, expected: &str) -> bool {
+    if operator == "===" {
+        return actual == expected;
+    }
+    let (Some(left), Some(right)) = (integer(actual), integer(expected)) else {
+        return false;
+    };
+    match operator {
+        "<" => left < right,
+        "<=" => left <= right,
+        ">" => left > right,
+        ">=" => left >= right,
+        _ => false,
+    }
 }
 
 thread_local! {
@@ -104,7 +136,7 @@ fn edit_breakpoint(
             points.insert(n, Breakpoint::Always);
             eprintln!("Breakpoint on line {n}");
         }
-        (_, ["if", name, "===", expected]) if literal(expected) => {
+        (_, ["if", name, operator, expected]) if valid_condition(operator, expected) => {
             if !names.contains(name) {
                 eprintln!("No visible value named {name} on line {n}");
                 return;
@@ -113,12 +145,13 @@ fn edit_breakpoint(
                 n,
                 Breakpoint::When {
                     name: (*name).into(),
+                    operator: (*operator).into(),
                     expected: (*expected).into(),
                 },
             );
-            eprintln!("Breakpoint on line {n} if {name} === {expected}");
+            eprintln!("Breakpoint on line {n} if {name} {operator} {expected}");
         }
-        _ => eprintln!("Use break N if NAME === VALUE with an integer, true or false."),
+        _ => eprintln!("Use break N if NAME OP VALUE. Integers allow ===, <, <=, > or >=. Use === for true or false."),
     }
 }
 
@@ -178,8 +211,8 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                             if points.contains_key(n) { "*" } else { " " }
                         );
                         show(*n);
-                        if let Some(Breakpoint::When { name, expected }) = points.get(n) {
-                            eprintln!("        if {name} === {expected}");
+                        if let Some(Breakpoint::When { name, operator, expected }) = points.get(n) {
+                            eprintln!("        if {name} {operator} {expected}");
                         }
                     }
                 }
@@ -197,7 +230,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                 }
                 ["q" | "quit"] => std::process::exit(0),
                 _ => eprintln!(
-                    "step | next | finish | stack | continue | break N [if NAME === VALUE] | clear N | list | print NAME | locals | quit"
+                    "step | next | finish | stack | continue | break N [if NAME OP VALUE] | clear N | list | print NAME | locals | quit\nUse === for equality or <, <=, > or >= for integer limits."
                 ),
             }
         }

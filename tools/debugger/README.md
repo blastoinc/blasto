@@ -50,7 +50,7 @@ continue
 
 The debugger checks which names are visible **before the chosen line runs**.
 On line 11 you can use `guests`. To check `total`, choose line 12.
-Write spaces around `===`. The comparison uses the exact text shown by
+Write spaces around `===`. Equality uses the exact text shown by
 `print` for a whole number, `true` or `false`. For example, a string shown
 as `"3"` does not match `3`. Use decimal digits with a minus sign for
 negative numbers, without extra leading zeros. Values range from the
@@ -60,6 +60,27 @@ Use `list` to see each condition. A new breakpoint on the same line
 replaces the old one. A rejected change leaves it in place. While running
 with `continue`, a matching condition pauses on every visit. Stepping still
 stops at its usual lines, even if a condition there is false.
+
+## Stop when a sale goes over 10
+
+The first sale costs exactly 10. Let it print and pause before the second
+sale prints 15. Start the [ticket program](tickets.blasto) in the debugger
+again and enter these commands.
+
+```text
+break 12 if total > 10
+continue
+print total
+continue
+```
+
+At the pause, `print total` shows `total = 15`. Use `>= 10` to include
+the first sale too. To find smaller sales, try `< 15` or `<= 10`.
+Put spaces around the operator. The debugger compares whole numbers,
+including negatives, in numeric order. A text value such as `"15"`
+or a Boolean will never trigger an ordered comparison. Use `===` for
+Booleans. The debugger accepts a single value on the right and runs
+no expressions from the prompt.
 
 ## Find the order for two teas
 
@@ -123,6 +144,7 @@ Use `finish` to return to line 12 with `total = 15`. A breakpoint inside a helpe
 | `list` | Show available lines. `>` marks the current line and `*` marks breakpoints. |
 | `break N` or `b N` | Stop every time execution reaches line N. |
 | `break N if NAME === VALUE` | Stop when the displayed value matches. The short form starts with `b`. |
+| `break N if NAME > VALUE` | Stop above a whole number. Use `<`, `<=` or `>=` for other limits. |
 | `clear N` | Remove that breakpoint. |
 | `step` or `s` | Run to the next available line, including inside called helpers. |
 | `next` or `n` | Run to the next stop in this call or one of its callers. |

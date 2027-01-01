@@ -417,6 +417,10 @@ In the [browser example](examples/shopping/), add milk and bread, mark the milk 
 10. [Ask for a smaller list](docs/language/syntax.md#check-the-list-size) with `else (const tooBig)` after a guarded JSON read. Check both limits, scope and a single evaluation. Compare native, WASI and browser answers for wrong types, a bad item at position 1,025 and an extra valid item. Verify that either failure cancels a save.
 11. Next, connect browser storage to the checked list. Test reopening the last good list after bad input, denied storage or a failed save. Keep storage access explicit. Server storage needs its own permission checks.
 
+### Pause on a price limit
+
+The [native debugger](tools/debugger/README.md#stop-when-a-sale-goes-over-10) can skip the sale for 10 and pause at 15. Check strict and inclusive comparisons across zero and at both 64-bit limits. Keep [conditions](spec/examples/native-debugger.blastospec) limited to one visible name and one literal. Compare output with a normal run.
+
 ### Language influences
 
 Make TypeScript familiarity a design constraint. Start with the call a model already knows, such as `name.trim()`, and give it precise behavior. Use Rust’s ownership checks, Go’s integrated build and test tools, Python’s direct examples and Erlang’s isolation of failures. Keep types explicit at public boundaries. Make diagnostics point to the Blasto source, including across generated wrappers. Add a debugger mapping and a profiler example for one hot function.

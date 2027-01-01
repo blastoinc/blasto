@@ -34,6 +34,8 @@ The limit counts loop iterations. Set separate host limits for time and memory. 
 
 **Source preview after 0.8.0.** In a trusted checkout, [pause a ticket sale](https://github.com/blastoinc/blasto/tree/main/tools/debugger). At the first prompt, enter `break 11 if guests === 3` and then `continue` to skip the two-ticket sale. Use `next` to step over the price calculation and `print total` to see 15. Inside a helper, `stack` shows the callers and `finish` runs to a stop in a caller. Inside a map loop, use both names from the entry. For example, [find the order for two teas](https://github.com/blastoinc/blasto/tree/main/tools/debugger#find-the-order-for-two-teas) with `break 6 if count === 2` and `print name` after continuing. The debugger uses a temporary native build. It supports small synchronous CLI files without imports or standard input.
 
+To [stop when a sale goes over 10](../../tools/debugger/README.md#stop-when-a-sale-goes-over-10), start a fresh session and enter `break 12 if total > 10` followed by `continue`. The first sale prints 10. At the pause, `print total` shows 15. Use `<`, `<=`, `>` or `>=` with a whole number. Use `===` for equality.
+
 ## Choose a starter
 
 **Source preview after 0.8.0.** Run `blasto create` or `blasto new` to start a project. Both commands refuse to replace an existing directory. Try a seating app in a new folder with the source compiler on your PATH.
