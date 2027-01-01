@@ -178,6 +178,57 @@ test('ordered pages filter before sorting and bind limits and offsets', () => {
   }
 })
 
+test('a range includes both ends before filtering a page by cursor or offset', () => {
+  const pots = table('pots', { id: 'integer', label: 'text', shelf: 'integer' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE, shelf INTEGER) STRICT')
+    for (const [i, label] of ['Cup', 'Cup', 'Bowl', 'cup', 'Cup', "Maya's vase", 'Vase'].entries()) {
+      const insert = pots.insert({ id: i + 1, label, shelf: i === 4 ? 2 : 1 })
+      db.prepare(insert.sql).run(...insert.params)
+    }
+    const ids = (query: ReturnType<typeof pots.select>) =>
+      db.prepare(query.sql).all(...query.params).map(pots.decode).map(row => row.id)
+    const range = { column: 'id', min: 2, max: 4 } as const
+    const cups = pots.select({ label: 'Cup' }, 5, { orderBy: 'id', range })
+    assert.deepEqual(ids(cups), [2, 4])
+    assert.deepEqual(cups.params, ['Cup', 2, 4, 5, 0])
+    assert.deepEqual(ids(pots.select({}, 2, { orderBy: 'id', direction: 'desc', range, offset: 1 })), [3, 2])
+    assert.deepEqual(ids(pots.select({}, 2, { orderBy: 'id', range, after: 3 })), [4])
+    assert.deepEqual(ids(pots.select({}, 5, { orderBy: 'id', range: { ...range, min: 4 } })), [4])
+    assert.deepEqual(ids(pots.select({}, 5, { orderBy: 'id', range: { ...range, min: 5 } })), [])
+
+    const last = "Maya's vase"
+    const next = pots.select({ shelf: 1 }, 10, {
+      orderBy: 'label', thenBy: 'id', thenDirection: 'desc', after: ['Cup', 4],
+      range: { column: 'label', min: 'CUP', max: last },
+    })
+    assert.deepEqual(ids(next), [2, 1, 6])
+    assert.deepEqual(next.params, [1, 'CUP', last, 'Cup', 'Cup', 4, 10])
+    assert.equal(next.sql.includes(last), false)
+  } finally {
+    db.close()
+  }
+})
+
+test('a range requires a declared column and two matching bounds', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  // @ts-expect-error The range column must belong to the table.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', range: { column: 'price', min: 0, max: 5 } }), /column/)
+  // @ts-expect-error An integer column requires a numeric lower bound.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'label', range: { column: 'id', min: '1', max: 5 } }), /value/)
+  // @ts-expect-error A text column requires a text upper bound.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', range: { column: 'label', min: '', max: 5 } }), /value/)
+  // @ts-expect-error Both ends are required.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', range: { column: 'id', min: 1 } }), /value/)
+  for (const min of [NaN, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => pots.select({}, 1, { orderBy: 'id', range: { column: 'id', min, max: 5 } }), /value/)
+  }
+  for (const max of ['a\0b', '\ud800', 'a'.repeat(4097)]) {
+    assert.throws(() => pots.select({}, 1, { orderBy: 'id', range: { column: 'label', min: '', max } }), /value/)
+  }
+})
+
 test('resume after the last cup even when earlier rows change', () => {
   const pots = table('pots', { id: 'integer', label: 'text' })
   const db = new DatabaseSync(':memory:')

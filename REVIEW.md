@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find cups in a range
+
+The [pottery example](tools/sql-builder/README.md#find-cups-in-a-range) asks for cups numbered 2 through 4. The old JavaScript call ignored the new option and included 1 and 5. TypeScript rejected the option. The [builder](tools/sql-builder/index.mts) now checks the column and both values, then binds an inclusive range alongside the equality filters. The [tests](examples/booking/test.mts) return 2 and 4 and skip the bowl at 3.
+
+On Linux, Node 24.15.0 and 24.22.3 each matched 12,168 independently calculated pages across SQLite BINARY, NOCASE and RTRIM comparisons. The [booking rules](spec/examples/studio-booking.blastospec) cover one range per ordered page. Keep a unique, stable sort key or pair for cursor pagination.
+
 ## Recover a chat receipt after reload
 
 Maya sent **At noon?** and missed the reply. Owen answered **Perfect.** When Maya reloaded and tried again, Chromium showed her question twice in both saved rooms. The [chat page](examples/chat/client.js) now restores a submitted note and its send ID from the tab. The page waits for a manual retry. The [room](examples/chat/history.mjs) still validates each attempt.
