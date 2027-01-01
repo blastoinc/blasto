@@ -25,6 +25,19 @@ function openapi(file) {
   assert.equal(doc.openapi, '3.1.0')
   assert.ok(doc.info.title && doc.info.version)
   for (const [path, item] of Object.entries(doc.paths)) {
+    if (path === '/v2/soup' || path === '/meal') {
+      assert.match(doc.info.description, /raw true or false/)
+      const flag = name => ({ name, in: 'query', required: true, schema: { type: 'boolean' } })
+      if (path === '/v2/soup') {
+        assert.deepEqual(item.get.parameters, [flag('vegetarian')])
+      } else {
+        const [hot, name, cups, large] = item.get.parameters
+        assert.deepEqual([hot, large], [flag('hot'), flag('large')])
+        assert.equal(name.schema['x-maxBytes'], 8)
+        assert.deepEqual(ranges({ parameters: [cups] }), [['cups', 1, 255]])
+      }
+      continue
+    }
     if (path === '/v2/page') {
       const [page, term, size] = item.get.parameters
       assert.deepEqual(ranges({ parameters: [page, size] }), [['page', 1, 3], ['size', 1, 20]])

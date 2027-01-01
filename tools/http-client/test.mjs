@@ -7,7 +7,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import test from 'node:test'
-import { pageRoute } from '../../tests/http-query.mjs'
+import { pageRoute, soupRoute } from '../../tests/http-query.mjs'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 const compiler = process.env.BLASTO || 'blasto'
@@ -22,7 +22,7 @@ test('generate and call two versions of a Blasto service', { timeout: 180000 }, 
   const dir = mkdtempSync(join(tmpdir(), 'blasto client '))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const src = join(dir, 'menu.blasto')
-  const source = readFileSync(menu, 'utf8') + pageRoute + `
+  const source = readFileSync(menu, 'utf8') + soupRoute + pageRoute + `
 export interface Snack { name: string; count: u8; discount?: u16; }
 export interface Bag { names: string[]; open: boolean | null; snacks?: Snack[]; sample?: Snack; points: u16 | null; }
 export function pack(bag: Bag): Bag { return bag; }
@@ -49,7 +49,7 @@ function other(): u8 { return 1; }
   assert.equal(generate('v1', '--check', join(dir, 'v1.mts')), '')
   writeFileSync(src, source)
   const browser = join(dir, 'browser')
-  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '--function', 'search', '--function', 'pageLabel', '-o', browser], { stdio: 'inherit' })
+  execFileSync(compiler, ['build', src, '--emit=browser', '--function', 'pack', '--function', 'search', '--function', 'pageLabel', '--function', 'soup', '-o', browser], { stdio: 'inherit' })
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
@@ -104,6 +104,18 @@ integerLimits('check', 'body', 'guests')
 // @ts-expect-error there is no v1 operation in this client
 integerLimits('estimate', 'body', 'guests')
 const call = createClient('https://example.com')
+const soup: string = (await call('soup', { query: { vegetarian: false } })).item
+const bean: string = local.soup(true)
+// @ts-expect-error a flag is required even when unchecked
+await call('soup', { query: {} })
+// @ts-expect-error send a boolean
+await call('soup', { query: { vegetarian: 'false' } })
+// @ts-expect-error the browser expects a boolean too
+local.soup(0)
+// @ts-expect-error a flag has no byte limit
+queryByteLimit('soup', 'vegetarian')
+// @ts-expect-error a flag has no integer limits
+integerLimits('soup', 'query', 'vegetarian')
 const term: string = (await call('search', { query: { term: 'tea' } })).term
 // @ts-expect-error a term is text
 await call('search', { query: { term: 5 } })
@@ -205,6 +217,17 @@ console.log(response.total)
   assert.equal(invalid.status, 400)
   const { Blasto } = await import(pathToFileURL(join(browser, 'blasto.mjs')))
   const local = await Blasto.load(await WebAssembly.compile(readFileSync(join(browser, 'program.wasm'))))
+  for (const vegetarian of [true, false]) {
+    const item = vegetarian ? 'Bean soup' : 'Chicken soup'
+    assert.deepEqual(await call('soup', { query: { vegetarian } }), { item })
+    assert.equal(local.soup(vegetarian), item)
+  }
+  for (const vegetarian of [0, 1, 'true', 'false', null, undefined]) {
+    await assert.rejects(call('soup', { query: { vegetarian } }), /Invalid request/)
+    assert.throws(() => local.soup(vegetarian), TypeError)
+  }
+  assert.throws(() => v2.queryByteLimit('soup', 'vegetarian'), /text query/)
+  assert.throws(() => v2.integerLimits('soup', 'query', 'vegetarian'), /integer input/)
   for (const term of ['', 'Tea & pie + 🍵', '🍵'.repeat(4), '100% = 100%', '--std']) {
     assert.equal(v2.checkQueryText('search', 'term', term).problem, null)
     assert.deepEqual(await call('search', { query: { term } }), { term: local.search(term) })

@@ -67,7 +67,8 @@ if (!local) {
     assert.equal(split.status, 0, split.stderr)
     const service = await loadWorker(pathToFileURL(join(cwd, 'split', 'worker.mjs')))
     const manifest = JSON.parse(readFileSync(join(cwd, 'split', 'routes.json'), 'utf8'))
-    assert.deepEqual(manifest.map(r => r.method), ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PUT', 'PATCH', 'GET', 'GET', 'GET', 'GET'])
+    assert.deepEqual(manifest.map(r => r.method), ['GET', 'PUT', 'POST', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS', 'PUT', 'POST', 'PUT', 'PATCH', 'GET', 'GET', 'GET', 'GET', 'GET', 'GET'])
+    assert.deepEqual(manifest.find(r => r.path === '/v2/soup').params, [{ name: 'vegetarian', type: 'boolean' }])
     assert.deepEqual(manifest.find(r => r.path === '/v2/page').params, [
       { name: 'page', min: 1, max: 3 }, { name: 'term', type: 'string', maxBytes: 8 },
       { name: 'size', min: 1, max: 20 },

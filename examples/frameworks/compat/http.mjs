@@ -22,8 +22,10 @@ export async function checkBrowserClient(t, dir, origin, bag) {
         }))
       }
       const statuses = []
+      const soupRequests = []
       const pageRequests = []
       page.on('request', request => {
+        if (new URL(request.url()).pathname === '/v2/soup') soupRequests.push(new URL(request.url()).search)
         if (new URL(request.url()).pathname === '/v2/page') pageRequests.push(request.url())
       })
       page.on('response', response => {
@@ -37,6 +39,18 @@ export async function checkBrowserClient(t, dir, origin, bag) {
         const { createClient, integerLimits } = await import('/v2.mjs')
         const local = await Blasto.load()
         const call = createClient(location.origin)
+        const box = document.createElement('input')
+        box.type = 'checkbox'
+        const soups = []
+        for (const checked of [false, true, false]) {
+          box.checked = checked
+          const { item } = await call('soup', { query: { vegetarian: box.checked } })
+          if (item !== local.soup(box.checked)) throw new Error('The soup choices differ')
+          soups.push(item)
+        }
+        const refusedFlag = await call('soup', { query: { vegetarian: 'false' } })
+          .then(() => false, error => error instanceof TypeError)
+        if (!refusedFlag) throw new Error('Expected a boolean')
         const { min, max } = integerLimits('store', 'body', 'snacks', '*', 'count')
         const bad = { ...input, snacks: [{ name: 'Tea', count: max + 1 }] }
         const rejected = await call('store', { body: bad }).then(() => false, e => e instanceof TypeError)
@@ -59,11 +73,12 @@ export async function checkBrowserClient(t, dir, origin, bag) {
             if (!(error instanceof RangeError)) throw error
           }
         }
-        return { bag: local.pack(saved.result), min, max, rejected, search, tooLong, label, same }
+        return { bag: local.pack(saved.result), soups, min, max, rejected, search, tooLong, label, same }
       }, bag)
       assert.deepEqual(statuses, [200])
       assert.equal(pageRequests.length, 1)
-      assert.deepEqual(result, { bag, min: 0, max: 255, rejected: true, search: { term: 'Tea & pie + 🍵' }, tooLong: true, label: '🍵🍵 #41', same: true })
+      assert.deepEqual(soupRequests, ['?vegetarian=false', '?vegetarian=true', '?vegetarian=false'])
+      assert.deepEqual(result, { bag, soups: ['Chicken soup', 'Bean soup', 'Chicken soup'], min: 0, max: 255, rejected: true, search: { term: 'Tea & pie + 🍵' }, tooLong: true, label: '🍵🍵 #41', same: true })
       t.diagnostic(engine.name() + ' ' + browser.version() + ' returned the same bag')
     } finally {
       await browser.close()

@@ -5,7 +5,7 @@ const corsOrigins = __BLASTO_CORS__
 
 __BLASTO_WASI__
 
-// Keep keys and numeric fields raw. WASI decodes each text value once.
+// Keep keys, numbers and booleans raw. WASI decodes each text value once.
 function argumentsFor(query, params) {
   const fields = new Map()
   for (const pair of query ? query.split('&') : []) {
@@ -16,10 +16,13 @@ function argumentsFor(query, params) {
   }
   if (fields.size !== params.length) return null
   const values = []
-  for (const { name, min = 0, max, maxBytes } of params) {
+  for (const { name, type, min = 0, max, maxBytes } of params) {
     const raw = fields.get(name)
     if (raw === undefined) return null
-    if (maxBytes !== undefined) {
+    if (type === 'boolean') {
+      if (raw !== 'true' && raw !== 'false') return null
+      values.push(raw)
+    } else if (maxBytes !== undefined) {
       if (raw.length > 3 * maxBytes || /[^\x21-\x7e]/.test(raw)) return null
       values.push('?' + raw)
     } else {

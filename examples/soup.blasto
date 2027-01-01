@@ -1,0 +1,13 @@
+/// Choose the soup for one lunch.
+@GET("/v2/soup", "item")
+export function soup(vegetarian: boolean): string {
+    return vegetarian ? "Bean soup" : "Chicken soup";
+}
+
+test(soup(true) === "Bean soup");
+test(soup(false) === "Chicken soup");
+
+function main(): void {
+    console.log(soup(true));
+    console.log(soup(false));
+}

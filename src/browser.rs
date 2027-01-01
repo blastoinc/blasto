@@ -223,7 +223,7 @@ fn entry<'a>(code: &'a Translation, name: &str, schema: &mut Schema<'a>) -> Resu
     }
     body.push("assert!(args.next().is_none());".into());
     for (index, param) in bounds {
-        if param.text {
+        if param.kind == crate::web::QueryKind::Text {
             body.push(format!(
                 "assert!(p{index}.len() <= {} && !p{index}.chars().any(char::is_control));",
                 param.max

@@ -106,7 +106,10 @@ fn describe(f: &Declaration, json: bool) -> String {
             text.push_str(&format!(" -> {}", r.field));
         }
         for param in &r.params {
-            if param.text {
+            if param.kind == crate::web::QueryKind::Boolean {
+                continue; // The function signature already gives the type.
+            }
+            if param.kind == crate::web::QueryKind::Text {
                 text.push_str(&format!("  {}.bytes() <= {}", param.name, param.max));
             } else if param.min > 0 {
                 text.push_str(&format!(

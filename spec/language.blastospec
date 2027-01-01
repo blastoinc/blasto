@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 168,
+  "revision": 169,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -702,7 +702,7 @@
     },
     {
       "id": "route.types",
-      "rule": "Numeric query parameters are u8, u16 or u32 and arrive once each as raw decimal digits. After 0.8.0 only GET may take one string query input with an explicit byte limit such as term.bytes() <= 60. Require each raw name exactly once. Parse fields before decoding. Accept ASCII letters and digits, -_.~!*'(), plus as space and percent-encoded bytes in the text value. Decode once as strict UTF-8. Allow an empty value. Reject controls, malformed encoding and oversized values with 400. OpenAPI describes the string limit as x-maxBytes. The result is u8, u16, u32 or string. After 0.8.0, a POST, PUT or PATCH handler can also take a final interface argument from a JSON body. An HTTP handler other than HEAD may return a record inside the named response field. Request and response records use non-generic interfaces with string, boolean, signed or unsigned integers through 32 bits, nested records and lists of up to 1024 such values. Fields may be optional or nullable. Each body or result allows at most four record levels and 128 expanded fields. Count the element shape once per list and reject recursive records.",
+      "rule": "Numeric query parameters are u8, u16 or u32 and arrive once each as raw decimal digits. After 0.8.0 only HTTP GET may take boolean query parameters. Each requires exactly one raw true or false in lowercase, with no numeric or byte limits. Reject a missing, repeated, encoded or other value with 400. Use required boolean fields in OpenAPI and generated clients. Apply the same rules in CGI, the native server and the Worker. After 0.8.0 only GET may take one string query input with an explicit byte limit such as term.bytes() <= 60. Require each raw name exactly once. Parse fields before decoding. Accept ASCII letters and digits, -_.~!*'(), plus as space and percent-encoded bytes in the text value. Decode once as strict UTF-8. Allow an empty value. Reject controls, malformed encoding and oversized values with 400. OpenAPI describes the string limit as x-maxBytes. The result is u8, u16, u32 or string. After 0.8.0, a POST, PUT or PATCH handler can also take a final interface argument from a JSON body. An HTTP handler other than HEAD may return a record inside the named response field. Request and response records use non-generic interfaces with string, boolean, signed or unsigned integers through 32 bits, nested records and lists of up to 1024 such values. Fields may be optional or nullable. Each body or result allows at most four record levels and 128 expanded fields. Count the element shape once per list and reject recursive records.",
       "severity": "must"
     },
     {
