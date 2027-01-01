@@ -2,11 +2,17 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Edit the seating rule with Turbopack
+
+The [development command](examples/frameworks/README.md#edit-with-turbopack) gives Turbopack access to the shared seating rule. The [server loader](examples/frameworks/next/seating.cjs) watches imported helpers and tells the developer which command to restart if a signature changes. Webpack remains the default.
+
+On Linux with Next.js 16.5.3 and Node 24.22.3 the [two edit tests](examples/frameworks/next-live.test.mjs) recovered after compiler errors and a missing helper. The nested test copies use the outer lockfile to find their dependencies. The Turbopack command in a separate project with its own dependencies also returned 128 expected HTML and Server Component responses through eight versions of the rule. The packaged Wasm stayed unchanged. Both production builds passed the retry tests. Live editing for the Next.js client still uses webpack.
+
 ## Build the seating server with Turbopack
 
 The [Next.js server example](examples/frameworks/README.md#build-the-server-with-turbopack) has a second production build. Turbopack links to the local seating package with a relative path. The [retry test](examples/frameworks/next-server/test.mjs) used to copy that link as an absolute path, so a copy without its own Wasm file still answered **Two rows**. Preserving the link let the test exercise the missing file and restore it without changing the original app.
 
-On Linux with Next.js 16.5.3 and Node 24.22.3, webpack and Turbopack both passed the three server tests. Chromium, Firefox and WebKit kept the guest count with JavaScript on and off through missing, incomplete and mismatched files. Each server handled 64 simultaneous requests after recovery. Live editing still uses webpack. Check link handling on Windows and macOS.
+On Linux with Next.js 16.5.3 and Node 24.22.3, webpack and Turbopack both passed the three server tests. Chromium, Firefox and WebKit kept the guest count with JavaScript on and off through missing, incomplete and mismatched files. Each server handled 64 simultaneous requests after recovery. This production check covered Linux. Check link handling on Windows and macOS.
 
 ## Check a price from C# on the build host
 

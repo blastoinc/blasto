@@ -12,13 +12,13 @@ const engines = { chromium, firefox, webkit }
 const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
 for (const name of selected) assert.ok(Object.hasOwn(engines, name), 'Choose chromium, firefox or webkit')
 
-async function start(cwd, app = 'next') {
+async function start(cwd, app = 'next', bundler = '--webpack') {
   const env = { ...process.env, NEXT_TELEMETRY_DISABLED: '1' }
   if (env.BLASTO) env.BLASTO = resolve(env.BLASTO)
   const flags = app === 'next-server' ? ['--server'] : []
   execFileSync(process.execPath, ['build-kit.mjs', ...flags], { cwd, env })
   const server = spawn(process.execPath, [
-    resolve('node_modules/next/dist/bin/next'), 'dev', app, '--webpack',
+    resolve('node_modules/next/dist/bin/next'), 'dev', app, bundler,
     '--hostname', '127.0.0.1', '--port', '0',
   ], { cwd, env, stdio: ['ignore', 'pipe', 'inherit'] })
   const exit = once(server, 'exit')
@@ -143,25 +143,38 @@ test('Next.js updates the rule without resetting the slider', { timeout: 480000 
   }
 })
 
-test('Next.js updates HTML and Server Component replies after a rule edit', { timeout: 480000 }, async () => {
+for (const bundler of ['webpack', 'Turbopack']) {
+  test(`Next.js updates HTML and Server Component replies with ${bundler}`, { timeout: 480000 },
+    () => checkServer(bundler))
+}
+
+async function checkServer(bundler) {
   const root = await mkdtemp(resolve('.build-next-server-'))
   const cwd = join(root, 'frameworks')
   let server
   try {
-    for (const file of ['build-kit.mjs', 'package.json', 'next-server/app', 'next-server/next.config.mjs',
+    for (const file of ['build-kit.mjs', 'package.json', 'next-server/app',
       'next/seating.cjs', 'style.css']) {
       await cp(file, join(cwd, file), { recursive: true })
     }
+    // The test copy shares the outer project's node_modules. Let Next.js
+    // infer the test root from the lockfile beside those dependencies.
+    await cp('next-server/next.config.mjs', join(cwd, 'next-server/starter.mjs'))
+    await writeFile(join(cwd, 'next-server/next.config.mjs'), `
+import config from './starter.mjs'
+delete config.turbopack.root
+export default config
+`)
     const rule = join(root, 'browser/client/rows.blasto')
     const source = await readFile('../browser/client/rows.blasto', 'utf8')
     await mkdir(dirname(rule), { recursive: true })
     await writeFile(rule, source)
-    server = await start(cwd, 'next-server')
+    server = await start(cwd, 'next-server', '--' + bundler.toLowerCase())
     const url = server.url + '/?guests=5'
     const wasm = join(cwd, 'next-server/node_modules/@tour/seating/program.wasm')
     const original = await readFile(wasm)
 
-    // The previous build may answer until webpack finishes the edit.
+    // The previous build may answer until the bundler finishes the edit.
     async function expect(rows, problem) {
       const deadline = Date.now() + 90000
       while (true) {
@@ -194,7 +207,8 @@ test('Next.js updates HTML and Server Component replies after a rule edit', { ti
     await writeFile(rule, source)
     await expect('Two rows')
     await writeFile(rule, source.replace('people: u8', 'people: u16'))
-    await expect(null, 'Restart npm run next-server')
+    const command = bundler === 'Turbopack' ? 'next-server:turbo' : 'next-server'
+    await expect(null, `Restart npm run ${command} to rebuild`)
     await writeFile(rule, wider)
     await expect('One row')
     const change = await useHelper(rule)
@@ -205,9 +219,13 @@ test('Next.js updates HTML and Server Component replies after a rule edit', { ti
     await expect(null, 'E0425')
     await change(4)
     await expect('Two rows')
+    await rm(join(dirname(rule), 'rules/space.blasto'))
+    await expect(null, 'cannot load')
+    await change(5)
+    await expect('One row')
     assert.deepEqual(await readFile(wasm), original)
   } finally {
     await server?.close()
     await rm(root, { recursive: true, force: true })
   }
-})
+}

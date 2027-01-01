@@ -15,6 +15,7 @@
     "svelte": "npm run kit && vite svelte",
     "next": "npm run kit && next dev next --webpack --hostname 127.0.0.1",
     "next-server": "node build-kit.mjs --server && next dev next-server --webpack --hostname 127.0.0.1",
+    "next-server:turbo": "node build-kit.mjs --server && next dev next-server --turbopack --hostname 127.0.0.1",
     "build:server": "node build-kit.mjs --server && next build next-server --webpack",
     "build:server:turbo": "node build-kit.mjs --server && next build next-server --turbopack",
     "start:server": "next start next-server",

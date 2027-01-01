@@ -92,17 +92,29 @@ npm run next-server
 
 Open the local address printed in the terminal. Try `/?guests=4` and `/?guests=5`. The page reads the guest count on each request. It defaults to four when the parameter is missing. It accepts one digit from 1 to 8. A repeated or invalid value shows **Enter one number from 1 to 8.**
 
+### Edit with Turbopack
+
+**Source preview after 0.8.0.** Stop the other server first. To work on the [Server Component](next-server/app/page.jsx) with Turbopack, run this command in `examples/frameworks`.
+
+```sh
+npm run next-server:turbo
+```
+
+Open `/?guests=5` at the local address. Expect **Two rows**. Try the [edit below](#edit-the-server-rule) to change the answer without restarting the server. Both development commands use the same folder for generated files, so run one at a time.
+
+The [Next.js configuration](next-server/next.config.mjs) includes the shared rule under `examples/browser/client` in Turbopack's project root. The [loader](next/seating.cjs) compiles that rule for the Node.js server during development. The client starter still uses webpack.
+
 ### Edit the server rule
 
 Leave the server running with `/?guests=5` open. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and change the expected answer for `seating(5)` to `"One row"`. Save and refresh. Five guests now need **One row**. Undo both changes and refresh to see **Two rows** again. This also works with JavaScript turned off.
 
-The development server listens on `127.0.0.1`. [Webpack](next-server/next.config.mjs) compiles the edited rule and its local helpers on the server. A broken edit shows a compile error. Fix it and save again. If you change the input or result type, restart `npm run next-server` to regenerate the matching package. The [live test](next-live.test.mjs) checks HTML and React Server Component responses as the rule changes.
+The development server listens on `127.0.0.1`. Both webpack and [Turbopack](#edit-with-turbopack) compile the edited rule and its local helpers on the server. A broken edit shows a compile error. Fix it and save again. If you change the input or result type, restart the same command (`npm run next-server` or `npm run next-server:turbo`) to regenerate the matching package. The [live test](next-live.test.mjs) checks HTML and React Server Component responses as the rule changes.
 
 ### Edit a local helper
 
 Both Next.js starters watch the [rule folder](../browser/client/) and its subfolders in development. If you [split the calculation across files](../../docs/language/syntax.md#import-a-local-calculation), export `seating` from `rows.blasto` and import the helper there. Keep the public signature the same.
 
-The [test](next-live.test.mjs) moves the comparison into `rules/space.blasto`. Changing four seats to five in that file alone gives five guests **One row**. The client keeps the slider at five. Refresh the server page to see the new answer. A save anywhere in the rule folder can trigger a rebuild, so keep generated files outside it.
+The [test](next-live.test.mjs) moves the comparison into `rules/space.blasto`. Changing four seats to five in that file alone gives five guests **One row**. The client keeps the slider at five. Refresh the server page to see the new answer. On the server, even removing the helper and restoring it works. Refresh after each save to see the import error and then the answer. A save anywhere in the rule folder can trigger a rebuild, so keep generated files outside it.
 
 ### Build the server app
 
@@ -126,7 +138,7 @@ npm run build:server:turbo
 npm run start:server -- --hostname 127.0.0.1
 ```
 
-Open `/?guests=5` at the local address. Expect **Two rows** even with JavaScript turned off. The [development server](#edit-the-server-rule) still uses webpack for live edits.
+Open `/?guests=5` at the local address. Expect **Two rows** even with JavaScript turned off. For live edits, use the [Turbopack development command](#edit-with-turbopack).
 
 If you move the app, preserve the relative links inside `.next` and keep the [private package](#build-the-server-app) in the same place beside it. Otherwise the copy may still read the original app's seating rule. Keep the Node.js and Next.js dependencies available too.
 
@@ -156,3 +168,9 @@ the Wasm request and checks that the page reports the problem and disables the s
 Use `npm run build` to produce the three Vite `dist/` folders and the Next.js static export in `next/out/` without running Chromium.
 
 The same test also builds the server starter and [checks the production responses](next-server/test.mjs) for concurrent requests, invalid inputs and React Server Component navigation. It checks that the server includes the Wasm package and the client assets omit it. To run just these checks without Chromium, use `npm run test:server`.
+
+To check server edits with both bundlers and no browser, run the following command. The [two tests](next-live.test.mjs) use temporary copies and check both HTML and React Server Component responses.
+
+```sh
+node --test --test-name-pattern="updates HTML" next-live.test.mjs
+```
