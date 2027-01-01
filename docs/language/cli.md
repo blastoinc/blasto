@@ -76,6 +76,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 | `vue` | [Edit a Vue planner](#start-a-vue-project) and check the component against the Blasto types. |
 | `svelte` | [Build a Svelte planner](#start-a-svelte-project) and change the seating rule while the app is open. |
 | `next` | [Start a Next.js project](#start-a-nextjs-project) that runs the same rule for a page and a JSON API. |
+| `nuxt` | [Start a Nuxt project](#start-a-nuxt-project) with a Vue component on a static page. |
 | `astro` | [Start an Astro project](#start-an-astro-project) with a static page and a calculation in the browser. |
 | `solid` | [Start a SolidJS project](#start-a-solidjs-project) and check a TSX component against the Blasto rule. |
 | `browser` | Move the guest slider from four to five. The result changes from **One row** to **Two rows**. |
@@ -202,6 +203,24 @@ npm run dev
 Open the local address Astro prints. Leave the slider at five. In [the rule](../../templates/browser/src/main.blasto), now at `src/main.blasto`, change `people <= 4` to `people <= 5`. Update the test for five to expect `"One row"`. Save the file. The answer changes to one row while the count stays at five. If an edit fails, the [page](../../templates/astro/index.astro) warns you and keeps the last working rule until you fix it.
 
 Stop the server with Ctrl+C. Run `blasto test` again, then `npm run build`. Astro writes the site to `dist/` and generates `src/main.d.blasto.ts`. TypeScript then checks the [browser script](../../templates/astro/seating.ts). A string in place of the guest count should fail this check. Run `npm run preview` after a successful build. See the [starter guide](../../templates/astro/README.md) for setup and recovery.
+
+### Start a Nuxt project
+
+**Source preview after 0.8.0.** Open the page and move the slider to five guests. The answer changes from **One row** to **Two rows**. Nuxt builds the page in advance. The browser loads the rule and enables the slider.
+
+Use a Blasto compiler built from source on PATH, npm and Node.js 24.15 or newer in the 24.x series. Install the Rust target with `rustup target add wasm32-wasip1` if needed.
+
+```sh
+blasto create meetup --template nuxt
+cd meetup
+blasto test
+npm ci --ignore-scripts
+npm run dev
+```
+
+Open the local address Nuxt prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The answer changes while the guest count stays at five. A broken edit shows a warning and keeps the last working rule.
+
+Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`. Nuxt writes the static site to `.output/public/`. The build checks [the Vue component](../../templates/nuxt/app.vue) against the generated `src/main.d.blasto.ts`. Run `npm run preview` after both steps pass. The [starter guide](../../templates/nuxt/README.md) covers setup and recovery.
 
 ## Format a file and check its layout
 

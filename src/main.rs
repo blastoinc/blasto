@@ -911,6 +911,28 @@ const STARTERS: &[(&str, &str)] = &[
         "astro",
         include_str!("../templates/browser/src/main.blasto"),
     ),
+    ("nuxt", include_str!("../templates/browser/src/main.blasto")),
+];
+
+const NUXT_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/nuxt/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/nuxt/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/nuxt/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/nuxt/tsconfig.json"),
+    ),
+    (
+        "nuxt.config.ts",
+        include_str!("../templates/nuxt/nuxt.config.ts"),
+    ),
+    ("app/app.vue", include_str!("../templates/nuxt/app.vue")),
 ];
 
 const ASTRO_FILES: &[(&str, &str)] = &[
@@ -1148,6 +1170,9 @@ fn new_project(args: &[String]) -> Result<(), String> {
         Some("browser") => "/target/\n/public/kit/\n",
         Some("next") => "/target/\n/node_modules/\n/.next/\n/.build-*/\n",
         Some("astro") => "/target/\n/node_modules/\n/.astro/\n/dist/\n/src/main.d.blasto.ts\n",
+        Some("nuxt") => {
+            "/target/\n/node_modules/\n/.nuxt/\n/.output/\n/dist\n/src/main.d.blasto.ts\n"
+        }
         Some("react" | "vue" | "svelte" | "solid") => {
             "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n"
         }
@@ -1161,6 +1186,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
         Some("react") => Some((VITE_FILES, REACT_FILES)),
         Some("solid") => Some((VITE_FILES, SOLID_FILES)),
         Some("astro") => Some((VITE_FILES, ASTRO_FILES)),
+        Some("nuxt") => Some((VITE_FILES, NUXT_FILES)),
         Some("vue") => Some((VITE_FILES, VUE_FILES)),
         Some("svelte") => Some((VITE_FILES, SVELTE_FILES)),
         Some("next") => Some((&[][..], NEXT_FILES)),

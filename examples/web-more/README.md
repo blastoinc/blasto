@@ -2,6 +2,8 @@
 
 Move the slider from four guests to five. The page changes from **One row** to **Two rows**. All four apps call the same [Blasto rule](../browser/client/rows.blasto) in the browser.
 
+For a [Nuxt app](../../templates/nuxt/README.md) with its own rule and lockfile, run [`blasto create meetup --template nuxt`](../../docs/language/cli.md#start-a-nuxt-project) with a compiler built from source after 0.8.0.
+
 To create a separate Astro site with a compiler built from source after 0.8.0, run [`blasto create hall --template astro`](../../docs/language/cli.md#start-an-astro-project). The [starter](../../templates/astro/README.md) includes its own copy of the rule.
 
 For a standalone TypeScript app, try [`blasto create picnic --template solid`](../../docs/language/cli.md#start-a-solidjs-project) with a compiler built from source after 0.8.0. The [SolidJS starter](../../templates/solid/README.md) includes its own Vite plugin and lockfile.

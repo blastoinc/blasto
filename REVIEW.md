@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start a Nuxt site in a new folder
+
+The [Nuxt starter](templates/nuxt/README.md) puts the [Blasto plugin](templates/nuxt/nuxt.config.ts) in the browser build. The [Vue component](templates/nuxt/app.vue) loads the rule after mounting. The generated page shows the guest count while the calculation loads. Only a successful load enables the slider.
+
+The [CLI test](tests/templates.rs) checks the project outside the checkout and protects user edits. The [Nuxt test](examples/frameworks/nuxt/starter.test.mjs) reads the generated HTML before opening a browser. Nuxt and Astro share [checks](examples/frameworks/static-starter.mjs) for wrong input types, failed downloads and recovery after broken edits. Nuxt writes the static site before the type check finishes. Use the output only after both steps pass. Changes to function signatures can reload a page.
+
 ## Start an Astro site in a new folder
 
 The [Astro starter](templates/astro/README.md) uses the [seating rule](templates/browser/src/main.blasto) and [local Vite plugin](tools/vite-plugin/index.mjs). The page can keep using the last working calculation during an edit. If the first load fails, the slider stays disabled.

@@ -16,7 +16,7 @@ fn embedded_projects_work_outside_the_checkout() {
     };
     let names = [
         "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte", "next",
-        "solid", "astro",
+        "solid", "astro", "nuxt",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -44,6 +44,7 @@ fn embedded_projects_work_outside_the_checkout() {
         ("react", "React app", "src/App.tsx"),
         ("solid", "Solid app", "src/App.tsx"),
         ("astro", "Astro app", "src/seating.ts"),
+        ("nuxt", "Nuxt app", "app/app.vue"),
         ("vue", "Vue app", "src/App.vue"),
         ("svelte", "Svelte app", "src/App.svelte"),
     ] {
@@ -54,18 +55,8 @@ fn embedded_projects_work_outside_the_checkout() {
             "package.json",
             "package-lock.json",
             "tsconfig.json",
-            if template == "astro" {
-                "src/pages/index.astro"
-            } else {
-                "index.html"
-            },
             component,
             "src/style.css",
-            if template == "astro" {
-                "astro.config.mjs"
-            } else {
-                "vite.config.mjs"
-            },
             "blasto/index.mjs",
             "blasto/declarations.mjs",
             "blasto/strip.mjs",
@@ -75,13 +66,23 @@ fn embedded_projects_work_outside_the_checkout() {
         ] {
             assert!(project.join(file).is_file(), "{file}");
         }
-        if template == "astro" {
-            assert!(!project.join(".astro").exists());
-            assert!(fs::read_to_string(project.join(".gitignore"))
-                .unwrap()
-                .contains("/.astro/"));
+        let (config, page, generated): (_, _, &[&str]) = match template {
+            "astro" => (
+                "astro.config.mjs",
+                Some("src/pages/index.astro"),
+                &[".astro"],
+            ),
+            "nuxt" => ("nuxt.config.ts", None, &[".nuxt", ".output"]),
+            _ => ("vite.config.mjs", Some("index.html"), &[]),
+        };
+        assert!(project.join(config).is_file());
+        if let Some(page) = page {
+            assert!(project.join(page).is_file());
         }
-        for fresh in ["node_modules", "dist", "src/main.d.blasto.ts"] {
+        for fresh in ["node_modules", "dist", "src/main.d.blasto.ts"]
+            .into_iter()
+            .chain(generated.iter().copied())
+        {
             assert!(!project.join(fresh).exists(), "{fresh}");
             assert!(fs::read_to_string(project.join(".gitignore"))
                 .unwrap()
