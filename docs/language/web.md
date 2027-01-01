@@ -141,6 +141,8 @@ All methods use the same numeric query rules. GET also accepts [a short search t
 
 **Source preview after 0.8.0.** Keep an existing route at `/v1/menu` and add a new response at `/v2/menu`. The [client generator](../../tools/http-client/README.md) reads the compiler's OpenAPI document and generates one typed Fetch client for the selected version. The [React menu](../../examples/react-quote/README.md#find-a-drink) uses `checkQueryText` to check a drink search before sending it to `/v2/drinks`. It can tell you to remove a tab or to shorten the search. Use `queryByteLimit` to read just the maximum. Check for stale types in CI and keep testing the server rules independently.
 
+For HTTP 429 and 503, the [generated client](../../tools/http-client/README.md#tell-someone-when-to-try-again) reads whole seconds from a visible `Retry-After` header. Check `HttpError.retryAfterSeconds` for `undefined` before showing a wait. The client leaves retries to the caller.
+
 ## Send a JSON object
 
 **Source preview after 0.8.0.** Give a POST, PUT or PATCH handler one final interface parameter. The server reads it from the request body. Earlier parameters come from the query string. Save this as `orders.blasto`.

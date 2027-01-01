@@ -1,6 +1,6 @@
 import { useRef, useState, type SubmitEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createClient, integerLimits, checkQueryText, type RequestFor, type ResponseFor } from './menu'
+import { createClient, HttpError, integerLimits, checkQueryText, type RequestFor, type ResponseFor } from './menu'
 
 const root = document.getElementById('app')!
 const call = createClient(root.dataset.menu!)
@@ -15,6 +15,14 @@ type State =
   | { status: 'idle' | 'pending' | 'cancelled' }
   | { status: 'error', message: string }
   | { status: 'ready', result: ResponseFor<'quote'> }
+
+function failure(error: unknown, fallback: string) {
+  if (!(error instanceof HttpError) || (error.status !== 429 && error.status !== 503)) return fallback
+  const seconds = error.retryAfterSeconds
+  if (seconds === undefined) return 'Menu busy. Try again later.'
+  if (seconds === 0) return 'Menu busy. You can try again now.'
+  return `Menu busy. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`
+}
 
 function FindDrink() {
   const [term, setTerm] = useState('')
@@ -40,8 +48,8 @@ function FindDrink() {
     try {
       const found = await call('drink', { query: { term } }, controller.signal)
       if (!controller.signal.aborted) setReply(found.drink)
-    } catch {
-      if (!controller.signal.aborted) setReply('Menu unavailable. Try again.')
+    } catch (error) {
+      if (!controller.signal.aborted) setReply(failure(error, 'Menu unavailable. Try again.'))
     } finally {
       if (active.current === controller) active.current = null
     }
@@ -101,8 +109,10 @@ function Lunch() {
     try {
       const result = await call('quote', request, controller.signal)
       if (!controller.signal.aborted) setState({ status: 'ready', result })
-    } catch {
-      if (!controller.signal.aborted) setState({ status: 'error', message: 'Quote unavailable. Try again.' })
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        setState({ status: 'error', message: failure(error, 'Quote unavailable. Try again.') })
+      }
     } finally {
       if (active.current === controller) active.current = null
     }

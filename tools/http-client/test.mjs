@@ -53,7 +53,13 @@ function other(): u8 { return 1; }
   writeFileSync(join(dir, 'consumer.mts'), `
 import { Blasto } from './browser/blasto.mjs'
 const local = await Blasto.load()
-import { createClient, integerLimits, queryByteLimit, checkQueryText, type RequestFor, type ResponseFor } from './v2.mjs'
+import { createClient, HttpError, integerLimits, queryByteLimit, checkQueryText, type RequestFor, type ResponseFor } from './v2.mjs'
+const busy = new HttpError(429)
+const wait: number | undefined = busy.retryAfterSeconds
+// @ts-expect-error a delay may be missing
+const required: number = busy.retryAfterSeconds
+// @ts-expect-error the server supplies the delay
+busy.retryAfterSeconds = 1
 const maxText: number = queryByteLimit('search', 'term')
 const pageSize: number = integerLimits('pageLabel', 'query', 'size').max
 const pageText: number = queryByteLimit('pageLabel', 'term')
@@ -238,4 +244,26 @@ console.log(response.total)
   await assert.rejects(call('quote', order), /Invalid response/)
   globalThis.fetch.mock.mockImplementation(async () => new Response('private', { status: 503 }))
   await assert.rejects(call('quote', order), e => e instanceof v2.HttpError && e.status === 503 && !e.message.includes('private'))
+  for (const [status, value, delay] of [
+    [429, '9', 9], [503, '0', 0], [503, '0010', 10], [429, '9007199254740991', Number.MAX_SAFE_INTEGER],
+    [400, '9'], [429, null], [429, ''], [429, '-1'], [429, '+1'], [429, '1.5'], [503, '1e3'],
+    [429, '2, 3'], [429, '1 2'], [429, '9007199254740992'], [503, 'Wed, 21 Oct 2015 07:28:00 GMT'],
+  ]) {
+    let requests = 0
+    let cancelled = false
+    globalThis.fetch.mock.mockImplementation(async () => {
+      requests++
+      const headers = value === null ? {} : { 'Retry-After': value }
+      return new Response(new ReadableStream({ cancel() { cancelled = true } }), { status, headers })
+    })
+    await assert.rejects(call('quote', order), error => {
+      assert.ok(error instanceof v2.HttpError)
+      assert.equal(error.status, status)
+      assert.equal(error.message, 'HTTP ' + status)
+      assert.equal(error.retryAfterSeconds, delay, String(value))
+      return true
+    })
+    assert.ok(cancelled)
+    assert.equal(requests, 1)
+  }
 })

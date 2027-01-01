@@ -104,6 +104,24 @@ For a single nested object, use the field names directly. For example, `integerL
 - A non-200 status throws `HttpError` with a numeric `status`. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
 - Pass an HTTP or HTTPS origin with no path. Requests omit credentials and refuse redirects. Use the same origin in a browser or configure [CORS](../../docs/language/web.md#allow-a-browser-origin) for public routes. Version selection does not enforce access control. This generator covers public Blasto HTTP operations and leaves out WebSockets.
 
+### Tell someone when to try again
+
+If a busy service replies with HTTP 429 or 503 and `Retry-After: 9`, the [React menu](../../examples/react-quote/README.md#when-the-menu-is-busy) suggests trying again in nine seconds. The client sends each request once. Only repeat a request when it is safe to do so.
+
+Import `HttpError` alongside `createClient` in the lunch example. To handle a delay, replace the call and its output with this code.
+
+```ts
+try {
+  const reply = await call('quote', order)
+  console.log(reply.quote.cents)
+} catch (error) {
+  if (!(error instanceof HttpError) || error.retryAfterSeconds === undefined) throw error
+  console.log('Wait in seconds', error.retryAfterSeconds)
+}
+```
+
+The read-only field accepts decimal digits from 0 through 9007199254740991. A delay of zero means you can try again now. Other statuses, HTTP dates, missing values and malformed or oversized counts leave the field `undefined`. A cross-origin server must also expose the header with `Access-Control-Expose-Headers: Retry-After` for the browser to read it. The client keeps the status code even when the delay is hidden.
+
 ## Test the generator
 
 After the compiler setup above, use the repository's pinned TypeScript package and a loopback server. The browser test needs the WASI target.

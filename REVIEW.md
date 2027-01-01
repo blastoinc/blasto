@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Show a wait when the menu is busy
+
+The [TypeScript client](tools/http-client/README.md#tell-someone-when-to-try-again) reports visible whole seconds on HTTP 429 and 503. A zero delay is valid. Missing headers, dates and invalid counts leave the delay unknown. The [React menu](examples/react-quote/README.md#when-the-menu-is-busy) keeps the input and lets the visitor decide when to retry.
+
+The [client checks](tools/http-client/test.mjs) cover safe integer limits, invalid delays, body cancellation and one request per call. The [form checks](examples/react-quote/test.mjs) supply busy replies for a search and a quote, then request the same quote from the local server. A cross-origin service must expose the header to the browser. The Blasto menu itself has no rate limit.
+
 ## Check a pickup across midnight
 
 The [wait command](examples/calendar-money/README.md#how-long-until-pickup) prints 35 at 23:45 for a pickup at 00:20 the next day. Five minutes late gives -5. The [interval helper](examples/calendar-money/interval.blasto) shares the same validated minute count as the shop. It uses signed 64-bit arithmetic across years 1 through 9999. Both times must use the same fixed offset.
