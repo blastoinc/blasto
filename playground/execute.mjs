@@ -16,7 +16,10 @@ export async function execute(command, source, response, streamOutput) {
   const directory = mkdtempSync(join(tmpdir(), 'blasto-play-'));
   try {
     writeFileSync(join(directory, 'main.blasto'), source);
-    const child = spawn(binary, [command, 'main.blasto'], {
+    const args = command === 'lint --unused'
+      ? ['lint', 'main.blasto', '--unused']
+      : [command, 'main.blasto'];
+    const child = spawn(binary, args, {
       cwd: directory, detached: !windows, stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, TMPDIR: directory, TMP: directory, TEMP: directory },
     });

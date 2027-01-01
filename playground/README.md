@@ -34,15 +34,37 @@ seats + 1
 
 The last line prints `7`. Use `:show` to see the saved program. Type `:quit` to exit.
 
+### Find an unused value
+
+Imagine that you saved a seat count and forgot to print it. Try these lines in the terminal session.
+
+```text
+:clear
+:keep const seats = 3;
+:lint --unused
+:keep console.log(seats);
+:lint --unused
+:format
+:run
+```
+
+The first check points to `seats` on line 2 of `:show`. Saving the print statement clears the finding. The second check reports `No lint issues.` in an interactive terminal. The preview shows the program. Only `:run` prints the answer `3`. A temporary expression such as `seats + 1` does not count as a saved use.
+
+Use `:lint` to check layout alone. For a one-line `:keep`, the REPL adds four spaces inside `main`. For a multiline entry it keeps the spacing you type. Try putting a statement at the left margin inside `main`, then compare `:format` and `:show`. The preview leaves the entry and undo history intact. Both checks follow the [CLI limits](../docs/language/cli.md#format-a-file-and-check-its-layout).
+
+### Terminal commands
+
 | Entry | Effect |
 | --- | --- |
 | An expression | Compile and run the saved program with one extra print. |
 | `:def` followed by a declaration or test | Check and save it above main. |
 | `:keep` followed by a statement | Check and save it inside main. Include the semicolon. |
 | `:def` or `:keep` alone | Collect several lines. Finish with `:end` or discard with `:cancel`. |
+| `:show` or `:format` | Show the saved program or a formatted copy without running it. |
+| `:lint` or `:lint --unused` | Check layout, optionally including [unused names](../docs/language/cli.md#find-a-missed-discount). |
 | `:test` or `:run` | Run tests or run the saved main function. |
 | `:undo` or `:clear` | Remove the last saved entry or all entries. |
 
 The REPL saves source in memory. A failed check leaves earlier entries intact. Each run starts a fresh process and repeats all saved statements, including any side effects. Use only trusted local calculations. Undo cannot reverse an earlier run. Standard input is reserved for the session. Use `blasto run` for a program that needs input.
 
-The generated program must fit in 32 KiB. The terminal uses the same 10-second and 256 KiB output limits as the browser. Piped sessions exit with a failure status if a command fails. Run `node --test tests/repl.mjs` from the repository root to check a session.
+The generated program, including indentation and the `main` wrapper, must fit in 32 KiB. The terminal uses the same 10-second and 256 KiB output limits as the browser. In a pipe, successful lint is silent. Findings go to standard error. A piped session exits with a failure status if any command fails, even after a later clean check. Run `node --test tests/repl.mjs` from the repository root to check a session.
