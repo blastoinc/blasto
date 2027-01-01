@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "streaming-card",
   "repo": "blastoinc/blasto",
-  "revision": 2,
+  "revision": 3,
   "purpose": "Show a growing tea answer and keep a finished card only after a normal stop.",
   "runtime": ["Node.js", "Blasto browser module"],
   "compatibility": {
@@ -17,6 +17,7 @@
     { "id": "reads", "rule": "A network read may split a UTF-8 character or a JSON escape. A complete response containing Hot 🍵. must retain the cup when read across a split.", "severity": "must" },
     { "id": "tokens", "rule": "Each JSON text piece must be complete Unicode on its own. Reject a lone surrogate before showing that piece or issuing a final card, even if a later piece contains its other half.", "severity": "must" },
     { "id": "limit", "rule": "Check drafts before showing them. Reject text over 40 characters and close the request on rejection or cancellation.", "severity": "must" },
+    { "id": "ollama", "rule": "When done is false, accept only a missing, null or empty string done_reason. When done is true, require stop. Close the request on a mismatch before showing the affected text, even when the line carries no text or a normal stop follows it.", "severity": "must" },
     { "id": "complete", "rule": "A card needs a normal stop and final period. The timer client also needs its final event and the exact time from the sample label.", "severity": "must" }
   ],
   "provides": [],

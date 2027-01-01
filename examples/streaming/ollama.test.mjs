@@ -126,6 +126,42 @@ test('a rejected draft closes the stream without displaying it', { timeout: 1000
   await closed.promise
 })
 
+test('keep drafts with no stop reason and the last words on the stop line', async t => {
+  const { run } = await fixture(t, res => res.end(
+    part('Tea ') +
+    '{"response":"takes ","done":false,"done_reason":null}\n' +
+    '{"response":"three ","done":false,"done_reason":""}\n' +
+    '{"response":"minutes.","done":true,"done_reason":"stop"}\n'
+  ))
+  const drafts = []
+  const result = await run(draft => drafts.push(draft.text))
+  assert.deepEqual(drafts, ['Tea ', 'Tea takes ', 'Tea takes three ', 'Tea takes three minutes.'])
+  assert.deepEqual(result, { text: 'Tea takes three minutes.', error: '' })
+})
+
+test('a later stop cannot rescue a draft with a stop reason', async t => {
+  const reasons = ['length', 'stop', 'other', false, 0]
+  const { run } = await fixture(t, res => {
+    const bad = { response: 'minutes.', done: false, done_reason: reasons.shift() }
+    res.end(part('Three ') + JSON.stringify(bad) + '\n' + finish)
+  })
+  while (reasons.length) {
+    const drafts = []
+    await assert.rejects(run(draft => drafts.push(draft.text)), /Incomplete reply/)
+    assert.deepEqual(drafts, ['Three '])
+  }
+})
+
+test('close a stalled stream when even an empty draft claims a stop', { timeout: 10000 }, async t => {
+  const closed = Promise.withResolvers()
+  const { run } = await fixture(t, res => {
+    res.once('close', closed.resolve)
+    res.write('{"response":"","done":false,"done_reason":"stop"}\n')
+  })
+  await assert.rejects(run(() => assert.fail('unexpected draft')), /Incomplete reply/)
+  await closed.promise
+})
+
 test('a normal stop still checks the final punctuation', async t => {
   const { run } = await fixture(t, res => res.end(part('Tea') + finish))
   assert.equal((await run()).error, 'The answer is incomplete.')

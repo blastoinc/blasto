@@ -61,7 +61,11 @@ node examples/streaming/ollama.mjs my-model
 
 The default address is `http://127.0.0.1:11434/api/generate`. For a different local port, put its number after the model name. The client ignores `OLLAMA_HOST` and refuses redirects. It accepts simple names and tags such as `tea:small`, without slashes or the word `cloud`. Only the server controls where inference happens. Use an offline server.
 
-Press Ctrl+C to stop. The [stream helper](../../tools/async-js/README.md) closes the request on cancellation or rejection. The request asks for at most 48 tokens. The client stops after 60 seconds or 64 KiB of reply data. Each line must be a UTF-8 JSON record with a text response and a boolean `done`. Use a single line of plain answer text. Control and formatting characters are rejected. The final record must include `"done_reason":"stop"`. A cut-off reply, an invalid record or a length limit cannot finish the card.
+Press Ctrl+C to stop. The [stream helper](../../tools/async-js/README.md) closes the request on cancellation or rejection. The request asks for at most 48 tokens. The client stops after 60 seconds or 64 KiB of reply data. Each line must be a UTF-8 JSON record with a text response and a boolean `done`. Use a single line of plain answer text. Control and formatting characters are rejected. A cut-off reply, an invalid record or a length limit cannot finish the card.
+
+For example, suppose you see `Draft "Three "`. The next line says `"done":false` but gives `"done_reason":"length"`. The client closes the request immediately. You keep the first draft. No later line can turn it into a finished card.
+
+The [card rules](card.blastospec) allow a missing, null or empty `done_reason` while the answer grows. The final line must have `"done":true` and `"done_reason":"stop"`. It can include the last words of the answer.
 
 ### Keep the whole tea cup
 
