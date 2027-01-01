@@ -158,6 +158,49 @@ Use the same nonempty `name` and form for each choice. A button linked with the 
 
 For a single selection menu, use `select` with the ID of the menu. The calculation waits if the menu, its selected option or the group containing that option is disabled. Clearing the selection with `selectedIndex = -1` also skips the call. In either control, a valid choice with `value=""` passes an empty string.
 
+## Stop an earlier request
+
+Suppose the platform can change. Pick **11:00 am** while the 9 am
+platform is still loading. The [binding](index.mjs) asks the browser
+to stop the earlier request. You see **Meet at 10:45 on platform 2**.
+
+Try this in a copy of the [tour form](#try-the-tour-form). Before running
+TypeScript, create `public/early.txt` containing `platform 1` and
+`public/late.txt` containing `platform 2`. In `public/main.mts`, add
+`bindAsyncOutput` to the import from `./index.mjs`. Replace the call
+that sets `meeting` with this code. Keep the other bindings.
+
+```ts
+const departure = bindAsyncOutput({
+  inputs: [{ kind: 'radio', id: 'early' }],
+  output: 'meeting',
+  pending: 'Checking the platform…',
+  invalid: 'Check the departure board.',
+  async calculate(signal, time: string) {
+    const file = time === '9:00' ? './early.txt' : './late.txt'
+    const response = await fetch(file, { signal })
+    if (!response.ok) throw new Error('Platform unavailable')
+    const platform = await response.text()
+    signal.throwIfAborted()
+    return tour.meet(time) + ' on ' + platform.trim()
+  },
+})
+```
+
+The first argument is an [AbortSignal](https://developer.mozilla.org/en-US/docs/Web/API/AbortSignal).
+Pass it to Fetch. The remaining arguments come from the controls in order.
+Keep the [Blasto calculation](example/booking.blasto) synchronous.
+
+A new read ends the previous signal, even when the new input is invalid
+or the last calculation has finished. Calling `departure.refresh()` or
+completing a form reset starts a new read. Preventing the reset leaves
+the current request alone. Call `departure.dispose()` when removing the
+form to end the last signal and stop listening.
+
+Only the latest read can update the output. A function that ignores its
+signal can keep working. Cancellation cannot interrupt running Wasm,
+stop a file read already in progress or undo a change on a server.
+
 ## Choose tour stops
 
 Select **Market** and **Pier** to see **Market → Pier**. The stops follow the order of the options, even when you choose the pier first. Clear the selection to see **No stops**. **Start over** restores **Market**.
@@ -242,7 +285,7 @@ The adapter also listens to the forms that own the controls and output when you 
 
 The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records or other list types, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
 
-A short calculation can run directly on the page. For slow work, use a [worker method](../browser-worker/README.md#typescript) that returns a promise. Set `pending` to replace the default **Loading…**. Only the latest request may update the output. Disposal ignores later replies and removes listeners. Work already started continues until the worker finishes or its owner stops it.
+A short calculation can run directly on the page. For slow work, use a [worker method](../browser-worker/README.md#typescript) that returns a promise. Set `pending` to replace the default **Loading…**. Only the latest request may update the output. Disposal ignores later replies and removes listeners. With `bindOutput`, work already started continues until the worker finishes or its owner stops it. For a calculation that accepts a signal, [stop an earlier request](#stop-an-earlier-request) with `bindAsyncOutput`.
 
 ## Check the example
 

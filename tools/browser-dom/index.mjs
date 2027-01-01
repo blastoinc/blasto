@@ -93,7 +93,15 @@ function source({ kind, id, query, maxBytes }) {
   throw new TypeError(`Expected a ${kind} control with id "${id}"`)
 }
 
-export function bindOutput({ calculate, inputs, output, invalid, pending = 'Loading…' }) {
+export function bindOutput(options) {
+  return bind(options, false)
+}
+
+export function bindAsyncOutput(options) {
+  return bind(options, true)
+}
+
+function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, cancellable) {
   if (typeof output !== 'string' || !output) throw new TypeError('Expected an output id')
   const result = document.getElementById(output)
   if (!(result instanceof HTMLOutputElement)) throw new TypeError(`Expected an output with id "${output}"`)
@@ -109,8 +117,17 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
   function refresh() {
     if (signal.aborted) return
     // Only the most recent read may publish a result, including a failure.
-    const request = {}
+    const previous = latest
+    const request = cancellable ? new AbortController() : {}
     latest = request
+    if (cancellable) {
+      // Abort listeners can refresh or dispose this binding synchronously.
+      previous?.abort()
+      if (signal.aborted || request !== latest) return
+    }
+    function run(args) {
+      return cancellable ? calculate(request.signal, ...args) : calculate(...args)
+    }
     function show(value) {
       if (signal.aborted || request !== latest) return
       const scalar = typeof value === 'string' || typeof value === 'boolean' ||
@@ -134,11 +151,11 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
           .then(values => {
             if (signal.aborted || request !== latest) return
             if (fields.some((field, i) => field.decode && field.read() !== args[i])) return invalid
-            return calculate(...values)
+            return run(values)
           }).then(show, () => show(invalid))
         return
       }
-      const value = calculate(...args)
+      const value = run(args)
       if (typeof value?.then === 'function') {
         show(pending)
         Promise.resolve(value).then(show, () => show(invalid))
@@ -172,5 +189,9 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
     }, { signal })
   }
   refresh()
-  return { refresh, dispose: () => controller.abort() }
+  function dispose() {
+    controller.abort()
+    if (cancellable) latest?.abort()
+  }
+  return { refresh, dispose }
 }

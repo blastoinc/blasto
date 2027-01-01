@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop a platform lookup when the departure changes
+
+The [tour form](tools/browser-dom/README.md#stop-an-earlier-request) can now give Fetch a fresh signal on every read. The [adapter](tools/browser-dom/index.mjs) ends the previous signal before checking the next input. If an abort listener asks for a new read or closes the form, the older read stops there. Existing `bindOutput` calls still receive only the values from their controls.
+
+The [browser tests](tools/browser-dom/test.mjs) checked late replies, invalid input, resets and disposal. A separate loopback test compiled the guide with TypeScript 5.9.3 and 6.0.3 and ran it with simulated touch on Linux. Chromium, Firefox and WebKit each closed ten stalled requests, five before headers and five during the body. All 18 follow-up requests showed platform 2. A host must pass the signal through. Running Wasm and work already done on a server cannot be cancelled this way.
+
 ## Pause when the group runs out of seats
 
 The [seat count](tools/debugger/seats.blasto) drops from four to two. The [debugger](tools/debugger/README.md#compare-guests-with-the-seats-left) now accepts `break 5 if guests > seats`. It checks that both names belong to the target line and reads them in the current call on each visit. It pauses once, with three guests and two seats. A misspelled name leaves the previous breakpoint in place.

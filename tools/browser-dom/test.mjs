@@ -97,7 +97,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
 
   // Finish the old file last, then clear and dispose during later reads.
   const reads = await page.evaluate(async () => {
-    const { bindOutput } = await import('./index.mjs')
+    const { bindAsyncOutput, bindOutput } = await import('./index.mjs')
     const form = document.querySelector('form')
     const output = document.querySelector('output')
     const input = document.createElement('input')
@@ -156,9 +156,32 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     output.value = 'Closed'
     delayed[3]()
     await tick()
-    return { states, calls, final: output.value }
+    states.push(output.value)
+    input.value = ''
+    const stopped = []
+    const next = bindAsyncOutput({
+      ...options, inputs: [source],
+      calculate(signal, text) {
+        calls.push(text)
+        signal.addEventListener('abort', () => stopped.push(text))
+        return text
+      },
+    })
+    select('one')
+    delayed[4]()
+    await tick()
+    states.push(output.value)
+    select('two')
+    states.push(stopped.length)
+    next.dispose()
+    delayed[5]()
+    await tick()
+    return { states, calls, stopped }
   })
-  assert.deepEqual(reads, { states: ['Invalid', 0, 'Reading', 'new', 'Invalid'], calls: ['new'], final: 'Closed' })
+  assert.deepEqual(reads, {
+    states: ['Invalid', 0, 'Reading', 'new', 'Invalid', 'Closed', 'one', 1],
+    calls: ['new', 'one'], stopped: ['one'],
+  })
 
   await page.goto(origin + '/drinks/')
   const search = page.getByRole('searchbox', { name: 'Drink name' })
@@ -747,6 +770,70 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.deepEqual(resets, {
     calls: ['One', 'Wait', 'One', 'One'],
     results: ['Loading…', 'OneTwo', 'OneTwo'],
+  })
+
+  const cancellation = await page.evaluate(async () => {
+    const { bindAsyncOutput } = await import('./index.mjs')
+    const form = document.createElement('form')
+    form.innerHTML = '<input id="place" required value="York"><output id="trip"></output>'
+    document.body.append(form)
+    const field = form.querySelector('input')
+    const result = form.querySelector('output')
+    const calls = []
+    const aborted = []
+    const binding = bindAsyncOutput({
+      inputs: [{ kind: 'text', id: 'place' }],
+      output: 'trip', invalid: 'Choose a city', pending: 'Waiting',
+      calculate(signal, city) {
+        signal.addEventListener('abort', () => aborted.push(city))
+        return new Promise((resolve, reject) => calls.push({ signal, city, resolve, reject }))
+      },
+    })
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+    function edit(value) {
+      field.value = value
+      field.dispatchEvent(new Event('input'))
+    }
+    const states = [result.value]
+    edit('Rome')
+    calls[1].resolve('Rome')
+    calls[0].reject(new Error('Late failure'))
+    await tick()
+    states.push(result.value)
+    binding.refresh()
+    edit('')
+    calls[2].resolve('Late success')
+    await tick()
+    states.push(result.value)
+    edit('Lima')
+    form.addEventListener('reset', event => event.preventDefault(), { once: true })
+    form.reset()
+    await tick()
+    states.push(calls[3].signal.aborted)
+    form.reset()
+    await tick()
+    states.push(calls[3].signal.aborted, result.value)
+
+    // An abort listener can refresh synchronously. Only the newest read runs.
+    calls[4].signal.addEventListener('abort', () => edit('Oslo'))
+    edit('Skip')
+    calls[5].signal.addEventListener('abort', () => binding.dispose())
+    edit('Closed')
+    binding.dispose()
+    binding.refresh()
+    result.value = 'Done'
+    calls[5].resolve('Too late')
+    await tick()
+    states.push(result.value)
+    form.remove()
+    return { states, aborted, cities: calls.map(call => call.city),
+      signals: new Set(calls.map(call => call.signal)).size }
+  })
+  assert.deepEqual(cancellation, {
+    states: ['Waiting', 'Rome', 'Choose a city', false, true, 'Waiting', 'Done'],
+    cities: ['York', 'Rome', 'Rome', 'Lima', 'York', 'Oslo'],
+    aborted: ['York', 'Rome', 'Rome', 'Lima', 'York', 'Oslo'],
+    signals: 6,
   })
 
   const checks = await page.evaluate(async () => {
