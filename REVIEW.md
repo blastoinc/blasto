@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Count blocks still in use after reading a guest list
+
+On Linux x86-64 with Rust 1.88.0 the [guest counter](examples/guests.blasto) left three blocks live for both three and 601 names. At the busiest point it held 13 blocks for the short list and 1,209 for the long one. The [allocation driver](benchmarks/allocations/driver.rs) counted 23 and 3,013 frees respectively. These counts include runtime buffers. Rust 1.93.1 started with two blocks already live and finished with five on both lists. Both toolchains added three blocks.
+
+The [checks](benchmarks/allocations/test.py) kept two buffers live while one grew and shrank. Both buffers together reached 48 bytes and accounted for 59 requested and 59 released bytes. Three commands matched ordinary release output. Three failures produced no report. The [report rules](spec/examples/native-allocations.blastospec) cover the whole command on this host. Attributing a request to one Blasto expression still needs work.
+
 ## Keep the previous drink out of a reset form
 
 The [form adapter](tools/browser-dom/index.mjs) waits for the reset decision before using a pending reply or calling a helper with a file that has just finished loading. This also covers a lookup started by another reset listener before the controls change. The adapter checks again for a newer request or disposal. A [cancelled reset](tools/browser-dom/README.md#stop-an-earlier-request) leaves the current request in place.
