@@ -1058,13 +1058,17 @@
     },
     {
       "category": "check",
-      "command": "blasto packages [file] [--json] [--pkg-cache <dir>]",
+      "command": "blasto packages [file] [--why <package>] [--json] [--pkg-cache <dir>]",
       "examples": [
         "blasto packages examples/hello.blasto --json"
       ],
       "flags": [
         {
-          "description": "Include the content hash for each pin in a JSON report.",
+          "description": "Show one shortest import chain to a package such as pkg:acme/prices@v1.",
+          "name": "--why"
+        },
+        {
+          "description": "Include the content hash for each pin and the chain if requested.",
           "name": "--json"
         },
         {

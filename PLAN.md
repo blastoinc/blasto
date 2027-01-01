@@ -46,7 +46,7 @@
 
 **Source preview.** A program can import a reusable `.blasto` library with `pkg:owner/repo@v1`. The compiler pins the commit in `blasto.lock`. `blasto:` stays reserved for modules that ship with the compiler. The same package source builds for a native program and a Cloudflare Worker. See [Import a package](docs/language/packages.md).
 
-After 0.8.0, [list the pins](docs/language/packages.md#see-which-packages-a-program-uses) for one entry file offline with `blasto packages`. Check that a price helper shared across two files appears once, a package imported by another package appears too and an unused pin stays out. A missing cache must leave the lockfile and cache unchanged.
+After 0.8.0, [list the pins](docs/language/packages.md#see-which-packages-a-program-uses) for one entry file offline with `blasto packages`. Check that a price helper shared across two files appears once, a package imported by another package appears too and an unused pin stays out. A missing cache must leave the lockfile and cache unchanged. For [one import](docs/language/packages.md#find-out-why-a-package-is-used), show the shortest chain in source order. Check a direct import, two subpaths that share a file, an unused pin and a broken dependency elsewhere in the program.
 
 ## Phase 2 SDKs
 

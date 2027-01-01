@@ -167,6 +167,18 @@ function main(): void { console.log(order() + price()); }"#,
             .replace("\r\n", "\n"),
         expected
     );
+    let why = work.run(&["packages", "main.blasto", "--why", prices], 0);
+    assert_eq!(String::from_utf8(why.stdout).unwrap().trim(), prices);
+    let unused = work.error(&[
+        "packages",
+        "main.blasto",
+        "--why",
+        "pkg:acme/unused@v1",
+        "--json",
+    ]);
+    assert_eq!(unused["code"], "import");
+    assert!(unused.get("chain").is_none() && unused.get("packages").is_none());
+
     // Reach prices only through another package on this pass.
     work.write(
         "app/main.blasto",
@@ -185,7 +197,125 @@ function main(): void { console.log(order()); }"#,
     );
     let report: Value = serde_json::from_slice(&json.stdout).unwrap();
     assert_eq!(report, serde_json::json!({"ok": true, "packages": used}));
+    let text = work.run(&["packages", "--why", prices, "main.blasto"], 0);
+    assert_eq!(
+        String::from_utf8(text.stdout).unwrap().trim(),
+        format!("./order.blasto -> {orders} -> {prices}")
+    );
+    let json = work.run(
+        &[
+            "packages",
+            "main.blasto",
+            "--json",
+            "--why",
+            prices,
+            "--pkg-cache",
+            "../cache",
+        ],
+        0,
+    );
+    let traced: Value = serde_json::from_slice(&json.stdout).unwrap();
+    assert_eq!(
+        traced,
+        serde_json::json!({
+            "ok": true, "packages": used, "chain": ["./order.blasto", orders, prices]
+        })
+    );
     assert_eq!(fs::read_to_string(lock).unwrap(), saved.to_string());
+}
+
+#[test]
+fn packages_why_prefers_fewer_imports_then_source_order() {
+    let work = shop();
+    let prices = "pkg:acme/prices@v1";
+    for name in ["first", "second"] {
+        work.write(&format!("app/{name}.blasto"), &format!(
+            "import {{ price }} from \"{prices}\";\nexport function {name}(): u32 {{ return price(); }}"
+        ));
+    }
+    work.write(
+        "app/long.blasto",
+        r#"import { first } from "./first.blasto";
+export function long(): u32 { return first(); }"#,
+    );
+    work.write(
+        "app/main.blasto",
+        r#"import { long } from "./long.blasto";
+import { second } from "./second.blasto";
+function main(): void { console.log(long() + second()); }"#,
+    );
+    work.run(&["check", "main.blasto"], 0);
+    let trace = || {
+        let output = work.run(&["packages", "main.blasto", "--why", prices], 0);
+        String::from_utf8(output.stdout).unwrap().trim().to_owned()
+    };
+    assert_eq!(trace(), "./second.blasto -> pkg:acme/prices@v1");
+    for (a, b) in [("second", "first"), ("first", "second")] {
+        work.write(
+            "app/main.blasto",
+            &format!(
+                r#"import {{ {a} }} from "./{a}.blasto";
+import {{ {b} }} from "./{b}.blasto";
+function main(): void {{ console.log(first() + second()); }}"#
+            ),
+        );
+        assert_eq!(trace(), format!("./{a}.blasto -> {prices}"));
+    }
+}
+
+#[test]
+fn packages_why_matches_the_exact_import_even_for_a_shared_file() {
+    let work = shop();
+    let tax = "pkg:acme/prices/src/tax@v1";
+    // The same tax file is already reachable as ./tax.blasto inside prices.
+    work.write(
+        "app/main.blasto",
+        r#"import { price } from "pkg:acme/prices@v1";
+import { tax } from "pkg:acme/prices/src/tax@v1";
+function main(): void { console.log(tax(price())); }"#,
+    );
+    work.run(&["check", "main.blasto"], 0);
+    let text = work.run(&["packages", "main.blasto", "--why", tax], 0);
+    assert_eq!(String::from_utf8(text.stdout).unwrap().trim(), tax);
+    work.write(
+        "app/main.blasto",
+        r#"import { price } from "pkg:acme/prices@v1";
+function main(): void { console.log(price()); }"#,
+    );
+    let err = work.error(&["packages", "main.blasto", "--why", tax, "--json"]);
+    assert_eq!(err["code"], "import");
+    assert!(err["message"].as_str().unwrap().contains(tax));
+
+    // Both imports name the same file. Still report the requested spelling.
+    let alias = "pkg:acme/prices/src/lib@v1";
+    work.write(
+        "app/src/main.blasto",
+        r#"import { price } from "pkg:acme/prices@v1";
+import { port } from "pkg:acme/prices/src/lib@v1";
+function main(): void { console.log(price()); }"#,
+    );
+    work.run(&["check"], 0);
+    let text = work.run(&["packages", "--why", alias], 0);
+    assert_eq!(String::from_utf8(text.stdout).unwrap().trim(), alias);
+}
+
+#[test]
+fn packages_why_rejects_bad_requests_without_repeating_rejected_paths() {
+    let work = shop();
+    let prices = "pkg:acme/prices@v1";
+    for args in [
+        vec!["packages", "--json", "--why"],
+        vec!["packages", "--why", "--json"],
+        vec!["packages", "--why", "pkg:acme/sensitive@../v1", "--json"],
+        vec!["packages", "--why=pkg:acme/sensitive@v1", "--json"],
+        vec!["packages", "--why", prices, "--why", prices, "--json"],
+        vec!["check", "--why", prices, "--json"],
+    ] {
+        let error = work.error(&args);
+        assert_eq!(error["code"], "usage");
+        assert!(!error.to_string().contains("sensitive"));
+    }
+    assert!(!work.0.join("app/blasto.lock").exists());
 }
 
 #[test]
@@ -217,6 +347,16 @@ function main(): void { console.log(tax(price())); }"#,
         .unwrap()
         .contains("pkg:acme/prices/src/tax@v1"));
     assert!(missing.get("packages").is_none());
+    // Even a direct match must wait until every other import has been verified.
+    let why = [
+        "packages",
+        "main.blasto",
+        "--why",
+        "pkg:acme/prices@v1",
+        "--json",
+    ];
+    assert_eq!(work.error(&why), missing);
+    assert!(work.run(&why[..4], 1).stdout.is_empty());
     assert!(work.run(&args[..2], 1).stdout.is_empty());
     fs::rename(work.0.join("cache"), work.0.join("away")).unwrap();
     let missing = work.error(&args);

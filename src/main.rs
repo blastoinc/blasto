@@ -86,7 +86,8 @@ Usage:
     List PHP functions or translate typed calculations without running PHP.
   blasto lsp                               Start the editor language server on standard input and output
   blasto check [file] [--json]             Parse and type-check
-  blasto packages [file] [--json] [--pkg-cache <dir>]  List reachable package pins offline
+  blasto packages [file] [--why <package>] [--json] [--pkg-cache <dir>]
+    List reachable package pins offline. Use --why to trace one import.
   Source preview: HTTP and WebSocket routes are public. Check the full set with
     --expect-get /path or --expect-route METHOD /path, repeated for each route.
     Use check, serve, Worker doctor or a server, CGI or Worker build.
@@ -262,6 +263,7 @@ struct Options {
     live_hotfix: bool,
     rust_dylibs: Vec<PathBuf>,
     pkg_cache: Option<PathBuf>,
+    pkg_why: Option<String>,
     pkg_offline: bool,
     pkg_locked: bool,
 }
@@ -294,6 +296,19 @@ impl Options {
                 ("doctor", "--json") if !opt.json => opt.json = true,
                 ("doctor", "--target=cloudflare-workers") if matches!(opt.emit, Emit::Bin) => {
                     opt.emit = Emit::Worker;
+                }
+                ("packages", "--why") if opt.pkg_why.is_none() => {
+                    let key = args
+                        .next()
+                        .filter(|v| !v.starts_with('-'))
+                        .ok_or("give --why a package import like pkg:acme/prices@v1")?;
+                    packages::Spec::parse(&key)?;
+                    opt.pkg_why = Some(key);
+                }
+                ("packages", flag) if flag.starts_with("--why=") => {
+                    return Err(
+                        "use --why followed by a package import like pkg:acme/prices@v1".into(),
+                    );
                 }
                 ("check", "--suggest") if !opt.suggest => opt.suggest = true,
                 ("doc", "--read-prompt") if !opt.read_prompt => opt.read_prompt = true,
@@ -1236,7 +1251,8 @@ fn execute(command: &str, opt: &Options) -> Result<ExitCode, String> {
                 Err(fix::namespaced_target())
             }
             _ if opt.isolate => isolate::execute(command, opt),
-            "packages" => packages::report(&opt.source, opt.json).map(|()| ExitCode::SUCCESS),
+            "packages" => packages::report(&opt.source, opt.json, opt.pkg_why.as_deref())
+                .map(|()| ExitCode::SUCCESS),
             "check" => fs::read_to_string(&opt.source)
                 .map_err(backend::Failure::from)
                 .and_then(|source| {

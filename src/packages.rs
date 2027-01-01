@@ -6,7 +6,7 @@
 use crate::backend::Failure;
 use crate::modules;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::env;
 use std::fs;
 use std::io::{self, Read};
@@ -339,9 +339,37 @@ impl Session {
     }
 }
 
+fn import_chain<'a>(project: &'a modules::Project, key: &str) -> Result<Vec<&'a str>, Failure> {
+    // Visit files in breadth-first order. Source order breaks ties.
+    let mut seen = vec![false; project.files.len()];
+    seen[0] = true;
+    let mut queue = VecDeque::from([(0, Vec::new())]);
+    while let Some((index, chain)) = queue.pop_front() {
+        let file = &project.files[index];
+        for (import, &target) in file.imports.iter().zip(&file.targets) {
+            // Two pins can lead to the same file. Match the literal first.
+            if import.path == key {
+                let mut answer = chain;
+                answer.push(import.path.as_str());
+                return Ok(answer);
+            }
+            if !seen[target] {
+                seen[target] = true;
+                let mut next = chain.clone();
+                next.push(import.path.as_str());
+                queue.push_back((target, next));
+            }
+        }
+    }
+    Err(Failure::new(
+        "import",
+        format!("this program does not import {key}"),
+    ))
+}
+
 /// Use only the pins verified during this walk. An unrelated pin can be stale
 /// and the lockfile on disk may have changed since the first import.
-pub(crate) fn report(path: &Path, json: bool) -> Result<(), Failure> {
+pub(crate) fn report(path: &Path, json: bool, why: Option<&str>) -> Result<(), Failure> {
     let parent = path
         .parent()
         .unwrap_or(Path::new(""))
@@ -364,8 +392,15 @@ pub(crate) fn report(path: &Path, json: bool) -> Result<(), Failure> {
             pins.insert(&import.path, pin);
         }
     }
+    let chain = why.map(|key| import_chain(&project, key)).transpose()?;
     if json {
-        println!("{}", serde_json::json!({"ok": true, "packages": pins}));
+        let mut report = serde_json::json!({"ok": true, "packages": pins});
+        if let Some(chain) = chain {
+            report["chain"] = serde_json::json!(chain);
+        }
+        println!("{report}");
+    } else if let Some(chain) = chain {
+        println!("{}", chain.join(" -> "));
     } else if pins.is_empty() {
         println!("No package imports.");
     } else {
