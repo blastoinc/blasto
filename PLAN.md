@@ -264,6 +264,8 @@ After 0.8.0, show the shared price in [the editor](editors/vscode/README.md#comp
 
 After 0.8.0, complete `method.quote` in [parcel rates](examples/parcel-rates.blasto). Follow the parameter to its [trait](docs/language/types.md#require-a-method-on-a-type-parameter) for the signature and definition. Keep suggestions local to the scope of that parameter. Check [Find All References](editors/vscode/README.md#find-calls-and-rename-a-helper-or-a-variable) from the trait, both implementations and the call. Keep a second trait with a method named `quote` separate. Check that [Go to Implementations](docs/language/cli.md#see-errors-as-you-type) shows only the methods for pickup and delivery. On the trait name, check that the same command opens the two interfaces and that references cover each explicit use of `Shipping` once.
 
+After 0.8.0, open [the ticket reply](examples/nested-ticket.blasto) in the [editor](docs/language/cli.md#see-errors-as-you-type). Check that the guard and message both lead to the seat count and the error leads to its own reason.
+
 After 0.8.0, follow [the seat reply](examples/seat-reply.blasto) in the [editor](docs/language/cli.md#see-errors-as-you-type). Check the row on each seat and the reason for a failed booking. Test either side of a reply with a list and keep suggestions inside the matching case.
 
 After 0.8.0, complete the searches in [the seat finder](examples/available-rows.blasto). Show the item type and what to do when no row fits. Check that only string lists offer `join`. Leave suggestions for changing lists, lists of records and nested lists for later.

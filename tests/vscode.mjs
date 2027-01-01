@@ -23,7 +23,7 @@ try {
   const profile = join(temp, 'profile');
   mkdirSync(join(workspace, 'market'), { recursive: true });
   mkdirSync(join(profile, 'User'), { recursive: true });
-  for (const name of ['menu-search.blasto', 'guests.blasto', 'parcel-rates.blasto', 'market/main.blasto']) {
+  for (const name of ['menu-search.blasto', 'guests.blasto', 'parcel-rates.blasto', 'nested-ticket.blasto', 'market/main.blasto']) {
     copyFileSync(join(repo, 'examples', name), join(workspace, name));
   }
   writeFileSync(join(profile, 'User', 'settings.json'), JSON.stringify({

@@ -1,0 +1,29 @@
+interface Ticket {
+    seats: u32;
+}
+
+interface Problem {
+    reason: string;
+}
+
+/// A ticket with no seats left is different from a missing reply.
+function message(reply: Result<Option<Ticket>, Problem>): string {
+    return match (reply) {
+        Result.Ok(Option.Some(ticket)) if (ticket.seats === 0) => "Full",
+        Result.Ok(Option.Some(ticket)) => `${ticket.seats} seats left`,
+        Result.Ok(Option.None) => "Waiting",
+        Result.Err(problem) => problem.reason,
+    };
+}
+
+test(message(Result.Ok(Option.Some({ seats: 0 }))) === "Full");
+test(message(Result.Ok(Option.Some({ seats: 3 }))) === "3 seats left");
+test(message(Result.Ok(Option.None)) === "Waiting");
+test(message(Result.Err({ reason: "Closed" })) === "Closed");
+
+function main(): void {
+    console.log(message(Result.Ok(Option.Some({ seats: 0 }))));
+    console.log(message(Result.Ok(Option.Some({ seats: 3 }))));
+    console.log(message(Result.Ok(Option.None)));
+    console.log(message(Result.Err({ reason: "Closed" })));
+}

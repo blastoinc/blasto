@@ -29,7 +29,11 @@ enum Source {
     MapKey,
     Set,
     Entries,
-    Outcome { arm: Arm, list: bool },
+    Outcome {
+        arm: Arm,
+        inner: Option<Arm>,
+        list: bool,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -37,6 +41,53 @@ enum Arm {
     Some,
     Ok,
     Err,
+}
+
+// Keep the argument positions for one Option or Result. Read both sides
+// even when only one is selected, so the other side can be nested too.
+struct Outcome {
+    first: usize,
+    second: Option<usize>,
+    end: usize,
+}
+
+impl Outcome {
+    fn read(words: &[Token<'_>], start: usize, allow_inner: bool) -> Option<Self> {
+        let at = |i: usize| words.get(i).map_or("", |w| w.text);
+        let after = |i: usize| {
+            if !at(i).starts_with(super::identifier) {
+                return None;
+            }
+            match at(i + 1) {
+                "<" if allow_inner => Some(Self::read(words, i, false)?.end),
+                "[" if at(i + 2) == "]" => Some(i + 3),
+                _ => Some(i + 1),
+            }
+        };
+        if at(start + 1) != "<" {
+            return None;
+        }
+        let first = start + 2;
+        let next = after(first)?;
+        let (second, close) = match at(start) {
+            "Option" => (None, next),
+            "Result" if at(next) == "," => (Some(next + 1), after(next + 1)?),
+            _ => return None,
+        };
+        (at(close) == ">").then_some(Self {
+            first,
+            second,
+            end: close + 1,
+        })
+    }
+
+    fn select(&self, arm: Arm) -> Option<usize> {
+        match (self.second, arm) {
+            (None, Arm::Some) | (Some(_), Arm::Ok) => Some(self.first),
+            (Some(i), Arm::Err) => Some(i),
+            _ => None,
+        }
+    }
 }
 
 // Return the record name and the end of its type. Callers check the
@@ -54,32 +105,15 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
         {
             Some((at(2), start + 4))
         }
-        Source::Outcome { arm, list } if at(1) == "<" => {
-            // Read both alternatives so a list on one side of a Result
-            // doesn't hide a plain record on the other.
-            let payload = |i: usize| {
-                let name = at(i);
-                let array = at(i + 1) == "[" && at(i + 2) == "]";
-                name.starts_with(super::identifier).then_some((
-                    name,
-                    array,
-                    i + if array { 3 } else { 1 },
-                ))
-            };
-            let (first, first_list, next) = payload(2)?;
-            let (name, array, end) = match (ty, arm) {
-                ("Option", Arm::Some) => (first, first_list, next),
-                ("Result", Arm::Ok | Arm::Err) if at(next) == "," => {
-                    let (second, second_list, end) = payload(next + 1)?;
-                    if arm == Arm::Ok {
-                        (first, first_list, end)
-                    } else {
-                        (second, second_list, end)
-                    }
-                }
-                _ => return None,
-            };
-            (array == list && at(end) == ">").then_some((name, start + end + 1))
+        Source::Outcome { arm, inner, list } => {
+            let outer = Outcome::read(words, start, true)?;
+            let mut i = outer.select(arm)?;
+            if let Some(nested) = inner {
+                i = Outcome::read(words, i, false)?.select(nested)?;
+            }
+            // A binding for the whole inner choice is not a record.
+            let next = words.get(i + 1)?.text;
+            (next != "<" && (next == "[") == list).then_some((words[i].text, outer.end))
         }
         Source::List | Source::Entries if at(1) == "[" && at(2) == "]" => Some((ty, start + 3)),
         Source::Map | Source::MapKey | Source::Entries
@@ -568,28 +602,44 @@ fn outcome_item<'a>(
     inputs: &[&str],
 ) -> Option<&'a str> {
     let at = |n: usize| words.get(n).map_or("", |t| t.text);
-    let pattern = i.checked_sub(5)?;
-    if !matches!(at(pattern), "{" | "," | "}")
-        || at(i) == "_"
-        || at(i + 1 + usize::from(at(i + 1) == ",")) != ")"
-    {
-        return None;
-    }
-    let wrapper = at(i - 4);
-    let arm = match (wrapper, at(i - 3), at(i - 2)) {
-        ("Option", ".", "Some") => Arm::Some,
-        ("Result", ".", "Ok") => Arm::Ok,
-        ("Result", ".", "Err") => Arm::Err,
-        _ => return None,
+    let read_arm = |start: usize| {
+        let wrapper = at(start);
+        if decls.iter().any(|d| d.name.text == wrapper)
+            || imports
+                .iter()
+                .any(|import| import.names.iter().any(|n| n == wrapper))
+        {
+            return None;
+        }
+        match (wrapper, at(start + 1), at(start + 2), at(start + 3)) {
+            ("Option", ".", "Some", "(") => Some(Arm::Some),
+            ("Result", ".", "Ok", "(") => Some(Arm::Ok),
+            ("Result", ".", "Err", "(") => Some(Arm::Err),
+            _ => None,
+        }
     };
-    let kind = Source::Outcome { arm, list };
-    if decls.iter().any(|d| d.name.text == wrapper)
-        || imports
-            .iter()
-            .any(|import| import.names.iter().any(|n| n == wrapper))
-    {
+    let close = |index: usize| {
+        let end = index + usize::from(at(index) == ",");
+        (at(end) == ")").then_some(end)
+    };
+    if at(i) == "_" {
         return None;
     }
+    let mut before = i.checked_sub(5)?;
+    let mut arm = read_arm(before + 1)?;
+    let mut inner = None;
+    let end = close(i + 1)?;
+    if at(before) == "(" {
+        // The inner pattern is the sole payload of the outer arm.
+        before = before.checked_sub(4)?;
+        inner = Some(arm);
+        arm = read_arm(before + 1)?;
+        close(end + 1)?;
+    }
+    if !matches!(at(before), "{" | "," | "}") {
+        return None;
+    }
+    let kind = Source::Outcome { arm, inner, list };
     let start = match_start(words, brace)?;
     let prior = &words[..start];
     match &words[start + 2..brace - 1] {

@@ -45,7 +45,7 @@ Use a trusted source checkout on a Linux desktop. Build the release CLI as above
 node tests/vscode.mjs /path/to/VSCode-linux-x64/code target/release/blasto
 ```
 
-The runner opens a temporary profile with copies of four examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). It checks the four uses of `Shipping`, including its declaration, and both implementing interfaces. It checks that each `quote` in [parcel rates](../../examples/parcel-rates.blasto) finds the same four locations. From the signature and call, it also finds the two implementations. Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and waits for the editor to clear the import error. A successful run prints the editor version and the seven checks that passed.
+The runner opens a temporary profile with copies of five examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). It checks the four uses of `Shipping`, including its declaration, and both implementing interfaces. It checks that each `quote` in [parcel rates](../../examples/parcel-rates.blasto) finds the same four locations. From the signature and call, it also finds the two implementations. It checks field completion, hover and definitions in [the ticket reply](../../examples/nested-ticket.blasto). Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and waits for the editor to clear the import error. A successful run prints the editor version and the seven checks that passed.
 
 ### Check a local VSIX
 
@@ -70,6 +70,8 @@ In [the drink menu](../../examples/drink-menu.blasto), find the loop over `menu.
 In [the library report](../../examples/job_101.blasto), find `const loan = loans[index];`. On the next line, request completions after `loan.` to see `title`, `dueDay` and `returned` from the `Loan` interface. Try the same thing in `loans.map(loan => loan.dueDay)`. In [the price lookup](../../examples/job_010.blasto), hover over `row.item` in the search and `price.cents` in the success block. Each field links to its declaration in `Price`.
 
 Try **Go to Definition** on `seat` inside the repeated seat message in [the ticket check](../../examples/job_047.blasto). It takes you to `seat: u32` in the first line.
+
+In [the ticket reply](../../examples/nested-ticket.blasto), put the cursor after the dot in `ticket.seats` and press Ctrl+Space. Look for `seats: u32`. Hover over `seats` in the message to see the same type. Press F12 on `reason` in the error case to find the field in `Problem`.
 
 In [the seat reply](../../examples/seat-reply.blasto), press F12 on `row` in `seats.map(seat => seat.row)`. It opens the field in `Seat`. Press F12 on `reason` in the other case to see the field in `Problem`.
 
