@@ -48,6 +48,45 @@ For a trusted local app named `shop.blasto`, add `shop.cases.json` next to it. K
 - `$mock` stands for one synchronous `(drink: u32) => u32` callback. Each pair gives the expected input and the value to return. The first lookup must request drink 1 and gets 125. The second must request drink 2 and gets 150. Use `[]` for a callback that must never run. Each callback has its own sequence, reset for every case. Missing, extra or out-of-order calls fail.
 - Use fixed, synthetic data. Cases contain data only. Run reviewed sources on a trusted machine. The kit invokes the compiler with offline package resolution and loads the generated JavaScript and Wasm locally.
 
+## Check stock before price
+
+Only tea is in stock. The [shop](example/stock.blasto) should check the tea,
+ask its price and then check the coffee. It should never ask what the
+sold-out coffee costs. A total of 250 cents alone cannot tell you which
+lookup happened first.
+
+Run the [stock cases](example/stock.cases.json) from this folder.
+
+```sh
+node run.mjs example/stock.blasto
+```
+
+```text
+2 tests passed. Called 3 of 3 helpers.
+quote × 2, available × 3, menu × 1
+3 snapshots matched.
+```
+
+The first case checks the order across two callbacks.
+
+```json
+{
+  "name": "Only tea is in stock",
+  "call": "quote",
+  "args": [[1, 2], {"$mock": [[1, 1], [2, 0]]}, {"$mock": [[1, 250]]}],
+  "mockOrder": [2, 3, 2]
+}
+```
+
+Read the numbers as positions in `args`, starting at 1. Argument 1 is the
+drink list. Argument 2 checks stock twice. Argument 3 returns a price once.
+Use one position for every scheduled call. Use `[]` when no callback should
+run. Leave out `mockOrder` to check each callback independently.
+
+A different order fails even with `--update`. The [snapshot](example/stock.snap.json)
+still contains just the case names and results. Review the call order in
+the cases file.
+
 ## Check ticket numbers and refunds
 
 The [ticket desk](example/tickets.blasto) gives out ticket 42 after 41.

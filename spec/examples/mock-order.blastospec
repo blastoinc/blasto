@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "mock-order",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Check stock before looking up a price even when the final receipt would be unchanged.",
+  "runtime": ["Node.js", "Blasto native tests", "Browser Wasm"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Without mockOrder, check each callback independently. Keep the existing snapshot schema."]
+  },
+  "invariants": [
+    { "id": "positions", "rule": "When present, mockOrder lists one-based argument positions of mock callbacks. Require exactly one entry for each scheduled call. Reject non-integers, non-mock positions and wrong counts before compiling.", "severity": "must" },
+    { "id": "order", "rule": "Follow the shared order for each case while checking the input and return schedule of each mock. Fail at the first wrong position. Reset all sequences on each run.", "severity": "must" },
+    { "id": "stock", "rule": "For tea in stock and coffee sold out, call stock, price and stock in that order and return 250. Return 550 for both drinks in stock and zero with no lookups for an empty list.", "severity": "must" },
+    { "id": "snapshot", "rule": "Do not update a snapshot after a wrong order. Snapshot calls must not increase coverage counts from ordinary Blasto tests.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

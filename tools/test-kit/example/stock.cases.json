@@ -1,0 +1,23 @@
+{
+  "requireCoverage": ["quote", "available", "menu"],
+  "cases": [
+    {
+      "name": "Only tea is in stock",
+      "call": "quote",
+      "args": [[1, 2], {"$mock": [[1, 1], [2, 0]]}, {"$mock": [[1, 250]]}],
+      "mockOrder": [2, 3, 2]
+    },
+    {
+      "name": "Coffee is back in stock",
+      "call": "quote",
+      "args": [[1, 2], {"$mock": [[1, 1], [2, 1]]}, {"$mock": [[1, 250], [2, 300]]}],
+      "mockOrder": [2, 3, 2, 3]
+    },
+    {
+      "name": "No drinks requested",
+      "call": "quote",
+      "args": [[], {"$mock": []}, {"$mock": []}],
+      "mockOrder": []
+    }
+  ]
+}

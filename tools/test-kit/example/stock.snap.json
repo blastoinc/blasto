@@ -1,0 +1,17 @@
+{
+  "schema": "blasto.snapshot.v1",
+  "results": [
+    {
+      "name": "Only tea is in stock",
+      "value": 250
+    },
+    {
+      "name": "Coffee is back in stock",
+      "value": 550
+    },
+    {
+      "name": "No drinks requested",
+      "value": 0
+    }
+  ]
+}
