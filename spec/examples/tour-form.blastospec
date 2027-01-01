@@ -3,8 +3,8 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 8,
-  "purpose": "Plan a tour, schedule a pickup and search a drink menu with typed form controls on the device.",
+  "revision": 9,
+  "purpose": "Count guests, plan a tour, schedule a pickup and search a drink menu with typed form controls on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
     "policy": "additive-only",
@@ -13,6 +13,8 @@
     "rules": ["Keep number and range controls as JavaScript numbers. Use an explicit bigint binding for 64-bit inputs."]
   },
   "invariants": [
+    { "id": "file-text", "rule": "Bind fileText to a single file input with maxBytes from 1 to 1048576 inclusive. Require a whole number. Check the controls and each file size before reading. Require one selected file per enabled picker. Skip the calculation for disabled pickers, failed reads and invalid UTF-8. Strip an initial UTF-8 byte order mark. Keep other text unchanged. Ignore stale reads before calling the helper and stale results after it returns.", "severity": "must" },
+    { "id": "guest-file", "rule": "Count one guest for every nonblank line of the selected UTF-8 text file on the device. Count repeated names. Show 0 guests for an empty file. Accept at most 1000 bytes and restore the prompt after reset.", "severity": "must" },
     { "id": "text-controls", "rule": "Match search, email, url and tel bindings to inputs of the same type. Pass the browser value as one string on input, refresh and reset, including an empty string for a valid optional field. Skip invalid values. Keep the text binding limited to text inputs and textareas.", "severity": "must" },
     { "id": "drinks", "rule": "Search the menu on the device. Start with tea and show Mint tea. Enter café to show Café latte, clear the search to show Enter a name and reset to restore Mint tea. Respect the 60-byte UTF-8 limit.", "severity": "must" },
     { "id": "datetime-local", "rule": "Use the datetime-local binding only with a datetime-local input. Pass its nonempty valid value to one string argument exactly as the browser supplies it, including seconds when present. Apply no time zone conversion. Skip empty and invalid values, including step mismatches. Refresh on input and after reset.", "severity": "must" },

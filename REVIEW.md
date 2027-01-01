@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Count guests from a file
+
+The [guest counter](tools/browser-dom/README.md#count-guests-from-a-file) passes the selected file's text to a Blasto helper on the device. The binding checks every input before opening any file. It reads one file per picker and skips the calculation if a newer choice arrives first. The read itself can finish in the background.
+
+Chromium, Firefox and WebKit counted the same guests without a network request after selection. All three accepted 1,000 bytes, rejected 1,001, recovered after malformed UTF-8 and ignored a late read. These checks used synthetic files on Linux. Safari and physical file pickers still need testing.
+
 ## Find the row on each seat
 
 The [seat reply](examples/seat-reply.blasto) prints `A, B` for two seats and `Full` for a failed booking. The [editor](docs/language/cli.md#see-errors-as-you-type) used to lose both field definitions when one side of a reply held a list. It now reads the two types separately and follows the list to each item. A list in `Option.Some` works the same way.

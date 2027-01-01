@@ -23,6 +23,27 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 
 Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Choose **Start over** to restore Mia, four guests and no guide. The answer returns to **Mia needs one row** or **1 row** on a narrow screen. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
 
+## Count guests from a file
+
+Save a text file with Mia on one line and Jo on the next. Choose it in the [guest counter](example/guests.html) to see **2 guests**. The [Blasto rule](example/guests.blasto) counts each nonblank line, including repeated names. An empty file gives **0 guests**. Choose **Clear list** to return to the file prompt. This example keeps the names on the device.
+
+From `tools/browser-dom`, use the same setup as the tour form and a new `guests` folder.
+
+```sh
+mkdir guests
+cp index.mjs index.d.mts example/guests.mts guests/
+cp example/guests.html guests/index.html
+blasto build example/guests.blasto --emit=browser --release --function guestCount -o guests/kit
+npx tsc --strict --target es2022 --module nodenext guests/guests.mts
+python3 -m http.server 4175 --bind 127.0.0.1 --directory guests
+```
+
+Open [the counter](http://127.0.0.1:4175/). Its [binding](example/guests.mts) pairs `{ kind: 'fileText', id: 'list', maxBytes: 1000 }` with `<input type="file" id="list">`. Pick a positive whole number up to 1,048,576 bytes for each file. A helper may have a smaller limit.
+
+The adapter checks the controls and size before reading. Choose one file per input. An absent file, a disabled picker, a failed read or invalid UTF-8 shows the error message and skips the calculation. An initial UTF-8 byte order mark counts toward the limit and is removed during decoding. Line breaks stay intact.
+
+Reading is asynchronous. A new selection or disposal makes the adapter ignore an earlier read. An operation already in progress can still finish. Use a trusted calculation and page. The calculation receives the full text and decides how to use it.
+
 ## Find a drink
 
 Type **café** to find **Café latte**. Clear the search to see **Enter a name**. Choose **Start over** to return to **Mint tea**. After the page loads, the [search box](example/search.html) uses the [menu rule](../../examples/menu-search.blasto) on your device. Typing and pressing Enter send no search requests.
@@ -194,6 +215,7 @@ const binding = bindOutput({
 | Input | Browser source | Value |
 | --- | --- | --- |
 | `text` | Text input or textarea | String |
+| `fileText` | Single file input with a binding limit of `maxBytes` | UTF-8 text |
 | `search` | Search input | String |
 | `email` | Email input | String, including a comma-separated list with `multiple` |
 | `url` | URL input | String |
@@ -214,7 +236,7 @@ Use the matching input type for each binding. For search, email, URL and telepho
 
 The browser checks email and URL syntax. Results can differ for international domain names. In the Linux tests, Firefox accepted `a@é.test` and Chromium and WebKit rejected it. Use the same server rules for all clients when accepting contact details.
 
-TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates, times and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
+TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates, times and numbers, and change events for files, menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
 
 The adapter also listens to the forms that own the controls and output when you bind them. A reset button or `form.reset()` schedules one new calculation after the browser restores the defaults. Cancelling the reset with `preventDefault()` skips that calculation. Call `binding.dispose()` before removing controls or moving them to another form. Bind again after a move.
 
@@ -231,7 +253,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover guest list files, menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 
