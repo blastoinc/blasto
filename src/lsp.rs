@@ -4,7 +4,7 @@ mod symbols;
 
 use crate::{frontend, modules, spec};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -91,6 +91,12 @@ fn same_open_path(left: &Path, right: &Path) -> bool {
             _ => return false,
         }
     }
+}
+
+// Match the ASCII case folding used by open_document, even for missing files
+// that cannot be canonicalized. Keep the original paths for reads and errors.
+fn import_key(path: &Path) -> PathBuf {
+    PathBuf::from(path.as_os_str().to_ascii_lowercase())
 }
 
 fn open_document<'a>(
@@ -266,7 +272,7 @@ fn diagnostics(
     } else {
         let path = file_path(uri).unwrap_or_default();
         match open_project(&path, source, documents, cached_only, |file| {
-            imports.push(file.to_owned())
+            imports.push(import_key(file))
         }) {
             Err(e) => (
                 e.line().unwrap_or(1),
@@ -370,7 +376,34 @@ impl Server {
         )
     }
 
+    fn queue_importers(&mut self, changed: &HashSet<PathBuf>, skip: Option<&str>) {
+        // Checks include failed and transitive reads. Queue each open importer
+        // once in URI order, even when a save generates several file events.
+        self.pending = self
+            .checks
+            .iter()
+            .filter(|(uri, check)| {
+                Some(uri.as_str()) != skip
+                    && check.imports.iter().any(|file| changed.contains(file))
+            })
+            .map(|(uri, _)| uri.clone())
+            .collect();
+    }
+
     fn sync(&mut self, method: &str, params: &Value) -> Option<Value> {
+        if method == "workspace/didChangeWatchedFiles" {
+            let changed: HashSet<_> = params["changes"]
+                .as_array()?
+                .iter()
+                .filter(|event| matches!(event["type"].as_u64(), Some(1..=3)))
+                .filter_map(|event| file_path(event["uri"].as_str()?))
+                .map(|path| import_key(&path))
+                .collect();
+            if !changed.is_empty() {
+                self.queue_importers(&changed, None);
+            }
+            return None;
+        }
         let doc = &params["textDocument"];
         let uri = doc["uri"].as_str()?;
         match method {
@@ -404,16 +437,7 @@ impl Server {
         }
         let reply = self.publish(uri, false);
         if let Some(path) = file_path(uri) {
-            // A check records transitive reads too. Recheck each importer once, in URI order.
-            self.pending = self
-                .checks
-                .iter()
-                .filter(|(other, check)| {
-                    other.as_str() != uri
-                        && check.imports.iter().any(|file| same_open_path(file, &path))
-                })
-                .map(|(other, _)| other.clone())
-                .collect();
+            self.queue_importers(&HashSet::from([import_key(&path)]), Some(uri));
         }
         reply
     }

@@ -6,6 +6,12 @@ With a source build after 0.8.0, follow an error on an import to the file, line 
 
 With a source build after 0.8.0, open [the market prices](../../examples/market/prices.blasto). Choose **Go to Symbol in Editor** and select `subtotal`. The Outline view also lists `Order` and `pickup`. Change the name of `pickup` and watch the list update before you save. The outline shows top-level declarations in the current file up to 1 MiB.
 
+## When another tool updates a helper
+
+With the source extension and a CLI built after 0.8.0, open a copy of [the market folder](../../examples/market/README.md) in a trusted workspace. Keep [main.blasto](../../examples/market/main.blasto) open. If another tool removes the closed [price helper](../../examples/market/prices.blasto), **Problems** shows the missing import. Restoring the helper clears the error without reopening the program.
+
+The extension watches workspace `.blasto` files. If you have the helper open, Blasto uses the text in the editor. A file outside the workspace or excluded by your editor's watcher may need a manual recheck. Edit or reopen the importing file in that case.
+
 ## Install the source preview
 
 Use a trusted checkout and a desktop editor compatible with VS Code 1.82 or later. The extension needs a local Blasto build with the `lsp` command. The VSIX includes the language client. Build the compiler separately from the repository root with Rust, Node.js 22 and npm installed.

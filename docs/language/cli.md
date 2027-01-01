@@ -158,7 +158,11 @@ Try a copy of the folder. In [shares.blasto](../../examples/calendar-money/share
 
 **Source preview after 0.8.0.** To see which import needs attention, try a copy of [the pickup example](../../examples/calendar-money/main.blasto). In [money.blasto](../../examples/calendar-money/money.blasto), change `./decimal.blasto` to `./missing.blasto`. Open `main.blasto`. The editor marks its third import and shows `money.blasto:1:1`. That means line 1, column 1 in the money helper. Restore the name in `money.blasto`. The mark in `main.blasto` clears as you type, before you save either file.
 
-Opening, changing, saving or closing a local helper rechecks open files that read it, even through another helper. Closing a helper discards its unsaved changes and uses the copy on disk. The editor sends a new report for an importing file only when its diagnostics change. It uses cached packages for these extra checks. For changes made outside the editor, edit or reopen the importing file.
+Opening, changing, saving or closing a local helper rechecks open files that read it, even through another helper. Closing a helper discards its unsaved changes and uses the copy on disk. The editor sends a new report for an importing file only when its diagnostics change. It uses cached packages for these extra checks.
+
+**Source preview after 0.8.0.** Try a copy of [the market](../../examples/market/README.md). Open the folder in VS Code or Cursor with the [source extension](../../editors/vscode/README.md). Open `main.blasto` and leave `prices.blasto` closed. Use a file manager to rename `prices.blasto` to `saved.blasto`. The editor marks the import. Restore the original name and the error clears.
+
+The extension watches `.blasto` files in the workspace. When another tool creates, edits or deletes a local helper, the language server checks each open program that uses it once per batch. Open editor text takes precedence over the file on disk. In other editors, enable `workspace/didChangeWatchedFiles` notifications for `.blasto` files or reopen the importing file after an external change.
 
 **Source preview after 0.8.0.** Open [the market prices](../../examples/market/prices.blasto) and choose **Go to Symbol in Editor**. Pick `subtotal` to jump straight to the calculation. The outline lists top-level functions, interfaces, traits, enums and record unions in the current file. It follows unsaved changes and supports files up to 1 MiB. Finish a missing closing brace if a later helper is absent.
 
