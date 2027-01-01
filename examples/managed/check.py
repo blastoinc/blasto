@@ -1,4 +1,4 @@
-"""Test Python, Java and C# callers with one local Linux native price library."""
+"""Test Python, Java and C# callers with a local native price library."""
 import argparse
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ from tempfile import TemporaryDirectory
 HERE = Path(__file__).resolve().parent
 EXAMPLES = HERE.parent
 MOBILE = EXAMPLES / "mobile"
-LIBRARY = "libblasto.so"
+LIBRARIES = {"linux": "libblasto.so", "darwin": "libblasto.dylib", "win32": "blasto.dll"}
 
 
 def run(*args, **kwargs):
@@ -63,6 +63,20 @@ def java_check(compiler, kit):
         raise AssertionError("Unexpected Java example output")
 
 
+def linked_copy(path, target, exe, kit, env):
+    try:
+        path.symlink_to(target, target_is_directory=target.is_dir())
+    except OSError as error:
+        if getattr(error, "winerror", None) != 1314:
+            raise
+        print(f"Skipped {path.name} link check. Windows did not allow creating a link.", flush=True)
+        return
+    try:
+        run("dotnet", exe, "missing", cwd=kit, env=env)
+    finally:
+        path.unlink()
+
+
 def csharp_check(work, kit, errors):
     # Both projects use only SDK libraries. Keep all build artifacts in the
     # temporary tree and use an empty local feed during restore.
@@ -77,23 +91,37 @@ def csharp_check(work, kit, errors):
     env = dict(os.environ, DOTNET_CLI_TELEMETRY_OPTOUT="1", DOTNET_GENERATE_ASPNET_CERTIFICATE="false",
                DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE="true")
     run("dotnet", "build", "tests/Check.csproj", "-c", "Release", "--source", feed,
-        "-o", app, cwd=work, env=env)
+        "-o", app, "--disable-build-servers", cwd=work, env=env)
     exe = app / "Check.dll"
     native = app / "native"
     # The working directory deliberately contains a valid library.
     run("dotnet", exe, "missing", cwd=kit, env=env)
-    native.symlink_to(kit, target_is_directory=True)
-    run("dotnet", exe, "missing", cwd=kit, env=env)
-    native.unlink()
+    linked_copy(native, kit, exe, kit, env)
     native.mkdir()
-    library = native / LIBRARY
-    library.symlink_to(kit / LIBRARY)
+    name = LIBRARIES[sys.platform]
+    library = native / name
+    linked_copy(library, kit / name, exe, kit, env)
+    # Files for the other hosts must never win, even when loadable.
+    for other in LIBRARIES.values():
+        if other != name:
+            shutil.copyfile(errors / name, native / other)
     run("dotnet", exe, "missing", cwd=kit, env=env)
-    library.unlink()
-    shutil.copyfile(kit / LIBRARY, library)
+    shutil.copyfile(kit / name, library)
     run("dotnet", exe, cwd=errors, env=env)
-    shutil.copyfile(errors / LIBRARY, library)
+    shutil.copyfile(errors / name, library)
     run("dotnet", exe, "errors", cwd=kit, env=env)
+
+
+def build_errors(kit, errors):
+    source = MOBILE / "tests/status.c"
+    name = LIBRARIES[sys.platform]
+    if sys.platform == "win32":
+        # Keep the object, import library and DLL in the temporary fixture.
+        run("cl", "/nologo", "/std:c11", "/LD", "/I", kit, source, "/Fe:" + name,
+            "/link", "/EXPORT:blasto_v1_u32_u8_to_u32_price", cwd=errors)
+    else:
+        kind = "-dynamiclib" if sys.platform == "darwin" else "-shared"
+        run("cc", "-std=c11", "-fPIC", kind, "-I", kit, source, "-o", errors / name)
 
 
 def main():
@@ -101,8 +129,10 @@ def main():
     parser.add_argument("--blasto", type=Path, required=True, help="path to the source-built CLI")
     parser.add_argument("--host", choices=["python", "java", "csharp"], help="check only one host")
     args = parser.parse_args()
-    if sys.platform != "linux":
-        parser.error("the example targets a Linux host")
+    if sys.platform not in LIBRARIES:
+        parser.error("use Linux, macOS or Windows")
+    if sys.platform != "linux" and args.host != "csharp":
+        parser.error("use --host csharp on macOS or Windows")
     compiler = args.blasto.resolve()
     with TemporaryDirectory(prefix="price callers ") as folder:
         work = Path(folder).resolve()
@@ -116,8 +146,7 @@ def main():
                 "--function", "price", "--release", "-o", kit)
         errors = work / "errors"
         errors.mkdir()
-        run("cc", "-std=c11", "-fPIC", "-shared", "-I", kit, MOBILE / "tests/status.c",
-            "-o", errors / LIBRARY)
+        build_errors(kit, errors)
         if args.host in (None, "python"):
             python_check(kit, errors)
         if args.host in (None, "csharp"):

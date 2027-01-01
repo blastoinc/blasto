@@ -6,7 +6,7 @@ Take 20% off 500 cents. Each caller returns **400 cents** using the [Blasto pric
 
 ## Try all three callers
 
-From the repository root, use Python 3.10 or newer, a C compiler and the toolchain for each host. Set `JAVA_HOME` to a JDK 17 or newer with JNI headers. Put the .NET 10 SDK on your path. To test just one language, add `--host python`, `--host java` or `--host csharp` to the last command. The Python check needs neither Tk nor a display.
+On Linux, from the repository root, use Python 3.10 or newer, a C compiler and the toolchain for each host. Set `JAVA_HOME` to a JDK 17 or newer with JNI headers. Put the .NET 10 SDK on your path. To test just one language, add `--host python`, `--host java` or `--host csharp` to the last command. The Python check needs neither Tk nor a display.
 
 ```sh
 cargo build --release --locked
@@ -48,7 +48,7 @@ Use `Price.cents(500L, 20L)` from application code. The same class is available 
 
 ## C#
 
-Reference [Blasto.Price.csproj](dotnet/Blasto.Price.csproj) from your .NET 10 project. Copy the `target/price-kit` folder to a new folder named `native` beside the application DLL. The [binding](dotnet/Price.cs) resolves `native/libblasto.so` relative to the app's base directory. Keep the binding in its own assembly. It registers a native library resolver for that assembly.
+Reference [Blasto.Price.csproj](dotnet/Blasto.Price.csproj) from your .NET 10 project. Copy the `target/price-kit` folder to a new folder named `native` beside the application DLL. The [binding](dotnet/Price.cs) looks in that folder for `libblasto.so` on Linux, `libblasto.dylib` on macOS or `blasto.dll` on Windows. Build the kit on the same system and for the same CPU as the .NET app. Use a normal folder and file. The binding rejects links and Windows reparse points. Keep the binding in its own assembly. It registers a native library resolver for that assembly.
 
 ```csharp
 using Blasto;
@@ -57,6 +57,26 @@ System.Console.WriteLine(Price.Cents(500L, 20L));
 ```
 
 This prints `400`. The [test project](tests/Check.csproj) shows the project reference and [calls](tests/Check.cs).
+
+## Check the C# app on one computer
+
+**Source preview after 0.8.0.** The [C# check](check.py) ran on Linux x86-64. Simulated file choices on Linux also covered Windows and macOS. Both still need a build and run on the actual system.
+
+Use Rust 1.88 or newer, Python 3.10 or newer and the .NET 10 SDK. Run from the repository root. On Linux install a C compiler. On macOS install the Xcode command line tools.
+
+```sh
+cargo build --release --locked
+python3 -I examples/managed/check.py --host csharp --blasto target/release/blasto
+```
+
+On Windows x64, use Rust for MSVC, Visual Studio 2022 C++ Build Tools and the Python launcher. Use an x64 Developer PowerShell where `cl` is available.
+
+```powershell
+cargo build --release --locked
+py -3 -I examples/managed/check.py --host csharp --blasto target/release/blasto.exe
+```
+
+Expect `C# passed 606 prices, bounds and recovery.` and `C# status mapping passed.` The [check](tests/Check.cs) also runs with a missing library while a working copy is in the current directory. It must refuse that copy. Record any skipped link checks if Windows does not allow creating links. The [test library](../mobile/tests/status.c) supplies error codes only. Never include it in your app.
 
 ## Handle errors
 

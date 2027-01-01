@@ -1,0 +1,22 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "managed-price",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Use one price rule from Python, Java and C#.",
+  "runtime": ["Python", "Java", ".NET", "Blasto host library"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the Linux callers and the version 1 price signature."]
+  },
+  "invariants": [
+    { "id": "price", "rule": "Pass integer cents from zero through 4294967295 and a whole discount from zero through 100. Round the discounted price down to whole cents. A 20 percent discount on 500 cents leaves 400. A free item returns zero.", "severity": "must" },
+    { "id": "errors", "rule": "Reject invalid input and report a nonzero status as an exception. A later valid call must still work.", "severity": "must" },
+    { "id": "dotnet", "rule": "Resolve the C# library in the native folder beside the app. Accept libblasto.so on Linux, libblasto.dylib on macOS or blasto.dll on Windows. Reject missing or linked folders and libraries, including reparse points. Never try another host name or working directory copy.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a price from C# on the build host
+
+The [C# binding](examples/managed/dotnet/Price.cs) picks the file produced by the host build. It refuses linked kits and files, including Windows reparse points. The [test driver](examples/managed/check.py) puts loadable files under the other two names and checks that they are ignored.
+
+Linux x86-64 passed 606 prices per caller with .NET 10, Python 3.12 and OpenJDK 21. An isolated test assembly simulated three systems and eight combinations of files per system using Linux libraries. The C error fixture cross-compiled with Clang for Windows x64 and macOS on Intel and Apple silicon. Each exported the versioned function. The [native checks](examples/managed/README.md#check-the-c-app-on-one-computer) still need Windows with MSVC and macOS with Xcode tools.
+
 ## Open the calculator on its build host
 
 The [Python calculator](examples/desktop/README.md#build-on-macos-or-windows) now chooses the native price library for Linux, macOS or Windows. The test process exits before its temporary folder is removed so that it can release the DLL. The app still checks the price before copying the folder.
