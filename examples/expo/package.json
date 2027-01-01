@@ -5,8 +5,9 @@
   "engines": { "node": ">=24.3.0" },
   "scripts": {
     "menu": "node build.mjs",
+    "menu:watch": "node build.mjs --watch",
     "start": "npm run menu && expo start --localhost",
-    "test": "npm run menu && node test.mjs",
+    "test": "npm run menu && node --test test.mjs watch.test.mjs",
     "build": "npm test && expo export --platform all --max-workers 2 && node bundles.mjs",
     "test:web": "node web.test.mjs"
   },

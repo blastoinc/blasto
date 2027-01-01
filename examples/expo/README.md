@@ -25,7 +25,7 @@ Press **w** for a local browser preview. Expo also supports an Android emulator 
 
 The [Blasto program](menu.blasto) prepares six food subtotals for each dinner, from one guest to six. It also evaluates all four combinations of link presence and verification. The [build script](build.mjs) runs its tests and writes the results to a local `menu.json` before Expo starts or exports the app.
 
-The [React Native screen](index.js) reads that same file on web, iOS and Android. Changing the day, guest count or link dismisses any open booking explanation. On the web, each choice button exposes its state with `aria-pressed`. For example, choosing **Tomorrow** from the initial menu leaves **Tomorrow**, **2 guests** and **Verified** pressed. On Android and iOS the buttons use React Native’s selected state. The sample link controls let you try these situations.
+The [React Native screen](Restaurant.js) reads that same file on web, iOS and Android. Changing the day, guest count or link dismisses any open booking explanation. On the web, each choice button exposes its state with `aria-pressed`. For example, choosing **Tomorrow** from the initial menu leaves **Tomorrow**, **2 guests** and **Verified** pressed. On Android and iOS the buttons use React Native’s selected state. The sample link controls let you try these situations.
 
 | Link preview | What guests see |
 | --- | --- |
@@ -34,7 +34,23 @@ The [React Native screen](index.js) reads that same file on web, iOS and Android
 | Removed | No button even if an old verification remains |
 | Missing | No button when there is no link |
 
-Edit tomorrow's side in `menu.blasto` and run `npm run menu` again to refresh an open development preview. Rebuild exported bundles to include the change. Adjust the expected menu values in the tests when you intentionally change the example.
+## Change a price while the menu is open
+
+Keep the web preview running with Fast Refresh enabled. In a second terminal at the repository root, start the [watcher](build.mjs) only if you trust the file. It tests and runs a local copy of `menu.blasto` on your computer at startup and after each detected save.
+
+```sh
+export BLASTO="$PWD/target/release/blasto"
+cd examples/expo
+npm run menu:watch
+```
+
+1. Wait for `Updated menu.json`. Choose **Tomorrow**, **6 guests** and **Reserve**. Dinner costs **$600**.
+2. In [menu.blasto](menu.blasto), change `const mainDollars: u8 = 82;` to `const mainDollars: u8 = 83;` and save. The subtotal becomes **$606**. The [screen](Restaurant.js) keeps your choices and closes the old booking explanation.
+3. Undo the edit and save to see **$600** again. Stop the watcher with Ctrl+C.
+
+If a Blasto test fails, the old menu stays open. Fix the file and save again. The [watcher test](watch.test.mjs) also covers a missing file and invalid JSON. The [refresh rules](../../spec/examples/expo-menu.blastospec) cover this single file and the existing menu format. Fast Refresh can lose choices if the page reloads.
+
+For a one-time update, run `npm run menu`. Rebuild exported bundles to include edits. Update the expected values in the [menu tests](test.mjs) and the dinner examples for a permanent price change.
 
 This approach works for a small, fixed set of inputs. Blasto runs on the build computer. The phone reads the results without a WebAssembly runtime or a local API. A live reservation system would still need to verify each current destination and confirm bookings with the provider.
 

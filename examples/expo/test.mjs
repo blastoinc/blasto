@@ -53,6 +53,32 @@ test('every party size keeps the right price and follows the Reserve rule', () =
   }
 })
 
+test('refresh uses the new prices and link rules for the selected dinner', () => {
+  const tomorrow = change(initial(menu), { type: 'day', day: menu.days[1] })
+  const party = change(tomorrow, { type: 'guests', guests: 6 })
+  const open = change(party, { type: 'reserve' })
+  const updated = structuredClone(menu)
+  updated.days.reverse()
+  updated.days[0].subtotals[5] = '$606'
+  updated.links.reverse()
+  updated.links.find(link => link.id === 'ready').showReserve = false
+  const refreshed = change(open, { type: 'menu', menu: updated })
+  assert.equal(refreshed.day, updated.days[0])
+  assert.equal(refreshed.guests, 6)
+  assert.equal(refreshed.day.subtotals[5], '$606')
+  assert.equal(refreshed.link.id, 'ready')
+  assert.equal(refreshed.details, false)
+  assert.equal(change(refreshed, { type: 'reserve' }).details, false)
+
+  // A removed choice must never silently switch to a verified link.
+  const changed = change(open, { type: 'link', link: menu.links[1] })
+  const smaller = { ...menu, days: [menu.days[0]], links: [menu.links[0]] }
+  const missing = change(changed, { type: 'menu', menu: smaller })
+  assert.equal(missing.day, menu.days[0])
+  assert.equal(missing.link, undefined)
+  assert.equal(change(missing, { type: 'reserve' }).details, false)
+})
+
 test('changing the link, day or guest count dismisses old booking details', () => {
   const open = change(initial(menu), { type: 'reserve' })
   assert.equal(open.details, true)
