@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Recover a cart before checkout
+
+The [stationery shop](examples/local-shop/README.md#return-to-your-cart) used to lose the cart on reload until checkout started. The [page](examples/local-shop/client.js) now saves quantities separately from the pending order. It checks the draft against the Blasto cart type and catalog, then shows any stock problem using the latest counts. A pending request keeps its original key and quantities.
+
+The [browser checks](examples/local-shop/browser.mjs) restore a $39.75 draft after a failed stock read, retry the original order after a lost reply and clear the cart after confirmation. They also cover a rejected order, an empty cart, damaged data and a failed write. Tab storage can disappear when the tab closes. The demo takes no payments.
+
 ## Stop above a ticket price
 
 In the [ticket example](tools/debugger/README.md#stop-when-a-sale-goes-over-10), `break 12 if total > 10` pauses only on 15. The [debugger](tools/debugger/pause.rs) reads the displayed integers into a wider signed type so a negative amount and the largest unsigned ticket number can share one comparison. Text and Boolean values never trigger an ordered stop. Equality still accepts Booleans.

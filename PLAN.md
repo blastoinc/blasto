@@ -172,6 +172,10 @@ The [three counts](spec/README.md#include-the-restaurant) check one call at a ti
 
 The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmation) covers competing claims and lost confirmations in SQLite. It uses sample guests. The restaurant, phone and rollback checks above remain open.
 
+### Resume a shopping cart
+
+The [stationery shop](examples/local-shop/README.md#return-to-your-cart) keeps a draft in the current tab. Recheck prices and stock when the shopper returns. Test [draft and checkout rules](examples/local-shop/shop.blastospec) separately. A reload can reopen the cart, a pending request or a receipt without placing an order.
+
 ### Opinionated defaults and your own tools
 
 **Starting fresh.** Offer one recommended workflow. Blasto AI uses the project map to find the relevant code and asks about missing decisions. Blasto Spec records approved answers as examples. Blasto builds and tests a private preview. If a check fails, try a narrow repair on a copy and show the difference for review. Keep AI optional.
