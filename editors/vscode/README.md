@@ -55,6 +55,8 @@ In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup i
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
 
+In [parcel rates](../../examples/parcel-rates.blasto), try `method.` inside `shippingFee`. Choose `quote` and hover over it to see the list of weights it takes. Press F12 on `quote` to reach its declaration in `Shipping`. To see how a particular fee is calculated, open `Pickup.quote` or `Delivery.quote` in the same file.
+
 In [the seat finder](../../examples/available-rows.blasto), request completions just after `seats.` in `frontRow`. Choose `findIndex`. Hover over the name to see what to do when no row has two free seats. Try `findLastIndex` to start at the back.
 
 In [the tea orders](../../examples/tea-orders.blasto), put the cursor just after the dot in `orders.set("Tea", 2)`. Choose `set` to replace just the method name. Hover over `entries` to see the key and value types in the loop. The [editor guide](../../docs/language/cli.md#see-errors-as-you-type) explains which maps have suggestions.

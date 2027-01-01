@@ -24,6 +24,7 @@ pub(super) fn annotation<'a>(
 #[derive(Clone, Copy, PartialEq)]
 enum Source {
     Record,
+    Trait,
     List,
     Map,
     MapKey,
@@ -40,7 +41,7 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
     let at = |n: usize| words.get(start + n).map_or("", |w| w.text);
     let ty = at(0);
     match source {
-        Source::Record => Some((ty, start + 1)),
+        Source::Record | Source::Trait => Some((ty, start + 1)),
         Source::Set
             if ty == "Set"
                 && at(1) == "<"
@@ -149,6 +150,66 @@ pub(super) struct Collection<'a> {
     pub(super) kind: Kind<'a>,
     pub(super) item: &'a str,
     pub(super) parameter: bool,
+}
+
+pub(super) fn trait_methods<'a>(
+    words: &[Token<'a>],
+    receiver: usize,
+    decls: &[Declaration<'a>],
+    imports: &[frontend::Import],
+) -> Vec<Declaration<'a>> {
+    let mut traits = decls
+        .iter()
+        .filter(|d| {
+            !d.exported && d.start < words[receiver].start && d.signature.starts_with("trait")
+        })
+        .peekable();
+    if traits.peek().is_none() {
+        return Vec::new();
+    }
+    let Some(bound) = binding(
+        &words[..receiver],
+        words[receiver].text,
+        Source::Trait,
+        decls,
+        imports,
+    ) else {
+        return Vec::new();
+    };
+    let mut matches = traits.filter(|d| d.name.text == bound);
+    let Some(contract) = matches.next() else {
+        return Vec::new();
+    };
+    if matches.next().is_some() {
+        return Vec::new();
+    }
+
+    // Split on semicolons so commas inside a method stay with its inputs.
+    let parts = tokens(contract.signature);
+    let mut methods = Vec::new();
+    let mut start = 3; // trait Name {
+    for (i, part) in parts.iter().enumerate().skip(start) {
+        if part.text != ";" {
+            continue;
+        }
+        if let [name, open, .., close, colon, result] = &parts[start..i] {
+            if open.text == "(" && close.text == ")" && colon.text == ":" {
+                let position = contract.start + name.start;
+                methods.push(Declaration {
+                    name: Token {
+                        text: name.text,
+                        start: position,
+                    },
+                    start: position,
+                    kind: 2,
+                    signature: &contract.signature[name.start..result.end()],
+                    exported: false,
+                });
+            }
+        }
+        start = i + 1;
+    }
+    methods
 }
 
 pub(super) fn collection<'a>(
@@ -406,6 +467,24 @@ fn lookup<'a>(
             }
             _ => {}
         }
+    }
+    // Dispatch is limited to a visible parameter declared as exactly T.
+    // A local copy, a loop variable and a callback input cannot inherit it.
+    if source == Source::Trait {
+        if !parameter {
+            return None;
+        }
+        let ty = ty?;
+        let bound = function[..open].windows(5).find(|w| {
+            matches!(w[0].text, "<" | ",")
+                && w[1].text == ty
+                && w[2].text == "extends"
+                && matches!(w[4].text, "," | ">")
+        })?;
+        return Some(Binding {
+            ty: bound[3].text,
+            parameter,
+        });
     }
     // In a partial declaration only names after < or , declare type
     // parameters. Pickup in Pickup.quote and Priced in T extends Priced
