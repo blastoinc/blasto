@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Clear an import error when its helper changes
+
+In the [pickup example](docs/language/cli.md#see-errors-as-you-type), repairing the import in [money.blasto](examples/calendar-money/money.blasto) clears the warning in [main.blasto](examples/calendar-money/main.blasto) before saving. Closing the helper without saving restores the warning when the disk copy is still broken.
+
+The [server](src/lsp.rs) remembers which local files each check tried to read. Even a failed read counts. It checks open importers again with cached packages and sends only changed results. The [protocol tests](tests/lsp.rs) cover indirect imports, a new helper shared by two files and a package that becomes reachable after a repair. Files changed outside the editor still need a fresh check. A literal type warning detected only in the helper stays there.
+
 ## Reverse the order within each label
 
 The [SQLite builder](tools/sql-builder/README.md#show-the-highest-id-first-within-each-label) can list cups 3, 2 and 1 before vase 4. Set `thenDirection` to change the order within each label. Without it the second column still follows the first. For opposite directions the [query](tools/sql-builder/index.mts) checks for a later label or a matching label with a later ID in the requested order. Both checks use bound values and the same filters.

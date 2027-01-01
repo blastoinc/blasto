@@ -4,7 +4,7 @@ mod symbols;
 
 use crate::{frontend, modules, spec};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -186,6 +186,7 @@ fn open_project(
     source: &str,
     documents: &HashMap<String, String>,
     cached_only: bool,
+    mut track: impl FnMut(&Path),
 ) -> Result<modules::Project, crate::backend::Failure> {
     let packages = crate::packages::Session::open(path)?;
     let mut packages = if cached_only {
@@ -195,6 +196,8 @@ fn open_project(
     };
     let root = path.parent().unwrap_or(Path::new(""));
     let read = |candidate: &Path| {
+        // Opening a missing helper can repair an incomplete project.
+        track(candidate);
         if let Some(text) = open_document(documents, candidate) {
             return Ok(text.clone());
         }
@@ -247,7 +250,13 @@ fn dependency_message(
     format!("{}:{line}:{column}: {message}", relative.display())
 }
 
-fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> Vec<Value> {
+fn diagnostics(
+    uri: &str,
+    source: &str,
+    documents: &HashMap<String, String>,
+    cached_only: bool,
+    imports: &mut Vec<PathBuf>,
+) -> Vec<Value> {
     let is_spec = uri.ends_with(".blastospec");
     let (line, col, message) = if is_spec {
         match spec::check_buffer(source) {
@@ -256,7 +265,9 @@ fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> 
         }
     } else {
         let path = file_path(uri).unwrap_or_default();
-        match open_project(&path, source, documents, false) {
+        match open_project(&path, source, documents, cached_only, |file| {
+            imports.push(file.to_owned())
+        }) {
             Err(e) => (
                 e.line().unwrap_or(1),
                 e.column().unwrap_or(1),
@@ -316,9 +327,16 @@ fn diagnostics(uri: &str, source: &str, documents: &HashMap<String, String>) -> 
         "source":if is_spec {"BlastoSpec"} else {"Blasto"},"message":message})]
 }
 
+struct Check {
+    imports: Vec<PathBuf>,
+    items: Vec<Value>,
+}
+
 #[derive(Default)]
 struct Server {
     documents: HashMap<String, String>,
+    checks: BTreeMap<String, Check>,
+    pending: Vec<String>,
     versions: HashMap<String, i64>,
     document_changes: bool,
     hierarchical_symbols: bool,
@@ -327,6 +345,31 @@ struct Server {
 }
 
 impl Server {
+    fn publish(&mut self, uri: &str, refresh: bool) -> Option<Value> {
+        let mut imports = Vec::new();
+        let items = if let Some(text) = self.documents.get(uri) {
+            // A background recheck must not fetch packages or create a lockfile.
+            let items = diagnostics(uri, text, &self.documents, refresh, &mut imports);
+            let previous = self.checks.insert(
+                uri.to_owned(),
+                Check {
+                    imports,
+                    items: items.clone(),
+                },
+            );
+            if refresh && previous.is_some_and(|old| old.items == items) {
+                return None;
+            }
+            items
+        } else {
+            self.checks.remove(uri);
+            Vec::new()
+        };
+        Some(
+            json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":items}}),
+        )
+    }
+
     fn sync(&mut self, method: &str, params: &Value) -> Option<Value> {
         let doc = &params["textDocument"];
         let uri = doc["uri"].as_str()?;
@@ -359,14 +402,20 @@ impl Server {
                 self.versions.remove(uri);
             }
         }
-        let items = self
-            .documents
-            .get(uri)
-            .map(|s| diagnostics(uri, s, &self.documents))
-            .unwrap_or_default();
-        Some(
-            json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":items}}),
-        )
+        let reply = self.publish(uri, false);
+        if let Some(path) = file_path(uri) {
+            // A check records transitive reads too. Recheck each importer once, in URI order.
+            self.pending = self
+                .checks
+                .iter()
+                .filter(|(other, check)| {
+                    other.as_str() != uri
+                        && check.imports.iter().any(|file| same_open_path(file, &path))
+                })
+                .map(|(other, _)| other.clone())
+                .collect();
+        }
+        reply
     }
 
     fn handle(&mut self, msg: Value) -> Option<Value> {
@@ -513,6 +562,11 @@ pub(crate) fn run() -> io::Result<ExitCode> {
         }
         if let Some(reply) = server.handle(msg) {
             send(&mut out, reply)?;
+        }
+        for uri in std::mem::take(&mut server.pending) {
+            if let Some(update) = server.publish(&uri, true) {
+                send(&mut out, update)?;
+            }
         }
     }
     Ok(ExitCode::FAILURE)
