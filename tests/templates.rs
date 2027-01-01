@@ -16,6 +16,7 @@ fn embedded_projects_work_outside_the_checkout() {
     };
     let names = [
         "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte", "next",
+        "solid",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -41,6 +42,7 @@ fn embedded_projects_work_outside_the_checkout() {
     assert_eq!(fs::read_to_string(page).unwrap(), "Keep my page");
     for (template, directory, component) in [
         ("react", "React app", "src/App.tsx"),
+        ("solid", "Solid app", "src/App.tsx"),
         ("vue", "Vue app", "src/App.vue"),
         ("svelte", "Svelte app", "src/App.svelte"),
     ] {

@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep five guests selected in SolidJS
+
+Run [`blasto create picnic --template solid`](docs/language/cli.md#start-a-solidjs-project) with a source build after 0.8.0. The [component](templates/solid/App.tsx) keeps the guest count and the rule in separate signals. When a compatible edit changes the rule, SolidJS recalculates the answer without moving the slider. A signature change can reload the page.
+
+The [CLI tests](tests/templates.rs) cover twelve starters. Both commands and both flag orders generated identical files across four folder names. Repeating creation preserved the files. The [build](templates/solid/vite.config.mjs) generated the declaration on a clean project and rejected a string in place of the count before writing assets.
+
+The [SolidJS test](examples/frameworks/solid/starter.test.mjs) uses the [shared browser checks](examples/frameworks/starter.mjs) for a live edit, a production build with optional symbols removed and a missing Wasm download. Run it with the [framework test setup](examples/frameworks/README.md). Six sessions at two widths in Chromium, Firefox and WebKit gave 192 correct answers through four edits without reloading. Each engine also kept five guests selected through a compile error and its fix. The production slider worked again after restoring the Wasm download and reloading. Safari and physical devices still need a run.
+
 ## Use one seating rule for a page and an API
 
 Five guests need two rows. Run [`blasto create planner --template next`](docs/language/cli.md#start-a-nextjs-project) to try it outside the checkout. The CLI embeds the [page](examples/frameworks/next-server/app/page.jsx), [route](examples/frameworks/next-server/app/api/seating/route.js), compiler scripts and npm lockfile. Creation runs locally without npm. The [helper](templates/next/seating.js) runs the calculation on the Node.js server.

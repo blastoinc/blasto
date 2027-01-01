@@ -4,9 +4,9 @@ Four guests fit in one row. Move the slider to five and the page shows **Two row
 All four apps call the same [Blasto function](../browser/client/rows.blasto) on your device.
 The framework draws the controls and keeps track of the guest count. No AI or API server is involved.
 
-**Source preview after 0.8.0.** Create a separate TypeScript app with [React](../../docs/language/cli.md#start-a-react-project), [Vue](../../docs/language/cli.md#start-a-vue-project) or [Svelte](../../docs/language/cli.md#start-a-svelte-project). Each app includes the local Vite plugin.
+**Source preview after 0.8.0.** Create a separate TypeScript app with [React](../../docs/language/cli.md#start-a-react-project), [Vue](../../docs/language/cli.md#start-a-vue-project), [Svelte](../../docs/language/cli.md#start-a-svelte-project) or [SolidJS](../../docs/language/cli.md#start-a-solidjs-project). Each app includes the local Vite plugin.
 
-To check the generated projects after installing this example’s dependencies, set `BLASTO` to the absolute path of your source build. From this directory run `node react/starter.test.mjs chromium`, `node vue/starter.test.mjs chromium` or `node svelte/starter.test.mjs chromium`. Append `firefox webkit` to include those engines. The [shared test](starter.mjs) installs the generated project’s dependencies in a temporary folder. It checks the build, a type error, a missing Wasm file and a live edit.
+To check the generated projects after installing this example’s dependencies, set `BLASTO` to the absolute path of your source build. From this directory run `node react/starter.test.mjs chromium`, `node vue/starter.test.mjs chromium`, `node svelte/starter.test.mjs chromium` or `node solid/starter.test.mjs chromium`. Append `firefox webkit` to include those engines. The [shared test](starter.mjs) installs the generated project’s dependencies in a temporary folder. It checks the build, a type error, a missing Wasm file and a live edit.
 
 To calculate the rows on a Node.js server, try the [Next.js Server Component](#calculate-the-rows-on-the-server).
 
