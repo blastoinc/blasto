@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 11,
+  "revision": 12,
   "purpose": "Count guests, plan a tour, schedule a pickup and search a drink menu with typed form controls on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
@@ -18,6 +18,7 @@
     { "id": "file-text", "rule": "Bind fileText to a single file input with maxBytes from 1 to 1048576 inclusive. Require a whole number. Check the controls and each file size before reading. Require one selected file per enabled picker. Skip the calculation for disabled pickers, failed reads and invalid UTF-8. Strip an initial UTF-8 byte order mark. Keep other text unchanged. Ignore stale reads before calling the helper and stale results after it returns.", "severity": "must" },
     { "id": "guest-file", "rule": "Count one guest for every nonblank line of the selected UTF-8 text file on the device. Count repeated names. Show 0 guests for an empty file. Accept at most 1000 bytes and restore the prompt after reset.", "severity": "must" },
     { "id": "text-controls", "rule": "Match search, email, url and tel bindings to inputs of the same type. Pass the browser value as one string on input, refresh and reset, including an empty string for a valid optional field. Skip invalid values. Keep the text binding limited to text inputs and textareas.", "severity": "must" },
+    { "id": "composition", "rule": "After observing compositionstart or an input marked isComposing, pause all reads of this binding, including refresh and changes in another control. Abort the current bindAsyncOutput signal and ignore stale results. When all edits finish, read the current values once using the final input in the same turn or a deferred read after compositionend. If only input flags were observed, an ordinary input can end that pause. A successful reset ends only the edits it interrupted in that form. Disposing cancels the deferred read.", "severity": "must" },
     { "id": "drinks", "rule": "Search the menu on the device. Start with tea and show Mint tea. Enter café to show Café latte, clear the search to show Enter a name and reset to restore Mint tea. Respect the 60-byte UTF-8 limit.", "severity": "must" },
     { "id": "datetime-local", "rule": "Use the datetime-local binding only with a datetime-local input. Pass its nonempty valid value to one string argument exactly as the browser supplies it, including seconds when present. Apply no time zone conversion. Skip empty and invalid values, including step mismatches. Refresh on input and after reset.", "severity": "must" },
     { "id": "time", "rule": "Use a time binding only on a time input. Pass the nonempty valid clock string unchanged, including seconds when present. Skip the calculation for empty and invalid values.", "severity": "must" },

@@ -69,6 +69,14 @@ python3 -m http.server 4174 --bind 127.0.0.1 --directory drinks
 
 Open [the menu](http://127.0.0.1:4174/). The [binding](example/search.mts) uses `{ kind: 'search', id: 'term' }` with `<input type="search" id="term">`. The rule trims spaces and ignores case for ASCII letters. The generated module enforces the 60-byte limit. For example, 30 copies of `é` fit. One more letter exceeds the limit.
 
+### Wait for a character to be confirmed
+
+On a Japanese keyboard, start with **tea** in [the search box](example/search.html). Select that text and compose **茶**. While you choose the character, the answer stays **Mint tea**. Confirm the character to see **No match**. This menu searches the names as written. It does not translate them.
+
+When the browser reports that composition has started, both bindings wait. They ignore old replies. `bindAsyncOutput` also aborts the previous signal. Changing a checkbox or calling `refresh()` during the edit waits too. Once the edit ends, the adapter reads all the current values together and checks the usual input limits.
+
+Some browsers send a final input event just after `compositionend`. If it arrives in the same turn, the adapter reads once on that input. Otherwise it reads on the next turn. A successful reset ends the interrupted edit on that form. Cancelling a reset leaves the edit alone.
+
 ## Choose a tour date
 
 Choose **February 29, 2028** to see **South gate on 2028-02-29**.
@@ -201,7 +209,7 @@ Keep the [Blasto calculation](example/booking.blasto) synchronous.
 
 A new read ends the previous signal, even when the new input is invalid
 or the last calculation has finished. Calling `departure.refresh()` or
-completing a form reset starts a new read. Preventing the reset leaves
+completing a form reset starts a new read once [character composition](#wait-for-a-character-to-be-confirmed) finishes. Preventing the reset leaves
 the current request alone. Call `departure.dispose()` when removing the
 form to end the last signal and stop listening.
 
@@ -305,7 +313,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover one or several guest lists, out-of-order reads, menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover simulated text composition, one or several guest lists, out-of-order reads, menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 

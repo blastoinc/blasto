@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Wait for a confirmed character before searching
+
+The [drink search](tools/browser-dom/README.md#wait-for-a-character-to-be-confirmed) used to check each temporary spelling. The [DOM adapter](tools/browser-dom/index.mjs) now pauses the entire binding during composition. It invalidates an earlier read before aborting its signal, so a synchronous abort listener cannot start a lookup with partial text. A final input can replace the scheduled read. A reset tracks the edit it interrupted so a new one can continue.
+
+The [browser tests](tools/browser-dom/test.mjs) first showed the byte limit error for an unfinished edit in Chromium, Firefox and WebKit. The updated page kept Mint tea and switched to Café latte on commit. Chromium’s input method test API delivered one final calculation each for 茶, 東京, 안녕 and café. The [form rules](spec/examples/tour-form.blastospec) rely on browser events. Physical keyboards, phone input methods and Apple Safari still need checks.
+
 ## Keep a reader’s place in the studio chat
 
 A new note used to pull a reader to the end of the list. The [chat page](examples/chat/client.js) now follows the newest note when the reader is at the bottom. Otherwise it remembers the first visible ID and the offset into that note. Keeping the original offset avoids accumulating a fraction of a pixel on each update in WebKit. A [jump button](examples/chat/README.md#read-older-notes) puts focus back on the list.
