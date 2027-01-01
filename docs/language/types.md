@@ -143,6 +143,8 @@ A float works in `main` inputs, helpers, lists, interfaces, tests and JSON. In t
 
 The [pickup ticket](../../examples/calendar-money/README.md) uses three local libraries from the source preview after 0.8.0. Add 35 minutes to a Gregorian date and time, multiply prices in hundredths and check the currency before adding a fee. Prices round ties away from zero. The calendar uses fixed 24-hour days.
 
+To [check the wait](../../examples/calendar-money/README.md#how-long-until-pickup), pass two `Moment` values to `minutesBetween(now, pickup)`. The answer is a `Result<i64, string>`. Five minutes after pickup, the count is `-5`. An invalid date or time at either end gives an error.
+
 ## Count by name with a Map
 
 A `Map` stores a value for each key. This program counts the votes for each snack.

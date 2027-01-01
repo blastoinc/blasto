@@ -93,32 +93,64 @@ def splits():
         yield arguments, {"text": "", "error": reason}
 
 
-def check_splits(folder):
-    source = HERE / "split.blasto"
+def waits():
+    def fields(value):
+        return [value.year, value.month, value.day, value.hour, value.minute]
+
+    for now, pickup in [
+        (datetime(2028, 3, 1, 0, 20), datetime(2028, 3, 1, 0, 20)),
+        (datetime(2028, 3, 1, 0, 25), datetime(2028, 3, 1, 0, 20)),
+        (datetime(1900, 2, 28), datetime(1900, 3, 1)),
+        (datetime(2000, 2, 28), datetime(2000, 3, 1)),
+        (datetime(1, 1, 1), datetime(9999, 12, 31, 23, 59)),
+    ]:
+        minutes = (pickup - now) // timedelta(minutes=1)
+        yield fields(now) + fields(pickup), {"minutes": str(minutes), "error": ""}
+        if minutes:
+            yield fields(pickup) + fields(now), {"minutes": str(-minutes), "error": ""}
+
+    for start, _ in orders():
+        end = start + timedelta(minutes=35)
+        yield fields(start) + fields(end), {"minutes": "35", "error": ""}
+        yield fields(end) + fields(start), {"minutes": "-35", "error": ""}
+
+    good = [2028, 3, 1, 0, 20]
+    for bad in [
+        [0, 1, 1, 0, 0], [10000, 1, 1, 0, 0], [2028, 13, 1, 0, 0],
+        [1900, 2, 29, 0, 0], [2028, 3, 1, 24, 0], [2028, 3, 1, 0, 60],
+    ]:
+        for arguments in [bad + good, good + bad]:
+            yield arguments, {"minutes": "", "error": "Invalid date or time."}
+
+
+def check_example(folder, name, function, field, cases):
+    source = HERE / f"{name}.blasto"
     compile_with("check", source)
-    cases = list(splits())
-    for flags, name in [((), "split.exe" if os.name == "nt" else "split"), (WASI, "split.wasm")]:
+    cases = list(cases)
+    for flags, suffix in [((), ".exe" if os.name == "nt" else ""), (WASI, ".wasm")]:
         compile_with("test", source, *flags)
-        output = folder / name
+        output = folder / (name + suffix)
         compile_with("build", source, "--release", *flags, "-o", output)
         command = [output] if not flags else ["node", "--no-warnings", HERE.parents[1] / "tests" / "wasi.mjs", output]
         for args, expected in cases:
             r = subprocess.run([*command, *map(str, args)], text=True, capture_output=True, timeout=30)
-            text, error = expected["text"], expected["error"]
+            text, error = expected[field], expected["error"]
             want = (1, "", error + "\n") if error else (0, text + "\n", "")
             if (r.returncode, r.stdout, r.stderr) != want:
                 raise AssertionError((r, want))
-    print(f"Both commands matched {len(cases)} split receipts and errors.")
-    kit = folder / "browser"
-    compile_with("build", source, "--release", "--emit=browser", "--function", "receipt", "-o", kit)
-    subprocess.run(["node", HERE / "check-shares.mjs", kit], input=json.dumps(cases),
+    print(f"Both commands matched {len(cases)} {name} results and errors.")
+    kit = folder / (name + "-browser")
+    compile_with("build", source, "--release", "--emit=browser", "--function", function, "-o", kit)
+    script = "check-shares.mjs" if name == "split" else "check-waits.mjs"
+    subprocess.run(["node", HERE / script, kit], input=json.dumps(cases),
                    text=True, check=True, timeout=60)
 
 
 def main():
     check_tests()
     with tempfile.TemporaryDirectory(prefix="apple-shop-") as directory:
-        check_splits(Path(directory))
+        check_example(Path(directory), "split", "receipt", "text", splits())
+        check_example(Path(directory), "wait", "pickupWait", "minutes", waits())
         native = Path(directory) / ("shop.exe" if os.name == "nt" else "shop")
         wasm = Path(directory) / "shop.wasm"
         build = ("build", HERE / "main.blasto", "--release")

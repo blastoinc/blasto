@@ -1,0 +1,42 @@
+import { CalendarDate, ClockTime, Moment } from "./calendar.blasto";
+import { minutesBetween } from "./interval.blasto";
+
+export interface Wait {
+    minutes: string;
+    error: string;
+}
+
+/// A negative count means the pickup time has passed.
+export function pickupWait(now: Moment, pickup: Moment): Wait {
+    match (minutesBetween(now, pickup)) {
+        Result.Ok(count) => { return { minutes: count.toString(), error: "" }; }
+        Result.Err(reason) => { return { minutes: "", error: reason }; }
+    }
+}
+
+function moment(year: u16, month: u8, day: u8, hour: u8, minute: u8): Moment {
+    const date: CalendarDate = { year: year, month: month, day: day };
+    const time: ClockTime = { hour: hour, minute: minute };
+    return { date: date, time: time };
+}
+
+function ticket(hour: u8, minute: u8): Wait {
+    return pickupWait(moment(2028, 3, 1, hour, minute), moment(2028, 3, 1, 0, 20));
+}
+
+test(ticket(0, 5).minutes === "15");
+test(ticket(0, 20).minutes === "0");
+test(ticket(0, 25).minutes === "-5");
+test(ticket(24, 0).error === "Invalid date or time.");
+test(pickupWait(moment(2028, 2, 29, 23, 45), moment(2028, 3, 1, 0, 20)).minutes === "35");
+test(pickupWait(moment(2028, 2, 28, 0, 0), moment(2027, 2, 29, 0, 0)).error === "Invalid date or time.");
+
+function main(year: u16, month: u8, day: u8, hour: u8, minute: u8, pickupYear: u16, pickupMonth: u8, pickupDay: u8, pickupHour: u8, pickupMinute: u8): void {
+    const now = moment(year, month, day, hour, minute);
+    const pickup = moment(pickupYear, pickupMonth, pickupDay, pickupHour, pickupMinute);
+    const wait = pickupWait(now, pickup);
+    if (wait.error !== "") {
+        fail("Invalid date or time.");
+    }
+    console.log(wait.minutes);
+}
