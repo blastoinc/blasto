@@ -16,6 +16,8 @@ export type BlastoFallback =
 type Synchronous<T> = T extends { then: (...args: never[]) => unknown } ? never : T
 
 export declare function createBlasto<Api>(module: { load(): Promise<Api> }): {
+  /** Start the shared load from a client event. Use retry after a load failure. */
+  preload(): void
   useBlasto(): BlastoState<Api>
   component<Props extends object, Result>(options: {
     calculate: (api: Api, props: Props) => Synchronous<Result>

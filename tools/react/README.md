@@ -60,6 +60,29 @@ cp "$REPO/tools/react/example.tsx" src/Planner.tsx
 
 Render `<Planner />` or reuse the label directly with `<Seating label="Dinner" guests={6} />`. The second example displays “Dinner: Two rows”. Keep the generated `blasto.d.mts` next to `blasto.mjs`. Use a bundler that copies the sibling `program.wasm` asset referenced by `new URL`, or serve that file from your own origin and provide `createBlasto({ load: () => Blasto.load('/program.wasm') })`. Use only trusted builds.
 
+## Load seating before opening the planner
+
+With the [prebuilt example](./example.tsx) above, render `<PlannerToggle />`. Press Tab to focus **Plan seating** or move the pointer over it. The browser starts loading the seating calculation while the planner is still closed. Open it to see **Lunch: One row** for four guests.
+
+Take `preload` from the same `createBlasto(Blasto)` call as `component` and `useBlasto`. In the example, the button and the planner share that bridge.
+
+```tsx
+export function PlannerToggle() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <button type="button" aria-expanded={open} onFocus={preload} onPointerEnter={preload}
+        onClick={() => setOpen(value => !value)}>Plan seating</button>
+      {open && <Planner />}
+    </>
+  )
+}
+```
+
+Call `preload()` from a client event handler. It returns immediately. Repeated events and opening the planner share the same request. If it fails, open the planner and choose **Try again**. Only the retry starts a new attempt. Closing the example resets the guest count but keeps the loaded calculation.
+
+Use this option when the visitor is likely to open the planner. The download can finish even if they never open it. To wait until the planner appears, leave off the two preload handlers.
+
 ## Connect one module
 
 Define the bridge and components once, outside render functions. Each bridge shares the loaded module across its components.
@@ -88,7 +111,7 @@ export function Availability() {
 }
 ```
 
-- The hook returns `loading` on the server and during initial hydration. The first client subscription starts a single shared load. A load failure includes an `error` and a `retry()` action. Unmounting removes the subscription. An in-flight fetch can still finish and its result stays cached for the bridge.
+- The hook returns `loading` on the server and during initial hydration. The first client subscription starts a single shared load unless `preload()` already started it. A load failure includes an `error` and a `retry()` action. Unmounting removes the subscription. An in-flight fetch can still finish and its result stays cached for the bridge.
 - In the `ready` state the hook exposes `api`. A component calls `calculate` with the current props on every render. Keep it pure, short and synchronous. React may render more than once. Slow calculations block the UI thread. TypeScript rejects an async calculation. If JavaScript returns a promise or an object with a callable `then`, the fallback receives a `calculation-error` immediately. A later promise rejection does not change the display. Start asynchronous work in an event handler or effect and pass the finished value as a prop.
 - A thrown calculation gives the fallback `calculation-error` and `error`. Updating the props tries the calculation again. Render and fallback exceptions reach the nearest React error boundary. Return React nodes, interpolate text with braces and keep hooks in components, outside these callbacks.
 

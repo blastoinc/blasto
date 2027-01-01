@@ -24,9 +24,14 @@ export function createBlasto(module) {
     )
   }
 
+  function preload() {
+    // Repeated hints share the first attempt. Only retry restarts a failed load.
+    if (!state) load()
+  }
+
   function subscribe(listener) {
     listeners.add(listener)
-    if (!state) load()
+    preload()
     return () => listeners.delete(listener)
   }
 
@@ -60,5 +65,5 @@ export function createBlasto(module) {
     }
   }
 
-  return { useBlasto, component }
+  return { useBlasto, component, preload }
 }

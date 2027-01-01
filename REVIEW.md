@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Load seating when a visitor reaches the button
+
+In the [React planner](tools/react/README.md#load-seating-before-opening-the-planner), focus or point to **Plan seating** to start loading the rule before opening the form. The [bridge](tools/react/index.mjs) shares the same load with the hook and component. A hint can download a file the visitor never uses. The default still waits for a client subscription.
+
+The [tests](tools/react/test.mjs) hold the request open while the planner appears, retry a missing file and reopen the planner without fetching again. Chromium, Firefox and WebKit passed both the pointer and keyboard checks. The [seating rules](spec/examples/react-seating.blastospec) keep the server and initial hydration on the same loading message.
+
 ## Find a price while adding up the drinks
 
 One of each drink costs 275 cents. In the [menu](examples/drink-menu.blasto), the editor now offers `name` and `cents` on each cup in `menu.values()`. Save that list in a variable and the [same suggestions](docs/language/cli.md#see-errors-as-you-type) follow it into a later loop.

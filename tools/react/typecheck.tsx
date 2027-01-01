@@ -2,7 +2,9 @@ import { createBlasto } from '@blasto/react'
 import { Blasto } from './kit/blasto.mjs'
 import { Seating } from './example.js'
 
-const { component, useBlasto } = createBlasto(Blasto)
+const { component, useBlasto, preload } = createBlasto(Blasto)
+// @ts-expect-error preload starts the request, only the ready state exposes the API
+preload().seating(4)
 const Badge = component({
   calculate: (api, props: { count: number }) => {
     // @ts-expect-error the generated argument is a number

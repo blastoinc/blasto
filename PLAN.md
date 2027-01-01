@@ -699,6 +699,8 @@ The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use
 
 ### Build React components with a Blasto calculation
 
+The [seating button](tools/react/README.md#load-seating-before-opening-the-planner) can start a shared load on keyboard focus or pointer entry. Check that the planner stays closed until activation, opening it reuses the request and only an explicit retry repeats a failed load.
+
 The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vite 7 to compile JSX and TSX and the Blasto compiler to build the calculation. Check props and function inputs against fresh declarations before writing the production files. Keep direct imports in the browser and use the prebuilt bridge for server rendering.
 
 A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host. A [JavaScript adapter](tools/async-js/README.md) can wait for an npm promise, read a web stream or pull [UTF-8 bytes](tools/async-js/README.md#read-bytes-from-an-npm-package) or [complete strings](tools/async-js/README.md#read-strings-from-an-npm-package) from an async iterator. Abort pending work before reusing the page. Synchronous Wasm calls still run to completion.
