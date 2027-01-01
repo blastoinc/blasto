@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Combine the morning and afternoon class lists
+
+[Three guests](examples/class-lists.blasto) need lunch and only Bo attends both classes. The [four Set operations](docs/language/types.md#combine-two-class-lists) copy the selected values in sorted order. Both input sets stay unchanged. Each new value passes through the usual entry and text limits. The first version prevented edits to the inferred result and printed a Rust panic when a union was too large. The compiler now tracks the full expression that creates the set and marks the method that crosses a limit. The [regressions](tests/phase0_types.rs) also cover a temporary set, a generic helper, existing method names and the exact point where a result gets too large.
+
+Across 1,031 pairs of lists, native code, a local Worker and browser Wasm in Node, Chromium, Firefox and Playwright WebKit agreed on all four results. Native and WASI stopped at the same Blasto line and column for each limit on union and symmetric difference. The Node WASI runner also printed a trap trace. The [editor checks](tests/lsp.rs) cover the four signatures and hover help. Use a named set with an explicit type for completion on a combined result. The editor does not infer the item type from a chain of calls. Desktop editors, physical phones and Safari still need separate checks.
+
 ## Choose a lunch special in React
 
 With [both boxes checked](examples/react-quote/README.md#choose-a-lunch-special), the [menu](tools/http-client/menu.blasto) returns Spicy bean tacos. An unchecked box becomes an explicit false. The [generated client](examples/react-quote/menu.ts) requires both fields. The older menu routes keep their inputs and replies. The two lookups share the same React hook and keep separate requests. Editing a choice clears the dish and cancels its request.

@@ -273,6 +273,16 @@
       "result": "boolean"
     },
     {
+      "description": "Return a new set with the values only in this set.",
+      "example": "new Set([\"Bo\", \"Ada\"]).difference(new Set([\"Cy\", \"Bo\"])).values().join(\", \")",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.difference",
+      "result": "Set<T>"
+    },
+    {
       "description": "Check for a value.",
       "example": "new Set([\"Tea\", \"Milk\"]).has(\"Tea\")",
       "inputs": [
@@ -281,6 +291,16 @@
       ],
       "name": "Set.has",
       "result": "boolean"
+    },
+    {
+      "description": "Return a new set with the values in both sets.",
+      "example": "new Set([\"Bo\", \"Ada\"]).intersection(new Set([\"Cy\", \"Bo\"])).values().join(\", \")",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.intersection",
+      "result": "Set<T>"
     },
     {
       "description": "Return true if the two sets have no value in common.",
@@ -320,6 +340,26 @@
       ],
       "name": "Set.size",
       "result": "u32"
+    },
+    {
+      "description": "Return a new set with the values in exactly one set.",
+      "example": "new Set([\"Bo\", \"Ada\"]).symmetricDifference(new Set([\"Cy\", \"Bo\"])).values().join(\", \")",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.symmetricDifference",
+      "result": "Set<T>"
+    },
+    {
+      "description": "Return a new set with the values in either set or both.",
+      "example": "new Set([\"Bo\", \"Ada\"]).union(new Set([\"Cy\", \"Bo\"])).values().join(\", \")",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.union",
+      "result": "Set<T>"
     },
     {
       "description": "Copy the values into an array in sorted order.",

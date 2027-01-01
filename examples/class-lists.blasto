@@ -1,0 +1,18 @@
+/// List the guests who signed up for the first class only.
+export function firstOnly(first: string[], second: string[]): string[] {
+    const morning = new Set<string>(first);
+    const afternoon = new Set<string>(second);
+    return morning.difference(afternoon).values();
+}
+
+test(firstOnly(["Ada", "Bo"], ["Bo", "Cy"]).join(", ") === "Ada");
+test(firstOnly(["Ada"], ["Ada"]).length === 0);
+
+function main(): void {
+    const morning = new Set(["Bo", "Ada"]);
+    const afternoon = new Set(["Cy", "Bo"]);
+    console.log(morning.union(afternoon).values().join(", "));
+    console.log(morning.intersection(afternoon).values().join(", "));
+    console.log(morning.difference(afternoon).values().join(", "));
+    console.log(morning.symmetricDifference(afternoon).values().join(", "));
+}

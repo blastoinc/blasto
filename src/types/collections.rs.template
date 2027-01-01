@@ -128,9 +128,14 @@ impl<T: BlastoKey> BlastoSet<T> {
 
     #[track_caller]
     fn from_items(items: &[T]) -> Self {
+        Self::from_values(items.iter().cloned())
+    }
+
+    #[track_caller]
+    fn from_values(items: impl Iterator<Item = T>) -> Self {
         let mut set = Self::new();
         for item in items {
-            set.blasto_add(item.clone());
+            set.blasto_add(item);
         }
         set
     }
@@ -149,6 +154,26 @@ impl<T: BlastoKey> BlastoSet<T> {
 
     fn blasto_has(&self, value: T) -> bool {
         self.items.contains(&value)
+    }
+
+    #[track_caller]
+    fn blasto_difference(&self, other: &Self) -> Self {
+        Self::from_values(self.items.difference(&other.items).cloned())
+    }
+
+    #[track_caller]
+    fn blasto_intersection(&self, other: &Self) -> Self {
+        Self::from_values(self.items.intersection(&other.items).cloned())
+    }
+
+    #[track_caller]
+    fn blasto_symmetric_difference(&self, other: &Self) -> Self {
+        Self::from_values(self.items.symmetric_difference(&other.items).cloned())
+    }
+
+    #[track_caller]
+    fn blasto_union(&self, other: &Self) -> Self {
+        Self::from_values(self.items.union(&other.items).cloned())
     }
 
     fn blasto_is_subset(&self, other: &Self) -> bool {

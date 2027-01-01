@@ -10,12 +10,22 @@ const NEW_HELP: &str =
 const MISSING_VALUE: &str =
     "handle a missing .get() value with `??` or `if (const value = map.get(key))`";
 
-pub(super) fn set_comparison(name: &str) -> Option<&'static str> {
+pub(super) fn set_combination(name: &str) -> Option<&'static str> {
+    match name {
+        "difference" => Some("difference"),
+        "intersection" => Some("intersection"),
+        "symmetricDifference" => Some("symmetric_difference"),
+        "union" => Some("union"),
+        _ => None,
+    }
+}
+
+pub(super) fn binary_set_method(name: &str) -> Option<&'static str> {
     match name {
         "isSubsetOf" => Some("is_subset"),
         "isSupersetOf" => Some("is_superset"),
         "isDisjointFrom" => Some("is_disjoint"),
-        _ => None,
+        _ => set_combination(name),
     }
 }
 
@@ -23,7 +33,7 @@ pub(super) fn is_collection_method(name: &str) -> bool {
     matches!(
         name,
         "get" | "has" | "keys" | "values" | "delete" | "set" | "add" | "clear"
-    ) || set_comparison(name).is_some()
+    ) || binary_set_method(name).is_some()
 }
 
 impl<'a> Parser<'a> {
@@ -159,9 +169,7 @@ impl<'a> Parser<'a> {
     pub(super) fn owns_collection(&self, ty: Option<&str>) -> bool {
         match ty {
             Some(ty) => is_collection(ty),
-            None => {
-                self.at_new_collection() || self.at_collection_call() || self.awaits_collection()
-            }
+            None => self.at_collection_call() || self.awaits_collection(),
         }
     }
 
@@ -221,7 +229,7 @@ impl<'a> Parser<'a> {
         let known = self.signatures.is_some();
         // During signature discovery this might still be a dotted helper
         // that accepts a local callback. Only the second pass can tell.
-        let possible_helper = (!known && set_comparison(method).is_some()).then_some(method);
+        let possible_helper = (!known && binary_set_method(method).is_some()).then_some(method);
         let args = self.arguments_for(depth, possible_helper)?;
         if known && method == "clear" {
             self.rest = start;
@@ -238,7 +246,7 @@ impl<'a> Parser<'a> {
             self.rest = start;
             return self.error(match method {
                 "keys" | "values" => format!("use `.{method}()` without arguments"),
-                _ if set_comparison(method).is_some() => {
+                _ if binary_set_method(method).is_some() => {
                     format!("`.{method}()` needs one Set of the same type")
                 }
                 _ => format!("`.{method}()` needs one key or value"),
@@ -246,8 +254,17 @@ impl<'a> Parser<'a> {
         }
         let args: Vec<_> = args.into_iter().map(|(arg, _)| arg).collect();
         let args = args.join(", ");
-        if let Some(operation) = set_comparison(method) {
-            return Ok(Ok(format!("({receiver}).blasto_{operation}(&({args}))")));
+        if let Some(operation) = binary_set_method(method) {
+            // A union or symmetric difference may exceed the Set limits.
+            let marker = if matches!(method, "union" | "symmetricDifference") {
+                self.operator_marker(self.source.len() - start.len())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            return Ok(Ok(format!(
+                "({receiver}).{marker}blasto_{operation}(&({args}))"
+            )));
         }
         match method {
             "get" => {

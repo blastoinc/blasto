@@ -124,7 +124,7 @@ impl<'a> Parser<'a> {
             // names before the collection methods were added.
             if crate::builtins::is_method(method)
                 || (method != "clear"
-                    && super::collections::set_comparison(method).is_none()
+                    && super::collections::binary_set_method(method).is_none()
                     && super::collections::is_collection_method(method))
             {
                 return self.error(format!(

@@ -272,6 +272,39 @@ Use two sets with the same item type. Each call returns a Boolean and leaves bot
 
 The [packing example](../../examples/pack-a-bag.blasto) takes three lists, makes sets and combines the checks. Try removing the water or adding tea. Either change makes the answer `false`.
 
+## Combine two class lists
+
+**Source preview after 0.8.0.** Ada and Bo signed up for the morning class. Bo and Cy signed up for the afternoon. Count each guest once for lunch and find out who will stay for both classes.
+
+```blasto
+function main(): void {
+    const morning = new Set(["Bo", "Ada"]);
+    const afternoon = new Set(["Cy", "Bo"]);
+    console.log(morning.union(afternoon).values().join(", "));
+    console.log(morning.intersection(afternoon).values().join(", "));
+    console.log(morning.difference(afternoon).values().join(", "));
+    console.log(morning.symmetricDifference(afternoon).values().join(", "));
+}
+```
+
+```text
+Ada, Bo, Cy
+Bo
+Ada
+Ada, Cy
+```
+
+| Who to list | Method |
+| --- | --- |
+| Everyone in either class, including guests in both | `morning.union(afternoon)` |
+| Guests in both classes | `morning.intersection(afternoon)` |
+| Morning only | `morning.difference(afternoon)` |
+| Guests in exactly one class | `morning.symmetricDifference(afternoon)` |
+
+For afternoon only, swap the two sets. The [class list example](../../examples/class-lists.blasto) also provides `firstOnly` for callers with two lists.
+
+Use two sets of the same item type. Each call makes a new sorted set. For example, after `const lunch = morning.union(afternoon);`, use `lunch.add("Di");` to include a teacher without changing either class. A duplicate name counts once toward the result's limits of 1,024 values and 1 MiB of text. Exceeding either limit stops the calculation.
+
 ## Choose between records with a union
 
 **Source preview after 0.8.0.** A shop can take cash or a card. Both payments store a price in cents. A record union keeps track of which payment the customer chose, even when both records have the same fields.

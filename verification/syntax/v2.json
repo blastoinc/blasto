@@ -36,6 +36,31 @@
       "tests": 0
     },
     {
+      "name": "set-combinations",
+      "source": [
+        "/// List the guests who signed up for the first class only.",
+        "export function firstOnly(first: string[], second: string[]): string[] {",
+        "    const morning = new Set<string>(first);",
+        "    const afternoon = new Set<string>(second);",
+        "    return morning.difference(afternoon).values();",
+        "}",
+        "",
+        "test(firstOnly([\"Ada\", \"Bo\"], [\"Bo\", \"Cy\"]).join(\", \") === \"Ada\");",
+        "test(firstOnly([\"Ada\"], [\"Ada\"]).length === 0);",
+        "",
+        "function main(): void {",
+        "    const morning = new Set([\"Bo\", \"Ada\"]);",
+        "    const afternoon = new Set([\"Cy\", \"Bo\"]);",
+        "    console.log(morning.union(afternoon).values().join(\", \"));",
+        "    console.log(morning.intersection(afternoon).values().join(\", \"));",
+        "    console.log(morning.difference(afternoon).values().join(\", \"));",
+        "    console.log(morning.symmetricDifference(afternoon).values().join(\", \"));",
+        "}"
+      ],
+      "stdout": "Ada, Bo, Cy\nBo\nAda\nAda, Cy\n",
+      "tests": 2
+    },
+    {
       "name": "set-relationships",
       "source": [
         "function main(): void {",
@@ -3458,6 +3483,61 @@
         "}"
       ],
       "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-set-combination-missing",
+      "source": [
+        "function main(): void {",
+        "    const a = new Set<string>();",
+        "    console.log(a.union());",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-set-combination-extra",
+      "source": [
+        "function main(): void {",
+        "    const a = new Set<string>();",
+        "    console.log(a.intersection(a, a));",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-set-combination-element",
+      "source": [
+        "function main(): void {",
+        "    const a = new Set<string>();",
+        "    console.log(a.difference(new Set<u8>()));",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-set-combination-list",
+      "source": [
+        "function main(): void {",
+        "    const a = new Set<string>();",
+        "    console.log(a.symmetricDifference([\"Ada\"]));",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-set-combination-receiver",
+      "source": [
+        "function main(): void {",
+        "    const a = new Set<string>();",
+        "    console.log(new Map<string, u8>().union(a));",
+        "}"
+      ],
+      "code": "compile",
       "line": 3
     },
     {
