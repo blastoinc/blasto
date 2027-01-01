@@ -98,10 +98,11 @@ form.onsubmit = event => {
   event.preventDefault()
   update()
   if (button.disabled) return
-  // Keep the same ID when a receipt is lost and the guest retries this draft.
-  if (!pending || pending.author !== guest.value || pending.text !== draft.value) {
-    pending = { author: guest.value, text: draft.value, sendId: crypto.randomUUID() }
-  }
+  // Compare the trimmed note, but send the current draft for server validation.
+  const author = guest.value
+  const text = draft.value
+  const retry = pending && pending.author === author && pending.text.trim() === text.trim()
+  pending = { author, text, sendId: retry ? pending.sendId : crypto.randomUUID() }
   socket.send(JSON.stringify(pending))
   sending = true
   update()
