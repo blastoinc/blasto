@@ -922,6 +922,10 @@ const REACT_FILES: &[(&str, &str)] = &[
         "blasto/declarations.mjs",
         include_str!("../tools/vite-plugin/declarations.mjs"),
     ),
+    (
+        "blasto/strip.mjs",
+        include_str!("../tools/vite-plugin/strip.mjs"),
+    ),
     ("blasto/react.mjs", include_str!("../tools/react/vite.mjs")),
     ("blasto/LICENSE", include_str!("../LICENSE")),
 ];

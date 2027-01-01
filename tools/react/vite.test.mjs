@@ -88,6 +88,13 @@ test('build and render JSX and TSX against fresh Blasto declarations', { timeout
   const assets = new Map(readdirSync(join(root, 'dist/assets')).map(file => [
     '/tickets/assets/' + file, readFileSync(join(root, 'dist/assets', file)),
   ]))
+  const wasm = [...assets].filter(([path]) => path.endsWith('.wasm'))
+  assert.equal(wasm.length, 1)
+  const module = new WebAssembly.Module(wasm[0][1])
+  for (const name of ['name', 'producers']) {
+    assert.equal(WebAssembly.Module.customSections(module, name).length, 0)
+  }
+  assert.equal(WebAssembly.Module.customSections(module, 'blasto.browser.v1').length, 1)
   await inBrowsers(t, page => checkTickets(page, html, assets))
 
   // Catch both errors even when tsconfig skips JSX and disables checking.

@@ -54,10 +54,13 @@ import blastoReact from '@blasto/react/vite'
 export default {
   plugins: [blastoReact({
     compiler: process.env.BLASTO,
+    stripSymbols: true,
     modules: { 'src/tickets.blasto': ['total'] },
   })],
 }
 ```
+
+The planner sets [`stripSymbols: true`](../vite-plugin/README.md#reduce-the-wasm-download) to drop optional names and producer information in the production Wasm file. Omit it to keep names when debugging a build. Development keeps them either way.
 
 Use the [example TypeScript settings](./planner/tsconfig.json) or set `project: 'tsconfig.app.json'` in the preset to select a client config relative to the Vite root. Run `vite build` before a standalone `tsc` check on a fresh checkout.
 

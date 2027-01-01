@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reduce a Vite download
+
+On Linux with Rust 1.88, the [tour price](tools/browser-size/example/tour.blasto) alone took 80,459 bytes. The [Vite option](tools/vite-plugin/README.md#reduce-the-wasm-download) brought it to 65,527 bytes. Gzip estimates fell from 32,914 to 27,238 bytes. Vite 7 and 8 gave the same results for all 256 inputs and both rejected 256 as out of range.
+
+The [plugin](tools/vite-plugin/test.mjs) and [React planner](tools/react/vite.test.mjs) use the same metadata filter as the Rollup example. Vite hashes the finished bytes. The [React starter](examples/frameworks/react/starter.test.mjs) includes the filter for projects outside the checkout. Leave this option off for debugging. Vite still bundles every function listed for an imported entry.
+
 ## Check a weekly estimate before showing it
 
 The [usage dashboard](examples/saas-dashboard/README.md#check-a-weekly-estimate) accepted a sample reply with no extra minutes and a $123.45 overage. The browser now checks all five totals before showing the week. The same reply hides the report and offers **Try again**. A correct reply restores the $0.00 estimate.

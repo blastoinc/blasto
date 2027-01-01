@@ -64,6 +64,21 @@ Copy this folder into your project as `tools/vite-plugin`. The plugin uses Node'
 
 4. Run `npm run build`. Vite places a hashed WebAssembly file beside the compiled JavaScript assets. Serve them from the same origin.
 
+## Reduce the Wasm download
+
+The [tour price](../browser-size/example/tour.blasto) gave the same answers for all 256 guest counts with a smaller download. To try this with your own app, build once and note the size of the `.wasm` file under `dist/assets`. Then enable `stripSymbols` in the plugin options and run `npm run build` again.
+
+```js
+blasto({
+  modules: { 'src/price.blasto': ['price'] },
+  stripSymbols: true,
+})
+```
+
+The plugin removes the optional `name` and `producers` sections before Vite names the asset. It keeps the instructions, exported functions and Blasto browser signature. The savings depend on the compiler and the app. A file without those sections stays the same size.
+
+Leave the option off to keep names for debugging. The development server always keeps the original module. The [React preset](../react/README.md#add-the-preset-to-a-react-app) accepts the same option. Choose only the functions your app needs in `modules`. For automatic selection from static imports on a plain JavaScript page, use the [Rollup example](../browser-size/README.md).
+
 ## Edit a calculation without losing form input
 
 With Vite's hot module replacement enabled, editing a calculation or a local Blasto dependency updates the imported functions in place. Existing click handlers use the new calculation on their next call. A value you already displayed stays the same until you calculate it again. The example above calls `showPrice` after every Vite update. In a component, use your framework's usual state update to refresh a displayed result.
