@@ -568,9 +568,12 @@ pub(super) fn request(
     let decls = declarations(source, &words);
     let imports = frontend::imports(source).unwrap_or_default();
     let dot = members::after_dot(source, &words, offset);
-    let methods = match &dot {
-        Some((receiver, path, _)) if !path.contains('.') => {
-            fields::trait_methods(&words, *receiver, &decls, &imports)
+    let annotation = dot
+        .as_ref()
+        .and_then(|(receiver, _, _)| fields::annotation(&words, *receiver, &decls, &imports));
+    let methods = match (&dot, annotation) {
+        (Some((receiver, path, _)), Some(binding)) if !path.contains('.') => {
+            fields::trait_methods(binding, words[*receiver].start, &decls)
         }
         _ => Vec::new(),
     };
@@ -587,9 +590,9 @@ pub(super) fn request(
         || dot
             .as_ref()
             .is_some_and(|(_, path, _)| crate::builtins::is_namespace(path));
-    let record = dot.as_ref().and_then(|(receiver, path, _)| {
-        let ty = fields::annotation(&words, *receiver, &decls, &imports)?;
-        let mut record = fields::Record::lookup(ty, source, uri, documents, &decls, &imports)?;
+    let record = dot.as_ref().and_then(|(_, path, _)| {
+        let mut record =
+            fields::Record::lookup(annotation?, source, uri, documents, &decls, &imports)?;
         for field in path.split('.').skip(1) {
             record = record.child(field, documents)?;
         }
