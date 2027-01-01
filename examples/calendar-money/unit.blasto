@@ -1,0 +1,46 @@
+import { readDecimal } from "./decimal.blasto";
+import { Money, pricePerKg, moneyText } from "./money.blasto";
+
+export interface Quote {
+    price: string;
+    error: string;
+}
+
+/// Enter the subtotal before packing and the weight in kilograms.
+export function unitPrice(currency: string, subtotal: string, kilograms: string): Quote {
+    match (readDecimal(subtotal)) {
+        Result.Err(reason) => { return { price: "", error: reason }; }
+        Result.Ok(amount) => {
+            const total: Money = { currency: currency, amount: amount };
+            const quote: Result<Money, string> = match (readDecimal(kilograms)) {
+                Result.Ok(weight) => pricePerKg(total, weight),
+                Result.Err(reason) => Result.Err(reason),
+            };
+            match (quote) {
+                Result.Ok(value) => { return { price: moneyText(value), error: "" }; }
+                Result.Err(reason) => { return { price: "", error: reason }; }
+            }
+        }
+    }
+}
+
+test(unitPrice("USD", "3.13", "1.25").price === "USD 2.50");
+test(unitPrice("EUR", "1.25", "2").price === "EUR 0.63");
+test(unitPrice("GBP", "-1.25", "2").price === "GBP -0.63");
+test(unitPrice("USD", "0.01", "3").price === "USD 0.00");
+test(unitPrice("USD", "1", "0").error === "Choose a positive weight.");
+test(unitPrice("USD", "1", "-2").error === "Choose a positive weight.");
+test(unitPrice("JPY", "1", "1").error === "Unsupported currency.");
+test(unitPrice("EUR", "1", "1.005").error === "Invalid decimal.");
+test(unitPrice("USD", "21474836.47", "0.01").error === "Decimal out of range.");
+
+function main(currency: string, subtotal: string, kilograms: string): void {
+    const quote = unitPrice(currency, subtotal, kilograms);
+    match (quote.error) {
+        "" => { console.log(quote.price); }
+        "Invalid decimal." => { fail("Invalid decimal."); }
+        "Decimal out of range." => { fail("Decimal out of range."); }
+        "Unsupported currency." => { fail("Unsupported currency."); }
+        _ => { fail("Choose a positive weight."); }
+    }
+}

@@ -76,6 +76,22 @@ Change the first five numbers to `2028 3 1 0 20` and the answer is `0`. Try `202
 
 For a web page, build the same check with `"$BLASTO" build examples/calendar-money/wait.blasto --release --emit=browser --function pickupWait -o target/wait`. Pass two records to `pickupWait(now, pickup)`. Each looks like `{ date: { year: 2028, month: 3, day: 1 }, time: { hour: 0, minute: 20 } }`. The [browser check](check-waits.mjs) reads the signed count as decimal text in `minutes`. An invalid date or time leaves `minutes` empty and sets `error`. A missing field fails at the browser boundary.
 
+## Find the price per kilogram
+
+The apples on the ticket cost USD 3.13 for 1.25 kg. That comes to **USD 2.50 per kilogram**. Enter the subtotal before the USD 0.50 packing fee.
+
+```sh
+"$BLASTO" run examples/calendar-money/unit.blasto -- USD 3.13 1.25
+```
+
+```text
+USD 2.50
+```
+
+Try `GBP -1.25 2` for a refund of GBP 1.25 on two kilograms. The [command](unit.blasto) prints `GBP -0.63` because a half penny rounds away from zero. The weight must be positive. Use this rate to compare prices. Keep the actual subtotal on the receipt because rounding can lose a fraction of a cent.
+
+For a browser, build into a fresh directory with `"$BLASTO" build examples/calendar-money/unit.blasto --release --emit=browser --function unitPrice -o target/unit`. Pass all three values as text. The [browser check](check-unit.mjs) calls `unitPrice('USD', '3.13', '1.25')` and expects `{ price: 'USD 2.50', error: '' }`. On failure the price stays empty and the error explains why.
+
 ## Split the ticket
 
 Two friends share the USD 3.63 ticket. The first pays USD 1.82 and the second pays USD 1.81. Run this command from the same terminal.
@@ -125,15 +141,15 @@ Copy the libraries you need into your app folder. Keep [decimal.blasto](decimal.
 | [calendar.blasto](calendar.blasto) | `CalendarDate` holds a year, month and day. `ClockTime` holds an hour and minute. `Moment` pairs the two. Use `validDate`, `validTime`, `monthLength`, `daysThroughYear`, `minuteIndex`, `addMinutes` and `momentText`. |
 | [fields.blasto](fields.blasto) | Keep this file beside the calendar. Use `readDate(day)`, `readTime(clock)` or `readMoment(day, clock)`. Each returns a `Result` with the parsed value or an error message. |
 | [interval.blasto](interval.blasto) | Keep this file beside the calendar. `minutesBetween(start, end)` returns a `Result<i64, string>` so even the longest wait fits. It subtracts two counts from midnight on January 1 of year 1. |
-| [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `multiplyDecimal` and `decimalText`. |
-| [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `lineTotal` and `moneyText`. |
+| [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `multiplyDecimal`, `divideDecimal` and `decimalText`. |
+| [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `lineTotal`, `pricePerKg` and `moneyText`. |
 | [shares.blasto](shares.blasto) | `splitMoney` returns one `Money` value per guest. `splitReceipt` formats the lines for display. Both return a `Result`. |
 
 **Calendar.** Use Gregorian dates in years 1 through 9999 and times from 00:00 through 23:59. February has 29 days in 2000 and 28 days in 1900. A signed `i32` offset moves a moment forward or backward by whole minutes. Each day has 1,440 minutes. Use a single fixed time basis. Time zones, daylight saving transitions and leap seconds are outside this example. See [blasto:time](../../docs/language/core-modules.md#dates-and-time) for a UTC clock and ISO timestamps.
 
 **Decimal.** `readDecimal` accepts up to 12 characters. Use decimal digits, an optional leading minus and an optional point followed by one or two digits. Write `0.25` for a quarter. Spaces, a plus sign, exponents and extra fractional digits are invalid. The range is −21,474,836.48 to 21,474,836.47. Zero always prints as `0.00`.
 
-**Price.** Prices use USD, EUR or GBP in uppercase. The library rejects mixed currencies and offers no exchange rate. It multiplies whole hundredths in a wider integer and rounds once to the nearest cent. A tie goes away from zero. For example, 2.50 times 1.25 gives 3.125, which becomes 3.13. The shop adds packing after rounding and accepts only positive weights. An out-of-range product or sum fails.
+**Price.** Prices use USD, EUR or GBP in uppercase. The library rejects mixed currencies and offers no exchange rate. It multiplies and divides whole hundredths in wider integers and rounds once to the nearest cent. A tie goes away from zero. For example, 2.50 times 1.25 gives 3.125, which becomes 3.13. The shop adds packing after rounding and accepts only positive weights. The underlying `divideDecimal` accepts either sign for both inputs. Division by zero and out-of-range results return errors.
 
 ## Check both targets
 
@@ -144,7 +160,9 @@ rustup target add wasm32-wasip1
 python3 -I examples/calendar-money/check.py
 ```
 
-The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for eight shop tests and 62 [library tests](checks.blasto). It builds the native and WASI commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
+The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for nine shop tests and 82 [library tests](checks.blasto). It builds the native and WASI commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
+
+The unit price example adds nine inline tests. The runner checks 72 prices and errors on native, WASI and browser Wasm under Node. The expected prices use Python’s decimal division and `ROUND_HALF_UP`.
 
 The split example adds two inline tests. The runner checks 35 receipts and six errors against independent Python calculations on native, WASI and the browser module under Node. It exercises both signed amount limits for each guest count from 1 through 255 in the browser module.
 

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Compare apple prices by weight
+
+The [pickup example](examples/calendar-money/README.md#find-the-price-per-kilogram) now divides USD 3.13 by 1.25 kg to get USD 2.50 per kg. The [decimal helper](examples/calendar-money/decimal.blasto) widens both operands before taking their magnitudes and rounds once, with ties away from zero. The [money helper](examples/calendar-money/money.blasto) keeps the currency and requires positive weight. The original ticket and packing fee stay the same.
+
+The [shop rules](examples/calendar-money/shop.blastospec) and [library tests](examples/calendar-money/checks.blasto) cover signed division, zero divisors and overflow. The [runner](examples/calendar-money/check.py) checks 72 prices and errors on native, WASI and browser Wasm under Node. These local libraries use two decimal places. A rounded rate may lose information about the original subtotal.
+
 ## Tell guests when the booking preview is open
 
 The [Expo menu](examples/expo/README.md#open-and-close-the-booking-preview) changed the button label without exposing the expanded state. The [screen](examples/expo/index.js) now takes that state from the same [menu rule](examples/expo/preview.mjs) that shows the explanation. On the web, the button points to the explanation only while it’s visible.

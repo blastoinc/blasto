@@ -49,6 +49,19 @@ export function multiplyDecimal(left: Decimal, right: Decimal): Result<Decimal, 
     return fromHundredths(adjusted / 100);
 }
 
+/// Divide to the nearest hundredth, with ties away from zero.
+export function divideDecimal(left: Decimal, right: Decimal): Result<Decimal, string> {
+    if (right.units === 0) {
+        return Result.Err("Cannot divide by zero.");
+    }
+    // Widen before taking magnitudes so the smallest signed value fits.
+    const scaled = Math.abs(i64(left.units)) * 100;
+    const divisor = Math.abs(i64(right.units));
+    const rounded = (scaled + divisor / 2) / divisor;
+    const negative = (left.units < 0) !== (right.units < 0);
+    return fromHundredths(negative ? -rounded : rounded);
+}
+
 export function decimalText(value: Decimal): string {
     const sign = value.units < 0 ? "-" : "";
     const units = Math.abs(i64(value.units));

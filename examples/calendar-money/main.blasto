@@ -1,6 +1,6 @@
 import { CalendarDate, ClockTime, Moment, addMinutes, momentText } from "./calendar.blasto";
 import { Decimal, readDecimal } from "./decimal.blasto";
-import { Money, addMoney, lineTotal, moneyText } from "./money.blasto";
+import { Money, addMoney, lineTotal, pricePerKg, moneyText } from "./money.blasto";
 
 /// Apples cost USD 2.50 per kilogram. Add USD 0.50 for packing.
 function price(weight: Decimal): Result<Money, string> {
@@ -41,6 +41,16 @@ function ticket(result: Result<string, string>): string {
     };
 }
 
+function appleRate(cents: i32, weight: i32): string {
+    const apples: Money = { currency: "USD", amount: { units: cents } };
+    const kilograms: Decimal = { units: weight };
+    return match (pricePerKg(apples, kilograms)) {
+        Result.Ok(value) => moneyText(value),
+        Result.Err(reason) => reason,
+    };
+}
+
+test(appleRate(313, 125) === "USD 2.50");
 test(ticket(order(2028, 2, 29, 23, 45, "1.25")) === "USD 3.63 | Pickup 2028-03-01 00:20");
 test(ticket(order(2026, 12, 31, 23, 25, "2")) === "USD 5.50 | Pickup 2027-01-01 00:00");
 test(ticket(order(2027, 2, 29, 10, 0, "2")) === "Invalid date or time.");
