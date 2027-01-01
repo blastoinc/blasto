@@ -26,6 +26,7 @@ test('reload a matching form and API after edits and keep both on failure', { ti
   let app
   const browsers = []
   const pages = []
+  const edits = []
   const errors = []
   try {
     app = await preview(dir, { watch: true, report: text => updates.emit('report', text) })
@@ -37,10 +38,19 @@ test('reload a matching form and API after edits and keep both on failure', { ti
       })
       browsers.push(browser)
       t.diagnostic(name + ' ' + browser.version())
-      const page = await browser.newPage()
+      const context = await browser.newContext()
+      const page = await context.newPage()
       pages.push(page)
       page.on('pageerror', error => errors.push(error.message))
       await page.goto(app.origin)
+      const draft = await context.newPage()
+      edits.push(draft)
+      draft.on('pageerror', error => errors.push(error.message))
+      await draft.goto(app.origin)
+      await draft.getByLabel('Lunches').fill('3')
+      await draft.getByLabel('Extra cents').fill('80')
+      await draft.getByLabel('Sample name').fill('Ann')
+      await draft.getByLabel('Find a drink').fill('tea')
     }
     async function quote(max, total) {
       for (const page of pages) {
@@ -51,6 +61,19 @@ test('reload a matching form and API after edits and keep both on failure', { ti
           response.url().startsWith(app.api + '/v2/menu?') && response.request().method() === 'POST')
         await page.getByRole('button', { name: 'Get quote' }).click()
         assert.equal((await reply).headers()['access-control-allow-origin'], app.origin)
+        await page.getByRole('status').filter({ hasText: total }).waitFor()
+      }
+    }
+
+    async function draftQuote(extra, total) {
+      for (const page of edits) {
+        await page.locator('main[data-menu="' + app.api + '"]').waitFor()
+        assert.equal(await page.getByLabel('Lunches').inputValue(), '3')
+        assert.equal(await page.getByLabel('Extra cents').inputValue(), extra)
+        assert.equal(await page.getByLabel('Sample name').inputValue(), '')
+        assert.equal(await page.getByLabel('Find a drink').inputValue(), '')
+        assert.equal(await page.getByRole('status').innerText(), 'Your quote will appear here.')
+        await page.getByRole('button', { name: 'Get quote' }).click()
         await page.getByRole('status').filter({ hasText: total }).waitFor()
       }
     }
@@ -68,17 +91,28 @@ test('reload a matching form and API after edits and keep both on failure', { ti
     await assert.rejects(fetch(first + '/v1/menu'), { name: 'TypeError' })
     const second = app.api
     await quote(200, '$12.50')
+    await draftQuote('80', '$18.80')
     await expect(/Rebuilding/)
     await expect(/Property 'cents' does not exist/)
     assert.equal(app.api, second)
     assert.equal(await (await fetch(app.origin + '/revision')).text(), '2')
     assert.match(await (await fetch(app.origin + '/app.js?1')).text(), /location\.reload/)
     await quote(200, '$12.50')
+    for (const page of edits) {
+      assert.equal(await page.getByLabel('Lunches').inputValue(), '3')
+      assert.equal(await page.getByLabel('Extra cents').inputValue(), '80')
+    }
 
     writeFileSync(source, menu.replace('extra <= 200', 'extra <= 25'))
     await expect(/Rebuilding/)
     await expect(/Updated/)
     await quote(25, '$12.25')
+    await draftQuote('25', '$18.25')
+    for (const page of edits) {
+      // Returning to the original default must clear the three-lunch quote.
+      await page.getByLabel('Lunches').fill('2')
+      assert.equal(await page.getByRole('status').innerText(), 'Your quote will appear here.')
+    }
     assert.deepEqual(errors, [])
     assert.deepEqual(readFileSync('menu.ts'), original)
   } finally {

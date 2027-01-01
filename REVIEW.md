@@ -140,7 +140,9 @@ The [syntax cases](verification/syntax/README.md) cover repeated resets, a saved
 
 The [lunch preview](examples/react-quote/README.md#reload-after-a-save) can now pick up a change to an imported price without restarting. With `npm run dev -- --watch`, the [watcher](examples/react-quote/dev.mjs) generates a client, checks the form and builds the API from the same snapshot. The [host](examples/react-quote/server.mjs) keeps serving the previous pair until the new API listens. A delayed script request for an old page triggers a reload.
 
-The [browser test](examples/react-quote/watch.test.mjs) changes a helper, saves an incompatible reply during compilation and checks recovery with a smaller charge limit. The checked-in client stays unchanged. This local preview reloads the page, so unsent edits and pending requests can be lost. The first build must succeed. Keep the Blasto files together and restart for changes outside the watched files.
+The [watch script](examples/react-quote/reload.js) carries edited lunch counts and extra cents in the current tab's history for one reload. It checks each number against the replacement form. It saves no name, search or reply. If history is unavailable, the new defaults apply. The [menu rules](spec/examples/menu-api.blastospec) keep submission manual.
+
+The [browser test](examples/react-quote/watch.test.mjs) changes a helper, saves an incompatible reply during compilation and checks recovery with a smaller charge limit. The second tab keeps three lunches while the extra charge drops from 80 to 25 cents. The checked-in client stays unchanged. A reload can interrupt pending requests. The first build must succeed. Keep the Blasto files together and restart for changes outside the watched files.
 
 ## Inspect one order inside a loop
 
