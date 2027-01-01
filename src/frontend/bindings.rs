@@ -26,13 +26,11 @@ struct Index<'a> {
     template_uses: HashSet<usize>,
 }
 
-impl Index<'_> {
-    // Bindings and their uses are slices of the original text, even when
-    // the parser consumed more tokens before deciding what the name meant.
-    fn offset(&self, name: &str) -> Option<usize> {
-        let at = (name.as_ptr() as usize).checked_sub(self.source.as_ptr() as usize)?;
-        (self.source.get(at..at.checked_add(name.len())?) == Some(name)).then_some(at)
-    }
+// A name must be a slice of this exact string, even when the parser
+// consumed more tokens before deciding what the name meant.
+fn offset(source: &str, name: &str) -> Option<usize> {
+    let at = (name.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
+    (source.get(at..at.checked_add(name.len())?) == Some(name)).then_some(at)
 }
 
 #[derive(Default)]
@@ -65,13 +63,39 @@ impl<'a> Bindings<'a> {
             .unwrap_or_default()
     }
 
-    // Decoded template names have no reliable source span for a rename.
-    // Track the declaration only, without inventing editor locations.
-    pub(super) fn template_inputs(&mut self, inputs: &[&str]) {
+    pub(super) fn tracking(&self) -> bool {
+        self.index.is_some()
+    }
+
+    // Template inputs are slices of the decoded string, in source order.
+    // Every earlier escape or CRLF adds one byte to the source position.
+    pub(super) fn template_inputs(
+        &mut self,
+        raw: &str,
+        decoded: &str,
+        escapes: &[usize],
+        inputs: &[&str],
+    ) {
         let Some(index) = &mut self.index else { return };
         for &name in inputs {
-            if let Some(&at) = index.active.get(name).and_then(|stack| stack.last()) {
-                index.template_uses.insert(at);
+            let Some(&declaration) = index.active.get(name).and_then(|stack| stack.last()) else {
+                continue;
+            };
+            index.template_uses.insert(declaration);
+            let Some(pos) = offset(decoded, name) else {
+                continue;
+            };
+            let start = pos + escapes.partition_point(|&at| at < pos);
+            let Some(token) = raw.get(start..start + name.len()).filter(|&s| s == name) else {
+                continue;
+            };
+            if let Some(at) = offset(index.source, token) {
+                index.sites.push(LocalSite {
+                    role: LocalRole::Reference,
+                    declaration,
+                    at,
+                    len: token.len(),
+                });
             }
         }
     }
@@ -87,7 +111,7 @@ impl<'a> Bindings<'a> {
     fn declare(&mut self, name: &'a str, role: LocalRole) {
         self.names.push(name);
         if let Some(index) = &mut self.index {
-            if let Some(at) = index.offset(name) {
+            if let Some(at) = offset(index.source, name) {
                 index.active.entry(name).or_default().push(at);
                 if name != "_" {
                     index.sites.push(LocalSite {
@@ -142,7 +166,7 @@ impl<'a> Bindings<'a> {
             return;
         }
         if let Some(&declaration) = index.active.get(name).and_then(|stack| stack.last()) {
-            if let Some(at) = index.offset(name) {
+            if let Some(at) = offset(index.source, name) {
                 index.sites.push(LocalSite {
                     role,
                     declaration,

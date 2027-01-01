@@ -4505,13 +4505,20 @@ fn template_rename_protects_only_the_inputs_used_by_the_page() {
         &["subtotal =", "subtotal;", "subtotal}¢"],
         true,
     );
-    check_local(&mut server, uri, text, "hasItems", &["hasItems ="], false);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "hasItems",
+        &["hasItems =", "hasItems %}"],
+        false,
+    );
     check_local(
         &mut server,
         uri,
         text,
         "lines",
-        &["lines:", "lines.push"],
+        &["lines:", "lines.push", "lines %}"],
         false,
     );
     check_local(
@@ -4519,7 +4526,7 @@ fn template_rename_protects_only_the_inputs_used_by_the_page() {
         uri,
         text,
         "totalCents",
-        &["totalCents =", "totalCents +="],
+        &["totalCents =", "totalCents +=", "totalCents }}"],
         false,
     );
 }
@@ -4547,7 +4554,14 @@ fn template_rename_separates_shadowed_names_and_checks_the_edited_scope() {
         &["item = \"Tea", "item,"],
         true,
     );
-    check_local(&mut server, uri, text, "item", &["item = \"Soup"], false);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item = \"Soup", "item }}</p>"],
+        false,
+    );
 
     // A draft can mention a missing input. Do not silently bind it by renaming a local.
     let uri = "file:///C:/shop/draft.blasto";
@@ -4562,4 +4576,67 @@ fn template_rename_separates_shadowed_names_and_checks_the_edited_scope() {
     let reply = server.receive();
     assert_eq!(reply["error"]["code"], -32803, "{reply}");
     assert!(reply.get("result").is_none());
+}
+
+#[test]
+fn template_references_use_source_positions_after_decoding() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/special.blasto";
+    let text = r#"function page(title: string): string {
+    return html.template(`<p>🍵 title \\ \"\n{{ title }}</p>
+<p>\t{{title}} and {{ title}}</p>`);
+}
+function main(): void { console.log(page("Tea")); }"#
+        .replace('\n', "\r\n");
+    open_program(&mut server, uri, &text);
+    check_local(
+        &mut server,
+        uri,
+        &text,
+        "title",
+        &["title:", "title }}", "title}} and", "title}}</p>"],
+        false,
+    );
+    let query = on(uri, &text, "title \\\\");
+    assert_eq!(
+        server.request(8, "textDocument/references", query),
+        Value::Null
+    );
+}
+
+#[test]
+fn a_template_loop_hides_the_outer_name_only_in_its_body() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/choices.blasto";
+    let text = r#"function main(): void {
+    const item = "Soup";
+    const meals = ["Tea"];
+    console.log(html.template('{{ item }}{% for item in meals %}{{item}}{% endfor %}{{item }}'));
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item =", "item }}{%", "item }}'"],
+        false,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "meals",
+        &["meals =", "meals %}"],
+        false,
+    );
+    for marker in ["item in", "item}}"] {
+        let query = on(uri, text, marker);
+        assert_eq!(
+            server.request(8, "textDocument/references", query),
+            Value::Null
+        );
+    }
 }
