@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the guest count when the server cannot load the seating rule
+
+In the [Next.js starter](examples/frameworks/README.md#retry-a-seating-check), five guests still appear in the form after a failed load. The [server helper](examples/frameworks/next-server/app/seating.js) clears the failed load so another request can try again. A successful load stays available in that process. The [page](examples/frameworks/next-server/app/page.jsx) leaves the row size to the rule, including when a developer changes it to five.
+
+The [production test](examples/frameworks/next-server/test.mjs) checks a missing file, incomplete bytes and recovery in a temporary build. The [development test](examples/frameworks/next-live.test.mjs) still shows compile errors and follows changes to imported helpers. Chromium, Firefox and WebKit on Linux each kept the count with keyboard input and with simulated touch and browser JavaScript disabled. All six runs recovered after a missing, incomplete or mismatched module. The same server then answered 64 concurrent HTML and React Server Component requests. Physical devices, Safari and deployed hosts remain unverified.
+
 ## Refresh errors after a price file changes on disk
 
 The [source extension](editors/vscode/README.md#when-another-tool-updates-a-helper) reports workspace file changes to [the language server](src/lsp.rs). In [the market](examples/market/README.md), a restored price file now clears the missing import while the main program stays open. The server matches events against recorded local imports, including failed reads. It rechecks each affected program once per batch using open buffers and cached packages. Unchanged reports stay quiet.

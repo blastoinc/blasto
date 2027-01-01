@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { readFileSync, readdirSync } from 'node:fs'
+import { cp, mkdtemp, readFile, rm, unlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
+import { join, resolve } from 'node:path'
 import test from 'node:test'
 import next from 'next'
 
@@ -49,6 +51,61 @@ test('return the seating result in HTML and React Server Component responses', {
     const payload = await flight.text()
     assert.match(payload, /Two rows/)
     assert.doesNotMatch(payload, /program\.wasm|@tour\/seating/)
+  } finally {
+    server.close()
+    await app.close()
+  }
+})
+
+test('keep the form usable until the server can load the seating rule', { timeout: 60_000 }, async t => {
+  // Remove the module only in a private copy, before the first valid request.
+  const dir = await mkdtemp(resolve('.build-retry-'))
+  t.after(() => rm(dir, { recursive: true, force: true }))
+  await cp('next-server/.next', join(dir, '.next'), {
+    recursive: true,
+    filter: path => path !== join('next-server', '.next', 'cache'),
+  })
+  const kit = 'node_modules/@tour/seating'
+  await cp(join('next-server', kit), join(dir, kit), { recursive: true })
+  const wasm = join(dir, kit, 'program.wasm')
+  const bytes = await readFile(wasm)
+  await unlink(wasm)
+
+  const app = next({ dev: false, dir })
+  await app.prepare()
+  const server = createServer(app.getRequestHandler())
+  try {
+    server.listen(0, '127.0.0.1')
+    await once(server, 'listening')
+    const origin = 'http://127.0.0.1:' + server.address().port
+    const retry = 'Seating unavailable. Try again.'
+    async function check(guests, expected, flight = false) {
+      const response = await fetch(origin + '/?guests=' + guests, {
+        headers: flight ? { RSC: '1' } : {},
+      })
+      const body = await response.text()
+      assert.equal(response.status, 200)
+      assert.doesNotMatch(body, /program\.wasm|@tour\/seating|ENOENT|AGFzbQEAAAA/)
+      if (flight) {
+        assert.match(response.headers.get('content-type'), /^text\/x-component/)
+        assert.ok(body.includes(expected))
+      } else {
+        assert.equal(body.match(/<output[^>]*>([^<]+)<\/output>/)?.[1], expected)
+        if (expected === retry) {
+          assert.match(body, /<button[^>]*>Check rows<\/button>/)
+          assert.equal(body.match(/<input[^>]*value="(\d+)"/)?.[1], String(guests))
+        }
+      }
+    }
+    await check(9, 'Enter one number from 1 to 8.')
+    await Promise.all([check(5, retry), check(2, retry), check(8, retry, true)])
+    await writeFile(wasm, 'incomplete')
+    await check(5, retry)
+    await writeFile(wasm, bytes)
+    await Promise.all([check(5, 'Two rows'), check(2, 'One row'), check(8, 'Two rows', true)])
+    // A successful load stays available for later requests in this process.
+    await unlink(wasm)
+    await check(4, 'One row')
   } finally {
     server.close()
     await app.close()

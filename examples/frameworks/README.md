@@ -117,6 +117,14 @@ The [build script](build-kit.mjs) compiles the rule into a [private npm package]
 
 The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime and webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app with a static export.
 
+### Retry a seating check
+
+**Source preview after 0.8.0.** You enter five guests and choose **Check rows**. If the production server cannot load the seating rule, the [form](next-server/app/page.jsx) keeps five in the box and shows **Seating unavailable. Try again.** After the server operator restores the matching `program.wasm`, choose **Check rows** again to see **Two rows**. This works with browser JavaScript turned off.
+
+The [server helper](next-server/app/seating.js) retries on the next valid request. Once the rule loads, the server reuses it. A running process that already loaded the file can still answer if the file disappears. Keep the private package installed for new processes. Errors in the calculation and development build errors still surface separately.
+
+To try this safely, run `npm run test:server`. The [production test](next-server/test.mjs) uses a temporary copy of the build. It removes the file from that copy, writes an incomplete file and then restores the original. See the [seating rules](../../spec/examples/next-seating.blastospec).
+
 ## Check all four apps
 
 For keyboard, touch and recovery checks in Chromium, Firefox and WebKit, follow the [browser compatibility guide](compat/README.md). It also lists the checks that need Safari and physical devices.
