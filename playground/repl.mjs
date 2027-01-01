@@ -5,6 +5,7 @@ import { active, execute, limit } from './execute.mjs';
 const terminal = Boolean(process.stdin.isTTY && process.stdout.isTTY);
 const input = createInterface({ input: process.stdin, output: process.stdout, terminal });
 const entries = [];
+const undone = [];
 let block;
 let stopping = false;
 const help = [
@@ -13,7 +14,7 @@ const help = [
   'Use :def followed by a declaration or test to keep it outside main.',
   'Use :keep or :def alone for several lines, then :end. Discard with :cancel.',
   'Preview with :format or check layout with :lint. Add --unused to check names too.',
-  ':show  :undo  :clear  :run  :test  :help  :quit',
+  ':show  :undo  :redo  :clear  :run  :test  :help  :quit',
 ].join('\n');
 
 function stop() {
@@ -45,7 +46,10 @@ async function evaluate(command, addition, expression) {
     if (!terminal) process.exitCode = 1;
     return;
   }
-  if (addition) entries.push(addition);
+  if (addition) {
+    entries.push(addition);
+    undone.length = 0;
+  }
   if (command === 'check' && terminal) console.log('Saved.');
   if (terminal && command.startsWith('lint')) console.log('No lint issues.');
 }
@@ -71,8 +75,20 @@ async function accept(line) {
   if (!text) return;
   if (text === ':help') return console.log(help);
   if (text === ':show') return console.log(program());
-  if (text === ':undo') { entries.pop(); return; }
-  if (text === ':clear') { entries.length = 0; return; }
+  if (text === ':undo') {
+    if (entries.length) undone.push(entries.pop());
+    return;
+  }
+  if (text === ':redo') {
+    // A new save clears undone entries, so this restores a previously checked program.
+    if (undone.length) entries.push(undone.pop());
+    return;
+  }
+  if (text === ':clear') {
+    entries.length = 0;
+    undone.length = 0;
+    return;
+  }
   if (text === ':format') return evaluate('fmt');
   if ([':run', ':test', ':lint', ':lint --unused'].includes(text)) return evaluate(text.slice(1));
   const match = /^:(keep|def)(?:\s+(.*))?$/.exec(text);
