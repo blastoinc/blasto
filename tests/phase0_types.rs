@@ -406,6 +406,85 @@ fn sets_keep_one_of_each_value() {
 }
 
 #[test]
+fn set_combinations_own_only_their_results() {
+    main_prints(
+        r#"function combine<T>(a: Set<T>, b: Set<T>): Set<T> {
+            return a.union(b);
+        }"#,
+        r#"const a = new Set(["Ada", "Bo", "Ada"]);
+        const b = new Set(["Cy", "Bo"]);
+        const c = a.union(b);
+        c.add("Di");
+        const d = (combine(a, b).difference(a.intersection(b)));
+        d.delete("Cy");
+        const e = true ? a.symmetricDifference(b) : a.union(b);
+        e.clear();
+        console.log(c.values().join(", "), " / ", d.values().join(", "), " / ", e.size);
+        console.log(a.values().join(", "), " / ", b.values().join(", "));
+        const n = new Set([true]).union(new Set([false])).size;
+        console.log(n + 1);
+        console.log(a.difference(a).size, " ", a.intersection(new Set<string>()).size);"#,
+        &["Ada, Bo, Cy, Di / Ada / 0", "Ada, Bo / Bo, Cy", "3", "0 0"],
+    );
+}
+
+#[test]
+fn set_combinations_count_only_distinct_result_values() {
+    main_prints(
+        "",
+        r#"const left = new Set<u32>();
+        const right = new Set<u32>();
+        for (let i: u32 = 0; i < 1024; i++) {
+            left.add(i);
+            if (i > 0) { right.add(i); }
+        }
+        console.log(left.union(right).size, " ", left.symmetricDifference(right).size);
+        const full = new Set<string>();
+        full.add("🍵".repeat(262144));
+        const copy = full.union(full);
+        console.log(copy.size, " ", copy.symmetricDifference(full).size);
+        copy.clear();
+        copy.add("x");
+        console.log(copy.size, " ", full.size);"#,
+        &["1024 1", "1 0", "1 1"],
+    );
+    stops(
+        r#"const a = new Set<u32>();
+for (let i: u32 = 0; i < 1024; i++) { a.add(i); }
+const b = new Set<u32>();
+b.add(1024);
+console.log(a.union(b).size);"#,
+        "set limit exceeded (1024 values) in main at line 6, column 15",
+    );
+    stops(
+        r#"const a = new Set<string>();
+a.add("🍵".repeat(262144));
+const b = new Set(["x"]);
+console.log(a.symmetricDifference(b).size);"#,
+        "set text limit exceeded (1 MiB) in main at line 5, column 15",
+    );
+}
+
+#[test]
+fn set_combinations_preserve_bound_calls_and_forward_helpers() {
+    prints(
+        r#"trait Price { difference(n: u32): u32; }
+        interface Bill implements Price { cents: u32; }
+        function Bill.difference(item: Bill, n: u32): u32 { return item.cents - n; }
+        function left<T extends Price>(item: T): u32 { return item.difference(2); }
+        function main(): void {
+            const bill: Bill = { cents: 7 };
+            const bag = new Set<u32>();
+            const plus = (n: u32): u32 => n + 1;
+            console.log(left(bill), " ", bag.union(plus), " ", bag.size);
+        }
+        function bag.union(f: (n: u32) => u32): u32 { return f(1); }"#,
+        &[],
+        &["5 2 0"],
+    );
+}
+
+#[test]
 fn set_comparisons_borrow_both_inputs_and_accept_temporary_sets() {
     main_prints(
         r#"function covers(left: Set<u32>, right: Set<u32>): boolean {
@@ -575,6 +654,18 @@ fn map_and_set_mistakes_are_explained() {
     let map = "const counts = new Map<string, u32>();\n";
     for (body, line, code, problem) in [
         ("counts.clear(1);", 4, "parse", "without arguments"),
+        (
+            "console.log(counts.union(new Set<u32>()));",
+            4,
+            "compile",
+            "`.union()` requires two Sets of the same type",
+        ),
+        (
+            "console.log(new Set<u32>().difference(new Set<u8>()));",
+            4,
+            "compile",
+            "expected `Set<u32>`, found `Set<u8>`",
+        ),
         (
             "console.log(new Set<u32>().isSubsetOf());",
             4,

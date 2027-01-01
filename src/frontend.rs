@@ -1204,6 +1204,8 @@ struct Parser<'a> {
     // An inline list normally yields a view. A conditional containing a slice
     // needs the owner when this list covers the entire selected branch.
     temporary_list: Option<(std::ops::Range<usize>, String)>,
+    // Whole expression producing a fresh Map or Set, excluding later reads like .size.
+    fresh_collection: Option<std::ops::Range<usize>>,
     conversions: bool,
     database_values: bool,
     numeric_only: bool,
@@ -1308,6 +1310,7 @@ impl<'a> Parser<'a> {
             builtins: false,
             last_slice: None,
             temporary_list: None,
+            fresh_collection: None,
             conversions: false,
             database_values: false,
             numeric_only: mode == Mode::Replacement,

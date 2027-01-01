@@ -20,15 +20,20 @@ impl<'a> Parser<'a> {
     // A binding or a for...of loop must keep the owner of a freshly copied
     // list alive. Other expressions read a slice like any named value.
     pub(super) fn initializer(&mut self, depth: usize) -> Parsed<String> {
+        let expression_start = self.offset();
         let condition = self.logical(depth, true)?;
         if self.mode != Mode::Replacement && self.take("?") {
             let start = self.offset();
             let yes = self.initializer(depth + 1)?;
+            let yes_collection = self.fresh_collection == Some(start..self.token_end);
             let yes_owner = self.take_list_owner(start);
             let sliced = self.last_slice == Some(self.token_end);
             self.expect(":")?;
             let start = self.offset();
             let no = self.initializer(depth + 1)?;
+            if yes_collection && self.fresh_collection == Some(start..self.token_end) {
+                self.fresh_collection = Some(expression_start..self.token_end);
+            }
             let no_owner = self.take_list_owner(start);
             if sliced || self.last_slice == Some(self.token_end) {
                 // Move temporary results out of the selected branch without
@@ -561,6 +566,9 @@ impl<'a> Parser<'a> {
                         let receiver = if property == "delete" { value } else { viewed };
                         let call = self
                             .collection_method(receiver, property, start, depth, fallback, guard)?;
+                        if collections::set_combination(property).is_some() {
+                            self.fresh_collection = Some(receiver_start..self.token_end);
+                        }
                         match call {
                             Ok(read) => value = read,
                             Err(finished) => return Ok(finished),
@@ -727,9 +735,13 @@ impl<'a> Parser<'a> {
         if self.take("(") {
             let inner_start = self.offset();
             let inner = self.initializer(depth + 1)?;
+            let collection = self.fresh_collection == Some(inner_start..self.token_end);
             let owner = self.take_list_owner(inner_start);
             let slice = self.last_slice == Some(self.token_end);
             self.expect(")")?;
+            if collection {
+                self.fresh_collection = Some(start..self.token_end);
+            }
             self.temporary_list = owner.map(|value| (start..self.token_end, value));
             if slice {
                 self.last_slice = Some(self.token_end);
@@ -803,7 +815,9 @@ impl<'a> Parser<'a> {
         }
         if self.mode != Mode::Replacement {
             if self.at_new_collection() {
-                return self.new_collection(depth);
+                let value = self.new_collection(depth)?;
+                self.fresh_collection = Some(start..self.token_end);
+                return Ok(value);
             }
             if self.at_match() {
                 return self.match_expression(depth);

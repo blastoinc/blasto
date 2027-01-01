@@ -284,6 +284,10 @@ function main(): void {
         "price",
         "function",
         "Order",
+        "Set.union",
+        "Set.intersection",
+        "Set.difference",
+        "Set.symmetricDifference",
         "Set.isSubsetOf",
         "Set.isSupersetOf",
         "Set.isDisjointFrom",
@@ -1591,7 +1595,7 @@ fn editor_completes_the_packing_list_and_explains_set_comparisons() {
         let pos = on(uri, text, name);
         let items = server.request(2, "textDocument/completion", pos.clone());
         let items = items.as_array().unwrap();
-        assert_eq!(items.len(), 10);
+        assert_eq!(items.len(), 14);
         let item = items.iter().find(|i| i["label"] == name).unwrap();
         assert_eq!(item["textEdit"]["newText"], name);
         assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
@@ -1610,6 +1614,21 @@ fn editor_completes_the_packing_list_and_explains_set_comparisons() {
         );
         assert!(server.request(4, "textDocument/definition", pos).is_null());
     }
+}
+
+#[test]
+fn editor_explains_the_set_returned_by_a_class_list_operation() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///class-lists.blasto";
+    let text = include_str!("../examples/class-lists.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "difference");
+    let help = server.request(2, "textDocument/hover", pos);
+    assert_eq!(
+        help["contents"]["value"],
+        "difference(Set<string>): Set<string>\n\nReturn a new set with the values only in this set."
+    );
 }
 
 #[test]
@@ -1650,7 +1669,7 @@ function read(bag: Set<string>): void {
         }
         let reply = server.request(2, "textDocument/completion", pos);
         let items = reply.as_array().unwrap();
-        assert_eq!(items.len(), if mutable { 10 } else { 7 }, "{site} {reply}");
+        assert_eq!(items.len(), if mutable { 14 } else { 11 }, "{site} {reply}");
         for name in ["clear", "add", "delete"] {
             assert_eq!(items.iter().any(|i| i["label"] == name), mutable, "{site}");
         }
@@ -1658,6 +1677,10 @@ function read(bag: Set<string>): void {
             let item = items.iter().find(|i| i["label"] == property).unwrap();
             assert_eq!(item["kind"], 10);
             assert_eq!(item["detail"], format!("{property}: u32"));
+        }
+        for method in ["union", "intersection", "difference", "symmetricDifference"] {
+            let item = items.iter().find(|i| i["label"] == method).unwrap();
+            assert_eq!(item["detail"], format!("{method}(Set<{ty}>): Set<{ty}>"));
         }
         let has = items.iter().find(|i| i["label"] == "has").unwrap();
         assert_eq!(has["detail"], format!("has({ty}): boolean"));
@@ -1687,7 +1710,7 @@ function main(): void {}"#;
     for site in ["size);", "length);", "values()"] {
         let reply = server.request(2, "textDocument/completion", on(uri, text, site));
         let items = reply.as_array().unwrap();
-        assert_eq!(items.len(), 7, "{site} {reply}");
+        assert_eq!(items.len(), 11, "{site} {reply}");
         assert!(items.iter().any(|i| i["label"] == "isSubsetOf"));
         assert!(items
             .iter()
@@ -1740,7 +1763,7 @@ function testScope(): void { other.closed; }"#;
         assert_eq!(reply, json!([]), "{site}");
     }
     let visible = server.request(3, "textDocument/completion", on(uri, text, "visible;"));
-    assert_eq!(visible.as_array().unwrap().len(), 10);
+    assert_eq!(visible.as_array().unwrap().len(), 14);
     let pos = on(uri, text, "has(1)");
     let reply = server.request(4, "textDocument/completion", pos.clone());
     let names = reply

@@ -31,11 +31,15 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `Math.trunc`: Drop the fraction of a float. Example: `Math.trunc(-2.75)`
 - `Set.add`: Add a value. A value already there changes nothing. Example: `const seen = new Set<string>(); seen.add("Tea");`
 - `Set.delete`: Remove a value. The result says whether it was there. Example: `const seen = new Set(["Tea", "Milk"]); seen.delete("Tea");`
+- `Set.difference`: Return a new set with the values only in this set. Example: `new Set(["Bo", "Ada"]).difference(new Set(["Cy", "Bo"])).values().join(", ")`
 - `Set.has`: Check for a value. Example: `new Set(["Tea", "Milk"]).has("Tea")`
+- `Set.intersection`: Return a new set with the values in both sets. Example: `new Set(["Bo", "Ada"]).intersection(new Set(["Cy", "Bo"])).values().join(", ")`
 - `Set.isDisjointFrom`: Return true if the two sets have no value in common. Example: `new Set(["Water", "Tea"]).isDisjointFrom(new Set(["Tea"]))`
 - `Set.isSubsetOf`: Return true if every value in this set is in the other set. Example: `new Set(["Water"]).isSubsetOf(new Set(["Apple", "Water"]))`
 - `Set.isSupersetOf`: Return true if this set contains every value in the other set. Example: `new Set(["Apple", "Water"]).isSupersetOf(new Set(["Water"]))`
 - `Set.size`: Count the values. `.length` gives the same number. Example: `new Set(["Tea", "Milk"]).size`
+- `Set.symmetricDifference`: Return a new set with the values in exactly one set. Example: `new Set(["Bo", "Ada"]).symmetricDifference(new Set(["Cy", "Bo"])).values().join(", ")`
+- `Set.union`: Return a new set with the values in either set or both. Example: `new Set(["Bo", "Ada"]).union(new Set(["Cy", "Bo"])).values().join(", ")`
 - `Set.values`: Copy the values into an array in sorted order. Example: `new Set(["Tea", "Milk"]).values().join(", ")`
 - `array.all`: The same check as every. Example: `[1, 2, 3].all(n => n > 0)`
 - `array.any`: The same check as some. Example: `[1, 2, 3].any(n => n > 2)`

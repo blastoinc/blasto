@@ -806,11 +806,25 @@ fn catalog() -> Vec<Entry> {
             description: "Remove a value. The result says whether it was there.",
         },
         Entry {
+            name: "Set.difference",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "Set<T>".into(),
+            example: r#"new Set(["Bo", "Ada"]).difference(new Set(["Cy", "Bo"])).values().join(", ")"#,
+            description: "Return a new set with the values only in this set.",
+        },
+        Entry {
             name: "Set.has",
             inputs: vec!["Set<T>".into(), "T".into()],
             result: "boolean".into(),
             example: r#"new Set(["Tea", "Milk"]).has("Tea")"#,
             description: "Check for a value.",
+        },
+        Entry {
+            name: "Set.intersection",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "Set<T>".into(),
+            example: r#"new Set(["Bo", "Ada"]).intersection(new Set(["Cy", "Bo"])).values().join(", ")"#,
+            description: "Return a new set with the values in both sets.",
         },
         Entry {
             name: "Set.isDisjointFrom",
@@ -839,6 +853,20 @@ fn catalog() -> Vec<Entry> {
             result: "u32".into(),
             example: r#"new Set(["Tea", "Milk"]).size"#,
             description: "Count the values. `.length` gives the same number.",
+        },
+        Entry {
+            name: "Set.symmetricDifference",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "Set<T>".into(),
+            example: r#"new Set(["Bo", "Ada"]).symmetricDifference(new Set(["Cy", "Bo"])).values().join(", ")"#,
+            description: "Return a new set with the values in exactly one set.",
+        },
+        Entry {
+            name: "Set.union",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "Set<T>".into(),
+            example: r#"new Set(["Bo", "Ada"]).union(new Set(["Cy", "Bo"])).values().join(", ")"#,
+            description: "Return a new set with the values in either set or both.",
         },
         Entry {
             name: "Set.values",
@@ -890,7 +918,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 49);
+        assert_eq!(entries.len(), TABLE.len() + 53);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {
