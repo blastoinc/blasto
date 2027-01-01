@@ -15,7 +15,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   execFileSync(compiler, ['test', 'example/booking.blasto'], { stdio: 'inherit' })
   execFileSync(compiler, ['build', 'example/booking.blasto', '--emit=browser', '--release',
     '--function', 'booking', '--function', 'itinerary', '--function', 'meet',
-    '--function', 'nextTicket', '-o', join(dir, 'kit')], { stdio: 'inherit' })
+    '--function', 'nextTicket', '--function', 'gate', '-o', join(dir, 'kit')], { stdio: 'inherit' })
   for (const file of ['index.mjs', 'index.d.mts', 'typecheck.mts']) {
     copyFileSync(file, join(dir, file))
   }
@@ -46,7 +46,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   t.diagnostic(engine + ' ' + browser.version())
   t.after(() => browser.close())
-  const page = await browser.newPage()
+  // A conversion from UTC midnight to local time here would select the previous day.
+  const page = await browser.newPage({ timezoneId: 'America/Los_Angeles' })
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   const result = page.locator('#rows')
@@ -57,6 +58,15 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
 
   await page.goto('http://127.0.0.1:' + server.address().port)
   await expect('Mia needs one row')
+  const day = page.getByLabel('Tour date in 2028')
+  const entrance = page.locator('#entrance')
+  assert.equal(await entrance.textContent(), 'North gate on 2028-02-28')
+  for (const input of ['', '2027-12-31', '2029-01-01']) {
+    await day.fill(input)
+    assert.equal(await entrance.textContent(), 'Choose a date in 2028.')
+  }
+  await day.fill('2028-02-29')
+  assert.equal(await entrance.textContent(), 'South gate on 2028-02-29')
   const ticket = page.getByLabel('Last ticket number')
   const next = page.locator('#next')
   assert.equal(await next.textContent(), '42')
@@ -113,8 +123,40 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await page.getByLabel('Organizer').inputValue(), 'Mia')
   assert.equal(await page.getByLabel('Include a guide').isChecked(), false)
   await expect('Mia needs one row')
+  assert.equal(await entrance.textContent(), 'North gate on 2028-02-28')
   assert.equal(await meeting.textContent(), 'Meet at 8:45')
   assert.equal(await next.textContent(), '42')
+
+  const dates = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const input = document.createElement('input')
+    input.type = 'date'
+    input.id = 'visit'
+    input.min = '2028-02-27'
+    input.step = '2'
+    const output = document.createElement('output')
+    output.id = 'visitDay'
+    document.body.append(input, output)
+    const calls = []
+    const binding = bindOutput({
+      calculate(value) { calls.push(value); return value },
+      inputs: [{ kind: 'date', id: 'visit' }], output: 'visitDay', invalid: 'Invalid',
+    })
+    const shown = [output.value]
+    for (const value of ['2028-02-30', '2028-02-28', '2028-02-29', '']) {
+      input.value = value
+      binding.refresh()
+      shown.push(output.value)
+    }
+    binding.dispose()
+    input.remove()
+    output.remove()
+    return { calls, shown }
+  })
+  assert.deepEqual(dates, {
+    calls: ['2028-02-29'],
+    shown: ['Invalid', 'Invalid', 'Invalid', '2028-02-29', 'Invalid'],
+  })
 
   const integers = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')
@@ -331,6 +373,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'select', id: 'stops' }] },
       { inputs: [{ kind: 'checked', id: 'guests' }] },
       { inputs: [{ kind: 'bigint', id: 'guests' }] },
+      { inputs: [{ kind: 'date', id: 'name' }] },
       { inputs: [{ kind: 'radio', id: 'guide' }] },
       { inputs: [{ kind: 'number', id: 'missing' }] },
     ]) {
@@ -345,7 +388,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    ...Array(8).fill('TypeError'),
+    ...Array(9).fill('TypeError'),
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
@@ -353,6 +396,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await route.textContent(), 'Could not load stops.')
   await page.getByRole('button', { name: 'Start over' }).click()
   assert.equal(await meeting.textContent(), 'Could not load the meeting time.')
+  assert.equal(await entrance.textContent(), 'Could not load the gate.')
   assert.equal(await next.textContent(), 'Could not load ticket numbers.')
   assert.deepEqual(errors, [])
 })

@@ -3,8 +3,8 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 1,
-  "purpose": "Read the tour form and show seating, departure, stops and the next ticket on the device.",
+  "revision": 2,
+  "purpose": "Read the tour form and show seating, entrance, departure, stops and the next ticket on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
     "policy": "additive-only",
@@ -13,10 +13,11 @@
     "rules": ["Keep number and range controls as JavaScript numbers. Use an explicit bigint binding for 64-bit inputs."]
   },
   "invariants": [
+    { "id": "date", "rule": "Use a date binding only on a date input. Pass its nonempty valid calendar string unchanged, without a time zone conversion. Skip the calculation for an empty or invalid date. The tour uses the south gate on 2028-02-29 and the north gate on other days in 2028.", "severity": "must" },
     { "id": "ticket", "rule": "Read a bigint from a text input as one to twenty ASCII decimal digits with an optional leading minus. Count leading zeros. Pass the exact BigInt without converting through Number. The next ticket after 41 is 42.", "severity": "must" },
     { "id": "invalid", "rule": "Skip the calculation for malformed digits or invalid controls. Show the invalid message for a failed read, a rejected call or an overflowing ticket. Accept a corrected value on the next input event.", "severity": "must" },
     { "id": "latest", "rule": "Only the latest read may change the output. Ignore late replies after invalid input or disposal.", "severity": "must" },
-    { "id": "reset", "rule": "After a successful form reset, show one row for Mia, the 8:45 meeting, Market and ticket 42. Skip a cancelled reset.", "severity": "must" }
+    { "id": "reset", "rule": "After a successful form reset, show one row for Mia, the north gate on 2028-02-28, the 8:45 meeting, Market and ticket 42. Skip a cancelled reset.", "severity": "must" }
   ],
   "provides": [],
   "consumes": []

@@ -15,6 +15,12 @@ try {
     invalid: 'Enter a name and 1 to 7 guests.',
   })
   bindOutput({
+    calculate: tour.gate,
+    inputs: [{ kind: 'date', id: 'day' }],
+    output: 'entrance',
+    invalid: 'Choose a date in 2028.',
+  })
+  bindOutput({
     calculate: tour.meet,
     inputs: [{ kind: 'radio', id: 'early' }],
     output: 'meeting',
@@ -33,6 +39,8 @@ try {
     invalid: 'Check the last ticket number.',
   })
 } catch {
+  const entrance = document.querySelector<HTMLOutputElement>('#entrance')
+  if (entrance) entrance.value = 'Could not load the gate.'
   const next = document.querySelector<HTMLOutputElement>('#next')
   if (next) next.value = 'Could not load ticket numbers.'
   const rows = document.querySelector<HTMLOutputElement>('#rows')
