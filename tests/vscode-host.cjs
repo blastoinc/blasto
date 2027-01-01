@@ -77,6 +77,21 @@ async function guests() {
   assert.equal(doc.getText(), renamed + original.slice(helper));
 }
 
+// VS Code can publish the underline to the extension host before the
+// action provider has the matching diagnostic. Wait only for availability.
+async function fieldFix(doc, range, title) {
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const actions = await provide('CodeAction', doc, range, 'quickfix');
+    const fixes = actions.filter(action => action.title === title);
+    if (fixes.length) {
+      assert.equal(fixes.length, 1, title);
+      return fixes[0];
+    }
+    await wait(50);
+  }
+  assert.fail('Missing Quick Fix at line ' + (range.start.line + 1) + ' for ' + title);
+}
+
 async function tickets() {
   const editor = await open('nested-ticket.blasto');
   const doc = editor.document;
@@ -106,10 +121,7 @@ async function tickets() {
     assert.equal(doc.getText(issues[0].range), typo);
     assert.ok(issues[0].message.includes('Did you mean `' + name + '`?'));
     const title = 'Change field to `' + name + '`';
-    const actions = await provide('CodeAction', doc, issues[0].range, 'quickfix');
-    const fixes = actions.filter(action => action.title === title);
-    assert.equal(fixes.length, 1, JSON.stringify(actions.map(action => action.title)));
-    const [fix] = fixes;
+    const fix = await fieldFix(doc, issues[0].range, title);
     assert.equal(fix.kind.value, 'quickfix');
     assert.equal(fix.edit.size, 1);
     const edits = fix.edit.get(doc.uri);

@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 In [the ticket message](examples/nested-ticket.blasto), type `ticket.seat` and choose **Change field to `seats`**. The [server](src/lsp.rs) uses the name and range from the latest spelling check. The editor receives one edit for the current document version. The user chooses whether to apply it.
 
-The [protocol tests](tests/lsp.rs) cover a field after an emoji, a closed file and an unsaved change to an imported interface. A selection outside the field or an outdated diagnostic gets no edit. The [VS Code test](tests/vscode-host.cjs) applies the fix in a guard, a message and an error case. This preview needs a client that sends the matching diagnostic and supports code actions with versioned edits. Desktop testing covers VS Code on Linux.
+The [protocol tests](tests/lsp.rs) cover a field after an emoji, a closed file and an unsaved change to an imported interface. A selection outside the field or an outdated diagnostic gets no edit. The [VS Code test](tests/vscode-host.cjs) applies the fix in a guard, a message and an error case. In one packaged run the underline appeared while the first menu request returned only built-in actions. The test now waits up to 50 short intervals for the action. It still checks the exact edit, the restored file and the disappearance of the fix. This preview needs a client that sends the matching diagnostic and supports code actions with versioned edits. Desktop testing covers VS Code on Linux.
 
 ## Catch a misspelled seat count
 
