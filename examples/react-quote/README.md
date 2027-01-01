@@ -46,7 +46,11 @@ npm run dev -- --watch
 
 The [watcher](dev.mjs) checks `app.tsx`, `tsconfig.json` and the menu folder's regular `.blasto` files twice a second between builds. Saving an imported price alone also rebuilds the preview. A save during a build gets picked up on the next check. The terminal shows errors. After the first successful start, a failed build keeps the working page and API available. Fix the file and save again.
 
-The address stays the same. A [page reload](reload.js) resets the form and can interrupt requests to the retired API. Restart for changes to styles, the HTML page, installed packages or tooling. Stop with Ctrl+C. A build in progress may need to finish before cleanup.
+Try the same change after entering **3** lunches and **80** extra cents. The form keeps **3** lunches. The new limit rules out 80 cents, so the form uses the new default of **25**. Choose **Get quote** to see **$15.25**.
+
+The [watch script](reload.js) keeps valid edits to the two number fields in the current tab's history for one reload. It checks each number against the new form. Unchanged, empty and invalid fields get the new defaults. If the browser cannot save the numbers or a newer build has already replaced the expected one, the defaults apply. The script leaves out names, drink searches and earlier replies. A reload can interrupt pending requests. It never submits the form for you.
+
+The address stays the same. Restart for changes to styles, the HTML page, installed packages or tooling. Stop with Ctrl+C. A build in progress may need to finish before cleanup.
 
 ## Find a drink
 
@@ -97,4 +101,4 @@ BLASTO_QUOTE_BROWSER=webkit npm test
 
 If you already have compatible builds, set `FIREFOX_PATH` or `WEBKIT_PATH` and skip the download.
 
-Run `npm run test:watch` for the [watch checks](watch.test.mjs) in Chromium. With all three engines installed, use `BLASTO_QUOTE_BROWSER=chromium,firefox,webkit npm run test:watch`. The test saves a new price, breaks the form's response type during the rebuild, and restores it with a 25-cent limit. Two lunches at the new price of 600 cents then cost **$12.25**.
+Run `npm run test:watch` for the [watch checks](watch.test.mjs) in Chromium. With all three engines installed, use `BLASTO_QUOTE_BROWSER=chromium,firefox,webkit npm run test:watch`. The test saves a new price, breaks the form's response type during the rebuild, and restores it with a 25-cent limit. Two lunches at the new price of 600 cents then cost **$12.25**. A second tab keeps three lunches and shows **$18.25** after a fresh request.
