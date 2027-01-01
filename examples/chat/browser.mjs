@@ -39,6 +39,7 @@ async function exchange(t, shared) {
   const context = await browser.newContext()
   const maya = await context.newPage()
   const owen = await context.newPage()
+  await maya.clock.install()
   await owen.setViewportSize({ width: 360, height: 700 })
   for (const page of [maya, owen]) {
     page.on('pageerror', error => errors.push(error.message))
@@ -109,6 +110,42 @@ async function exchange(t, shared) {
   for (const page of [maya, owen]) {
     await page.getByText('See you then.', { exact: true }).waitFor()
     assert.deepEqual((await page.locator('bdi').allTextContents()).slice(4), ['At noon?', 'Perfect.', 'See you then.'])
+  }
+  // Keep a receipt without closing the socket. An open connection can still
+  // stop replying. Later, deliver the old receipt while another send is pending.
+  await maya.waitForFunction(() => !document.querySelector('#draft').readOnly)
+  await maya.evaluate(() => {
+    const receive = socket.onmessage
+    socket.onmessage = event => { window.lateReply = () => receive(event) }
+  })
+  await send(maya, 'Save a seat?')
+  await maya.waitForFunction(() => window.lateReply !== undefined)
+  await owen.getByText('Save a seat?', { exact: true }).waitFor()
+  await send(owen, 'Seat A1.')
+  await maya.getByText('Seat A1.', { exact: true }).waitFor()
+  assert.equal(await maya.getByRole('textbox').isEditable(), false)
+  await maya.clock.fastForward(10_000)
+  assert.equal(await maya.getByRole('textbox').isEditable(), true)
+  await maya.getByText('Check the room before sending again.').waitFor()
+  await maya.getByText('Connected', { exact: true }).waitFor()
+  assert.equal(await maya.getByRole('textbox').inputValue(), 'Save a seat?')
+  await maya.getByRole('button', { name: 'Send' }).click()
+  await maya.waitForFunction(() => document.querySelector('#draft').value === '')
+  await maya.evaluate(() => {
+    const receive = socket.onmessage
+    socket.onmessage = event => { window.newReply = () => receive(event) }
+  })
+  await send(maya, 'Thank you!')
+  await maya.waitForFunction(() => window.newReply !== undefined)
+  await maya.evaluate(() => window.lateReply())
+  assert.equal(await maya.getByRole('textbox').inputValue(), 'Thank you!')
+  assert.equal(await maya.getByRole('textbox').isEditable(), false)
+  await maya.evaluate(() => window.newReply())
+  assert.equal(await maya.getByRole('textbox').inputValue(), '')
+  for (const page of [maya, owen]) {
+    await page.getByText('Thank you!', { exact: true }).waitFor()
+    assert.deepEqual((await page.locator('bdi').allTextContents()).slice(7),
+      ['Save a seat?', 'Seat A1.', 'Thank you!'])
   }
   assert.deepEqual(errors, [])
 }

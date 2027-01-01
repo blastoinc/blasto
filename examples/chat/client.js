@@ -33,6 +33,7 @@ function append(note) {
 let feed
 let socket
 let sending = false
+let replyTimer
 let pending
 let delay = 500
 
@@ -64,21 +65,30 @@ function receive() {
   }
 }
 
+function reconnect(previous) {
+  // Stop listening before closing. A late reply must not clear a newer draft.
+  if (previous !== socket) return
+  socket = null
+  clearTimeout(replyTimer)
+  previous.close()
+  if (sending) error.textContent = 'Check the room before sending again.'
+  sending = false
+  update()
+  setTimeout(connect, delay)
+  delay = Math.min(8000, delay * 2)
+}
+
 function connect() {
   socket = new WebSocket('ws://' + location.host + '/send')
   socket.onopen = () => {
     delay = 500
     update()
   }
-  socket.onclose = () => {
-    if (sending) error.textContent = 'Check the room before sending again.'
-    sending = false
-    update()
-    setTimeout(connect, delay)
-    delay = Math.min(8000, delay * 2)
-  }
+  socket.onclose = event => reconnect(event.target)
   socket.onmessage = event => {
+    if (event.target !== socket) return
     const reply = JSON.parse(event.data)
+    clearTimeout(replyTimer)
     sending = false
     if (reply.id) {
       draft.value = ''
@@ -105,6 +115,8 @@ form.onsubmit = event => {
   pending = { author, text, sendId: retry ? pending.sendId : crypto.randomUUID() }
   socket.send(JSON.stringify(pending))
   sending = true
+  // The note may already have been saved. Leave the retry to the sender.
+  replyTimer = setTimeout(reconnect, 10_000, socket)
   update()
 }
 

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Recover a draft when the room stops replying
+
+The [chat page](examples/chat/client.js) could leave a note locked if its receipt never arrived and the socket stayed open. The sender now waits ten seconds before reconnecting. The tab keeps receiving notes and leaves the [retry](examples/chat/README.md#try-again-after-a-lost-reply) to the guest. Only the current socket can clear the draft.
+
+The [two-tab test](examples/chat/browser.mjs) reproduced the lock in Chromium with file and shared SQLite history. Both modes passed after the fix in Chromium, Firefox and WebKit on Linux, including a late receipt during a later send. In a separate test each browser also lost a request before it reached the server. The draft unlocked in about ten seconds, the feed stayed open and the manual retry kept the original ID. The room still remembers only the last 20 notes. Reloading the page loses the draft.
+
 ## Keep a seat code while changing its label
 
 In the [seat labels](examples/seat-labels.blasto), `seats.entries()` starts both names with the same value. Changing the label leaves the code and the set alone. The [set iterator](src/types/collections.rs.template) saves the sorted values once and copies each value again when its turn arrives. The loop still counts every distinct starting value before it begins. Use a named set and two bindings in the loop. To keep a list, use `values()`.
