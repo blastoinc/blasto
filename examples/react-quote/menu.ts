@@ -122,9 +122,15 @@ function valid(s: Schema, value: unknown): boolean {
 
 export class HttpError extends Error {
   readonly status: number
-  constructor(status: number) {
+  readonly retryAfterSeconds?: number
+  constructor(status: number, retryAfter: string | null = null) {
     super('HTTP ' + status)
     this.status = status
+    // Only accept delay-seconds. HTTP dates would require a clock.
+    if ((status === 429 || status === 503) && retryAfter !== null && /^[0-9]+$/.test(retryAfter)) {
+      const seconds = Number(retryAfter)
+      if (Number.isSafeInteger(seconds)) this.retryAfterSeconds = seconds
+    }
   }
 }
 
@@ -159,7 +165,7 @@ export function createClient(origin: string) {
     const reply = await fetch(url, init)
     if (reply.status !== 200) {
       await reply.body?.cancel()
-      throw new HttpError(reply.status)
+      throw new HttpError(reply.status, reply.headers.get('Retry-After'))
     }
     if (!route.output) return
     const result: unknown = await reply.json()

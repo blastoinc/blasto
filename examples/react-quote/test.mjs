@@ -110,6 +110,17 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   await find.tap()
   await shows('Mint tea')
   assert.equal(searches.length, 5)
+  const exposed = {
+    'Access-Control-Allow-Origin': app.origin,
+    'Access-Control-Expose-Headers': 'Retry-After',
+  }
+  await page.route(app.api + '/v2/drinks?term=mint', route => route.fulfill({
+    status: 429, headers: { ...exposed, 'Retry-After': '9' },
+  }), { times: 1 })
+  await find.tap()
+  await shows('Menu busy. Try again in 9 seconds.')
+  assert.equal(searches.length, 6)
+  assert.equal(await search.inputValue(), 'mint')
   const slow = Promise.withResolvers()
   const old = app.api + '/v2/drinks?term=tea'
   await page.route(old, route => slow.resolve(route), { times: 1 })
@@ -174,6 +185,23 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   }), { times: 1 })
   await get.click()
   await expect('Quote unavailable')
+  for (const [value, message] of [
+    ['1', 'Try again in 1 second.'],
+    ['soon', 'Try again later.'],
+    ['0', 'You can try again now.'],
+  ]) {
+    const previous = posts.length
+    await page.route(endpoint, route => route.fulfill({
+      status: 503, headers: { ...exposed, 'Retry-After': value }, body: 'private',
+    }), { times: 1 })
+    await get.click()
+    await expect('Menu busy. ' + message)
+    assert.equal(await status.textContent(), 'Menu busy. ' + message)
+    assert.equal(posts.length, previous + 1)
+    assert.equal(await name.inputValue(), ' <img src=x> ')
+  }
+  await get.click()
+  await expect('$10.50')
   await extra.fill('200')
   await lunches.fill('3')
   await name.fill('Ann')
