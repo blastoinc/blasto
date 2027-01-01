@@ -41,7 +41,7 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 ## Serve requests and manage work
 
-[Book a pottery table](../examples/booking/README.md) from two tabs. The Node.js host applies SQLite migrations, runs [typed queries](../tools/sql-builder/README.md) and lets one guest claim the table. Blasto checks the group size and calculates the supplies. [Recover a lost confirmation](../examples/booking/README.md#recover-a-lost-confirmation) with the original request ID.
+[Book a pottery table](../examples/booking/README.md) from two tabs. The Node.js host applies SQLite migrations, runs [typed queries](../tools/sql-builder/README.md) and lets one guest claim the table. Blasto checks the group size and calculates the supplies. The studio [checks saved bookings](../examples/booking/README.md#check-saved-bookings-at-startup) again at startup. [Recover a lost confirmation](../examples/booking/README.md#recover-a-lost-confirmation) with the original request ID.
 
 Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboard/README.md). Check the weekly totals and [share a request limit across two local servers](../examples/saas-dashboard/README.md#share-a-limit-across-two-servers).
 

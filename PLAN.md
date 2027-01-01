@@ -170,7 +170,7 @@ The [three counts](spec/README.md#include-the-restaurant) check one call at a ti
 - Drop the successful reply after the booking is saved. Retry with the same request ID and require the original confirmation number and one booking. Reuse that ID for a different time and reject the request without changing either time slot.
 - Hand a new maintainer the revision, tests, open questions and recovery steps without guest data or credentials. Replay the tests on a private copy. Roll back the app and verify the confirmed booking survives.
 
-The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmation) covers competing claims and lost confirmations in SQLite. It uses sample guests. The restaurant, phone and rollback checks above remain open.
+The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmation) covers competing claims and lost confirmations in SQLite. It [checks saved groups](examples/booking/README.md#check-saved-bookings-at-startup) before committing an upgrade. It uses sample guests. The restaurant, phone and rollback checks above remain open.
 
 ### Resume a shopping cart
 

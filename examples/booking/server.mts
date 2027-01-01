@@ -3,17 +3,12 @@ import { mkdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
-import { Blasto } from './kit/blasto.mjs'
 import { openPool } from './pool.mts'
+import { rules, sessions } from './rules.mts'
 import { isRequestId } from './schema.mts'
 import type { Request } from './worker.mts'
 
 const read = (name: string) => readFileSync(new URL(name, import.meta.url))
-const rules = await Blasto.load(await WebAssembly.compile(read('kit/program.wasm')))
-const sessions = ['9:00 AM', '11:00 AM', '2:00 PM'].map((time, index) => {
-  const slot = index + 1
-  return { slot, time, capacity: rules.plan({ slot, guest: 'Maya', people: 1 }).capacity }
-})
 const pages = new Map([
   ['/', { type: 'text/html', body: read('index.html') }],
   ['/style.css', { type: 'text/css', body: read('style.css') }],

@@ -383,6 +383,64 @@ test('a column mismatch rolls back new steps, their versions and changes to rows
   }
 }))
 
+test('startup checks saved bookings even with unchanged migrations', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    db.exec("INSERT INTO receipts (requestId, slot) VALUES ('first', 1)")
+    for (const change of [
+      'people = 3, blocks = 6',
+      'blocks = 3',
+      "guest = 'Sam'",
+      "guest = 'Maya' || char(0) || 'x'",
+      "createdAt = 'today' || char(0) || 'x'",
+    ]) {
+      db.exec('UPDATE bookings SET ' + change)
+      assert.throws(() => migrate(path), /saved booking/, change)
+      db.exec("UPDATE bookings SET guest = 'Maya', people = 2, blocks = 4, createdAt = ''")
+    }
+    migrate(path)
+    assert.equal(db.prepare("SELECT confirmation FROM receipts WHERE requestId = 'first'").get()?.confirmation, 1)
+  } finally {
+    db.close()
+  }
+}))
+
+test('an invalid group rolls back the pending steps and preserves the original receipt', () => temporary(async path => {
+  migrate(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    db.exec("INSERT INTO receipts (requestId, slot) VALUES ('first', 1)")
+    const steps = [...changes, "UPDATE receipts SET requestId = 'changed'", 'UPDATE bookings SET people = 3, blocks = 6']
+    assert.throws(() => migrate(path, steps), /saved booking/)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM versions').get()?.n, changes.length)
+    assert.equal(db.prepare('SELECT people FROM bookings').get()?.people, 2)
+    assert.equal(db.prepare("SELECT confirmation FROM receipts WHERE requestId = 'first'").get()?.confirmation, 1)
+  } finally {
+    db.close()
+  }
+}))
+
+test('a receipt needs a saved booking before the pool opens', () => temporary(async path => {
+  migrate(path)
+  // Simulate data copied by an external tool into this temporary database.
+  const db = new DatabaseSync(path, { enableForeignKeyConstraints: false })
+  try {
+    db.exec("INSERT INTO receipts (requestId, slot) VALUES ('first', 1)")
+    await assert.rejects(async () => {
+      const pool = await openPool(path)
+      await pool.close()
+    }, /receipt.*booking/)
+    assert.equal(db.prepare('SELECT count(*) AS n FROM receipts').get()?.n, 1)
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    migrate(path)
+  } finally {
+    db.close()
+  }
+}))
+
 test('an unchanged history cannot hide a missing slot key at startup', () => temporary(async path => {
   migrate(path)
   const db = new DatabaseSync(path)
