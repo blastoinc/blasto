@@ -6,6 +6,8 @@ try {
   await shop.call('add', 1, 13)
   console.log('Submitting order 1 again returned', await shop.call('add', 1, 13))
   await shop.call('add', 2, 8)
+  await shop.call('add', 3, 6)
+  await shop.call('cancel', 3)
 
   // Simulate a label printer that recovers for order 1 and stays offline
   // for order 2. Only a successful attempt should save a packing plan.
@@ -29,12 +31,14 @@ try {
     }
   }
   const packed = await shop.call('show', 1)
+  const cancelled = await shop.call('show', 3)
   const failed = await shop.call('dead')
-  if (packed.state !== 'done' || failed.length !== 1 || failed[0] !== 2) {
+  if (packed.state !== 'done' || cancelled.state !== 'cancelled' || failed.length !== 1 || failed[0] !== 2) {
     throw new Error('The example did not finish within its poll limit')
   }
   console.log('Order 1 needs', packed.boxes, 'boxes.')
   console.log('Dead letters contain order', failed[0])
+  console.log('Order 3 was cancelled before packing.')
 } finally {
   await shop.close()
 }

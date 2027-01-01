@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Cancel a bakery order before packing
+
+In the [bakery demo](examples/jobs/demo.mjs), order 3 stays cancelled after a Redis restart. The [queue](examples/jobs/bakery.blasto) uses the same atomic comparison for a cancellation and a claim. Only a waiting order can change to `cancelled`. It keeps its ID and previous attempts so a duplicate submission cannot start it again.
+
+The [tests](examples/jobs/test.mjs) race a claim against a cancellation, cancel a delayed retry and check late replies. The [queue rules](spec/examples/bakery-jobs.blastospec) and [example](examples/jobs/README.md#cancel-a-waiting-order) explain the results. The local worker uses a private Redis socket and stores up to 16 orders. It cannot cancel work already claimed or undo an outside action.
+
 ## Pause when a sale differs from the expected total
 
 In the [ticket example](tools/debugger/README.md#stop-when-a-total-differs-from-10), `break 12 if total !== 10` lets the first sale print and pauses at 15. The [debugger](tools/debugger/pause.rs) compares whole numbers with whole numbers and Booleans with Booleans. It skips other displays and never runs an expression from the prompt.
