@@ -211,6 +211,32 @@ test('a second sort column keeps all cups when a page ends in a tie', () => {
   }
 })
 
+test('a second direction reverses ties while keeping the shelf filter on both pages', () => {
+  const pots = table('pots', { id: 'integer', label: 'text', shelf: 'integer' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE NOT NULL, shelf INTEGER NOT NULL) STRICT')
+    db.exec("INSERT INTO pots VALUES (3,'Cup',1), (4,'Vase',1), (2,'cup',1), (1,'Cup',1), (0,'Cup',2), (5,'Cup',2)")
+    const ids = (query: ReturnType<typeof pots.select>) =>
+      db.prepare(query.sql).all(...query.params).map(pots.decode).map(row => row.id)
+    const shelf = { shelf: 1 }
+    const order = { orderBy: 'label', thenBy: 'id', thenDirection: 'desc' } as const
+    assert.deepEqual(ids(pots.select(shelf, 2, order)), [3, 2])
+    const next = pots.select(shelf, 2, { ...order, after: ['cup', 2] })
+    assert.deepEqual(next.params, [1, 'cup', 'cup', 2, 2])
+    assert.deepEqual(ids(next), [1, 4])
+    assert.deepEqual(ids(pots.select(shelf, 2, { ...order, offset: 2 })), [1, 4])
+    assert.deepEqual(ids(pots.select(shelf, 2, { ...order, after: ['Vase', 4] })), [])
+    const reverse = { ...order, direction: 'desc', thenDirection: 'asc' } as const
+    assert.deepEqual(ids(pots.select(shelf, 2, reverse)), [4, 1])
+    assert.deepEqual(ids(pots.select(shelf, 2, { ...reverse, after: ['Cup', 1] })), [2, 3])
+    db.exec("DELETE FROM pots WHERE id = 2; INSERT INTO pots VALUES (6,'Cup',1)")
+    assert.deepEqual(ids(next), [1, 4])
+  } finally {
+    db.close()
+  }
+})
+
 test('a two-column cursor checks both names and values in order', () => {
   const pots = table('pots', { id: 'integer', label: 'text' })
   const order = { orderBy: 'label', thenBy: 'id' } as const
@@ -218,6 +244,15 @@ test('a two-column cursor checks both names and values in order', () => {
   const query = pots.select({}, 2, { orderBy: 'id', thenBy: 'label', after: [0, text] })
   assert.deepEqual(query.params, [0, text, 2])
   assert.equal(query.sql.includes(text), false)
+  const mixed = pots.select({}, 2, { ...order, thenDirection: 'desc', after: [text, 1] })
+  assert.deepEqual(mixed.params, [text, text, 1, 2])
+  assert.equal(mixed.sql.includes(text), false)
+  // @ts-expect-error A second direction requires a second column.
+  assert.throws(() => pots.select({}, 2, { orderBy: 'id', thenDirection: 'desc' }), /thenBy/)
+  // @ts-expect-error Only asc and desc are accepted.
+  assert.throws(() => pots.select({}, 2, { ...order, thenDirection: 'sideways' }), /direction/)
+  // @ts-expect-error Null is not a direction.
+  assert.throws(() => pots.select({}, 2, { ...order, thenDirection: null }), /direction/)
   // @ts-expect-error Only declared columns can break a tie.
   assert.throws(() => pots.select({}, 2, { orderBy: 'label', thenBy: 'other' }), /column/)
   // @ts-expect-error Repeating the first key cannot break a tie.

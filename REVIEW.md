@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reverse the order within each label
+
+The [SQLite builder](tools/sql-builder/README.md#show-the-highest-id-first-within-each-label) can list cups 3, 2 and 1 before vase 4. Set `thenDirection` to change the order within each label. Without it the second column still follows the first. For opposite directions the [query](tools/sql-builder/index.mts) checks for a later label or a matching label with a later ID in the requested order. Both checks use bound values and the same filters.
+
+The [booking tests](examples/booking/test.mts) use case-insensitive labels and two shelves. They check both directions, a deleted cursor row, changes before the cursor and invalid options. A fixed, unique pair keeps ties in order. Separate pages can still see changes made between reads.
+
 ## Stop a reply while waiting for the next word
 
 The [tea card](tools/async-js/README.md#stop-a-web-stream-of-strings) accepts a web stream of strings. In Node, aborting a pending read through the async iterator left the stream locked. The [adapter](tools/async-js/index.mjs) now uses the web reader for both strings and bytes so it can cancel that read and release the lock. A plain async iterable still needs help from its source to interrupt a pending read.
