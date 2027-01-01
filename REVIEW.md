@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Retry a studio note after a lost reply
+
+The [chat page](examples/chat/README.md#try-again-after-a-lost-reply) keeps a send ID until a receipt arrives or the guest submits a different draft. The [history helper](examples/chat/history.mjs) checks a retry against the saved guest and trimmed text inside the same operation that adds a new note. Both [shared servers](examples/chat/shared.mjs) can confirm the same send. Only the first writes it. The [chat rules](spec/examples/chat.blastospec) keep the last 20 notes and allow older clients.
+
+The [host tests](examples/chat/test.mjs) check restarts, competing sends, old files, expired IDs and conflicting retries. The [browser checks](examples/chat/browser.mjs) drop a receipt and let another guest reply before retrying. Clearing history or reloading the tab ends this protection.
+
 ## Get a pickup time from two form fields
 
 The [apple shop](examples/calendar-money/README.md#pick-a-date-and-time-on-a-form) can now read a calendar day and a 24-hour clock as text. The [clock binding](tools/browser-dom/README.md#read-a-clock) keeps the browser value intact. The [readers](examples/calendar-money/fields.blasto) check the exact widths, separators and decimal digits before applying the existing calendar rules. The [pickup helper](examples/calendar-money/form.blasto) returns a time or an error with no partial result.

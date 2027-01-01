@@ -12,6 +12,10 @@ const assets = new Map([
   ['/client.js', ['text/javascript', 'client.js']],
 ].map(([path, [type, name]]) => [path, { type, body: readFileSync(new URL(name, import.meta.url)) }]))
 
+function publicNote({ id, time, author, text }) {
+  return { id, time, author, text }
+}
+
 function event(response, type, id, data) {
   if (response.writableLength > 16384) return response.destroy()
   response.write(`event: ${type}\nid: ${id}\ndata: ${JSON.stringify(data)}\n\n`)
@@ -30,9 +34,9 @@ export async function openRoom({ port = 0, folder, shared } = {}) {
     if (last === latest) return
     const index = notes.findIndex(note => note.id === last)
     if (last !== '' && index < 0) {
-      event(res, 'snapshot', latest, notes)
+      event(res, 'snapshot', latest, notes.map(publicNote))
     } else {
-      for (const note of notes.slice(index + 1)) event(res, 'note', note.id, note)
+      for (const note of notes.slice(index + 1)) event(res, 'note', note.id, publicNote(note))
     }
     streams.set(res, latest)
   }
@@ -102,8 +106,9 @@ export async function openRoom({ port = 0, folder, shared } = {}) {
         } catch {
           return ws.send(JSON.stringify({ error: 'Could not save this note.' }))
         }
-        const { error, note } = result
+        const { error, note, receipt } = result
         if (error) return ws.send(JSON.stringify({ error }))
+        if (receipt) return ws.send(JSON.stringify({ id: receipt }))
         publish(result.notes)
         ws.send(JSON.stringify({ id: note.id }))
       })

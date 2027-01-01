@@ -82,8 +82,28 @@ async function exchange(t, shared) {
   await maya.getByRole('textbox').press('Enter')
   await owen.getByText('See you tomorrow', { exact: true }).waitFor()
   for (const page of [maya, owen]) {
+    await page.getByText('See you tomorrow', { exact: true }).waitFor()
     assert.deepEqual(await page.locator('bdi').allTextContents(), [markup, 'Yes!', 'The kiln is ready.', 'See you tomorrow'])
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
+  }
+  // Lose a real receipt after the server saved the note. Keep both feeds live.
+  await maya.waitForFunction(() => !document.querySelector('#draft').readOnly)
+  await maya.evaluate(() => {
+    socket.onmessage = event => event.target.close()
+  })
+  await send(maya, 'At noon?')
+  await maya.getByText('Check the room before sending again.').waitFor()
+  await owen.getByText('At noon?', { exact: true }).waitFor()
+  await send(owen, 'Perfect.')
+  await maya.getByText('Perfect.', { exact: true }).waitFor()
+  assert.equal(await maya.getByRole('textbox').inputValue(), 'At noon?')
+  await maya.getByText('Connected', { exact: true }).waitFor()
+  await maya.getByRole('button').click()
+  await maya.waitForFunction(() => document.querySelector('#draft').value === '')
+  await send(maya, 'See you then.')
+  for (const page of [maya, owen]) {
+    await page.getByText('See you then.', { exact: true }).waitFor()
+    assert.deepEqual((await page.locator('bdi').allTextContents()).slice(4), ['At noon?', 'Perfect.', 'See you then.'])
   }
   assert.deepEqual(errors, [])
 }
