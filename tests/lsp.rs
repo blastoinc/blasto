@@ -1792,6 +1792,7 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
         ("name);", "name: string"),
         ("name} costs", "name: string"),
         ("cents} cents", "cents: u32"),
+        ("cents;", "cents: u32"),
     ] {
         let pos = on(uri, text, use_site);
         let items = server.request(2, "textDocument/completion", pos.clone());
@@ -1801,6 +1802,78 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
         let def = server.request(4, "textDocument/definition", pos);
         assert_eq!(def["uri"], uri);
         assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn editor_resolves_map_values_where_the_list_is_read() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///cups.blasto";
+    let text = r#"interface Drink { cents: u32; }
+interface Order { units: u16; }
+function specials(): Map<string, Drink> {}
+function show(menu: Map<string, Drink>, cup: Order, groups: Map<string, Drink[]>): void {
+    const saved = menu.values();
+    for (const cup of menu.values()) {
+        const menu = new Map<u32, Order>();
+        cup.current;
+        for (let cup of menu.values()) cup.inner;
+        for (const cup of saved) cup.snapshot;
+    }
+    cup.outside;
+    for (const [i, drink] of saved.entries()) drink.numbered;
+    if (const drink = saved.at(0)) drink.first;
+    const today = specials();
+    let drinks = today.values();
+    for (const drink of drinks) drink.special;
+    for (const drink of menu.values(1)) drink.extra;
+    for (const drink of groups.values()) drink.nested;
+    for (const drink of menu.keys()) drink.key;
+    for (const drink of menu.values().reverse()) drink.chain;
+    const other = menu.values() ?? [];
+    for (const drink of other) drink.fallback;
+    for (const [key, drink] of saved) drink.badPair;
+}
+function shop.values(): Order[] {}
+function ambiguous(shop: Map<string, Drink>): void {
+    for (const cup of shop.values()) cup.dotted;
+    const saved = shop.values();
+    for (const cup of saved) cup.ambiguous;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |suffix: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, suffix));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for suffix in ["current;", "snapshot;", "numbered;", "first;", "special;"] {
+        assert_eq!(fields(suffix), [json!("cents: u32")], "{suffix}");
+    }
+    for suffix in ["inner;", "outside;"] {
+        assert_eq!(fields(suffix), [json!("units: u16")], "{suffix}");
+    }
+    for suffix in [
+        "extra;",
+        "nested;",
+        "key;",
+        "chain;",
+        "fallback;",
+        "badPair;",
+        "dotted;",
+        "ambiguous;",
+    ] {
+        assert!(fields(suffix).is_empty(), "{suffix}");
     }
 }
 

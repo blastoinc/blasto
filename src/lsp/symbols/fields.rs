@@ -67,7 +67,8 @@ fn helper_result<'a>(decls: &[Declaration<'a>], name: &str, source: Source) -> O
     (end == signature.len()).then_some(ty)
 }
 
-// Follow just one step from a named collection to its record value.
+// Follow a named collection to its record value, including a saved list
+// from map.values(). Looking up the map itself never follows another list.
 fn binding<'a>(
     prior: &[Token<'a>],
     name: &str,
@@ -85,6 +86,11 @@ fn binding<'a>(
         decls
             .iter()
             .any(|d| d.name.text.split_once('.') == Some((name, method)))
+    };
+    // Match the whole call in either a loop header or a list initializer.
+    let map_values = |receiver: usize, end: &str| {
+        let tail = std::array::from_fn(|n| at(receiver + 1 + n));
+        tail == [".", "values", "(", ")", end] && !dotted(at(receiver), "values")
     };
     let annotated = |i: usize, ends: &[&str]| {
         let (ty, end) = record_type(function, i + 2, source)?;
@@ -138,6 +144,13 @@ fn binding<'a>(
             let (value, close) = record_type(function, i + 3, Source::Map)?;
             return (at(close) == "(" && at(close + 1) == ")" && at(close + 2) == ";")
                 .then_some(value);
+        }
+        if matches!(source, Source::List | Source::Entries)
+            && end == ";"
+            && at(i + 1) == "="
+            && map_values(i + 2, end)
+        {
+            return binding(&function[..i - 1], at(i + 2), Source::Map, decls);
         }
         if source != Source::Record || at(i + 1) == ":" {
             return annotated(i, &["="]);
@@ -208,10 +221,17 @@ fn binding<'a>(
                         }
                         let start = i.checked_sub(3)?;
                         let header = std::array::from_fn(|n| at(start + n));
-                        let ["for", "(", _, _, "of", rows, ")"] = header else {
+                        let ["for", "(", _, _, "of", rows] = header else {
                             return None;
                         };
-                        ty = binding(&function[..start], rows, Source::List, decls);
+                        let kind = if at(start + 6) == ")" {
+                            Source::List
+                        } else if map_values(start + 5, ")") {
+                            Source::Map
+                        } else {
+                            return None;
+                        };
+                        ty = binding(&function[..start], rows, kind, decls);
                     }
                     continue;
                 }
