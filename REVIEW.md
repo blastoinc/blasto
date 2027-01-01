@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the tea menu open during a database restart
+
+The [tea route](examples/tea-price/menu.blasto) gives separate answers for an unavailable menu, no tea, free tea and a bad price. It reads up to two rows to catch duplicate prices. Ten Blasto tests cover the price and fallback rules. The [HTTP check](examples/tea-price/test.mjs) used a temporary SQLite file for 12 replies, including recovery after the menu table disappeared.
+
+The [restart check](examples/tea-price/README.md#restart-a-disposable-database) kept one native menu process running for 27 replies on PostgreSQL 17.12 and another for 27 on MySQL 8.4.13. Each showed $3, handled a read during an outage and returned $4 on the next visit. Twelve concurrent requests got $4. After a second restart with no read during the outage, all 12 new requests got $5.
+
+Both databases used private local sockets on Linux. The [pool](docs/language/sql.md#read-again-after-a-restart) can replace a connection. These checks leave network failover, interrupted writes and D1 for separate tests.
+
 ## Read a menu at the SQL reply limit
 
 The [SQL tests](tests/sql_values.mjs) now check [reply sizes](docs/language/sql.md#check-the-reply-size) in native `blasto:sql` on SQLite, PostgreSQL 17.12 and MySQL 8.4.13. Both `query` and `queryOne` returned exactly 1 MiB of JSON with escaped newlines. One more byte gave the size error. A small read then worked in the same program. The pool may choose another connection.

@@ -52,7 +52,7 @@ Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboa
 | 18. Add middleware | [Worker wrapper](../examples/middleware/README.md) | Add a display preference to successful replies. Leave errors and preflights intact. |
 | 19. Handle browser state | [Preference cookie](../examples/middleware/README.md), [host sessions](../examples/sessions/README.md) and [CORS](language/web.md#allow-a-browser-origin) | CORS is off by default. A preference cookie is never proof of identity. |
 | 20. Check access | [Class attendance](../examples/sessions/README.md) | The host authenticates each session. A Blasto rule checks the class before the read. The example uses synthetic sessions. |
-| 21. Limit query results | [SQL limits](language/sql.md#limits) | Native drivers stream into a bounded JSON reply. A single row can be large. D1 still buffers. |
+| 21. Limit query results | [SQL limits](language/sql.md#limits) | Native drivers stream into a bounded JSON reply. A single row can be large. D1 still buffers. The [tea menu](../examples/tea-price/README.md) shows how to handle a failed read. |
 | 22. Coordinate work | [Wait for two promises](language/syntax.md#wait-for-two-calculations) or [start a native worker](language/syntax.md#start-a-background-calculation) | Cancel a deferred call before it starts. Scoped native tasks join on exit and cannot be interrupted. |
 
 [Greet a visitor](../examples/oidc-local/README.md) using one field from a checked sample OIDC identity. The Python host checks the fictional reply in memory. Blasto receives only the first name. This exercise creates no accounts or sessions.
