@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 10,
+  "revision": 11,
   "purpose": "Keep the original menu total available while new clients request a named quote or find a drink.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
@@ -13,6 +13,7 @@
     "rules": ["Keep the price and total on v1. Serve the quote object on v2."]
   },
   "invariants": [
+    { "id": "quote.focus", "rule": "When someone submits a valid React quote with focus inside the form, move focus to Cancel while waiting. If Cancel still has focus when the request succeeds, fails or is cancelled, return focus to Get quote. Leave focus in the drink search if the guest moved there. Cancelling preserves the inputs and sends no new request.", "severity": "must" },
     { "id": "error-body", "rule": "For a non-200 reply, cancel any unread response body once. Report the HTTP status and available retry delay even if cancellation rejects or stays pending.", "severity": "must" },
     { "id": "price", "rule": "Each lunch costs 500 cents. Two lunches cost 1000 cents.", "severity": "must" },
     { "id": "retry-delay", "rule": "For HTTP 429 and 503, expose a visible Retry-After count as retryAfterSeconds for decimal digits through the largest safe integer, including zero. For a date, require both Retry-After and Date in standard IMF-fixdate form with correct weekdays. Subtract Date from Retry-After in seconds, with a minimum of zero. Ignore the local clock. Leave the delay undefined for other statuses or when a required value is missing, hidden or invalid. Show the wait in the React menu or suggest trying later. Keep the input and never repeat a request automatically.", "severity": "must" },

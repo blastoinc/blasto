@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Cancel a lunch quote from the keyboard
+
+Pressing Enter in a name field disabled the field and left the guest without a focused control. The [React form](examples/react-quote/app.tsx) now moves focus to **Cancel** while waiting. It returns focus to **Get quote** after cancellation, success or failure only if the guest stayed on **Cancel**. The [keyboard example](examples/react-quote/README.md#cancel-a-quote-with-the-keyboard) also shows how to keep typing a drink search while waiting.
+
+The [browser checks](examples/react-quote/test.mjs) hold a request open, cancel it with Space and retry with Enter. They check the request count, preserved name and focus after a late reply. The [menu rules](spec/examples/menu-api.blastospec) cover the interaction. The [generated client](examples/react-quote/menu.ts) and HTTP routes stay unchanged. A cancellation stops the browser from waiting. The server may already have calculated the quote.
+
 ## Compare apple prices by weight
 
 The [pickup example](examples/calendar-money/README.md#find-the-price-per-kilogram) now divides USD 3.13 by 1.25 kg to get USD 2.50 per kg. The [decimal helper](examples/calendar-money/decimal.blasto) widens both operands before taking their magnitudes and rounds once, with ties away from zero. The [money helper](examples/calendar-money/money.blasto) keeps the currency and requires positive weight. The original ticket and packing fee stay the same.

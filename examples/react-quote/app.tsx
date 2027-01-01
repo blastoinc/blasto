@@ -1,4 +1,4 @@
-import { useRef, useState, type SubmitEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type SubmitEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createClient, HttpError, integerLimits, checkQueryText, type RequestFor, type ResponseFor } from './menu'
 
@@ -76,12 +76,29 @@ function FindDrink() {
 function Lunch() {
   const [state, setState] = useState<State>({ status: 'idle' })
   const active = useRef<AbortController | null>(null)
+  const getButton = useRef<HTMLButtonElement>(null)
+  const cancelButton = useRef<HTMLButtonElement>(null)
+  const moveFocus = useRef(false)
   const pending = state.status === 'pending'
+
+  // Wait for React to enable the next button before focusing it.
+  useLayoutEffect(() => {
+    if (!moveFocus.current) return
+    moveFocus.current = false
+    const button = pending ? cancelButton : getButton
+    button.current?.focus()
+  }, [pending])
+
+  function finish(next: State) {
+    // The guest may have moved on to the drink search.
+    moveFocus.current = document.activeElement === cancelButton.current
+    setState(next)
+  }
 
   function cancel() {
     active.current?.abort()
     active.current = null
-    setState({ status: 'cancelled' })
+    finish({ status: 'cancelled' })
   }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
@@ -105,13 +122,14 @@ function Lunch() {
     }
     const controller = new AbortController()
     active.current = controller
+    moveFocus.current = event.currentTarget.contains(document.activeElement)
     setState({ status: 'pending' })
     try {
       const result = await call('quote', request, controller.signal)
-      if (!controller.signal.aborted) setState({ status: 'ready', result })
+      if (!controller.signal.aborted) finish({ status: 'ready', result })
     } catch (error) {
       if (!controller.signal.aborted) {
-        setState({ status: 'error', message: failure(error, 'Quote unavailable. Try again.') })
+        finish({ status: 'error', message: failure(error, 'Quote unavailable. Try again.') })
       }
     } finally {
       if (active.current === controller) active.current = null
@@ -137,8 +155,8 @@ function Lunch() {
             <input name="name" placeholder="Guest" maxLength={40} autoComplete="off" />
           </label>
         </fieldset>
-        <button type="submit" disabled={pending}>Get quote</button>
-        {pending && <button type="button" onClick={cancel}>Cancel</button>}
+        <button ref={getButton} type="submit" disabled={pending}>Get quote</button>
+        {pending && <button ref={cancelButton} type="button" onClick={cancel}>Cancel</button>}
       </form>
       <section role="status" aria-live="polite">
         {state.status === 'idle' && 'Your quote will appear here.'}
