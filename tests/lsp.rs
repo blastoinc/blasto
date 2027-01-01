@@ -284,6 +284,9 @@ function main(): void {
         "price",
         "function",
         "Order",
+        "Set.isSubsetOf",
+        "Set.isSupersetOf",
+        "Set.isDisjointFrom",
         "Math.max",
         "console.log",
     ] {
@@ -3926,6 +3929,8 @@ function main(): void {
     const seen = new Set<u32>();
     seen.add(1);
     seen.delete(2);
+    const needed = new Set<u32>();
+    console.log(needed.isSubsetOf(seen), seen.isSupersetOf(needed), seen.isDisjointFrom(needed));
     seen.clear();
     let totals: u32[] = [];
     if (totals.tryPush(2)) { console.log(totals.length); } else { console.log("Full"); }
@@ -3953,7 +3958,15 @@ function main(): void {
         uri,
         text,
         "seen",
-        &["seen =", "seen.add", "seen.delete", "seen.clear"],
+        &[
+            "seen =",
+            "seen.add",
+            "seen.delete",
+            "seen),",
+            "seen.isSupersetOf",
+            "seen.isDisjointFrom",
+            "seen.clear",
+        ],
         true,
     );
     check_local(

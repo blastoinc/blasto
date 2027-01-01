@@ -32,6 +32,9 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `Set.add`: Add a value. A value already there changes nothing. Example: `const seen = new Set<string>(); seen.add("Tea");`
 - `Set.delete`: Remove a value. The result says whether it was there. Example: `const seen = new Set(["Tea", "Milk"]); seen.delete("Tea");`
 - `Set.has`: Check for a value. Example: `new Set(["Tea", "Milk"]).has("Tea")`
+- `Set.isDisjointFrom`: Return true if the two sets have no value in common. Example: `new Set(["Water", "Tea"]).isDisjointFrom(new Set(["Tea"]))`
+- `Set.isSubsetOf`: Return true if every value in this set is in the other set. Example: `new Set(["Water"]).isSubsetOf(new Set(["Apple", "Water"]))`
+- `Set.isSupersetOf`: Return true if this set contains every value in the other set. Example: `new Set(["Apple", "Water"]).isSupersetOf(new Set(["Water"]))`
 - `Set.size`: Count the values. `.length` gives the same number. Example: `new Set(["Tea", "Milk"]).size`
 - `Set.values`: Copy the values into an array in sorted order. Example: `new Set(["Tea", "Milk"]).values().join(", ")`
 - `array.all`: The same check as every. Example: `[1, 2, 3].all(n => n > 0)`

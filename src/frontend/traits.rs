@@ -120,10 +120,12 @@ impl<'a> Parser<'a> {
                 return self.error("declare one to eight methods in a trait");
             }
             let method = self.name()?;
-            // A bound call resolves before collection methods. Keep existing
-            // traits that used clear before Map and Set gained that statement.
+            // Bound calls resolve first. Keep existing traits that used these
+            // names before the collection methods were added.
             if crate::builtins::is_method(method)
-                || (method != "clear" && super::collections::is_collection_method(method))
+                || (method != "clear"
+                    && super::collections::set_comparison(method).is_none()
+                    && super::collections::is_collection_method(method))
             {
                 return self.error(format!(
                     "choose a method name other than the built-in `{method}`"

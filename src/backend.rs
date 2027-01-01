@@ -460,6 +460,15 @@ fn source_column(source: &str, rust: &str, column: usize) -> Option<usize> {
 // Keep the compiler's type information without rustc's repeated labels or
 // implementation details of operations performed by generated helpers.
 fn compiler_message(message: &str) -> String {
+    // A Set comparison borrows the second input. Keep Rust references and
+    // fixed-array spellings out of the diagnostic for a non-Set argument.
+    if message.starts_with("error[E0308]: mismatched types: expected `&BlastoSet<") {
+        if let Some((expected, found)) = message.split_once("`, found `&") {
+            if !found.starts_with("BlastoSet<") {
+                return source_names(&format!("{expected}`"));
+            }
+        }
+    }
     if let Some(rest) =
         message.strip_prefix("error[E0277]: expected an interface with a required field named ")
     {
@@ -483,6 +492,18 @@ fn compiler_message(message: &str) -> String {
             ("size", "`.size` requires a Map or a Set"),
             ("get", "`.get()` requires a Map"),
             ("has", "`.has()` requires a Map or a Set"),
+            (
+                "is_subset",
+                "`.isSubsetOf()` requires two Sets of the same type",
+            ),
+            (
+                "is_superset",
+                "`.isSupersetOf()` requires two Sets of the same type",
+            ),
+            (
+                "is_disjoint",
+                "`.isDisjointFrom()` requires two Sets of the same type",
+            ),
             ("delete", "`.delete()` requires a Map or a Set"),
             ("clear", "`.clear()` requires a Map or a Set"),
             ("reset_list", "`.length = 0` requires a local growable list"),

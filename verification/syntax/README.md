@@ -8,6 +8,8 @@ Use the source build below for [sharing a public calculation](../../docs/languag
 
 ## What the examples protect
 
+The [packing example](../../examples/pack-a-bag.blasto) checks required items and items to leave out. The set cases cover both directions, overlap, duplicates and empty sets. Reject missing and extra arguments, a list, a map and different item types.
+
 The [next shift](../../examples/next-shift.blasto) starts with fresh orders and guests in the source preview after 0.8.0. Reject a key passed to `.clear()`, using its result, calling it on a list or changing a helper input.
 
 The [afternoon session](../../examples/new-session.blasto) empties a local growable list with `waiting.length = 0;`. Check an empty reset, an independent copy and a nested list. Reject other lengths, expressions, fixed arrays, helper inputs and a reset during iteration.

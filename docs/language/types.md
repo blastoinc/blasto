@@ -243,6 +243,35 @@ Use `entries()` directly in the loop with a named map.
 
 Write `.clear()` on a named local map or set as a statement with no arguments. It gives no value. Clearing an empty collection is fine. To keep the old entries, make an independent copy with `let saved = orders;` before clearing.
 
+### Check what is in a bag
+
+**Source preview after 0.8.0.** A bag needs water and can have an apple. Leave out tea. The first two checks ask the same question from opposite sides. The last one checks that nothing on the avoid list made it into the bag.
+
+```blasto
+function main(): void {
+    const needs = new Set(["Water"]);
+    const bag = new Set(["Apple", "Water"]);
+    const skip = new Set(["Tea"]);
+    console.log(needs.isSubsetOf(bag));
+    console.log(bag.isSupersetOf(needs));
+    console.log(bag.isDisjointFrom(skip));
+}
+```
+
+```output
+true
+true
+true
+```
+
+- `a.isSubsetOf(b)` checks whether every value in `a` is in `b`.
+- `a.isSupersetOf(b)` checks whether every value in `b` is in `a`.
+- `a.isDisjointFrom(b)` checks whether the two sets have no value in common.
+
+Use two sets with the same item type. Each call returns a Boolean and leaves both sets alone. An empty set is a subset of every set and shares no values with any set. Repeated items count once. Use a list or a map of counts if you need two bottles of water.
+
+The [packing example](../../examples/pack-a-bag.blasto) takes three lists, makes sets and combines the checks. Try removing the water or adding tea. Either change makes the answer `false`.
+
 ## Choose between records with a union
 
 **Source preview after 0.8.0.** A shop can take cash or a card. Both payments store a price in cents. A record union keeps track of which payment the customer chose, even when both records have the same fields.
