@@ -1,0 +1,33 @@
+interface PricedOrder {
+    prices: u32[];
+}
+
+interface Pickup {
+    prices: u32[];
+    counter: string;
+}
+
+interface Delivery {
+    prices: u32[];
+    street: string;
+}
+
+/// Add the item prices in cents for either kind of order.
+function subtotal<T extends PricedOrder>(order: T): u32 {
+    const prices = order.prices;
+    let total = u32(0);
+    for (const price of prices) {
+        total += price;
+    }
+    return total;
+}
+
+test(subtotal({ prices: [125, 250], counter: "A" }) === 375);
+test(subtotal({ prices: [200, 50], street: "Oak" }) === 250);
+
+function main(): void {
+    const pickup: Pickup = { prices: [125, 250], counter: "A" };
+    const delivery: Delivery = { prices: [200, 50], street: "Oak" };
+    console.log(subtotal(pickup));
+    console.log(subtotal(delivery));
+}

@@ -245,10 +245,11 @@ impl<'a> Parser<'a> {
                         || !record.optional.is_empty()
                         || !record.nullable.is_empty()
                         || record.fields.iter().any(|(field, ty)| {
-                            !scalar_type(ty) || matches!(field.as_str(), "length" | "size")
+                            !super::scalar_or_list(ty)
+                                || matches!(field.as_str(), "length" | "size")
                         })
                     {
-                        return self.error("use a plain interface with required scalar fields other than length and size after `extends`");
+                        return self.error("use a plain interface with required scalar fields or lists of scalars after `extends`. Avoid fields named length and size");
                     }
                 }
                 if contract.is_none() {

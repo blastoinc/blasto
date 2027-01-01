@@ -1,7 +1,7 @@
 //! A private trait is a compile-time contract, never a stored value.
 //! Methods use ordinary checked helpers so coverage and loop limits still apply.
 use super::{
-    public_type, rust_helper, rust_type, scalar_type, Mode, Parsed, Parser, Place, Translation,
+    public_type, rust_helper, rust_type, scalar_or_list, Mode, Parsed, Parser, Place, Translation,
 };
 
 #[derive(Debug)]
@@ -22,10 +22,6 @@ pub(crate) struct Method {
     pub calls: Vec<usize>,
     inputs: Vec<(String, String)>,
     result: String,
-}
-
-pub(super) fn method_type(ty: &str) -> bool {
-    scalar_type(ty.strip_suffix("[]").unwrap_or(ty))
 }
 
 impl Method {
@@ -150,12 +146,12 @@ impl<'a> Parser<'a> {
                 return self.error(format!("duplicate method `{method}` in `{name}`"));
             }
             let (names, types) = self.named_parameters("trait method")?;
-            if !types.iter().all(|ty| method_type(ty)) {
+            if !types.iter().all(|ty| scalar_or_list(ty)) {
                 return self.error("a trait method takes scalar values or lists of scalar values");
             }
             self.expect(":")?;
             let ty = self.ty(Place::Item)?;
-            if !method_type(&ty) {
+            if !scalar_or_list(&ty) {
                 return self
                     .error("a trait method must return a scalar value or a list of scalar values");
             }

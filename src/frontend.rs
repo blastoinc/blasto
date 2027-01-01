@@ -1095,6 +1095,10 @@ fn scalar_type(ty: &str) -> bool {
     matches!(ty, "str" | "bool" | "string" | "boolean" | "float") || INTEGERS.contains(&ty)
 }
 
+fn scalar_or_list(ty: &str) -> bool {
+    scalar_type(ty.strip_suffix("[]").unwrap_or(ty))
+}
+
 struct Parameter<'a> {
     name: &'a str,
     line: usize,
@@ -1980,7 +1984,7 @@ impl<'a> Parser<'a> {
                                 .iter()
                                 .all(|p| p.callback.is_none() && scalar_type(&p.ty))
                             && returned_function.is_none()
-                            && traits::method_type(&ty))
+                            && scalar_or_list(&ty))
                         .then(|| {
                             (
                                 params.iter().map(Parameter::label).collect(),

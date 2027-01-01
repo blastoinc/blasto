@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 195,
+  "revision": 196,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -188,7 +188,7 @@
     },
     {
       "id": "type.generics",
-      "rule": "After 0.6.0, main has type parameters on helpers and interfaces, as in function first<T>(items: T[], other: T): T and interface Box<T> { value: T; }. Each starts with an uppercase letter and must be used in the signature or a field. A call infers its types or names them, as in identity<string>(\"hi\"). A type parameter stands for any value, including a list, map or set. Code can copy it, compare it with ===, store it and write it as JSON. After 0.8.0 a helper can require fields with <T extends Priced>. Priced must be a visible interface without type parameters. Its fields must be required, non-null scalar values with names other than length and size. A record satisfies it when it has all those required fields with the same types. The helper may read those fields and return the original type.",
+      "rule": "After 0.6.0, main has type parameters on helpers and interfaces, as in function first<T>(items: T[], other: T): T and interface Box<T> { value: T; }. Each starts with an uppercase letter and must be used in the signature or a field. A call infers its types or names them, as in identity<string>(\"hi\"). A type parameter stands for any value, including a list, map or set. Code can copy it, compare it with ===, store it and write it as JSON. After 0.8.0 a helper can require fields with <T extends Priced>. Priced must be a visible interface without type parameters. Its fields must be required and non-null with names other than length and size. Each field is a scalar or a one-dimensional list of scalars. A record satisfies it when it has all those required fields with the same types. The helper may read those fields and return the original type.",
       "severity": "must"
     },
     {
@@ -877,7 +877,7 @@
     },
     {
       "id": "cli.lsp-interface-bounds",
-      "rule": "After 0.8.0, for T extends Priced, offer the required scalar fields of the visible Priced interface on a parameter of type T. Follow a named list of T into a loop, entries value, single item callback, indexed local or successful lookup. Show the field type on hover and navigate to the field in the bound interface. Prefer open edits to a local or imported interface. Replace just the field name using UTF-16 positions. Respect shadowing. Skip unbound type parameters, generic interfaces, optional or nullable fields, non-scalar fields and interfaces with length or size fields. Do not infer extra fields from calls or transfer a trait method to a list item.",
+      "rule": "After 0.8.0, for T extends Priced, offer the required fields of the visible Priced interface, including one-dimensional lists of scalars, on a parameter of type T. Follow a named list of T into a loop, entries value, single item callback, indexed local or successful lookup. Show the field type on hover and navigate to the field in the bound interface. Prefer open edits to a local or imported interface. Replace just the field name using UTF-16 positions. Respect shadowing. Skip unbound type parameters, generic interfaces, optional or nullable fields, nested lists, fields other than scalars or lists of scalars and interfaces with length or size fields. Do not infer extra fields from calls or transfer a trait method to a list item.",
       "severity": "must"
     },
     {
