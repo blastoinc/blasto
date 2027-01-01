@@ -122,10 +122,12 @@ Use the same nonempty `name` and form for each choice. A button linked with the 
 
 Select **Market** and **Pier** to see **Market → Pier**. The stops follow the order of the options, even when you choose the pier first. Clear the selection to see **No stops**. **Start over** restores **Market**.
 
-A menu with `multiple` supplies a list of strings to the [itinerary helper](example/booking.blasto). Each change makes a fresh list of selected option values, including repeated values. An empty list is allowed unless the control is required.
+A menu with `multiple` supplies a list of strings to the [itinerary helper](example/booking.blasto). Each change makes a fresh list of enabled selections in menu order, including repeated values and empty strings.
+
+If the pier closes while it is selected, disable its option and call `binding.refresh()`. The route now shows **Market**. A disabled option group also leaves out all of its stops. Disabling the menu or its fieldset gives an empty list. If the menu is required and no enabled selection remains, the page skips the calculation and shows **Check your stops.**
 
 ```ts
-bindOutput({
+const binding = bindOutput({
   calculate: tour.itinerary,
   inputs: [{ kind: 'selected', id: 'stops' }],
   output: 'route',
@@ -202,7 +204,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 
