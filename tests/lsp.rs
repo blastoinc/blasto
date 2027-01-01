@@ -6345,3 +6345,107 @@ async function main(): Promise<void> {
         Value::Null
     );
 }
+
+#[test]
+fn signature_help_uses_the_imported_library_name_and_alias() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///menu.blasto";
+    let text = r#"import { extension, join as menuPath } from "blasto:path";
+function main(): void {
+    console.log(extension(menuPath("🍵, café", "menu.txt")));
+}"#;
+    open_program(&mut server, uri, text);
+    let inner = hint(&mut server, uri, text, r#""🍵, café", "#);
+    assert_eq!(
+        inner,
+        json!({
+            "activeSignature":0, "activeParameter":1, "signatures":[{
+                "label":"menuPath(base: string, child: string): string",
+                "parameters":[{"label":"base: string"},{"label":"child: string"}]
+            }]
+        })
+    );
+    let outer = hint(&mut server, uri, text, r#""menu.txt")"#);
+    assert_eq!(outer["activeParameter"], 0);
+    assert_eq!(
+        outer["signatures"][0]["label"],
+        "extension(path: string): string"
+    );
+    let unfinished = text.split_once(r#""menu.txt""#).unwrap().0;
+    server.diagnostics(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":uri,"version":2},
+        "contentChanges":[{"text":unfinished}]}),
+    );
+    assert_eq!(hint(&mut server, uri, unfinished, unfinished), inner);
+}
+
+#[test]
+fn signature_help_distinguishes_omitted_library_values_from_options() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///orders.blasto";
+    let text = r#"import { command } from "blasto:redis";
+function main(): void {
+    console.log(command("HVALS", ["bakery"]));
+    console.log(command("PING", { base64: true }));
+    console.log(command("GETRANGE", ["a", 0, 99], { base64: true }));
+}"#;
+    open_program(&mut server, uri, text);
+    let normal = hint(&mut server, uri, text, r#""HVALS", "#);
+    assert_eq!(
+        normal["signatures"][0]["label"],
+        "command(name: string, values?: list | string): string"
+    );
+    assert_eq!(
+        normal["signatures"][0]["parameters"][1]["label"],
+        "values?: list | string"
+    );
+    for (marker, index) in [(r#""PING", { "#, 1), ("99], { ", 2)] {
+        let result = hint(&mut server, uri, text, marker);
+        assert_eq!(result["activeParameter"], index, "{marker}");
+        assert_eq!(
+            result["signatures"][0]["parameters"][index]["label"],
+            "{ options }"
+        );
+    }
+}
+
+#[test]
+fn signature_help_rejects_unavailable_library_calls_and_out_of_range_inputs() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///lookup.blasto";
+    let text = r#"import { join as build } from "blasto:path";
+import { version } from "blasto:memcached";
+function show(build: (n: u32) => u32): void { build(1); }
+function main(): void {
+    version();
+    join("a", "b");
+    items.build("c");
+    build("a", "b", "c");
+    build("a", "b", { other: 1 });
+    build("a", { other: 2 });
+    const build = (n: u32) => n;
+    build(3);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    let empty = hint(&mut server, uri, text, "version(");
+    assert_eq!(empty["signatures"][0]["label"], "version(): string");
+    assert_eq!(empty["signatures"][0]["parameters"], json!([]));
+    for site in [
+        "build(1",
+        "join(",
+        "items.build(",
+        r#""b", "c"#,
+        "other: 1",
+        "other: 2",
+        "build(3",
+    ] {
+        assert_eq!(hint(&mut server, uri, text, site), Value::Null, "{site}");
+    }
+}

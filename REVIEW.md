@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the next input visible after renaming a library call
+
+In [the menu example](examples/docs/path.blasto), both `join` and its alias `menuPath` need a child path after the folder. The [editor](src/lsp/symbols/signatures.rs) looks up the original function in the imported module and shows its inputs under the name the caller typed. It reads the local catalog without running the function.
+
+The [protocol tests](tests/lsp.rs) cover hidden names, missing values, calls without inputs and [options](docs/language/cli.md#check-a-library-input) in place of omitted arguments. A separate catalog check matched 1,753 positions under each set of names across 955 functions. The [VS Code test](tests/vscode-host.cjs) checks the path before and after an unsaved rename and the optional input of the bakery command. The hint groups options together. It does not list their fields.
+
 ## Show the current input in a nested call
 
 In the [bakery](examples/jobs/bakery.blasto), the editor used to answer a request for parameter hints with `Method not found`. The [server](src/lsp/symbols/signatures.rs) now shows `due: u64` inside `extend(job, now)` and returns to `job: Job` in `replace` after the inner call closes.

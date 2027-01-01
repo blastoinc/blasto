@@ -1,14 +1,21 @@
 //! Locate a call even when its closing parenthesis has not been typed yet.
 use super::{declarations, fields, identifier, local_file, tokens, Declaration, Token};
-use crate::{frontend, modules};
+use crate::{frontend, modules, stdlib};
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+struct Call {
+    name: usize,
+    active: usize,
+    argument_start: usize,
+}
+
 // Walk back from the caret. Delimiters before an unfinished call need not
 // balance. A comma inside a closed pair belongs to that pair alone.
-fn call(words: &[Token<'_>]) -> Option<(usize, usize)> {
+fn call(words: &[Token<'_>]) -> Option<Call> {
     let mut closing = Vec::new();
     let mut argument = 0;
+    let mut argument_start = None;
     let mut i = words.len();
     while i > 0 {
         i -= 1;
@@ -21,6 +28,7 @@ fn call(words: &[Token<'_>]) -> Option<(usize, usize)> {
             "[" => "]",
             "{" => "}",
             "," if closing.is_empty() => {
+                argument_start.get_or_insert(i + 1);
                 argument += 1;
                 continue;
             }
@@ -34,9 +42,11 @@ fn call(words: &[Token<'_>]) -> Option<(usize, usize)> {
         if expected != ")" {
             if closed.is_none() {
                 argument = 0;
+                argument_start = None;
             }
             continue;
         }
+        let open = i;
         // Skip the commas in explicit type arguments, even in a closed call.
         if i > 0 && words[i - 1].text == ">" {
             let mut depth = 1;
@@ -61,12 +71,17 @@ fn call(words: &[Token<'_>]) -> Option<(usize, usize)> {
         let name = i.checked_sub(1)?;
         if !words[name].text.starts_with(identifier) {
             argument = 0;
+            argument_start = None;
             continue;
         }
         if name > 0 && matches!(words[name - 1].text, "." | "function" | "@") {
             return None;
         }
-        return Some((name, argument));
+        return Some(Call {
+            name,
+            active: argument,
+            argument_start: argument_start.unwrap_or(open + 1),
+        });
     }
     None
 }
@@ -113,14 +128,66 @@ fn signature(
     if matches.next().is_some() || d.kind != 3 || (imported && !d.exported) {
         return None;
     }
-    let params = parameters(d.signature)?;
+    response(d.signature, parameters(d.signature)?, active)
+}
+
+fn response(label: &str, params: Vec<Value>, active: usize) -> Option<Value> {
     if active >= params.len() && !(active == 0 && params.is_empty()) {
         return None;
     }
     Some(json!({
-        "signatures":[{"label":d.signature,"parameters":params}],
+        "signatures":[{"label":label,"parameters":params}],
         "activeSignature":0, "activeParameter":active
     }))
+}
+
+// Use the same positional inputs as doc --stdlib. An options object
+// can take the place of the remaining optional arguments.
+fn library_hint(
+    import: &frontend::Import,
+    name: &str,
+    active: usize,
+    options: bool,
+) -> Option<Value> {
+    let original = import.aliases.get(name).map_or(name, String::as_str);
+    let module = super::module(&import.path)?;
+    let entry = module["functions"]
+        .as_array()?
+        .iter()
+        .find(|f| f["name"] == original)?;
+    let mut inputs: Vec<_> = entry["inputs"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    if options {
+        let module = stdlib::module(&import.path)?;
+        let function = module.function(original)?;
+        if function
+            .inputs
+            .get(active..)?
+            .iter()
+            .any(|input| input.default().is_none())
+        {
+            return None;
+        }
+        let accepts = module.options_for(function).iter().any(|option| {
+            let only = option.kind.only();
+            only.is_empty() || only.contains(&original)
+        });
+        if !accepts {
+            return None;
+        }
+        inputs.truncate(active);
+        inputs.push("{ options }");
+    }
+    let label = format!(
+        "{name}({}): {}",
+        inputs.join(", "),
+        entry["result"].as_str()?
+    );
+    let params = inputs.iter().map(|input| json!({"label":input})).collect();
+    response(&label, params, active)
 }
 
 pub(super) fn help(
@@ -134,7 +201,11 @@ pub(super) fn help(
     }
     let words = super::tokenize(source, true);
     let end = words.partition_point(|w| w.end() <= offset);
-    let (index, active) = call(&words[..end])?;
+    let Call {
+        name: index,
+        active,
+        argument_start,
+    } = call(&words[..end])?;
     let name = words[index].text;
     let prior = &words[..index];
     if let Some(start) = prior.iter().rposition(|w| w.text == "function") {
@@ -154,11 +225,12 @@ pub(super) fn help(
     let decls = declarations(source, &words);
     let imports = frontend::imports(source).ok()?;
     if let Some(import) = imports.iter().find(|i| i.names.iter().any(|n| n == name)) {
-        if import.rust.is_some()
-            || super::module(&import.path).is_some()
-            || decls.iter().any(|d| d.name.text == name)
-        {
+        if import.rust.is_some() || decls.iter().any(|d| d.name.text == name) {
             return None;
+        }
+        if import.path.starts_with(stdlib::PREFIX) {
+            let options = words.get(argument_start).is_some_and(|w| w.text == "{");
+            return library_hint(import, name, active, options);
         }
         let (_, other) = local_file(uri, &import.path, documents, true)?;
         if other.len() > modules::MAX_FILE as usize {
