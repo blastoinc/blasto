@@ -31,6 +31,8 @@ Add one notebook and two rolls of tape. Reload the same tab before placing the o
 
 The [browser](client.js) saves only the three quantities for a draft. It reads stock again and uses the current prices. An invalid draft opens as an empty cart. If a change cannot be saved, keep the page open. Closing the tab can lose a draft. Duplicating a tab can copy its starting list.
 
+If the [pricing rules](shop.blasto), stock or receipt stop downloading, the shop offers **Try again**. Each download has eight seconds, including the response body. A background tab may take longer. Retrying reads the data again and keeps your saved cart. It sends no order.
+
 A pending order takes priority over a draft. Use **Retry same order** to check the original order. A successful checkout clears the draft. If you open an older receipt while shopping, **Shop again** returns to the unfinished cart.
 
 ## Follow an order
@@ -63,6 +65,6 @@ npx playwright install chromium firefox webkit
 BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
 ```
 
-Each browser opens a desktop and a phone-sized page. The test interrupts the rules download, loses a confirmation after the order is saved and interrupts the stock check after a reload. It recovers the same pending order, reopens the receipt after two failed reads and checks a stale cart. The phone-sized page uses simulated touch. The tests leave the demo database untouched.
+Each browser opens a desktop and a phone-sized page. The test interrupts the rules download, holds a second download open while a $39.75 draft is waiting, loses a confirmation after the order is saved and interrupts the stock check after a reload. It recovers the same pending order, reopens the receipt after two failed reads and checks a stale cart. The phone-sized page uses simulated touch. The tests leave the demo database untouched.
 
 The [draft checks](browser.mjs) reload before checkout, after a stock rejection and after removing the last item. They also try damaged data, an extra price field, an impossible quantity and a failed storage write.

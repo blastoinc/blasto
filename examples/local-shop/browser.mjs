@@ -64,6 +64,18 @@ async function checkShop(t, engine) {
   await button(desktop, 'Remove one Paper tape').click()
   assert.equal(await desktop.locator('#total').textContent(), '$39.75')
 
+  // Hold the rules download open until the shop offers a retry. Only the
+  // retry gets a copy of the program. The draft must survive both reads.
+  let held
+  await desktop.route('**/kit/program.wasm', route => { held = route }, { times: 1 })
+  await desktop.reload()
+  await retryRead(desktop)
+  await held.abort()
+  await desktop.locator('#sum').waitFor()
+  assert.equal(await desktop.locator('#shelf h3').count(), 3)
+  assert.equal(await desktop.locator('#total').textContent(), '$39.75')
+  assert.equal(orders, 0)
+
   // Recover an editable draft even if the first stock read fails.
   await desktop.route('**/api/stock', route => route.abort(), { times: 1 })
   await desktop.reload()
