@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -567,6 +568,94 @@ test('the booking pool lists the morning in time order', () => temporary(async p
   } finally {
     await pool.close()
   }
+}))
+
+test('both callers wait for active writes when the pool closes', () => temporary(async path => {
+  const pool = await openPool(path)
+  const lock = new DatabaseSync(path)
+  const row = { slot: 1, guest: 'Maya', people: 1, blocks: 2, createdAt: '2026-01-03' }
+  try {
+    lock.exec('BEGIN IMMEDIATE')
+    const first = pool.run({ type: 'book', row, requestId: 'morning' })
+    const second = pool.run({ type: 'book', row: { ...row, slot: 2 }, requestId: 'noon' })
+    const waiting = pool.run({ type: 'list' })
+    const stopped = pool.close()
+    const again = pool.close()
+    assert.deepEqual(await waiting, { unavailable: true })
+    assert.deepEqual(await pool.run({ type: 'list' }), { unavailable: true })
+    lock.exec('ROLLBACK')
+    await again
+    assert.equal(lock.prepare('SELECT count(*) AS n FROM receipts').get()?.n, 2)
+    await stopped
+    for (const result of await Promise.all([first, second])) {
+      assert.ok('receipt' in result && result.created)
+    }
+  } finally {
+    lock.close()
+    await pool.close()
+  }
+
+  const reopened = await openPool(path)
+  try {
+    const retry = await reopened.run({ type: 'book', row, requestId: 'morning' })
+    assert.ok('receipt' in retry && !retry.created)
+  } finally {
+    await reopened.close()
+  }
+}))
+
+test('a worker exiting without a reply during close settles its job', () => temporary(async path => {
+  const worker = once(process, 'worker')
+  const pool = await openPool(path)
+  const [first] = await worker
+  // Stop the first connection before it reads the next message.
+  void first.terminate()
+  const lost = pool.run({ type: 'list' })
+  const other = pool.run({ type: 'list' })
+  await pool.close()
+  assert.deepEqual(await lost, { unavailable: true })
+  assert.deepEqual(await other, { rows: [] })
+}))
+
+test('an unexpected exit stops the pool and releases queued jobs', () => temporary(async path => {
+  const worker = once(process, 'worker')
+  const pool = await openPool(path)
+  const [first] = await worker
+  const lock = new DatabaseSync(path)
+  try {
+    lock.exec('BEGIN IMMEDIATE')
+    void first.terminate()
+    const lost = pool.run({ type: 'list' })
+    const active = pool.run({
+      type: 'book', row: { slot: 1, guest: 'Maya', people: 1, blocks: 2, createdAt: '2026-01-03' },
+    })
+    const waiting = pool.run({ type: 'list' })
+    assert.deepEqual(await lost, { unavailable: true })
+    assert.deepEqual(await waiting, { unavailable: true })
+    assert.deepEqual(await pool.run({ type: 'list' }), { unavailable: true })
+    lock.exec('ROLLBACK')
+    await pool.close()
+    await active
+  } finally {
+    lock.close()
+    await pool.close()
+  }
+}))
+
+test('a worker exiting before ready rejects startup', () => temporary(async path => {
+  process.once('worker', worker => { void worker.terminate() })
+  await assert.rejects(openPool(path), /exited before ready/)
+}))
+
+test('repeated studio shutdown waits for the database workers', () => temporary(async path => {
+  const worker = once(process, 'worker')
+  const studio = await openStudio(path)
+  const [first] = await worker
+  const closing = studio.close()
+  await studio.close()
+  const thread = first.threadId
+  await closing
+  assert.equal(thread, -1)
 }))
 
 test('two occupied connections admit eight waiting jobs and recover from contention', () => temporary(async path => {

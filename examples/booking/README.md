@@ -128,6 +128,26 @@ The server limits connections to 32 and booking bodies to 512 bytes.
 These limits suit a local exercise. The sample has no access control,
 multi-day schedule or cancellation flow.
 
+### Close the workshop
+
+If Maya and Owen are booking different tables when the workshop closes,
+both active writes can finish. Even if two callers ask the [server](server.mts)
+to close, both wait for the HTTP server and both database workers to stop.
+
+When closing the [pool](pool.mts) directly, new jobs and jobs still waiting
+in line get an unavailable result. The HTTP API reports that result as 503.
+If a worker exits before it is ready, startup fails. An unexpected exit
+stops the pool. Reopen the studio to start a new pool.
+
+A worker can stop after saving a booking but before sending the reply.
+An unavailable result alone cannot tell you whether the table was saved.
+[Retry with the original request ID](#retry-from-a-client) to check.
+The pool never repeats a write on its own.
+
+The [tests](test.mts) hold a SQLite write lock while two callers close
+the pool, then release the lock and check both receipts. They also stop
+a worker before startup finishes and while the pool is closing.
+
 ### Retry from a client
 
 Keep the same `Idempotency-Key` and send the same three values to

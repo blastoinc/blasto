@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Wait for both pottery bookings on shutdown
+
+The second call to close the [booking pool](examples/booking/pool.mts) returned with neither receipt saved. When a worker exited before startup or during shutdown, a caller could wait forever. The [server](examples/booking/server.mts) and pool now share each shutdown among their callers. The pool tracks worker exits from startup and reports an unanswered job as unavailable. An interrupted write might already have committed. [Retry with the same ID](examples/booking/README.md#retry-from-a-client) to recover a saved confirmation.
+
+The [tests](examples/booking/test.mts) checked two active writes, queued jobs, a restart and workers that stopped early. In 36 [shutdown and startup checks](examples/booking/README.md#close-the-workshop) on each of Node 24.15.0 and 24.22.3, all 96 close calls per version waited for both workers. All 36 confirmed bookings per version matched their SQLite receipts. The [rules](spec/examples/studio-booking.blastospec) cover the local workshop. Power loss and remote databases still need separate checks.
+
 ## Keep the dinner choice during a price edit
 
 Saving [the menu](examples/expo/menu.blasto) used to leave six guests tomorrow at $600. A manual rebuild then reset the screen to two guests tonight at $198. The [optional watcher](examples/expo/README.md#change-a-price-while-the-menu-is-open) now tests and runs one copy of the file before replacing the local menu. Keeping the [screen](examples/expo/Restaurant.js) separate from app registration lets Fast Refresh preserve the [selection](examples/expo/preview.mjs).
