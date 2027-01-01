@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the previous drink out of a reset form
+
+The [form adapter](tools/browser-dom/index.mjs) waits for the reset decision before using a pending reply or calling a helper with a file that has just finished loading. It checks again for a newer request or disposal. A [cancelled reset](tools/browser-dom/README.md#stop-an-earlier-request) leaves the current request in place.
+
+Before the change the [browser check](tools/browser-dom/test.mjs) read Coffee from the output when the field had already returned to tea. A guest list finishing in another form even called the helper twice, once for coffee and once for tea. Chromium, Firefox and WebKit now keep the starting text until the tea calculation runs. Only tea reaches the helper in the guest list test. Both bindings ignore the previous success or failure and preserve it on a cancelled reset. These [form rules](spec/examples/tour-form.blastospec) cover the output value. The check does not measure what was painted on screen.
+
 ## Stop a tea answer at the first conflicting line
 
 The [Ollama example](examples/streaming/ollama.mjs) checks the stop reason before passing each piece to the [draft reader](tools/async-js/README.md#read-strings-from-an-npm-package). A line that says the answer is still growing cannot also give a reason for stopping. The [card rules](examples/streaming/card.blastospec) still allow a final line with text.

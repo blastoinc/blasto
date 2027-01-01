@@ -133,6 +133,7 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
   const composing = new Map()
   let commitTimer
   let latest
+  let pendingReset
 
   function begin(event) {
     // Block every way to read this binding before notifying abort listeners.
@@ -176,11 +177,19 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
     function run(args) {
       return cancellable ? calculate(request.signal, ...args) : calculate(...args)
     }
-    function show(value) {
+    function ifCurrent(action) {
       if (signal.aborted || request !== latest) return
-      const scalar = typeof value === 'string' || typeof value === 'boolean' ||
-        typeof value === 'bigint' || Number.isFinite(value)
-      result.value = scalar ? String(value) : invalid
+      // A reply can arrive before we know whether the reset was cancelled.
+      // Check again after the reset, including any newer reset in the meantime.
+      if (pendingReset?.request === request) return pendingReset.done.then(() => ifCurrent(action))
+      return action()
+    }
+    function show(value) {
+      ifCurrent(() => {
+        const scalar = typeof value === 'string' || typeof value === 'boolean' ||
+          typeof value === 'bigint' || Number.isFinite(value)
+        result.value = scalar ? String(value) : invalid
+      })
     }
 
     try {
@@ -196,11 +205,10 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
       if (fields.some(field => field.decode)) {
         show(pending)
         Promise.all(fields.map((field, i) => field.decode ? field.decode(args[i]) : args[i]))
-          .then(values => {
-            if (signal.aborted || request !== latest) return
+          .then(values => ifCurrent(() => {
             if (fields.some((field, i) => field.decode && !field.current(args[i]))) return invalid
             return run(values)
-          }).then(show, () => show(invalid))
+          })).then(show, () => show(invalid))
         return
       }
       const value = run(args)
@@ -238,13 +246,16 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
       // Only end compositions that this reset interrupted. Another form
       // can still be composing, or a new edit may start before this runs.
       const interrupted = Array.from(composing).filter(([target]) => target.form === form)
-      setTimeout(() => {
+      const done = new Promise(resolve => setTimeout(resolve, 0))
+      pendingReset = { request: latest, done }
+      done.then(() => {
+        if (pendingReset?.done === done) pendingReset = undefined
         if (signal.aborted || event.defaultPrevented) return
         for (const [target, start] of interrupted) {
           if (composing.get(target) === start) composing.delete(target)
         }
         refresh()
-      }, 0)
+      })
     }, { signal })
   }
   refresh()
