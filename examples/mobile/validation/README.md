@@ -2,7 +2,7 @@
 
 A 20% discount on 500 cents should leave **400 cents**. At 100% the answer should be **zero**. Each project runs 606 prices, rejects inputs outside the supported ranges and checks that a valid call still works. Both use the [same Blasto calculation](../../native/price.blasto).
 
-**Source preview after 0.8.0.** The JUnit and XCTest cases passed against Linux host libraries. All five Rust target archives were built and inspected. Android packaging and instrumentation, Xcode linking, simulators and physical devices still need validation.
+**Source preview after 0.8.0.** The JUnit and XCTest cases passed against Linux host libraries. All five Rust target archives were built and inspected. The NDK linked both Android libraries and the packaged Java class passed the Linux tests. Android instrumentation, Xcode linking, simulators and physical devices still need validation.
 
 ## Prepare a test project
 
@@ -62,4 +62,15 @@ python3 -I examples/mobile/validation/check.py --blasto target/release/blasto \
 
 This runs the actual generated Java test with JUnit and JNI checks, parses the Swift package manifest, and runs the generated XCTest using the host library and matching C module map. It does not execute Gradle or the Apple simulator.
 
-To inspect the static archives too, install both sets of Rust targets listed in the packaging prerequisites and put `llvm-objdump` on the path. Append `--archives` to the Linux check. It compares the headers, inspects the CPU formats and exported price symbols, and checks the ARM64 simulator marker. This step was checked with LLVM 17. Only the target runs above exercise the packaged libraries.
+To inspect the static archives too, install both sets of Rust targets listed in the packaging prerequisites and put `llvm-objdump` on the path. Append `--archives` to the Linux check. It compares the headers, inspects the CPU formats and exported price symbols, and checks the ARM64 simulator marker. This step was checked with LLVM 17. Only the target runs above execute the packaged native libraries.
+
+## Check the Android package on Linux
+
+To catch a missing Java class or a library in the wrong CPU folder before using an emulator, add `--android-aar` to the Linux check. Use the same host tools and the [Android packaging prerequisites](../README.md#build-an-android-library). This step needs the NDK and both Android Rust targets. You can also combine it with `--archives`.
+
+```sh
+python3 -I examples/mobile/validation/check.py --blasto target/release/blasto \
+  --junit "$JUNIT_JAR" --hamcrest "$HAMCREST_JAR" --android-aar
+```
+
+The [check](check.py) builds a fresh AAR and reads both JNI libraries back from the archive. It checks their CPUs, Android markers, dependencies, 16 KiB alignment and JNI export. It also checks that no debug sections remain. The check compiles and runs the 606 JUnit price cases with the archive’s `classes.jar` and the **Linux** JNI library. Use the [Android test](#android) above to run the packaged native code.

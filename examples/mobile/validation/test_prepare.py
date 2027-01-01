@@ -43,6 +43,25 @@ class Projects(unittest.TestCase):
         self.assertTrue((self.output / PROJECT["JAVA"] / "PriceBridgeTest.java").is_file())
         self.assertIn("libs/price.aar", (self.output / "build.gradle").read_text())
 
+    def test_check_reads_the_packaged_jar_and_checks_both_cpus(self):
+        check = runpy.run_path(str(HERE / "check.py"))
+        work = self.packages.root
+        package = work / "price.aar"
+        builder = check["BUILDER"]["check_android"].__globals__
+        with patch.dict(builder, read=self.packages.inspect), patch.object(sys, "stdout", io.StringIO()):
+            for abi in (None, "arm64-v8a", "x86_64"):
+                with zipfile.ZipFile(package, "w") as aar:
+                    aar.writestr("classes.jar", b"packaged jar")
+                    for name, machine in (("arm64-v8a", 183), ("x86_64", 62)):
+                        image = FIXTURES["elf"](0 if abi == name else machine)
+                        aar.writestr(f"jni/{name}/libblasto_price.so", image)
+                if abi is None:
+                    jar = check["android_jar"](work, package, work / "llvm-readelf")
+                    self.assertEqual(jar.read_bytes(), b"packaged jar")
+                else:
+                    with self.assertRaisesRegex(ValueError, "CPU"):
+                        check["android_jar"](work, package, work / "llvm-readelf")
+
     def test_ios(self):
         self.prepare("ios")
         self.assertTrue((self.output / "BlastoPrice.xcframework/Info.plist").is_file())

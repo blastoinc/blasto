@@ -87,7 +87,9 @@ def check_android(library, machine, readelf):
             and struct.unpack_from("<HH", prefix, 16) == (3, machine),
             f"Wrong shared library type or CPU in {library}")
     report = read(readelf, "--wide", "--notes", "--dynamic", "--dyn-syms",
-                  "--program-headers", library)
+                  "--program-headers", "--section-headers", library)
+    require(not re.search(r"\]\s+\.z?debug_\w+\s+", report),
+            "Unexpected debug sections in the Android release library")
     require(".note.android.ident" in report and "Android" in report,
             "Missing the NDK Android identification note")
     needed = set(re.findall(r"\(NEEDED\).*?\[([^\]]+)\]", report))
@@ -122,6 +124,7 @@ def android(compiler, work):
             # archive into this bridge so there is only one library to load.
             run(tools / "clang", f"--target={triple}{API}", "-std=c11", "-fPIC", "-shared",
                 "-O2", "-Wl,-z,defs,-z,max-page-size=16384,--exclude-libs,ALL",
+                "-Wl,--gc-sections,--strip-debug",
                 "-Wl,-soname,libblasto_price.so", "-iquote", work, "-iquote", archive.parent,
                 JVM / "price_jni.c", archive, "-lunwind", "-llog", "-ldl", "-lm", "-o", bridge)
             check_android(bridge, machine, tools / "llvm-readelf")

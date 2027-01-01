@@ -1,4 +1,4 @@
-"""Run the mobile test sources against real Linux libraries, without a mobile SDK."""
+"""Run the mobile test sources against real Linux libraries, optionally checking an Android build."""
 import argparse
 import json
 import os
@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from xml.etree import ElementTree
+import zipfile
 
 
 HERE = Path(__file__).resolve().parent
@@ -21,7 +22,20 @@ def run(*command):
     subprocess.run(command, check=True, timeout=120)
 
 
-def java_tests(work, kit, junit, hamcrest):
+def android_jar(work, package, readelf):
+    # Use the actual AAR contents, including the ABI paths Gradle will see.
+    jar = work / "classes.jar"
+    with zipfile.ZipFile(package) as aar:
+        jar.write_bytes(aar.read("classes.jar"))
+        for abi, (_, machine) in BUILDER["ANDROID"].items():
+            library = work / f"{abi}.so"
+            library.write_bytes(aar.read(f"jni/{abi}/libblasto_price.so"))
+            BUILDER["check_android"](library, machine, readelf)
+            print(abi, "packaged JNI library passed.", flush=True)
+    return jar
+
+
+def java_tests(work, kit, junit, hamcrest, android_cli):
     project = work / "android"
     package = PROJECT["stage"]("android", project)
     assert package == project / "libs/price.aar"
@@ -31,7 +45,14 @@ def java_tests(work, kit, junit, hamcrest):
     java = Path(os.environ["JAVA_HOME"]) / "bin/java"
     classes = work / "classes"
     classes.mkdir()
-    path = os.pathsep.join(str(p) for p in [kit / "price.jar", junit, hamcrest])
+    jar = kit / "price.jar"
+    if android_cli:
+        run(sys.executable, "-I", MOBILE / "package.py", "android", "--blasto", android_cli,
+            "--output", package)
+        tools, _ = BUILDER["android_tools"]()
+        jar = android_jar(work, package, tools / "llvm-readelf")
+        print("Testing the AAR Java class with the Linux JNI library.", flush=True)
+    path = os.pathsep.join(str(p) for p in [jar, junit, hamcrest])
     run(java, "-m", "jdk.compiler/com.sun.tools.javac.Main", "-source", "8", "-target", "8",
         "-Xlint:-options", "-classpath", path, "-d", classes, src / "PriceCheck.java",
         src / "PriceBridgeTest.java")
@@ -97,6 +118,8 @@ def main():
     parser.add_argument("--hamcrest", type=Path, required=True, help="local Hamcrest jar")
     parser.add_argument("--archives", action="store_true",
                         help="also inspect the five static archives with llvm-objdump")
+    parser.add_argument("--android-aar", action="store_true",
+                        help="build and check the Android AAR with the NDK, run its Java code on Linux")
     args = parser.parse_args()
     if sys.platform != "linux":
         parser.error("this host check uses the Linux JNI package")
@@ -105,7 +128,8 @@ def main():
         kit = work / "kit"
         run(sys.executable, "-I", MOBILE / "check.py", "--blasto", args.blasto.resolve(),
             "--output", kit)
-        java_tests(work, kit, args.junit.resolve(), args.hamcrest.resolve())
+        java_tests(work, kit, args.junit.resolve(), args.hamcrest.resolve(),
+                   args.blasto.resolve() if args.android_aar else None)
         swift_tests(work, kit)
         if args.archives:
             archive_tests(args.blasto.resolve(), work, kit)

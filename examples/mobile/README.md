@@ -2,7 +2,7 @@
 
 A 20% discount on 500 cents leaves **400 cents**. The [Blasto helper](../native/price.blasto) checks the inputs and rounds down to a whole cent. Both adapters pass signed 64-bit numbers across the [versioned C interface](../native/README.md#check-each-call), so an invalid input cannot wrap to a smaller price.
 
-**Source preview after 0.8.0.** The JVM package has run on Linux. The [mobile packaging script](package.py) has been checked with synthetic fixtures. The Android NDK and Xcode builds, emulators, simulators and physical devices have not been tested here.
+**Source preview after 0.8.0.** The [mobile packaging script](package.py) built an Android library for Arm64 and x86-64 with NDK r28c. Its Java class passed the [Linux checks](validation/README.md#check-the-android-package-on-linux). Running the Android app, building with Xcode and testing on devices remain open.
 
 ## Build and test the JVM package
 
@@ -56,6 +56,8 @@ python3 -I examples/mobile/package.py android --blasto target/release/blasto --o
 ```
 
 The script compiles the Java class and generates its JNI header. For each CPU it builds the Blasto static library and uses the NDK to link that library into the JNI bridge. The script checks Android identification, CPU, system dependencies, 16 KiB load alignment and the exported JNI method before writing the AAR.
+
+The release build leaves out unused code and source-level debug data. It keeps the symbol table and the JNI entry point. In one Linux build with Rust 1.93.1 and NDK r28c, the two-CPU AAR shrank from 2,982,841 to 381,200 bytes. This measures the library archive only. The size of an installed app depends on the app build and the device.
 
 The AAR includes `classes.jar`, the [shrinker rule](jvm/consumer-rules.pro), a manifest for API 24 or newer and one `libblasto_price.so` for each of `arm64-v8a` and `x86_64`. Copy it into your Android app's `libs` folder. In the app module's Kotlin Gradle file, add `implementation(files("libs/price.aar"))` inside `dependencies`. Use the Kotlin call above. Android loads the packaged library with `System.loadLibrary`. Leave out the Linux JVM libraries.
 

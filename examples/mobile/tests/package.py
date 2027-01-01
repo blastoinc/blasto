@@ -49,6 +49,7 @@ class Packages(unittest.TestCase):
         elif args[0] == self.root / "clang":
             triple = args[1].split("=")[1]
             self.assertIn("-Wl,-z,defs,-z,max-page-size=16384,--exclude-libs,ALL", args)
+            self.assertIn("-Wl,--gc-sections,--strip-debug", args)
             self.assertIn(BUILD["JVM"] / "price_jni.c", args)
             bridge = args[-1]
             self.assertIn(bridge.parent / "libblasto.a", args)
@@ -92,6 +93,7 @@ class Packages(unittest.TestCase):
 
     def inspect(self, *args):
         if args[0] == self.root / "llvm-readelf":
+            self.assertIn("--section-headers", args)
             return self.report
         self.assertEqual(args[0], "xcrun")
         if args[1] == "lipo":
@@ -134,6 +136,13 @@ class Packages(unittest.TestCase):
         image.write_bytes(elf(62))
         with self.assertRaisesRegex(ValueError, "CPU"):
             MODULE["check_android"](image, 183, "unused")
+
+    def test_android_release_rejects_debug_data(self):
+        output = self.root / "price.aar"
+        self.report += "  [24] .debug_info PROGBITS 0000000000000000 0e583f 0f3cc8 00 0 0 1\n"
+        with self.assertRaisesRegex(SystemExit, "debug"):
+            self.package("android", output)
+        self.assertEqual(list(self.root.iterdir()), [])
 
     def test_device_and_simulator_are_separate(self):
         output = self.root / "BlastoPrice.xcframework"
