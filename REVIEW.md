@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Confirm the table the guest booked
+
+If a database trigger changed Maya to Owen while saving a reservation, the [studio](examples/booking/README.md#check-the-booking-before-replying) still confirmed Maya. The [worker](examples/booking/worker.mts) now checks all five fields in SQLite after the booking and any receipt insert. Both writes roll back on a mismatch. A losing claim rolls back too.
+
+Both [regression tests](examples/booking/test.mts) first returned 201 for changed bookings. On Node 24.15.0 and 24.22.3, a separate test changed or removed the row in 22 cases per version. Another 28 cases per version used columns that ignore case or trailing spaces. Every changed booking returned 503, left no receipt and allowed another attempt. Chromium, Firefox and WebKit passed the reservation flow on Linux. Changes to other rows or after commit still need separate checks.
+
 ## Check the group before moving a booking
 
 The [studio](examples/booking/README.md#check-saved-bookings-at-startup) used to accept a migration that seated three people at a two-seat table. The [runner](examples/booking/migrate.mts) now uses the same [plan](examples/booking/studio.blasto) as the server. It checks the final rows and receipt links before committing, including on a restart with no new steps. A failed upgrade leaves the previous rows and migration history in place.

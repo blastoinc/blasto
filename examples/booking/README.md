@@ -74,7 +74,8 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
    request gets 409. For a request with an ID, the worker saves the booking
    and its numbered receipt in one transaction. Before committing, the
    [worker](worker.mts) reads the receipt by the same ID a retry would use.
-   It checks the slot and the confirmation number.
+   It checks the slot and the confirmation number. With or without an ID,
+   it also [checks the saved booking](#check-the-booking-before-replying).
 4. On startup the [migration runner](migrate.mts) enables WAL mode and
    upgrades the schema before opening the pool. Append trusted SQL strings
    to `changes`. Keep old entries unchanged. The runner checks their SHA-256
@@ -141,12 +142,28 @@ new reservation. The browser uses `crypto.randomUUID()` on loopback.
 | Same saved key with another valid time, guest or group size | 409 with all tables unchanged |
 | Different key for a taken table | 409 |
 | Invalid key | 400 |
+| New booking changed or removed during the write | 503 with the booking and any new receipt rolled back |
 | New receipt missing, unreadable or for a different slot | 503 with both writes rolled back |
 
 Only successful claims save a key. The schedule omits keys and confirmation
 numbers. Older clients can still omit the header. They get the original
 201 response without a confirmation number and 409 if they repeat the claim.
 Keep using sample data. A request ID does not establish identity.
+
+### Check the booking before replying
+
+Maya reserves a table for two. If the database changes the name to Owen
+while saving the booking or issuing the receipt, the studio stops the
+reservation and returns 503. The table and request ID stay available.
+
+The [worker](worker.mts) compares the saved slot, guest, group size,
+clay and timestamp before committing. It uses exact text comparisons
+in SQLite. Even a change from Maya to maya matters. A second guest
+trying to take a booked table still gets 409. That attempt rolls back
+without changing the first booking.
+
+The [tests](test.mts) use temporary SQLite triggers to simulate changes.
+Review triggers separately for effects on other rows or later edits.
 
 ### Why read the receipt before replying?
 

@@ -19,14 +19,21 @@ const list = db.prepare(select.sql)
 const lookup = receipts.prepareExactLookup(db, 'requestId')
 const issue = db.prepare('INSERT INTO receipts (requestId, slot) VALUES (?, ?)')
 
+// Compare in SQLite so a default collation or a truncated string from the
+// driver cannot hide a change to the guest or timestamp.
+const matches = db.prepare(`
+  SELECT 1 FROM bookings WHERE slot = ? AND guest COLLATE BINARY = ?
+    AND people = ? AND blocks = ? AND createdAt COLLATE BINARY = ?
+`)
+
 function claim(row: Booking) {
   const insert = bookings.insert(row, 'slot')
   return db.prepare(insert.sql).run(...insert.params).changes === 1
 }
 
-function bookOnce(row: Booking, requestId: string): Reply {
-  if (!isRequestId(requestId)) throw new TypeError('Invalid request ID')
-  const previous = lookup(requestId)
+function bookOnce(row: Booking, requestId?: string): Reply {
+  if (requestId !== undefined && !isRequestId(requestId)) throw new TypeError('Invalid request ID')
+  const previous = requestId === undefined ? undefined : lookup(requestId)
   if (previous) {
     const { slot, confirmation } = previous
     const saved = bookings.select({ slot }, 1)
@@ -37,7 +44,12 @@ function bookOnce(row: Booking, requestId: string): Reply {
     return { receipt: { ...booking, confirmation }, created: false }
   }
   if (!claim(row)) return { booked: false }
-  issue.run(requestId, row.slot)
+  if (requestId !== undefined) issue.run(requestId, row.slot)
+  // A receipt trigger can also change the booking. Check after both inserts.
+  if (!matches.get(row.slot, row.guest, row.people, row.blocks, row.createdAt)) {
+    throw new Error('Saved booking does not match the reservation')
+  }
+  if (requestId === undefined) return { booked: true }
   // A retry must read this exact receipt. lastInsertRowid can round a large
   // integer or refer to an earlier insert if SQLite skipped the write.
   const saved = lookup(requestId)
@@ -47,12 +59,11 @@ function bookOnce(row: Booking, requestId: string): Reply {
 
 function run(job: Job): Reply {
   if (job.type === 'list') return { rows: list.all(...select.params).map(bookings.decode) }
-  if (job.requestId === undefined) return { booked: claim(job.row) }
-  // Serialize the lookup and both writes across connections and servers.
+  // Keep the write and its check together even without a request ID.
   db.exec('BEGIN IMMEDIATE')
   try {
     const reply = bookOnce(job.row, job.requestId)
-    db.exec('COMMIT')
+    db.exec('booked' in reply && !reply.booked ? 'ROLLBACK' : 'COMMIT')
     return reply
   } catch (error) {
     if (db.isTransaction) db.exec('ROLLBACK')
