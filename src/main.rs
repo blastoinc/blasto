@@ -882,6 +882,7 @@ const STARTERS: &[(&str, &str)] = &[
         "react",
         include_str!("../templates/browser/src/main.blasto"),
     ),
+    ("vue", include_str!("../templates/browser/src/main.blasto")),
 ];
 
 // Keep the Vite integration in sync with the source packages. The starter
@@ -906,13 +907,40 @@ const REACT_FILES: &[(&str, &str)] = &[
     ),
     ("index.html", include_str!("../templates/react/index.html")),
     ("src/App.tsx", include_str!("../templates/react/App.tsx")),
+    ("blasto/react.mjs", include_str!("../tools/react/vite.mjs")),
+];
+
+const VUE_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/vue/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/vue/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/vue/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/vue/tsconfig.json"),
+    ),
+    (
+        "vite.config.mjs",
+        include_str!("../templates/vue/vite.config.mjs"),
+    ),
+    ("index.html", include_str!("../templates/vue/index.html")),
+    ("src/main.ts", include_str!("../templates/vue/main.ts")),
+    ("src/App.vue", include_str!("../templates/vue/App.vue")),
+];
+
+const VITE_FILES: &[(&str, &str)] = &[
     (
         "src/style.css",
         include_str!("../examples/frameworks/style.css"),
     ),
     (
         "blasto/package.json",
-        include_str!("../templates/react/blasto/package.json"),
+        include_str!("../templates/vite/package.json"),
     ),
     (
         "blasto/index.mjs",
@@ -926,7 +954,6 @@ const REACT_FILES: &[(&str, &str)] = &[
         "blasto/strip.mjs",
         include_str!("../tools/vite-plugin/strip.mjs"),
     ),
-    ("blasto/react.mjs", include_str!("../tools/react/vite.mjs")),
     ("blasto/LICENSE", include_str!("../LICENSE")),
 ];
 
@@ -966,16 +993,21 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let src = path.join("src");
     let ignored = match template {
         Some("browser") => "/target/\n/public/kit/\n",
-        Some("react") => "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n",
+        Some("react" | "vue") => "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n",
         _ => "/target/\n",
     };
     fs::create_dir(&src)
         .and_then(|_| fs::write(src.join("main.blasto"), source))
         .and_then(|_| fs::write(path.join(".gitignore"), ignored))
         .map_err(|e| e.to_string())?;
-    if template == Some("react") {
+    let framework = match template {
+        Some("react") => Some(REACT_FILES),
+        Some("vue") => Some(VUE_FILES),
+        _ => None,
+    };
+    if let Some(files) = framework {
         fs::create_dir(path.join("blasto")).map_err(|e| e.to_string())?;
-        for (file, contents) in REACT_FILES {
+        for (file, contents) in VITE_FILES.iter().chain(files) {
             fs::write(path.join(file), contents)
                 .map_err(|e| format!("cannot write {file}: {e}"))?;
         }

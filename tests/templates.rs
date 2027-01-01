@@ -15,7 +15,7 @@ fn embedded_projects_work_outside_the_checkout() {
         String::from_utf8(output.stdout).unwrap()
     };
     let names = [
-        "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react",
+        "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -39,44 +39,53 @@ fn embedded_projects_work_outside_the_checkout() {
         .unwrap();
     assert!(!repeated.status.success());
     assert_eq!(fs::read_to_string(page).unwrap(), "Keep my page");
-    let created = run(".", &["create", "React app", "--template", "react"]);
-    assert!(created.contains("npm ci --ignore-scripts"));
-    let react = root.join("React app");
-    for file in [
-        "package.json",
-        "package-lock.json",
-        "tsconfig.json",
-        "index.html",
-        "src/App.tsx",
-        "src/style.css",
-        "vite.config.mjs",
-        "blasto/index.mjs",
-        "blasto/declarations.mjs",
-        "blasto/strip.mjs",
-        "blasto/react.mjs",
-        "blasto/package.json",
-        "blasto/LICENSE",
-        "README.md",
+    for (template, directory, component) in [
+        ("react", "React app", "src/App.tsx"),
+        ("vue", "Vue app", "src/App.vue"),
     ] {
-        assert!(react.join(file).is_file(), "{file}");
-    }
-    for fresh in ["node_modules", "dist", "src/main.d.blasto.ts"] {
-        assert!(!react.join(fresh).exists(), "{fresh}");
-        assert!(fs::read_to_string(react.join(".gitignore"))
+        let created = run(".", &["create", directory, "--template", template]);
+        assert!(created.contains("npm ci --ignore-scripts"));
+        let project = root.join(directory);
+        for file in [
+            "package.json",
+            "package-lock.json",
+            "tsconfig.json",
+            "index.html",
+            component,
+            "src/style.css",
+            "vite.config.mjs",
+            "blasto/index.mjs",
+            "blasto/declarations.mjs",
+            "blasto/strip.mjs",
+            "blasto/package.json",
+            "blasto/LICENSE",
+            "README.md",
+        ] {
+            assert!(project.join(file).is_file(), "{file}");
+        }
+        for fresh in ["node_modules", "dist", "src/main.d.blasto.ts"] {
+            assert!(!project.join(fresh).exists(), "{fresh}");
+            assert!(fs::read_to_string(project.join(".gitignore"))
+                .unwrap()
+                .contains(fresh));
+        }
+        assert_eq!(
+            project.join("blasto/react.mjs").exists(),
+            template == "react"
+        );
+        assert_eq!(project.join("src/main.ts").exists(), template == "vue");
+        assert_eq!(run(directory, &["run"]), "Two rows\n");
+        let app = project.join(component);
+        fs::write(&app, "Keep my component").unwrap();
+        assert!(!Command::new(env!("CARGO_BIN_EXE_blasto"))
+            .current_dir(&root)
+            .args(["new", "--template", template, directory])
+            .output()
             .unwrap()
-            .contains(fresh));
+            .status
+            .success());
+        assert_eq!(fs::read_to_string(app).unwrap(), "Keep my component");
     }
-    assert_eq!(run("React app", &["run"]), "Two rows\n");
-    let app = react.join("src/App.tsx");
-    fs::write(&app, "Keep my component").unwrap();
-    assert!(!Command::new(env!("CARGO_BIN_EXE_blasto"))
-        .current_dir(&root)
-        .args(["new", "--template", "react", "React app"])
-        .output()
-        .unwrap()
-        .status
-        .success());
-    assert_eq!(fs::read_to_string(app).unwrap(), "Keep my component");
     let bad = Command::new(env!("CARGO_BIN_EXE_blasto"))
         .current_dir(&root)
         .args(["new", "bad", "--template", "missing"])
