@@ -44,7 +44,9 @@ filters still use the column's own comparison rule.
 Use a unique binary index for the key. The lookup returns a decoded row
 or `undefined` for a missing key. It throws if two rows match, a field
 fails validation or the lookup column is missing from the declared schema
-or has an integer type. Close the connection after the last lookup.
+or has an integer type. The lookup checks for embedded NUL characters in
+SQLite because some Node versions truncate text there. Close the connection
+after the last lookup.
 
 ## Read the next page
 

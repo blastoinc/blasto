@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 With a case-insensitive column, an ordinary filter for `Maya`, `maya` or `MAYA` returned the first receipt in a two-row example. The [booking worker](examples/booking/worker.mts) used a handwritten query to keep those IDs separate. It now prepares one [typed lookup](tools/sql-builder/README.md#find-a-receipt-by-its-exact-spelling) per connection. It gets receipt 1, receipt 2 and no receipt, respectively. Ordinary filters keep their existing behavior.
 
-Two [tests](examples/booking/test.mts) reproduced the missing builder method. Across three SQLite comparison rules and four table widths, 6,456 reads found the expected row, 6,456 found no match and 3,228 duplicate keys raised errors. Each lookup reused one statement across inserts and a rollback. Keep a unique binary index on the key. The tests cover local Node SQLite connections. Check other database drivers separately.
+Two [tests](examples/booking/test.mts) reproduced the missing builder method. Across three SQLite comparison rules and four table widths, 6,456 reads found the expected row, 6,456 found no match and 3,228 duplicate keys raised errors. Each lookup reused one statement across inserts and a rollback. Node 24.15.0 cut a label at its first NUL, while 24.22.3 returned the whole label. The query now flags that field in SQLite so both versions reject it. Keep a unique binary index on the key. The tests cover local Node SQLite connections. Check other database drivers separately.
 
 ## Rename one item in a template loop
 

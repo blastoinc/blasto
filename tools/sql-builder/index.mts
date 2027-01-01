@@ -119,8 +119,16 @@ export function table<const S extends Schema>(name: string, schema: S) {
     prepareExactLookup(db: DatabaseSync, field: TextColumn<S>) {
       const key = column(field)
       if (fields[field] !== 'text') throw new TypeError('Expected a text column')
+      // Node 24.15 truncates text at NUL. Let decode reject it before it can
+      // look like a valid empty string or a shorter label.
+      const projection = names.map(name => {
+        const field = quote(name)
+        return fields[name] === 'text'
+          ? `CASE WHEN instr(${field}, char(0)) THEN NULL ELSE ${field} END AS ${field}`
+          : field
+      }).join(', ')
       // Read at most two matches so a duplicate never picks an arbitrary row.
-      const query = db.prepare('SELECT ' + columns + ' FROM ' + target +
+      const query = db.prepare('SELECT ' + projection + ' FROM ' + target +
         ' WHERE ' + key + ' COLLATE BINARY = ? LIMIT 2')
       return (value: string): Row<S> | undefined => {
         const rows = query.all(valueFor(field, value))
