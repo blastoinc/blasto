@@ -599,7 +599,20 @@ Run `target/release/blasto run examples/box-rates.blasto` with a source build af
 950
 ```
 
-Each method can take zero or more integers, strings, booleans or floats. Give each input a different name. The implementation can use other names but must keep the types in order. Arguments run once, from left to right. Blasto checks every implementation even if the program never calls it.
+A method can take integers, strings, booleans, floats and lists of those values. Give each input a different name. The implementation can use other names but must keep the types in order. Arguments run once, from left to right. Blasto checks every implementation even if the program never calls it.
+
+### Pass a list of parcel weights
+
+In [parcel rates](../../examples/parcel-rates.blasto), the trait declares `quote(weights: u32[]): u32;`. Both `Pickup.quote` and `Delivery.quote` take the record first and the list second. The generic helper calls `method.quote(weights)`.
+
+Run `target/release/blasto run examples/parcel-rates.blasto` with a source build after 0.8.0. Pickup costs 50 cents for any nonempty list. Delivery costs 20 cents per kilogram. For parcels weighing 2 and 3 kilograms, the program prints both fees in cents.
+
+```output
+50
+100
+```
+
+To try an empty order, change the declaration to `const parcels: u32[] = [];`. Both fees become zero. The method can read the list. The caller can change it after the call. Use one list dimension and match the item type exactly. Leave out lists of records, maps, sets and `bytes`. The result must be a scalar.
 
 A Worker route handler can use these types when declared without `export`. That controls code visibility only. Anyone who can reach the route can still call it. Browser builds require an exported entry point, and exported helpers cannot use these private types.
 

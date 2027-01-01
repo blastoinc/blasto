@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Price a list of parcels
+
+The [box example](examples/box-rates.blasto) can charge per box. To charge by weight, [pass a list](docs/language/types.md#pass-a-list-of-parcel-weights) to the same method on two different records. In [parcel rates](examples/parcel-rates.blasto), pickup and delivery read the same list. A method can also read a list returned by a helper.
+
+Native, WASI and a local Worker agreed on 34 quotes for orders of up to 1,024 parcels. The [compiler tests](tests/phase0_types.rs) check list literals, caller changes and a wrong item type. Trait methods still return scalars. Keep traits private in the entry file.
+
 ## Read the words from a streaming reply
 
 Passing the [practice service](examples/streaming/service.mjs) directly to a plain text reader filled the card with event fields. The [event reader](tools/async-js/README.md#read-server-sent-events) now gives a JavaScript decoder each complete message. The [card](tools/async-js/example/answer.blasto) saw three growing drafts and accepted Tea takes about three minutes.

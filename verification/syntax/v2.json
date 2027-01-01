@@ -1983,6 +1983,54 @@
       "tests": 3
     },
     {
+      "name": "trait-parcel-rates",
+      "source": [
+        "trait Shipping {",
+        "    quote(weights: u32[]): u32;",
+        "}",
+        "",
+        "interface Pickup implements Shipping {",
+        "    fee: u32;",
+        "}",
+        "",
+        "interface Delivery implements Shipping {",
+        "    perKilo: u32;",
+        "}",
+        "",
+        "function Pickup.quote(item: Pickup, weights: u32[]): u32 {",
+        "    return weights.length === 0 ? 0 : item.fee;",
+        "}",
+        "",
+        "function Delivery.quote(item: Delivery, weights: u32[]): u32 {",
+        "    let kilos: u32 = 0;",
+        "    for (const weight of weights) {",
+        "        kilos += weight;",
+        "    }",
+        "    return kilos * item.perKilo;",
+        "}",
+        "",
+        "/// Charge for the same parcels using either shipping method.",
+        "function shippingFee<T extends Shipping>(method: T, weights: u32[]): u32 {",
+        "    return method.quote(weights);",
+        "}",
+        "",
+        "test(shippingFee({ fee: 50 }, [2, 3]) === 50);",
+        "test(shippingFee({ perKilo: 20 }, [2, 3]) === 100);",
+        "test(shippingFee({ perKilo: 20 }, [2]) === 40);",
+        "",
+        "function main(): void {",
+        "    const pickup: Pickup = { fee: 50 };",
+        "    const delivery: Delivery = { perKilo: 20 };",
+        "    const parcels: u32[] = [2, 3];",
+        "    console.log(shippingFee(pickup, parcels));",
+        "    console.log(shippingFee(delivery, parcels));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "50\n100\n",
+      "tests": 3
+    },
+    {
       "name": "trait-nested-arguments",
       "source": [
         "trait Label {",
@@ -4876,7 +4924,7 @@
       "line": 1
     },
     {
-      "name": "reject-trait-array-input",
+      "name": "reject-trait-missing-list-implementation",
       "source": [
         "trait Shipping { quote(counts: u32[]): u32; }",
         "interface Van implements Shipping { fee: u32; }",
@@ -4885,7 +4933,50 @@
         "function main(): void {}"
       ],
       "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-nested-list-input",
+      "source": [
+        "trait Shipping { quote(weights: u32[][]): u32; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
       "line": 1
+    },
+    {
+      "name": "reject-trait-list-item-type",
+      "source": [
+        "trait Shipping { quote(weights: u32[]): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, items: u8[]): u32 { return v.fee; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-scalar-implementation",
+      "source": [
+        "trait Shipping { quote(weights: u32[]): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, items: u32): u32 { return v.fee; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-list-call-type",
+      "source": [
+        "trait Rate { cost(weights: u32[]): u32; }",
+        "function price<T extends Rate>(van: T, names: string[]): u32 {",
+        "    return van.cost(names);",
+        "}",
+        "function main(): void {}"
+      ],
+      "code": "compile",
+      "line": 3
     },
     {
       "name": "reject-trait-wrong-input",

@@ -1670,6 +1670,65 @@ function main(): void {
 }
 
 #[test]
+fn trait_methods_read_lists_from_helpers_literals_and_locals() {
+    let source = include_str!("../examples/parcel-rates.blasto");
+    prints(source, &[], &["50", "100"]);
+    tests_pass(source, 3);
+    main_prints(
+        r#"trait Label {
+    show(words: string[], position: u32, flags: boolean[]): string;
+}
+function order<T extends Label>(desk: T, ok: boolean[]): string {
+    return desk.show(words(), 1, ok) + desk.show(["!"], 0, [true]);
+}
+interface Desk implements Label { fallback: string; }
+function Desk.show(item: Desk, names: string[], i: u32, ready: boolean[]): string {
+    return ready[i] ? names[i] : item.fallback;
+}
+function words(): string[] {
+    const list: string[] = ["Tea", "Café"];
+    return list;
+}"#,
+        r#"const desk: Desk = { fallback: "Wait" };
+    const flags: boolean[] = [];
+    flags.push(false);
+    flags.push(true);
+    console.log(order(desk, flags));
+    flags[1] = false;
+    console.log(order(desk, flags));"#,
+        &["Café!", "Wait!"],
+    );
+}
+
+#[test]
+fn trait_list_inputs_check_the_shape_and_the_item_type() {
+    for ty in ["u32", "u8[]", "u32[][]"] {
+        rejected(
+            &format!("trait Rate {{ cost(weights: u32[]): u32; }}\ninterface Van implements Rate {{ fee: u32; }}\nfunction Van.cost(v: Van, items: {ty}): u32 {{ return v.fee; }}\nfunction main(): void {{}}"),
+            2, "parse", "function Van.cost(item: Van, weights: u32[]): u32",
+        );
+    }
+    for ty in ["u32[][]", "Map<string, u32>", "bytes", "Set<u32>"] {
+        rejected(
+            &format!("trait Rate {{ cost(items: {ty}): u32; }}\nfunction main(): void {{}}"),
+            1,
+            "parse",
+            "lists of scalar values",
+        );
+    }
+    rejected(
+        r#"trait Rate { cost(weights: u32[]): u32; }
+function price<T extends Rate>(van: T, names: string[]): u32 {
+    return van.cost(names);
+}
+function main(): void {}"#,
+        3,
+        "compile",
+        "expected `u32[]`, found `string[]`",
+    );
+}
+
+#[test]
 fn trait_errors_show_the_expected_signature_and_call_size() {
     rejected(
         "trait Rate { price(item: u32, rush: boolean): u32; }\ninterface Van implements Rate { fee: u32; }\nfunction Van.price(x: Van, rush: boolean, count: u32): u32 { return count; }\nfunction main(): void {}",
