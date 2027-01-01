@@ -2089,6 +2089,40 @@
       "tests": 4
     },
     {
+      "name": "edit-inferred-trait-list",
+      "source": [
+        "trait Copy {",
+        "    duplicate(names: string[]): string[];",
+        "}",
+        "",
+        "interface Shelf implements Copy {",
+        "    label: string;",
+        "}",
+        "",
+        "function Shelf.duplicate(s: Shelf, words: string[]): string[] {",
+        "    return words;",
+        "}",
+        "",
+        "function copy<T extends Copy>(s: T, items: string[]): string[] {",
+        "    const words = s.duplicate(items);",
+        "    words.push(\"Mint\");",
+        "    return words;",
+        "}",
+        "",
+        "function main(): void {",
+        "    const shelf: Shelf = { label: \"Tea\" };",
+        "    const names: string[] = [\"Café\"];",
+        "    const copied = copy(shelf, names);",
+        "    copied.push(\"Tea\");",
+        "    console.log(names.length);",
+        "    console.log(copied.length);",
+        "}"
+      ],
+      "args": [],
+      "stdout": "1\n3\n",
+      "tests": 0
+    },
+    {
       "name": "trait-nested-arguments",
       "source": [
         "trait Label {",

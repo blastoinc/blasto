@@ -1727,6 +1727,37 @@ function labels<T extends Labels>(desk: T): string[] {
 }
 
 #[test]
+fn inferred_trait_results_allow_list_edits_but_keep_scalar_reads() {
+    main_prints(
+        r#"trait Copy { duplicate(names: string[]): string[]; }
+interface Shelf implements Copy { label: string; }
+function Shelf.duplicate(s: Shelf, words: string[]): string[] {
+    return words;
+}
+function copy<T extends Copy>(s: T, items: string[]): string[] {
+    const words = s.duplicate(items);
+    words.push("Mint");
+    const more = (s.duplicate(words));
+    more.push("Tea");
+    const chosen = items.length > 0 ? s.duplicate(more) : s.duplicate(items);
+    chosen.push("Coffee");
+    const size = s.duplicate(items).length;
+    const first = s.duplicate(items)[0];
+    if (size === 1 && first === "Café") {
+        chosen.push("Hot");
+    }
+    return chosen;
+}"#,
+        r#"const shelf: Shelf = { label: "Tea" };
+    const names: string[] = ["Café"];
+    const copied = copy(shelf, names);
+    console.log(names.length);
+    console.log(copied.length);"#,
+        &["1", "5"],
+    );
+}
+
+#[test]
 fn trait_list_results_check_the_shape_and_item_type_even_without_a_call() {
     for ty in ["u32", "u8[]", "u32[][]", "bytes"] {
         rejected(

@@ -247,26 +247,27 @@ impl<'a> Parser<'a> {
     pub(super) fn trait_call(
         &mut self,
         receiver: &str,
+        receiver_start: usize,
         method: &str,
         depth: usize,
     ) -> Parsed<Option<String>> {
         let Some(name) = self.trait_receiver(receiver) else {
             return Ok(None);
         };
-        let Some(lists) = self
+        let Some(signature) = self
             .traits
             .iter()
             .find(|t| t.name == name)
             .and_then(|t| t.methods.iter().find(|m| m.name == method))
-            .map(|m| {
-                m.inputs
-                    .iter()
-                    .map(|(_, ty)| ty.ends_with("[]"))
-                    .collect::<Vec<_>>()
-            })
         else {
             return Ok(None);
         };
+        let returns_list = signature.result.ends_with("[]");
+        let lists: Vec<_> = signature
+            .inputs
+            .iter()
+            .map(|(_, ty)| ty.ends_with("[]"))
+            .collect();
         self.expect(".")?;
         let start = self.rest;
         self.name()?;
@@ -277,6 +278,10 @@ impl<'a> Parser<'a> {
             self.rest = start;
             let noun = if arity == 1 { "argument" } else { "arguments" };
             return self.error(format!("{name}.{method} expects {arity} {noun}"));
+        }
+        if returns_list {
+            // Only the whole call owns a list. A later .length or index reads a value.
+            self.fresh_collection = Some(receiver_start..self.token_end);
         }
         self.bindings.reference(receiver);
         if self.mode == Mode::Documentation {

@@ -623,7 +623,7 @@ Two parcels weigh 2 and 3 kilograms. Pickup costs 50 cents once for the whole or
 [40,60]
 ```
 
-In `fees(weights: u32[]): u32[];`, the first pair of brackets marks the weights as a list. The second marks the result as a list of charges. Both implementations return an empty list for an empty order. The caller can add a charge to one receipt without changing another receipt or the original weights. Keep the same item type and brackets on the trait and its implementations. Nested lists are unsupported.
+In `fees(weights: u32[]): u32[];`, the first pair of brackets marks the weights as a list. The second marks the result as a list of charges. Both implementations return an empty list for an empty order. Inside the generic helper, write `const charges = method.fees(weights);` and then `charges.push(10);` to add 10 cents to one receipt. Other receipts and the original weights stay the same. Keep the same item type and brackets on the trait and its implementations. Nested lists are unsupported.
 
 A Worker route handler can use these types when declared without `export`. That controls code visibility only. Anyone who can reach the route can still call it. Browser builds require an exported entry point, and exported helpers cannot use these private types.
 
