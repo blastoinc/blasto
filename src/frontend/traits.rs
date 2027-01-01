@@ -18,6 +18,10 @@ struct Method {
     result: String,
 }
 
+pub(super) fn method_type(ty: &str) -> bool {
+    scalar_type(ty.strip_suffix("[]").unwrap_or(ty))
+}
+
 impl Method {
     fn parameters(&self) -> Vec<String> {
         self.inputs
@@ -138,16 +142,14 @@ impl<'a> Parser<'a> {
                 return self.error(format!("duplicate method `{method}` in `{name}`"));
             }
             let (names, types) = self.named_parameters("trait method")?;
-            if !types
-                .iter()
-                .all(|ty| scalar_type(ty.strip_suffix("[]").unwrap_or(ty)))
-            {
+            if !types.iter().all(|ty| method_type(ty)) {
                 return self.error("a trait method takes scalar values or lists of scalar values");
             }
             self.expect(":")?;
-            let ty = self.ty(Place::Input)?;
-            if !scalar_type(&ty) {
-                return self.error("a trait method must return a scalar value");
+            let ty = self.ty(Place::Item)?;
+            if !method_type(&ty) {
+                return self
+                    .error("a trait method must return a scalar value or a list of scalar values");
             }
             self.expect(";")?;
             let method = Method {

@@ -583,7 +583,7 @@ The trait names a calculation. Each interface chooses it with `implements Shippi
 
 In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. A local variable with the same name hides the parameter. In that scope, a call such as `item.quote()` refers to the ordinary namespaced helper. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
 
-Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name and a scalar result. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
+Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name. Return an integer, string, boolean, float or a list of one of those types. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
 
 ### Pass the number of boxes
 
@@ -612,7 +612,18 @@ Run `target/release/blasto run examples/parcel-rates.blasto` with a source build
 100
 ```
 
-To try an empty order, change the declaration to `const parcels: u32[] = [];`. Both fees become zero. The method can read the list. The caller can change it after the call. Use one list dimension and match the item type exactly. Leave out lists of records, maps, sets and `bytes`. The result must be a scalar.
+To try an empty order, change the declaration to `const parcels: u32[] = [];`. Both fees become zero. The method can read the list. The caller can change it after the call. Use one list dimension and match the item type exactly. Leave out lists of records, maps, sets and `bytes`. The method can also return a list.
+
+### List the charges on a receipt
+
+Two parcels weigh 2 and 3 kilograms. Pickup costs 50 cents once for the whole order. Delivery costs 20 cents per kilogram for each parcel. Run [the receipt example](../../examples/parcel-fees.blasto) with `target/release/blasto run examples/parcel-fees.blasto` in a source build after 0.8.0. It prints the pickup charges first, then the delivery charges.
+
+```output
+[50]
+[40,60]
+```
+
+In `fees(weights: u32[]): u32[];`, the first pair of brackets marks the weights as a list. The second marks the result as a list of charges. Both implementations return an empty list for an empty order. The caller can add a charge to one receipt without changing another receipt or the original weights. Keep the same item type and brackets on the trait and its implementations. Nested lists are unsupported.
 
 A Worker route handler can use these types when declared without `export`. That controls code visibility only. Anyone who can reach the route can still call it. Browser builds require an exported entry point, and exported helpers cannot use these private types.
 

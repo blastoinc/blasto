@@ -183,7 +183,12 @@ pub(super) fn trait_methods<'a>(
         if part.text != ";" {
             continue;
         }
-        if let [name, open, .., close, colon, result] = &parts[start..i] {
+        let method = &parts[start..i];
+        let signature = match method {
+            [prefix @ .., left, right] if left.text == "[" && right.text == "]" => prefix,
+            _ => method,
+        };
+        if let [name, open, .., close, colon, _] = signature {
             if open.text == "(" && close.text == ")" && colon.text == ":" {
                 let position = contract.start + name.start;
                 methods.push(Declaration {
@@ -193,7 +198,7 @@ pub(super) fn trait_methods<'a>(
                     },
                     start: position,
                     kind: 2,
-                    signature: &contract.signature[name.start..result.end()],
+                    signature: &contract.signature[name.start..parts[i - 1].end()],
                     exported: false,
                 });
             }

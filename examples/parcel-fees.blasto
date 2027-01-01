@@ -1,0 +1,50 @@
+trait Shipping {
+    fees(weights: u32[]): u32[];
+}
+
+interface Pickup implements Shipping {
+    fee: u32;
+}
+
+interface Delivery implements Shipping {
+    perKilo: u32;
+}
+
+function Pickup.fees(item: Pickup, weights: u32[]): u32[] {
+    const charges: u32[] = [];
+    if (weights.length > 0) {
+        charges.push(item.fee);
+    }
+    return charges;
+}
+
+function Delivery.fees(item: Delivery, weights: u32[]): u32[] {
+    const charges: u32[] = [];
+    for (const weight of weights) {
+        charges.push(weight * item.perKilo);
+    }
+    return charges;
+}
+
+/// Get the charges in cents for one order.
+function receipt<T extends Shipping>(method: T, weights: u32[]): u32[] {
+    return method.fees(weights);
+}
+
+function emptyOrder(): u32[] {
+    const parcels: u32[] = [];
+    return parcels;
+}
+
+test(receipt({ fee: 50 }, emptyOrder()).length === 0);
+test(receipt({ perKilo: 20 }, emptyOrder()).length === 0);
+test(receipt({ fee: 50 }, [2, 3])[0] === 50);
+test(receipt({ perKilo: 20 }, [2, 3])[1] === 60);
+
+function main(): void {
+    const pickup: Pickup = { fee: 50 };
+    const delivery: Delivery = { perKilo: 20 };
+    const parcels: u32[] = [2, 3];
+    console.log(JSON.stringify(receipt(pickup, parcels)));
+    console.log(JSON.stringify(receipt(delivery, parcels)));
+}

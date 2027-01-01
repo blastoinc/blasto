@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Return a list of parcel charges
+
+The [receipt](examples/parcel-fees.blasto) gives one charge for pickup and one per parcel for delivery. A [trait method](docs/language/types.md#list-the-charges-on-a-receipt) can now return a list of the same kinds of values it accepts. The compiler checks the result type on every implementation. Completion and hover keep both pairs of brackets in `fees(weights: u32[]): u32[]`.
+
+Native, WASI and a local Worker agreed on 144 totals, including empty orders and 1,024 parcels. For all 11 scalar item types, adding to one result left another alone on native and WASI. Changing the item type or removing the result brackets failed the check. Keep traits private in the entry file. The result can have one list dimension. Lists of records, nested lists and browser exports using these implementations remain unsupported.
+
 ## Review failed bakery orders
 
 The [bakery](examples/jobs/README.md#review-failed-orders) used to show failed orders in whatever order Redis returned them. The same eight orders appeared in four sequences over three restarts. The [worker](examples/jobs/bakery.blasto) now sorts the IDs for display. Claims still use the earliest due time.
