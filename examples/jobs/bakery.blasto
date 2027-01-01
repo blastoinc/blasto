@@ -10,6 +10,11 @@ interface Job {
     reason: string;
 }
 
+interface Deadline {
+    id: u8;
+    due: u64;
+}
+
 /// Put up to six muffins in each box.
 function boxes(muffins: u8): u8 {
     return (muffins + 5) / 6;
@@ -23,8 +28,12 @@ function waiting(id: u8, muffins: u8, now: u64): Job {
     return { id: id, muffins: muffins, state: "waiting", attempt: 0, due: now, boxes: 0, reason: "" };
 }
 
+function pending(job: Job): boolean {
+    return job.state === "waiting" || job.state === "working";
+}
+
 function ready(job: Job, now: u64): boolean {
-    return (job.state === "waiting" || job.state === "working") && now >= job.due;
+    return pending(job) && now >= job.due;
 }
 
 /// When two orders are due together, serve the smaller order number first.
@@ -94,7 +103,7 @@ function scan(action: string, now: u64): string {
             if (action === "dead" && job.state === "dead") {
                 failed.push(job.id);
             }
-            if (action === "take" && ready(job, now)) {
+            if (action !== "dead" && pending(job)) {
                 if (original === "" || earlier(job, first)) {
                     first = job;
                     original = saved;
@@ -102,7 +111,14 @@ function scan(action: string, now: u64): string {
             }
         }
         if (original !== "") {
-            return replace(original, claim(first, now));
+            if (action === "peek") {
+                const deadline: Deadline = { id: first.id, due: first.due };
+                return JSON.stringify(deadline);
+            }
+            // If the earliest deadline is still ahead, no order is ready.
+            if (ready(first, now)) {
+                return replace(original, claim(first, now));
+            }
         }
         return action === "dead" ? JSON.stringify(failed.sort()) : "idle";
     } else (const reason) {
@@ -111,7 +127,7 @@ function scan(action: string, now: u64): string {
 }
 
 function order(action: string, id: u8, value: u8, now: u64): string {
-    if (action === "take" || action === "dead") {
+    if (action === "take" || action === "peek" || action === "dead") {
         return scan(action, now);
     }
     if (id < 1 || id > 16) {
@@ -171,6 +187,11 @@ test(boxes(13) === 3);
 test(boxes(60) === 10);
 test(delay(1) === 250);
 test(delay(2) === 500);
+test(pending(waiting(1, 13, 100)) === true);
+test(pending(claim(waiting(1, 13, 100), 100)) === true);
+test(pending(finish(claim(waiting(1, 13, 100), 100), true, 101)) === false);
+test(pending(cancelled(waiting(1, 13, 100))) === false);
+test(pending(dead(waiting(1, 13, 100), "failed")) === false);
 test(ready(waiting(1, 13, 100), 99) === false);
 test(ready(waiting(1, 13, 100), 100) === true);
 test(ready(cancelled(waiting(1, 13, 100)), 100) === false);

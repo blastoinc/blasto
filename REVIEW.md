@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the next bakery deadline
+
+The [bakery demo](examples/jobs/demo.mjs) used to ask for two specific orders before sleeping. Now [one read](examples/jobs/bakery.blasto) gives the next order number and deadline across all 16 slots. An order due at 251 ms has 51 ms left at 200 ms. Only `take` can claim it. The [queue rules](spec/examples/bakery-jobs.blastospec) also cover expired leases.
+
+The [tests](examples/jobs/test.mjs) check a new arrival, a delayed retry, renewal, cancellation and a tie between orders 2 and 10. Six readers left an expired third attempt untouched. Across eight schedules, 1,581 [deadline checks](examples/jobs/README.md#check-when-to-wake-up) matched an independent ordering of the saved records. All 1,152 record comparisons matched through 32 restarts of a private Redis instance. A worker still needs to check again when it wakes up.
+
 ## Add prices from different orders
 
 The [subtotal helper](examples/order-subtotal.blasto) adds a list of prices for two different kinds of orders. The pickup costs 375 cents and the delivery costs 250 cents. A source build after 0.8.0 accepts a one-dimensional list of scalar values as a [required field](docs/language/types.md#add-prices-from-different-orders). Each item must have the declared type.

@@ -44,6 +44,7 @@ any existing `REDIS_URL`.
 | --- | --- |
 | `add`, order ID and muffin count | Redis adds a record only if the ID is unused. The same count returns `duplicate`. A different count returns `conflict`. |
 | `cancel` and ID | Cancel a waiting order, including one waiting for another try. A repeat returns the saved cancellation. |
+| `peek` | Read the next order ID and deadline, even if the deadline is in the future. Return `idle` when no orders are pending. |
 | `take` | Claim the earliest due order for five seconds. A successful claim has state `working` and a new attempt number. |
 | `renew`, ID and attempt | Keep the same attempt for another five seconds from the time of the call. |
 | `finish`, ID and attempt | Save the packing plan and mark the order `done` in the same write. |
@@ -107,6 +108,30 @@ Another worker may claim the same order between the read and the write.
 The losing worker gets `busy` and must read again. Concurrent workers
 can finish in any order.
 
+## Check when to wake up
+
+Order 16 is waiting for another try at 251 ms. At 200 ms, `take` returns
+`idle`. Ask `peek` when to check again. With the test clock starting at
+zero, the answer is `{"id":16,"due":251}`. That leaves 51 ms to wait.
+
+```js
+const next = await shop.call('peek')
+if (next !== 'idle') {
+  console.log('Next order', next.id, 'due at', next.due)
+}
+```
+
+The [demo](demo.mjs) uses the current time in milliseconds. When a poll
+finds nothing ready, it sleeps until the next deadline or for one second,
+whichever is shorter. It can stop when `peek` returns `idle` because it
+has already submitted every order.
+
+The [worker](bakery.blasto) reads the queue once. It compares waiting
+orders and active leases by deadline, then by order number. Even an
+expired third attempt stays untouched until `take` selects it. A new
+arrival, a cancellation or another worker can change the answer before
+you wake up. Always use `take` to claim work.
+
 ## Keep a slow order
 
 If the first worker still needs time after four seconds, it can ask for
@@ -160,7 +185,8 @@ node --test test.mjs
 
 The [integration tests](test.mjs) race six workers, renew a slow job, check both sides of
 retry and lease deadlines, interrupt the private Redis process and recover
-pending, cancelled, completed and failed jobs. The tests pass exact timestamps. The
+pending, cancelled, completed and failed jobs. They also check that six
+readers leave an expired third attempt alone. The tests pass exact timestamps. The
 demo waits in real time.
 
 Each run uses a new temporary directory. Redis syncs its append-only

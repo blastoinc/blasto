@@ -65,6 +65,43 @@ test('cancel and take cannot both win the same waiting order', async t => {
   }
 })
 
+test('peek reports the next deadline without claiming or reserving an order', async t => {
+  const { call, restart, close } = await bakery()
+  t.after(close)
+  assert.equal(await call('peek'), 'idle')
+  await call('add', 10, 13, start)
+  const active = await call('take', 0, 0, start)
+  assert.deepEqual(await call('peek'), { id: 10, due: active.due })
+  const renewed = await call('renew', 10, 1, start + 100)
+  assert.deepEqual(await call('peek'), { id: 10, due: renewed.due })
+
+  // A new order can be ready before the deadline we just saw.
+  await call('add', 16, 8, start + 200)
+  assert.deepEqual(await call('peek'), { id: 16, due: start + 200 })
+  await call('take', 0, 0, start + 200)
+  const waiting = await call('retry', 16, 1, start + 201)
+  await restart()
+  assert.deepEqual(await call('peek'), { id: 16, due: start + 451 })
+  assert.deepEqual(await call('show', 16), waiting)
+  assert.equal(await call('take', 0, 0, start + 450), 'idle')
+  await call('cancel', 16)
+
+  // The ID tie-breaker applies to both future and due orders.
+  await call('add', 2, 6, renewed.due)
+  const next = { id: 2, due: renewed.due }
+  assert.deepEqual(await call('peek', 0, 0, renewed.due - 1), next)
+  assert.deepEqual(await call('peek', 0, 0, renewed.due), next)
+  assert.deepEqual(await call('show', 10), renewed)
+  const chosen = await call('take', 0, 0, renewed.due)
+  assert.equal(chosen.id, next.id)
+  assert.equal(chosen.attempt, 1)
+  await call('finish', 2, 1, renewed.due)
+  assert.deepEqual(await call('peek'), { id: 10, due: renewed.due })
+  await call('take', 0, 0, renewed.due)
+  await call('finish', 10, 2, renewed.due)
+  assert.equal(await call('peek'), 'idle')
+})
+
 test('an older waiting order goes before a retry even after restart', async t => {
   const { call, restart, close } = await bakery()
   t.after(close)
@@ -316,10 +353,17 @@ test('abandoning all three attempts also reaches a terminal state', async t => {
     const job = await call('take', 0, 0, start + i * 5000)
     assert.equal(job.attempt, i + 1)
   }
+  const expired = await call('show', 7)
+  for (const next of await race(() => call('peek', 0, 0, start + 15000))) {
+    assert.deepEqual(next, { id: 7, due: start + 15000 })
+  }
+  assert.deepEqual(await call('show', 7), expired)
+  assert.deepEqual(await call('dead'), [])
   const dead = await call('take', 0, 0, start + 15000)
   assert.equal(dead.state, 'dead')
   assert.equal(dead.reason, 'lease expired')
   assert.deepEqual(await call('dead'), [7])
+  assert.equal(await call('peek'), 'idle')
   assert.equal(await call('take', 0, 0, start + 15001), 'idle')
 })
 
