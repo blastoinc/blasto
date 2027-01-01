@@ -182,6 +182,59 @@ test('a cursor takes the type of its sort column and binds text unchanged', () =
   }
 })
 
+test('a second sort column keeps all cups when a page ends in a tie', () => {
+  const pots = table('pots', { id: 'integer', label: 'text', shelf: 'integer' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE NOT NULL, shelf INTEGER NOT NULL) STRICT')
+    db.exec("INSERT INTO pots VALUES (3,'Cup',1), (4,'Vase',1), (2,'cup',1), (1,'Cup',1), (5,'Cup',2)")
+    const read = (query: ReturnType<typeof pots.select>) =>
+      db.prepare(query.sql).all(...query.params).map(pots.decode)
+    const shelf = { shelf: 1 }
+    const order = { orderBy: 'label', thenBy: 'id' } as const
+    const first = read(pots.select(shelf, 2, order))
+    assert.deepEqual(first.map(row => row.id), [1, 2])
+    const last = first[1]
+    const next = pots.select(shelf, 2, { ...order, after: [last.label, last.id] })
+    assert.equal(next.sql, 'SELECT "id", "label", "shelf" FROM "pots" WHERE "shelf" = ? AND ("label", "id") > (?, ?) ORDER BY "label" ASC, "id" ASC LIMIT ?')
+    assert.deepEqual(next.params, [1, 'cup', 2, 2])
+    assert.deepEqual(read(next).map(row => row.id), [3, 4])
+    assert.deepEqual(read(pots.select(shelf, 2, { ...order, offset: 2 })), read(next))
+    const reverse = { ...order, direction: 'desc' } as const
+    assert.deepEqual(read(pots.select(shelf, 2, reverse)).map(row => row.id), [4, 3])
+    assert.deepEqual(read(pots.select(shelf, 2, { ...reverse, after: ['Cup', 3] })).map(row => row.id), [2, 1])
+    db.exec("DELETE FROM pots WHERE id = 2; INSERT INTO pots VALUES (0,'Bowl',1)")
+    assert.deepEqual(read(next).map(row => row.id), [3, 4])
+    assert.deepEqual(read(pots.select(shelf, 2, { ...order, after: ['Vase', 4] })), [])
+  } finally {
+    db.close()
+  }
+})
+
+test('a two-column cursor checks both names and values in order', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const order = { orderBy: 'label', thenBy: 'id' } as const
+  const text = "Maya's cup"
+  const query = pots.select({}, 2, { orderBy: 'id', thenBy: 'label', after: [0, text] })
+  assert.deepEqual(query.params, [0, text, 2])
+  assert.equal(query.sql.includes(text), false)
+  // @ts-expect-error Only declared columns can break a tie.
+  assert.throws(() => pots.select({}, 2, { orderBy: 'label', thenBy: 'other' }), /column/)
+  // @ts-expect-error Repeating the first key cannot break a tie.
+  assert.throws(() => pots.select({}, 2, { orderBy: 'label', thenBy: 'label' }), /different/)
+  // @ts-expect-error Both positions must be present.
+  assert.throws(() => pots.select({}, 2, { ...order, after: 'Cup' }), /two values/)
+  // @ts-expect-error Only two values are allowed.
+  assert.throws(() => pots.select({}, 2, { ...order, after: ['Cup', 1, 2] }), /two values/)
+  // @ts-expect-error The first value must be text.
+  assert.throws(() => pots.select({}, 2, { ...order, after: [1, 2] }), /value for label/)
+  // @ts-expect-error The second value must be a number.
+  assert.throws(() => pots.select({}, 2, { ...order, after: ['Cup', '2'] }), /value for id/)
+  // @ts-expect-error A cursor replaces the offset.
+  assert.throws(() => pots.select({}, 2, { ...order, after: ['Cup', 2], offset: 0 }), /offset/)
+  assert.throws(() => pots.select({}, 2, { ...order, after: ['Cup', NaN] }), /value for id/)
+})
+
 test('migrations upgrade once, detect drift and roll back an entire failed batch', () => temporary(async path => {
   migrate(path, [changes[0]])
   const first = new DatabaseSync(path)

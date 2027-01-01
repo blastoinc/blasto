@@ -154,7 +154,9 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 ```
 
 The Node tests [read the next page of cups](../../tools/sql-builder/README.md#read-the-next-page)
-after earlier rows change. They also check type errors, bound values,
+after earlier rows change. They [sort by label and ID](../../tools/sql-builder/README.md#keep-cups-with-the-same-label)
+to include every cup when a label appears on two pages.
+They also check type errors, bound values,
 upgrades, rollback, queue limits, invalid requests and competing servers.
 Each browser checks two guests at desktop and phone widths. It interrupts
 a schedule read after a lost confirmation and a full page reload. A

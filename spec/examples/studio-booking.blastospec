@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 8,
+  "revision": 9,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -16,6 +16,7 @@
     { "id": "rule", "rule": "Allow Maya or Owen. Slots 1, 2 and 3 seat up to 2, 4 and 6 respectively. Allocate two blocks per person. Reject invalid choices.", "severity": "must" },
     { "id": "list", "rule": "A worker lists saved bookings in ascending slot order, regardless of when each booking arrived.", "severity": "must" },
     { "id": "cursor", "rule": "When reading by a unique, fixed key, the SQLite builder accepts an after value of that column's type. Keep the filters and limit. Read strictly larger keys in ascending order or strictly smaller keys in descending order. Bind the value and reject a simultaneous offset.", "severity": "must" },
+    { "id": "ties", "rule": "With thenBy, order by two distinct declared columns in the same direction. For a unique fixed pair, resume after both values of the last row in column order. Compare the second value only when the first values compare equal. Validate and bind both values. Allow an offset only without after.", "severity": "must" },
     { "id": "read", "rule": "GET /api/sessions returns three sessions with their saved bookings or null.", "severity": "must" },
     { "id": "claim", "rule": "POST /api/book accepts a same-origin JSON request with slot, guest and people. Return 201 to the winner and 409 on conflict. Competing servers must agree on a single saved winner.", "severity": "must" },
     { "id": "receipt", "rule": "Accept an optional Idempotency-Key of 1 to 64 ASCII letters, digits, underscores or hyphens. Return 400 for a malformed key. Store a winning keyed booking and its confirmation number together or neither. An exact retry returns 200 with the original timestamp and confirmation, even after restart. Reusing a saved key with different valid details returns 409 without changing any booking. Keep keys and confirmation numbers out of GET /api/sessions.", "severity": "must" },
