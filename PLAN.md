@@ -174,6 +174,8 @@ The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmat
 
 ### Resume a shopping cart
 
+After a [lost chat reply](examples/chat/README.md#reload-after-sending), restore a submitted note on reload in the same tab. Wait for the sender to retry. Check both [saved rooms](examples/chat/browser.mjs) with a second guest replying before the retry. Each guest should see one copy.
+
 The [stationery shop](examples/local-shop/README.md#return-to-your-cart) keeps a draft in the current tab. Recheck prices and stock when the shopper returns. Test [draft and checkout rules](examples/local-shop/shop.blastospec) separately. A reload can reopen the cart, a pending request or a receipt without placing an order. Hold the [pricing rules](examples/local-shop/shop.blasto) open past eight seconds and retry the download with the saved quantities.
 
 ### Check weekly usage

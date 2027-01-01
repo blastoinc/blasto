@@ -36,6 +36,44 @@ let sending = false
 let replyTimer
 let pending
 let delay = 500
+const retryKey = 'studio-chat.pending.v1'
+const retryMessage = 'Check the room before sending again.'
+
+// Only keep a submitted note. A storage failure must not stop a live chat.
+function remember(note) {
+  try {
+    if (note) sessionStorage.setItem(retryKey, JSON.stringify(note))
+    else sessionStorage.removeItem(retryKey)
+  } catch {
+    // The in-memory retry still works while the page is open.
+  }
+}
+
+function canRestore(text) {
+  // In Unicode mode Cs matches lone surrogates, leaving emoji intact.
+  return typeof text === 'string' && text.length <= draft.maxLength &&
+    !/[\p{Cc}\p{Cs}]/u.test(text) && text.trim() !== '' && Array.from(text.trim()).length <= 120
+}
+
+function restore() {
+  try {
+    const raw = sessionStorage.getItem(retryKey)
+    if (raw === null) return
+    if (raw.length > 2048) return remember(null)
+    const { author, text, sendId } = JSON.parse(raw)
+    if ((author !== 'Maya' && author !== 'Owen') ||
+        !canRestore(text) ||
+        typeof sendId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(sendId)) {
+      return remember(null)
+    }
+    pending = { author, text, sendId }
+    guest.value = author
+    draft.value = text
+    error.textContent = retryMessage
+  } catch {
+    remember(null)
+  }
+}
 
 function update() {
   const connected = socket?.readyState === WebSocket.OPEN && feed.readyState === EventSource.OPEN
@@ -71,7 +109,7 @@ function reconnect(previous) {
   socket = null
   clearTimeout(replyTimer)
   previous.close()
-  if (sending) error.textContent = 'Check the room before sending again.'
+  if (sending) error.textContent = retryMessage
   sending = false
   update()
   setTimeout(connect, delay)
@@ -93,6 +131,7 @@ function connect() {
     if (reply.id) {
       draft.value = ''
       pending = undefined
+      remember(null)
     }
     error.textContent = reply.error ?? ''
     update()
@@ -100,7 +139,12 @@ function connect() {
   }
 }
 
-draft.oninput = () => {
+function sameNote() {
+  return pending && pending.author === guest.value && pending.text.trim() === draft.value.trim()
+}
+
+draft.oninput = guest.onchange = () => {
+  if (pending && !sameNote()) remember(null)
   error.textContent = ''
   update()
 }
@@ -111,8 +155,10 @@ form.onsubmit = event => {
   // Compare the trimmed note, but send the current draft for server validation.
   const author = guest.value
   const text = draft.value
-  const retry = pending && pending.author === author && pending.text.trim() === text.trim()
-  pending = { author, text, sendId: retry ? pending.sendId : crypto.randomUUID() }
+  pending = { author, text, sendId: sameNote() ? pending.sendId : crypto.randomUUID() }
+  // A pasted control character must reach server validation without
+  // replacing an earlier valid copy of the same note in storage.
+  if (canRestore(text)) remember(pending)
   socket.send(JSON.stringify(pending))
   sending = true
   // The note may already have been saved. Leave the retry to the sender.
@@ -120,5 +166,6 @@ form.onsubmit = event => {
   update()
 }
 
+restore()
 receive()
 connect()
