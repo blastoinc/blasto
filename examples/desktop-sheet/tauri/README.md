@@ -88,9 +88,9 @@ packaged CSP and local storage.
 
 On Linux x86-64, use a trusted executable from the build above. The
 [window check](check-linux.py) needs Python 3.10 or newer with PyGObject,
-AT-SPI 2, Xvfb, xauth, xdotool, a D-Bus session launcher and GNU timeout.
-On Debian, check for `python3-gi`, `gir1.2-atspi-2.0`, `at-spi2-core`,
-`xvfb`, `xauth`, `xdotool`, `dbus-daemon` and `coreutils`.
+GTK 3, AT-SPI 2, Xvfb, xauth, xdotool, a D-Bus session launcher and GNU timeout.
+On Debian, check for `python3-gi`, `gir1.2-gtk-3.0`, `gir1.2-atspi-2.0`,
+`at-spi2-core`, `xvfb`, `xauth`, `xdotool`, `dbus-daemon` and `coreutils`.
 
 ```sh
 /usr/bin/python3 -I check-linux.py src-tauri/target/release/stemline-sheet
@@ -99,11 +99,19 @@ On Debian, check for `python3-gi`, `gir1.2-atspi-2.0`, `at-spi2-core`,
 If you set `CARGO_TARGET_DIR`, use the executable in its `release`
 directory. You can also pass the path to a debug build.
 
-The check opens a virtual display and a private D-Bus session with a
-temporary home. It sends keyboard input to the window and reads cell
-values and the Save button through the accessibility interface. It edits
-B1, checks that a bad C2 price disables saving, presses Escape, saves
-and stops the process. A second process must show B1 at 9, C2 at 9.75,
-36 bunches and **$368.00**. Both runs share the same temporary profile.
-The check leaves your normal sheet alone. Use an offline host to verify
-that the window works without a network connection.
+The check uses a virtual display with its own clipboard, a private D-Bus
+session and a temporary home. It sends **Ctrl+V** to the native window
+and reads all 18 inputs and the Save button through the accessibility
+interface. Four launches share the same temporary profile.
+
+1. Paste [two rows](../README.md#paste-several-cells) with a last price of
+   `4.505`. The warning names C2. Every cell stays the same. Change B1 to
+   9, type an invalid C2 price, check that saving is disabled, press
+   **Esc** and save the **$368.00** order.
+2. Reopen it. Paste the two rows with the correct price of `4.50`. Check
+   for **24 bunches** at **$193.00** and close without saving.
+3. Expect **$368.00** again. Repeat the paste and press **Ctrl+S**.
+4. Expect the saved **$193.00** order, including both new prices.
+
+The check leaves your normal sheet and clipboard alone. Use an offline
+host to verify that the window works without a network connection.

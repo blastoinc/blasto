@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Paste a flower order in the Linux Tauri window
+
+The [window check](examples/desktop-sheet/tauri/check-linux.py) puts two rows on the private Xvfb clipboard and sends Ctrl+V. GTK answers clipboard requests between accessibility reads. The check compares all 18 inputs with the expected order and reopens the worksheet in the same temporary profile. The [worksheet](examples/desktop-sheet/app/sheet.mjs) and native permissions stay unchanged.
+
+The older Linux executable passed the earlier edit check but failed the new rejection check. The debug and unsigned optimized builds passed offline on Linux x86-64 with WebKitGTK 2.52.6. With the current [two rows](examples/desktop-sheet/README.md#paste-several-cells), the [native check](examples/desktop-sheet/tauri/README.md#run-the-linux-window-check) kept the $324.50 sample after a bad price. An unsaved paste left the $368.00 edit on disk. Saving the same paste restored $193.00 on restart. The [sheet rules](spec/examples/flower-sheet.blastospec) still need native validation on Windows and macOS.
+
 ## Inspect the first matching ticket sale
 
 Use [a temporary breakpoint](tools/debugger/README.md#stop-once-in-a-loop) to inspect two guests and let the next sale finish. The [debugger](tools/debugger/pause.rs) checks the same conditions for both kinds of breakpoint. It removes a temporary one before the prompt only when the condition matches. Stepping can still pause on a line with a false condition.

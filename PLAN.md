@@ -174,7 +174,7 @@ The [three counts](spec/README.md#include-the-restaurant) check one call at a ti
 - Drop the successful reply after the booking is saved. Retry with the same request ID and require the original confirmation number and one booking. Reuse that ID for a different time and reject the request without changing either time slot.
 - Hand a new maintainer the revision, tests, open questions and recovery steps without guest data or credentials. Replay the tests on a private copy. Roll back the app and verify the confirmed booking survives.
 
-[Paste two rows into the flower order](examples/desktop-sheet/README.md#paste-several-cells) at B1. Check for 24 bunches and $193.00. Repeat from the sample with a third decimal place in the last price. All six rows must keep their original values.
+[Paste two rows into the flower order](examples/desktop-sheet/README.md#paste-several-cells) at B1. Check for 24 bunches and $193.00. Repeat from the sample with a third decimal place in the last price. All six rows must keep their original values. Use the [Linux Tauri window check](examples/desktop-sheet/tauri/README.md#run-the-linux-window-check) to paste through the private clipboard. Check all 18 inputs after rejection, after closing without saving and after an explicit save.
 
 [Find cups in a range](tools/sql-builder/README.md#find-cups-in-a-range) using two bounds that match the column type. Compare ordered pages with SQLite for text and integer columns. Keep both endpoints when changing direction. Check that a cursor or offset never brings back a row outside the range.
 
