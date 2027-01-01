@@ -1,3 +1,5 @@
+import { validReport } from './report.mjs'
+
 const byId = id => document.getElementById(id)
 const weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
@@ -20,11 +22,8 @@ function dayRow(minutes, index) {
 }
 
 function show(data) {
+  if (!validReport(data)) throw new Error('Invalid usage report')
   const { totals, included, daily } = data
-  const count = value => Number.isSafeInteger(value) && value >= 0
-  if (!Array.isArray(daily) || daily.length !== 7 || !daily.every(count) ||
-      !count(included) || ![totals.used, totals.extra, totals.remaining, totals.cents, totals.percent].every(count) ||
-      totals.percent > 100) throw new Error('Invalid usage report')
   for (const field of ['used', 'extra', 'remaining']) {
     byId(field).textContent = number.format(totals[field])
   }

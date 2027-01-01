@@ -176,6 +176,10 @@ The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmat
 
 The [stationery shop](examples/local-shop/README.md#return-to-your-cart) keeps a draft in the current tab. Recheck prices and stock when the shopper returns. Test [draft and checkout rules](examples/local-shop/shop.blastospec) separately. A reload can reopen the cart, a pending request or a receipt without placing an order.
 
+### Check weekly usage
+
+The [usage dashboard](examples/saas-dashboard/README.md#check-a-weekly-estimate) checks the estimate against seven days of build minutes. Change one total in a successful reply. The report should stay hidden until a manual retry returns consistent numbers for the selected workspace and week. Compare the [browser check](examples/saas-dashboard/report.mjs) with the [Blasto rule](examples/saas-dashboard/usage.blasto) whenever plan terms change.
+
 ### Opinionated defaults and your own tools
 
 **Starting fresh.** Offer one recommended workflow. Blasto AI uses the project map to find the relevant code and asks about missing decisions. Blasto Spec records approved answers as examples. Blasto builds and tests a private preview. If a check fails, try a narrow repair on a copy and show the difference for review. Keep AI optional.

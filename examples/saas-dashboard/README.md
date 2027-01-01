@@ -26,6 +26,12 @@ Open the printed `http://127.0.0.1` address, including its port. Stop the server
 
 The [Blasto rules](usage.blasto) add the daily counts and charge eight cents per minute above the weekly allowance. The meter shows the share of included minutes used, rounded down and capped at 100%. The estimate excludes the base plan. Daily bars use the same 240-minute scale for both teams.
 
+## Check a weekly estimate
+
+A week with no extra minutes should show $0.00. If the server sends a different price, the page hides the report and shows **Usage is unavailable**. Choose **Try again** to request the selected week again.
+
+The [browser check](report.mjs) compares the weekly totals with seven daily counts and the included minutes. It checks the minutes used, left and over the limit, the cost and the percentage. Each day can have 0 to 65,535 whole minutes and the [plan allowance](usage.blastospec) can have 1 to 65,535. This checks that the numbers agree with each other. The host still supplies the counts and the allowance.
+
 ## Inspect a request
 
 The [loader](rules.mjs) builds a WebAssembly module once at startup. The [Node host](server.mjs) passes only its own seven daily counts and plan allowance to Blasto on each accepted API request. The [client](client.js) hides stale results during a switch and offers **Try again** on failure.
@@ -36,7 +42,7 @@ Each workspace can make eight API requests in a rolling ten-second window shared
 
 When you reach the limit, **Try again** counts down the wait. You can still read the other workspace. Changing weeks or coming back to the same workspace keeps the original wait on this page. When the button becomes available, choose it to read the selected week. The page sends no request when the timer ends. Another tab may have used the next available read.
 
-Use a trusted local machine. The dashboard binds to IPv4 loopback, checks the host and any supplied origin, and serves three fixed files. Anyone with access to the local server can read either synthetic workspace. A workspace choice is a filter. The example includes no sign-in, tenant authorization, distributed rate limit or payment integration.
+Use a trusted local machine. The dashboard binds to IPv4 loopback, checks the host and any supplied origin, and serves four fixed files. Anyone with access to the local server can read either synthetic workspace. A workspace choice is a filter. The example includes no sign-in, tenant authorization, distributed rate limit or payment integration.
 
 ## Share a limit across two servers
 
@@ -70,4 +76,4 @@ npx playwright install chromium firefox webkit
 BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 ```
 
-The [dashboard rules](dashboard.blastospec) cover stale results and retries. The tests use a 320-pixel simulated touch viewport and a 1200-pixel keyboard viewport. They switch both filters, check an empty week and an overage, recover from a failed request and rate limiting, and change weeks before an earlier response arrives. The browser clock advances to one millisecond before the wait ends, then to the deadline. A missing or invalid delay gives a general message and leaves **Try again** available.
+The [dashboard rules](dashboard.blastospec) cover inconsistent totals, stale results and retries. The host tests compare the browser check with the Blasto module. In each browser, the tests change one total at a time and retry until a valid report arrives. The tests use a 320-pixel simulated touch viewport and a 1200-pixel keyboard viewport. They switch both filters, check an empty week and an overage, recover from a failed request and rate limiting, and change weeks before an earlier response arrives. The browser clock advances to one millisecond before the wait ends, then to the deadline. A missing or invalid delay gives a general message and leaves **Try again** available.
