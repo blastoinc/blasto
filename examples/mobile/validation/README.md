@@ -62,7 +62,11 @@ python3 -I examples/mobile/validation/check.py --blasto target/release/blasto \
 
 This runs the actual generated Java test with JUnit and JNI checks, parses the Swift package manifest, and runs the generated XCTest using the host library and matching C module map. It does not execute Gradle or the Apple simulator.
 
-To inspect the static archives too, install both sets of Rust targets listed in the packaging prerequisites and put `llvm-objdump` on the path. Append `--archives` to the Linux check. It compares the headers, inspects the CPU formats and exported price symbols, and checks the ARM64 simulator marker. This step was checked with LLVM 17. Only the target runs above execute the packaged native libraries.
+To inspect the static archives too, install both sets of Rust targets listed in the packaging prerequisites and put `ar` and `llvm-objdump` on the path. Append `--archives` to the Linux check. It compares the headers and checks the CPU formats and exported price symbols.
+
+The [iOS checks](../../../spec/examples/mobile-price.blastospec) count the objects in each archive and check each one against the requested CPU and platform. A missing platform, a mix of device and simulator objects or a skipped member stops the check. Older iOS objects can use the same platform marker on arm64 phones and Intel simulators. An arm64 simulator needs an explicit simulator marker. The check prints the object count for each passing Apple target.
+
+This step was checked with LLVM 17 on Linux. Run the [simulator test](#ios-simulator) separately to check the linked library.
 
 ## Check the Android package on Linux
 

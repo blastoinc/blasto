@@ -22,6 +22,11 @@ ANDROID = {
     "arm64-v8a": ("aarch64-linux-android", 183),
     "x86_64": ("x86_64-linux-android", 62),
 }
+IOS = {
+    "aarch64-apple-ios": ("arm64", "ios"),
+    "aarch64-apple-ios-sim": ("arm64", "iossimulator"),
+    "x86_64-apple-ios": ("x86_64", "iossimulator"),
+}
 API = 24
 LIBRARY = "libBlastoPrice.a"
 MODULE = 'module BlastoPrice {\n    header "blasto.h"\n    export *\n}\n'
@@ -140,6 +145,34 @@ def android(compiler, work):
     return package
 
 
+def check_ios_objects(archive, triple, *objdump):
+    cpu, platform = IOS[triple]
+    details = read(*objdump, "--macho", "--private-headers", archive)
+    # An archive can mix device and simulator code even if lipo sees only arm64.
+    objects = re.split(r"^Mach header$", details, flags=re.M)[1:]
+    require(objects, f"No Mach-O objects for {triple}")
+    # Mach-O mode silently skips other formats. Count archive members separately,
+    # excluding the symbol index that some versions of ar list alongside them.
+    members = [name for name in read("ar", "t", archive).splitlines()
+               if not re.fullmatch(r"__\.SYMDEF(_64)?( SORTED)?", name)]
+    require(len(members) == len(objects), f"Unrecognized archive member for {triple}")
+    for name, obj in zip(members, objects):
+        where = f"{name} for {triple}"
+        header = re.search(r"^MH_MAGIC_64\s+(\S+)\s+\S+\s+\S+\s+OBJECT\b", obj, re.M)
+        require(header and header[1].lower() == cpu, f"Wrong CPU or file type in {where}")
+        versions = re.findall(r"^\s*cmd\s+(LC_BUILD_VERSION|LC_VERSION_MIN_\w+)$", obj, re.M)
+        platforms = re.findall(r"^\s*platform\s+(\S+)$", obj.lower(), re.M)
+        # Older iOS targets use the same command on arm64 devices and Intel
+        # simulators. Apple silicon simulators always carry an explicit platform.
+        if versions == ["LC_VERSION_MIN_IPHONEOS"]:
+            require(triple != "aarch64-apple-ios-sim" and not platforms,
+                    f"Expected a simulator platform in {where}")
+        else:
+            require(versions == ["LC_BUILD_VERSION"] and platforms == [platform],
+                    f"Wrong or missing platform in {where}")
+    return len(objects)
+
+
 def check_xcframework(package, device, simulator, headers):
     info = plistlib.loads((package / "Info.plist").read_bytes())
     expected = {"": (device, ["arm64"]), "simulator": (simulator, ["arm64", "x86_64"])}
@@ -166,8 +199,7 @@ def ios(compiler, work):
     headers.mkdir()
     (headers / "module.modulemap").write_text(MODULE)
     archives = []
-    for triple, cpu in (("aarch64-apple-ios", "arm64"), ("aarch64-apple-ios-sim", "arm64"),
-                        ("x86_64-apple-ios", "x86_64")):
+    for triple, (cpu, _) in IOS.items():
         archive, header = target(compiler, work, triple)
         if not archives:
             (headers / "blasto.h").write_bytes(header)
@@ -176,6 +208,7 @@ def ios(compiler, work):
                 f"Wrong architecture for {triple}")
         require("_" + SYMBOL in read("xcrun", "nm", "-gUj", archive).splitlines(),
                 f"Missing price export for {triple}")
+        check_ios_objects(archive, triple, "xcrun", "objdump")
         archives.append(archive)
     # Device arm64 and simulator arm64 must never share a universal library.
     device = archives[0].with_name(LIBRARY)

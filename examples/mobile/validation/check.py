@@ -103,11 +103,9 @@ def archive_tests(cli, work, kit):
         symbols = subprocess.check_output(["llvm-objdump", "--syms", archive], text=True)
         assert "file format " + cpu in symbols, triple
         assert re.search(r"\bg\s+F\s+.*\s_?" + BUILDER["SYMBOL"] + "$", symbols, re.M), triple
-        if cpu == "mach-o arm64":
-            details = subprocess.check_output(
-                ["llvm-objdump", "--macho", "--private-headers", archive], text=True)
-            simulator = re.search(r"platform\s+iossimulator", details, re.I)
-            assert bool(simulator) == triple.endswith("-sim"), triple
+        if triple in BUILDER["IOS"]:
+            count = BUILDER["check_ios_objects"](archive, triple, "llvm-objdump")
+            print(triple, count, "Mach-O objects matched.")
         print(triple, "static price archive passed.")
 
 
