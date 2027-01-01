@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the inputs for a shipping quote
+
+The [shipping](examples/shipping.blasto), [box](examples/box-rates.blasto) and [parcel](examples/parcel-rates.blasto) examples all call `quote`. The [editor](editors/vscode/README.md#complete-a-name-after-a-dot) now shows whether to pass nothing, a box count or a list of weights. Go to Definition opens the method in the trait shared by pickup and delivery.
+
+The [language server tests](tests/lsp.rs) check a hidden parameter, a dotted helper with the same name and a partial edit inside a string expression. The server reads unsaved text. It follows a direct parameter with a trait bound in this file. Method rename and listing implementations remain separate work.
+
 ## Price a list of parcels
 
 The [box example](examples/box-rates.blasto) can charge per box. To charge by weight, [pass a list](docs/language/types.md#pass-a-list-of-parcel-weights) to the same method on two different records. In [parcel rates](examples/parcel-rates.blasto), pickup and delivery read the same list. A method can also read a list returned by a helper.

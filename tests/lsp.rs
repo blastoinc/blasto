@@ -2242,6 +2242,119 @@ function main(): void { show({ cents: 5 }); }"#;
 }
 
 #[test]
+fn editor_follows_a_bound_method_to_its_trait() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///parcels.blasto";
+    let text = include_str!("../examples/parcel-rates.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "quote(weights);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    let item = &items[0];
+    assert_eq!(item["kind"], 2);
+    assert_eq!(item["label"], "quote");
+    assert_eq!(item["textEdit"]["newText"], "quote");
+    assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
+    assert_eq!(item["detail"], "quote(weights: u32[]): u32");
+    let hover = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(hover["contents"]["value"], item["detail"]);
+    assert_eq!(hover["range"], item["textEdit"]["range"]);
+    let target = server.request(4, "textDocument/definition", pos);
+    assert_eq!(target["uri"], uri);
+    assert_eq!(
+        target["range"],
+        json!({"start":{"line":1,"character":4},"end":{"line":1,"character":9}})
+    );
+}
+
+#[test]
+fn editor_restores_a_trait_method_after_a_shadowed_call() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///scope.blasto";
+    let text = r#"trait Shipping {
+    label(zone: string, rush: boolean): string;
+    quote(boxes: u32): u32;
+}
+function item.quote(text: string): string { return text; }
+function bill<T extends Shipping>(item: T): u32 {
+    if (true) {
+        const item: u32 = 1;
+        const tea = item.quote("tea");
+    }
+    return item.quote(2);
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    let local = on(uri, text, "quote(\"tea\")");
+    let hover = server.request(2, "textDocument/hover", local);
+    assert_eq!(
+        hover["contents"]["value"],
+        "function item.quote(text: string): string"
+    );
+    let outer = on(uri, text, "quote(2)");
+    let items = server.request(3, "textDocument/completion", outer.clone());
+    assert_eq!(items.as_array().unwrap().len(), 2);
+    assert_eq!(
+        items[0]["detail"],
+        "label(zone: string, rush: boolean): string"
+    );
+    assert_eq!(items[1]["detail"], "quote(boxes: u32): u32");
+    let target = server.request(4, "textDocument/definition", outer);
+    assert_eq!(
+        target["range"]["start"],
+        on(uri, text, "quote(boxes")["position"]
+    );
+}
+
+#[test]
+fn editor_keeps_trait_methods_on_the_direct_parameter_only() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///draft.blasto";
+    let text = r#"trait Shipping { quote(): u32; }
+function bill<X, T extends Shipping>(item: T, other: X, list: T[]): u32 {
+    const copy = item;
+    copy.local;
+    other.unbound;
+    list.many;
+    box.item.nested;
+    for (const item of list) { item.row; }
+    list.map(item => item.callback);
+    const note = `🚲 ${item.qux}`;
+    return item. // unfinished
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    for site in [
+        "local;",
+        "unbound;",
+        "many;",
+        "nested;",
+        "row;",
+        "callback)",
+    ] {
+        let items = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(items, json!([]), "{site}");
+    }
+    let partial = server.request(3, "textDocument/completion", on(uri, text, "x}`"));
+    assert_eq!(
+        partial[0]["textEdit"],
+        json!({"newText":"quote","range":{
+        "start":on(uri,text,"qux")["position"],"end":on(uri,text,"}`")["position"]}})
+    );
+    let end = server.request(
+        4,
+        "textDocument/completion",
+        on(uri, text, " // unfinished"),
+    );
+    assert_eq!(end[0]["detail"], "quote(): u32");
+}
+
+#[test]
 fn editor_keeps_the_receiver_type_of_a_trait_method() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

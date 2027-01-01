@@ -568,6 +568,12 @@ pub(super) fn request(
     let decls = declarations(source, &words);
     let imports = frontend::imports(source).unwrap_or_default();
     let dot = members::after_dot(source, &words, offset);
+    let methods = match &dot {
+        Some((receiver, path, _)) if !path.contains('.') => {
+            fields::trait_methods(&words, *receiver, &decls, &imports)
+        }
+        _ => Vec::new(),
+    };
     let collection = dot.as_ref().and_then(|(receiver, path, span)| {
         if path.contains('.') {
             return None;
@@ -596,6 +602,10 @@ pub(super) fn request(
                 .map(|d| json!({"label":d.name.text,"kind":d.kind,"detail":d.signature})),
         );
     } else {
+        // The compiler tries the bound method before a namespaced helper.
+        if let Some(d) = methods.iter().find(|d| d.name.text == token_name) {
+            return declaration_result(method, uri, source, d, token_span);
+        }
         // A dotted helper call can share its prefix and name with a field.
         if let Some(record) = &record {
             if fields::call_parenthesis(&words[index..]).is_none() {
@@ -709,6 +719,15 @@ pub(super) fn request(
         items.push(json!({"label":"process.stdout.write","kind":3,"detail":"process.stdout.write(text: string): void"}));
         if let Some((_, name, span)) = dot {
             members::complete(name, &span, uri, documents, &decls, &imports, &mut items);
+            if !methods.is_empty() {
+                items.retain(|item| !methods.iter().any(|d| item["filterText"] == d.name.text));
+                for d in methods {
+                    items.push(
+                        json!({"label":d.name.text, "kind":d.kind, "detail":d.signature,
+                        "textEdit":{"range":span, "newText":d.name.text}}),
+                    );
+                }
+            }
             if let Some(members) = collection {
                 for member in members {
                     if !items
