@@ -204,6 +204,12 @@ Your route is public. Return only what every visitor may see. Browsers and searc
 
 SQLite and D1 have no type for dates. They return the text or number you saved.
 
+## Check the reply size
+
+If your menu has photos, ask for the names and prices first. Fetch each photo separately. Three bytes of a photo take four bytes in base64. Even a single row can exceed the limit.
+
+Count the bytes in the finished JSON. A newline in a name takes two bytes as `\n`. A reply of exactly 1,048,576 bytes fits. If one object just fits with `queryOne`, the brackets around that object make `query` fail. Handle the [error](#limits) and ask for fewer columns. The same native program can make that smaller request.
+
 ## Limits
 
 - Send one SQL statement in each call. Calls can use different connections, so `BEGIN` in one call does not cover the next. Use [`transaction`](#change-two-things-together).

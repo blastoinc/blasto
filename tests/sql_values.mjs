@@ -1,5 +1,5 @@
-// Send too many and too few values to each database and check that no row
-// changes. SQLite always runs. Give addresses to add MySQL and PostgreSQL.
+// Check placeholder counts, rollback, column values and reply limits.
+// SQLite and a Worker with a D1 stub always run. Use disposable servers.
 // Usage: node tests/sql_values.mjs <blasto> [mysql://...] [postgres://...]
 // Each server gets one table with a random name, which the test drops.
 import assert from 'node:assert/strict'
@@ -16,7 +16,7 @@ const folder = mkdtempSync(join(tmpdir(), 'blasto-sql-'))
 const table = `menu_${randomUUID().slice(0, 8)}`
 const wrong = '!give one value for each placeholder in the SQL'
 
-// A second list of values runs in the same program, on the same connection.
+// A second list of values runs in the same program, using the same pool.
 const source = `import { execute, query, queryOne, transaction } from "blasto:sql";
 
 function answer(action: string, sql: string, values: string): string {
@@ -95,11 +95,52 @@ await Promise.all(databases.map(async (url, index) => {
     await check(empty, 'query', menu)
     // A placeholder inside quotes is ordinary text.
     await check(empty, 'query', `${menu} WHERE name = '? $1 $2' OR name = ${mark(1)}`, '["Tea"]')
-    // A refused call does not spoil the next one on the same connection.
+    // A refused call does not spoil the next one in the same pool.
     await check(`${wrong}\n1`, 'execute', price, '[5, 6]', '[8]')
+
+    const limit = 1024 * 1024
+    const tooBig = '!the reply exceeds 1 MiB. Add a LIMIT to the query'
+
+    // Count the backslash and n in every escaped newline, the quotes and
+    // the closing brackets. A single extra byte changes success to failure.
+    const text = postgres
+      ? 'SELECT repeat(chr(10), $1::integer) || $2 AS x'
+      : kind === 'mysql'
+        // CHAR and bound strings can make CONCAT report binary data on MySQL.
+        ? 'SELECT CONVERT(CONCAT(REPEAT(CHAR(10), ?), ?) USING utf8mb4) COLLATE utf8mb4_unicode_ci AS x'
+        : "SELECT replace(hex(zeroblob(?)), '00', char(10)) || ? AS x"
+    for (const action of ['query', 'queryOne']) {
+      const overhead = action === 'query' ? '[{"x":""}]'.length : '{"x":""}'.length
+      const count = (limit - overhead) / 2
+      const exact = await call(action, text, JSON.stringify([count, '']))
+      assert.equal(Buffer.byteLength(exact), limit, `${kind} ${action} reply size`)
+      const reply = JSON.parse(exact)
+      assert.equal((action === 'query' ? reply[0] : reply).x, '\n'.repeat(count))
+      // The same pool must serve another read after a reply is too large.
+      const small = action === 'query' ? '[{"x":"ok"}]' : '{"x":"ok"}'
+      await check(`${tooBig}\n${small}`, action, text, JSON.stringify([count, 'x']), '[0,"ok"]')
+    }
+
+    if (postgres || kind === 'mysql') {
+      // Three bytes become four in base64. An object fits exactly here,
+      // but the same object in an array needs two more bytes.
+      const size = (limit - '{"x":""}'.length) / 4 * 3
+      const binary = postgres
+        ? "SELECT decode(repeat('ff', $1::integer), 'hex') AS x"
+        : "SELECT REPEAT(UNHEX('ff'), ?) AS x"
+      const params = JSON.stringify([size])
+      const encoded = await call('queryOne', binary, params)
+      assert.equal(Buffer.byteLength(encoded), limit, `${kind} base64 reply size`)
+      assert.ok(Buffer.from(JSON.parse(encoded).x, 'base64').equals(Buffer.alloc(size, 255)))
+      await check(`${tooBig}\n[{"x":"/w=="}]`, 'query', binary, params, '[1]')
+
+      const bytes = postgres ? "decode('00ff', 'hex')" : "UNHEX('00ff')"
+      const columns = `SELECT CAST(9007199254740993.10 AS DECIMAL(18,2)) AS price,
+        CAST('2028-02-29' AS DATE) AS pickup, ${bytes} AS data, NULL AS missing`
+      await check('{"price":"9007199254740993.10","pickup":"2028-02-29","data":"AP8=","missing":null}',
+        'queryOne', columns)
+    }
     if (kind === 'sqlite') {
-      const limit = 1024 * 1024
-      const tooBig = '!the reply exceeds 1 MiB. Add a LIMIT to the query'
       const special = '🍰\n"\\\t\u0001'
       // Column order follows the first occurrence, with the last value.
       const aliases = `SELECT 1 AS z, ? AS "day""one", NULL AS blank, X'00FF' AS data, 3 AS z`
@@ -110,19 +151,6 @@ await Promise.all(databases.map(async (url, index) => {
       await check('!a column has a type this module cannot read. Cast it to text in the query',
         'query', "SELECT CAST(X'FF' AS TEXT) AS x, 7 AS x")
       await check('[]', 'query', 'SELECT 1 AS x WHERE 0')
-
-      // Count the backslash and n in every escaped newline, the quotes and
-      // the closing brackets. A single extra byte changes success to failure.
-      const text = "SELECT replace(hex(zeroblob(?)), '00', char(10)) || ? AS x"
-      for (const action of ['query', 'queryOne']) {
-        const overhead = action === 'query' ? '[{"x":""}]'.length : '{"x":""}'.length
-        const count = (limit - overhead) / 2
-        const exact = await call(action, text, JSON.stringify([count, '']))
-        assert.equal(Buffer.byteLength(exact), limit)
-        const reply = JSON.parse(exact)
-        assert.equal((action === 'query' ? reply[0] : reply).x, '\n'.repeat(count))
-        await check(tooBig, action, text, JSON.stringify([count, 'x']))
-      }
 
       // The array needs its final bracket even when the next row fails.
       const full = (limit - '[{"x":""}]'.length) / 2
@@ -170,4 +198,5 @@ for (const action of ['execute', 'query', 'queryOne', 'transaction']) {
   const args = action === 'transaction' ? ['', list] : ['UPDATE menu SET price = 9', '[1]']
   assert.equal((await worker(program, [action, ...args, ''], { DB })).trimEnd(), wrong, `D1: ${action}`)
 }
-console.log(`A wrong number of values changed nothing in ${names.join(', ')} and D1`)
+console.log(`Checked the 1 MiB reply limit and recovery in ${names.join(', ')}`)
+console.log(`Checked placeholder counts in ${names.join(', ')} and a Worker with a D1 stub`)
