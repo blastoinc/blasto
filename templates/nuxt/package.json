@@ -1,0 +1,36 @@
+{
+  "name": "blasto-nuxt-starter",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.23.4 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "nuxt dev --host 127.0.0.1",
+    "build": "nuxt generate && vue-tsc --noEmit",
+    "preview": "vite preview --outDir .output/public --host 127.0.0.1"
+  },
+  "dependencies": {
+    "nuxt": "4.7.1",
+    "vue": "3.5.48",
+    "vue-router": "5.7.7"
+  },
+  "devDependencies": {
+    "@blasto/vite-plugin": "file:./blasto",
+    "@nuxt/cli": "4.2.0",
+    "typescript": "6.0.3",
+    "vite": "8.4.6",
+    "vue-tsc": "3.4.5"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.2.3"
+    },
+    "@vercel/nft": {
+      "glob": "15.0.20"
+    },
+    "readdir-glob": {
+      "minimatch": "11.0.31"
+    }
+  }
+}

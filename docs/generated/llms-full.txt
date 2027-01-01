@@ -1941,6 +1941,7 @@ Example: `parse("name = \"Tea\"")`
   Example: `blasto create planner --template next`
   Example: `blasto create picnic --template solid`
   Example: `blasto create hall --template astro`
+  Example: `blasto create meetup --template nuxt`
 - `blasto new --list-templates`: List the embedded starter templates.
   Example: `blasto new --list-templates`
 - `blasto watch <file.blasto> [--target wasm32-wasip1]`: Rebuild a local program on save without running it. Press Enter to stop.
