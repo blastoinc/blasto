@@ -26,6 +26,7 @@ enum Source {
     Record,
     List,
     Map,
+    MapKey,
     Set,
     Entries,
     SomeValue,
@@ -58,10 +59,16 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
             Some((at(index), start + 6))
         }
         Source::List | Source::Entries if at(1) == "[" && at(2) == "]" => Some((ty, start + 3)),
-        Source::Map | Source::Entries
-            if ty == "Map" && at(1) == "<" && at(3) == "," && at(5) == ">" =>
+        Source::Map | Source::MapKey | Source::Entries
+            if ty == "Map"
+                && at(1) == "<"
+                && at(2).starts_with(super::identifier)
+                && at(3) == ","
+                && at(4).starts_with(super::identifier)
+                && at(5) == ">" =>
         {
-            Some((at(4), start + 6))
+            let index = if source == Source::MapKey { 2 } else { 4 };
+            Some((at(index), start + 6))
         }
         _ => None,
     }
@@ -126,24 +133,42 @@ fn binding<'a>(
     lookup(prior, name, source, decls, imports).map(|binding| binding.ty)
 }
 
-pub(super) struct Binding<'a> {
-    pub(super) ty: &'a str,
+struct Binding<'a> {
+    ty: &'a str,
+    parameter: bool,
+}
+
+pub(super) struct Collection<'a> {
+    // Sets have only an item type. Maps also need the key type.
+    pub(super) key: Option<&'a str>,
+    pub(super) item: &'a str,
     pub(super) parameter: bool,
 }
 
-pub(super) fn set_binding<'a>(
+pub(super) fn collection<'a>(
     words: &[Token<'a>],
     receiver: usize,
     decls: &[Declaration<'a>],
     imports: &[frontend::Import],
-) -> Option<Binding<'a>> {
-    lookup(
-        &words[..receiver],
-        words[receiver].text,
-        Source::Set,
-        decls,
-        imports,
-    )
+) -> Option<Collection<'a>> {
+    let find = |source| {
+        lookup(
+            &words[..receiver],
+            words[receiver].text,
+            source,
+            decls,
+            imports,
+        )
+    };
+    let (key, binding) = match find(Source::Set) {
+        Some(set) => (None, set),
+        None => (Some(find(Source::MapKey)?.ty), find(Source::Map)?),
+    };
+    Some(Collection {
+        key,
+        item: binding.ty,
+        parameter: binding.parameter,
+    })
 }
 
 fn lookup<'a>(
@@ -222,12 +247,15 @@ fn lookup<'a>(
             let close = open + 1 + boundary(&function[open + 1..], &[])?;
             return (at(close) == ")" && at(close + 1) == ";").then_some(item);
         }
-        if matches!(source, Source::Map | Source::Entries)
+        if matches!(source, Source::Map | Source::MapKey | Source::Entries)
             && end == ";"
             && at(i + 1) == "="
             && at(i + 2) == "new"
         {
-            let (value, close) = record_type(function, i + 3, Source::Map)?;
+            if at(i + 3) != "Map" {
+                return None;
+            }
+            let (value, close) = record_type(function, i + 3, source)?;
             return (at(close) == "(" && at(close + 1) == ")" && at(close + 2) == ";")
                 .then_some(value);
         }

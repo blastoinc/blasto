@@ -1806,6 +1806,144 @@ function testScope(): void { other.closed; }"#;
 }
 
 #[test]
+fn editor_completes_tea_orders_and_explains_pair_loops() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///tea-orders.blasto";
+    let text = include_str!("../examples/tea-orders.blasto");
+    open_program(&mut server, uri, text);
+    for (name, detail) in [
+        ("set", "set(string, u32): void"),
+        ("entries", "entries() for pairs of string and u32"),
+    ] {
+        let pos = on(uri, text, &format!("{name}("));
+        let reply = server.request(2, "textDocument/completion", pos.clone());
+        let items = reply.as_array().unwrap();
+        assert_eq!(items.len(), 10);
+        let item = items.iter().find(|i| i["label"] == name).unwrap();
+        assert_eq!(item["detail"], detail);
+        assert_eq!(item["textEdit"]["newText"], name);
+        assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
+        let help = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(help["range"], item["textEdit"]["range"]);
+        assert_eq!(help["contents"]["kind"], "plaintext");
+        let hint = help["contents"]["value"].as_str().unwrap();
+        assert!(hint.starts_with(detail));
+        if name == "entries" {
+            assert!(hint.contains("for (const [key, value] of orders.entries())"));
+        }
+        assert!(server.request(4, "textDocument/definition", pos).is_null());
+    }
+}
+
+#[test]
+fn map_members_use_the_visible_key_and_value_types() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///orders.blasto";
+    let text = r#"interface TicketKV { guests: u32; }
+function rates(): Map<u8, u32> { return new Map<u8, u32>(); }
+function read(Map: Map<string, TicketKV>): void {
+    Map.before;
+    if (true) {
+        const Map = rates();
+        Map.local;
+    }
+    Map.after;
+    const saved: Map<boolean, string> = new Map();
+    console.log("🍵", saved.gext);
+    const fresh = new Map<u32, boolean>();
+    fresh.
+"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    for (site, key, value, mutable) in [
+        ("before;", "string", "TicketKV", false),
+        ("after;", "string", "TicketKV", false),
+        ("local;", "u8", "u32", true),
+        ("xt);", "boolean", "string", true),
+        ("fresh.\n", "u32", "boolean", true),
+    ] {
+        let mut pos = on(uri, text, site);
+        if site == "fresh.\n" {
+            pos["position"]["character"] = json!("    fresh.".len());
+        }
+        let reply = server.request(2, "textDocument/completion", pos);
+        let items = reply.as_array().unwrap();
+        assert_eq!(items.len(), if mutable { 10 } else { 7 }, "{site} {reply}");
+        for name in ["set", "clear", "delete"] {
+            assert_eq!(items.iter().any(|i| i["label"] == name), mutable);
+        }
+        let item = |name: &str| items.iter().find(|i| i["label"] == name).unwrap();
+        assert_eq!(item("keys")["detail"], format!("keys(): {key}[]"));
+        assert_eq!(item("values")["detail"], format!("values(): {value}[]"));
+        assert_eq!(item("get")["detail"], format!("get({key}): {value}"));
+        assert!(item("get")["documentation"]
+            .as_str()
+            .unwrap()
+            .contains("??"));
+        if site == "xt);" {
+            let start = on(uri, text, "gext")["position"].clone();
+            let end = on(uri, text, ");\n    const fresh")["position"].clone();
+            assert_eq!(
+                item("get")["textEdit"],
+                json!({"newText":"get","range":{"start":start,"end":end}})
+            );
+        }
+    }
+}
+
+#[test]
+fn map_completions_skip_chains_and_preserve_dotted_helpers() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///maps.blasto";
+    let text = r#"function orders.get(x: u8): u8 { return x; }
+function main(): void {
+    const orders = new Map<string, u8>();
+    orders.get(1);
+    if (true) { const orders = 1; orders.hidden; }
+    const names = new Map<string, u8>().keys();
+    names.list;
+    const nested = new Map<string, u8[]>();
+    nested.unsupported;
+    box.orders.field;
+    for (const orders of names) orders.item;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    // Shadowing the map leaves the explicitly declared helper available.
+    for site in ["hidden;", "item;"] {
+        let reply = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(reply.as_array().unwrap().len(), 1, "{site}");
+        assert_eq!(reply[0]["label"], "orders.get");
+    }
+    for site in ["list;", "unsupported;", "field;"] {
+        let reply = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(reply, json!([]), "{site}");
+    }
+    let pos = on(uri, text, "get(1)");
+    let reply = server.request(3, "textDocument/completion", pos.clone());
+    let matches: Vec<_> = reply
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|i| i["filterText"] == "get")
+        .collect();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0]["label"], "orders.get");
+    let help = server.request(4, "textDocument/hover", pos);
+    assert!(help["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .contains("function orders.get"));
+}
+
+#[test]
 fn editor_finds_both_market_order_fields() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
