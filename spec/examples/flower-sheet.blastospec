@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "flower-sheet",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Edit a six-row flower order, calculate prices in cents and save a local copy.",
+  "runtime": ["Browser Wasm", "Electron", "Tauri"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the saved rows and single-value text editing unchanged."]
+  },
+  "invariants": [
+    { "id": "range", "rule": "Paste plain text at the focused cell. Split columns on tabs and rows on CRLF, LF or CR. Allow one final line break. Require a rectangle within A1:C6. Compute column D in whole cents.", "severity": "must" },
+    { "id": "validation", "rule": "Check every pasted value before changing the sheet. Reject the entire block on any invalid field. An invalid cell outside the block still prevents saving.", "severity": "must" },
+    { "id": "order", "rule": "Start with 33 bunches for 32450 cents. At B1 paste 2 at 10.00 and 3 at 4.50 in two rows. Expect 24 bunches for 19300 cents. Escape restores only the focused cell.", "severity": "must" },
+    { "id": "save", "rule": "Only an explicit save replaces the local copy. Reloading after a paste without saving restores the earlier saved order.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

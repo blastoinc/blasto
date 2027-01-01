@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Paste two rows into the flower order
+
+The [flower sheet](examples/desktop-sheet/README.md#paste-several-cells) now checks the whole block before updating any cell. An invalid last price names C2 and leaves the sample at $324.50. With both prices valid, [Blasto](examples/desktop-sheet/order.blasto) returns 24 bunches and $193.00. Reloading without saving brings the previous order back.
+
+The [shared checks](examples/desktop-sheet/exercise.mjs) ran in Linux Electron, Chromium and the staged Tauri page. A separate run in Chromium, Firefox and WebKit covered all 108 rectangles of two or more cells in each engine. Each run rejected 234 bad blocks. These checks used synthetic paste events. On a private Linux display, Ctrl+V in Electron also accepted two rows, rejected the bad price and pasted a single count. The native Tauri window still needs a paste check. The [rules](spec/examples/flower-sheet.blastospec) cover the editable range and saved copy.
+
 ## Check stock before price
 
 A [drink order](tools/test-kit/example/stock.blasto) can total 250 cents even when the shop looks up the price before checking stock. The [case](tools/test-kit/example/stock.cases.json) asks for arguments 2, 3 and 2 in that order. The [kit](tools/test-kit/kit.mjs) verifies the count for each callback before building the example. It then checks every call before comparing the snapshot.

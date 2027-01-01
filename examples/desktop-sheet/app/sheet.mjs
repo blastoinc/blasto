@@ -38,6 +38,43 @@ function parse([name, bunches, price]) {
   return { checks, item: { bunches: checks[1] ? Number(bunches) : 0, cents } }
 }
 
+function pasteCells(event, i, column) {
+  const text = event.clipboardData?.getData('text/plain')
+  if (!text || !/[\t\r\n]/.test(text)) return
+  event.preventDefault()
+  if (!api) return
+  // Even six full rows with CRLF fit in 258 UTF-16 code units.
+  if (text.length > 512) return message('Paste too large. Use cells A1:C6.', true)
+  const lines = text.split(/\r\n?|\n/)
+  if (lines.at(-1) === '') lines.pop()
+  const block = lines.map(line => line.split('\t'))
+  const width = block[0].length
+  if (block.some(row => row.length !== width)) {
+    return message('Paste a rectangle with the same number of cells in each row.', true)
+  }
+  if (i + block.length > rows.length || column + width > labels.length) {
+    return message('Paste within A1:C6. Column D is calculated.', true)
+  }
+
+  // Check only the pasted fields so a block can repair part of an invalid row.
+  const data = snapshot()
+  const edits = []
+  for (const [offset, fields] of block.entries()) {
+    const row = i + offset
+    data[row].splice(column, width, ...fields)
+    const { checks } = parse(data[row])
+    for (const [index, value] of fields.entries()) {
+      const j = column + index
+      const cell = rows[row].inputs[j]
+      if (!checks[j]) return message('Paste canceled. ' + cell.id + ' · ' + instructions[j], true)
+      edits.push({ cell, value })
+    }
+  }
+  for (const { cell, value } of edits) cell.value = value
+  event.currentTarget.select()
+  update()
+}
+
 function readSaved() {
   try {
     const data = JSON.parse(localStorage.getItem(storageKey))
@@ -96,6 +133,7 @@ for (const [i, values] of readSaved().entries()) {
       formula()
     })
     cell.addEventListener('keydown', event => switchCell(event, i, j))
+    cell.addEventListener('paste', event => pasteCells(event, i, j))
     cell.addEventListener('input', update)
     row.insertCell().append(cell)
     return cell

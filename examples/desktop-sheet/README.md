@@ -43,6 +43,31 @@ compiler location, set `BLASTO` to its executable path before running npm.
   The saved copy changes only when you save again. Closing discards
   unsaved edits. Use sample data only. Local storage is unencrypted.
 
+## Paste several cells
+
+Choose **Restore sample**, select **B1** and paste these two rows. Each
+line has a tab between the bunch count and the price.
+
+```text
+2	10.00
+3	4.50
+```
+
+The first two lines now cost **$20.00** and **$13.50**. The order has
+**24 bunches** and costs **$193.00**. Press **Esc** while B1 still has
+focus to restore B1 alone. Choose **Save sheet** to keep your edits.
+
+The [worksheet](app/sheet.mjs) reads plain text from the paste event.
+Use tabs between columns and line breaks between rows. One final line
+break is fine. The block must fit in **A1:C6** and each row must have
+the same number of cells. If any pasted field is invalid, the whole
+block stays out. You can fix other errors separately before saving.
+A single value without a tab or line break uses normal text editing.
+
+The [shared tests](exercise.mjs) send sample text directly to the
+worksheet so they leave your clipboard alone. To check the system
+shortcut too, try the example with **Ctrl+V** or **Command+V**.
+
 ## How the parts fit together
 
 [Blasto](order.blasto) multiplies bunch counts by whole cents and sums
