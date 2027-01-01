@@ -16,12 +16,36 @@ cd tools/browser-dom
 npm ci --ignore-scripts
 mkdir public
 cp index.mjs index.d.mts example/main.mts example/index.html public/
-blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary --function meet --function nextTicket -o public/kit
+blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary --function meet --function nextTicket --function gate -o public/kit
 npx tsc --strict --target es2022 --module nodenext public/main.mts
 python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 ```
 
 Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Choose **Start over** to restore Mia, four guests and no guide. The answer returns to **Mia needs one row** or **1 row** on a narrow screen. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
+
+## Choose a tour date
+
+Choose **February 29, 2028** to see **South gate on 2028-02-29**.
+On other days in 2028 the tour starts at the north gate. Choose
+**Start over** to return to February 28.
+
+Use a `date` binding with an `<input type="date">`. The browser can
+display the date in your local format. The [gate helper](example/booking.blasto)
+receives the calendar string directly, with no time zone conversion.
+
+```ts
+bindOutput({
+  calculate: tour.gate,
+  inputs: [{ kind: 'date', id: 'day' }],
+  output: 'entrance',
+  invalid: 'Choose a date in 2028.',
+})
+```
+
+The [form](example/index.html) uses `min` and `max` to allow only 2028.
+The binding skips the calculation for an empty date even on an optional
+field. It also skips dates that fail browser validation, including a
+step mismatch. Check the date again on the server before booking.
 
 ## Keep every digit of a ticket number
 
@@ -93,6 +117,7 @@ const binding = bindOutput({
 | Input | Browser source | Value |
 | --- | --- | --- |
 | `text` | Text input or textarea | String |
+| `date` | Calendar date input | Nonempty calendar string |
 | `select` | Single selection menu | String |
 | `radio` | Named group of radio buttons | String |
 | `selected` | Multiple selection menu | List of strings |
@@ -101,7 +126,7 @@ const binding = bindOutput({
 | `checked` | Checkbox | Boolean |
 | `media` | `matchMedia(query)` | Boolean |
 
-TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
+TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
 
 The adapter also listens to the forms that own the controls and output when you bind them. A reset button or `form.reset()` schedules one new calculation after the browser restores the defaults. Cancelling the reset with `preventDefault()` skips that calculation. Call `binding.dispose()` before removing controls or moving them to another form. Bind again after a move.
 

@@ -10,6 +10,7 @@
     <p><label>Organizer <input id="name" value="Mia" required></label></p>
     <p><label>Guests <input id="guests" type="number" min="1" max="7" value="4" required></label></p>
     <p><label><input id="guide" type="checkbox"> Include a guide</label></p>
+    <p><label>Tour date in 2028 <input id="day" type="date" min="2028-01-01" max="2028-12-31" value="2028-02-28" required></label></p>
     <fieldset>
       <legend>Departure</legend>
       <label><input type="radio" name="time" id="early" value="9:00" required checked> 9:00 am</label>
@@ -26,6 +27,7 @@
     <button type="reset">Start over</button>
   </form>
   <output id="rows" for="name guests guide">Loading…</output>
+  <p><output id="entrance" for="day">Loading…</output></p>
   <p><output id="meeting" for="early late">Loading…</output></p>
   <p>Route: <output id="route" for="stops">Loading…</output></p>
   <p>Next ticket: <output id="next" for="ticket">Loading…</output></p>

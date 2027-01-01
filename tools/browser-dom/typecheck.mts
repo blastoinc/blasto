@@ -35,6 +35,12 @@ bindOutput({ ...options, calculate: api.booking, inputs: [name, ticket, guide, n
 bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
 
 const stops = { kind: 'selected', id: 'stops' } as const
+const day = { kind: 'date', id: 'day' } as const
+bindOutput({ ...options, calculate: api.gate, inputs: [day] })
+// @ts-expect-error A calendar date supplies a string, not a timestamp.
+bindOutput({ ...options, calculate: (n: number) => n, inputs: [day] })
+// @ts-expect-error The gate helper expects a calendar string.
+bindOutput({ ...options, calculate: api.gate, inputs: [guests] })
 const time = { kind: 'radio', id: 'early' } as const
 bindOutput({ ...options, calculate: api.meet, inputs: [time] })
 // @ts-expect-error the guide needs a checkbox state

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the chosen calendar day
+
+In the [tour form](tools/browser-dom/README.md#choose-a-tour-date), February 29, 2028 moves the group to the south gate. The [adapter](tools/browser-dom/index.mjs) passes the date input's calendar string to [Blasto](tools/browser-dom/example/booking.blasto). Reading the local day of a JavaScript Date at midnight UTC would give February 28 in Los Angeles.
+
+The [checks](tools/browser-dom/test.mjs) exercise the gate, bounds, empty fields, invalid days, steps, recovery and reset with the generated Wasm package. [TypeScript](tools/browser-dom/typecheck.mts) checks that a date supplies a string. The example relies on browser validation for its year range. Physical phone pickers and Safari still need separate checks.
+
 ## Clear an import error when its helper changes
 
 In the [pickup example](docs/language/cli.md#see-errors-as-you-type), repairing the import in [money.blasto](examples/calendar-money/money.blasto) clears the warning in [main.blasto](examples/calendar-money/main.blasto) before saving. Closing the helper without saving restores the warning when the disk copy is still broken.

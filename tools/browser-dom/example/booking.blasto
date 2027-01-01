@@ -31,6 +31,16 @@ test(meet("9:00") === "Meet at 8:45");
 test(meet("11:00") === "Meet at 10:45");
 test(meet("12:00") === "Choose a departure.");
 
+/// The tour uses the south gate on leap day in 2028.
+export function gate(day: string): string {
+    const entrance = day === "2028-02-29" ? "South gate" : "North gate";
+    return entrance + " on " + day;
+}
+
+test(gate("2028-02-28") === "North gate on 2028-02-28");
+test(gate("2028-02-29") === "South gate on 2028-02-29");
+test(gate("2028-03-01") === "North gate on 2028-03-01");
+
 /// Find the next ticket number without rounding a long sequence.
 export function nextTicket(last: u64): u64 {
     return last + 1;
