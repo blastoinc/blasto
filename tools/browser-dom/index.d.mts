@@ -9,16 +9,26 @@ type Source<T> =
 type Sources<Args extends unknown[]> = { readonly [K in keyof Args]: Source<Args[K]> }
 type Value = string | number | boolean | bigint
 
-/** Bind a loaded browser function or a worker method to an HTML output element. */
-export declare function bindOutput<Args extends unknown[]>(options: {
-  calculate: (...args: Args) => Value | PromiseLike<Value>
+type Options<Args extends unknown[]> = {
   inputs: NoInfer<Sources<Args>>
   output: string
   invalid: string
   pending?: string
-}): {
+}
+
+type Binding = {
   /** Read the inputs again after changing them programmatically. */
   refresh(): void
   /** Stop listening and ignore outstanding results. */
   dispose(): void
 }
+
+/** Bind a loaded browser function or a worker method to an HTML output element. */
+export declare function bindOutput<Args extends unknown[]>(options: Options<Args> & {
+  calculate: (...args: Args) => Value | PromiseLike<Value>
+}): Binding
+
+/** Abort the previous signal on each new read and the current one on disposal. */
+export declare function bindAsyncOutput<Args extends unknown[]>(options: Options<Args> & {
+  calculate: (signal: AbortSignal, ...args: Args) => Value | PromiseLike<Value>
+}): Binding

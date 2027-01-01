@@ -1,4 +1,4 @@
-import { bindOutput } from './index.mjs'
+import { bindAsyncOutput, bindOutput } from './index.mjs'
 import { Blasto } from './kit/blasto.mjs'
 
 const api = await Blasto.load()
@@ -11,6 +11,21 @@ const valid = [name, guests, guide, narrow] as const
 const active = bindOutput({ ...options, calculate: api.booking, inputs: valid })
 active.refresh()
 active.dispose()
+
+const lookup = async (signal: AbortSignal, city: string, count: number) => {
+  signal.throwIfAborted()
+  return city + count
+}
+const trip = bindAsyncOutput({ ...options, calculate: lookup, inputs: [name, guests] })
+trip.refresh()
+trip.dispose()
+// @ts-expect-error the signal comes from the binding, not a control
+bindAsyncOutput({ ...options, calculate: lookup, inputs: [guide, name, guests] })
+// @ts-expect-error the typed controls must follow the calculation's argument order
+bindAsyncOutput({ ...options, calculate: lookup, inputs: [guests, name] })
+// @ts-expect-error a plain browser method expects the name first
+bindAsyncOutput({ ...options, calculate: api.booking, inputs: valid })
+
 bindOutput({ ...options, calculate: async (n: number) => BigInt(n), inputs: [guests] })
 bindOutput({ ...options, calculate: (name: string) => name, inputs: [{ kind: 'select', id: 'shop' }] })
 
