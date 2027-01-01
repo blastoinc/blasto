@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a group of checkboxes as a list
+
+The [tour form](tools/browser-dom/README.md#pack-a-picnic) now lets visitors pack a picnic. The [adapter](tools/browser-dom/index.mjs) sends a fresh list to the [Blasto helper](tools/browser-dom/example/booking.blasto). It checks each enabled box in the group, including boxes outside the form linked by the form ID. The [form rules](spec/examples/tour-form.blastospec) keep repeated values and document order. A single `checked` input still gives a Boolean.
+
+The [browser tests](tools/browser-dom/test.mjs) exercise the Wasm calculation, changes to the group, reset and cleanup. The [type tests](tools/browser-dom/typecheck.mts) catch mismatched inputs. On Linux, Chromium, Firefox and Playwright WebKit each agreed with native form data and validation for 2,048 combinations. Keyboard and simulated touch checks passed. Safari and physical phones still need separate checks.
+
 ## Keep an oversized paste inside its terminal entry
 
 After a multiline entry grew past 32 KiB, the [REPL](playground/repl.mjs) could run the next line as an expression. The [terminal rules](spec/examples/terminal-playground.blastospec) now keep the rest of that entry together. The REPL releases the text, reports the limit once and waits for [the closing command](playground/README.md#recover-from-a-long-paste). It counts each incoming line once. The whole program still has to fit when saved.

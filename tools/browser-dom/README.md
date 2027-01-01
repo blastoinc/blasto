@@ -16,7 +16,7 @@ cd tools/browser-dom
 npm ci --ignore-scripts
 mkdir public
 cp index.mjs index.d.mts example/main.mts example/index.html public/
-blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary --function meet --function nextTicket --function gate -o public/kit
+blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary --function meet --function picnic --function nextTicket --function gate -o public/kit
 npx tsc --strict --target es2022 --module nodenext public/main.mts
 python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 ```
@@ -109,6 +109,25 @@ bindOutput({
 })
 ```
 
+## Pack a picnic
+
+Uncheck **Water** to see **Nothing packed**. Check **Apple** and then **Sandwich**. The list reads **Sandwich, Apple** in form order. Choose **Start over** to bring back **Water**.
+
+Give the checkboxes the same name and set a value on each one. Use the ID of one box to send the whole list to the [picnic helper](example/booking.blasto).
+
+```ts
+const binding = bindOutput({
+  calculate: tour.picnic,
+  inputs: [{ kind: 'checkboxes', id: 'water' }],
+  output: 'bag',
+  invalid: 'Check the picnic items.',
+})
+```
+
+Each read makes a fresh list of checked values in document order. It keeps duplicates and empty strings. A box outside the form counts if its `form` attribute points to the same form. A disabled box or a box disabled by its fieldset is skipped. If any enabled box fails validation, the calculation waits for a valid choice. For example, a box marked `required` must itself be checked.
+
+Call `binding.refresh()` after changing boxes in code. The next read includes any new boxes with the same name and form. For a single yes or no answer, use `checked`.
+
 ## Bind another calculation
 
 The [page](example/index.html) contains ordinary controls and an `<output id="rows">`. The [TypeScript code](example/main.mts) loads the module once. After loading, supply the inputs in the order declared by the selected helper.
@@ -138,6 +157,7 @@ const binding = bindOutput({
 | `number` | Number or range input | Number |
 | `bigint` | Text input with decimal digits | BigInt |
 | `checked` | Checkbox | Boolean |
+| `checkboxes` | Named group of checkboxes | List of strings |
 | `media` | `matchMedia(query)` | Boolean |
 
 TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates, times and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
@@ -157,7 +177,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover radio groups, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover radio groups, checkbox groups, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 

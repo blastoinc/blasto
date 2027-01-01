@@ -33,12 +33,20 @@ try {
     invalid: 'Check your stops.',
   })
   bindOutput({
+    calculate: tour.picnic,
+    inputs: [{ kind: 'checkboxes', id: 'water' }],
+    output: 'bag',
+    invalid: 'Check the picnic items.',
+  })
+  bindOutput({
     calculate: tour.nextTicket,
     inputs: [{ kind: 'bigint', id: 'ticket' }],
     output: 'next',
     invalid: 'Check the last ticket number.',
   })
 } catch {
+  const bag = document.querySelector<HTMLOutputElement>('#bag')
+  if (bag) bag.value = 'Could not load picnic items.'
   const entrance = document.querySelector<HTMLOutputElement>('#entrance')
   if (entrance) entrance.value = 'Could not load the gate.'
   const next = document.querySelector<HTMLOutputElement>('#next')

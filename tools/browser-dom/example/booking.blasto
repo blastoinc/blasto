@@ -19,6 +19,14 @@ export function itinerary(stops: string[]): string {
 test(itinerary(["Market"]) === "Market");
 test(itinerary(["Market", "Pier"]) === "Market → Pier");
 
+/// List the picnic items in the order they appear on the form.
+export function picnic(items: string[]): string {
+    return items.length === 0 ? "Nothing packed" : items.join(", ");
+}
+
+test(picnic(["Water"]) === "Water");
+test(picnic(["Water", "Apple"]) === "Water, Apple");
+
 /// Meet fifteen minutes before the tour leaves.
 export function meet(time: string): string {
     if (time === "9:00") {

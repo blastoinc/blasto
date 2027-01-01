@@ -2,7 +2,7 @@ type Source<T> =
   | (number extends T ? { kind: 'number', id: string } : never)
   | (bigint extends T ? { kind: 'bigint', id: string } : never)
   | (string extends T ? { kind: 'text' | 'date' | 'time' | 'select' | 'radio', id: string } : never)
-  | (string[] extends T ? { kind: 'selected', id: string } : never)
+  | (string[] extends T ? { kind: 'selected' | 'checkboxes', id: string } : never)
   | (boolean extends T ? { kind: 'checked', id: string } | { kind: 'media', query: string } : never)
 
 type Sources<Args extends unknown[]> = { readonly [K in keyof Args]: Source<Args[K]> }
