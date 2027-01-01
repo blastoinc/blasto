@@ -56,6 +56,8 @@ The address stays the same. Restart for changes to styles, the HTML page, instal
 
 Type `café` under **Find a drink** and press Enter. The menu returns **Café latte**. Try `tea` for **Mint tea** or `soda` for **No match**. Editing the term clears the answer and cancels any pending search. A search leaves the lunch quote alone.
 
+If your keyboard offers a choice of characters, try typing `ちゃ` and choosing `茶`. While you choose, the field says **Finish typing to search.** The form checks the full text when you finish. For `茶`, you’ll see **3 of 60 UTF-8 bytes**. Select **Search** to send it. The sample menu returns **No match**.
+
 The form calls `checkQueryText('drink', 'term', term)` in the generated client. It shows the UTF-8 byte count and the limit from the menu. One 🍵 takes four bytes. Fifteen fit the current 60-byte limit. Add one letter and the form asks for a shorter search before sending anything. If you paste a tab between `mint` and `tea`, the form asks you to remove it and disables Search. Replace the tab with a space to search again. A blank search stays on the page too. Search terms travel in the URL, so keep private details out.
 
 ## Choose a lunch special

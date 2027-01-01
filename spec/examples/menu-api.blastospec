@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 15,
+  "revision": 16,
   "purpose": "Keep the original menu total available while new clients request a named quote, find a drink or choose a lunch special.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
@@ -27,6 +27,7 @@
     { "id": "list-limit", "rule": "Read maxItems from the generated request schema with listLimit without sending a request. Follow field names and one * per enclosing list. Accept only paths ending at a list, including optional and nullable lists. Reject indices, missing steps and scalar fields. In the bag fixture, keep 1024 numbered labels in order across browser Wasm and the server. Reject 1025 before sending.", "severity": "must" },
     { "id": "nested-limits", "rule": "In the client test fixture, follow named fields and one * per list to read integer limits. Optional and nullable fields keep their numeric bounds. Accept snack counts of 0 and 255. Reject 256 before sending and reject paths that do not end at an integer.", "severity": "must" },
     { "id": "special", "rule": "With neither choice return Chicken rice bowl. Vegetarian alone gives Garden pasta, Spicy alone gives Chilli chicken and both give Spicy bean tacos. Send both flags on each explicit request, including false for an unchecked box. Changing either choice clears the suggestion and cancels a pending request. Ignore late replies. Allow a retry with the same choices after a failure. Leave the quote and drink alone.", "severity": "must" },
+    { "id": "drink.composition", "rule": "When the keyboard starts composing text in the React drink field, clear the previous result and cancel a pending drink request. Allow edits and pause byte feedback, warnings and submission until composition ends. Check the whole field after confirmation or cancellation. Wait for an explicit search before sending a valid term.", "severity": "must" },
     { "id": "drink", "rule": "GET /v2/drinks accepts a single term up to 60 decoded UTF-8 bytes. Return Mint tea for tea, Café latte for café and No match for soda. Expose this limit through queryByteLimit. Use checkQueryText in the React form to show the decoded byte count and limit. Distinguish excess length from an invalid character. A control character must leave Search disabled with a local input message. A valid edit clears that message and allows a new request. If the network fails, allow a retry without changing valid text. Editing the input clears the last answer and cancels any pending search. Never submit an empty, whitespace-only or oversized search from the form.", "severity": "must" },
     { "id": "quote", "rule": "Add extra once, from 0 through 200 cents. Use Guest when note is missing. Two lunches with 50 extra cost 1050 cents.", "severity": "must" }
   ],
