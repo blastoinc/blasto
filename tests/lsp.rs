@@ -1900,6 +1900,131 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
 }
 
 #[test]
+fn editor_follows_outcome_fields_in_the_guard_and_body_of_one_arm() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///tickets.blasto";
+    let text = r#"interface Ticket { price: u32; }
+interface Problem { reason: string; }
+function show(reply: Result<Ticket, Problem>, item: Problem): string {
+    match (reply) {
+        Result.Ok(item) if (item.price > 0) => { return `Pay ${item.price}`; }
+        Result.Ok(_) => { return item.reason; }
+        Result.Err(issue) => { return issue.reason; }
+    }
+}
+function cost(choice: Option<Ticket>): u32 {
+    return match (choice) {
+        Option.Some(ticket) => ticket.price,
+        Option.None => 0,
+    };
+}
+function main(): void {
+    console.log(cost(Option.None));
+}"#;
+    open_program(&mut server, uri, text);
+    for (site, field) in [
+        ("price >", "price: u32"),
+        ("price}", "price: u32"),
+        ("price,", "price: u32"),
+        ("reason; }\n        Result.Err", "reason: string"),
+        ("reason; }\n    }", "reason: string"),
+    ] {
+        let params = on(uri, text, site);
+        let items = server.request(2, "textDocument/completion", params.clone());
+        assert_eq!(items[0]["detail"], field, "{site}: {items}");
+        let hover = server.request(3, "textDocument/hover", params.clone());
+        assert_eq!(hover["contents"]["value"], field, "{site}");
+        let location = server.request(4, "textDocument/definition", params);
+        assert_eq!(location["uri"], uri);
+        assert_eq!(location["range"]["start"], on(uri, text, field)["position"]);
+    }
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item) if", "item.price >", "item.price}"],
+        true,
+    );
+}
+
+#[test]
+fn editor_follows_outcome_fields_only_for_known_record_payloads() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///choices.blasto";
+    let text = r#"interface Ticket { price: u32; }
+interface Problem { reason: string; }
+function read(): Result<Ticket, Problem> {}
+function show(item: Problem, list: Option<Ticket[]>, scalar: Option<u32>): void {
+    const saved = read();
+    let ticket: Option<Ticket> = Option.None;
+    match (saved) {
+        Result.Ok(item) => {
+            const saved: Option<Problem> = Option.None;
+            item.first;
+            match (saved) {
+                Option.Some(item) => { item.inner; }
+                Option.None => { item.restored; }
+            }
+            item.after;
+        }
+        Result.Err(item) => { item.failure; }
+    }
+    item.outer;
+    match (ticket) { Option.Some(row,) => { row.local; } }
+    match (list) { Option.Some(item) => { item.list; } }
+    match (scalar) { Option.Some(item) => { item.scalar; } }
+    match (ticket) { Result.Ok(item) => { item.wrong; } }
+    match (read()) { Result.Ok(item) => { item.call; } }
+    match (ticket) { Option.Some(_) => { _.discard; } }
+    row.outside;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","text":text,"version":1
+        }}),
+    );
+    let mut fields = |site: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, text, site));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|item| item["kind"] == 5)
+            .map(|item| item["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    for site in ["first;", "restored;", "after;", "local;"] {
+        assert_eq!(fields(site), [json!("price: u32")], "{site}");
+    }
+    for site in ["inner;", "failure;", "outer;"] {
+        assert_eq!(fields(site), [json!("reason: string")], "{site}");
+    }
+    for site in [
+        "list;", "scalar;", "wrong;", "call;", "discard;", "outside;",
+    ] {
+        assert!(fields(site).is_empty(), "{site}");
+    }
+    for (version, prefix) in [
+        (2, "enum Option { Some(count: u32), None }"),
+        (3, "import { Option } from \"./other.blasto\";"),
+    ] {
+        let source = format!("{prefix}\n{text}");
+        server.diagnostics(
+            "textDocument/didChange",
+            json!({
+                "textDocument":{"uri":uri,"version":version}, "contentChanges":[{"text":source}]
+            }),
+        );
+        let items = server.request(3, "textDocument/completion", on(uri, &source, "local;"));
+        assert_eq!(items, json!([]), "{prefix}");
+    }
+}
+
+#[test]
 fn editor_resolves_map_values_where_the_list_is_read() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
