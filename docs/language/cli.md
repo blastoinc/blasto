@@ -267,7 +267,13 @@ The extension watches `.blasto` files in the workspace. When another tool create
 
 Try this with `subtotal(` in [the market](../../examples/market/main.blasto) too. The hint shows `order: Order` from [the price helper](../../examples/market/prices.blasto). Changes in the open helper take effect before you save. The server uses cached packages only.
 
-Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types and keeps `async` on an asynchronous helper. It skips dotted calls, local callbacks and ambiguous names.
+Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types and keeps `async` on an asynchronous helper. It skips local callbacks and ambiguous names.
+
+### Check a method input
+
+In [the guest list](../../examples/change-guest.blasto), place the cursor after `names.with(`. The first input is an `i64` position. After `names.with(-1,` the editor asks for a `string` to replace the last name. The hint leaves out the list you already supplied.
+
+Hints use the same named strings, lists, maps and sets as [completion](../../editors/vscode/README.md#complete-a-name-after-a-dot). A callback counts as one input, even when it takes two values. A letter like `U` stands for a type that depends on your call. The editor skips method chains, dotted helper names, properties and `entries()` in loops.
 
 ### Check a library input
 

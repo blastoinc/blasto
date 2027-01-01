@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Look up the next input on a collection
+
+In [the guest list](examples/change-guest.blasto) the editor used to show the method on hover but gave no hint at either input. The [language server](src/lsp/symbols/signatures.rs) now uses the [same method list](src/lsp/symbols/members.rs) for both. The first hint asks for the position and the second asks for the new name.
+
+The [editor tests](tests/lsp.rs) cover an unfinished call, a callback with two inputs, a comma inside a string, a hidden name and a map that the function cannot change. The [VS Code check](tests/vscode-host.cjs) asks for both inputs in the example. [Method hints](docs/language/cli.md#check-a-method-input) require a named value that completion recognizes. Chained calls and helpers with dots in their names remain outside this preview.
+
 ## Change one guest and keep the original list
 
 The [guest list](examples/change-guest.blasto) used to fail with an unknown function error at `names.with(-1, name)`. Now the [copy](src/lists.rs.template) uses the same position rules as `at` and counts only the resulting items against the list limits. The original still shows Sam and Lee after Jo takes Lee’s place.

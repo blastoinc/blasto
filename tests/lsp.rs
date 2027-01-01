@@ -6310,6 +6310,120 @@ function main(): void {
 }
 
 #[test]
+fn signature_help_uses_the_receiver_and_returns_from_nested_methods() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///guests.blasto";
+    let text = r#"function change(names: string[], name: string): string[] {
+    return names.with(-1, name.replace("🍵,", "Tea"));
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for (before, index) in [("names.with(", 0), ("with(-1,", 1), (r#""Tea")"#, 1)] {
+        let result = hint(&mut server, uri, text, before);
+        assert_eq!(
+            result["signatures"][0],
+            json!({"label":"with(i64, string): string[]",
+            "parameters":[{"label":"i64"},{"label":"string"}]})
+        );
+        assert_eq!(result["activeParameter"], index);
+    }
+    let inner = hint(&mut server, uri, text, r#""🍵,","#);
+    assert_eq!(inner["activeParameter"], 1);
+    assert_eq!(
+        inner["signatures"][0]["label"],
+        "replace(string, string): string"
+    );
+}
+
+#[test]
+fn signature_help_preserves_collection_types_and_unsaved_inputs() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///orders.blasto";
+    let text = r#"function main(): void {
+    const counts = new Map<string, u32>();
+    counts.set("tea", 2);
+    const seats = new Set<u8>();
+    seats.union(seats);
+    seats.clear();
+    const items = counts.values();
+    items.reduce((total, item) => total + item, "#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    for (before, label, index) in [
+        (r#"counts.set("tea","#, "set(string, u32): void", 1),
+        ("seats.union(", "union(Set<u8>): Set<u8>", 0),
+        ("seats.clear(", "clear(): void", 0),
+        ("+ item,", "reduce((total: U, item: u32) => U, U): U", 1),
+    ] {
+        let result = hint(&mut server, uri, text, before);
+        assert_eq!(result["signatures"][0]["label"], label, "{before}");
+        assert_eq!(result["activeParameter"], index);
+    }
+    let reduce = hint(&mut server, uri, text, "items.reduce(");
+    assert_eq!(
+        reduce["signatures"][0]["parameters"],
+        json!([
+            {"label":"(total: U, item: u32) => U"}, {"label":"U"}
+        ])
+    );
+}
+
+#[test]
+fn signature_help_skips_unsupported_and_hidden_methods() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///orders.blasto";
+    let text = r#"function rates.get(): u32 { return 1; }
+function get(): u32 { return 2; }
+function list(rates: Map<string, u32>, counts: Map<string, u32>, ids: u32[]): void {
+    rates.get();
+    counts.get("tea");
+    counts.set("tea", 2);
+    counts.clear();
+    counts.size();
+    counts.entries();
+    missing.get();
+    order.counts.get();
+    ids.join(",");
+    ids.with(0, 1, 2);
+    ids.with<u32>(0, 2);
+    if (true) {
+        const ids = 1;
+        ids.at(0);
+    }
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    for before in [
+        "    rates.get(",
+        "counts.set(",
+        "counts.clear(",
+        "counts.size(",
+        "counts.entries(",
+        "missing.get(",
+        "order.counts.get(",
+        "ids.join(",
+        "ids.with(0, 1,",
+        "ids.with<u32>(",
+        "ids.at(",
+    ] {
+        assert_eq!(
+            hint(&mut server, uri, text, before),
+            Value::Null,
+            "{before}"
+        );
+    }
+    let read = hint(&mut server, uri, text, "counts.get(");
+    assert_eq!(read["signatures"][0]["label"], "get(string): u32");
+}
+
+#[test]
 fn signature_help_recognizes_exported_async_helpers_only() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
