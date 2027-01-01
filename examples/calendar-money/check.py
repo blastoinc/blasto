@@ -68,6 +68,32 @@ def check_command(command):
         expect(arguments, 1, "", reason + "\n")
 
 
+def unit_prices():
+    for code, amount in [
+        ("USD", "3.13"), ("EUR", "1.25"), ("GBP", "-1.25"), ("USD", "0"),
+        ("EUR", "0.01"), ("GBP", "-0.01"), ("USD", "21474836.47"), ("GBP", "-21474836.48"),
+    ]:
+        for weight in ["0.01", "0.99", "1", "1.25", "1.99", "2", "2.01", "21474836.47"]:
+            price = (Decimal(amount) / Decimal(weight)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            if Decimal("-21474836.48") <= price <= Decimal("21474836.47"):
+                expected = {"price": f"{code} {price or Decimal('0.00')}", "error": ""}
+            else:
+                expected = {"price": "", "error": "Decimal out of range."}
+            yield [code, amount, weight], expected
+
+    for arguments, reason in [
+        (["USD", "1", "0"], "Choose a positive weight."),
+        (["GBP", "1", "-0.00"], "Choose a positive weight."),
+        (["EUR", "1", "-1"], "Choose a positive weight."),
+        (["JPY", "1", "1"], "Unsupported currency."),
+        (["USD", "", "2"], "Invalid decimal."),
+        (["USD", "1", "2.001"], "Invalid decimal."),
+        (["GBP", "-21474836.49", "2"], "Decimal out of range."),
+        (["EUR", "1", "21474836.48"], "Decimal out of range."),
+    ]:
+        yield arguments, {"price": "", "error": reason}
+
+
 def splits():
     # Divide integer cents. Keep the minus sign off zero shares.
     for code, amount in [
@@ -166,6 +192,7 @@ def check_example(folder, name, function, field, cases, script):
 def main():
     check_tests()
     with tempfile.TemporaryDirectory(prefix="apple-shop-") as directory:
+        check_example(Path(directory), "unit", "unitPrice", "price", unit_prices(), "check-unit.mjs")
         check_example(Path(directory), "form", "pickupTime", "ready", form_times(), "check-form.mjs")
         check_example(Path(directory), "split", "receipt", "text", splits(), "check-shares.mjs")
         check_example(Path(directory), "wait", "pickupWait", "minutes", waits(), "check-waits.mjs")

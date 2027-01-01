@@ -1,4 +1,4 @@
-import { Decimal, addDecimal, multiplyDecimal, decimalText } from "./decimal.blasto";
+import { Decimal, addDecimal, multiplyDecimal, divideDecimal, decimalText } from "./decimal.blasto";
 
 export interface Money {
     currency: string;
@@ -33,6 +33,17 @@ export function addMoney(left: Money, right: Money): Result<Money, string> {
 export function lineTotal(price: Money, quantity: Decimal): Result<Money, string> {
     return match (multiplyDecimal(price.amount, quantity)) {
         Result.Ok(total) => inCurrency(price.currency, total),
+        Result.Err(reason) => Result.Err(reason),
+    };
+}
+
+/// Find the price per kilogram from the cost of the apples alone.
+export function pricePerKg(total: Money, weight: Decimal): Result<Money, string> {
+    if (weight.units <= 0) {
+        return Result.Err("Choose a positive weight.");
+    }
+    return match (divideDecimal(total.amount, weight)) {
+        Result.Ok(price) => inCurrency(total.currency, price),
         Result.Err(reason) => Result.Err(reason),
     };
 }

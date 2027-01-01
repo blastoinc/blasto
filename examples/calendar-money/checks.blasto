@@ -1,6 +1,6 @@
 import { CalendarDate, ClockTime, Moment, addMinutes, momentText } from "./calendar.blasto";
-import { Decimal, readDecimal, decimalText, multiplyDecimal } from "./decimal.blasto";
-import { Money, addMoney, lineTotal, moneyText } from "./money.blasto";
+import { Decimal, readDecimal, decimalText, multiplyDecimal, divideDecimal } from "./decimal.blasto";
+import { Money, addMoney, lineTotal, pricePerKg, moneyText } from "./money.blasto";
 import { splitReceipt } from "./shares.blasto";
 
 function shifted(year: u16, month: u8, day: u8, hour: u8, minute: u8, offset: i32): string {
@@ -75,6 +75,28 @@ test(product(-1, -50) === "0.01");
 test(product(-2147483648, 100) === "-21474836.48");
 test(product(-2147483648, -2147483648) === "Decimal out of range.");
 
+function quotient(left: i32, right: i32): string {
+    const a: Decimal = { units: left };
+    const b: Decimal = { units: right };
+    return decimalLabel(divideDecimal(a, b));
+}
+
+test(quotient(1, 201) === "0.00");
+test(quotient(1, 200) === "0.01");
+test(quotient(1, 199) === "0.01");
+test(quotient(-1, 201) === "0.00");
+test(quotient(-1, 200) === "-0.01");
+test(quotient(1, -200) === "-0.01");
+test(quotient(-1, -200) === "0.01");
+test(quotient(0, -1) === "0.00");
+test(quotient(0, 0) === "Cannot divide by zero.");
+test(quotient(1, 0) === "Cannot divide by zero.");
+test(quotient(2147483647, 100) === "21474836.47");
+test(quotient(-2147483648, 100) === "-21474836.48");
+test(quotient(-2147483648, -2147483648) === "1.00");
+test(quotient(-2147483648, -100) === "Decimal out of range.");
+test(quotient(2147483647, 1) === "Decimal out of range.");
+
 function combined(first: string, amount: i32, second: string, extra: i32): string {
     const left: Money = { currency: first, amount: { units: amount } };
     const right: Money = { currency: second, amount: { units: extra } };
@@ -104,6 +126,21 @@ function lineLabel(code: string, cents: i32, weight: i32): string {
 test(lineLabel("USD", 250, 125) === "USD 3.13");
 test(lineLabel("EUR", -250, 125) === "EUR -3.13");
 test(lineLabel("JPY", 100, 125) === "Unsupported currency.");
+
+function unitLabel(code: string, cents: i32, weight: i32): string {
+    const total: Money = { currency: code, amount: { units: cents } };
+    const quantity: Decimal = { units: weight };
+    return match (pricePerKg(total, quantity)) {
+        Result.Ok(value) => moneyText(value),
+        Result.Err(reason) => reason,
+    };
+}
+
+test(unitLabel("GBP", -125, 200) === "GBP -0.63");
+test(unitLabel("EUR", 1, 0) === "Choose a positive weight.");
+test(unitLabel("USD", 1, -1) === "Choose a positive weight.");
+test(unitLabel("JPY", 1, 100) === "Unsupported currency.");
+test(unitLabel("USD", -2147483648, 99) === "Decimal out of range.");
 
 function shareLabel(currency: string, amount: string, guests: u8): string {
     return match (splitReceipt(currency, amount, guests)) {

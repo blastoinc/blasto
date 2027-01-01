@@ -242,6 +242,8 @@ Keep the [native and WASI cases](verification/syntax/v2.json) aligned, including
 
 The [pickup example](examples/calendar-money/README.md#how-long-until-pickup) after 0.8.0 counts signed minutes between two dates on a fixed calendar. Compare early, on-time and late arrivals with Python on native, WASI and browser Wasm. Keep both directions across leap days and the full calendar span. Supply both times in the same time zone with a fixed offset.
 
+The same source preview [calculates a price per kilogram](examples/calendar-money/README.md#find-the-price-per-kilogram) from the amount before packing. Check signed decimal division against Python on all three targets. Include half cents, refunds, zero weights and results beyond the range of signed 32-bit hundredths.
+
 ### Keep a waiting list
 
 After 0.8.0 [shift and pop](docs/language/syntax.md#manage-a-waiting-list) take an item from a growable list and require an empty branch. [Put one guest back first](docs/language/syntax.md#put-a-guest-back-at-the-front) with `unshift`. Check that `tryUnshift` leaves a full queue unchanged. This covers small queues and stacks. Benchmark larger queues separately before introducing another storage type.
