@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Open the calculator on its build host
+
+The [Python calculator](examples/desktop/README.md#build-on-macos-or-windows) now chooses the native price library for Linux, macOS or Windows. The test process exits before its temporary folder is removed so that it can release the DLL. The app still checks the price before copying the folder.
+
+Linux x86-64 passed the keyboard checks and 606 prices with Python 3.12 and Tk 9.0 and with Python 3.13 and Tk 8.6. Both moved packages still printed `$4.00`. The file names matched Rust for six target names. A simulated loader checked all 24 combinations of host and available files on each Python version. Native Windows and macOS package and window tests remain open.
+
 ## Time a rejected market order
 
 The [mixed benchmark](examples/observed-api/README.md#time-prices-and-rejected-orders-together) checks six prices and two rejected orders in every cycle. It keeps separate latency samples for HTTP 200 and 400 and reports the overall request rate. The original comparisons still time only prices.

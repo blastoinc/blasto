@@ -1,11 +1,16 @@
 """Package the calculator, check its native calls and optionally exercise Tk."""
 import argparse
+import ctypes
+import multiprocessing
 from pathlib import Path
 import runpy
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+from types import SimpleNamespace
+from unittest import mock
 
 
 HERE = Path(__file__).resolve().parent
@@ -18,20 +23,52 @@ def python(script, *args, cwd):
                           capture_output=True, text=True)
 
 
+class LibraryNames(unittest.TestCase):
+    def test_windows_junctions_and_linked_files_are_not_regular(self):
+        regular = runpy.run_path(str(HERE / "blasto_price.py"))["regular"]
+        for kind, mode in [(stat.S_ISDIR, stat.S_IFDIR), (stat.S_ISREG, stat.S_IFREG)]:
+            path = mock.Mock()
+            path.lstat.return_value = SimpleNamespace(
+                st_mode=mode, st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT)
+            self.assertFalse(regular(path, kind))
+
+    def test_only_the_host_library_is_loaded(self):
+        load = runpy.run_path(str(HERE / "blasto_price.py"))["load_price"]
+        names = {"linux": "libblasto.so", "win32": "blasto.dll", "darwin": "libblasto.dylib"}
+        with TemporaryDirectory() as temp:
+            kit = Path(temp).resolve()
+            for name in names.values():
+                (kit / name).touch()
+            for host, name in names.items():
+                with self.subTest(host=host), mock.patch.object(sys, "platform", host), \
+                        mock.patch.object(ctypes, "CDLL") as open_library:
+                    load(kit)
+                    open_library.assert_called_once_with(str(kit / name))
+                    # Other host libraries are still present. Never pick one as a fallback.
+                    (kit / name).unlink()
+                    with self.assertRaises(RuntimeError):
+                        load(kit)
+                    open_library.assert_called_once()
+                    (kit / name).touch()
+            with mock.patch.object(sys, "platform", "unknown"), \
+                    mock.patch.object(ctypes, "CDLL") as open_library:
+                with self.assertRaises(RuntimeError):
+                    load(kit)
+                open_library.assert_not_called()
+
+
 class Desktop(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         if compiler is None:
             raise unittest.SkipTest("run test.py with --blasto")
-        temp = TemporaryDirectory()
-        cls.addClassCleanup(temp.cleanup)
-        cls.folder = Path(temp.name)
         cls.output = cls.folder / "Sale price"
         cls.script = cls.output / "price.py"
         built = cls.package()
         if built.returncode:
             raise RuntimeError(built.stderr)
         cls.app = runpy.run_path(str(cls.script))
+        cls.library = cls.app["api"]["library_name"]()
 
     @classmethod
     def package(cls):
@@ -40,38 +77,50 @@ class Desktop(unittest.TestCase):
     def test_checks_packaged_library_only(self):
         self.assertTrue((self.output / "native" / "blasto.h").is_file())
         # The working directory can contain a file with the same name.
-        (self.folder / "libblasto.so").write_bytes(b"not a library")
+        (self.folder / self.library).write_bytes(b"not a library")
         check = python(self.script, "--check", cwd=self.folder)
         self.assertEqual(check.returncode, 0, check.stderr)
         self.assertEqual(check.stdout, "$4.00\n")
+
+    def test_incomplete_copies(self):
         # Keep the original package intact. Test a separate incomplete copy.
         for issue in ("binding", "linked-binding", "missing", "directory", "library", "damaged"):
-            incomplete = self.folder / issue
-            incomplete.mkdir()
-            script = incomplete / "price.py"
-            script.write_bytes(self.script.read_bytes())
-            binding = incomplete / "blasto_price.py"
-            if issue == "linked-binding":
-                binding.symlink_to(self.output / binding.name)
-            elif issue != "binding":
-                binding.write_bytes((self.output / binding.name).read_bytes())
-            kit = incomplete / "native"
-            if issue in ("binding", "linked-binding"):
-                kit.mkdir()
-                library = kit / "libblasto.so"
-                library.write_bytes((self.output / "native" / library.name).read_bytes())
-            elif issue == "directory":
-                kit.symlink_to(self.output / "native")
-            elif issue in ("library", "damaged"):
-                kit.mkdir()
-                library = kit / "libblasto.so"
-                if issue == "library":
-                    library.symlink_to(self.output / "native" / library.name)
-                else:
-                    library.write_bytes(b"not a library")
-            check = python(script, "--check", cwd=self.folder)
-            self.assertNotEqual(check.returncode, 0)
-            self.assertEqual(check.stderr.strip(), self.app["REBUILD"])
+            with self.subTest(issue=issue):
+                try:
+                    self.check_incomplete(issue)
+                except OSError as error:
+                    if getattr(error, "winerror", None) == 1314 and issue in (
+                            "linked-binding", "directory", "library"):
+                        self.skipTest("This Windows account cannot create symbolic links")
+                    raise
+
+    def check_incomplete(self, issue):
+        incomplete = self.folder / issue
+        incomplete.mkdir()
+        script = incomplete / "price.py"
+        script.write_bytes(self.script.read_bytes())
+        binding = incomplete / "blasto_price.py"
+        if issue == "linked-binding":
+            binding.symlink_to(self.output / binding.name)
+        elif issue != "binding":
+            binding.write_bytes((self.output / binding.name).read_bytes())
+        kit = incomplete / "native"
+        if issue in ("binding", "linked-binding"):
+            kit.mkdir()
+            library = kit / self.library
+            library.write_bytes((self.output / "native" / library.name).read_bytes())
+        elif issue == "directory":
+            kit.symlink_to(self.output / "native", target_is_directory=True)
+        elif issue in ("library", "damaged"):
+            kit.mkdir()
+            library = kit / self.library
+            if issue == "library":
+                library.symlink_to(self.output / "native" / library.name)
+            else:
+                library.write_bytes(b"not a library")
+        check = python(script, "--check", cwd=self.folder)
+        self.assertNotEqual(check.returncode, 0)
+        self.assertEqual(check.stderr.strip(), self.app["REBUILD"])
 
     def test_no_overwrite(self):
         marker = self.output / "keep"
@@ -121,6 +170,11 @@ class Desktop(unittest.TestCase):
 
         self.assertEqual(view.total["text"], "$4.00")
         self.assertEqual(root.focus_get(), view.inputs[0])
+        field = view.inputs[0]
+        field.selection_clear()
+        press("Command-a" if root.tk.call("tk", "windowingsystem") == "aqua" else "Control-a")
+        self.assertEqual(field.index("sel.first"), 0)
+        self.assertEqual(field.index("sel.last"), len(view.amount.get()))
         view.amount.set("1.01")
         self.assertEqual(view.total["text"], "-")
         press("Tab")
@@ -149,10 +203,23 @@ class Desktop(unittest.TestCase):
         self.assertEqual(view.status["fg"], self.app["MUTED"])
 
 
+def run_tests(folder, path, window):
+    global compiler, gui
+    compiler, gui = path, window
+    Desktop.folder = folder
+    unittest.main(argv=[sys.argv[0]], verbosity=2)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--blasto", type=Path, required=True)
     parser.add_argument("--gui", action="store_true")
     args = parser.parse_args()
-    compiler, gui = args.blasto.resolve(), args.gui
-    unittest.main(argv=[sys.argv[0]], verbosity=2)
+    # Windows keeps a loaded DLL open. Clean up only after the process
+    # that loaded the library has exited.
+    with TemporaryDirectory() as temp:
+        process = multiprocessing.get_context("spawn").Process(
+            target=run_tests, args=(Path(temp), args.blasto.resolve(), args.gui))
+        process.start()
+        process.join()
+        sys.exit(process.exitcode)
