@@ -30,7 +30,10 @@ type PairPage<S extends Schema> = {
     )
   }[Exclude<Column<S>, K>]
 }[Column<S>]
-type Page<S extends Schema> = { readonly direction?: Direction } & (
+type RangeFilter<S extends Schema> = {
+  [K in Column<S>]: { readonly column: K, readonly min: Row<S>[K], readonly max: Row<S>[K] }
+}[Column<S>]
+type Page<S extends Schema> = { readonly direction?: Direction, readonly range?: RangeFilter<S> } & (
   | SinglePage<S>
   | PairPage<S>
 )
@@ -143,7 +146,13 @@ export function table<const S extends Schema>(name: string, schema: S) {
       let order = ''
       let offset: number | undefined
       if (page !== undefined) {
-        const { orderBy, thenBy, direction = 'asc', thenDirection } = page
+        const { orderBy, thenBy, direction = 'asc', thenDirection, range } = page
+        if (range !== undefined) {
+          if (!range || typeof range !== 'object' || Array.isArray(range)) throw new TypeError('Expected a range')
+          const { column: field, min, max } = range
+          conditions.push(column(field) + ' BETWEEN ? AND ?')
+          values.push(valueFor(field, min), valueFor(field, max))
+        }
         if (thenBy === undefined && thenDirection !== undefined) throw new TypeError('thenDirection requires thenBy')
         const first = sortOrder(direction)
         const second = thenDirection === undefined ? first : sortOrder(thenDirection)

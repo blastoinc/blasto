@@ -48,6 +48,34 @@ or has an integer type. The lookup checks for embedded NUL characters in
 SQLite because some Node versions truncate text there. Close the connection
 after the last lookup.
 
+## Find cups in a range
+
+The workshop wants cups numbered 2 through 4. Number 3 is a bowl.
+This query returns `[2, 4]` with both ends included. Start with an empty
+SQLite database and the same `table` import as above.
+
+```ts
+db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT NOT NULL) STRICT')
+db.exec("INSERT INTO pots VALUES (1,'Cup'), (2,'Cup'), (3,'Bowl'), (4,'Cup'), (5,'Cup')")
+const pots = table('pots', { id: 'integer', label: 'text' })
+const query = pots.select({ label: 'Cup' }, 10, {
+  orderBy: 'id',
+  range: { column: 'id', min: 2, max: 4 },
+})
+const cups = db.prepare(query.sql).all(...query.params).map(pots.decode)
+console.log(cups.map(cup => cup.id))
+```
+
+Choose one range column on an ordered page. It can differ from the sort
+column. Use two safe integers for an integer column or two strings for a
+text column. SQLite compares text using the column’s collation. Equal
+bounds select matching values. Reversed bounds return no rows, even
+when sorting in descending order.
+
+The builder binds both values in `BETWEEN ? AND ?`. It combines the
+range with the equality filters before applying a cursor, offset or limit.
+Keep the same range and filters when requesting the next page.
+
 ## Read the next page
 
 Show two cups at a time. Suppose the cups have IDs 1, 3, 4 and 5.
@@ -161,7 +189,7 @@ Declare schemas in trusted code. Each has 1 to 32 distinct column names.
 Names start with an ASCII letter and contain up to 63 letters, digits and
 underscores. The two supported types are safe integers and well-formed
 text up to 4,096 UTF-16 code units without NUL. Filters combine equalities
-with `AND`. Select limits range from 1 to 100. A query without `orderBy`
+and one optional range on ordered pages with `AND`. Select limits range from 1 to 100. A query without `orderBy`
 has no guaranteed order. Decode checks a complete row at runtime. Update
 the table definition alongside each migration that changes its columns.
 

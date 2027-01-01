@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 14,
+  "revision": 15,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -15,6 +15,7 @@
   "invariants": [
     { "id": "rule", "rule": "Allow Maya or Owen. Slots 1, 2 and 3 seat up to 2, 4 and 6 respectively. Allocate two blocks per person. Reject invalid choices.", "severity": "must" },
     { "id": "list", "rule": "A worker lists saved bookings in ascending slot order, regardless of when each booking arrived.", "severity": "must" },
+    { "id": "range", "rule": "An ordered SQLite select may include one range on a declared column. Require and bind min and max of that column's type. Include both ends under SQLite's column comparison. Reversed bounds return no rows. Apply the range and all equality filters to the whole page, including both branches of a mixed-direction cursor. Keep the existing order, offset and limit behavior.", "severity": "must" },
     { "id": "cursor", "rule": "When reading by a unique, fixed key, the SQLite builder accepts an after value of that column's type. Keep the filters and limit. Read strictly larger keys in ascending order or strictly smaller keys in descending order. Bind the value and reject a simultaneous offset.", "severity": "must" },
     { "id": "ties", "rule": "With thenBy, order by two distinct declared columns. The second direction defaults to the first. Only with thenBy, allow thenDirection set to asc or desc. For a unique fixed pair, resume after both values in column order. Compare the second value in its own direction only when the first values compare equal. Validate and bind both values. Apply all filters to both comparisons. Allow an offset only without after.", "severity": "must" },
     { "id": "exact", "rule": "Prepare an exact lookup on a declared text column. Check and bind the text value, compare it with SQLite BINARY and return a decoded row or undefined when missing. Reject duplicate matches and malformed rows, including text containing NUL even when the driver would truncate it. Keep ordinary select filters on their column's default comparison. Use the same lookup for receipt readback and retries.", "severity": "must" },
