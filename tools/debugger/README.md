@@ -51,7 +51,7 @@ continue
 The debugger checks which names are visible **before the chosen line runs**.
 On line 11 you can use `guests`. To check `total`, choose line 12.
 Write spaces around `===`. Equality uses the exact text shown by
-`print` for a whole number, `true` or `false`. For example, a string shown
+`print` for a whole number, Boolean or [quoted string](#stop-for-a-drink-by-name). A string shown
 as `"3"` does not match `3`. Use decimal digits with a minus sign for
 negative numbers, without extra leading zeros. Values range from the
 smallest `i64` to the largest `u64`. Conditions require value inspection.
@@ -77,10 +77,10 @@ continue
 The first sale prints 10. The debugger pauses before the second sale
 prints and shows `total = 15` when you ask for the value.
 
-Use `!==` with two whole numbers or two Booleans. In a program that
+Use `!==` with two whole numbers, two Booleans or two strings. In a program that
 tracks payments, a condition like `paid !== true` pauses when `paid`
 is `false`. A whole number compared with a Boolean never triggers a
-pause. Neither does quoted text such as `"false"`.
+pause. A string such as `"false"` also skips a Boolean condition.
 
 ## Stop when a sale goes over 10
 
@@ -100,7 +100,7 @@ the first sale too. To find smaller sales, try `< 15` or `<= 10`.
 Put spaces around the operator. The debugger compares whole numbers,
 including negatives, in numeric order. A text value such as `"15"`
 or a Boolean will never trigger an ordered comparison. Use `===` or `!==`
-for Booleans. The debugger accepts a single value on the right and runs
+for Booleans and text. The debugger accepts a single value on the right and runs
 no expressions from the prompt.
 
 ## Find the order for two teas
@@ -131,6 +131,29 @@ try `break 4 if index === 1`, then `continue` and `locals`. The debugger
 shows `name = "Jo"` and the full list `["Mia", "Jo", "Lee"]`.
 In [the drink menu](../../examples/drink-menu.blasto), line 8 can show
 `drink` after a successful lookup. The fallback has no such binding.
+
+## Stop for a drink by name
+
+To find tea even when the count changes, start the
+[tea orders](../../examples/tea-orders.blasto) again. This time, check
+the name on line 6.
+
+```text
+break 6 if name === "Tea"
+continue
+print count
+continue
+```
+
+The program prints `Cake 1` and pauses at the tea order. The debugger
+shows `count = 2`. The last command lets the program print `Tea 2`.
+Use `break 6 if name !== "Cake"` to stop for any other name.
+
+Copy the double quotes and escapes that `print` shows. Use `""` for
+empty text, `\n` for a newline and `\"` for a quote inside the name.
+Case and spaces matter. For example, `"Mint tea"` and `"Mint  tea"`
+are different. The debugger accepts one value. An unfinished quote
+or a second value leaves the previous breakpoint in place.
 
 ## Step over a call
 
@@ -165,7 +188,7 @@ Use `finish` to return to line 12 with `total = 15`. A breakpoint inside a helpe
 | `list` | Show available lines. `>` marks the current line and `*` marks breakpoints. |
 | `break N` or `b N` | Stop every time execution reaches line N. |
 | `break N if NAME === VALUE` | Stop when the displayed value matches. The short form starts with `b`. |
-| `break N if NAME !== VALUE` | Stop when two whole numbers or two Booleans differ. |
+| `break N if NAME !== VALUE` | Stop when two whole numbers, two Booleans or two strings differ. |
 | `break N if NAME > VALUE` | Stop above a whole number. Use `<`, `<=` or `>=` for other limits. |
 | `clear N` | Remove that breakpoint. |
 | `step` or `s` | Run to the next available line, including inside called helpers. |

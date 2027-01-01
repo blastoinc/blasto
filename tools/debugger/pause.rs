@@ -6,7 +6,7 @@ use std::io::{self, Write};
 
 const SOURCE: &str = include_str!("snapshot.blasto");
 const CONDITION_HELP: &str =
-    "Use === or !== for integers and Booleans. Integers also allow <, <=, > or >=.";
+    "Use === or !== for integers, Booleans or double-quoted text. Integers also allow <, <=, > or >=.";
 
 struct Frame {
     id: u64,
@@ -53,9 +53,55 @@ fn integer(text: &str) -> Option<i128> {
         .filter(|n| (i64::MIN as i128..=u64::MAX as i128).contains(n) && n.to_string() == text)
 }
 
+// Read one string as printed by the debugger, including its escapes.
+// Reprinting it rejects stray quotes, raw controls and noncanonical escapes.
+fn displayed_text(literal: &str) -> Option<String> {
+    let mut chars = literal.strip_prefix('"')?.strip_suffix('"')?.chars();
+    let mut text = String::new();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            text.push(ch);
+            continue;
+        }
+        text.push(match chars.next()? {
+            c @ ('\\' | '"') => c,
+            'n' => '\n',
+            'r' => '\r',
+            't' => '\t',
+            '0' => '\0',
+            'u' => {
+                let (digits, rest) = chars.as_str().strip_prefix('{')?.split_once('}')?;
+                chars = rest.chars();
+                char::from_u32(u32::from_str_radix(digits, 16).ok()?)?
+            }
+            _ => return None,
+        });
+    }
+    Some(format!("{text:?}"))
+}
+
+// Keep the entire value after "break N if NAME OP", including repeated spaces.
+fn command_words(input: &str) -> Vec<&str> {
+    let mut rest = input.trim();
+    let mut words = Vec::new();
+    while !rest.is_empty() {
+        if matches!(words.as_slice(), ["b" | "break", _, "if", _, _]) {
+            words.push(rest);
+            break;
+        }
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        words.push(&rest[..end]);
+        rest = rest[end..].trim_start();
+    }
+    words
+}
+
 fn valid_condition(operator: &str, expected: &str) -> bool {
     match operator {
         "===" | "!==" if matches!(expected, "true" | "false") => true,
+        "===" | "!==" if expected.starts_with('"') => {
+            displayed_text(expected).as_deref() == Some(expected)
+        }
         "===" | "!==" | "<" | "<=" | ">" | ">=" => integer(expected).is_some(),
         _ => false,
     }
@@ -66,6 +112,9 @@ fn compare(actual: &str, operator: &str, expected: &str) -> bool {
         return actual == expected;
     }
     // A different kind of value must not trigger an inequality breakpoint.
+    if operator == "!==" && expected.starts_with('"') {
+        return actual.starts_with('"') && actual != expected;
+    }
     if operator == "!==" && matches!(expected, "true" | "false") {
         return matches!(actual, "true" | "false") && actual != expected;
     }
@@ -182,7 +231,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
             if !matches!(io::stdin().read_line(&mut input), Ok(n) if n > 0) {
                 std::process::exit(0);
             }
-            let words: Vec<_> = input.split_whitespace().collect();
+            let words = command_words(&input);
             match words.as_slice() {
                 ["s" | "step"] => {
                     *through = u64::MAX;

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pause for tea by name
+
+In [tea orders](examples/tea-orders.blasto), `break 6 if name === "Tea"` skips cake and pauses before tea. The [debugger](tools/debugger/README.md#stop-for-a-drink-by-name) keeps spaces inside the quotes and checks the spelling against the same display used by `print`. A bad edit leaves the previous breakpoint in place.
+
+The [native checks](tools/debugger/test.py) cover quotes, escapes, empty names and mixed types. All 1,152 text comparisons matched the expected stops. Integer comparisons still produced 2,016 stops across 252 runs. Ordering remains limited to whole numbers. Use the debugger only with small trusted local programs.
+
 ## Return a list of parcel charges
 
 The [receipt](examples/parcel-fees.blasto) gives one charge for pickup and one per parcel for delivery. A [trait method](docs/language/types.md#list-the-charges-on-a-receipt) can now return a list of the same kinds of values it accepts. The compiler checks the result type on every implementation. A caller can add an item even when it leaves the list type off the local declaration. Completion and hover keep both pairs of brackets in `fees(weights: u32[]): u32[]`.

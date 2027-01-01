@@ -291,6 +291,66 @@ function main(count: u32): void {
         self.assertIn("No visible value named i", result.stderr)
         self.assertIn("No visible value named message", result.stderr)
 
+    def test_stop_for_a_named_order(self):
+        sample = HERE.parents[1] / "examples" / "tea-orders.blasto"
+        for condition in ['=== "Tea"', '!== "Cake"']:
+            commands = f'b 6 if name {condition}\nlist\nc\nprint name\nprint count\nc\n'
+            result = session(sample, commands)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "Cake 1\nTea 2\n")
+            self.assertIn(f'        if name {condition}\n', result.stderr)
+            self.assertEqual(result.stderr.count("6 | console.log"), 2)  # list and one stop
+            self.assertIn('debug> name = "Tea"\ndebug> count = 2\n', result.stderr)
+
+    def test_quoted_text_keeps_spaces_and_escapes(self):
+        self.file.write_text("""function main(name: string): void {
+    const cost = 3;
+    console.log(name);
+}
+""")
+        for value, printed in [('Café  tea', '"Café  tea"'), ('', '""'),
+                               ('A\x01B\t', r'"A\u{1}B\t"'),
+                               ('Tea "A"\\B\n', r'"Tea \"A\"\\B\n"')]:
+            commands = f'b 3 if name === {printed}\nc\nprint name\nc\n'
+            result = session(self.file, commands, value)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, value + "\n")
+            self.assertIn(f'debug> name = {printed}\n', result.stderr)
+        result = session(self.file, 'b 3 if name === "Café tea"\nc\n', "Café  tea")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Café  tea\n")
+        self.assertNotIn("3 | console.log", result.stderr)
+
+    def test_invalid_text_conditions_keep_the_previous_breakpoint(self):
+        sample = HERE.parents[1] / "examples" / "tea-orders.blasto"
+        bad = ['=== Tea', "=== 'Tea'", '=== "Tea', '=== "Tea" "Cake"', r'!== "\q"',
+               r'=== "\u{110000}"', r'=== "\u{d800}"', r'=== "\u{54}ea"', r'=== "\u{"',
+               '!== "Tea" + "Cake"', '>= "Tea"', '=== "Tea" trailing']
+        commands = ('b 6 if name === "Tea"\n'
+                    + ''.join(f'b 6 if name {expr}\n' for expr in bad)
+                    + 'c\nprint name\nc\n')
+        result = session(sample, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr.count("Use break N if"), len(bad))
+        self.assertIn('debug> name = "Tea"\n', result.stderr)
+        self.assertEqual(result.stderr.count("6 | console.log"), 1)
+
+    def test_quoted_literals_never_match_an_integer_or_boolean(self):
+        self.file.write_text("""function main(): void {
+    const n = 7;
+    const paid = true;
+    console.log(n);
+    console.log(paid);
+}
+""")
+        for op in ["===", "!=="]:
+            commands = f'b 4 if n {op} "7"\nb 5 if paid {op} "true"\nc\n'
+            result = session(self.file, commands)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "7\ntrue\n")
+            self.assertEqual(result.stderr.count("Breakpoint on line"), 2)
+            self.assertNotIn("| console.log", result.stderr)
+
     def test_stop_on_the_order_for_two_teas(self):
         sample = HERE.parents[1] / "examples" / "tea-orders.blasto"
         result = session(sample, "b 6 if count === 2\nc\np name\np count\nc\n")
@@ -298,10 +358,11 @@ function main(count: u32): void {
         self.assertEqual(result.stdout, "Cake 1\nTea 2\n")
         self.assertEqual(result.stderr.count("6 | console.log"), 1)
         self.assertIn('debug> name = "Tea"\ndebug> count = 2\n', result.stderr)
-        plain = session(sample, "b 6 if count === 2\nb 6\nc\np name\nc\nc\n",
+        plain = session(sample, 'b 6 if count === 2\nb 6\nb 6 if name === "Tea"\nc\np name\nc\nc\n',
                         options=["--no-values"])
         self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assertEqual(plain.stdout, result.stdout)
+        self.assertIn("No visible value named name on line 6", plain.stderr)
         self.assertEqual(plain.stderr.count("6 | console.log"), 2)
         self.assertIn("No visible value named count on line 6", plain.stderr)
         self.assertIn("No visible value named name", plain.stderr)
