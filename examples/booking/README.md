@@ -96,9 +96,11 @@ the studio checks the keys it uses to reserve a table and find its receipt.
   A receipt needs a separate unique key for its request ID and another
   for its slot. Each key must cover every row. Each receipt slot must
   reference the booking for that slot.
-- Single-column unique indexes on request IDs and the lookup use binary
-  comparison. For example, `Maya` and `maya` can book two different
-  times. Retrying either ID returns its original confirmation.
+- Single-column unique indexes on request IDs use binary comparison.
+  Each worker prepares one [exact lookup](../../tools/sql-builder/README.md#find-a-receipt-by-its-exact-spelling)
+  for both the first confirmation and retries. Even if the column ignores
+  case by default, `Maya` and `maya` can book two different times.
+  Retrying either ID returns its original confirmation.
 
 These checks inspect the schema. Verify existing data, triggers, other
 indexes and business rules separately.

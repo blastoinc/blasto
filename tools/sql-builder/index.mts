@@ -5,6 +5,9 @@ import type { DatabaseSync } from 'node:sqlite'
 type Values = { integer: number, text: string }
 type Schema = Record<string, keyof Values>
 type Column<S> = keyof S & string
+type TextColumn<S extends Schema> = {
+  [K in Column<S>]: S[K] extends 'text' ? K : never
+}[Column<S>]
 type Row<S extends Schema> = {
   readonly [K in keyof S]: Values[S[K]]
 }
@@ -78,6 +81,11 @@ export function table<const S extends Schema>(name: string, schema: S) {
     return { keys, values }
   }
 
+  function decode(row: unknown): Row<S> {
+    const { values } = bind(row, true)
+    return Object.fromEntries(names.map((key, i) => [key, values[i]])) as Row<S>
+  }
+
   return {
     // Inspect the schema on the caller's connection, including uncommitted DDL.
     assertSchema(db: DatabaseSync) {
@@ -107,6 +115,18 @@ export function table<const S extends Schema>(name: string, schema: S) {
       const conflict = ignoreConflict === undefined ? '' : ' ON CONFLICT (' + column(ignoreConflict) + ') DO NOTHING'
       const sql = 'INSERT INTO ' + target + ' (' + columns + ') VALUES (' + names.map(() => '?').join(', ') + ')'
       return { sql: sql + conflict, params: values }
+    },
+    prepareExactLookup(db: DatabaseSync, field: TextColumn<S>) {
+      const key = column(field)
+      if (fields[field] !== 'text') throw new TypeError('Expected a text column')
+      // Read at most two matches so a duplicate never picks an arbitrary row.
+      const query = db.prepare('SELECT ' + columns + ' FROM ' + target +
+        ' WHERE ' + key + ' COLLATE BINARY = ? LIMIT 2')
+      return (value: string): Row<S> | undefined => {
+        const rows = query.all(valueFor(field, value))
+        if (rows.length > 1) throw new Error('Exact lookup matched multiple rows')
+        return rows.length ? decode(rows[0]) : undefined
+      }
     },
     select(filter: Partial<Row<S>>, limit: number, page?: Page<S>) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new RangeError('Limit must be 1 through 100')
@@ -154,9 +174,6 @@ export function table<const S extends Schema>(name: string, schema: S) {
       if (offset === undefined) return { sql, params: [...values, limit] }
       return { sql: sql + ' OFFSET ?', params: [...values, limit, offset] }
     },
-    decode(row: unknown): Row<S> {
-      const { values } = bind(row, true)
-      return Object.fromEntries(names.map((key, i) => [key, values[i]])) as Row<S>
-    },
+    decode,
   }
 }
