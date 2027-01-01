@@ -4,10 +4,21 @@ using System.Runtime.InteropServices;
 
 namespace Blasto;
 
-/// Call the versioned price helper in the Linux app's native folder.
+/// Call the versioned price helper in the app's native folder.
 public static class Price
 {
-    private const string Library = "libblasto.so";
+    private const string Library = "blasto_price";
+
+    private static string LibraryFile()
+    {
+        if (OperatingSystem.IsWindows()) return "blasto.dll";
+        if (OperatingSystem.IsMacOS()) return "libblasto.dylib";
+        if (OperatingSystem.IsLinux()) return "libblasto.so";
+        throw new PlatformNotSupportedException("Build the price kit on Windows, macOS or Linux.");
+    }
+
+    private static bool IsLocal(FileSystemInfo entry) =>
+        entry.Exists && !entry.Attributes.HasFlag(FileAttributes.ReparsePoint) && entry.LinkTarget == null;
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly struct Result
@@ -28,8 +39,8 @@ public static class Price
         {
             if (name != Library) return IntPtr.Zero;
             var kit = new DirectoryInfo(Path.Combine(AppContext.BaseDirectory, "native"));
-            var file = new FileInfo(Path.Combine(kit.FullName, Library));
-            if (!kit.Exists || kit.LinkTarget != null || !file.Exists || file.LinkTarget != null)
+            var file = new FileInfo(Path.Combine(kit.FullName, LibraryFile()));
+            if (!IsLocal(kit) || !IsLocal(file))
                 throw new DllNotFoundException("Expected a regular library in the app's native folder.");
             return NativeLibrary.Load(file.FullName);
         });
