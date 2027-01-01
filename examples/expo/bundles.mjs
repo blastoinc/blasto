@@ -9,6 +9,8 @@ const strings = [
   menu.name, menu.address, menu.mainCourse,
   ...menu.days.flatMap(day => [day.day, day.hours, day.side, ...day.subtotals]),
   ...menu.links.map(link => link.label),
+  'Close preview', 'booking-preview',
+  'OpenTable would confirm your reservation. This preview makes no booking.',
 ]
 for (const platform of ['android', 'ios']) {
   const { bundle } = fileMetadata[platform]
@@ -20,5 +22,5 @@ for (const platform of ['android', 'ios']) {
     assert.ok(code.includes(value) || code.includes(Buffer.from(value, 'utf16le')),
       platform + ' missing ' + value)
   }
-  console.log(platform + ' exported both dinners, all 12 subtotals and all four link labels')
+  console.log(platform + ' exported both dinners, all 12 subtotals, all four link labels and the booking preview')
 }

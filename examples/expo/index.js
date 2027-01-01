@@ -67,6 +67,8 @@ function Restaurant() {
               <Text style={styles.address}>{menu.address}</Text>
               {link.showReserve === true ? (
                 <Pressable accessibilityRole="button"
+                  aria-expanded={details}
+                  aria-controls={Platform.OS === 'web' && details ? 'booking-preview' : undefined}
                   onPress={() => dispatch({ type: details ? 'dismiss' : 'reserve' })}
                   style={({ pressed }) => [styles.reserve, pressed && styles.pressed]}>
                   <Text style={styles.reserveText}>{details ? 'Close preview' : 'Reserve'}</Text>
@@ -75,7 +77,7 @@ function Restaurant() {
                 <Text accessibilityLiveRegion="polite" style={styles.unavailable}>Booking link unavailable</Text>
               )}
               {details && (
-                <Text accessibilityLiveRegion="polite" style={styles.message}>
+                <Text nativeID="booking-preview" accessibilityLiveRegion="polite" style={styles.message}>
                   OpenTable would confirm your reservation. This preview makes no booking.
                 </Text>
               )}
