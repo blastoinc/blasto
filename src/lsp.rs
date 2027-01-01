@@ -281,16 +281,24 @@ fn diagnostics(
             ),
             Ok(project) => {
                 // Map mode checks both entry points and standalone exported libraries.
-                let error = frontend::translate_map(&project).err();
-                if error
+                let mapped = frontend::translate_map(&project);
+                if mapped
                     .as_ref()
+                    .err()
                     .is_none_or(|e| matches!(e.hint, crate::error_help::Hint::Main))
                 {
                     if let Some(diagnostic) = symbols::literal_mismatch(source) {
                         return vec![diagnostic];
                     }
                 }
-                let Some(e) = error else { return vec![] };
+                let e = match mapped {
+                    Ok(code) => {
+                        return symbols::field_spelling(source, &code, &project.files[0].imports)
+                            .into_iter()
+                            .collect()
+                    }
+                    Err(e) => e,
+                };
                 let unit = project
                     .files
                     .iter()
