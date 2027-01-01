@@ -52,6 +52,8 @@ The [tests](tools/async-js/test.mjs) compare the finished card and each draft, c
 
 ## Report a pause in a sensor reading
 
+The [missing temperature example](examples/iot-monitor/README.md#notice-a-missing-temperature) uses `--stale-ms` to wait for a complete reading in range. The [reader](examples/iot-monitor/monitor.c) checks between input blocks. Only a valid reading starts the wait again. On Linux x86-64 and Arm64 under QEMU, the [tests](examples/iot-monitor/check.py) kept the input busy with 16 MiB of noise. Each reader reported one stale event, discarded the overlong line and accepted the next temperature. The timer measures processing time on the host. It cannot verify the age of a sample.
+
 The [Linux reader](examples/iot-monitor/README.md#notice-a-quiet-sensor) can report a gap once while it waits for a byte. After a pause between `T=3` and `0`, the completed line still triggers the 30°C warning. The [reader](examples/iot-monitor/monitor.c) uses a monotonic clock. An idle event carries no warning state. Byte traffic alone cannot show that a sensor is healthy.
 
 The [checks](examples/iot-monitor/check.py) cover invalid intervals, partial lines, recovery after overflow and restoration of pseudo-terminal settings. They use Linux x86-64 and emulated Arm64. Physical timing and a real serial device remain unverified.

@@ -46,6 +46,24 @@ Use `--idle-ms` once with 1 through 60000 milliseconds in decimal digits, withou
 
 The reader starts waiting before the first byte and again after processing input. Any byte starts a new wait, even part of a bad line. Continuous noise can hide a missing reading. An idle event says nothing about the temperature. Scheduling and slow output can delay the notice, and queued bytes take priority when the reader wakes up.
 
+## Notice a missing temperature
+
+A sensor can keep sending data without giving you a usable temperature. Try `--stale-ms` to wait for a complete reading from −40 through 125°C. Here the sensor sends a bad line and pauses partway through a new reading.
+
+```sh
+(printf 'noise\nT=3'; sleep 1; printf '0\n') | target/temperature/monitor --stale-ms 250
+```
+
+```jsonl
+{"error":"syntax"}
+{"error":"stale"}
+{"celsius":30,"warning":true}
+```
+
+The reader reports the missing temperature once. It keeps the first digit, so the completed reading still turns the warning on. Only a valid temperature starts a new wait. Errors and partial lines leave the timer alone.
+
+Choose one timer. Both accept 1 through 60000 milliseconds and work with `--device`. The stale timer starts before the first reading and restarts after processing a block with a valid reading. The reader checks between 256-byte blocks even when data keeps arriving. Scheduling and slow output can delay a notice. The timer measures what the reader has processed. It cannot tell when the sensor took a sample.
+
 ## Try Arm64 Linux under QEMU
 
 Check the same warning on a second CPU architecture without connecting a
@@ -95,6 +113,7 @@ Each line starts with `T=` followed by a whole number with one to three digits. 
 | `too_long` | More than seven bytes before LF, counting an optional CR. The reader discards the entire line. |
 | `truncated` | Standard input ended partway through a line. |
 | `idle` | With `--idle-ms`, the wait for another byte reached the chosen limit. |
+| `stale` | With `--stale-ms`, the wait for a valid temperature reached the chosen limit. |
 
 The reader uses a 256-byte input block and at most seven bytes of pending line data. It retains no sample history. Each result is flushed before reading more data. A slow consumer can cause the serial driver to drop bytes. An invalid line produces one error and the reader continues at the next line. A serial disconnect or failed library call stops the program with a nonzero status. By default, silence produces no event. This example provides no heartbeat or safety interlock.
 
@@ -102,7 +121,7 @@ The reader uses a 256-byte input block and at most seven bytes of pending line d
 
 Omit `--output` to run the [checks](check.py) in a temporary directory. The same eight inline tests run on native Linux and WASI. Each target also produces a report for the [six nonnegative examples](warning.blastospec). BlastoSpec uses unsigned inputs, so the checks run −41 and −40°C separately.
 
-The C reader is exercised over all 1,999 integers from −999 through 999, malformed bytes, a 1 MiB line, a partial final line and simulated library failures. A real pseudo-terminal tests split and combined readings, serial settings, recovery, disconnect and clean shutdown.
+The C reader is exercised over all 1,999 integers from −999 through 999, malformed bytes, a 1 MiB line, a partial final line and simulated library failures. A 16 MiB stream of noise checks that the stale timer can still fire when there is always another byte to read. A Linux pseudo-terminal tests both timers, split and combined readings, serial settings, recovery, disconnect and clean shutdown.
 
 The [reader rules](monitor.blastospec) cover idle reporting separately from the temperature calculation. The checks cover startup silence, a partial reading, an oversized line, recovery and end of input. The serial test also checks a delay longer than one polling cycle.
 
