@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Ask for a new departure when a tour sells out
+
+The [tour form](tools/browser-dom/README.md#choose-a-departure) kept showing Meet at 10:45 after the 11 am departure sold out. The [browser adapter](tools/browser-dom/index.mjs) now reads enabled choices from the same group and form. A disabled radio button cannot supply the time or block a valid choice. A single selection menu also needs an enabled choice. A valid empty string still reaches the helper.
+
+The [tests](tools/browser-dom/test.mjs) cover an unavailable departure, reopening it, validation and reset. An extra comparison used browser form data and [the choice rule](spec/examples/tour-form.blastospec). In each of Chromium, Firefox and WebKit on Linux, all 1,024 radio cases and 1,024 menu cases agreed. The previous adapter disagreed on 832 radio cases and 816 menu cases per browser. Check Safari and physical devices separately.
+
 ## Leave closed stops off the route
 
 When the pier closed, [the tour form](tools/browser-dom/README.md#choose-tour-stops) still showed Market → Pier. Browsers keep disabled options in `selectedOptions`. The [adapter](tools/browser-dom/index.mjs) now checks the menu and its options on each read. If a required menu has no enabled selection, it waits to call the [itinerary helper](tools/browser-dom/example/booking.blasto).

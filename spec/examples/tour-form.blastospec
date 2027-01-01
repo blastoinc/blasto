@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 6,
+  "revision": 7,
   "purpose": "Read the tour form and show seating, entrance, departure, stops, picnic items and the next ticket on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
@@ -16,6 +16,7 @@
     { "id": "datetime-local", "rule": "Use the datetime-local binding only with a datetime-local input. Pass its nonempty valid value to one string argument exactly as the browser supplies it, including seconds when present. Apply no time zone conversion. Skip empty and invalid values, including step mismatches. Refresh on input and after reset.", "severity": "must" },
     { "id": "time", "rule": "Use a time binding only on a time input. Pass the nonempty valid clock string unchanged, including seconds when present. Skip the calculation for empty and invalid values.", "severity": "must" },
     { "id": "date", "rule": "Use a date binding only on a date input. Pass its nonempty valid calendar string unchanged, without a time zone conversion. Skip the calculation for an empty or invalid date. The tour uses the south gate on 2028-02-29 and the north gate on other days in 2028.", "severity": "must" },
+    { "id": "single-choice", "rule": "A radio binding needs a checked enabled button with the same name and form. Validate all enabled buttons in that group. A select binding needs a valid enabled single selection menu with an enabled option selected. Respect disabled fieldsets and option groups. Without an available choice, show the invalid message and skip the calculation. Pass a valid empty string unchanged. Check again on change, refresh and reset.", "severity": "must" },
     { "id": "selected", "rule": "Read a multiple selection menu as a fresh list of selected, enabled option values in menu order. Keep repeats and empty strings. Skip options disabled directly or by an option group. A disabled menu, including one disabled by a fieldset, contributes no values. If the menu is required and the list is empty, show the invalid message and skip the calculation. Read the current choices on change, refresh and reset.", "severity": "must" },
     { "id": "checkboxes", "rule": "Bind a named checkbox to a fresh list of checked values from enabled checkboxes with the same name and form. Keep document order, repeats and empty strings. Skip the call if any enabled member is invalid. An empty list shows Nothing packed.", "severity": "must" },
     { "id": "ticket", "rule": "Read a bigint from a text input as one to twenty ASCII decimal digits with an optional leading minus. Count leading zeros. Pass the exact BigInt without converting through Number. The next ticket after 41 is 42.", "severity": "must" },

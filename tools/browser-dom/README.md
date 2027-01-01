@@ -108,7 +108,7 @@ Choose **11:00 am** to see **Meet at 10:45**. **Start over** selects **9:00 am**
 Give the binding the ID of one radio button. The [meeting helper](example/booking.blasto) receives the value of the selected button in that group.
 
 ```ts
-bindOutput({
+const binding = bindOutput({
   calculate: tour.meet,
   inputs: [{ kind: 'radio', id: 'early' }],
   output: 'meeting',
@@ -116,7 +116,9 @@ bindOutput({
 })
 ```
 
-Use the same nonempty `name` and form for each choice. A button linked with the HTML `form` attribute also works. A second form can use the same name independently. If nothing is selected, the page shows `invalid` and skips the call. Selecting a button with `value=""` passes an empty string.
+Use the same nonempty `name` and form for each choice. A button linked with the HTML `form` attribute also works. A second form can use the same name independently. If the 11 am tour sells out, disable its button and call `binding.refresh()`. A visitor who picked that time sees **Choose a departure.** The calculation waits for an enabled choice and for all enabled buttons in the group to pass validation. A disabled fieldset also disables its buttons.
+
+For a single selection menu, use `select` with the ID of the menu. The calculation waits if the menu, its selected option or the group containing that option is disabled. Clearing the selection with `selectedIndex = -1` also skips the call. In either control, a valid choice with `value=""` passes an empty string.
 
 ## Choose tour stops
 

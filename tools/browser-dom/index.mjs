@@ -39,36 +39,22 @@ function source({ kind, id, query }) {
     // A choice can live outside its form. Another form can use the same name.
     const member = node => node instanceof HTMLInputElement && node.type === type &&
       node.name === name && node.form === form
-    if (kind === 'checkboxes') {
-      return {
-        target, event: 'change', member, validatesGroup: true,
-        read() {
-          const values = []
-          for (const node of document.getElementsByName(name)) {
-            // A disabled fieldset can disable a checkbox without setting node.disabled.
-            if (!member(node) || node.matches(':disabled')) continue
-            if (!node.validity.valid) return undefined
-            if (node.checked) values.push(node.value)
-          }
-          return values
-        },
-      }
-    }
     return {
-      target, event: 'change', member,
+      target, event: 'change', member, validatesGroup: true,
       read() {
+        const values = []
         for (const node of document.getElementsByName(name)) {
-          if (member(node) && node.checked && node.validity.valid) return node.value
+          // A fieldset can disable a choice without setting node.disabled.
+          if (!member(node) || node.matches(':disabled')) continue
+          if (!node.validity.valid) return undefined
+          if (node.checked) values.push(node.value)
         }
-        // A checked radio may have an empty string as its actual value.
-        return undefined
+        // A checked radio can have an empty string as its actual value.
+        return kind === 'radio' ? values[0] : values
       },
     }
   }
-  if (kind === 'select' && target instanceof HTMLSelectElement && !target.multiple) {
-    return { target, event: 'change', read: () => target.value }
-  }
-  if (kind === 'selected' && target instanceof HTMLSelectElement && target.multiple) {
+  if (target instanceof HTMLSelectElement && kind === (target.multiple ? 'selected' : 'select')) {
     return {
       target, event: 'change',
       read() {
@@ -80,6 +66,8 @@ function source({ kind, id, query }) {
             if (!option.matches(':disabled')) values.push(option.value)
           }
         }
+        // A single menu needs a choice, even if its value is an empty string.
+        if (kind === 'select') return values[0]
         return target.required && !values.length ? undefined : values
       },
     }
