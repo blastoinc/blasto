@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Retry a stalled React seating calculation
+
+Two open planners could show “Loading seating…” indefinitely if the server sent only part of the Wasm file. The [example](tools/react/example.tsx) now gives each shared attempt an [eight-second signal](docs/language/cli.md#cancel-a-wasm-load). A retry gets a fresh signal. Other apps keep their existing loading policy.
+
+The [React checks](tools/react/test.mjs) cover focus, pointer entry, a missing file and a timeout. In a separate check with two planners, Chromium, Firefox and WebKit on Linux closed the stalled connection in about eight seconds with React 18 and 19. Closing and reopening a planner left the request count at one. Pressing Enter on **Try again** started one new download for both planners. Moving one slider to five guests left the other at four. Background tabs and compilation may delay the retry button.
+
 ## Cancel a Wasm load from the app
 
 The [shop](examples/local-shop/client.js) now sets its time limit in one call to the [generated loader](src/browser.mjs.template). A signal cancelled before the call used to leave both a fetch and a compiled module usable. Now both reject with the original reason and the loader makes no request. The [Node loader](src/browser/node.mjs.template) also passes the signal to the file read.
