@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a booking confirmation before reserving the table
+
+The [pottery studio](examples/booking/README.md#why-read-the-receipt-before-replying) could send HTTP 201 when SQLite skipped the receipt insert or assigned a number that JavaScript could round. The [worker](examples/booking/worker.mts) now reads the receipt using the same lookup and decoder as a retry. A missing receipt, an unsafe integer or a different slot stops the transaction. The guest gets HTTP 503 and the new claim rolls back.
+
+The [tests](examples/booking/test.mts) check the last safe number, the first number beyond it and three kinds of failed receipt writes. A retry keeps the original confirmation and timestamp. The [service spec](spec/examples/studio-booking.blastospec) covers the check. Existing data and migrations stay unchanged. This local example still requires separate checks for older records and custom triggers.
+
 ## Keep the guest count when the server cannot load the seating rule
 
 In the [Next.js starter](examples/frameworks/README.md#retry-a-seating-check), five guests still appear in the form after a failed load. The [server helper](examples/frameworks/next-server/app/seating.js) clears the failed load so another request can try again. A successful load stays available in that process. The [page](examples/frameworks/next-server/app/page.jsx) leaves the row size to the rule, including when a developer changes it to five.

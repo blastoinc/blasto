@@ -22,7 +22,7 @@ export function assertBookingSchema(db: DatabaseSync) {
     }
   }
 
-  // The worker issues a receipt without a confirmation and reads lastInsertRowid.
+  // The worker omits the confirmation so SQLite must assign it automatically.
   // WITHOUT ROWID and INTEGER PRIMARY KEY DESC both have a separate primary index.
   if (db.prepare("SELECT 1 FROM pragma_index_list('receipts', 'main') WHERE origin = 'pk'").get()) {
     throw new Error('Expected receipts.confirmation to be the SQLite rowid')

@@ -520,14 +520,52 @@ test('racing different times under one request ID saves only one table', () => t
   }
 }))
 
+test('a confirmation must survive an exact read before the table is reserved', () => temporary(async path => {
+  const app = await openStudio(path)
+  const db = new DatabaseSync(path)
+  try {
+    db.exec("INSERT INTO bookings (slot, guest, people, blocks) VALUES (1, 'Maya', 2, 4)")
+    db.prepare('INSERT INTO receipts (confirmation, requestId, slot) VALUES (?, ?, ?)')
+      .run(Number.MAX_SAFE_INTEGER - 1, 'first', 1)
+    const last = { ...sample, slot: 2 }
+    const created = await submit(app.url, 'last', last)
+    assert.equal(created.status, 201)
+    const receipt = await created.json()
+    assert.equal(receipt.confirmation, Number.MAX_SAFE_INTEGER)
+
+    const next = { ...sample, slot: 3 }
+    const failed = await submit(app.url, 'next', next)
+    assert.equal(failed.status, 503)
+    assert.equal(await failed.text(), '')
+    assert.equal(db.prepare('SELECT slot FROM bookings WHERE slot = 3').get(), undefined)
+    assert.equal(db.prepare("SELECT slot FROM receipts WHERE requestId = 'next'").get(), undefined)
+    const retry = await submit(app.url, 'last', last)
+    assert.equal(retry.status, 200)
+    assert.deepEqual(await retry.json(), receipt)
+    assert.equal((await post(app.url, next)).status, 201)
+  } finally {
+    db.close()
+    await app.close()
+  }
+}))
+
 test('a failed receipt write rolls back the claim and leaves the request reusable', () => temporary(async path => {
   const app = await openStudio(path)
   const db = new DatabaseSync(path)
   try {
-    db.exec("CREATE TRIGGER fail BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'failed'); END")
-    assert.equal((await submit(app.url, 'again')).status, 503)
-    assert.equal(db.prepare('SELECT count(*) AS n FROM bookings').get()?.n, 0)
-    db.exec('DROP TRIGGER fail')
+    // Leave a second table in place so a receipt can point to the wrong booking.
+    assert.equal((await post(app.url, { ...sample, slot: 2 })).status, 201)
+    for (const trigger of [
+      "BEFORE INSERT ON receipts BEGIN SELECT RAISE(ABORT, 'failed'); END",
+      'BEFORE INSERT ON receipts BEGIN SELECT RAISE(IGNORE); END',
+      'AFTER INSERT ON receipts BEGIN UPDATE receipts SET slot = 2 WHERE slot = 1; END',
+    ]) {
+      db.exec('CREATE TRIGGER fail ' + trigger)
+      assert.equal((await submit(app.url, 'again')).status, 503)
+      assert.equal(db.prepare('SELECT slot FROM bookings WHERE slot = 1').get(), undefined)
+      assert.equal(db.prepare('SELECT count(*) AS n FROM receipts').get()?.n, 0)
+      db.exec('DROP TRIGGER fail')
+    }
     assert.equal((await submit(app.url, 'again')).status, 201)
     assert.equal((await post(app.url, sample)).status, 409)
   } finally {
