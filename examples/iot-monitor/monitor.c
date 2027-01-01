@@ -6,9 +6,11 @@
 #include <poll.h>
 #include <signal.h>
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <termios.h>
+#include <time.h>
 #include <unistd.h>
 
 static volatile sig_atomic_t stopping;
@@ -49,16 +51,40 @@ static int report(const char *line, size_t n, bool overflow) {
     return printf("{\"celsius\":%d,\"warning\":%s}\n", degrees, result.value ? "true" : "false");
 }
 
-static int monitor(int fd, bool serial) {
+static int monitor(int fd, bool serial, int idle_ms) {
     struct pollfd input = { .fd = fd, .events = POLLIN };
     char block[256], line[7]; // Longest valid payload is T=-999 followed by CR.
     size_t n = 0;
     bool overflow = false;
+    int64_t deadline = 0;
+    bool reported = false;
     while (!stopping) {
-        int ready = poll(&input, 1, 500);
+        // Keep the short shutdown poll even for a long idle interval.
+        int wait_ms = 500;
+        bool last_wait = false;
+        if (idle_ms && !reported) {
+            struct timespec ts;
+            if (clock_gettime(CLOCK_MONOTONIC, &ts)) { perror("clock"); return 1; }
+            const int64_t ns_per_ms = 1000000;
+            int64_t now = (int64_t)ts.tv_sec * 1000000000 + ts.tv_nsec;
+            if (!deadline) deadline = now + idle_ms * ns_per_ms;
+            int64_t left = deadline - now;
+            if (left <= wait_ms * ns_per_ms) {
+                // Round up. Even at the deadline, queued input takes priority.
+                wait_ms = left <= 0 ? 0 : (int)((left + ns_per_ms - 1) / ns_per_ms);
+                last_wait = true;
+            }
+        }
+        int ready = poll(&input, 1, wait_ms);
         if (ready < 0 && errno == EINTR) continue;
         if (ready < 0) { perror("poll"); return 1; }
-        if (!ready) continue;
+        if (!ready) {
+            if (last_wait && !stopping) {
+                if (puts("{\"error\":\"idle\"}") < 0 || fflush(stdout)) return 1;
+                reported = true;
+            }
+            continue;
+        }
         ssize_t count = read(fd, block, sizeof block);
         if (count < 0 && (errno == EINTR || errno == EAGAIN)) continue;
         if (count < 0) { perror("read"); return 1; }
@@ -68,6 +94,8 @@ static int monitor(int fd, bool serial) {
             fputs("Serial input disconnected.\n", stderr);
             return 1;
         }
+        deadline = 0;
+        reported = false;
         for (ssize_t i = 0; i < count && !stopping; ++i) {
             if (block[i] == '\n') {
                 if (report(line, n, overflow) < 0 || fflush(stdout)) return 1;
@@ -97,10 +125,35 @@ static int configure(int fd, struct termios *saved) {
     return tcsetattr(fd, TCSAFLUSH, &raw);
 }
 
+static int interval(const char *text) {
+    if (*text < '1' || *text > '9') return 0;
+    int value = 0;
+    for (; *text; ++text) {
+        if (*text < '0' || *text > '9') return 0;
+        value = value * 10 + (*text - '0');
+        if (value > 60000) return 0;
+    }
+    return value;
+}
+
+static int usage(void) {
+    fputs("Usage: monitor [--device /dev/ttyUSB0] [--idle-ms 1..60000]\n", stderr);
+    return 2;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 1 && (argc != 3 || strcmp(argv[1], "--device"))) {
-        fputs("Usage: monitor [--device /dev/ttyUSB0]\n", stderr);
-        return 2;
+    const char *device = NULL;
+    int idle_ms = 0;
+    for (int i = 1; i < argc; i += 2) {
+        if (i + 1 == argc) return usage();
+        if (!strcmp(argv[i], "--device") && !device) {
+            device = argv[i + 1];
+        } else if (!strcmp(argv[i], "--idle-ms") && !idle_ms) {
+            idle_ms = interval(argv[i + 1]);
+            if (!idle_ms) return usage();
+        } else {
+            return usage();
+        }
     }
     struct sigaction action = { .sa_handler = stop };
     sigemptyset(&action.sa_mask);
@@ -109,8 +162,8 @@ int main(int argc, char **argv) {
         perror("signals");
         return 1;
     }
-    if (argc == 1) return monitor(STDIN_FILENO, false);
-    int fd = open(argv[2], O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
+    if (!device) return monitor(STDIN_FILENO, false, idle_ms);
+    int fd = open(device, O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) { perror("open"); return 1; }
     struct termios saved;
     if (configure(fd, &saved) < 0) {
@@ -119,7 +172,7 @@ int main(int argc, char **argv) {
         return 1;
     }
     fputs("Serial input ready.\n", stderr);
-    int status = monitor(fd, true);
+    int status = monitor(fd, true, idle_ms);
     if (tcsetattr(fd, TCSANOW, &saved) < 0) {
         perror("restore serial settings");
         status = 1;

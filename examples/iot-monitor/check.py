@@ -27,6 +27,7 @@ def run(*args, data=b"", status=0):
 
 def check_targets(cli, work):
     run(cli, "spec", "check", SPEC)
+    run(cli, "spec", "check", HERE / "monitor.blastospec")
     spec = json.loads(SPEC.read_text())
     for target in ("blasto-native", "blasto-wasi"):
         wasm = target == "blasto-wasi"
@@ -119,11 +120,55 @@ def read_line(stream):
     raise ValueError("Unexpected monitor output")
 
 
-def check_serial(command, disconnect=False):
+def check_idle(command):
+    for value in ("", "0", "-1", "+1", " 1", "01", "1.5", "60001", "9" * 100):
+        assert not run(*command, "--idle-ms", value, status=2)
+    assert not run(*command, "--idle-ms", status=2)
+    assert not run(*command, "--idle-ms", "1", "--idle-ms", "2", status=2)
+    for value in ("1", "60000"):
+        # Provide immediate EOF even if the parent gets descheduled at startup.
+        result = subprocess.run([*command, "--idle-ms", value], stdin=subprocess.DEVNULL,
+                                capture_output=True, timeout=5, check=True)
+        assert not result.stdout
+
+    started = time.monotonic()
+    with subprocess.Popen([*command, "--idle-ms", "150"], bufsize=0, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+        try:
+            def expect_idle():
+                assert json.loads(read_line(child.stdout)) == {"error": "idle"}
+
+            expect_idle()
+            assert time.monotonic() - started >= 0.14
+            assert not select.select([child.stdout], [], [], 0.35)[0]
+            child.stdin.write(b"T=3")
+            expect_idle()
+            child.stdin.write(b"0\n")
+            assert json.loads(read_line(child.stdout)) == {"celsius": 30, "warning": True}
+            expect_idle()
+            child.stdin.write(b"abcdefgh")
+            expect_idle()
+            child.stdin.write(b"T=29\nT=2")
+            assert json.loads(read_line(child.stdout)) == {"error": "too_long"}
+            expect_idle()
+            child.stdin.close()
+            assert child.wait(timeout=5) == 0
+            assert child.stdout.read() == b'{"error":"truncated"}\n'
+            assert not child.stderr.read()
+        finally:
+            if child.poll() is None:
+                child.kill()
+    print("Idle checks passed startup, one event per gap, split frames, overflow and EOF.")
+
+
+def check_serial(command, disconnect=False, idle=False):
     master, slave = pty.openpty()
     before = termios.tcgetattr(slave)
     try:
-        with subprocess.Popen([*command, "--device", os.ttyname(slave)], bufsize=0,
+        args = [*command, "--device", os.ttyname(slave)]
+        if idle:
+            args += ["--idle-ms", "650"]  # Longer than one shutdown poll.
+        with subprocess.Popen(args, bufsize=0,
                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
             try:
                 assert read_line(child.stderr) == b"Serial input ready."
@@ -140,8 +185,14 @@ def check_serial(command, disconnect=False):
                 assert not attrs[2] & (termios.PARENB | termios.CSTOPB | termios.CRTSCTS)
                 assert not attrs[3] & (termios.ICANON | termios.ECHO)
                 assert not attrs[0] & (termios.IXON | termios.IXOFF)
+                if idle:
+                    assert json.loads(read_line(child.stdout)) == {"error": "idle"}
+                started = time.monotonic()
                 os.write(master, b"T=2")
-                assert not select.select([child.stdout, master], [], [], 0.1)[0]
+                if idle:
+                    assert json.loads(read_line(child.stdout)) == {"error": "idle"}
+                    assert time.monotonic() - started >= 0.64
+                assert not select.select([child.stdout, master], [], [], 0.75)[0]
                 os.write(master, b"9\r\nT=30\nT=31\nT=abc\nT=126\nT=-40\n")
                 for expected in ({"celsius": 29, "warning": False}, {"celsius": 30, "warning": True},
                                  {"celsius": 31, "warning": True}, {"error": "syntax"},
@@ -157,12 +208,15 @@ def check_serial(command, disconnect=False):
         if master is not None:
             os.close(master)
         os.close(slave)
-    print("Pseudo-terminal passed 9600 8N1, split and combined frames, recovery and settings restore.")
+    print("Pseudo-terminal passed 9600 8N1, split and combined frames, recovery and settings restore.",
+          "Idle reporting enabled." if idle else "Default mode.")
 
 
 def check_monitor(*command):
     check_stream(command)
+    check_idle(command)
     check_serial(command)
+    check_serial(command, idle=True)
     check_serial(command, disconnect=True)
 
 
