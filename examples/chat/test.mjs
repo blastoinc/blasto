@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import test from 'node:test'
 import { WebSocket } from 'ws'
+import { decode } from './history.mjs'
 import { openRoom } from './server.mjs'
 
 function directory(t) {
@@ -25,9 +26,9 @@ async function writer(url) {
   return ws
 }
 
-async function post(ws, text, author = 'Maya') {
+async function post(ws, text, author = 'Maya', sendId) {
   const response = once(ws, 'message')
-  ws.send(JSON.stringify({ author, text }))
+  ws.send(JSON.stringify({ author, text, sendId }))
   const [bytes] = await response
   return JSON.parse(bytes)
 }
@@ -101,14 +102,37 @@ test('invalid drafts stay out of the log and a valid send still works', async t 
   assert.deepEqual(data.map(note => [note.id, note.text]), [[id, text]])
 })
 
+test('a retry gets the original receipt without posting another note', async t => {
+  const url = await start(t)
+  const ws = await writer(url)
+  const sendId = crypto.randomUUID()
+  const first = await post(ws, 'Blue?', 'Maya', sendId)
+  assert.ok(first.id)
+  assert.deepEqual(await post(ws, ' Blue? ', 'Maya', sendId), first)
+  assert.match((await post(ws, 'Blue?', 'Maya', crypto.randomUUID())).error, /just sent/)
+  const reply = await post(ws, 'Yes', 'Owen')
+  const next = await writer(url)
+  assert.deepEqual(await post(next, 'Blue?', 'Maya', sendId), first)
+  assert.ok((await post(next, 'Red?', 'Maya', sendId)).error)
+  assert.ok((await post(next, 'Blue?', 'Owen', sendId)).error)
+  assert.ok((await post(next, 'Blue?\n', 'Maya', sendId)).error)
+  for (const invalid of [null, 123, 'invalid', [sendId]]) {
+    assert.ok((await post(next, 'Green?', 'Maya', invalid)).error)
+  }
+  const { data } = await (await stream(url))()
+  assert.deepEqual(data.map(note => note.id), [first.id, reply.id])
+  assert.ok(data.every(note => !('sendId' in note)))
+})
+
 test('restart reads only the last 20 notes and resets an expired cursor', async t => {
   const folder = directory(t)
   const room = await openRoom({ folder })
   const ids = []
+  const sends = Array.from({ length: 21 }, () => crypto.randomUUID())
   try {
     for (let i = 0; i < 3; i++) {
       const ws = await writer(room.url)
-      for (let j = 0; j < 7; j++) ids.push((await post(ws, 'Note ' + ids.length)).id)
+      for (let j = 0; j < 7; j++) ids.push((await post(ws, 'Note ' + ids.length, 'Maya', sends[ids.length])).id)
     }
   } finally {
     await room.close()
@@ -121,6 +145,28 @@ test('restart reads only the last 20 notes and resets an expired cursor', async 
   const replay = await (await stream(url, ids.at(-2)))()
   assert.equal(replay.type, 'note')
   assert.equal(replay.id, ids.at(-1))
+  assert.ok(!('sendId' in replay.data))
+  const ws = await writer(url)
+  assert.deepEqual(await post(ws, 'Note 1', 'Maya', sends[1]), { id: ids[1] })
+  const expired = await post(ws, 'Note 0', 'Maya', sends[0])
+  assert.ok(expired.id && expired.id !== ids[0])
+})
+
+test('old snapshots still load and saved send IDs must be valid and unique', async t => {
+  const folder = directory(t)
+  const path = join(folder, 'notes.json')
+  const old = { id: crypto.randomUUID(), time: new Date().toISOString(), author: 'Maya', text: 'Blue?' }
+  writeFileSync(path, JSON.stringify([old]))
+  const room = await openRoom({ folder })
+  try {
+    assert.deepEqual((await (await stream(room.url))()).data, [old])
+  } finally {
+    await room.close()
+  }
+  assert.throws(() => decode(JSON.stringify([{ ...old, sendId: '' }])), /Invalid saved send ID/)
+  const note = { ...old, sendId: crypto.randomUUID() }
+  const other = { ...note, id: crypto.randomUUID(), text: 'Green?' }
+  assert.throws(() => decode(JSON.stringify([note, other])), /Invalid saved send ID/)
 })
 
 test('save failure cannot publish a note and a broken history cannot start', async t => {
@@ -211,6 +257,15 @@ test('two processes share one order and reject a simultaneous duplicate', shared
     assert.equal((await left()).id, fourth.id)
     assert.equal((await right()).id, fourth.id)
     assert.equal((await reconnect()).id, fourth.id)
+
+    const sendId = crypto.randomUUID()
+    const retries = await Promise.all([maya, other].map(ws => post(ws, 'Later!', 'Maya', sendId)))
+    assert.ok(retries[0].id)
+    assert.deepEqual(retries[0], retries[1])
+    await post(other, 'Bye', 'Owen')
+    assert.deepEqual(await post(maya, 'Later!', 'Maya', sendId), retries[0])
+    const { data } = await (await stream(url))()
+    assert.deepEqual(data.map(note => note.text), ['Blue?', 'Yes', 'Thanks', 'See you soon', 'Later!', 'Bye'])
   } finally {
     await first.close()
     if (child.connected) {

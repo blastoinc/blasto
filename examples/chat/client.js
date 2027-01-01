@@ -33,6 +33,7 @@ function append(note) {
 let feed
 let socket
 let sending = false
+let pending
 let delay = 500
 
 function update() {
@@ -79,7 +80,10 @@ function connect() {
   socket.onmessage = event => {
     const reply = JSON.parse(event.data)
     sending = false
-    if (reply.id) draft.value = ''
+    if (reply.id) {
+      draft.value = ''
+      pending = undefined
+    }
     error.textContent = reply.error ?? ''
     update()
     draft.focus()
@@ -94,7 +98,11 @@ form.onsubmit = event => {
   event.preventDefault()
   update()
   if (button.disabled) return
-  socket.send(JSON.stringify({ author: guest.value, text: draft.value }))
+  // Keep the same ID when a receipt is lost and the guest retries this draft.
+  if (!pending || pending.author !== guest.value || pending.text !== draft.value) {
+    pending = { author: guest.value, text: draft.value, sendId: crypto.randomUUID() }
+  }
+  socket.send(JSON.stringify(pending))
   sending = true
   update()
 }

@@ -44,12 +44,20 @@ The [shared history](shared.mjs) keeps up to 20 notes in `studio.sqlite` as unen
 
 Use only synthetic data. Keep the folder private to these processes on one machine. Stop both servers before moving or deleting the database. This mode has its own history and cannot be combined with `--save`.
 
+## Try again after a lost reply
+
+Suppose Maya sends **At noon?** and loses her connection before the room confirms it. Owen sees her note and replies **Perfect.** Maya still has her draft. Once connected, she can press **Send** again in the same tab. The room confirms her original note and clears the draft. Owen sees **At noon?** only once.
+
+Check the room first. A retry works while the original note is among the last 20 notes. Stopping a server without saving clears that history. Reloading the page loses the pending draft. Changing the guest or the text before sending starts a new request. The page never resends on its own.
+
 ## How a note travels
 
-1. The [page](client.js) sends a draft and guest name over a WebSocket at `/send`. The [Node.js host](server.mjs) accepts only the local page's origin. This is a browser check. A local program can supply the same origin.
+1. The [page](client.js) sends a draft, guest name and a random `sendId` over a WebSocket at `/send`. The [Node.js host](server.mjs) accepts only the local page's origin. This is a browser check. A local program can supply the same origin.
 2. The [history helper](history.mjs) checks the text format. [Blasto](room.blasto) checks the guest, rejects blank notes and notes over 120 Unicode scalar values, and compares the trimmed text and guest with the previous note. The [build script](build.mjs) uses the [private npm package](../../docs/language/cli.md#share-a-private-npm-package) format. The server loads its Wasm once and starts a fresh instance for each check.
 3. With saving on, a file replacement or database commit finishes before the server shares the note. The host sends a server-sent event to each tab at `/events` and returns the note ID to the sender over the socket. Only that acknowledgment clears the draft. After a lost acknowledgment, check the room before sending again.
 4. The browser reconnects the WebSocket and the event stream independently. If the stream resumes with a known `Last-Event-ID`, the host sends just the notes after that ID. A new reader or an expired ID gets a snapshot of the last 20 notes. Older messages are gone.
+
+The host saves the optional `sendId` (a lowercase version 4 UUID) with the note. Only the server's note ID appears in the feed. A repeated send ID must match the saved guest and trimmed text. Older files and clients without send IDs still work. Run the same version on both servers to keep retry support.
 
 The [chat rules](../../spec/examples/chat.blastospec) describe the expected behavior. Each connection may send eight messages per one-second window. The server limits a WebSocket message to 2,048 bytes and accepts up to eight sockets and eight event streams. A browser can impose a lower connection limit. These limits apply per server. Writes are synchronous. Accounts, coordination across machines and recovery after disk failure are outside this example.
 
