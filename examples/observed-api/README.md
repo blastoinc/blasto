@@ -28,6 +28,28 @@ For a hands-on run, start `node observe.mjs` and open the local URL it
 prints. Change the number of bags and watch the logs. Press Ctrl+C to
 stop. A browser may also request an icon.
 
+## Send the logs too
+
+To follow the same order in a log viewer and a trace viewer, send a copy
+of each log to the local recorder. Run this from `examples/observed-api`
+after the build above.
+
+```sh
+node observe.mjs --once --logs
+```
+
+Look for two accepted traces and two accepted logs. The two JSON lines
+still go to standard output. Three bags produce an **INFO** record. Seven
+bags produce a **WARN** record. If the market cannot reply, the gateway
+reports HTTP 502 and sends an **ERROR** record. Leave out `--once` to
+try your own requests. Leave out `--logs` to send only traces.
+
+The [gateway](observe.mjs) uses the same local port for both signals.
+The [log record](traces.mjs) carries the server span's trace ID, span ID
+and end time. The JSON line gives the request start time. Both include
+the elapsed milliseconds. The [telemetry rules](telemetry.blastospec)
+describe the fields and delivery limits.
+
 ## Follow a request
 
 The [gateway](observe.mjs) starts a native Blasto process and a small
@@ -45,21 +67,24 @@ those digits and creates fresh IDs. It ignores incoming trace context.
   Its ID is sent in `traceparent`. Instrumentation ends at the HTTP boundary.
   Timing ends when the gateway queues its reply. Rejected requests that
   never reach Blasto have only a server span.
-- The exporter sends uncompressed OTLP/HTTP JSON to `POST /v1/traces`.
-  The recorder keeps the last 32 envelopes in memory, each at most 8 KiB.
+- The exporters send uncompressed OTLP/HTTP JSON to `POST /v1/traces`
+  and optionally `POST /v1/logs`. For each endpoint the recorder keeps
+  the last 32 envelopes in memory, each at most 8 KiB.
   It checks the basic envelope shape for this example. It provides no
   public read endpoint or permanent storage. The [tests](test.mjs) show
   how to read the captured spans in process.
-- Up to 16 exports can be in flight. Overflow, timeout after 1.5 seconds,
-  rejected spans and failed delivery count as dropped traces. There are
-  no redirects or retries. Log lines skipped under backpressure are
-  counted separately. The market response is independent of delivery.
+- Up to 16 traces and 16 logs can be in flight at once. Each exporter
+  counts its own drops on overflow, timeout after 1.5 seconds, rejection
+  or delivery failure. There are no redirects or retries. `skippedLogs`
+  counts only lines skipped when standard output is busy. The market
+  response is independent of delivery.
   Use the [alert example](../alerts/README.md) for incoming OTLP logs.
 
 ## Check a real Collector
 
-The [optional check](collector.mjs) matches four log entries to six spans
-decoded by the [OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0).
+The [optional check](collector.mjs) has the
+[OpenTelemetry Collector](https://github.com/open-telemetry/opentelemetry-collector-releases/releases/tag/v0.167.0)
+decode four log entries and six spans. It matches them to the four JSON lines.
 Use the core `otelcol` executable from version 0.167.0. The check relies
 on its startup message and JSON file format. After building the market
 server above, run this from the same folder with your own executable path.
@@ -73,9 +98,9 @@ Blasto and fail its quantity check. Each of these requests has a gateway
 span and a child span. A word in place of a number and an unknown path
 stop at the gateway and have one span each.
 
-The check starts its own Collector on loopback, writes traces to a
-temporary folder and removes it after the run. It checks status codes,
-trace IDs and parent IDs. The raw query and unknown path must stay out
+The check starts its own Collector on loopback, writes traces and logs to
+separate files in a temporary folder and removes it after the run. It checks
+status codes, times, severity, trace IDs and parent IDs. The raw query and unknown path must stay out
 of the logs and traces. It needs no account or remote telemetry service.
 
 ## Compare the native servers

@@ -51,17 +51,30 @@ export function trace(method, matched) {
       if (route) attributes.push(text('http.route', route))
       const name = (verb === 'GET' ? 'GET' : 'HTTP') + (route ? ' ' + route : '')
       const root = span(2, spanId, name, epoch, status, attributes)
+      const duration = Number(BigInt(root.endTimeUnixNano) - epoch) / 1e6
+      const resource = { attributes: [text('service.name', service)] }
+      const scope = { name: 'market.http' }
       return {
         log: {
           event: 'request', service, trace_id: traceId, span_id: spanId,
           method: verb, route, status, time_unix_nano: String(epoch),
-          duration_ms: Number(BigInt(root.endTimeUnixNano) - epoch) / 1e6,
+          duration_ms: duration,
         },
         payload: {
           resourceSpans: [{
-            resource: { attributes: [text('service.name', service)] },
-            scopeSpans: [{ scope: { name: 'market.http' }, spans: [root, ...children] }],
+            resource, scopeSpans: [{ scope, spans: [root, ...children] }],
           }],
+        },
+        logPayload() {
+          // Reuse the server span's safe attributes. Never copy the raw request.
+          const [severityNumber, severityText] = status >= 500 ? [17, 'ERROR']
+            : status >= 400 ? [13, 'WARN'] : [9, 'INFO']
+          const record = {
+            traceId, spanId, flags: 1, timeUnixNano: root.endTimeUnixNano,
+            severityNumber, severityText, body: { stringValue: 'request' },
+            attributes: [...attributes, { key: 'duration_ms', value: { doubleValue: duration } }],
+          }
+          return { resourceLogs: [{ resource, scopeLogs: [{ scope, logRecords: [record] }] }] }
         },
       }
     },
@@ -69,18 +82,20 @@ export function trace(method, matched) {
 }
 
 // A slow collector cannot grow a queue or hold a customer's response open.
-export function exporter(port) {
+export function exporter(port, signal = 'traces') {
+  if (signal !== 'traces' && signal !== 'logs') throw new Error('Expected traces or logs')
+  const rejected = signal === 'logs' ? 'rejectedLogRecords' : 'rejectedSpans'
   const pending = new Set()
   const counts = { accepted: 0, dropped: 0 }
   async function post(payload) {
     try {
-      const response = await exchange(port, '/v1/traces', {
+      const response = await exchange(port, '/v1/' + signal, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload), timeout: 1500,
       })
       const result = response.status === 200 ? JSON.parse(response.body) : null
       if (result && typeof result === 'object' && !Array.isArray(result) &&
-          Number(result.partialSuccess?.rejectedSpans ?? 0) === 0) {
+          Number(result.partialSuccess?.[rejected] ?? 0) === 0) {
         counts.accepted++
         return
       }
@@ -106,11 +121,13 @@ export function exporter(port) {
   }
 }
 
-// A local test double for the OTLP/HTTP JSON traces endpoint.
+// A local test double for the OTLP/HTTP JSON traces and logs endpoints.
 export async function recorder() {
   const records = []
+  const logs = []
   const server = await listen(async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/traces') return res.writeHead(404).end()
+    const isLog = req.url === '/v1/logs'
+    if (req.method !== 'POST' || (!isLog && req.url !== '/v1/traces')) return res.writeHead(404).end()
     if (req.headers['content-type'] !== 'application/json') return res.writeHead(415).end()
     let size = 0
     const chunks = []
@@ -121,14 +138,16 @@ export async function recorder() {
     }
     try {
       const data = JSON.parse(Buffer.concat(chunks))
-      const spans = data.resourceSpans[0].scopeSpans[0].spans
-      if (!Array.isArray(spans) || !spans.length) return res.writeHead(400).end()
-      if (records.length >= 32) records.shift()
-      records.push(data)
+      const entries = isLog ? data.resourceLogs[0].scopeLogs[0].logRecords
+        : data.resourceSpans[0].scopeSpans[0].spans
+      if (!Array.isArray(entries) || !entries.length) return res.writeHead(400).end()
+      const recent = isLog ? logs : records
+      if (recent.length >= 32) recent.shift()
+      recent.push(data)
       res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}')
     } catch {
       res.writeHead(400).end()
     }
   })
-  return { ...server, records }
+  return { ...server, records, logs }
 }

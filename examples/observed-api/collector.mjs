@@ -9,7 +9,7 @@ import { exchange, listen, market } from './local.mjs'
 import { gateway } from './observe.mjs'
 
 // Use the Collector's own OTLP decoder. Write its output to a private file
-// so the check can compare the decoded spans with the gateway's JSON logs.
+// so the check can compare both decoded signals with the gateway's JSON logs.
 async function start(folder) {
   assert.ok(isAbsolute(process.env.OTELCOL || ''), 'Set OTELCOL to the full path of the Collector executable')
   const probe = await listen(async (_, res) => res.end())
@@ -24,6 +24,9 @@ exporters:
   file:
     path: traces.jsonl
     format: json
+  file/logs:
+    path: logs.jsonl
+    format: json
 service:
   telemetry:
     metrics:
@@ -32,6 +35,9 @@ service:
     traces:
       receivers: [otlp]
       exporters: [file]
+    logs:
+      receivers: [otlp]
+      exporters: [file/logs]
 `)
   const child = spawn(process.env.OTELCOL, ['--config', 'config.yaml'], {
     cwd: folder, stdio: ['ignore', 'ignore', 'pipe'],
@@ -76,7 +82,7 @@ const requests = [
   ['/apples?bags=broken', 400], ['/wrong', 404],
 ]
 
-test('match four gateway logs with six spans decoded by the OpenTelemetry Collector', async t => {
+test('match four logs and six spans decoded by the OpenTelemetry Collector', async t => {
   const folder = mkdtempSync(join(tmpdir(), 'blasto-market-'))
   t.after(() => rmSync(folder, { recursive: true, force: true }))
   const api = await market(1)
@@ -85,7 +91,7 @@ test('match four gateway logs with six spans decoded by the OpenTelemetry Collec
   let counts
   const collector = await start(folder)
   try {
-    const app = await gateway(api.port, collector.port, event => logs.push(event))
+    const app = await gateway(api.port, collector.port, event => logs.push(event), { exportLogs: true })
     try {
       for (const [path, status] of requests) {
         const response = await exchange(app.port, path)
@@ -99,9 +105,13 @@ test('match four gateway logs with six spans decoded by the OpenTelemetry Collec
     await collector.close()
   }
 
-  assert.deepEqual(counts, { accepted: 4, dropped: 0, skippedLogs: 0 })
+  assert.deepEqual(counts, { accepted: 4, dropped: 0, skippedLogs: 0, logs: { accepted: 4, dropped: 0 } })
   const raw = readFileSync(join(folder, 'traces.jsonl'), 'utf8')
-  assert.doesNotMatch(raw + JSON.stringify(logs), /bags=|broken|\/wrong/)
+  const logFile = readFileSync(join(folder, 'logs.jsonl'), 'utf8')
+  assert.doesNotMatch(raw + logFile + JSON.stringify(logs), /bags=|broken|\/wrong/)
+  const entries = logFile.trim().split('\n').flatMap(line => JSON.parse(line).resourceLogs.flatMap(resource =>
+    resource.scopeLogs.flatMap(scope => scope.logRecords)))
+  assert.equal(entries.length, 4)
   const envelopes = raw.trim().split('\n').map(line => JSON.parse(line))
   const spans = envelopes.flatMap(data => data.resourceSpans.flatMap(resource =>
     resource.scopeSpans.flatMap(scope => scope.spans)))
@@ -115,6 +125,16 @@ test('match four gateway logs with six spans decoded by the OpenTelemetry Collec
     const root = group.find(span => span.kind === 2)
     assert.equal(root.spanId, log.span_id)
     assert.equal(log.status, requests[i][1])
+    const entry = entries.find(record => record.traceId === log.trace_id)
+    assert.equal(entry.spanId, log.span_id)
+    assert.equal(entry.timeUnixNano, root.endTimeUnixNano)
+    assert.equal(entry.severityText, log.status === 200 ? 'INFO' : 'WARN')
+    assert.equal(entry.body.stringValue, log.event)
+    const value = key => entry.attributes.find(a => a.key === key)?.value
+    assert.equal(value('http.response.status_code').intValue, String(log.status))
+    assert.equal(value('http.request.method').stringValue, log.method)
+    assert.equal(value('http.route')?.stringValue, log.route)
+    assert.equal(value('duration_ms').doubleValue, log.duration_ms)
     if (i < 2) assert.equal(group.find(span => span.kind === 3).parentSpanId, root.spanId)
     for (const span of group) {
       const status = span.attributes.find(a => a.key === 'http.response.status_code')
