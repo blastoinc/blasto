@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Correct one field with Quick Fix
+
+In [the ticket message](examples/nested-ticket.blasto), type `ticket.seat` and choose **Change field to `seats`**. The [server](src/lsp.rs) uses the name and range from the latest spelling check. The editor receives one edit for the current document version. The user chooses whether to apply it.
+
+The [protocol tests](tests/lsp.rs) cover a field after an emoji, a closed file and an unsaved change to an imported interface. A selection outside the field or an outdated diagnostic gets no edit. The [VS Code test](tests/vscode-host.cjs) applies the fix in a guard, a message and an error case. In one packaged run the underline appeared while the first menu request returned only built-in actions. The test now waits up to 50 short intervals for the action. It still checks the exact edit, the restored file and the disappearance of the fix. This preview needs a client that sends the matching diagnostic and supports code actions with versioned edits. Desktop testing covers VS Code on Linux.
+
 ## Catch a misspelled seat count
 
 Changing `ticket.seats` to `ticket.seat` in [the message](examples/nested-ticket.blasto) used to leave the editor quiet until a compiler check. The [language server](src/lsp/symbols/fields.rs) now uses the compiler’s binding for each read and its [field spelling rule](src/frontend/records.rs). It marks just the field and suggests a name if exactly one is close.
