@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "bakery-jobs",
   "repo": "blastoinc/blasto",
-  "revision": 2,
+  "revision": 3,
   "purpose": "Give a bakery worker the earliest due order and keep a single packing plan through retries.",
   "runtime": ["Blasto Wasm Worker", "Node.js", "Private Redis over a Unix socket"],
   "compatibility": {
@@ -21,6 +21,7 @@
     { "id": "renew", "rule": "Renew a current claim until at least 5000 ms from the call without shortening the lease or spending an attempt.", "severity": "must" },
     { "id": "late", "rule": "A finish, retry or renew on an existing order with no active claim, a different attempt or an expired lease returns stale. An expired third attempt becomes dead when selected.", "severity": "must" },
     { "id": "retry", "rule": "After the first failure wait 250 ms. After the second wait 500 ms. A third failure sends the order to dead letters.", "severity": "must" },
+    { "id": "dead", "rule": "List only saved dead orders, once each, in ascending numeric ID order across restarts. Return an empty list if none have failed. Reading the list must leave all records unchanged, including expired leases.", "severity": "must" },
     { "id": "finish", "rule": "On success store the done state and the number of boxes together. Use one box per six muffins, rounded up. Retain the result across a restart of the private store.", "severity": "must" }
   ],
   "provides": [],

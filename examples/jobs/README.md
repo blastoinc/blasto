@@ -48,7 +48,7 @@ any existing `REDIS_URL`.
 | `renew`, ID and attempt | Keep the same attempt for another five seconds from the time of the call. |
 | `finish`, ID and attempt | Save the packing plan and mark the order `done` in the same write. |
 | `retry`, ID and attempt | Wait 250 ms after the first failure and 500 ms after the second. The third failure ends the job. |
-| `dead` | List the IDs of failed orders. |
+| `dead` | List failed orders by number, smallest first. |
 | `show` and ID | Inspect a record, including the reason for a terminal failure. |
 
 A worker that disappears uses up its attempt. After its five seconds
@@ -128,6 +128,23 @@ the same attempt is still working and its deadline has not passed.
 The example uses a trusted clock and cooperative workers. The attempt
 number identifies a claim and provides no authentication.
 
+## Review failed orders
+
+Suppose orders 16, 2 and 10 all failed. The [worker](bakery.blasto) lists
+them as `[2, 10, 16]`, even after a restart. To find out why each one
+failed, use its ID with `show`.
+
+```js
+for (const id of await shop.call('dead')) {
+  const order = await shop.call('show', id)
+  console.log(id, order.reason)
+}
+```
+
+The list is empty when no orders have failed. Reading it leaves every
+order alone. If the third lease just expired, the order appears only
+after a `take` selects it and saves the failure.
+
 ## Check recovery
 
 Check the [queue rules](../../spec/examples/bakery-jobs.blastospec) and run
@@ -151,6 +168,5 @@ log on every write and loads it again after an abrupt restart. Closing
 the example removes the directory and all jobs. The runner allows 16
 order IDs with 1 to 60 muffins each and retains terminal records for
 deduplication. Redis uses a 16 MiB memory limit with eviction disabled.
-Each poll reads up to 16 records. The dead letter list keeps Redis
-iteration order, which can vary. This exercise assumes a trusted clock
+Each poll reads up to 16 records. The exercise assumes a trusted clock
 and a single private Redis instance.
