@@ -21,11 +21,15 @@ Open the local address Vite prints. The production files are in `planner/dist`. 
 
 ### Add the preset to a React app
 
-Use Vite 7 or 8. In a React 18 or 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews. If your app already uses Vite 7, keep `vite@7` in the install command. Use `@types/react@18` with React 18. For React 19, change the last argument to `@types/react@19`.
+In a React 18 or 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews. These commands use React 18, Vite 8 and TypeScript 6.
+
+- For React 19, use `@types/react@19`.
+- For Vite 7, use `vite@7`.
+- For TypeScript 5, use `typescript@5`. The adapter needs 5.4 or newer in that series.
 
 ```sh
 npm install --install-links "$REPO/tools/react"
-npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@8 typescript@5 @types/react@18
+npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@8 typescript@6 @types/react@18
 ```
 
 Copy the [example sources](./planner/src) into the app's `src` directory and render `<Planner />`. Use the preset once in `vite.config.mjs`. It includes the [Blasto Vite plugin](../vite-plugin/README.md).
@@ -46,11 +50,11 @@ Use the [example TypeScript settings](./planner/tsconfig.json) or set `project: 
 - Vite compiles JSX and TSX with React's automatic runtime. Blasto compiles the selected public calculations to Wasm. Write components in `.jsx` or `.tsx` files and calculations in `.blasto` files.
 - Each imported Blasto entry gets a generated declaration beside it, such as `tickets.d.blasto.ts`. Ignore these files in Git. The plugin refuses to replace a handwritten or edited declaration. Development mode generates declarations as the browser requests modules.
 - Production builds check TypeScript and JavaScript with `strict` and `checkJs` enabled after generating declarations and before writing assets. This catches errors in props and calls against the latest imported signatures. TypeScript sees integer types as `number`. Blasto checks their range at runtime.
-- Direct `.blasto` imports target the browser. The example uses `createBlasto({ load: () => import('./tickets.blasto') })` to show loading and error states. A failed dynamic import can stay cached, so the button reloads the page. Use the separate kit approach below for server-rendered apps.
+- Direct `.blasto` imports target the browser. Vite 8 may warn that it drops the adapter’s `'use client'` directive. The bundled app runs entirely in the browser. The example uses `createBlasto({ load: () => import('./tickets.blasto') })` to show loading and error states. A failed dynamic import can stay cached, so the button reloads the page. Use the separate kit approach below for server-rendered apps.
 
 ## Use a prebuilt kit in an app
 
-In a React project with TypeScript 5.4 or later, add this directory as a local package. Set `REPO` to the absolute path of your Blasto checkout and `BLASTO` to the built compiler. Run these commands from the app root with an existing `src` directory and a new `src/kit` path.
+In a React project with TypeScript 5 (at least 5.4) or 6, add this directory as a local package. Set `REPO` to the absolute path of your Blasto checkout and `BLASTO` to the built compiler. Run these commands from the app root with an existing `src` directory and a new `src/kit` path.
 
 ```sh
 npm install --install-links "$REPO/tools/react"
@@ -142,6 +146,11 @@ The Vite test builds the ticket planner from a clean source tree. Each selected 
 
 ### Check Vite 8
 
-After setting up Chromium as above, run `npm run test:vite8` from this directory. The [check](check-vite8.mjs) installs the two local packages with Vite 8.4.6 in a temporary app. It needs npm registry access or a populated cache. Your Vite 7 installation stays in place.
+After setting up Chromium as above, choose a TypeScript version. Run either command from this directory.
+
+- Run `npm run test:vite8` for TypeScript 5.9.3.
+- Run `npm run test:ts6` for TypeScript 6.0.3.
+
+The [check](check-vite8.mjs) installs both local packages with Vite 8.4.6 in a temporary app. It needs npm registry access or a populated cache. Your Vite 7 installation stays in place. Both commands check the seating planner before and after hydration and the ticket planner against fresh declarations.
 
 Expect three tickets to cost $12 and five to cost $20. The check also runs the [plugin tests](../vite-plugin/README.md#run-the-tests), including live edits in Chromium. To try the ticket planner in all three browsers, set `BLASTO_TEST_BROWSERS=chromium,firefox,webkit` as above.

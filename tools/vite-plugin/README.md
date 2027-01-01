@@ -87,7 +87,7 @@ blasto({
 })
 ```
 
-In TypeScript 5, set `moduleResolution` to `"bundler"` and enable `allowArbitraryExtensions`. Run `vite build` before `tsc --noEmit` on a fresh checkout. During development, open the page that imports the entry to generate its types.
+In TypeScript 5 or 6, set `moduleResolution` to `"bundler"` and enable `allowArbitraryExtensions`. Run `vite build` before `tsc --noEmit` on a fresh checkout. During development, open the page that imports the entry to generate its types.
 
 When Vite loads `src/price.blasto`, the plugin writes `src/price.d.blasto.ts` beside it. This file describes the selected functions as direct imports. It keeps the compiler's types, including `bigint` and any nested record fields or read-only lists in your build.
 

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep TypeScript 6 in a React app
+
+npm rejected TypeScript 6.0.3 when installing the [React adapter](tools/react/README.md#add-the-preset-to-a-react-app). The adapter now accepts TypeScript 5 from 5.4 onward and TypeScript 6. A JavaScript app can still install the adapter alone. The [Vite preset](tools/react/vite.mjs) still needs TypeScript to check a production build.
+
+The [compatibility checks](tools/react/README.md#check-vite-8) use separate apps. Both TypeScript 5.9.3 and 6.0.3 checked the [seating kit](tools/react/typecheck.tsx) and [ticket planner](tools/react/vite.test.mjs) with Vite 8.4.6. Passing a string as the ticket count and changing the Blasto rule to expect text produced two errors. The last working page stayed in place. Chromium, Firefox and WebKit ran on Linux. Check Safari on Apple hardware separately.
+
 ## Use Vite 8 for the ticket planner
 
 Three tickets cost $12. Change the quantity to five and expect $20. npm used to reject the [plugin](tools/vite-plugin/README.md) in a Vite 8 app. The plugin and [React preset](tools/react/README.md#check-vite-8) now accept Vite 7 and 8. The preset sets up the automatic JSX runtime through esbuild on Vite 7 and Oxc on Vite 8. The [starter](templates/react/README.md) keeps its Vite 7 lockfile and includes the same preset.
