@@ -248,6 +248,8 @@ The [pickup example](examples/calendar-money/README.md#how-long-until-pickup) af
 
 [Work back from a pickup](examples/calendar-money/README.md#work-back-from-pickup) with one local date and time field. Check both directions across leap day. A browser in a different time zone must show the same order deadline. Skip empty or invalid fields and restore both answers on reset.
 
+[Check the budget](examples/calendar-money/README.md#check-the-budget) after packing. Subtract signed hundredths in a wider integer before checking the result. Compare shortfalls, refunds, both limits, mixed currencies and malformed amounts with Python on native, WASI and browser Wasm.
+
 The same source preview [calculates a price per kilogram](examples/calendar-money/README.md#find-the-price-per-kilogram) from the amount before packing. Check signed decimal division against Python on all three targets. Include half cents, refunds, zero weights and results beyond the range of signed 32-bit hundredths.
 
 ### Keep a waiting list

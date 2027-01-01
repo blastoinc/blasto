@@ -68,6 +68,31 @@ def check_command(command):
         expect(arguments, 1, "", reason + "\n")
 
 
+def balances():
+    amounts = ["5", "3.63", "-3.63", "-0", "0.01", "-0.01", "21474836.47", "-21474836.48"]
+    for index, budget in enumerate(amounts):
+        code = ["USD", "GBP", "EUR"][index % 3]
+        for ticket in amounts:
+            amount = Decimal(budget) - Decimal(ticket)
+            if Decimal("-21474836.48") <= amount <= Decimal("21474836.47"):
+                reply = {"balance": f"{code} {amount or Decimal(0):.2f}", "error": ""}
+            else:
+                reply = {"balance": "", "error": "Decimal out of range."}
+            yield [code, budget, code, ticket], reply
+
+    for arguments, reason in [
+        (["USD", "5", "EUR", "3.63"], "Different currencies."),
+        (["JPY", "5", "JPY", "1"], "Unsupported currency."),
+        (["usd", "5", "usd", "1"], "Unsupported currency."),
+        (["GBP", "", "GBP", "1"], "Invalid decimal."),
+        (["EUR", "2", "EUR", ""], "Invalid decimal."),
+        (["USD", "5", "USD", "1.005"], "Invalid decimal."),
+        (["USD", "21474836.48", "USD", "1"], "Decimal out of range."),
+        (["EUR", "-1", "EUR", "-21474836.49"], "Decimal out of range."),
+    ]:
+        yield arguments, {"balance": "", "error": reason}
+
+
 def unit_prices():
     for code, amount in [
         ("USD", "3.13"), ("EUR", "1.25"), ("GBP", "-1.25"), ("USD", "0"),
@@ -193,6 +218,7 @@ def check_example(folder, name, function, field, cases, script, *extra_exports):
 def main():
     check_tests()
     with tempfile.TemporaryDirectory(prefix="apple-shop-") as directory:
+        check_example(Path(directory), "budget", "remainingBudget", "balance", balances(), "check-budget.mjs")
         check_example(Path(directory), "unit", "unitPrice", "price", unit_prices(), "check-unit.mjs")
         check_example(Path(directory), "form", "pickupTime", "ready", form_times(), "check-form.mjs", "orderBy")
         check_example(Path(directory), "split", "receipt", "text", splits(), "check-shares.mjs")

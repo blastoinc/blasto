@@ -42,6 +42,11 @@ export function addDecimal(left: Decimal, right: Decimal): Result<Decimal, strin
     return fromHundredths(i64(left.units) + i64(right.units));
 }
 
+/// Widen both operands before subtracting, including the smallest signed value.
+export function subtractDecimal(left: Decimal, right: Decimal): Result<Decimal, string> {
+    return fromHundredths(i64(left.units) - i64(right.units));
+}
+
 /// Round once to the nearest hundredth, with ties away from zero.
 export function multiplyDecimal(left: Decimal, right: Decimal): Result<Decimal, string> {
     const product = i64(left.units) * i64(right.units);

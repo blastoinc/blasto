@@ -106,6 +106,22 @@ Try `GBP -1.25 2` for a refund of GBP 1.25 on two kilograms. The [command](unit.
 
 For a browser, build into a fresh directory with `"$BLASTO" build examples/calendar-money/unit.blasto --release --emit=browser --function unitPrice -o target/unit`. Pass all three values as text. The [browser check](check-unit.mjs) calls `unitPrice('USD', '3.13', '1.25')` and expects `{ price: 'USD 2.50', error: '' }`. On failure the price stays empty and the error explains why.
 
+## Check the budget
+
+You have USD 5.00 for the apples. The packed ticket costs USD 3.63. Run the [budget command](budget.blasto) with the currency and amount for each.
+
+```sh
+"$BLASTO" run examples/calendar-money/budget.blasto -- USD 5 USD 3.63
+```
+
+```text
+USD 1.37
+```
+
+Try `EUR 3 EUR 3.63` to see a shortfall of `EUR -0.63`. A refund increases the balance, so `GBP 5 GBP -3.63` gives `GBP 8.63`. The amounts must use the same supported currency. The [shop tests](main.blasto) also compare a budget with the cost calculated from the weight and packing fee.
+
+For a browser, build with `"$BLASTO" build examples/calendar-money/budget.blasto --release --emit=browser --function remainingBudget -o target/budget`. Pass all four values as text. The [browser check](check-budget.mjs) calls `remainingBudget('USD', '5', 'USD', '3.63')` and expects `{ balance: 'USD 1.37', error: '' }`. For a missing or invalid amount, overflow or a currency error, the balance stays empty.
+
 ## Split the ticket
 
 Two friends share the USD 3.63 ticket. The first pays USD 1.82 and the second pays USD 1.81. Run this command from the same terminal.
@@ -155,8 +171,8 @@ Copy the libraries you need into your app folder. Keep [decimal.blasto](decimal.
 | [calendar.blasto](calendar.blasto) | `CalendarDate` holds a year, month and day. `ClockTime` holds an hour and minute. `Moment` pairs the two. Use `validDate`, `validTime`, `monthLength`, `daysThroughYear`, `minuteIndex`, `addMinutes` and `momentText`. |
 | [fields.blasto](fields.blasto) | Keep this file beside the calendar. Use `readDate(day)`, `readTime(clock)` or `readMoment(day, clock)`. Each returns a `Result` with the parsed value or an error message. |
 | [interval.blasto](interval.blasto) | Keep this file beside the calendar. `minutesBetween(start, end)` returns a `Result<i64, string>` so even the longest wait fits. It subtracts two counts from midnight on January 1 of year 1. |
-| [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `multiplyDecimal`, `divideDecimal` and `decimalText`. |
-| [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `lineTotal`, `pricePerKg` and `moneyText`. |
+| [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `subtractDecimal`, `multiplyDecimal`, `divideDecimal` and `decimalText`. |
+| [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `subtractMoney`, `lineTotal`, `pricePerKg` and `moneyText`. |
 | [shares.blasto](shares.blasto) | `splitMoney` returns one `Money` value per guest. `splitReceipt` formats the lines for display. Both return a `Result`. |
 
 **Calendar.** Use Gregorian dates in years 1 through 9999 and times from 00:00 through 23:59. February has 29 days in 2000 and 28 days in 1900. A signed `i32` offset moves a moment forward or backward by whole minutes. Each day has 1,440 minutes. Use a single fixed time basis. Time zones, daylight saving transitions and leap seconds are outside this example. See [blasto:time](../../docs/language/core-modules.md#dates-and-time) for a UTC clock and ISO timestamps.
@@ -174,7 +190,9 @@ rustup target add wasm32-wasip1
 python3 -I examples/calendar-money/check.py
 ```
 
-The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for nine shop tests and 82 [library tests](checks.blasto). It builds the native and WASI commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
+The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for 12 shop tests and 92 [library tests](checks.blasto). It builds the native and WASI commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
+
+The budget example adds nine inline tests. The runner compares 72 balances and errors with Python decimal subtraction on native, WASI and browser Wasm under Node.
 
 The unit price example adds nine inline tests. The runner checks 72 prices and errors on native, WASI and browser Wasm under Node. The expected prices use Python’s decimal division and `ROUND_HALF_UP`.
 

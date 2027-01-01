@@ -1,6 +1,6 @@
 import { CalendarDate, ClockTime, Moment, addMinutes, momentText } from "./calendar.blasto";
 import { Decimal, readDecimal, decimalText, multiplyDecimal, divideDecimal } from "./decimal.blasto";
-import { Money, addMoney, lineTotal, pricePerKg, moneyText } from "./money.blasto";
+import { Money, addMoney, subtractMoney, lineTotal, pricePerKg, moneyText } from "./money.blasto";
 import { splitReceipt } from "./shares.blasto";
 
 function shifted(year: u16, month: u8, day: u8, hour: u8, minute: u8, offset: i32): string {
@@ -113,6 +113,26 @@ test(combined("JPY", 10, "JPY", 20) === "Unsupported currency.");
 test(combined("usd", 10, "usd", 20) === "Unsupported currency.");
 test(combined("USD", 2147483647, "USD", 1) === "Decimal out of range.");
 test(combined("USD", -2147483648, "USD", -1) === "Decimal out of range.");
+
+function remaining(first: string, amount: i32, second: string, cost: i32): string {
+    const left: Money = { currency: first, amount: { units: amount } };
+    const right: Money = { currency: second, amount: { units: cost } };
+    return match (subtractMoney(left, right)) {
+        Result.Ok(value) => moneyText(value),
+        Result.Err(reason) => reason,
+    };
+}
+
+test(remaining("USD", 500, "USD", 363) === "USD 1.37");
+test(remaining("GBP", 300, "GBP", 363) === "GBP -0.63");
+test(remaining("EUR", 500, "EUR", -363) === "EUR 8.63");
+test(remaining("USD", 250, "EUR", 50) === "Different currencies.");
+test(remaining("JPY", 10, "JPY", 20) === "Unsupported currency.");
+test(remaining("USD", -2147483648, "USD", -2147483648) === "USD 0.00");
+test(remaining("USD", -1, "USD", -2147483648) === "USD 21474836.47");
+test(remaining("USD", -1, "USD", 2147483647) === "USD -21474836.48");
+test(remaining("USD", 0, "USD", -2147483648) === "Decimal out of range.");
+test(remaining("USD", -2147483648, "USD", 1) === "Decimal out of range.");
 
 function lineLabel(code: string, cents: i32, weight: i32): string {
     const unit: Money = { currency: code, amount: { units: cents } };

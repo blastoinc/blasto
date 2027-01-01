@@ -143,6 +143,8 @@ A float works in `main` inputs, helpers, lists, interfaces, tests and JSON. In t
 
 The [pickup ticket](../../examples/calendar-money/README.md) uses three local libraries from the source preview after 0.8.0. Add 35 minutes to a Gregorian date and time, multiply prices in hundredths and check the currency before adding a fee. Prices round ties away from zero. The calendar uses fixed 24-hour days.
 
+To [check a budget](../../examples/calendar-money/README.md#check-the-budget), use `subtractMoney(budget, ticket)`. It checks that both amounts use the same supported currency. The local `subtractDecimal` helper subtracts whole hundredths in `i64` and checks that the result fits in `i32`. A shortfall gives a negative balance.
+
 To [find the price per kilogram](../../examples/calendar-money/README.md#find-the-price-per-kilogram), divide the subtotal before packing by the weight. The local `divideDecimal` helper accepts signed decimals and returns a `Result<Decimal, string>`. It reports division by zero and overflow. The shop’s `pricePerKg` also checks for a positive weight and keeps the currency.
 
 To read [a date and time from a form](../../examples/calendar-money/README.md#pick-a-date-and-time-on-a-form), keep [fields.blasto](../../examples/calendar-money/fields.blasto) beside [calendar.blasto](../../examples/calendar-money/calendar.blasto). Pass `"2028-02-29"` and `"23:45"` to `readMoment`. It returns a `Result<Moment, string>`. The shop adds 35 minutes and shows `2028-03-01 00:20`.
