@@ -2234,6 +2234,61 @@
       "tests": 4
     },
     {
+      "name": "trait-shipping-quote",
+      "source": [
+        "trait Shipping {",
+        "    quote(boxes: u32): Result<Option<u32>, string>;",
+        "}",
+        "",
+        "interface Pickup implements Shipping {",
+        "    fee: u32;",
+        "}",
+        "",
+        "interface Delivery implements Shipping {",
+        "    perBox: u32;",
+        "}",
+        "",
+        "function Pickup.quote(item: Pickup, boxes: u32): Result<Option<u32>, string> {",
+        "    return boxes === 0 ? Result.Err(\"Add a box\") : Result.Ok(Option.Some(item.fee));",
+        "}",
+        "",
+        "function Delivery.quote(item: Delivery, boxes: u32): Result<Option<u32>, string> {",
+        "    if (boxes === 0) {",
+        "        return Result.Err(\"Add a box\");",
+        "    }",
+        "    return boxes > 3 ? Result.Ok(Option.None) : Result.Ok(Option.Some(item.perBox * boxes));",
+        "}",
+        "",
+        "/// Explain the shipping quote for one order.",
+        "function message<T extends Shipping>(item: T, boxes: u32): string {",
+        "    return match (item.quote(boxes)) {",
+        "        Result.Ok(Option.Some(cost)) if (cost === 0) => \"Free\",",
+        "        Result.Ok(Option.Some(cost)) => `${cost} cents`,",
+        "        Result.Ok(Option.None) => \"Pickup only\",",
+        "        Result.Err(reason) => reason,",
+        "    };",
+        "}",
+        "",
+        "test(message({ fee: 0 }, 4) === \"Free\");",
+        "test(message({ perBox: 150 }, 3) === \"450 cents\");",
+        "test(message({ perBox: 150 }, 4) === \"Pickup only\");",
+        "test(message({ fee: 0 }, 0) === \"Add a box\");",
+        "test(message({ perBox: 150 }, 0) === \"Add a box\");",
+        "",
+        "function main(): void {",
+        "    const pickup: Pickup = { fee: 0 };",
+        "    const delivery: Delivery = { perBox: 150 };",
+        "    console.log(message(pickup, 4));",
+        "    console.log(message(delivery, 3));",
+        "    console.log(message(delivery, 4));",
+        "    console.log(message(delivery, 0));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "Free\n450 cents\nPickup only\nAdd a box\n",
+      "tests": 5
+    },
+    {
       "name": "edit-inferred-trait-list",
       "source": [
         "trait Copy {",
@@ -5308,6 +5363,35 @@
       "name": "reject-trait-nested-list-result",
       "source": [
         "trait Shipping { fees(): u32[][]; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "reject-trait-error-type",
+      "source": [
+        "trait Shipping { quote(): Result<u32, string>; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van): Result<u32, boolean> { return Result.Ok(v.fee); }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-option-as-input",
+      "source": [
+        "trait Shipping { quote(count: Option<u32>): u32; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 1
+    },
+    {
+      "name": "reject-trait-list-of-options",
+      "source": [
+        "trait Shipping { quote(): Option<u32>[]; }",
         "function main(): void {}"
       ],
       "code": "parse",

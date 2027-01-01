@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Tell free shipping from a missing quote
+
+The [shipping example](examples/shipping-quote.blasto) returns a price, no quote or a reason to fix the order. [Trait methods](docs/language/types.md#tell-free-shipping-from-a-missing-quote) can return the same built-in choices as a helper. The [compiler](src/frontend/traits.rs) records results during discovery and resolves built-in names after reading declarations. It checks the entire result before a call. The [editor](src/lsp/symbols/fields.rs) reads through the end of the method signature so nested type arguments stay visible.
+
+Native, WASI and a local Worker agreed on 72 quotes. The Worker rejected five malformed or out-of-range counts. The [syntax cases](verification/syntax/v2.json) include a mismatched error type in an unused implementation. Traits stay private to the entry file. Method inputs still take scalars and one-dimensional lists of scalars.
+
 ## Share a JVM price kit on one computer
 
 The [JVM builder](examples/mobile/check.py) now accepts macOS and Windows x64. The [Java check](examples/managed/README.md#check-the-java-caller-on-one-computer) runs the example from the copied kit. Windows builds a temporary import library and loads the price DLL before the bridge. macOS checks the sibling library path before applying a local ad hoc signature to the bridge. The [contract](examples/managed/price.blastospec) keeps the error library out of the kit.

@@ -87,6 +87,18 @@ impl<'a> Parser<'a> {
         self.traits.iter().any(|contract| contract.name == name)
     }
 
+    pub(super) fn trait_result(&self, ty: &str) -> bool {
+        if scalar_or_list(ty) {
+            return true;
+        }
+        // Discovery records forward implementations. Only the second pass
+        // knows if a declaration shadows one of the built-in choices.
+        let Some((name, _)) = ty.strip_suffix('>').and_then(|s| s.split_once('<')) else {
+            return false;
+        };
+        matches!(name, "Option" | "Result") && (!self.owned || self.outcome(name).is_some())
+    }
+
     pub(super) fn trait_declaration(
         &mut self,
         output: &mut Translation,
@@ -151,9 +163,8 @@ impl<'a> Parser<'a> {
             }
             self.expect(":")?;
             let ty = self.ty(Place::Item)?;
-            if !scalar_or_list(&ty) {
-                return self
-                    .error("a trait method must return a scalar value or a list of scalar values");
+            if !self.trait_result(&ty) {
+                return self.error("a trait method must return a scalar value, a list of scalar values, Option<T> or Result<T, E>");
             }
             self.expect(";")?;
             let method = Method {

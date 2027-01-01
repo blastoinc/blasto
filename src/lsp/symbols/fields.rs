@@ -242,12 +242,13 @@ pub(super) fn trait_methods<'a>(
             continue;
         }
         let method = &parts[start..i];
-        let signature = match method {
-            [prefix @ .., left, right] if left.text == "[" && right.text == "]" => prefix,
-            _ => method,
-        };
-        if let [name, open, .., close, colon, _] = signature {
-            if open.text == "(" && close.text == ")" && colon.text == ":" {
+        // A result can span many tokens, as in Result<Option<u32>, string>.
+        if let [name, open, rest @ ..] = method {
+            if open.text == "("
+                && rest
+                    .windows(3)
+                    .any(|w| w[0].text == ")" && w[1].text == ":")
+            {
                 let position = contract.start + name.start;
                 methods.push(Declaration {
                     name: Token {
