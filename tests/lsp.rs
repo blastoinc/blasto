@@ -4626,13 +4626,7 @@ fn a_template_loop_hides_the_outer_name_only_in_its_body() {
         &["meals =", "meals %}"],
         true,
     );
-    for marker in ["item in", "item}}"] {
-        let query = on(uri, text, marker);
-        assert_eq!(
-            server.request(8, "textDocument/references", query),
-            Value::Null
-        );
-    }
+    check_local(&mut server, uri, text, "item", &["item in", "item}}"], true);
 }
 
 #[test]
@@ -4662,18 +4656,14 @@ fn template_rename_rejects_a_loop_that_would_hide_a_read() {
         assert_eq!(reply["error"]["code"], -32803, "{reply}");
         assert!(reply.get("result").is_none());
     }
-    for marker in ["item in", "item }}"] {
-        let mut query = on(uri, text, marker);
-        assert_eq!(
-            server.request(10, "textDocument/prepareRename", query.clone()),
-            Value::Null
-        );
-        query["newName"] = json!("drink");
-        assert_eq!(
-            server.request(11, "textDocument/rename", query),
-            Value::Null
-        );
-    }
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item in", "item }}"],
+        true,
+    );
 }
 
 #[test]
@@ -4693,4 +4683,70 @@ fn template_rename_keeps_main_inputs_fixed() {
         &["guest:", "guest }}"],
         false,
     );
+}
+
+#[test]
+fn template_loops_restore_the_nearest_item_after_endfor() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/options.blasto";
+    let text = r#"function main(): void {
+    const flags = [true, false];
+    const meals = ["Tea"];
+    console.log(html.template(`🍵\t{% for choice in flags %}
+{% if choice %}{% for choice in meals %}{{ choice }}{% endfor %}{% endif %}
+{{choice}}{% endfor %}`));
+}"#
+    .replace('\n', "\r\n");
+    open_program(&mut server, uri, &text);
+    check_local(
+        &mut server,
+        uri,
+        &text,
+        "choice",
+        &["choice in flags", "choice %}", "choice}}"],
+        true,
+    );
+    check_local(
+        &mut server,
+        uri,
+        &text,
+        "choice",
+        &["choice in meals", "choice }}"],
+        true,
+    );
+}
+
+#[test]
+fn template_rename_rejects_capture_between_loops() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/labels.blasto";
+    let text = r#"function main(): void {
+    const rows = ["Soup"];
+    console.log(html.template("{% for dish in rows %}{% for side in rows %}{{dish}} {{side}}{% endfor %}{% endfor %}"));
+}"#;
+    open_program(&mut server, uri, text);
+    for (marker, name) in [("dish in", "side"), ("side}}", "dish")] {
+        let mut query = on(uri, text, marker);
+        query["newName"] = json!(name);
+        server.send(json!({"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":query}));
+        let reply = server.receive();
+        assert_eq!(reply["error"]["code"], -32803, "{reply}");
+        assert!(reply.get("result").is_none());
+    }
+}
+
+#[test]
+fn template_list_lookup_precedes_its_item_declaration() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/team.blasto";
+    let text = r#"function main(): void {
+    const team = ["Sam"];
+    console.log(html.template("{% for team in team %}{{team}}{% endfor %}"));
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(&mut server, uri, text, "team", &["team =", "team %}"], true);
+    check_local(&mut server, uri, text, "team", &["team in", "team}}"], true);
 }

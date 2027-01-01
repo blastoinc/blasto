@@ -134,7 +134,7 @@ fn report_unused(project: &modules::Project) -> Result<bool, String> {
             LocalRole::Shorthand | LocalRole::Reference => {
                 used.insert(site.declaration);
             }
-            LocalRole::OtherBinding => {}
+            LocalRole::TemplateItem | LocalRole::OtherBinding => {}
         }
     }
     // Initializers can declare callback inputs before their enclosing const.

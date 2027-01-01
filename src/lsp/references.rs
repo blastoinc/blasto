@@ -235,7 +235,9 @@ impl Index {
                 .filter(|site| site.declaration == selected.declaration)
             {
                 match site.role {
-                    frontend::LocalRole::Variable => variable = true,
+                    frontend::LocalRole::Variable | frontend::LocalRole::TemplateItem => {
+                        variable = true
+                    }
                     frontend::LocalRole::Shorthand => {
                         shorthand.insert(site.at);
                     }

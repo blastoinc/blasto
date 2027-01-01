@@ -978,7 +978,7 @@ impl<'a> Parser<'a> {
                 }
             };
             self.bindings
-                .template_inputs(&literal[1..], &value, &escapes, &template.inputs);
+                .template_sites(&literal[1..], &value, &escapes, &template.sites);
             self.template_loops |= template.loops;
             return Ok(template.rust);
         }

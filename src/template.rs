@@ -4,10 +4,15 @@ use crate::template_tag::{self, Tag};
 use std::fmt::Write;
 
 pub(crate) struct Template<'a> {
-    /// Names read from the surrounding Blasto scope, excluding loop items.
-    pub inputs: Vec<&'a str>,
+    pub sites: Vec<Site<'a>>,
     pub rust: String,
     pub loops: bool,
+}
+
+pub(crate) struct Site<'a> {
+    pub name: &'a str,
+    /// The exact loop declaration, or None for a surrounding Blasto name.
+    pub item: Option<&'a str>,
 }
 
 #[derive(PartialEq)]
@@ -16,6 +21,16 @@ enum Block<'a> {
     If,
     Else,
     For(&'a str),
+}
+
+// Search from the innermost block so a nested loop can reuse a name.
+fn record_read<'a>(sites: &mut Vec<Site<'a>>, blocks: &[Block<'a>], name: &'a str) -> bool {
+    let item = blocks.iter().rev().find_map(|block| match block {
+        Block::For(item) if *item == name => Some(*item),
+        _ => None,
+    });
+    sites.push(Site { name, item });
+    item.is_some()
 }
 
 fn name(value: &str) -> Result<&str, &'static str> {
@@ -39,7 +54,7 @@ fn literal(rust: &mut String, text: &str) {
 }
 
 pub(crate) fn compile(source: &str) -> Result<Template<'_>, &'static str> {
-    let mut inputs = Vec::new();
+    let mut sites = Vec::new();
     let mut rust = String::from("{ let mut blasto_html = String::new();");
     let mut loops = false;
     let mut blocks = Vec::new();
@@ -69,9 +84,7 @@ pub(crate) fn compile(source: &str) -> Result<Template<'_>, &'static str> {
             if let Some(after) = rest.strip_prefix("{{") {
                 let (value, tail) = after.split_once("}}").ok_or("expected }} after the name")?;
                 let value = name(value.trim())?;
-                if !blocks.contains(&Block::For(value)) {
-                    inputs.push(value);
-                }
+                record_read(&mut sites, &blocks, value);
                 write!(rust, "blasto_template_value(&mut blasto_html, &v_{value});").unwrap();
                 rest = tail;
             } else {
@@ -82,12 +95,7 @@ pub(crate) fn compile(source: &str) -> Result<Template<'_>, &'static str> {
                     ["if", condition] => {
                         let condition = name(condition)?;
                         // List items are borrowed. Avoid cloning long strings in a loop.
-                        let deref = if blocks.contains(&Block::For(condition)) {
-                            "*"
-                        } else {
-                            inputs.push(condition);
-                            ""
-                        };
+                        let deref = if record_read(&mut sites, &blocks, condition) { "*" } else { "" };
                         write!(rust, "if {deref}v_{condition} {{").unwrap();
                         blocks.push(Block::If);
                     }
@@ -103,9 +111,9 @@ pub(crate) fn compile(source: &str) -> Result<Template<'_>, &'static str> {
                     ["for", item, "in", list] => {
                         let item = name(item)?;
                         let list = name(list)?;
-                        if !blocks.contains(&Block::For(list)) {
-                            inputs.push(list);
-                        }
+                        // The list still sees the previous binding of the item name.
+                        sites.push(Site { name: item, item: Some(item) });
+                        record_read(&mut sites, &blocks, list);
                         write!(rust, "for v_{item} in blasto_items(&v_{list}[..]) {{").unwrap();
                         loops = true;
                         blocks.push(Block::For(item));
@@ -133,11 +141,7 @@ pub(crate) fn compile(source: &str) -> Result<Template<'_>, &'static str> {
     }
     literal(&mut rust, text);
     rust.push_str("blasto_html }");
-    Ok(Template {
-        inputs,
-        rust,
-        loops,
-    })
+    Ok(Template { sites, rust, loops })
 }
 
 #[cfg(test)]
