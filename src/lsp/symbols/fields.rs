@@ -165,6 +165,7 @@ pub(super) struct Binding<'a> {
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum Kind<'a> {
+    Text,
     Set,
     Map(&'a str),
     List,
@@ -234,6 +235,7 @@ pub(super) fn trait_methods<'a>(
 pub(super) fn collection<'a>(
     words: &[Token<'a>],
     receiver: usize,
+    annotation: Option<Binding<'a>>,
     decls: &[Declaration<'a>],
     imports: &[frontend::Import],
 ) -> Option<Collection<'a>> {
@@ -246,7 +248,9 @@ pub(super) fn collection<'a>(
             imports,
         )
     };
-    let (kind, binding) = if let Some(set) = find(Source::Set) {
+    let (kind, binding) = if let Some(text) = annotation.filter(|b| b.ty == "string") {
+        (Kind::Text, text)
+    } else if let Some(set) = find(Source::Set) {
         (Kind::Set, set)
     } else if let Some(key) = find(Source::MapKey) {
         (Kind::Map(key.ty), find(Source::Map)?)
@@ -360,6 +364,16 @@ fn lookup<'a>(
             && map_values(i + 2, end)
         {
             return binding(&function[..i - 1], at(i + 2), Source::Map, decls, imports);
+        }
+        // A single quoted value is a string. A comparison or chained
+        // expression starting with that same literal can have another type.
+        if source == Source::Record
+            && end == ";"
+            && at(i + 1) == "="
+            && at(i + 2).starts_with(['"', '\'', '`'])
+            && at(i + 3) == ";"
+        {
+            return Some("string");
         }
         if source != Source::Record || at(i + 1) == ":" {
             return annotated(i, &["="]);

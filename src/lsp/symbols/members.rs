@@ -146,6 +146,7 @@ pub(super) fn collection_members(
     let prefix = match binding.kind {
         Kind::Map(_) => "Map.",
         Kind::Set => "Set.",
+        Kind::Text => "string.",
         Kind::List => "array.",
     };
     // List callbacks can mention T inside an argument. Substitute only
@@ -220,7 +221,7 @@ pub(super) fn collection_members(
             2,
         );
     }
-    if !binding.parameter {
+    if binding.kind != Kind::Text && !binding.parameter {
         add(
             "clear",
             "clear(): void".into(),

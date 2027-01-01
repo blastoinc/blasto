@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 184,
+  "revision": 185,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -888,6 +888,11 @@
     {
       "id": "cli.lsp-map-members",
       "rule": "After 0.8.0 offer completion and plain text hover after a named Map with simple key and value types. Read an annotation, a new Map constructor or a direct call to a unique plain helper in the same file. Offer size, length, has, get, keys, values and entries. Explain missing keys and using entries in a two-name loop. Only local maps also offer set, delete and clear. Replace only the member in UTF-16 positions. Respect shadowing and explicit dotted helpers. Skip chained calls and nested collection types.",
+      "severity": "must"
+    },
+    {
+      "id": "cli.lsp-string-members",
+      "rule": "After 0.8.0 offer member completion and plain text hover for a named string in a function. Use a string annotation, a local initialized with one string literal, the string result of a direct call to a unique visible plain non-generic helper in this file or a string item in a typed list loop. Show length as a property and string methods with the receiver omitted from their inputs. Use the builtin descriptions, including how to handle missing matches. Respect shadowing, prefer declared dotted helper calls and replace just the member in UTF-16 positions. Do not infer a string from an intermediate field, comparison or chained call.",
       "severity": "must"
     },
     {

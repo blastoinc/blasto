@@ -1586,6 +1586,101 @@ function show(order: Order): string {
 }
 
 #[test]
+fn editor_offers_string_methods_on_the_drink_search() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///menu-search.blasto";
+    let text = include_str!("../examples/menu-search.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "trim()");
+    let reply = server.request(2, "textDocument/completion", pos.clone());
+    let items = reply.as_array().unwrap();
+    assert_eq!(items.len(), 26);
+    for (name, detail, kind) in [
+        ("length", "length: u32", 10),
+        ("trim", "trim(): string", 2),
+        ("bytes", "bytes(): i64", 2),
+        ("replaceAll", "replaceAll(string, string): string", 2),
+        ("split", "split(string): string[]", 2),
+        ("indexOf", "indexOf(string): u32", 2),
+    ] {
+        let item = items.iter().find(|i| i["label"] == name).unwrap();
+        assert_eq!(item["kind"], kind);
+        assert_eq!(item["detail"], detail);
+        assert_eq!(item["textEdit"]["newText"], name);
+        assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
+        if name == "indexOf" {
+            assert!(item["documentation"].as_str().unwrap().contains("??"));
+        }
+    }
+    let help = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(help["contents"]["kind"], "plaintext");
+    assert!(help["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .starts_with("trim(): string\n\nRemove spaces"));
+    assert!(server.request(4, "textDocument/definition", pos).is_null());
+}
+
+#[test]
+fn string_members_follow_scope_and_replace_only_the_partial_name() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///term.blasto";
+    let text = r#"function drink(): string { return "Tea"; }
+function title.trim(): u32 { return 1; }
+function main(): void {
+    const title = "Tea";
+    title.trim();
+    if (true) { const title = 3; title.hidden; }
+    console.log("🍵", title.tri);
+    const word: string = " tea ";
+    word.first;
+    const other = drink();
+    other.second;
+    const same = "Tea" === "Tea";
+    same.comparison;
+    const count = "Tea".length;
+    count.number;
+    order.title.nested;
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    let hidden = server.request(2, "textDocument/completion", on(uri, text, "hidden;"));
+    assert_eq!(hidden.as_array().unwrap().len(), 1);
+    assert_eq!(hidden[0]["label"], "title.trim");
+    for site in ["comparison;", "number;", "nested;"] {
+        let result = server.request(2, "textDocument/completion", on(uri, text, site));
+        assert_eq!(result, json!([]), "{site}");
+    }
+    for site in ["tri)", "first;", "second;"] {
+        let pos = on(uri, text, site);
+        let result = server.request(3, "textDocument/completion", pos.clone());
+        let items = result.as_array().unwrap();
+        let edit = &items.iter().find(|i| i["label"] == "trimEnd").unwrap()["textEdit"];
+        assert_eq!(edit["newText"], "trimEnd");
+        assert_eq!(edit["range"]["start"], pos["position"]);
+        if site == "tri)" {
+            assert_eq!(
+                edit["range"]["end"],
+                on(uri, text, ");\n    const word")["position"]
+            );
+            assert_eq!(
+                items.iter().filter(|i| i["filterText"] == "trim").count(),
+                1
+            );
+        }
+    }
+    let help = server.request(4, "textDocument/hover", on(uri, text, "trim();"));
+    assert!(help["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .contains("function title.trim"));
+}
+
+#[test]
 fn editor_completes_the_packing_list_and_explains_set_comparisons() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

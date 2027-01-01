@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a string method while editing the drink search
+
+The editor gave no suggestions or hover help for `term.trim()` in [the drink search](examples/menu-search.blasto). The [language server](src/lsp/symbols/members.rs) now gets the 26 string operations from the builtin catalog. It leaves the string itself out of the argument list and shows `length` as a property.
+
+The [editor tests](tests/lsp.rs) cover the search, a partial name after an emoji, a hidden local and a helper with a matching name. A separate check sent all 26 examples through the server for a parameter, an annotated local, a literal, a helper result and a list item. All 130 examples passed diagnostics. Completion and hover matched the catalog at 970 positions. Another 130 partial edits replaced only the member. These checks used the server over standard input and output. A graphical editor remains unverified. Save a chained result in a typed local to get suggestions on it.
+
 ## Keep the lunch entries when the menu stops replying
 
 A stalled quote could leave the form disabled until the guest cancelled. Each [React form](examples/react-quote/app.tsx) now gives its request [ten seconds](examples/react-quote/README.md#when-the-menu-stops-replying). The timer aborts the request and shows a retry message even if a response reader keeps waiting. Completing, editing or cancelling a request clears its timer.
