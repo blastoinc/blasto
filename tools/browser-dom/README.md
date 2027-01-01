@@ -23,6 +23,23 @@ python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 
 Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Choose **Start over** to restore Mia, four guests and no guide. The answer returns to **Mia needs one row** or **1 row** on a narrow screen. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
 
+## Find a drink
+
+Type **café** to find **Café latte**. Clear the search to see **Enter a name**. Choose **Start over** to return to **Mint tea**. After the page loads, the [search box](example/search.html) uses the [menu rule](../../examples/menu-search.blasto) on your device. Typing and pressing Enter send no search requests.
+
+From `tools/browser-dom`, use the same setup as above and a new `drinks` folder.
+
+```sh
+mkdir drinks
+cp index.mjs index.d.mts example/search.mts drinks/
+cp example/search.html drinks/index.html
+blasto build ../../examples/menu-search.blasto --emit=browser --release --function search -o drinks/kit
+npx tsc --strict --target es2022 --module nodenext drinks/search.mts
+python3 -m http.server 4174 --bind 127.0.0.1 --directory drinks
+```
+
+Open [the menu](http://127.0.0.1:4174/). The [binding](example/search.mts) uses `{ kind: 'search', id: 'term' }` with `<input type="search" id="term">`. The rule trims spaces and ignores case for ASCII letters. The generated module enforces the 60-byte limit. For example, 30 copies of `é` fit. One more letter exceeds the limit.
+
 ## Choose a tour date
 
 Choose **February 29, 2028** to see **South gate on 2028-02-29**.
@@ -177,6 +194,10 @@ const binding = bindOutput({
 | Input | Browser source | Value |
 | --- | --- | --- |
 | `text` | Text input or textarea | String |
+| `search` | Search input | String |
+| `email` | Email input | String, including a comma-separated list with `multiple` |
+| `url` | URL input | String |
+| `tel` | Telephone input | String, preserving leading zeros |
 | `date` | Calendar date input | Nonempty calendar string |
 | `time` | Time input | Nonempty clock string |
 | `datetime-local` | Local date and time input | Nonempty string such as `2028-03-01T00:20` |
@@ -188,6 +209,10 @@ const binding = bindOutput({
 | `checked` | Checkbox | Boolean |
 | `checkboxes` | Named group of checkboxes | List of strings |
 | `media` | `matchMedia(query)` | Boolean |
+
+Use the matching input type for each binding. For search, email, URL and telephone fields, the adapter passes the browser’s value unchanged. An empty optional field supplies an empty string. Add `required` to skip the calculation when it is empty. For a particular telephone format, set a `pattern`.
+
+The browser checks email and URL syntax. Results can differ for international domain names. In the Linux tests, Firefox accepted `a@é.test` and Chromium and WebKit rejected it. Use the same server rules for all clients when accepting contact details.
 
 TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates, times and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
 
@@ -206,7 +231,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover menu search, email and URL validation, a telephone pattern, the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, disabled stops, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 

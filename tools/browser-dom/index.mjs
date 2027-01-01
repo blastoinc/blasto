@@ -20,7 +20,8 @@ function source({ kind, id, query }) {
       },
     }
   }
-  if (kind === 'text' && ((input && target.type === 'text') || target instanceof HTMLTextAreaElement)) {
+  if ((input && target.type === kind && ['text', 'search', 'email', 'url', 'tel'].includes(kind)) ||
+      (kind === 'text' && target instanceof HTMLTextAreaElement)) {
     return { target, event: 'input', read: () => target.value }
   }
   if ((kind === 'date' || kind === 'time' || kind === 'datetime-local') && input && target.type === kind) {

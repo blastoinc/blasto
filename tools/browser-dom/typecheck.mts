@@ -73,3 +73,10 @@ bindOutput({ ...options, calculate: api.itinerary, inputs: [{ kind: 'select', id
 bindOutput({ ...options, calculate: api.booking, inputs: [stops, guests, guide, narrow] })
 // @ts-expect-error option values are strings
 bindOutput({ ...options, calculate: (counts: number[]) => counts.length, inputs: [stops] })
+
+for (const kind of ['search', 'email', 'url', 'tel'] as const) {
+  const field = { kind, id: 'field' }
+  bindOutput({ ...options, calculate: (value: string) => value, inputs: [field] })
+  // @ts-expect-error These controls supply strings, even when the value contains digits.
+  bindOutput({ ...options, calculate: (value: number) => value, inputs: [field] })
+}
