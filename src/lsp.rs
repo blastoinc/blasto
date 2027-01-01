@@ -261,7 +261,7 @@ fn diagnostics(
     source: &str,
     documents: &HashMap<String, String>,
     cached_only: bool,
-    imports: &mut Vec<PathBuf>,
+    check: &mut Check,
 ) -> Vec<Value> {
     let is_spec = uri.ends_with(".blastospec");
     let (line, col, message) = if is_spec {
@@ -272,7 +272,7 @@ fn diagnostics(
     } else {
         let path = file_path(uri).unwrap_or_default();
         match open_project(&path, source, documents, cached_only, |file| {
-            imports.push(import_key(file))
+            check.imports.push(import_key(file))
         }) {
             Err(e) => (
                 e.line().unwrap_or(1),
@@ -293,9 +293,13 @@ fn diagnostics(
                 }
                 let e = match mapped {
                     Ok(code) => {
-                        return symbols::field_spelling(source, &code, &project.files[0].imports)
-                            .into_iter()
-                            .collect()
+                        let Some((diagnostic, name)) =
+                            symbols::field_spelling(source, &code, &project.files[0].imports)
+                        else {
+                            return vec![];
+                        };
+                        check.field_fix = Some(name);
+                        return vec![diagnostic];
                     }
                     Err(e) => e,
                 };
@@ -341,7 +345,9 @@ fn diagnostics(
         "source":if is_spec {"BlastoSpec"} else {"Blasto"},"message":message})]
 }
 
+#[derive(Default)]
 struct Check {
+    field_fix: Option<String>,
     imports: Vec<PathBuf>,
     items: Vec<Value>,
 }
@@ -353,6 +359,7 @@ struct Server {
     pending: Vec<String>,
     versions: HashMap<String, i64>,
     document_changes: bool,
+    quick_fixes: bool,
     hierarchical_symbols: bool,
     initialized: bool,
     shutdown: bool,
@@ -360,17 +367,12 @@ struct Server {
 
 impl Server {
     fn publish(&mut self, uri: &str, refresh: bool) -> Option<Value> {
-        let mut imports = Vec::new();
         let items = if let Some(text) = self.documents.get(uri) {
             // A background recheck must not fetch packages or create a lockfile.
-            let items = diagnostics(uri, text, &self.documents, refresh, &mut imports);
-            let previous = self.checks.insert(
-                uri.to_owned(),
-                Check {
-                    imports,
-                    items: items.clone(),
-                },
-            );
+            let mut check = Check::default();
+            let items = diagnostics(uri, text, &self.documents, refresh, &mut check);
+            check.items = items.clone();
+            let previous = self.checks.insert(uri.to_owned(), check);
             if refresh && previous.is_some_and(|old| old.items == items) {
                 return None;
             }
@@ -382,6 +384,55 @@ impl Server {
         Some(
             json!({"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"uri":uri,"diagnostics":items}}),
         )
+    }
+
+    // Offer only the correction from our latest check. A client can filter
+    // diagnostics, but its message and data never supply replacement text.
+    fn field_action(&self, params: &Value) -> Option<Value> {
+        let uri = params["textDocument"]["uri"].as_str()?;
+        if !self.quick_fixes || !uri.ends_with(".blasto") {
+            return None;
+        }
+        let version = self.versions.get(uri)?;
+        let check = self.checks.get(uri)?;
+        let name = check.field_fix.as_ref()?;
+        let diagnostic = check.items.first()?;
+        let span = &diagnostic["range"];
+        let context = &params["context"];
+        if let Some(only) = context.get("only") {
+            if !only.as_array()?.iter().any(|kind| kind == "quickfix") {
+                return None;
+            }
+        }
+        if !context["diagnostics"].as_array()?.iter().any(|d| {
+            d["source"] == diagnostic["source"]
+                && d["message"] == diagnostic["message"]
+                && d["range"] == *span
+        }) {
+            return None;
+        }
+        // A cursor can sit at either end. A nonempty selection must
+        // actually overlap the field, not just touch the next character.
+        let position = |p: &Value| Some((p["line"].as_u64()?, p["character"].as_u64()?));
+        let start = position(&params["range"]["start"])?;
+        let end = position(&params["range"]["end"])?;
+        let first = position(&span["start"])?;
+        let last = position(&span["end"])?;
+        if start > end
+            || start > last
+            || end < first
+            || (start != end && (start == last || end == first))
+        {
+            return None;
+        }
+        Some(json!({
+            "title":format!("Change field to `{name}`"), "kind":"quickfix",
+            "diagnostics":[diagnostic],
+            "edit":{"documentChanges":[{
+                "textDocument":{"uri":uri,"version":version},
+                "edits":[{"range":span,"newText":name}]
+            }]}
+        }))
     }
 
     fn queue_importers(&mut self, changed: &HashSet<PathBuf>, skip: Option<&str>) {
@@ -468,6 +519,10 @@ impl Server {
                 self.initialized = true;
                 self.document_changes =
                     params["capabilities"]["workspace"]["workspaceEdit"]["documentChanges"] == true;
+                self.quick_fixes = self.document_changes
+                    && params["capabilities"]["textDocument"]["codeAction"]
+                        ["codeActionLiteralSupport"]
+                        .is_object();
                 self.hierarchical_symbols = params["capabilities"]["textDocument"]
                     ["documentSymbol"]["hierarchicalDocumentSymbolSupport"]
                     == true;
@@ -480,7 +535,7 @@ impl Server {
                 json!({"capabilities":{
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
                     "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
-                    "documentRangeFormattingProvider":true,
+                    "documentRangeFormattingProvider":true, "codeActionProvider":self.quick_fixes,
                     "implementationProvider":true,"referencesProvider":true,"renameProvider":rename,"documentSymbolProvider":true,
                     "completionProvider":{"triggerCharacters":[".",":","\"","{",","]}
                 }})
@@ -492,6 +547,9 @@ impl Server {
             "shutdown" => {
                 self.shutdown = true;
                 Value::Null
+            }
+            "textDocument/codeAction" => {
+                Value::Array(self.field_action(params).into_iter().collect())
             }
             "textDocument/documentSymbol" => {
                 let Some(uri) = params["textDocument"]["uri"].as_str() else {

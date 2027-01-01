@@ -105,9 +105,22 @@ async function tickets() {
     assert.ok(issues[0].range.start.isEqual(position));
     assert.equal(doc.getText(issues[0].range), typo);
     assert.ok(issues[0].message.includes('Did you mean `' + name + '`?'));
-    assert.ok(await editor.edit(edit => edit.replace(issues[0].range, name)));
+    const title = 'Change field to `' + name + '`';
+    const actions = await provide('CodeAction', doc, issues[0].range, 'quickfix');
+    const fixes = actions.filter(action => action.title === title);
+    assert.equal(fixes.length, 1, JSON.stringify(actions.map(action => action.title)));
+    const [fix] = fixes;
+    assert.equal(fix.kind.value, 'quickfix');
+    assert.equal(fix.edit.size, 1);
+    const edits = fix.edit.get(doc.uri);
+    assert.equal(edits.length, 1);
+    assert.ok(edits[0].range.isEqual(issues[0].range));
+    assert.equal(edits[0].newText, name);
+    assert.ok(await vscode.workspace.applyEdit(fix.edit));
     assert.equal(doc.getText(), text);
     await expectErrors(doc, false);
+    const after = await provide('CodeAction', doc, range, 'quickfix');
+    assert.ok(!after.some(action => action.title === title));
   }
 }
 

@@ -3061,6 +3061,132 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
     }
 }
 
+fn field_client(server: &mut Server) {
+    let reply = server.request(
+        1,
+        "initialize",
+        json!({"capabilities":{
+            "workspace":{"workspaceEdit":{"documentChanges":true}},
+            "textDocument":{"codeAction":{"codeActionLiteralSupport":{
+                "codeActionKind":{"valueSet":["quickfix"]}
+            }}}
+        }}),
+    );
+    assert_eq!(reply["capabilities"]["codeActionProvider"], true);
+}
+
+#[test]
+fn field_quick_fix_replaces_only_the_current_field() {
+    let mut server = Server::start();
+    field_client(&mut server);
+    let uri = "file:///seats.blasto";
+    let text = r#"interface Ticket { seats: u32; }
+function show(t: Ticket): void { console.log("🎟", t.seat); }
+function main(): void {}"#;
+    let errors = server.diagnostics(
+        "textDocument/didOpen",
+        json!({
+            "textDocument":{"uri":uri,"version":7,"languageId":"blasto","text":text}
+        }),
+    );
+    let start = &on(uri, text, "seat);")["position"];
+    let end = &on(uri, text, ");")["position"];
+    let span = json!({"start":start,"end":end});
+    assert_eq!(errors[0]["range"], span);
+    let params = json!({"textDocument":{"uri":uri},"range":span,"context":{"diagnostics":errors}});
+    let expected = json!([{
+        "title":"Change field to `seats`","kind":"quickfix","diagnostics":errors,
+        "edit":{"documentChanges":[{
+            "textDocument":{"uri":uri,"version":7},
+            "edits":[{"range":span,"newText":"seats"}]
+        }]}
+    }]);
+    let mut cursor = params.clone();
+    cursor["context"]["only"] = json!(["quickfix"]);
+    cursor["context"]["diagnostics"][0]["data"] = json!({"newText":"other"});
+    for pos in [start, end] {
+        cursor["range"] = json!({"start":pos,"end":pos});
+        assert_eq!(
+            server.request(2, "textDocument/codeAction", cursor.clone()),
+            expected
+        );
+    }
+    assert_eq!(
+        server.request(3, "textDocument/codeAction", params.clone()),
+        expected
+    );
+    let fixed = text.replace("t.seat);", "t.seats);");
+    let cleared = server.diagnostics(
+        "textDocument/didChange",
+        json!({
+            "textDocument":{"uri":uri,"version":8},"contentChanges":[{"text":fixed}]
+        }),
+    );
+    assert_eq!(cleared, json!([]));
+    assert_eq!(
+        server.request(4, "textDocument/codeAction", params),
+        json!([])
+    );
+}
+
+#[test]
+fn field_quick_fix_respects_context_selection_and_close() {
+    let mut server = Server::start();
+    field_client(&mut server);
+    let uri = "file:///tickets.blasto";
+    let text = include_str!("../examples/nested-ticket.blasto")
+        .replace("problem.reason,", "problem.reson,");
+    let errors = server.diagnostics(
+        "textDocument/didOpen",
+        json!({
+            "textDocument":{"uri":uri,"version":3,"languageId":"blasto","text":text}
+        }),
+    );
+    let span = &errors[0]["range"];
+    let params = json!({"textDocument":{"uri":uri},"range":span,"context":{"diagnostics":errors}});
+    let method = "textDocument/codeAction";
+    assert_eq!(
+        server.request(2, method, params.clone())[0]["title"],
+        "Change field to `reason`"
+    );
+    let mut invalid = Vec::new();
+    let mut other = params.clone();
+    other["context"]["only"] = json!(["refactor", "source"]);
+    invalid.push(other);
+    for key in ["source", "message", "range"] {
+        let mut stale = params.clone();
+        stale["context"]["diagnostics"][0][key] = json!("unrelated");
+        invalid.push(stale);
+    }
+    for (from, to) in [
+        (&span["end"], &span["start"]),
+        (&on(uri, &text, "problem.reson")["position"], &span["start"]),
+        (&span["end"], &on(uri, &text, "function main")["position"]),
+    ] {
+        let mut outside = params.clone();
+        outside["range"] = json!({"start":from,"end":to});
+        invalid.push(outside);
+    }
+    for request in invalid {
+        assert_eq!(server.request(3, method, request), json!([]));
+    }
+    server.diagnostics("textDocument/didClose", json!({"textDocument":{"uri":uri}}));
+    assert_eq!(server.request(4, method, params), json!([]));
+}
+
+#[test]
+fn field_quick_fix_requires_support_for_versioned_edits_and_actions() {
+    for capabilities in [
+        json!({}),
+        json!({"workspace":{"workspaceEdit":{"documentChanges":true}}}),
+        json!({"textDocument":{"codeAction":{"codeActionLiteralSupport":{}}}}),
+    ] {
+        let mut server = Server::start();
+        let reply = server.request(1, "initialize", json!({"capabilities":capabilities}));
+        assert_eq!(reply["capabilities"]["codeActionProvider"], false);
+    }
+}
+
 #[test]
 fn field_spelling_points_to_the_read_and_clears_after_a_correction() {
     let mut server = Server::start();
@@ -3143,7 +3269,7 @@ fn field_spelling_tracks_unsaved_imported_fields() {
     let app = PackageApp::new();
     let dir = app.root.join("app");
     let mut server = app.server();
-    server.request(1, "initialize", json!({}));
+    field_client(&mut server);
     let entry = file_uri(&dir.join("entry.blasto"));
     let library = file_uri(&dir.join("ticket.blasto"));
     let ticket = "export interface Ticket { seats: u32; }";
@@ -3152,6 +3278,7 @@ fn field_spelling_tracks_unsaved_imported_fields() {
 function count(ticket: Ticket): u32 { return ticket.seats; }
 function main(): void {}"#;
     open_program(&mut server, &entry, text);
+    let mut action = Value::Null;
     for (i, key) in ["seat", "seats"].iter().enumerate() {
         let updated = ticket.replace("seats", key);
         let local = server.diagnostics(
@@ -3167,8 +3294,18 @@ function main(): void {}"#;
                 errors[0]["message"],
                 "unknown field `seats` in `Ticket`. Did you mean `seat`?"
             );
+            action = json!({"textDocument":{"uri":entry},"range":errors[0]["range"],
+                "context":{"diagnostics":errors}});
+            assert_eq!(
+                server.request(2, "textDocument/codeAction", action.clone())[0]["title"],
+                "Change field to `seat`"
+            );
         } else {
             assert_eq!(errors, json!([]));
+            assert_eq!(
+                server.request(3, "textDocument/codeAction", action.clone()),
+                json!([])
+            );
         }
     }
 }

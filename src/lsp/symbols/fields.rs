@@ -669,7 +669,7 @@ pub(in crate::lsp) fn field_spelling(
     source: &str,
     code: &frontend::Translation,
     imports: &[frontend::Import],
-) -> Option<Value> {
+) -> Option<(Value, String)> {
     if code.records.is_empty() || code.interop.block_at.is_some() {
         return None;
     }
@@ -743,10 +743,11 @@ pub(in crate::lsp) fn field_spelling(
             continue;
         }
         if let Some(key) = record.suggested_field(field.text, &[]) {
-            return Some(
-                json!({"range":range(source,field.start,field.end()),"severity":1,
-                "source":"Blasto","message":format!("unknown field `{}` in `{ty}`. Did you mean `{key}`?",field.text)}),
-            );
+            let diagnostic = json!({
+                "range":range(source,field.start,field.end()), "severity":1, "source":"Blasto",
+                "message":format!("unknown field `{}` in `{ty}`. Did you mean `{key}`?",field.text)
+            });
+            return Some((diagnostic, key.to_owned()));
         }
     }
     None
