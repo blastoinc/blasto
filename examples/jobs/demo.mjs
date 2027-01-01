@@ -14,11 +14,10 @@ try {
   for (let poll = 0; poll < 16; poll++) {
     const job = await shop.call('take')
     if (job === 'idle') {
-      const orders = await Promise.all([shop.call('show', 1), shop.call('show', 2)])
-      const pending = orders.filter(row => row.state === 'waiting' || row.state === 'working')
-      if (!pending.length) break
-      const due = Math.min(...pending.map(row => row.due))
-      await setTimeout(Math.max(1, due - Date.now()))
+      const next = await shop.call('peek')
+      if (next === 'idle') break
+      // New orders can arrive sooner. Check again within one second.
+      await setTimeout(Math.min(1000, Math.max(1, next.due - Date.now())))
       continue
     }
     if (job === 'busy' || job.state === 'dead') continue
