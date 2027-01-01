@@ -2550,6 +2550,73 @@ fn references_link_the_trait_to_its_implementations_and_calls() {
 }
 
 #[test]
+fn trait_names_link_only_their_bounds_and_implementing_interfaces() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///quotes.blasto";
+    let text = concat!(
+        "trait Shipping { quote(): u32; }\r\n",
+        "trait Sale { quote(): u32; }\r\n",
+        "interface Pickup implements Shipping { fee: u32; }\r\n",
+        "interface Courier implements // 📦\r\n",
+        "    Shipping { rate: u32; }\r\n",
+        "function Pickup.quote(item: Pickup): u32 { return item.fee; }\r\n",
+        "function Courier.quote(item: Courier): u32 { return item.rate; }\r\n",
+        "function bill<T extends Shipping>(item: T): u32 { return item.quote(); }\r\n",
+        "function main(): void { console.log(\"Shipping\"); }\r\n"
+    );
+    open_program(&mut server, uri, text);
+    let location = |marker: &str, name: &str| {
+        let start = on(uri, text, marker)["position"].clone();
+        let end = json!({"line":start["line"],"character":start["character"].as_u64().unwrap()+name.len() as u64});
+        json!({"uri":uri,"range":{"start":start,"end":end}})
+    };
+    let markers = [
+        "Shipping { quote",
+        "Shipping { fee",
+        "Shipping { rate",
+        "Shipping>",
+    ];
+    let refs = markers.map(|marker| location(marker, "Shipping"));
+    let targets = [
+        location("Pickup implements", "Pickup"),
+        location("Courier implements", "Courier"),
+    ];
+    for marker in markers {
+        let mut query = on(uri, text, marker);
+        assert_eq!(
+            server.request(2, "textDocument/definition", query.clone()),
+            refs[0]
+        );
+        assert_eq!(
+            server.request(3, "textDocument/implementation", query.clone()),
+            json!(targets)
+        );
+        assert_eq!(
+            server.request(4, "textDocument/references", query.clone()),
+            json!(refs)
+        );
+        query["context"]["includeDeclaration"] = json!(false);
+        assert_eq!(
+            server.request(5, "textDocument/references", query.clone()),
+            json!(refs[1..])
+        );
+        assert_eq!(
+            server.request(6, "textDocument/prepareRename", query),
+            Value::Null
+        );
+    }
+    assert_eq!(
+        server.request(7, "textDocument/implementation", on(uri, text, "Sale")),
+        json!([])
+    );
+    assert_eq!(
+        server.request(8, "textDocument/references", on(uri, text, "Shipping\"")),
+        Value::Null
+    );
+}
+
+#[test]
 fn references_distinguish_trait_bounds_and_shadowed_receivers() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

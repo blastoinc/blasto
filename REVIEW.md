@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find which interfaces implement Shipping
+
+In [parcel rates](examples/parcel-rates.blasto), Go to Definition already found `Shipping`. The [language server](src/lsp/references.rs) now lists both [implementing interfaces](src/frontend/traits.rs) and finds the two `implements` names and the [bound](src/frontend/types.rs) on `T`. With declarations included, Find References shows four locations.
+
+The [editor tests](tests/lsp.rs) keep a second trait, literal text and method calls separate. The [VS Code check](tests/vscode-host.cjs) asks from each of the four names. The file must be complete enough to map. Trait names remain private to the entry file. Rename is unavailable for them.
+
 ## Compare the pickup and delivery prices
 
 In [parcel rates](examples/parcel-rates.blasto), **Go to Implementations** on `method.quote` opens the two price rules. The [server](src/lsp.rs) used to report an unknown command. It now uses the [same method locations](src/lsp/references.rs) as Find References and leaves out calls and the signature. Use Go to Definition for a direct call to one helper.

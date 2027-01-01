@@ -80,6 +80,26 @@ async function guests() {
 async function parcels() {
   const { document: doc } = await open('parcel-rates.blasto');
   const text = doc.getText();
+  const trait = Array.from(text.matchAll(/\bShipping\b/g), match => match.index);
+  const records = ['Pickup', 'Delivery'];
+  assert.equal(trait.length, 4);
+  for (const offset of trait) {
+    const position = doc.positionAt(offset);
+    const refs = await provide('Reference', doc, position);
+    const offsets = refs.map(ref => {
+      assert.equal(ref.uri.toString(), doc.uri.toString());
+      assert.equal(doc.getText(ref.range), 'Shipping');
+      return doc.offsetAt(ref.range.start);
+    });
+    assert.deepEqual(offsets.sort((a, b) => a - b), trait);
+    const targets = await provide('Implementation', doc, position);
+    assert.deepEqual(targets.map(target => {
+      assert.equal(target.uri.toString(), doc.uri.toString());
+      const name = doc.getText(target.range);
+      assert.equal(doc.offsetAt(target.range.start), text.indexOf(name + ' implements'));
+      return name;
+    }).sort(), [...records].sort());
+  }
   const expected = Array.from(text.matchAll(/\bquote\b/g), match => match.index);
   assert.equal(expected.length, 4);
   for (const offset of expected) {
