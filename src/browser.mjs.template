@@ -125,7 +125,11 @@ async function load(source = new URL('./program.wasm', import.meta.url)) {
     if (!(source instanceof URL) && !(typeof source === 'string' && source.trim())) {
       throw new TypeError('Blasto.load expects a path, URL or WebAssembly.Module')
     }
-    const url = new URL(source, import.meta.url)
+    // Turbopack can give the asset a root-relative path and the bundled
+    // module a file URL. Resolve that path on the page before checking it.
+    const path = String(source)
+    const base = path.startsWith('/') ? globalThis.location?.href ?? import.meta.url : import.meta.url
+    const url = new globalThis.URL(path, base)
     const origin = globalThis.location?.origin ?? new URL(import.meta.url).origin
     if (url.origin !== origin || url.username || url.password || !['http:', 'https:', 'file:'].includes(url.protocol)) {
       throw new TypeError('Use a same-origin Blasto file without credentials')

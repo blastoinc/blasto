@@ -841,6 +841,11 @@
       "severity": "must"
     },
     {
+      "id": "cli.browser-loading",
+      "rule": "After 0.8.0, the browser loader resolves root-relative Wasm assets against the page origin even when a bundler gives the module a file URL. Keep ordinary sibling paths relative to the module. Reject other origins and URLs with credentials before fetching. Fetch with same-origin mode and reject redirects.",
+      "severity": "must"
+    },
+    {
       "id": "cli.browser-values",
       "rule": "After 0.8.0, a browser helper accepts and returns lists and plain records, including nested fields. The loader checks their reachable schema. Objects require all required fields and may omit fields declared optional. Only nullable fields accept explicit null. Explicit undefined is invalid. Arrays must have every position. The adapter and Wasm decoder check input shape and limits. A structured argument or result is at most 1 MiB of UTF-8 JSON, including escapes and punctuation. Each list holds at most 1024 items. Use string, boolean, finite float or integers through 32 bits inside structured values. Keep 64-bit integers as separate BigInt arguments and results.",
       "severity": "must"

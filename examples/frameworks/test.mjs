@@ -12,11 +12,14 @@ let scratch
 try {
   scratch = await mkdtemp(join(tmpdir(), 'blasto starter '))
   const starter = join(scratch, 'seating')
-  const compile = args => execFileSync(process.env.BLASTO || 'blasto', args, { stdio: 'inherit' })
-  compile(['create', starter, '--template', 'browser'])
-  compile(['build', join(starter, 'src/main.blasto'), '--emit=browser', '--function', 'seating',
-    '--release', '-o', join(starter, 'public/kit')])
-  for (const app of ['react', 'vue', 'svelte', 'next', starter]) {
+  const nextOnly = process.argv[2] === '--next-only'
+  if (!nextOnly) {
+    const compile = args => execFileSync(process.env.BLASTO || 'blasto', args, { stdio: 'inherit' })
+    compile(['create', starter, '--template', 'browser'])
+    compile(['build', join(starter, 'src/main.blasto'), '--emit=browser', '--function', 'seating',
+      '--release', '-o', join(starter, 'public/kit')])
+  }
+  for (const app of nextOnly ? ['next'] : ['react', 'vue', 'svelte', 'next', starter]) {
     const server = await preview({
       configFile: false,
       publicDir: false,

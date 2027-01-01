@@ -80,6 +80,20 @@ This also lets Next.js render the initial page without fetching a browser asset 
 Keep the Wasm file on the same origin as the page. The rule is public.
 Keep secrets and final booking decisions on the server.
 
+## Export the Next.js client with Turbopack
+
+**Source preview after 0.8.0.** To serve the [slider](next/app/page.jsx) as static files, stop the development server. Use a compiler built from this checkout and the setup above. In `examples/frameworks`, run this command.
+
+```sh
+npm run build:next:turbo
+```
+
+Serve `next/out` over HTTP. Moving from four guests to five changes **One row** to **Two rows** in the browser. The [loader](seating.js) uses the Wasm file in the export. Keep the file on the same origin as the page.
+
+To rebuild and [check the export](test.mjs) with Chromium, follow the [browser setup](#check-all-four-apps) and run `npm run test:next:turbo`. The test tries four guest counts and checks that a missing file disables the slider.
+
+The [live client](#start-one-app) uses webpack. To calculate rows on the server instead, try the [Server Component](#calculate-the-rows-on-the-server).
+
 ## Calculate the rows on the server
 
 **Source preview after 0.8.0.** Enter five guests and choose **Check rows**. The [Next.js page](next-server/app/page.jsx) returns **Two rows** in the HTML, even with JavaScript turned off in the browser. This separate starter uses the same [seating rule](../browser/client/rows.blasto).
@@ -102,7 +116,7 @@ npm run next-server:turbo
 
 Open `/?guests=5` at the local address. Expect **Two rows**. Try the [edit below](#edit-the-server-rule) to change the answer without restarting the server. Both development commands use the same folder for generated files, so run one at a time.
 
-The [Next.js configuration](next-server/next.config.mjs) includes the shared rule under `examples/browser/client` in Turbopack's project root. The [loader](next/seating.cjs) compiles that rule for the Node.js server during development. The client starter still uses webpack.
+The [Next.js configuration](next-server/next.config.mjs) includes the shared rule under `examples/browser/client` in Turbopack's project root. The [loader](next/seating.cjs) compiles that rule for the Node.js server during development. The client starter uses webpack for live edits and can [export with Turbopack](#export-the-nextjs-client-with-turbopack).
 
 ### Edit the server rule
 
@@ -127,7 +141,7 @@ npm run start:server -- --hostname 127.0.0.1
 
 The [build script](build-kit.mjs) compiles the rule into a [private npm package](../../docs/language/cli.md#share-a-private-npm-package) in `next-server/node_modules/@tour/seating`. Nothing is published. The [server helper](next-server/app/seating.js) imports `server-only` so a Client Component cannot import it by mistake. Next.js [leaves the package for Node to load](next-server/next.config.mjs). Keep the package and its Wasm file together with the app. Production uses this package until you rebuild.
 
-The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime. The commands above use webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app with a static export.
+The server shares the compiled module and starts a fresh Wasm instance for each calculation. The helper runs synchronously once loaded. This example uses the Node.js runtime. The commands above use webpack. The Edge runtime and static export cannot run this server example. Use `npm run next` for the separate client app or [build its static export](#export-the-nextjs-client-with-turbopack).
 
 ### Build the server with Turbopack
 

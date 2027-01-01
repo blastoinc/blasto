@@ -731,7 +731,7 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 
 ### Share a seating rule across web frameworks
 
-The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use the same Wasm module as [React, Vue, Svelte and Next.js](examples/frameworks/README.md). Check each production build in Chromium, including a missing Wasm file. The [Next.js server](examples/frameworks/README.md#build-the-server-with-turbopack) can use webpack or Turbopack for [live edits](examples/frameworks/README.md#edit-with-turbopack) and production. Keep checking recovery after a broken or missing import with both bundlers. The Next.js client starter still needs webpack. Extend keyboard and touch checks in other engines to the additional four apps.
+The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use the same Wasm module as [React, Vue, Svelte and Next.js](examples/frameworks/README.md). Check each production build in Chromium, including a missing Wasm file. The [Next.js server](examples/frameworks/README.md#build-the-server-with-turbopack) can use webpack or Turbopack for [live edits](examples/frameworks/README.md#edit-with-turbopack) and production. Keep checking recovery after a broken or missing import with both bundlers. The [Next.js client](examples/frameworks/README.md#export-the-nextjs-client-with-turbopack) can export static files with either bundler. It still uses webpack for live edits. Extend keyboard and touch checks in other engines to the additional four apps.
 
 ### Build React components with a Blasto calculation
 
