@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check stock before price
+
+A [drink order](tools/test-kit/example/stock.blasto) can total 250 cents even when the shop looks up the price before checking stock. The [case](tools/test-kit/example/stock.cases.json) asks for arguments 2, 3 and 2 in that order. The [kit](tools/test-kit/kit.mjs) verifies the count for each callback before building the example. It then checks every call before comparing the snapshot.
+
+The [tests](tools/test-kit/test.mjs) kept a reviewed snapshot unchanged when the order was wrong. On Node 24.15.0 and 24.22.3, each set of 256 stock combinations passed twice in browser Wasm. Each version rejected 1,920 swapped calls and 3,072 schedules missing one call. The [rules](spec/examples/mock-order.blastospec) apply to synchronous callbacks with one unsigned 32-bit input and result. Ordinary coverage still counts calls from Blasto tests only.
+
 ## Stop a seating worker when the guest leaves
 
 With a signal already cancelled, the [adapter](tools/browser-worker/index.mjs) used to send the startup message and wait for a timeout. Now it stops the dedicated worker before sending. The [page](tools/browser-worker/README.md#cancel-a-seating-calculation) can also cancel during loading or after a calculation starts. A separate flag records that the worker stopped because even `null` can be the reason.

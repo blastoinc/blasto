@@ -27,13 +27,26 @@ function integer(arg, name) {
   return value
 }
 
+function checkOrder({ name, args, mockOrder }) {
+  requireThat(Array.isArray(mockOrder), `${name}: expected mockOrder to be a list of argument numbers`)
+  const remaining = args.map(arg => arg?.$mock?.length ?? 0)
+  for (const position of mockOrder) {
+    requireThat(Number.isInteger(position) && position >= 1 && position <= args.length &&
+      remaining[position - 1] > 0, `${name}: mockOrder must match the calls in each $mock`)
+    remaining[position - 1]--
+  }
+  requireThat(remaining.every(count => count === 0), `${name}: mockOrder must include every $mock call`)
+}
+
 export function validate(suite) {
   requireThat(shape(suite, ['requireCoverage', 'cases']) &&
     Array.isArray(suite.requireCoverage) && suite.requireCoverage.every(label) &&
     Array.isArray(suite.cases) && suite.cases.length, 'Expected requireCoverage and at least one case')
   const seen = new Set()
   for (const item of suite.cases) {
-    requireThat(shape(item, ['name', 'call', 'args']) && label(item.name) &&
+    const keys = ['name', 'call', 'args']
+    if (Object.hasOwn(item ?? {}, 'mockOrder')) keys.push('mockOrder')
+    requireThat(shape(item, keys) && label(item.name) &&
       label(item.call) && /^[A-Za-z_]\w*$/.test(item.call) && Array.isArray(item.args),
     'Each case needs a name, a plain export name in call, and args')
     requireThat(!seen.has(item.name), `Duplicate case: ${item.name}`)
@@ -45,6 +58,7 @@ export function validate(suite) {
         arg.$mock.every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(u32)),
       `${item.name}: expected $mock to contain pairs of u32 values`)
     }
+    if (Object.hasOwn(item, 'mockOrder')) checkOrder(item)
   }
 }
 
@@ -60,7 +74,8 @@ export function checkCoverage(report, required) {
   }
 }
 
-export function capture(api, { name, call, args }) {
+export function capture(api, { name, call, args, mockOrder }) {
+  let step = 0
   const pending = []
   const inputs = args.map((arg, index) => {
     if (Object.hasOwn(arg ?? {}, '$bigint')) return integer(arg, name)
@@ -73,6 +88,11 @@ export function capture(api, { name, call, args }) {
     return input => {
       const pair = expected[next++]
       requireThat(pair, `${context}: unexpected call with ${input}`)
+      if (mockOrder !== undefined) {
+        requireThat(mockOrder[step] === index + 1,
+          `${name}: mock call ${step + 1} expected argument ${mockOrder[step]}, received ${index + 1}`)
+        step++
+      }
       requireThat(pair[0] === input, `${context}: call ${next} expected ${pair[0]}, received ${input}`)
       return pair[1]
     }

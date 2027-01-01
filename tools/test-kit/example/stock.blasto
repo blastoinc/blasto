@@ -1,0 +1,25 @@
+/// Ask for a price only when the drink is in stock.
+export function quote(drinks: u32[], stock: (drink: u32) => u32, price: (drink: u32) => u32): u32 {
+    let total: u32 = 0;
+    for (const drink of drinks) {
+        if (stock(drink) > 0) {
+            total += price(drink);
+        }
+    }
+    return total;
+}
+
+function available(drink: u32): u32 {
+    return drink === 1 ? 1 : 0;
+}
+
+function menu(drink: u32): u32 {
+    return drink === 1 ? 250 : 300;
+}
+
+test(quote([1, 2], available, menu) === 250);
+test(quote([2], available, menu) === 0);
+
+function main(): void {
+    console.log(quote([1, 2], available, menu));
+}

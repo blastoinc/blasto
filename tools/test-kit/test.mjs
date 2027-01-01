@@ -74,6 +74,46 @@ test('a bad call, a coverage miss or a failed assertion blocks even an explicit 
   reject(/"ok":false/)
 })
 
+test('check stock before price even when either order gives the same total', t => {
+  const { source, cases, snap, run } = project(t)
+  const stock = join(here, 'example', 'stock')
+  copyFileSync(stock + '.blasto', source)
+  const inputs = JSON.parse(read(stock + '.cases.json'))
+  const reviewed = read(stock + '.snap.json')
+  writeFileSync(snap, reviewed)
+  writeFileSync(cases, JSON.stringify(inputs))
+  const pass = run()
+  assert.equal(pass.status, 0, pass.stderr)
+  assert.match(pass.stdout, /3 snapshots matched/)
+  // Ask for the second stock check before pricing the first drink.
+  inputs.cases[0].mockOrder = [2, 2, 3]
+  writeFileSync(cases, JSON.stringify(inputs))
+  const failed = run('--update')
+  assert.equal(failed.status, 1)
+  assert.match(failed.stderr, /Only tea is in stock: mock call 2 expected argument 2, received 3/)
+  assert.equal(read(snap), reviewed)
+})
+
+test('mock order counts every call by argument position and resets per case', () => {
+  const item = JSON.parse(read(join(here, 'example', 'stock.cases.json'))).cases[0]
+  const check = mockOrder => validate({ requireCoverage: [], cases: [{ ...item, mockOrder }] })
+  for (const bad of [null, 2, '232', [], [2, 3], [2, 3, 2, 2], [2, 3, 3], [2, 2, 2]]) {
+    assert.throws(() => check(bad), /mockOrder/)
+  }
+  for (const bad of [0, 1, -1, 4, 2.5, '2', true, null]) {
+    assert.throws(() => check([bad, 3, 2]), /mockOrder/)
+  }
+  const ordered = { quote([a, b], stock, price) { stock(a); const total = price(a); stock(b); return total } }
+  const early = { quote([a, b], stock, price) { const total = price(a); stock(a); stock(b); return total } }
+  for (let i = 0; i < 2; i++) {
+    assert.throws(() => capture(early, item), /mock call 1 expected argument 2, received 3/)
+    assert.equal(capture(ordered, item).value, 250)
+  }
+  const independent = { ...item }
+  delete independent.mockOrder
+  assert.deepEqual(capture(early, independent), capture(ordered, item))
+})
+
 test('mock schedules require exact arguments and counts, including zero', () => {
   const api = { order: (drinks, price) => drinks.map(price) }
   const input = suite().cases[1]
