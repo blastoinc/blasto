@@ -800,7 +800,9 @@ The [mobile test projects](examples/mobile/validation/README.md) reuse the exist
 
 The [price stream](tools/async-io/README.md) confirmed cancellation at the local server. The complete response totaled 375 cents and the interrupted response stopped at 125. Sixteen network checks and thirteen assertions on each target passed. Fetch owns the connection. Synchronous Wasm calls cannot be interrupted.
 
-The [Linux reader](tools/async-io/README.md#cancel-a-native-price-request-on-linux) uses asyncio and the native price library. Five tests used private socket pairs. A second batch finished while another was pending. Cancellation and an expired deadline both closed the stream. Checks covered split prices, malformed input, missing termination, rounding and the 64-row limit. The event loop waits for each synchronous native call to return.
+The [Linux reader](tools/async-io/README.md#cancel-a-native-price-request-on-linux) uses asyncio and the native price library. It used to skip async progress updates. It now waits for each update before processing the next row. In the [cashier demo](tools/async-io/README.md#wait-for-a-slow-display), a 225-cent order finishes while another waits at 400 cents. The first can resume and finish at 625 cents or stop without a total.
+
+The [nine checks](tools/async-io/native/check.py) use private socket pairs. Callback failure, cancellation and an expired deadline closed the stream. The [reader rules](tools/async-io/native/quotes.blastospec) cover update order and independent orders. Checks also covered split prices, malformed input, missing termination, rounding and the 64-row limit. Callbacks must cooperate with cancellation. The event loop waits for each synchronous native call to return.
 
 ## Check the price library on a JVM
 

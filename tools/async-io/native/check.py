@@ -23,12 +23,12 @@ class Quotes(unittest.IsolatedAsyncioTestCase):
         writer.setblocking(False)
         return reader, writer
 
-    async def batch(self, data):
+    async def batch(self, data, *, progress=None):
         reader, writer = self.pair()
         await asyncio.get_running_loop().sock_sendall(writer, data)
         writer.shutdown(socket.SHUT_WR)
         try:
-            return await asyncio.wait_for(quote_batch(reader, self.price), 5)
+            return await asyncio.wait_for(quote_batch(reader, self.price, progress=progress), 5)
         finally:
             self.assertEqual(reader.fileno(), -1)
 
@@ -53,6 +53,80 @@ class Quotes(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(subtotals, [400, 625, 625])
             self.assertEqual(task.result(), 625)
             self.assertEqual(await loop.sock_recv(writer, 1), b"")
+
+    async def test_wait_for_each_subtotal_even_in_one_read(self):
+        updates = []
+        first = asyncio.Event()
+        resume = asyncio.Event()
+
+        async def show(total):
+            updates.append(total)
+            first.set()
+            await resume.wait()
+
+        async with asyncio.timeout(5):
+            async with asyncio.TaskGroup() as group:
+                order = group.create_task(self.batch(b"500,20\n250,10\nEND\n", progress=show))
+                await first.wait()
+                self.assertEqual(await self.batch(b"250,10\nEND\n"), 225)
+                self.assertEqual(updates, [400])
+                self.assertFalse(order.done())
+                resume.set()
+            self.assertEqual(order.result(), 625)
+            self.assertEqual(updates, [400, 625])
+
+    async def test_cancel_during_progress_closes_reader(self):
+        reader, writer = self.pair()
+        loop = asyncio.get_running_loop()
+        pending = loop.create_future()
+        started = asyncio.Event()
+
+        def show(total):
+            self.assertEqual(total, 400)
+            started.set()
+            return pending
+
+        async with asyncio.timeout(5):
+            async with asyncio.TaskGroup() as group:
+                order = group.create_task(quote_batch(reader, self.price, progress=show))
+                await loop.sock_sendall(writer, b"500,20\n")
+                await started.wait()
+                order.cancel()
+            self.assertTrue(order.cancelled())
+            self.assertTrue(pending.cancelled())
+            self.assertEqual(reader.fileno(), -1)
+            self.assertEqual(await loop.sock_recv(writer, 1), b"")
+
+    async def test_deadline_during_progress_discards_the_order(self):
+        reader, writer = self.pair()
+        loop = asyncio.get_running_loop()
+        updates = []
+
+        async def show(total):
+            updates.append(total)
+            deadline.reschedule(loop.time())
+            await asyncio.Event().wait()
+
+        async with asyncio.timeout(5):
+            await loop.sock_sendall(writer, b"500,20\n250,10\nEND\n")
+            writer.shutdown(socket.SHUT_WR)
+            with self.assertRaises(TimeoutError):
+                async with asyncio.timeout(None) as deadline:
+                    await quote_batch(reader, self.price, progress=show)
+            self.assertEqual(updates, [400])
+            self.assertEqual(reader.fileno(), -1)
+
+    async def test_progress_failure_stops_a_complete_order(self):
+        updates = []
+
+        async def show(total):
+            updates.append(total)
+            await asyncio.sleep(0)
+            raise RuntimeError("Display disconnected")
+
+        with self.assertRaisesRegex(RuntimeError, "Display disconnected"):
+            await self.batch(b"500,20\n250,10\nEND\n", progress=show)
+        self.assertEqual(updates, [400])
 
     async def test_other_batch_finishes_while_first_is_waiting(self):
         reader, writer = self.pair()
@@ -102,6 +176,7 @@ if __name__ == "__main__":
     if sys.platform != "linux":
         parser.error("the example targets Linux")
     with tempfile.TemporaryDirectory(prefix="async prices ") as folder:
+        subprocess.run([args.blasto.resolve(), "spec", "check", HERE / "quotes.blastospec"], check=True)
         kit = Path(folder) / "kit"
         subprocess.run([args.blasto.resolve(), "build", EXAMPLES / "native/price.blasto",
                         "--emit=native", "--function", "price", "--release", "-o", kit], check=True)

@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "native-price-reader",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Show one subtotal at a time as a cashier reads an order on Linux.",
+  "runtime": ["Python asyncio", "Blasto native price library"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the same totals for callers with no progress callback and for callbacks that return immediately."]
+  },
+  "invariants": [
+    { "id": "order", "rule": "Read one through 64 LF-terminated cents,discount rows, then END and LF and a clean end of stream. Only a complete valid order returns a total. A partial row, a missing final line or data after END fails the order.", "severity": "must" },
+    { "id": "progress", "rule": "Call the optional progress callback once per accepted row with the running total. If it returns an awaitable, wait for it before processing the next row or returning the total. For 500,20 followed by 250,10 the updates are 400 then 625 cents.", "severity": "must" },
+    { "id": "independence", "rule": "While a display waits at 400 cents, a separate order for 250 cents with 10 percent off can finish at 225 cents.", "severity": "must" },
+    { "id": "finish", "rule": "Close the owned socket on success, error or cancellation. A failed or cancelled update stops the order without a final total, even if the remaining rows have arrived.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

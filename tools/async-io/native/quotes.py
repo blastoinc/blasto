@@ -1,5 +1,6 @@
 """Read one bounded batch of prices from a connected, nonblocking stream."""
 import asyncio
+from inspect import isawaitable
 import re
 from socket import socket
 
@@ -9,7 +10,7 @@ MAX_LINE = 14  # 4294967295,100
 
 
 async def quote_batch(stream: socket, price, *, progress=None) -> int:
-    """Take ownership on entry. Only return a total after END and clean EOF."""
+    """Own the socket, await each update and return a total only after END and clean EOF."""
     with stream:
         stream.setblocking(False)
         loop = asyncio.get_running_loop()
@@ -38,7 +39,9 @@ async def quote_batch(stream: socket, price, *, progress=None) -> int:
                 total += price.cents(original, discount)
                 count += 1
                 if progress is not None:
-                    progress(total)
+                    update = progress(total)
+                    if isawaitable(update):
+                        await update
                 # Yield even when several rows arrived in a single read.
                 await asyncio.sleep(0)
         if not ended or not count:
