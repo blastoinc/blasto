@@ -2,7 +2,7 @@
 
 To measure a complete command and its WebAssembly builds, try the [market example](market/). It checks every answer and reports build time, process startup through exit, repeated calls, memory and file sizes.
 
-To compare the same apple order in [Chromium, Firefox, WebKit and Node](market/README.md#compare-the-same-wasm-in-three-browsers-and-node), add `--browsers` to the market run.
+To compare the same apple order in [Chromium, Firefox, WebKit and Node](market/README.md#compare-the-same-wasm-in-three-browsers-and-node), add `--browsers` to the market run. The browser results separate [the first price on a new page](market/README.md#time-the-first-price-on-a-new-page) from later calls.
 
 For a six-row worksheet, [compare JavaScript and the generated Blasto API](../examples/desktop-sheet/README.md#compare-javascript-and-blasto-in-three-browsers) in Chromium, Firefox and WebKit. Each timed result includes checking all six lines. A [separate memory check](../examples/desktop-sheet/README.md#check-wasm-memory-while-editing) counts Wasm instances and tracks the size of each instance’s linear memory.
 
