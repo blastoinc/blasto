@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename one item in a template loop
+
+Rename the first `item` in [the menu](examples/job_067.blasto) to `side`. The declaration and the side dish change together. The drinks loop and main dish keep their names. The [template parser](src/template.rs) looks up the list before introducing its item, so the list can come from an outer loop. The [compiler](src/frontend/bindings.rs) records which declaration each use belongs to. The editor checks those connections again before returning edits.
+
+Four [editor tests](tests/lsp.rs) reproduced the missing locations. Across 72 pages the server tracked 459 loop variables at 1,377 positions and rejected 660 conflicting renames. Four renames in the packing slip, menu and shop list preserved the HTML byte for byte on native and WASI. Lint still skips unused loop items. The checks used the editor protocol over pipes. A desktop editor session still needs a separate check.
+
 ## Rename a value from the page that shows it
 
 Start on `{{ totalCents }}` in [the packing slip](examples/job_021.blasto) and rename it to `amountCents`. The declaration and addition change with the page. In [the menu](examples/job_067.blasto), renaming the main dish leaves both loops free to call each side or drink `item`. The [compiler](src/frontend/bindings.rs) keeps track of any read it cannot locate. Lint still counts that read. The [language server](src/lsp/references.rs) skips the rename if a use is missing and checks that the edited program still links exactly the same uses to the declaration.

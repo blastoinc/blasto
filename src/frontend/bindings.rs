@@ -6,6 +6,7 @@ use std::ops::Deref;
 #[derive(Debug)]
 pub(crate) enum LocalRole {
     Variable,
+    TemplateItem,
     OtherBinding,
     Shorthand,
     Reference,
@@ -67,28 +68,41 @@ impl<'a> Bindings<'a> {
         self.index.is_some()
     }
 
-    // Template inputs are slices of the decoded string, in source order.
+    // Template names are slices of the decoded string, in source order.
     // Every earlier escape or CRLF adds one byte to the source position.
-    pub(super) fn template_inputs(
+    pub(super) fn template_sites(
         &mut self,
         raw: &str,
         decoded: &str,
         escapes: &[usize],
-        inputs: &[&str],
+        sites: &[crate::template::Site<'_>],
     ) {
         let Some(index) = &mut self.index else { return };
-        for &name in inputs {
-            let Some(&declaration) = index.active.get(name).and_then(|stack| stack.last()) else {
+        let source_offset = |name: &str| {
+            let pos = offset(decoded, name)?;
+            let start = pos + escapes.partition_point(|&at| at < pos);
+            let token = raw.get(start..start + name.len()).filter(|&s| s == name)?;
+            offset(index.source, token)
+        };
+        for &crate::template::Site { name, item } in sites {
+            let declaration = match item {
+                Some(binding) => source_offset(binding),
+                None => index
+                    .active
+                    .get(name)
+                    .and_then(|stack| stack.last())
+                    .copied(),
+            };
+            let Some(declaration) = declaration else {
                 continue;
             };
-            let at = offset(decoded, name).and_then(|pos| {
-                let start = pos + escapes.partition_point(|&at| at < pos);
-                let token = raw.get(start..start + name.len()).filter(|&s| s == name)?;
-                offset(index.source, token)
-            });
-            if let Some(at) = at {
+            if let Some(at) = source_offset(name) {
                 index.sites.push(LocalSite {
-                    role: LocalRole::Reference,
+                    role: if at == declaration {
+                        LocalRole::TemplateItem
+                    } else {
+                        LocalRole::Reference
+                    },
                     declaration,
                     at,
                     len: name.len(),
@@ -190,11 +204,11 @@ mod tests {
         bindings.push_variable(&source[..3]);
         // Simulate a mismatch between the decoded template and the source.
         let decoded = "{{ fee }} {{ fee }}";
-        bindings.template_inputs(
+        bindings.template_sites(
             &source[4..],
             decoded,
             &[],
-            &[&decoded[3..6], &decoded[13..16]],
+            &crate::template::compile(decoded).unwrap().sites,
         );
         let (sites, unmapped) = bindings.sites();
         assert_eq!(sites.iter().map(|s| s.at).collect::<Vec<_>>(), [0, 7]);
