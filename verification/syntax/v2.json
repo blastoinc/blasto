@@ -36,6 +36,25 @@
       "tests": 0
     },
     {
+      "name": "set-relationships",
+      "source": [
+        "function main(): void {",
+        "    const bag = new Set([\"Water\", \"Water\", \"Apple\"]);",
+        "    const needs = new Set([\"Water\"]);",
+        "    const empty = new Set<string>();",
+        "    console.log(needs.isSubsetOf(bag));",
+        "    console.log(bag.isSupersetOf(needs));",
+        "    console.log(bag.isDisjointFrom(needs));",
+        "    console.log(bag.isSubsetOf(needs));",
+        "    console.log(empty.isSubsetOf(bag));",
+        "    console.log(bag.isDisjointFrom(empty));",
+        "    console.log(bag.size);",
+        "}"
+      ],
+      "stdout": "true\ntrue\nfalse\nfalse\ntrue\ntrue\n2\n",
+      "tests": 0
+    },
+    {
       "name": "set-loop",
       "source": [
         "function main(): void {",
@@ -3389,6 +3408,61 @@
         "}"
       ],
       "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-set-comparison-missing",
+      "source": [
+        "function main(): void {",
+        "    const bag = new Set<string>();",
+        "    console.log(bag.isSubsetOf());",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-set-comparison-extra",
+      "source": [
+        "function main(): void {",
+        "    const bag = new Set<string>();",
+        "    console.log(bag.isDisjointFrom(bag, bag));",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
+    },
+    {
+      "name": "reject-set-comparison-wrong-element",
+      "source": [
+        "function main(): void {",
+        "    const bag = new Set<string>();",
+        "    console.log(bag.isSupersetOf(new Set<u8>()));",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-set-comparison-list",
+      "source": [
+        "function main(): void {",
+        "    const bag = new Set<string>();",
+        "    console.log(bag.isSubsetOf([\"Water\"]));",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-set-comparison-map",
+      "source": [
+        "function main(): void {",
+        "    const bag = new Set<string>();",
+        "    console.log(new Map<string, u8>().isDisjointFrom(bag));",
+        "}"
+      ],
+      "code": "compile",
       "line": 3
     },
     {

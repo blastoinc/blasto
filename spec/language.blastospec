@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 166,
+  "revision": 167,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -214,6 +214,11 @@
     {
       "id": "type.maps-sets",
       "rule": "After 0.6.0, main has Map<K, V> and Set<T>, made with new Map<K, V>() and new Set<T>(). A key or set value is a string, boolean or integer. Entries are kept in sorted order, not in the order they were added. Each holds up to 1,024 entries and 1 MiB of text. get needs a ?? fallback or an if binding with else. set and add are statements, and delete says whether the entry was there. After 0.8.0, local.clear() is a statement on a named local Map or Set. It takes no arguments, gives no value and restores both limits even after repeated calls. Copies keep their contents. Parameters remain read-only. Declared dotted helpers and bound trait methods named clear keep their meaning.",
+      "severity": "must"
+    },
+    {
+      "id": "set-comparisons",
+      "rule": "After 0.8.0, a.isSubsetOf(b) asks whether b has every value of a. a.isSupersetOf(b) asks whether a has every value of b. a.isDisjointFrom(b) asks whether no value is in both sets. Each takes one Set with the same element type and returns a boolean. An empty set is a subset of every set and disjoint from every set. Neither set changes. Declared dotted helpers and bound trait methods keep their meaning.",
       "severity": "must"
     },
     {

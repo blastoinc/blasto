@@ -10,11 +10,20 @@ const NEW_HELP: &str =
 const MISSING_VALUE: &str =
     "handle a missing .get() value with `??` or `if (const value = map.get(key))`";
 
+pub(super) fn set_comparison(name: &str) -> Option<&'static str> {
+    match name {
+        "isSubsetOf" => Some("is_subset"),
+        "isSupersetOf" => Some("is_superset"),
+        "isDisjointFrom" => Some("is_disjoint"),
+        _ => None,
+    }
+}
+
 pub(super) fn is_collection_method(name: &str) -> bool {
     matches!(
         name,
         "get" | "has" | "keys" | "values" | "delete" | "set" | "add" | "clear"
-    )
+    ) || set_comparison(name).is_some()
 }
 
 impl<'a> Parser<'a> {
@@ -226,11 +235,17 @@ impl<'a> Parser<'a> {
             self.rest = start;
             return self.error(match method {
                 "keys" | "values" => format!("use `.{method}()` without arguments"),
+                _ if set_comparison(method).is_some() => {
+                    format!("`.{method}()` needs one Set of the same type")
+                }
                 _ => format!("`.{method}()` needs one key or value"),
             });
         }
         let args: Vec<_> = args.into_iter().map(|(arg, _)| arg).collect();
         let args = args.join(", ");
+        if let Some(operation) = set_comparison(method) {
+            return Ok(Ok(format!("({receiver}).blasto_{operation}(&({args}))")));
+        }
         match method {
             "get" => {
                 let read = format!("({receiver}).blasto_get({args})");

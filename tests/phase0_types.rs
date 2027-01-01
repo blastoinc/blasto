@@ -406,6 +406,60 @@ fn sets_keep_one_of_each_value() {
 }
 
 #[test]
+fn set_comparisons_borrow_both_inputs_and_accept_temporary_sets() {
+    main_prints(
+        r#"function covers(left: Set<u32>, right: Set<u32>): boolean {
+            return left.isSupersetOf(right) && right.isSubsetOf(left);
+        }"#,
+        r#"const all = new Set<u32>();
+        const even = new Set<u32>();
+        const odd = new Set<u32>();
+        console.log(covers(all, even), " ", all.isDisjointFrom(all));
+        for (let i: u32 = 0; i < 1024; i++) {
+            all.add(i);
+            if (i % 2 === 0) { even.add(i); } else { odd.add(i); }
+        }
+        console.log(covers(all, even), " ", even.isDisjointFrom(odd));
+        console.log(all.isSubsetOf(even), " ", odd.isSupersetOf(all));
+        console.log(all.isSubsetOf(all), " ", odd.isDisjointFrom(odd));
+        even.add(1);
+        console.log(even.isDisjointFrom(odd), " ", all.size, " ", odd.size);
+        const lunch = new Set(["茶", "🍵", "茶"]);
+        console.log(new Set(["茶"]).isSubsetOf(lunch), " ", lunch.size);
+        console.log(new Set([true]).isDisjointFrom(new Set([false])));"#,
+        &[
+            "true true",
+            "true true",
+            "false false",
+            "true false",
+            "false 1024 512",
+            "true 2",
+            "true",
+        ],
+    );
+}
+
+#[test]
+fn set_comparisons_keep_dotted_helpers_and_bound_trait_calls() {
+    prints(
+        r#"trait Member { isSubsetOf(n: u32): boolean; }
+        interface Row implements Member { places: u32; }
+        function Row.isSubsetOf(item: Row, n: u32): boolean { return item.places <= n; }
+        function fits<T extends Member>(item: T): boolean { return item.isSubsetOf(2); }
+        function main(): void {
+            const row: Row = { places: 2 };
+            const bag = new Set<string>();
+            console.log(fits(row));
+            console.log(bag.isSubsetOf(4));
+            console.log(bag.size);
+        }
+        function bag.isSubsetOf(n: u32): u32 { return n + 1; }"#,
+        &[],
+        &["true", "5", "0"],
+    );
+}
+
+#[test]
 fn clear_empties_only_the_named_collection() {
     main_prints(
         "",
@@ -496,6 +550,30 @@ fn map_and_set_mistakes_are_explained() {
     let map = "const counts = new Map<string, u32>();\n";
     for (body, line, code, problem) in [
         ("counts.clear(1);", 4, "parse", "without arguments"),
+        (
+            "console.log(new Set<u32>().isSubsetOf());",
+            4,
+            "parse",
+            "needs one Set of the same type",
+        ),
+        (
+            "console.log(counts.isDisjointFrom(new Set<u32>()));",
+            4,
+            "compile",
+            "requires two Sets of the same type",
+        ),
+        (
+            "console.log(new Set<u32>().isSubsetOf([1]));",
+            4,
+            "compile",
+            "expected `Set<u32>`",
+        ),
+        (
+            "console.log(new Set<u32>().isSupersetOf(new Set<u8>()));",
+            4,
+            "compile",
+            "expected `Set<u32>`, found `Set<u8>`",
+        ),
         (
             "console.log(counts.clear());",
             4,

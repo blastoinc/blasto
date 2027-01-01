@@ -813,6 +813,27 @@ fn catalog() -> Vec<Entry> {
             description: "Check for a value.",
         },
         Entry {
+            name: "Set.isDisjointFrom",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "boolean".into(),
+            example: r#"new Set(["Water", "Tea"]).isDisjointFrom(new Set(["Tea"]))"#,
+            description: "Return true if the two sets have no value in common.",
+        },
+        Entry {
+            name: "Set.isSubsetOf",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "boolean".into(),
+            example: r#"new Set(["Water"]).isSubsetOf(new Set(["Apple", "Water"]))"#,
+            description: "Return true if every value in this set is in the other set.",
+        },
+        Entry {
+            name: "Set.isSupersetOf",
+            inputs: vec!["Set<T>".into(), "Set<T>".into()],
+            result: "boolean".into(),
+            example: r#"new Set(["Apple", "Water"]).isSupersetOf(new Set(["Water"]))"#,
+            description: "Return true if this set contains every value in the other set.",
+        },
+        Entry {
             name: "Set.size",
             inputs: vec!["Set<T>".into()],
             result: "u32".into(),
@@ -869,7 +890,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 46);
+        assert_eq!(entries.len(), TABLE.len() + 49);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {

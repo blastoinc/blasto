@@ -151,6 +151,18 @@ impl<T: BlastoKey> BlastoSet<T> {
         self.items.contains(&value)
     }
 
+    fn blasto_is_subset(&self, other: &Self) -> bool {
+        self.items.is_subset(&other.items)
+    }
+
+    fn blasto_is_superset(&self, other: &Self) -> bool {
+        self.items.is_superset(&other.items)
+    }
+
+    fn blasto_is_disjoint(&self, other: &Self) -> bool {
+        self.items.is_disjoint(&other.items)
+    }
+
     fn try_add(&mut self, value: T) -> Result<(), &'static str> {
         if self.items.contains(&value) {
             return Ok(());

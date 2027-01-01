@@ -1,0 +1,18 @@
+/// Pack every required item. Leave out anything on the avoid list.
+export function ready(required: string[], packed: string[], avoid: string[]): boolean {
+    const needs = new Set<string>(required);
+    const bag = new Set<string>(packed);
+    const skip = new Set<string>(avoid);
+    return needs.isSubsetOf(bag) && bag.isDisjointFrom(skip);
+}
+
+test(ready(["Water"], ["Apple", "Water"], ["Tea"]) === true);
+test(ready(["Water"], ["Apple"], ["Tea"]) === false);
+test(ready(["Water"], ["Water", "Tea"], ["Tea"]) === false);
+test(ready(["Water", "Water"], ["Water"], ["Tea"]) === true);
+
+function main(): void {
+    console.log(ready(["Water"], ["Apple", "Water"], ["Tea"]));
+    console.log(ready(["Water"], ["Apple"], ["Tea"]));
+    console.log(ready(["Water"], ["Water", "Tea"], ["Tea"]));
+}

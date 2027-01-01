@@ -34,6 +34,9 @@ This file is generated. Rebuild it with `python3 scripts/generate-docs.py`.
 - `Set.add` → `void`: Add a value. A value already there changes nothing. Example: `const seen = new Set<string>(); seen.add("Tea");`
 - `Set.delete` → `boolean`: Remove a value. The result says whether it was there. Example: `const seen = new Set(["Tea", "Milk"]); seen.delete("Tea");`
 - `Set.has` → `boolean`: Check for a value. Example: `new Set(["Tea", "Milk"]).has("Tea")`
+- `Set.isDisjointFrom` → `boolean`: Return true if the two sets have no value in common. Example: `new Set(["Water", "Tea"]).isDisjointFrom(new Set(["Tea"]))`
+- `Set.isSubsetOf` → `boolean`: Return true if every value in this set is in the other set. Example: `new Set(["Water"]).isSubsetOf(new Set(["Apple", "Water"]))`
+- `Set.isSupersetOf` → `boolean`: Return true if this set contains every value in the other set. Example: `new Set(["Apple", "Water"]).isSupersetOf(new Set(["Water"]))`
 - `Set.size` → `u32`: Count the values. `.length` gives the same number. Example: `new Set(["Tea", "Milk"]).size`
 - `Set.values` → `T[]`: Copy the values into an array in sorted order. Example: `new Set(["Tea", "Milk"]).values().join(", ")`
 - `array.all` → `boolean`: The same check as every. Example: `[1, 2, 3].all(n => n > 0)`

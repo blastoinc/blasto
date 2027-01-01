@@ -283,6 +283,36 @@
       "result": "boolean"
     },
     {
+      "description": "Return true if the two sets have no value in common.",
+      "example": "new Set([\"Water\", \"Tea\"]).isDisjointFrom(new Set([\"Tea\"]))",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.isDisjointFrom",
+      "result": "boolean"
+    },
+    {
+      "description": "Return true if every value in this set is in the other set.",
+      "example": "new Set([\"Water\"]).isSubsetOf(new Set([\"Apple\", \"Water\"]))",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.isSubsetOf",
+      "result": "boolean"
+    },
+    {
+      "description": "Return true if this set contains every value in the other set.",
+      "example": "new Set([\"Apple\", \"Water\"]).isSupersetOf(new Set([\"Water\"]))",
+      "inputs": [
+        "Set<T>",
+        "Set<T>"
+      ],
+      "name": "Set.isSupersetOf",
+      "result": "boolean"
+    },
+    {
       "description": "Count the values. `.length` gives the same number.",
       "example": "new Set([\"Tea\", \"Milk\"]).size",
       "inputs": [
