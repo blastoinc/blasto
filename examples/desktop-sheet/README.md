@@ -67,6 +67,9 @@ A single value without a tab or line break uses normal text editing.
 The [shared tests](exercise.mjs) send sample text directly to the
 worksheet so they leave your clipboard alone. To check the system
 shortcut too, try the example with **Ctrl+V** or **Command+V**.
+The [Linux Tauri check](tauri/README.md#run-the-linux-window-check)
+uses **Ctrl+V** on a private display and reopens the sheet after both
+a saved paste and an unsaved one.
 
 ## How the parts fit together
 
