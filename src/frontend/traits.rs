@@ -7,7 +7,11 @@ use super::{
 #[derive(Debug)]
 pub(crate) struct Trait {
     pub name: String,
+    pub name_offset: usize,
     pub line: usize,
+    // Source maps keep written extends and implements names separate from calls.
+    pub uses: Vec<usize>,
+    pub implementations: Vec<std::ops::Range<usize>>,
     pub methods: Vec<Method>,
 }
 
@@ -105,6 +109,7 @@ impl<'a> Parser<'a> {
             return self.error("put `/// test` directly above a helper function");
         }
         self.expect("trait")?;
+        let name_offset = self.offset();
         let name = self.name()?;
         if !name.as_bytes()[0].is_ascii_uppercase()
             || matches!(name, "Map" | "Set" | "Option" | "Result")
@@ -171,7 +176,10 @@ impl<'a> Parser<'a> {
         output.emit(line, "}");
         self.traits.push(Trait {
             name: name.to_owned(),
+            name_offset,
             line,
+            uses: Vec::new(),
+            implementations: Vec::new(),
             methods,
         });
         Ok(())
@@ -191,14 +199,21 @@ impl<'a> Parser<'a> {
             return self.error("implement a trait on a private interface without type parameters in the entry file");
         }
         self.expect("implements")?;
+        let at = self.offset();
         let name = self.name()?;
-        let Some(contract) = self.traits.iter().find(|t| t.name == name) else {
+        let Some(contract) = self.traits.iter_mut().find(|t| t.name == name) else {
             return self.error(format!("declare trait `{name}` before implementing it"));
         };
         output.emit(
             line,
             &format!("impl BlastoTrait_{name} for Record_{record} {{"),
         );
+        if self.bindings.tracking() {
+            contract.uses.push(at);
+            if let Some(start) = super::bindings::offset(self.source, record) {
+                contract.implementations.push(start..start + record.len());
+            }
+        }
         for method in &contract.methods {
             let helper = format!("{record}.{}", method.name);
             if let Some(all) = self.signatures {
@@ -208,10 +223,8 @@ impl<'a> Parser<'a> {
                 if !signature.is_some_and(|(params, result)| {
                     result == &method.result && expected.eq(params.iter().map(String::as_str))
                 }) {
-                    return self.error(format!(
-                        "to implement {name}, define {}",
-                        method.implementation(record)
-                    ));
+                    let signature = method.implementation(record);
+                    return self.error(format!("to implement {name}, define {signature}"));
                 }
             }
             let mut args = vec!["self".to_owned()];

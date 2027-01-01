@@ -27,8 +27,8 @@ impl Target<'_> {
 }
 
 enum TraitQuery {
-    Calls,
-    CallsAndDeclarations,
+    Uses,
+    UsesAndDeclarations,
     Implementations,
 }
 
@@ -109,6 +109,25 @@ impl Index {
             Some((interface.implements.as_deref()?, member))
         });
         for contract in &self.code.traits {
+            let len = contract.name.len();
+            let selected = |start: usize| (start..start + len).contains(&at);
+            if selected(contract.name_offset) || contract.uses.iter().copied().any(selected) {
+                if matches!(query, TraitQuery::Implementations) {
+                    // The parser visits each implementing interface once in source order.
+                    let mut position = super::forward_position(text);
+                    let targets = contract.implementations.iter().map(|span| {
+                        json!({"uri":uri,"range":{"start":position(span.start),"end":position(span.end)}})
+                    });
+                    return Some(Value::Array(targets.collect()));
+                }
+                let mut sites = contract.uses.clone();
+                if matches!(query, TraitQuery::UsesAndDeclarations) {
+                    sites.push(contract.name_offset);
+                }
+                let locations =
+                    ranges(text, sites, len).map(|span| json!({"uri":uri,"range":span}));
+                return Some(Value::Array(locations.collect()));
+            }
             for method in &contract.methods {
                 let len = method.name.len();
                 let selected = |start: usize| (start..start + len).contains(&at);
@@ -135,10 +154,10 @@ impl Index {
                         }
                     }
                 }
-                if matches!(query, TraitQuery::CallsAndDeclarations) {
+                if matches!(query, TraitQuery::UsesAndDeclarations) {
                     sites.push(method.name_offset);
                 }
-                if !matches!(query, TraitQuery::Calls) {
+                if !matches!(query, TraitQuery::Uses) {
                     for decl in &self.code.declarations {
                         if helpers.contains(&decl.name) {
                             sites.push(decl.name_offset + decl.name.len() - len);
@@ -459,9 +478,9 @@ impl Server {
         }
         if method == "textDocument/references" {
             let query = if include {
-                TraitQuery::CallsAndDeclarations
+                TraitQuery::UsesAndDeclarations
             } else {
-                TraitQuery::Calls
+                TraitQuery::Uses
             };
             if let Some(sites) = index.trait_locations(uri, text, at, query) {
                 return Ok(sites);

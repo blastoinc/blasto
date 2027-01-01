@@ -225,10 +225,14 @@ impl<'a> Parser<'a> {
                 self.expect("extends")?;
                 let offset = self.offset();
                 let interface = self.name()?;
-                if self.has_trait(interface) {
+                let contract = self.traits.iter().position(|t| t.name == interface);
+                if let Some(index) = contract {
                     if self.in_library() || self.export_types.is_some() {
                         return self
                             .error("use a trait bound in a private helper in the entry file");
+                    }
+                    if self.bindings.tracking() {
+                        self.traits[index].uses.push(offset);
                     }
                 } else if self.owned {
                     let Some(record) = self.visible_records.iter().find(|r| r.name == interface)
@@ -247,7 +251,7 @@ impl<'a> Parser<'a> {
                         return self.error("use a plain interface with required scalar fields other than length and size after `extends`");
                     }
                 }
-                if !self.has_trait(interface) {
+                if contract.is_none() {
                     self.use_type(interface, offset);
                 }
                 self.field_bounds.push((name, interface));
