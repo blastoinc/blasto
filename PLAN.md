@@ -425,7 +425,7 @@ In the [browser example](examples/shopping/), add milk and bread, mark the milk 
 
 ### Pause on a price limit
 
-The [native debugger](tools/debugger/README.md#stop-when-a-sale-goes-over-10) can skip the sale for 10 and pause at 15. Check strict and inclusive comparisons across zero and at both 64-bit limits. Keep [conditions](spec/examples/native-debugger.blastospec) limited to one visible name and one literal. Compare output with a normal run.
+The [native debugger](tools/debugger/README.md#stop-when-a-sale-goes-over-10) can skip the sale for 10 and pause at 15. Check strict and inclusive comparisons across zero and at both 64-bit limits. Check [unequal values](tools/debugger/README.md#stop-when-a-total-differs-from-10) for whole numbers and Booleans. Skip mixed kinds and quoted text. Keep [conditions](spec/examples/native-debugger.blastospec) limited to one visible name and one literal. Compare output with a normal run.
 
 ### Language influences
 
