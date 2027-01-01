@@ -77,6 +77,27 @@ async function guests() {
   assert.equal(doc.getText(), renamed + original.slice(helper));
 }
 
+async function tickets() {
+  const { document: doc } = await open('nested-ticket.blasto');
+  const text = doc.getText();
+  for (const [marker, field] of [
+    ['seats ===', 'seats: u32'],
+    ['seats}', 'seats: u32'],
+    ['reason,', 'reason: string'],
+  ]) {
+    const position = doc.positionAt(text.indexOf(marker));
+    const result = await provide('CompletionItem', doc, position);
+    assert.ok(result.items.some(item => item.detail === field), marker);
+    const hover = await provide('Hover', doc, position);
+    assert.ok(hover.some(item => item.contents.some(c =>
+      c.value.replaceAll('&nbsp;', ' ').includes(field))), marker);
+    const definitions = await provide('Definition', doc, position);
+    assert.equal(definitions.length, 1);
+    assert.equal(definitions[0].uri.toString(), doc.uri.toString());
+    assert.equal(doc.offsetAt(definitions[0].range.start), text.indexOf(field));
+  }
+}
+
 async function parcels() {
   const { document: doc } = await open('parcel-rates.blasto');
   const text = doc.getText();
@@ -140,6 +161,7 @@ exports.run = async function () {
   await search();
   await guests();
   await parcels();
+  await tickets();
   await market();
   writeFileSync(join(workspace, 'passed.txt'),
     'VS Code ' + vscode.version + ' passed hover, completion, diagnostics, definition, references, rename and file watching.',

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 192,
+  "revision": 193,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -878,6 +878,11 @@
     {
       "id": "cli.lsp-interface-bounds",
       "rule": "After 0.8.0, for T extends Priced, offer the required scalar fields of the visible Priced interface on a parameter of type T. Follow a named list of T into a loop, entries value, single item callback, indexed local or successful lookup. Show the field type on hover and navigate to the field in the bound interface. Prefer open edits to a local or imported interface. Replace just the field name using UTF-16 positions. Respect shadowing. Skip unbound type parameters, generic interfaces, optional or nullable fields, non-scalar fields and interfaces with length or size fields. Do not infer extra fields from calls or transfer a trait method to a list item.",
+      "severity": "must"
+    },
+    {
+      "id": "cli.lsp-nested-outcomes",
+      "rule": "After 0.8.0 follow one inner Option or Result pattern on a typed match input or direct local helper result. Read both sides of Result even when only one side contains a nested choice. Offer completion, hover and definition for the selected record fields in a guard and its arm, including items of one list in loops and callbacks. Respect shadowing. Skip whole inner choices, mismatched variants, deeper nesting and patterns with locally declared or imported wrapper names.",
       "severity": "must"
     },
     {

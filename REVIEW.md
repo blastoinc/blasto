@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the fields in a ticket reply
+
+In [the ticket example](examples/nested-ticket.blasto), a successful reply can contain a ticket or no answer yet. The [language server](src/lsp/symbols/fields.rs) reads both sides of the result. It finds the seat count in the guard and message, and the reason in a failed reply. On the previous build all three lookups came back empty.
+
+The [editor tests](tests/lsp.rs) cover one inner choice, a list of records, a local helper and an outer name that returns after the match. The editor skips deeper nesting and patterns that reuse a local or imported wrapper name. The [VS Code test](tests/vscode-host.cjs) checks completion, hover and definitions at all three sites. Desktop testing here covers VS Code on Linux. Cursor, Windows and macOS still need a run.
+
 ## Tell zero seats from a missing answer
 
 The [reservation reply](examples/nested-reply.blasto) now matches `Result.Ok(Option.Some(left))` directly. The [parser](src/frontend/enums.rs) tracks inner cases separately for each outer variant. When a guard can fail, both levels of coverage go back to their previous state. The [editor check](tests/lsp.rs) follows the binding into the guard and result and keeps the outer record for the next arm.

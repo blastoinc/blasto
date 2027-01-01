@@ -3062,6 +3062,145 @@ fn editor_finds_drink_fields_in_a_map_loop_and_successful_lookup() {
 }
 
 #[test]
+fn nested_outcome_fields_follow_both_sides_and_the_guard() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///nested-ticket.blasto";
+    let text = include_str!("../examples/nested-ticket.blasto");
+    open_program(&mut server, uri, text);
+    for (site, field) in [
+        ("seats ===", "seats: u32"),
+        ("seats}", "seats: u32"),
+        ("reason,", "reason: string"),
+    ] {
+        let params = on(uri, text, site);
+        let items = server.request(2, "textDocument/completion", params.clone());
+        assert_eq!(items[0]["detail"], field, "{site}: {items}");
+        let hover = server.request(3, "textDocument/hover", params.clone());
+        assert_eq!(hover["contents"]["value"], field, "{site}");
+        let def = server.request(4, "textDocument/definition", params);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn nested_outcome_lists_work_from_helpers_and_named_values() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///seats.blasto";
+    let text = r#"interface Seat { row: string; }
+interface Issue { detail: string; }
+function read(x: Option<Result<Seat[], Issue>>): Option<Result<Seat[], Issue>> {
+    return x;
+}
+function show(x: Option<Result<Seat[], Issue>>, item: Seat): void {
+    match (read(x)) {
+        Option.Some(Result.Ok(items,),) => {
+            for (const seat of items) { console.log(seat.row); }
+        }
+        Option.Some(Result.Err(item)) => { console.log(item.detail); }
+        Option.None => { console.log(item.row); }
+    }
+}
+function details(x: Result<Result<Seat, Issue>, Option<Issue[]>>): string {
+    const saved: Result<Result<Seat, Issue>, Option<Issue[]>> = x;
+    return match (saved) {
+        Result.Ok(Result.Ok(place)) => place.row,
+        Result.Ok(Result.Err(error)) => error.detail,
+        Result.Err(Option.Some(issues)) => issues.map(issue => issue.detail).join(", "),
+        Result.Err(Option.None) => "Missing",
+    };
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for (site, field) in [
+        ("row); }\n        }", "row: string"),
+        ("detail);", "detail: string"),
+        ("row); }\n    }", "row: string"),
+        ("row,", "row: string"),
+        ("detail,", "detail: string"),
+        ("detail).join", "detail: string"),
+    ] {
+        let params = on(uri, text, site);
+        let fields = server.request(2, "textDocument/completion", params.clone());
+        assert_eq!(fields[0]["detail"], field, "{site}: {fields}");
+        let def = server.request(3, "textDocument/definition", params);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+}
+
+#[test]
+fn nested_outcome_completions_avoid_guessing_in_unfinished_code() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///partial-seat.blasto";
+    let text = r#"interface Seat { row: string; }
+interface Issue { detail: string; }
+function show(reply: Result<Option<Seat>, Issue>, s: Issue): void {
+    match (reply) {
+        Result.Ok(Option.Some(s)) => { s.good; }
+        Result.Ok(s) => { s.whole; }
+        Result.Ok(Result.Ok(s)) => { s.wrong; }
+        Option.Some(Option.Some(s)) => { s.outer; }
+        Result.Ok(Option.Some(s, other)) => { s.pair; }
+        Result.Err(problem) => { problem.failure; }
+    }
+    s.restored;
+}
+function deep(reply: Option<Option<Option<Seat>>>): void {
+    match (reply) { Option.Some(Option.Some(s)) => { s.deep; } }
+}
+function invalid(reply: Result<Option<Seat>, Issue, Seat>): void {
+    match (reply) { Result.Ok(Option.Some(s)) => { s.invalid; } }
+}"#;
+    let fields = |server: &mut Server, src: &str, site: &str| {
+        let items = server.request(2, "textDocument/completion", on(uri, src, site));
+        items
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|i| i["kind"] == 5)
+            .map(|i| i["detail"].clone())
+            .collect::<Vec<_>>()
+    };
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{
+            "uri":uri,"languageId":"blasto","version":1,"text":text
+        }}),
+    );
+    assert_eq!(fields(&mut server, text, "good;"), [json!("row: string")]);
+    for site in ["failure;", "restored;"] {
+        assert_eq!(fields(&mut server, text, site), [json!("detail: string")]);
+    }
+    for site in ["whole;", "wrong;", "outer;", "pair;", "deep;", "invalid;"] {
+        assert!(fields(&mut server, text, site).is_empty(), "{site}");
+    }
+    for (i, prefix) in [
+        "enum Option { Some(x: Issue), None }",
+        "enum Result { Ok(x: Seat), Err(y: Issue) }",
+        "import { Option } from \"./choices.blasto\";",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let changed = format!("{prefix}\n{text}");
+        server.diagnostics(
+            "textDocument/didChange",
+            json!({
+                "textDocument":{"uri":uri,"version":i+2},
+                "contentChanges":[{"text":changed}]
+            }),
+        );
+        assert!(
+            fields(&mut server, &changed, "good;").is_empty(),
+            "{prefix}"
+        );
+    }
+}
+
+#[test]
 fn nested_reply_binds_the_name_in_its_guard_and_body_only() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
