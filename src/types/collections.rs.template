@@ -234,6 +234,11 @@ impl<T: BlastoKey> BlastoSet<T> {
     fn blasto_loop_values(&self) -> std::vec::IntoIter<T> {
         self.items.iter().cloned().collect::<Vec<_>>().into_iter()
     }
+
+    // A Set uses its value as the key. Copy it only when the pair is visited.
+    fn blasto_loop_entries(&self) -> impl ExactSizeIterator<Item = (T, T)> + use<T> {
+        self.blasto_loop_values().map(|value| (value.clone(), value))
+    }
 }
 
 // A typed binding or a helper's result owns its contents. Copy a borrowed

@@ -20,7 +20,7 @@ The [afternoon session](../../examples/new-session.blasto) empties a local growa
 
 The [box order](../../examples/box-quote.blasto) limits two inputs on one route. Reject duplicate or unknown inputs, mismatched names joined by `&&`, excessive or inverted ranges and two text inputs.
 
-The [numbered list](../../examples/numbered-items.blasto) checks `entries()` with zero-based positions. The [tea orders](../../examples/tea-orders.blasto) use map keys instead. The map case checks key order and a snapshot across a change. Repeating a binding name, using `entries()` on a set or saving the pairs outside the loop must fail.
+The [numbered list](../../examples/numbered-items.blasto) checks `entries()` with zero-based positions. The [tea orders](../../examples/tea-orders.blasto) use map keys instead. The map case checks key order and a snapshot across a change. The [seat labels](../../examples/seat-labels.blasto) check that changing one copy of a set value leaves the other alone. Clearing a set of booleans during the loop still visits both values. Repeating a binding name, using `entries()` on a number or saving the pairs outside the loop must fail.
 
 The [guest roll](../../examples/guest-roll.blasto) visits a set with one name. The set case clears the guests on the first turn. Jo and Sam each print once and the set ends empty.
 

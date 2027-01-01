@@ -212,6 +212,14 @@ pub(super) fn collection_members(
             2,
         );
     }
+    if binding.kind == Kind::Set {
+        add(
+            "entries",
+            format!("entries() for pairs of {0} and {0}", binding.item),
+            "Use for (let [code, label] of seats.entries()) to visit each distinct value in sorted order. Both names start with that value. Changing the label leaves the code unchanged.",
+            2,
+        );
+    }
     if !binding.parameter {
         add(
             "clear",

@@ -114,6 +114,35 @@
       "tests": 0
     },
     {
+      "name": "set-entries",
+      "source": [
+        "function main(): void {",
+        "    const seats = new Set<string>([\"B2\", \"A1\", \"B2\"]);",
+        "    for (let [code, label] of seats.entries()) {",
+        "        label = `Seat ${label}`;",
+        "        console.log(code, \" | \", label);",
+        "    }",
+        "}"
+      ],
+      "stdout": "A1 | Seat A1\nB2 | Seat B2\n",
+      "tests": 0
+    },
+    {
+      "name": "set-entries-snapshot",
+      "source": [
+        "function main(): void {",
+        "    const flags = new Set([true, false, true]);",
+        "    for (const [flag, value] of flags.entries()) {",
+        "        flags.clear();",
+        "        console.log(flag, \" \", value);",
+        "    }",
+        "    console.log(flags.size);",
+        "}"
+      ],
+      "stdout": "false false\ntrue true\n0\n",
+      "tests": 0
+    },
+    {
       "name": "map-entries",
       "source": [
         "function main(): void {",
@@ -2323,11 +2352,22 @@
       "line": 3
     },
     {
-      "name": "set-entries",
+      "name": "save-set-entries",
       "source": [
         "function main(): void {",
         "    const names = new Set<string>();",
-        "    for (const [i, name] of names.entries()) {}",
+        "    const pairs = names.entries();",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "scalar-entries",
+      "source": [
+        "function main(): void {",
+        "    const total: u32 = 5;",
+        "    for (const [i, name] of total.entries()) {}",
         "}"
       ],
       "code": "compile",

@@ -1,0 +1,7 @@
+function main(): void {
+    const seats = new Set<string>(["B2", "A1", "B2"]);
+    for (let [code, label] of seats.entries()) {
+        label = `Seat ${label}`;
+        console.log(code, " | ", label);
+    }
+}

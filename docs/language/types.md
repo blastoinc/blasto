@@ -224,6 +224,25 @@ use `for (const [name, count] of orders.entries())`. This also works as
 visit the pairs saved at the start, even if the loop changes the map.
 Use `entries()` directly in the loop with a named map.
 
+**Source preview after 0.8.0.** To [print seat labels](../../examples/seat-labels.blasto), keep the original code and add a word to the label. With a named set, both names start with the same value on each turn.
+
+```blasto
+function main(): void {
+    const seats = new Set<string>(["B2", "A1", "B2"]);
+    for (let [code, label] of seats.entries()) {
+        label = `Seat ${label}`;
+        console.log(code, " | ", label);
+    }
+}
+```
+
+```output
+A1 | Seat A1
+B2 | Seat B2
+```
+
+The two copies are independent. The first name holds the code, even after the label changes. The set still contains `A1` and `B2`. For a position starting at zero, use [list entries](syntax.md#number-each-item).
+
 | Call | What it does |
 | --- | --- |
 | `map.set(key, value)` or `set.add(value)` | Add an entry. Setting an existing key replaces its value. |

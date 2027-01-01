@@ -172,6 +172,7 @@ The extension watches `.blasto` files in the workspace. When another tool create
 
 - Type a dot after a namespace such as `Math` or `cart` to see its available helpers. Try `Option.` and `Result.` for their cases. Enums and record unions can come from the current file or a named import. The server reads unsaved text first and uses only pinned, cached packages for completions.
 - In [the class lists](../../examples/class-lists.blasto), complete `morning.difference` in `firstOnly`. The editor shows a `Set<string>` input and a `Set<string>` result.
+- In [the seat labels](../../examples/seat-labels.blasto), type `seats.` and choose `entries`. Hover over it to see that both names hold strings.
 - In [the guest list](../../examples/guest-list.blasto), type `guests.` and choose `keys`. Hover over the method to see `keys(): string[]`.
 - In [the price example](../../examples/priced.blasto), type `item.` in `pair`. The [requirement](types.md#require-fields-on-a-type-parameter) `T extends Priced` gives every item a `cents` field. Hover over it to see `cents: u32`. Go to Definition opens the field in `Priced`, even when that interface comes from a named import. For `items: T[]`, try `item.` inside `for (const item of items)` or `items.map(item => item.cents)`. Only fields required by the interface appear.
 - In [parcel fees](../../examples/parcel-fees.blasto), type `method.` inside `receipt`. The suggestion `fees(weights: u32[]): u32[]` shows both lists.

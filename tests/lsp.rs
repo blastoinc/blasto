@@ -1596,7 +1596,7 @@ fn editor_completes_the_packing_list_and_explains_set_comparisons() {
         let pos = on(uri, text, name);
         let items = server.request(2, "textDocument/completion", pos.clone());
         let items = items.as_array().unwrap();
-        assert_eq!(items.len(), 15);
+        assert_eq!(items.len(), 16);
         let item = items.iter().find(|i| i["label"] == name).unwrap();
         assert_eq!(item["textEdit"]["newText"], name);
         assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
@@ -1615,6 +1615,19 @@ fn editor_completes_the_packing_list_and_explains_set_comparisons() {
         );
         assert!(server.request(4, "textDocument/definition", pos).is_null());
     }
+}
+
+#[test]
+fn editor_explains_both_bindings_in_the_seat_labels() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///seat-labels.blasto";
+    let text = include_str!("../examples/seat-labels.blasto");
+    open_program(&mut server, uri, text);
+    let help = server.request(2, "textDocument/hover", on(uri, text, "entries()"));
+    let hint = help["contents"]["value"].as_str().unwrap();
+    assert!(hint.starts_with("entries() for pairs of string and string"));
+    assert!(hint.contains("Both names start with that value."));
 }
 
 #[test]
@@ -1684,7 +1697,7 @@ function read(bag: Set<string>): void {
         }
         let reply = server.request(2, "textDocument/completion", pos);
         let items = reply.as_array().unwrap();
-        assert_eq!(items.len(), if mutable { 15 } else { 12 }, "{site} {reply}");
+        assert_eq!(items.len(), if mutable { 16 } else { 13 }, "{site} {reply}");
         for name in ["clear", "add", "delete"] {
             assert_eq!(items.iter().any(|i| i["label"] == name), mutable, "{site}");
         }
@@ -1697,6 +1710,11 @@ function read(bag: Set<string>): void {
             let item = items.iter().find(|i| i["label"] == method).unwrap();
             assert_eq!(item["detail"], format!("{method}(): {ty}[]"));
         }
+        let pairs = items.iter().find(|i| i["label"] == "entries").unwrap();
+        assert_eq!(
+            pairs["detail"],
+            format!("entries() for pairs of {ty} and {ty}")
+        );
         for method in ["union", "intersection", "difference", "symmetricDifference"] {
             let item = items.iter().find(|i| i["label"] == method).unwrap();
             assert_eq!(item["detail"], format!("{method}(Set<{ty}>): Set<{ty}>"));
@@ -1729,7 +1747,7 @@ function main(): void {}"#;
     for site in ["size);", "length);", "values()"] {
         let reply = server.request(2, "textDocument/completion", on(uri, text, site));
         let items = reply.as_array().unwrap();
-        assert_eq!(items.len(), 12, "{site} {reply}");
+        assert_eq!(items.len(), 13, "{site} {reply}");
         assert!(items.iter().any(|i| i["label"] == "isSubsetOf"));
         assert!(items
             .iter()
@@ -1782,7 +1800,7 @@ function testScope(): void { other.closed; }"#;
         assert_eq!(reply, json!([]), "{site}");
     }
     let visible = server.request(3, "textDocument/completion", on(uri, text, "visible;"));
-    assert_eq!(visible.as_array().unwrap().len(), 15);
+    assert_eq!(visible.as_array().unwrap().len(), 16);
     let pos = on(uri, text, "has(1)");
     let reply = server.request(4, "textDocument/completion", pos.clone());
     let names = reply
