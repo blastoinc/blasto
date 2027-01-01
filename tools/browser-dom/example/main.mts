@@ -26,7 +26,15 @@ try {
     output: 'route',
     invalid: 'Check your stops.',
   })
+  bindOutput({
+    calculate: tour.nextTicket,
+    inputs: [{ kind: 'bigint', id: 'ticket' }],
+    output: 'next',
+    invalid: 'Check the last ticket number.',
+  })
 } catch {
+  const next = document.querySelector<HTMLOutputElement>('#next')
+  if (next) next.value = 'Could not load ticket numbers.'
   const rows = document.querySelector<HTMLOutputElement>('#rows')
   const route = document.querySelector<HTMLOutputElement>('#route')
   const meeting = document.querySelector<HTMLOutputElement>('#meeting')

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep every digit of a tour ticket
+
+The [tour form](tools/browser-dom/README.md#keep-every-digit-of-a-ticket-number) reads a ticket number from a text input as a BigInt. Chromium, Firefox and WebKit rounded 9007199254740993 down by one through a number control. The new binding passes that value exactly to [the Blasto helper](tools/browser-dom/example/booking.blasto), which returns 9007199254740994.
+
+The [browser checks](tools/browser-dom/test.mjs) exercise the [tour rules](spec/examples/tour-form.blastospec), including overflow, recovery, a late reply and reset. The adapter reads up to 20 decimal digits. The generated module checks the signed or unsigned range. Repeat the checks in Safari and on physical phones.
+
 ## Keep the third cup on the next page
 
 Sorting three cups and a vase by label alone skipped the third cup after a page of two. The [SQLite builder](tools/sql-builder/README.md#keep-cups-with-the-same-label) now accepts a second column. Passing the label and ID of the last cup gives cup 3 and vase 4. Both columns use the same direction and both values stay in bound parameters.

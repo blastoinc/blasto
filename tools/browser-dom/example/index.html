@@ -22,11 +22,13 @@
         <option>Pier</option>
       </select>
     </label></p>
+    <p><label>Last ticket number <input id="ticket" type="text" inputmode="numeric" value="41" required></label></p>
     <button type="reset">Start over</button>
   </form>
   <output id="rows" for="name guests guide">Loading…</output>
   <p><output id="meeting" for="early late">Loading…</output></p>
   <p>Route: <output id="route" for="stops">Loading…</output></p>
+  <p>Next ticket: <output id="next" for="ticket">Loading…</output></p>
 </main>
 <script type="module" src="./main.mjs"></script>
 </html>
