@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the receipt when a tab update fails
+
+A $3.75 receipt used to appear beside “No confirmation” if the browser could not clear the pending key. Choosing **Shop again** then showed an empty cart and offered to retry the order. The [shop](examples/local-shop/client.js) now keeps the answer visible and offers [Retry tab update](examples/local-shop/README.md#finish-checkout-after-a-tab-error). This updates only the browser. The [rules](examples/local-shop/shop.blastospec) keep a declined cart available for editing after recovery.
+
+The [browser checks](examples/local-shop/browser.mjs) covered two receipts and a stock rejection. Chromium, Firefox and WebKit each sent three orders even after two interruptions per checkout. Separate local checks interrupted the draft, receipt address and pending key. Reloading kept the original request without sending it. An explicit retry returned the saved receipt and left stock unchanged.
+
 ## Ask the Next.js server for the row count
 
 The [Route Handler](examples/frameworks/next-server/app/api/seating/route.js) and [page](examples/frameworks/next-server/app/page.jsx) share the [guest check](examples/frameworks/next-server/app/seating.js). Five guests get two rows. A repeated count returns HTTP 400. When the production Wasm file is missing, the [JSON example](examples/frameworks/README.md#get-the-seating-as-json) returns HTTP 503 and the form keeps the guest count.

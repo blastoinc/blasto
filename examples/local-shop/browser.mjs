@@ -186,9 +186,83 @@ async function checkShop(t, engine) {
   assert.deepEqual(errors, [])
 }
 
+async function checkTabUpdate(t, engine) {
+  const shop = await openShop(':memory:')
+  t.after(() => shop.close())
+  const browser = await engine.launch({
+    executablePath: process.env[engine.name().toUpperCase() + '_PATH'],
+    ...(engine === chromium ? { chromiumSandbox: true } : {}),
+  })
+  t.after(() => browser.close())
+  const page = await browser.newPage()
+  const other = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true })
+  const orders = []
+  for (const tab of [page, other]) {
+    tab.on('request', request => {
+      if (request.url().endsWith('/api/orders')) orders.push(request.postDataJSON())
+    })
+    await tab.goto(shop.url)
+  }
+
+  // Fail both the first removal and a manual retry. Keep all other storage working.
+  async function interrupt(tab, key) {
+    await tab.evaluate(target => {
+      const remove = Storage.prototype.removeItem
+      let remaining = 2
+      Storage.prototype.removeItem = function (name) {
+        if (name === target && remaining-- > 0) throw new Error('Storage unavailable')
+        return remove.call(this, name)
+      }
+    }, key)
+  }
+  async function recover(tab, expected, message) {
+    const button = tab.locator('#checkout')
+    await tab.waitForFunction(() => document.querySelector('#checkout').textContent !== 'Saving…')
+    for (let attempt = 0; attempt < 2; attempt++) {
+      assert.equal(await button.textContent(), 'Retry tab update')
+      assert.match(await tab.locator('#status').textContent(), message)
+      assert.equal(await tab.locator('#shelf button:enabled').count(), 0)
+      assert.deepEqual(await tab.evaluate(() => JSON.parse(sessionStorage.getItem('pending'))), orders.at(-1))
+      await button.press('Enter')
+    }
+    assert.equal(await tab.evaluate(() => sessionStorage.getItem('pending')), null)
+    assert.equal(orders.length, expected)
+  }
+
+  await other.getByRole('button', { name: 'Add Pocket notebook' }).tap()
+  for (const [i, key] of ['pending', 'stationery.cart.v1'].entries()) {
+    await page.getByRole('button', { name: 'Add Pocket notebook' }).click()
+    if (i === 1) await page.getByRole('button', { name: 'Add one Pocket notebook' }).click()
+    await interrupt(page, key)
+    await page.locator('#checkout').click()
+    await recover(page, i + 1, /Order saved/)
+    assert.equal(await page.locator('#title').textContent(), 'Receipt #' + (i + 1))
+    assert.equal(await page.locator('#total').textContent(), i ? '$24.00' : '$12.00')
+    assert.equal(await page.evaluate(() => sessionStorage.getItem('stationery.cart.v1')), null)
+    await page.reload()
+    await page.getByText('Receipt #' + (i + 1)).waitFor()
+    await page.getByRole('button', { name: 'Shop again' }).click()
+    assert.equal(await page.locator('#total').textContent(), '$0.00')
+    assert.equal(orders.length, i + 1)
+  }
+
+  // The other cart still has a notebook, but the shelf is now empty.
+  await interrupt(other, 'pending')
+  await other.locator('#checkout').tap()
+  await recover(other, 3, /Too many notebooks/)
+  assert.ok(await other.locator('#checkout').isDisabled())
+  await other.reload()
+  await other.getByText('Too many notebooks. Reduce the quantity.').waitFor()
+  await other.getByRole('button', { name: 'Remove one Pocket notebook' }).tap()
+  assert.equal(await other.locator('#total').textContent(), '$0.00')
+  assert.equal(orders.length, 3)
+}
+
 for (const name of (process.env.BLASTO_TEST_BROWSERS ?? 'chromium').split(',')) {
   const engine = [chromium, firefox, webkit].find(engine => engine.name() === name)
   if (!engine) throw new Error('Choose chromium, firefox or webkit')
   test(name + ' recovers the cart and receipt without a second order', { timeout: 120000 },
     t => checkShop(t, engine))
+  test(name + ' retries a tab update without resending a confirmed or rejected order', { timeout: 60000 },
+    t => checkTabUpdate(t, engine))
 }
