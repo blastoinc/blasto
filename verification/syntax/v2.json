@@ -36,6 +36,27 @@
       "tests": 0
     },
     {
+      "name": "map-first-price",
+      "source": [
+        "/// Keep the first price offered for each drink.",
+        "function firstPrice(name: string, offer: u32, later: u32): u32 {",
+        "    const prices = new Map<string, u32>();",
+        "    prices.getOrInsert(name, offer);",
+        "    return prices.getOrInsert(name, later);",
+        "}",
+        "",
+        "test(firstPrice(\"Tea\", 150, 175) === 150);",
+        "test(firstPrice(\"Water\", 0, 50) === 0);",
+        "",
+        "function main(): void {",
+        "    console.log(firstPrice(\"Tea\", 150, 175));",
+        "    console.log(firstPrice(\"Water\", 0, 50));",
+        "}"
+      ],
+      "stdout": "150\n0\n",
+      "tests": 2
+    },
+    {
       "name": "set-keys",
       "source": [
         "/// Make one label for each distinct name, in sorted order.",
@@ -3842,6 +3863,28 @@
       ],
       "code": "parse",
       "line": 2
+    },
+    {
+      "name": "reject-map-first-price-type",
+      "source": [
+        "function main(): void {",
+        "    const prices = new Map<string, u32>();",
+        "    prices.getOrInsert(\"Tea\", \"free\");",
+        "}"
+      ],
+      "code": "compile",
+      "line": 3
+    },
+    {
+      "name": "reject-map-first-price-arity",
+      "source": [
+        "function main(): void {",
+        "    const prices = new Map<string, u32>();",
+        "    prices.getOrInsert(\"Tea\");",
+        "}"
+      ],
+      "code": "parse",
+      "line": 3
     },
     {
       "name": "reject-map-get-without-fallback",

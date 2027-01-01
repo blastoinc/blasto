@@ -491,6 +491,7 @@ fn compiler_message(message: &str) -> String {
             ("set", "`.set()` requires a Map or an array"),
             ("size", "`.size` requires a Map or a Set"),
             ("get", "`.get()` requires a Map"),
+            ("get_or_insert", "`.getOrInsert()` requires a Map"),
             ("has", "`.has()` requires a Map or a Set"),
             (
                 "difference",

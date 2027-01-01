@@ -757,6 +757,13 @@ fn catalog() -> Vec<Entry> {
             description: "Read the value for a key. Handle a missing key with ?? or an if binding with else.",
         },
         Entry {
+            name: "Map.getOrInsert",
+            inputs: vec!["Map<K, V>".into(), "K".into(), "V".into()],
+            result: "V".into(),
+            example: r#"const prices = new Map<string, u32>(); const price = prices.getOrInsert("Tea", 150);"#,
+            description: "Return the saved value or store and return the default for a missing key. Both arguments run on every call. Use a local map.",
+        },
+        Entry {
             name: "Map.has",
             inputs: vec!["Map<K, V>".into(), "K".into()],
             result: "boolean".into(),
@@ -925,7 +932,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 54);
+        assert_eq!(entries.len(), TABLE.len() + 55);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {

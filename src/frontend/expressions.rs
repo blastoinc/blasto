@@ -569,10 +569,16 @@ impl<'a> Parser<'a> {
                             format!(r#"{read}.expect("{message}")"#)
                         };
                     } else if is_collection_method(property)
-                        && (self.signatures.is_none() || self.uses.collections)
+                        && (self.signatures.is_none()
+                            || self.uses.collections
+                            || property == "getOrInsert")
                     {
-                        // `delete` needs the name itself to change its contents.
-                        let receiver = if property == "delete" { value } else { viewed };
+                        // Mutating calls need the name itself.
+                        let receiver = if matches!(property, "delete" | "getOrInsert") {
+                            value
+                        } else {
+                            viewed
+                        };
                         let call = self
                             .collection_method(receiver, property, start, depth, fallback, guard)?;
                         if collections::set_combination(property).is_some() {
@@ -1155,7 +1161,9 @@ impl<'a> Parser<'a> {
                     self.name()?.to_owned()
                 } else if self.signatures.is_none()
                     && helper.is_some_and(|name| {
-                        name.ends_with(".unshift") || name.ends_with(".tryUnshift")
+                        name.ends_with(".unshift")
+                            || name.ends_with(".tryUnshift")
+                            || name.ends_with(".getOrInsert")
                     })
                 {
                     // The second pass distinguishes an item (including [])

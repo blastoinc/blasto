@@ -134,7 +134,7 @@ impl<'a> Parser<'a> {
             // Bound calls resolve first. Keep existing traits that used these
             // names before the collection methods were added.
             if crate::builtins::is_method(method)
-                || (method != "clear"
+                || (!matches!(method, "clear" | "getOrInsert")
                     && super::collections::binary_set_method(method).is_none()
                     && super::collections::is_collection_method(method))
             {

@@ -32,7 +32,7 @@ pub(super) fn binary_set_method(name: &str) -> Option<&'static str> {
 pub(super) fn is_collection_method(name: &str) -> bool {
     matches!(
         name,
-        "get" | "has" | "keys" | "values" | "delete" | "set" | "add" | "clear"
+        "get" | "getOrInsert" | "has" | "keys" | "values" | "delete" | "set" | "add" | "clear"
     ) || binary_set_method(name).is_some()
 }
 
@@ -226,6 +226,9 @@ impl<'a> Parser<'a> {
     ) -> Parsed<Result<String, String>> {
         let first = self.offset();
         self.needs_text = true;
+        if method == "getOrInsert" {
+            return self.map_get_or_insert(&receiver, start, depth).map(Ok);
+        }
         let known = self.signatures.is_some();
         // During signature discovery this might still be a dotted helper
         // that accepts a local callback. Only the second pass can tell.
@@ -303,7 +306,48 @@ impl<'a> Parser<'a> {
         }
     }
 
-    /// Standalone add, delete and clear calls. Lists already own `set`.
+    // Both a statement and a value expression use the same argument and owner checks.
+    fn map_get_or_insert(
+        &mut self,
+        receiver: &str,
+        start: &'a str,
+        depth: usize,
+    ) -> Parsed<String> {
+        if self.signatures.is_none() {
+            // A later declaration can still make this a dotted helper.
+            self.arguments_for(depth, Some("Map.getOrInsert"))?;
+            return Ok("()".into());
+        }
+        let owner = receiver.strip_suffix(".blasto_read()").unwrap_or(receiver);
+        if !owner
+            .strip_prefix("v_")
+            .is_some_and(|name| self.bindings.contains(&name))
+        {
+            self.rest = start;
+            return self.error("call `.getOrInsert()` directly on a named Map");
+        }
+        let usage = "use `.getOrInsert(key, value)` with a key and a default value";
+        if self.rest.starts_with([',', ')']) {
+            return self.error(usage);
+        }
+        let key = self.expression(depth + 1)?;
+        if !self.take(",") || self.rest.starts_with([',', ')']) {
+            return self.error(usage);
+        }
+        let value = self.item(depth + 1, None)?;
+        self.take(",");
+        if !self.take(")") {
+            return self.error(usage);
+        }
+        self.mutates = true;
+        let marker = self
+            .operator_marker(self.source.len() - start.len())
+            .unwrap_or_default();
+        // Evaluate both arguments before borrowing the map, even for a saved key.
+        Ok(format!("{{ let blasto_key = {key}; let blasto_default = {value}; {owner}.{marker}blasto_get_or_insert(blasto_key, blasto_default) }}"))
+    }
+
+    /// Standalone map and set calls. Lists already own `set`.
     pub(super) fn collection_update(
         &mut self,
         output: &mut Translation,
@@ -325,6 +369,13 @@ impl<'a> Parser<'a> {
         let start = self.rest;
         self.ident()?;
         self.expect("(")?;
+        if method == "getOrInsert" {
+            let call = self.map_get_or_insert(&format!("v_{name}"), start, 0)?;
+            self.expect(";")?;
+            output.has_mutation = true;
+            output.emit(line, &format!("{indent}let _ = {call};"));
+            return Ok(true);
+        }
         let args = self.call_arguments(0)?;
         let wanted = usize::from(method != "clear");
         if self.signatures.is_some() && args.len() != wanted {
