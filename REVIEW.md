@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Cancel a Wasm load from the app
+
+The [shop](examples/local-shop/client.js) now sets its time limit in one call to the [generated loader](src/browser.mjs.template). A signal cancelled before the call used to leave both a fetch and a compiled module usable. Now both reject with the original reason and the loader makes no request. The [Node loader](src/browser/node.mjs.template) also passes the signal to the file read.
+
+The [adapter checks](tests/browser.mjs) cover an interrupted read, the response body, compilation, TypeScript and a helper called after the signal ends. The [shop checks](examples/local-shop/browser.mjs) cover an interrupted download and retry. On Linux, Chromium, Firefox and WebKit each stopped two downloads and kept a third load usable. In the installed npm package, 12 of 24 simultaneous loads were cancelled. The other 12 returned “Two rows”. Compilation itself cannot be stopped. A caller that needs a new attempt must use a fresh signal.
+
 ## Reopen a cart when the rules download stalls
 
 With either a saved cart or a pending order, Chromium still showed “Opening the shop…” after nine seconds when the server stopped sending the pricing rules. The [shop](examples/local-shop/client.js) now gives each download eight seconds, including the response body. It still refuses redirects and other origins. The [Blasto loader](src/browser.mjs.template) checks the compiled module against the expected functions. The timeout covers the transfer. Compilation can take additional time.

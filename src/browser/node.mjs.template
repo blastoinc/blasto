@@ -3,12 +3,19 @@ import { Blasto as browser } from './blasto.mjs'
 
 // Node fetch cannot read a file URL. Read only the bundled sibling by default.
 // Keep explicit inputs subject to the browser adapter's signature and URL checks.
-async function load(source) {
+async function load(source, { signal } = {}) {
   if (source === undefined) {
-    const bytes = await readFile(new URL('./program.wasm', import.meta.url))
-    source = await WebAssembly.compile(bytes)
+    signal?.throwIfAborted()
+    try {
+      const bytes = await readFile(new URL('./program.wasm', import.meta.url), { signal })
+      signal?.throwIfAborted()
+      source = await WebAssembly.compile(bytes)
+    } finally {
+      // Keep the caller's reason even when readFile wraps it in AbortError.
+      signal?.throwIfAborted()
+    }
   }
-  return browser.load(source)
+  return browser.load(source, { signal })
 }
 
 export const Blasto = Object.freeze({ load })

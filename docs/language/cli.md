@@ -850,6 +850,19 @@ Keep callbacks synchronous, short and free of side effects. The host runs them o
 - Call `shop.seating(5)` without `await`. Calls run synchronously. By default each gets a fresh WebAssembly instance. Long calculations can block the page. Failed loads reject the promise and failed calls throw an error.
 - `seating` is a method on the JavaScript object. The generated module passes WASI arguments to the compiled program and reads its printed result. The Wasm file has no direct `seating` export.
 
+### Cancel a Wasm load
+
+**Source preview after 0.8.0.** The [stationery shop](../../examples/local-shop/README.md#return-to-your-cart) gives its pricing rules eight seconds to load. If the load times out, the shopper can try again with the saved cart.
+
+```js
+const signal = AbortSignal.timeout(8000)
+const shop = await Blasto.load(undefined, { signal })
+```
+
+Pass `undefined` to use the file beside the loader. For a fixed path, use `Blasto.load("/seat-kit/program.wasm", { signal })`. The [local npm package](#share-a-private-npm-package) accepts the same option when Node.js reads its copy. To stop a load yourself, use `controller.signal` from a new `AbortController` and call `controller.abort()`.
+
+A cancelled load rejects with `signal.reason`. An already cancelled signal prevents the read, even when you supply a compiled module. A running WebAssembly compilation can finish before the loader discards its result. The signal only controls this load. Other loads and helpers you already received keep working. Use a fresh signal for each retry.
+
 ### Reuse a browser instance
 
 **Source preview.** If a page recalculates the seating on every keystroke, add `--persistent` to reuse the Wasm instance. Use a new output folder.
