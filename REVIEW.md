@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the price shared by tea and cake
+
+In [the price example](examples/priced.blasto), `pair` doubles the price of tea or cake. Completing `item.` now offers `cents`. Go to Definition leads to the field in `Priced`. The [editor guide](docs/language/cli.md#see-errors-as-you-type) also covers a list of priced items.
+
+The [language server tests](tests/lsp.rs) check direct inputs, imported fields in loops and callbacks, local names and partial edits. A separate check changed an imported interface without saving and followed seven reads back to the original price after closing the file. Use a plain interface with required scalar fields. The editor does not guess extra fields from the records passed to the helper.
+
 ## Find the inputs for a shipping quote
 
 The [shipping](examples/shipping.blasto), [box](examples/box-rates.blasto) and [parcel](examples/parcel-rates.blasto) examples all call `quote`. The [editor](editors/vscode/README.md#complete-a-name-after-a-dot) now shows whether to pass nothing, a box count or a list of weights. Go to Definition opens the method in the trait shared by pickup and delivery.

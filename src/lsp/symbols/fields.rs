@@ -11,8 +11,8 @@ pub(super) fn annotation<'a>(
     receiver: usize,
     decls: &[Declaration<'a>],
     imports: &[frontend::Import],
-) -> Option<&'a str> {
-    binding(
+) -> Option<Binding<'a>> {
+    lookup(
         &words[..receiver],
         words[receiver].text,
         Source::Record,
@@ -24,7 +24,6 @@ pub(super) fn annotation<'a>(
 #[derive(Clone, Copy, PartialEq)]
 enum Source {
     Record,
-    Trait,
     List,
     Map,
     MapKey,
@@ -41,7 +40,7 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
     let at = |n: usize| words.get(start + n).map_or("", |w| w.text);
     let ty = at(0);
     match source {
-        Source::Record | Source::Trait => Some((ty, start + 1)),
+        Source::Record => Some((ty, start + 1)),
         Source::Set
             if ty == "Set"
                 && at(1) == "<"
@@ -134,8 +133,10 @@ fn binding<'a>(
     lookup(prior, name, source, decls, imports).map(|binding| binding.ty)
 }
 
-struct Binding<'a> {
+#[derive(Clone, Copy)]
+pub(super) struct Binding<'a> {
     ty: &'a str,
+    bound: Option<&'a str>,
     parameter: bool,
 }
 
@@ -153,30 +154,20 @@ pub(super) struct Collection<'a> {
 }
 
 pub(super) fn trait_methods<'a>(
-    words: &[Token<'a>],
-    receiver: usize,
+    binding: Binding<'a>,
+    position: usize,
     decls: &[Declaration<'a>],
-    imports: &[frontend::Import],
 ) -> Vec<Declaration<'a>> {
-    let mut traits = decls
-        .iter()
-        .filter(|d| {
-            !d.exported && d.start < words[receiver].start && d.signature.starts_with("trait")
-        })
-        .peekable();
-    if traits.peek().is_none() {
-        return Vec::new();
-    }
-    let Some(bound) = binding(
-        &words[..receiver],
-        words[receiver].text,
-        Source::Trait,
-        decls,
-        imports,
-    ) else {
+    // Only the parameter itself can dispatch a trait method.
+    let Some(bound) = binding.bound.filter(|_| binding.parameter) else {
         return Vec::new();
     };
-    let mut matches = traits.filter(|d| d.name.text == bound);
+    let mut matches = decls.iter().filter(|d| {
+        d.name.text == bound
+            && !d.exported
+            && d.start < position
+            && d.signature.starts_with("trait")
+    });
     let Some(contract) = matches.next() else {
         return Vec::new();
     };
@@ -423,6 +414,7 @@ fn lookup<'a>(
                         } else {
                             return None;
                         };
+                        parameter = false;
                         ty = binding(&function[..start], rows, kind, decls, imports);
                     }
                     continue;
@@ -437,6 +429,7 @@ fn lookup<'a>(
                 }
             }
             word if word == name && possible_binding(function, i) => {
+                parameter = false;
                 if source != Source::Record {
                     return None;
                 }
@@ -468,34 +461,32 @@ fn lookup<'a>(
             _ => {}
         }
     }
-    // Dispatch is limited to a visible parameter declared as exactly T.
-    // A local copy, a loop variable and a callback input cannot inherit it.
-    if source == Source::Trait {
-        if !parameter {
-            return None;
+    let ty = ty?;
+    // Keep T as the item type when following a list into a loop or an
+    // arrow. Only an access on the item itself should show the bound.
+    let header = &function[..open];
+    let generic = header
+        .windows(2)
+        .position(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == ty);
+    let bound = match generic {
+        None => None,
+        Some(_) if source == Source::Set => None,
+        Some(i) if matches!(source, Source::Record | Source::List | Source::Entries) => {
+            let [extends, name, end, ..] = &header[i + 2..] else {
+                return None;
+            };
+            if extends.text != "extends" || !matches!(end.text, "," | ">") {
+                return None;
+            }
+            Some(name.text)
         }
-        let ty = ty?;
-        let bound = function[..open].windows(5).find(|w| {
-            matches!(w[0].text, "<" | ",")
-                && w[1].text == ty
-                && w[2].text == "extends"
-                && matches!(w[4].text, "," | ">")
-        })?;
-        return Some(Binding {
-            ty: bound[3].text,
-            parameter,
-        });
-    }
-    // In a partial declaration only names after < or , declare type
-    // parameters. Pickup in Pickup.quote and Priced in T extends Priced
-    // still refer to their interfaces.
-    ty.filter(|t| {
-        source == Source::Set
-            || !function[..open]
-                .windows(2)
-                .any(|pair| matches!(pair[0].text, "<" | ",") && pair[1].text == *t)
+        Some(_) => return None,
+    };
+    Some(Binding {
+        ty,
+        parameter,
+        bound,
     })
-    .map(|ty| Binding { ty, parameter })
 }
 
 // Find the opening parenthesis paired with the one just before the brace.
@@ -741,20 +732,22 @@ pub(super) struct Record<'a> {
 
 impl<'a> Record<'a> {
     pub(super) fn lookup(
-        ty: &str,
+        binding: Binding<'_>,
         source: &'a str,
         uri: &str,
         documents: &HashMap<String, String>,
         decls: &[Declaration<'_>],
         imports: &[frontend::Import],
     ) -> Option<Self> {
+        let ty = binding.bound.unwrap_or(binding.ty);
+        let constrained = binding.bound.is_some();
         let matches =
             |d: &&Declaration<'_>| d.name.text == ty && d.signature.starts_with("interface");
         if let Some(decl) = decls.iter().find(matches) {
             return Some(Self {
                 uri: uri.to_owned(),
                 source: source.into(),
-                fields: Self::read(decl)?,
+                fields: Self::read(decl, constrained)?,
             });
         }
         let import = imports.iter().find(|i| {
@@ -763,7 +756,7 @@ impl<'a> Record<'a> {
         let (target, other) = local_file(uri, &import.path, documents, true)?;
         let decls = declarations(&other, &tokens(&other));
         let decl = decls.iter().filter(|d| d.exported).find(matches)?;
-        let fields = Self::read(decl)?;
+        let fields = Self::read(decl, constrained)?;
         Some(Self {
             uri: target,
             source: other.into(),
@@ -790,7 +783,11 @@ impl<'a> Record<'a> {
             source,
             fields,
         } = Record::lookup(
-            ty.text,
+            Binding {
+                ty: ty.text,
+                parameter: false,
+                bound: None,
+            },
             &self.source,
             &self.uri,
             documents,
@@ -808,8 +805,11 @@ impl<'a> Record<'a> {
         })
     }
 
-    fn read(decl: &Declaration<'_>) -> Option<Vec<Field>> {
+    fn read(decl: &Declaration<'_>, constrained: bool) -> Option<Vec<Field>> {
         let parts = tokens(decl.signature);
+        if constrained && parts.get(2)?.text == "<" {
+            return None;
+        }
         let base = decl.name.start - parts.get(1)?.start;
         let mut start = parts.iter().position(|w| w.text == "{")? + 1;
         let mut fields = Vec::new();
@@ -819,6 +819,19 @@ impl<'a> Record<'a> {
                 "<" => depth += 1,
                 ">" => depth = depth.checked_sub(1)?,
                 "," | ";" | "}" if depth == 0 => {
+                    // An interface bound is valid only with required scalar fields.
+                    if constrained && i > start {
+                        let [name, colon, ty] = &parts[start..i] else {
+                            return None;
+                        };
+                        if colon.text != ":"
+                            || matches!(name.text, "length" | "size")
+                            || !(matches!(ty.text, "string" | "boolean" | "float" | "f64")
+                                || frontend::INTEGERS.contains(&ty.text))
+                        {
+                            return None;
+                        }
+                    }
                     if i > start + 2
                         && parts[start]
                             .text

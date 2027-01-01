@@ -2242,6 +2242,114 @@ function main(): void { show({ cents: 5 }); }"#;
 }
 
 #[test]
+fn editor_offers_only_the_required_price_field() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///priced.blasto";
+    let text = include_str!("../examples/priced.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "cents * 2");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items.as_array().unwrap().len(), 1);
+    assert_eq!(items[0]["label"], "cents");
+    assert_eq!(items[0]["kind"], 5);
+    assert_eq!(items[0]["detail"], "cents: u32");
+    let hover = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(hover["contents"]["value"], "cents: u32");
+    assert_eq!(hover["range"], items[0]["textEdit"]["range"]);
+    let def = server.request(4, "textDocument/definition", pos);
+    assert_eq!(def["uri"], uri);
+    assert_eq!(
+        def["range"]["start"],
+        on(uri, text, "cents: u32")["position"]
+    );
+}
+
+#[test]
+fn editor_finds_the_imported_bound_of_a_loop_or_callback_item() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///menu/cart.blasto";
+    let prices = "file:///menu/prices.blasto";
+    let fields = "/// 🍵\r\nexport interface Priced { cents: u32; }";
+    open_program(&mut server, prices, fields);
+    let text = r#"import { Priced } from "./prices.blasto";
+function total<T extends Priced>(orders: T[]): u32 {
+    let sum: u32 = 0;
+    for (const order of orders) {
+        sum += order.cents;
+    }
+    const fees = orders.map(entry => entry.cents);
+    return sum + fees[0];
+}
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for site in ["cents;", "cents)"] {
+        let pos = on(uri, text, site);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items[0]["detail"], "cents: u32");
+        let def = server.request(3, "textDocument/definition", pos);
+        assert_eq!(def["uri"], prices);
+        assert_eq!(
+            def["range"]["start"],
+            on(prices, fields, "cents")["position"]
+        );
+    }
+}
+
+#[test]
+fn editor_keeps_interface_requirements_in_their_scope() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///partial.blasto";
+    let text = r#"interface Priced { cents: u32; }
+interface Named { title: string; }
+interface Optional { name?: string; }
+interface Grid { entries: u32[]; }
+interface Box<V> { code: string; }
+function read<A extends Priced, B extends Named>(item: A, other: B, rows: A[]): u32 {
+    if (true) { const item: Named = other; item.inner; }
+    other.right;
+    rows.list;
+    const row = rows[0];
+    row.indexed;
+    const note = `🍵 ${item.cex}`;
+    return item.outer;
+}
+function unknown<T>(item: T): void { item.bare; }
+function missing<T extends Absent>(item: T): void { item.missing; }
+function optional<T extends Optional>(item: T): void { item.optional; }
+function grid<T extends Grid>(item: T): void { item.grid; }
+function boxed<T extends Box>(item: T): void { item.generic; }"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"languageId":"blasto","text":text,"version":1}}),
+    );
+    let mut complete = |site| server.request(2, "textDocument/completion", on(uri, text, site));
+    for site in ["inner;", "right;"] {
+        assert_eq!(complete(site)[0]["detail"], "title: string", "{site}");
+    }
+    for site in ["outer;", "indexed;"] {
+        assert_eq!(complete(site)[0]["detail"], "cents: u32", "{site}");
+    }
+    assert_eq!(
+        complete("x}`")[0]["textEdit"],
+        json!({"newText":"cents","range":{
+        "start":on(uri,text,"cex")["position"],"end":on(uri,text,"}`")["position"]}})
+    );
+    for site in [
+        "bare;",
+        "list;",
+        "missing;",
+        "optional;",
+        "grid;",
+        "generic;",
+    ] {
+        assert_eq!(complete(site), json!([]), "{site}");
+    }
+}
+
+#[test]
 fn editor_follows_a_bound_method_to_its_trait() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
