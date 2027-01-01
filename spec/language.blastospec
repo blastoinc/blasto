@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 187,
+  "revision": 188,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -877,7 +877,7 @@
     },
     {
       "id": "cli.lsp-trait-methods",
-      "rule": "After 0.8.0 offer methods on a visible function parameter declared as T when T extends a private trait declared earlier in the file. Use the open buffer, including an unfinished call. Show the declared signature on hover and go to the method name in the trait. Replace just the member name in UTF-16 positions. Prefer the bound method to a dotted helper of the same name. Respect local shadowing. Do not infer a trait from a copied value, a concrete record, a list or a chain of fields. In a mapped entry file, Find References on the method name links calls through the trait and direct calls to its implementations. With includeDeclaration also return the signature and implementing method names. Return just the member in UTF-16 positions, once per site in source order. Keep other traits and unrelated helpers separate. Selecting the qualifier still looks up one dotted helper. Skip trait method rename.",
+      "rule": "After 0.8.0 offer methods on a visible function parameter declared as T when T extends a private trait declared earlier in the file. Use the open buffer, including an unfinished call. Show the declared signature on hover and go to the method name in the trait. Replace just the member name in UTF-16 positions. Prefer the bound method to a dotted helper of the same name. Respect local shadowing. Do not infer a trait from a copied value, a concrete record, a list or a chain of fields. In a mapped entry file, Find References on the method name links calls through the trait and direct calls to its implementations. With includeDeclaration also return the signature and implementing method names. Return just the member in UTF-16 positions, once per site in source order. Keep other traits and unrelated helpers separate. Selecting the qualifier still looks up one dotted helper. Skip trait method rename. For textDocument/implementation on a trait method signature or its bound call, return only the matching implementing method names in source order, using UTF-16 positions in the mapped open buffer. Return an empty list for a trait method without implementations. Skip ordinary helpers and direct calls.",
       "severity": "must"
     },
     {
