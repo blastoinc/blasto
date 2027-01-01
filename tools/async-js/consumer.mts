@@ -45,7 +45,27 @@ export const tokens = await streamTokens({
   update(draft) { drafts.push(draft.text) },
 })
 
+export const webTokens = await streamTokens({
+  signal,
+  open: () => new ReadableStream<string>({
+    start(controller) {
+      controller.enqueue('Hot ')
+      controller.enqueue('tea.')
+      controller.close()
+    },
+  }),
+  review: tea.review,
+  update(draft) { drafts.push(draft.text) },
+})
+
 function typeChecks() {
+  streamTokens({
+    signal,
+    // @ts-expect-error Byte streams belong to streamText.
+    open: () => new ReadableStream<Uint8Array>(),
+    review: tea.review,
+    update(draft) { console.log(draft.text) },
+  })
   streamText({
     signal,
     // @ts-expect-error String iterators belong to streamTokens.
