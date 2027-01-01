@@ -36,7 +36,7 @@ The limit counts loop iterations. Set separate host limits for time and memory. 
 
 To [stop when a sale goes over 10](../../tools/debugger/README.md#stop-when-a-sale-goes-over-10), start a fresh session and enter `break 12 if total > 10` followed by `continue`. The first sale prints 10. At the pause, `print total` shows 15. Use `<`, `<=`, `>` or `>=` with a whole number. Use `===` for equality.
 
-To [catch any total above or below 10](../../tools/debugger/README.md#stop-when-a-total-differs-from-10), use `break 12 if total !== 10`. The debugger compares whole numbers with whole numbers and Booleans with Booleans. It skips quoted text.
+To [catch any total above or below 10](../../tools/debugger/README.md#stop-when-a-total-differs-from-10), use `break 12 if total !== 10`. The debugger compares values of the same kind. To [stop for a drink by name](../../tools/debugger/README.md#stop-for-a-drink-by-name), use `break 6 if name === "Tea"` in the tea orders example. Keep the quotes and spaces shown by `print`. Both `===` and `!==` distinguish text from numbers and Booleans.
 
 ## Choose a starter
 
