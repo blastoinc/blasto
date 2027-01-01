@@ -76,6 +76,30 @@ The builder binds both values in `BETWEEN ? AND ?`. It combines the
 range with the equality filters before applying a cursor, offset or limit.
 Keep the same range and filters when requesting the next page.
 
+## Pick cups from a list
+
+A visitor picks pieces 5, 3 and 2 from the [same shelf](#find-cups-in-a-range).
+Piece 3 is a bowl. Use the same `pots` and `db` to show the two cups
+in number order. The result is `[2, 5]`.
+
+```ts
+const picked = pots.select({ label: 'Cup' }, 10, {
+  orderBy: 'id',
+  oneOf: { column: 'id', values: [5, 3, 2] },
+})
+const chosen = db.prepare(picked.sql).all(...picked.params).map(pots.decode)
+console.log(chosen.map(cup => cup.id))
+```
+
+Pass up to 100 choices for one column. Use numbers for IDs or strings
+for labels, such as `{ column: 'label', values: ['Cup', 'Bowl'] }`.
+An empty list returns no rows. Repeating an ID does not repeat the row.
+Leave out `oneOf` to skip this filter.
+
+The builder binds each choice separately in an `IN` clause. SQLite
+uses the column’s comparison rule for text. You can combine the list
+with a range and equality filters. Keep all filters the same on each page.
+
 ## Read the next page
 
 Show two cups at a time. Suppose the cups have IDs 1, 3, 4 and 5.
@@ -188,9 +212,10 @@ rows or changing the database.
 Declare schemas in trusted code. Each has 1 to 32 distinct column names.
 Names start with an ASCII letter and contain up to 63 letters, digits and
 underscores. The two supported types are safe integers and well-formed
-text up to 4,096 UTF-16 code units without NUL. Filters combine equalities
-and one optional range on ordered pages with `AND`. Select limits range from 1 to 100. A query without `orderBy`
-has no guaranteed order. Decode checks a complete row at runtime. Update
+text up to 4,096 UTF-16 code units without NUL. Filters combine equalities,
+one optional range and one optional choice list with `AND`. The range
+and list require an ordered page. Select limits range from 1 to 100.
+A query without `orderBy` has no guaranteed order. Decode checks a complete row at runtime. Update
 the table definition alongside each migration that changes its columns.
 
 Run `npm test` in `examples/booking` after following its setup steps.

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the cups a visitor picked
+
+The [SQLite builder](tools/sql-builder/index.mts) checks each choice against the declared column and binds it separately. With the [workshop example](tools/sql-builder/README.md#pick-cups-from-a-list), the old builder returned all four cups. Now it returns cups 2 and 5. An empty selection uses a false condition so no rows match.
+
+The [studio tests](examples/booking/test.mts) cover text and integer choices, duplicate IDs, invalid entries and the 100-choice limit. A label list and a number range both apply when a cursor reverses the order of tied IDs. The [studio rules](spec/examples/studio-booking.blastospec) cover one list per ordered page. These checks use local SQLite.
+
 ## Count blocks still in use after reading a guest list
 
 On Linux x86-64 with Rust 1.88.0 the [guest counter](examples/guests.blasto) left three blocks live for both three and 601 names. At the busiest point it held 13 blocks for the short list and 1,209 for the long one. The [allocation driver](benchmarks/allocations/driver.rs) counted 23 and 3,013 frees respectively. These counts include runtime buffers. Rust 1.93.1 started with two blocks already live and finished with five on both lists. Both toolchains added three blocks.

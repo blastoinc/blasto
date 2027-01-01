@@ -179,6 +179,64 @@ test('ordered pages filter before sorting and bind limits and offsets', () => {
   }
 })
 
+test('oneOf keeps only the chosen pots before paging', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE NOT NULL) STRICT')
+    const vase = "Maya's vase ?"
+    for (const [i, label] of ['Cup', 'cup', 'Bowl', 'Cup', 'Cup', vase, 'Plate'].entries()) {
+      const insert = pots.insert({ id: i + 1, label })
+      db.prepare(insert.sql).run(...insert.params)
+    }
+    const ids = (query: ReturnType<typeof pots.select>) =>
+      db.prepare(query.sql).all(...query.params).map(pots.decode).map(row => row.id)
+    const oneOf = { column: 'id', values: [5, 3, 2, 5] } as const
+    const cups = pots.select({ label: 'Cup' }, 10, { orderBy: 'id', oneOf })
+    assert.deepEqual(ids(cups), [2, 5])
+    assert.deepEqual(cups.params, ['Cup', 5, 3, 2, 5, 10, 0])
+    assert.deepEqual(ids(pots.select({}, 1, { orderBy: 'id', direction: 'desc', oneOf, offset: 1 })), [3])
+    assert.deepEqual(ids(pots.select({}, 5, { orderBy: 'id', oneOf: { column: 'id', values: [] } })), [])
+
+    const next = pots.select({}, 10, {
+      orderBy: 'label', thenBy: 'id', thenDirection: 'desc', after: ['Cup', 5],
+      range: { column: 'id', min: 2, max: 7 },
+      oneOf: { column: 'label', values: ['CUP', vase] },
+    })
+    assert.deepEqual(ids(next), [4, 2, 6])
+    assert.deepEqual(next.params, [2, 7, 'CUP', vase, 'Cup', 'Cup', 5, 10])
+    assert.equal(next.sql.includes(vase), false)
+    const values = Array.from({ length: 100 }, (_, i) => i + 1)
+    const all = pots.select({}, 10, { orderBy: 'id', oneOf: { column: 'id', values } })
+    values.fill(0)
+    assert.deepEqual(ids(all), [1, 2, 3, 4, 5, 6, 7])
+  } finally {
+    db.close()
+  }
+})
+
+test('oneOf checks the column and every choice', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  // @ts-expect-error Even an empty list needs a declared column.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', oneOf: { column: 'price', values: [] } }), /column/)
+  // @ts-expect-error An integer column needs numbers throughout.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', oneOf: { column: 'id', values: [1, '2'] } }), /value/)
+  // @ts-expect-error A text column needs strings.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', oneOf: { column: 'label', values: [2] } }), /value/)
+  // @ts-expect-error A single string is not a list.
+  assert.throws(() => pots.select({}, 1, { orderBy: 'id', oneOf: { column: 'label', values: 'Cup' } }), /array/)
+  const byId = (values: number[]) => pots.select({}, 5, { orderBy: 'id', oneOf: { column: 'id', values } })
+  assert.throws(() => byId(Array(101).fill(1)), /100/)
+  assert.throws(() => byId(new Array(2)), TypeError)
+  for (const value of [1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.throws(() => byId([1, value]), /value/)
+  }
+  for (const value of ['a\0b', '\ud800', 'a'.repeat(4097)]) {
+    const oneOf = { column: 'label', values: ['Cup', value] } as const
+    assert.throws(() => pots.select({}, 1, { orderBy: 'id', oneOf }), /value/)
+  }
+})
+
 test('a range includes both ends before filtering a page by cursor or offset', () => {
   const pots = table('pots', { id: 'integer', label: 'text', shelf: 'integer' })
   const db = new DatabaseSync(':memory:')
