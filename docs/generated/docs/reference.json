@@ -1716,11 +1716,12 @@
       "examples": [
         "blasto create seating --template browser",
         "blasto create planner --template react",
-        "blasto create workshop --template vue"
+        "blasto create workshop --template vue",
+        "blasto create studio --template svelte"
       ],
       "flags": [
         {
-          "description": "Start from a named project, such as browser, react or vue.",
+          "description": "Start from a named project, such as browser, react, vue or svelte.",
           "name": "--template"
         },
         {

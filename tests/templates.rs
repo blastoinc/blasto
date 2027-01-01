@@ -15,7 +15,7 @@ fn embedded_projects_work_outside_the_checkout() {
         String::from_utf8(output.stdout).unwrap()
     };
     let names = [
-        "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue",
+        "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -42,6 +42,7 @@ fn embedded_projects_work_outside_the_checkout() {
     for (template, directory, component) in [
         ("react", "React app", "src/App.tsx"),
         ("vue", "Vue app", "src/App.vue"),
+        ("svelte", "Svelte app", "src/App.svelte"),
     ] {
         let created = run(".", &["create", directory, "--template", template]);
         assert!(created.contains("npm ci --ignore-scripts"));
@@ -73,7 +74,10 @@ fn embedded_projects_work_outside_the_checkout() {
             project.join("blasto/react.mjs").exists(),
             template == "react"
         );
-        assert_eq!(project.join("src/main.ts").exists(), template == "vue");
+        assert_eq!(
+            project.join("src/main.ts").exists(),
+            matches!(template, "vue" | "svelte")
+        );
         assert_eq!(run(directory, &["run"]), "Two rows\n");
         let app = project.join(component);
         fs::write(&app, "Keep my component").unwrap();

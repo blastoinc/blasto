@@ -88,7 +88,7 @@ blasto new my-app --template api
 blasto test my-app/src/main.blasto
 ```
 
-With the same source build, run [`blasto create planner --template react`](docs/language/cli.md#start-a-react-project) for a React and TypeScript seating app. For Vue and TypeScript, run [`blasto create workshop --template vue`](docs/language/cli.md#start-a-vue-project). The [starter guide](docs/language/cli.md#choose-a-starter) also covers `browser`, `worker`, `cli`, `cgi`, `chat` and `cron`.
+With the same source build, run [`blasto create planner --template react`](docs/language/cli.md#start-a-react-project) for a React and TypeScript seating app. For Vue or Svelte with TypeScript, use [`--template vue`](docs/language/cli.md#start-a-vue-project) or [`--template svelte`](docs/language/cli.md#start-a-svelte-project). The [starter guide](docs/language/cli.md#choose-a-starter) also covers `browser`, `worker`, `cli`, `cgi`, `chat` and `cron`.
 
 Run `node playground/server.mjs` to edit trusted examples in the [local playground](playground/). Explore the [chat and weather apps](examples/apps/) or preview the [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/aab354f2fda338c2728532254f57e60df188cd83/editors/vscode/) in PR #335.
 

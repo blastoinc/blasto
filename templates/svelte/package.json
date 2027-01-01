@@ -1,0 +1,23 @@
+{
+  "name": "blasto-svelte-starter",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "svelte": "5.64.0"
+  },
+  "devDependencies": {
+    "@blasto/vite-plugin": "file:./blasto",
+    "@sveltejs/vite-plugin-svelte": "6.2.4",
+    "svelte-check": "4.8.2",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}
