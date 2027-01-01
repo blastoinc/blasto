@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 4,
+  "revision": 5,
   "purpose": "Read the tour form and show seating, entrance, departure, stops, picnic items and the next ticket on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
@@ -13,6 +13,7 @@
     "rules": ["Keep number and range controls as JavaScript numbers. Use an explicit bigint binding for 64-bit inputs."]
   },
   "invariants": [
+    { "id": "datetime-local", "rule": "Use the datetime-local binding only with a datetime-local input. Pass its nonempty valid value to one string argument exactly as the browser supplies it, including seconds when present. Apply no time zone conversion. Skip empty and invalid values, including step mismatches. Refresh on input and after reset.", "severity": "must" },
     { "id": "time", "rule": "Use a time binding only on a time input. Pass the nonempty valid clock string unchanged, including seconds when present. Skip the calculation for empty and invalid values.", "severity": "must" },
     { "id": "date", "rule": "Use a date binding only on a date input. Pass its nonempty valid calendar string unchanged, without a time zone conversion. Skip the calculation for an empty or invalid date. The tour uses the south gate on 2028-02-29 and the north gate on other days in 2028.", "severity": "must" },
     { "id": "checkboxes", "rule": "Bind a named checkbox to a fresh list of checked values from enabled checkboxes with the same name and form. Keep document order, repeats and empty strings. Skip the call if any enabled member is invalid. An empty list shows Nothing packed.", "severity": "must" },

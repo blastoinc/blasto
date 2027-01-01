@@ -33,7 +33,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   const shop = join(dir, 'shop')
   const calendar = '../../examples/calendar-money'
   execFileSync(compiler, ['build', calendar + '/form.blasto', '--emit=browser', '--release',
-    '--function', 'pickupTime', '-o', join(shop, 'kit')], { stdio: 'inherit' })
+    '--function', 'pickupTime', '--function', 'orderBy', '-o', join(shop, 'kit')], { stdio: 'inherit' })
   copyFileSync(calendar + '/form.mts', join(shop, 'form.mts'))
   copyFileSync('index.d.mts', join(shop, 'index.d.mts'))
   execFileSync(process.execPath, [
@@ -75,9 +75,19 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   const origin = 'http://127.0.0.1:' + server.address().port
   await page.goto(origin + '/shop/')
   const pickup = page.locator('#pickup')
+  const due = page.getByLabel('Desired pickup')
+  const deadline = page.locator('#deadline')
   const clock = page.getByLabel('Order time')
   const orderDate = page.getByLabel('Order date')
   await pickup.filter({ hasText: 'Pickup 2028-03-01 00:20' }).waitFor()
+  assert.equal(await deadline.textContent(), 'Order by 2028-02-29 23:45')
+  await due.fill('2028-02-29T00:34')
+  assert.equal(await deadline.textContent(), 'Order by 2028-02-28 23:59')
+  assert.equal(await pickup.textContent(), 'Pickup 2028-03-01 00:20')
+  await due.fill('')
+  assert.equal(await deadline.textContent(), 'Choose a pickup date and time.')
+  await due.fill('2028-03-12T02:30')
+  assert.equal(await deadline.textContent(), 'Order by 2028-03-12 01:55')
   await clock.fill('23:24')
   assert.equal(await pickup.textContent(), 'Pickup 2028-02-29 23:59')
   await orderDate.fill('9999-12-31')
@@ -97,6 +107,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await pickup.textContent(), 'Pickup 1900-03-01 00:20')
   await page.getByRole('button', { name: 'Start over' }).click()
   await pickup.filter({ hasText: 'Pickup 2028-03-01 00:20' }).waitFor()
+
+  await deadline.filter({ hasText: 'Order by 2028-02-29 23:45' }).waitFor()
 
   await page.goto(origin)
   await expect('Mia needs one row')
@@ -206,6 +218,44 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.deepEqual(dates, {
     calls: ['2028-02-29'],
     shown: ['Invalid', 'Invalid', 'Invalid', '2028-02-29', 'Invalid'],
+  })
+
+  const local = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const input = document.createElement('input')
+    input.type = 'datetime-local'
+    input.id = 'slot'
+    input.min = '2028-02-29T00:00'
+    input.max = '2028-03-01T00:00'
+    input.step = '900'
+    const output = document.createElement('output')
+    output.id = 'chosen'
+    document.body.append(input, output)
+    const calls = []
+    const binding = bindOutput({
+      calculate(value) { calls.push(value); return value },
+      inputs: [{ kind: 'datetime-local', id: 'slot' }], output: 'chosen', invalid: 'Invalid',
+    })
+    const shown = [output.value]
+    for (const value of ['2028-02-30T00:00', '2028-02-28T23:45', '2028-03-01T00:15',
+      '2028-02-29T00:14', '2028-02-29T00:15', '']) {
+      input.value = value
+      binding.refresh()
+      shown.push(output.value)
+    }
+    input.step = '1'
+    input.value = '2028-02-29T23:59:30'
+    input.dispatchEvent(new Event('input'))
+    shown.push(output.value)
+    binding.dispose()
+    input.remove()
+    output.remove()
+    return { calls, shown }
+  })
+  assert.deepEqual(local, {
+    calls: ['2028-02-29T00:15', '2028-02-29T23:59:30'],
+    shown: ['Invalid', 'Invalid', 'Invalid', 'Invalid', 'Invalid', '2028-02-29T00:15',
+      'Invalid', '2028-02-29T23:59:30'],
   })
 
   const integers = await page.evaluate(async () => {
@@ -479,6 +529,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'bigint', id: 'guests' }] },
       { inputs: [{ kind: 'date', id: 'name' }] },
       { inputs: [{ kind: 'time', id: 'day' }] },
+      { inputs: [{ kind: 'datetime-local', id: 'day' }] },
+      { inputs: [{ kind: 'datetime-local', id: 'name' }] },
       { inputs: [{ kind: 'radio', id: 'guide' }] },
       { inputs: [{ kind: 'checkboxes', id: 'guide' }] },
       { inputs: [{ kind: 'checkboxes', id: 'early' }] },
@@ -495,7 +547,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    ...Array(12).fill('TypeError'),
+    ...Array(14).fill('TypeError'),
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
@@ -508,5 +560,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await next.textContent(), 'Could not load ticket numbers.')
   await page.goto(origin + '/shop/')
   await pickup.filter({ hasText: 'Could not load pickup times.' }).waitFor()
+  await page.getByRole('button', { name: 'Start over' }).click()
+  assert.equal(await pickup.textContent(), 'Could not load pickup times.')
+  assert.equal(await deadline.textContent(), 'Could not load order times.')
   assert.deepEqual(errors, [])
 })

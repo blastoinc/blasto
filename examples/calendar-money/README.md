@@ -49,7 +49,7 @@ npm ci --ignore-scripts --prefix tools/browser-dom
 mkdir -p target/pickup
 cp tools/browser-dom/index.mjs tools/browser-dom/index.d.mts target/pickup/
 cp examples/calendar-money/form.html examples/calendar-money/form.mts target/pickup/
-"$BLASTO" build examples/calendar-money/form.blasto --emit=browser --release --function pickupTime -o target/pickup/kit
+"$BLASTO" build examples/calendar-money/form.blasto --emit=browser --release --function pickupTime --function orderBy -o target/pickup/kit
 node tools/browser-dom/node_modules/typescript/bin/tsc --strict --target es2022 --module nodenext target/pickup/form.mts
 python3 -m http.server 4173 --bind 127.0.0.1 --directory target/pickup
 ```
@@ -59,6 +59,20 @@ to 23:24 to see **Pickup 2028-02-29 23:59**. The [page code](form.mts)
 reads two calendar strings with the [DOM adapter](../../tools/browser-dom/README.md#read-a-clock).
 The calculation uses the shop's fixed clock. It never converts to your
 device's time zone. No order is placed.
+
+## Work back from pickup
+
+For a pickup at **00:20 on March 1, 2028**, order by **23:45 on February 29**.
+Use **Desired pickup** on the [same page](form.html). Change it to
+00:35 to see **Order by 2028-03-01 00:00**. The order fields above
+stay as you left them. Choose **Start over** to reset both calculations.
+
+The [combined date and time field](../../tools/browser-dom/README.md#read-a-date-and-time-together)
+gives `orderBy` a single string such as `2028-03-01T00:20`. Use the
+letter `T` between the date and time. Seconds and time zone offsets
+are outside this format. The [helper](form.blasto) subtracts 35 minutes
+on the same fixed calendar. A pickup before 00:35 on January 1 of year 1
+gives **Date out of range.**
 
 ## How long until pickup?
 
@@ -168,4 +182,4 @@ The split example adds two inline tests. The runner checks 35 receipts and six e
 
 The wait example adds six inline tests. The same three builds check 41 signed waits and 12 errors, including both directions across midnight, the full calendar span and a mistake at either end.
 
-The pickup form adds seven inline tests. The runner checks 16 pickup times and 26 errors on all three builds. The [browser tests](../../tools/browser-dom/README.md#check-the-example) also exercise both controls, reset and missing Wasm.
+The pickup form adds 15 inline tests. The runner checks 16 pickup times and 26 errors on all three builds. The [browser module check](check-form.mjs) works back from each valid pickup to the original order time. The [browser tests](../../tools/browser-dom/README.md#check-the-example) also exercise all three controls, reset and missing Wasm.

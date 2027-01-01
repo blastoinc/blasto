@@ -167,7 +167,7 @@ def form_times():
     yield ["9999-12-31", "23:25"], {"ready": "", "error": "Date out of range."}
 
 
-def check_example(folder, name, function, field, cases, script):
+def check_example(folder, name, function, field, cases, script, *extra_exports):
     source = HERE / f"{name}.blasto"
     compile_with("check", source)
     cases = list(cases)
@@ -184,7 +184,8 @@ def check_example(folder, name, function, field, cases, script):
                 raise AssertionError((r, want))
     print(f"Both commands matched {len(cases)} {name} results and errors.")
     kit = folder / (name + "-browser")
-    compile_with("build", source, "--release", "--emit=browser", "--function", function, "-o", kit)
+    exports = [arg for name in (function, *extra_exports) for arg in ("--function", name)]
+    compile_with("build", source, "--release", "--emit=browser", *exports, "-o", kit)
     subprocess.run(["node", HERE / script, kit], input=json.dumps(cases),
                    text=True, check=True, timeout=60)
 
@@ -193,7 +194,7 @@ def main():
     check_tests()
     with tempfile.TemporaryDirectory(prefix="apple-shop-") as directory:
         check_example(Path(directory), "unit", "unitPrice", "price", unit_prices(), "check-unit.mjs")
-        check_example(Path(directory), "form", "pickupTime", "ready", form_times(), "check-form.mjs")
+        check_example(Path(directory), "form", "pickupTime", "ready", form_times(), "check-form.mjs", "orderBy")
         check_example(Path(directory), "split", "receipt", "text", splits(), "check-shares.mjs")
         check_example(Path(directory), "wait", "pickupWait", "minutes", waits(), "check-waits.mjs")
         native = Path(directory) / ("shop.exe" if os.name == "nt" else "shop")

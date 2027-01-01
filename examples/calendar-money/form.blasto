@@ -27,6 +27,31 @@ test(pickupTime("2028-02-29", "1:05").error === "Invalid time.");
 test(pickupTime("2028-02-29", "00:60").error === "Invalid time.");
 test(pickupTime("9999-12-31", "23:25").error === "Date out of range.");
 
+/// Work back from the requested pickup using the shop's local clock.
+export function orderBy(pickup: string): string {
+    if (pickup.length !== 16 || pickup.slice(10, 11) !== "T") {
+        return "Use YYYY-MM-DDTHH:MM.";
+    }
+    match (readMoment(pickup.slice(0, 10), pickup.slice(11, 16))) {
+        Result.Err(reason) => { return reason; }
+        Result.Ok(end) => {
+            match (addMinutes(end, -35)) {
+                Result.Err(reason) => { return reason; }
+                Result.Ok(start) => { return "Order by " + momentText(start); }
+            }
+        }
+    }
+}
+
+test(orderBy("2028-03-01T00:20") === "Order by 2028-02-29 23:45");
+test(orderBy("2028-02-29T00:35") === "Order by 2028-02-29 00:00");
+test(orderBy("0001-01-01T00:34") === "Date out of range.");
+test(orderBy("0001-01-01T00:35") === "Order by 0001-01-01 00:00");
+test(orderBy("1900-02-29T00:35") === "Invalid date.");
+test(orderBy("2028-02-29T24:00") === "Invalid time.");
+test(orderBy("2028-02-29 00:35") === "Use YYYY-MM-DDTHH:MM.");
+test(orderBy("2028-02-29T00:35:01") === "Use YYYY-MM-DDTHH:MM.");
+
 function main(day: string, clock: string): void {
     const pickup = pickupTime(day, clock);
     match (pickup.error) {

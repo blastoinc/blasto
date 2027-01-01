@@ -60,6 +60,30 @@ times skip the calculation. A control that allows seconds can supply them,
 so choose a calculation that accepts the precision you need. The pickup
 example reads whole minutes in `HH:MM` form.
 
+## Read a date and time together
+
+Set **Desired pickup** to March 1, 2028 at 00:20. The
+[apple shop](../../examples/calendar-money/README.md#work-back-from-pickup)
+shows **Order by 2028-02-29 23:45**. The
+[orderBy helper](../../examples/calendar-money/form.blasto) receives
+`2028-03-01T00:20` from a single `<input type="datetime-local" id="due">`.
+
+```ts
+bindOutput({
+  calculate: shop.orderBy,
+  inputs: [{ kind: 'datetime-local', id: 'due' }],
+  output: 'deadline',
+  invalid: 'Choose a pickup date and time.',
+})
+```
+
+The adapter passes the browser's normalized value to a string argument.
+It skips an empty or invalid value, including a step mismatch. A control
+that allows seconds can include them. The shop requires whole minutes.
+This field carries no time zone. The shop uses 1,440 minutes per day,
+even on days when a local clock changes. Check the time zone separately
+before scheduling a real event.
+
 ## Keep every digit of a ticket number
 
 The next ticket after **41** is **42**. Change **Last ticket number** to **42** and the [ticket helper](example/booking.blasto) shows **43**. The same calculation keeps every digit when the ticket number grows too long for an ordinary JavaScript number.
@@ -151,6 +175,7 @@ const binding = bindOutput({
 | `text` | Text input or textarea | String |
 | `date` | Calendar date input | Nonempty calendar string |
 | `time` | Time input | Nonempty clock string |
+| `datetime-local` | Local date and time input | Nonempty string such as `2028-03-01T00:20` |
 | `select` | Single selection menu | String |
 | `radio` | Named group of radio buttons | String |
 | `selected` | Multiple selection menu | List of strings |
@@ -177,7 +202,7 @@ npx playwright install chromium
 npm test
 ```
 
-Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover radio groups, checkbox groups, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
+Set `CHROMIUM_PATH` to a compatible local executable to skip the browser download. Set `BLASTO` to the absolute path of a different source build to test it. The [checks](test.mjs) compile the sample and [type tests](typecheck.mts), then exercise the real Wasm module in Chromium. They cover the pickup deadline across midnight, invalid fields, radio groups, checkbox groups, multiple selections, plain text rendering, input validation, viewport changes, resets, missing assets, stale replies and cleanup.
 
 To repeat the checks in Firefox and Playwright WebKit, install the two browsers and run each test from this folder.
 

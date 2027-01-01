@@ -12,7 +12,16 @@ try {
     output: 'pickup',
     invalid: 'Choose a date and time.',
   })
+  bindOutput({
+    calculate: shop.orderBy,
+    inputs: [{ kind: 'datetime-local', id: 'due' }],
+    output: 'deadline',
+    invalid: 'Choose a pickup date and time.',
+  })
 } catch {
   const pickup = document.querySelector<HTMLOutputElement>('#pickup')
-  if (pickup) pickup.value = 'Could not load pickup times.'
+  const deadline = document.querySelector<HTMLOutputElement>('#deadline')
+  // Reset restores each output's default even if the module never loaded.
+  if (pickup) pickup.defaultValue = 'Could not load pickup times.'
+  if (deadline) deadline.defaultValue = 'Could not load order times.'
 }
