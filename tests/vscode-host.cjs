@@ -77,6 +77,22 @@ async function guests() {
   assert.equal(doc.getText(), renamed + original.slice(helper));
 }
 
+async function parcels() {
+  const { document: doc } = await open('parcel-rates.blasto');
+  const text = doc.getText();
+  const expected = Array.from(text.matchAll(/\bquote\b/g), match => match.index);
+  assert.equal(expected.length, 4);
+  for (const offset of expected) {
+    const refs = await provide('Reference', doc, doc.positionAt(offset));
+    const found = refs.map(ref => {
+      assert.equal(ref.uri.toString(), doc.uri.toString());
+      assert.equal(doc.getText(ref.range), 'quote');
+      return doc.offsetAt(ref.range.start);
+    });
+    assert.deepEqual(found.sort((a, b) => a - b), expected);
+  }
+}
+
 async function market() {
   // Add a missing import from outside the editor. No document edits or saves.
   const { document: doc } = await open('market/main.blasto');
@@ -93,6 +109,7 @@ exports.run = async function () {
   assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, workspace);
   await search();
   await guests();
+  await parcels();
   await market();
   writeFileSync(join(workspace, 'passed.txt'),
     'VS Code ' + vscode.version + ' passed hover, completion, diagnostics, definition, references, rename and file watching.',

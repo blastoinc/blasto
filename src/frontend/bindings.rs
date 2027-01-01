@@ -29,7 +29,7 @@ struct Index<'a> {
 
 // A name must be a slice of this exact string, even when the parser
 // consumed more tokens before deciding what the name meant.
-fn offset(source: &str, name: &str) -> Option<usize> {
+pub(super) fn offset(source: &str, name: &str) -> Option<usize> {
     let at = (name.as_ptr() as usize).checked_sub(source.as_ptr() as usize)?;
     (source.get(at..at.checked_add(name.len())?) == Some(name)).then_some(at)
 }

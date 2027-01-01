@@ -2490,6 +2490,90 @@ fn editor_follows_a_bound_method_to_its_trait() {
 }
 
 #[test]
+fn references_link_the_trait_to_its_implementations_and_calls() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///parcels.blasto";
+    let text = include_str!("../examples/parcel-rates.blasto").replace(
+        "    console.log(shippingFee(pickup, parcels));",
+        "    console.log(\"📦\"); console.log(Pickup.quote(pickup, parcels));",
+    );
+    open_program(&mut server, uri, &text);
+    let sites = [
+        "quote(weights: u32[]):",
+        "quote(item: Pickup",
+        "quote(item: Delivery",
+        "quote(weights);",
+        "quote(pickup, parcels)",
+    ];
+    let locations: Vec<_> = sites
+        .iter()
+        .map(|marker| {
+            let start = on(uri, &text, marker)["position"].clone();
+            let end =
+                json!({"line":start["line"],"character":start["character"].as_u64().unwrap()+5});
+            json!({"uri":uri,"range":{"start":start,"end":end}})
+        })
+        .collect();
+    for marker in sites {
+        let mut query = on(uri, &text, marker);
+        assert_eq!(
+            server.request(2, "textDocument/references", query.clone()),
+            json!(locations),
+            "{marker}"
+        );
+        query["context"]["includeDeclaration"] = json!(false);
+        assert_eq!(
+            server.request(3, "textDocument/references", query.clone()),
+            json!(locations[3..]),
+            "{marker}"
+        );
+        assert_eq!(
+            server.request(4, "textDocument/prepareRename", query),
+            Value::Null
+        );
+    }
+    // Selecting the qualifier still looks up just this dotted helper.
+    let pickup = on(uri, &text, "Pickup.quote(");
+    let found = server.request(5, "textDocument/references", pickup);
+    assert_eq!(found.as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn references_distinguish_trait_bounds_and_shadowed_receivers() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///quotes.blasto";
+    let text = r#"trait Shipping { quote(): u32; }
+trait Tax { quote(): u32; }
+function item.quote(): u32 { return 12; }
+function cost<T extends Shipping>(item: T): u32 {
+    if (true) {
+        const item: u32 = 1;
+        const cost = item.quote();
+    }
+    return item.quote();
+}
+function tax<T extends Tax>(item: T): u32 { return item.quote(); }
+function main(): void {}"#;
+    open_program(&mut server, uri, text);
+    for (marker, expected) in [
+        ("quote();\n}", [0, 8]),
+        ("quote(); }", [1, 10]),
+        ("quote();\n    }", [2, 6]),
+    ] {
+        let found = server.request(2, "textDocument/references", on(uri, text, marker));
+        let rows: Vec<_> = found
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|v| v["range"]["start"]["line"].as_u64().unwrap())
+            .collect();
+        assert_eq!(rows, expected, "{marker}");
+    }
+}
+
+#[test]
 fn editor_keeps_list_brackets_in_a_trait_result() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

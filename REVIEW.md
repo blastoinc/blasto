@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the shipping methods behind a quote
+
+In [parcel rates](examples/parcel-rates.blasto), Find References used to return nothing for `method.quote`. The [parser](src/frontend/traits.rs) now records each bound call with the method it selected. The [language server](src/lsp/references.rs) uses the interfaces that implement that trait to include direct calls. With declarations included, the example shows four names. They are the signature, two implementations and one call.
+
+The [editor tests](tests/lsp.rs) cover a direct call after an emoji, a hidden parameter and two traits that use the same name. The [VS Code check](tests/vscode-host.cjs) asks from each of the four sites. The search needs a file that the compiler can map. It lists possible targets even if a program uses just one. Trait methods remain private to the entry file and cannot be renamed through the editor.
+
 ## Recover from a stalled download in eight seating apps
 
 React and SolidJS still showed “Loading…” after nine seconds when a local server stopped before the headers or partway through the Wasm file. The [four shared starters](examples/frameworks/seating.js) and the [four additional apps](examples/web-more/README.md) now give the Wasm load eight seconds. If it times out, the slider stays disabled and the page shows **Could not load seating.** Reload to start again with four guests. The timer starts after any JavaScript imports. A background tab or compilation can delay the message.
