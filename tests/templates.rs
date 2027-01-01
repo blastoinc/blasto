@@ -16,7 +16,7 @@ fn embedded_projects_work_outside_the_checkout() {
     };
     let names = [
         "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte", "next",
-        "solid", "astro", "nuxt",
+        "solid", "astro", "nuxt", "angular",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -45,6 +45,7 @@ fn embedded_projects_work_outside_the_checkout() {
         ("solid", "Solid app", "src/App.tsx"),
         ("astro", "Astro app", "src/seating.ts"),
         ("nuxt", "Nuxt app", "app/app.vue"),
+        ("angular", "Angular app", "src/main.ts"),
         ("vue", "Vue app", "src/App.vue"),
         ("svelte", "Svelte app", "src/App.svelte"),
     ] {
@@ -73,6 +74,18 @@ fn embedded_projects_work_outside_the_checkout() {
                 &[".astro"],
             ),
             "nuxt" => ("nuxt.config.ts", None, &[".nuxt", ".output"]),
+            "angular" => {
+                for file in [
+                    "angular.json",
+                    "src/seating.ts",
+                    "src/live.js",
+                    "src/live-seating.js",
+                    "blasto/build.mjs",
+                ] {
+                    assert!(project.join(file).is_file(), "{file}");
+                }
+                ("vite.config.mjs", Some("index.html"), &[".angular"])
+            }
             _ => ("vite.config.mjs", Some("index.html"), &[]),
         };
         assert!(project.join(config).is_file());
@@ -94,7 +107,7 @@ fn embedded_projects_work_outside_the_checkout() {
         );
         assert_eq!(
             project.join("src/main.ts").exists(),
-            matches!(template, "vue" | "svelte")
+            matches!(template, "vue" | "svelte" | "angular")
         );
         assert_eq!(run(directory, &["run"]), "Two rows\n");
         let app = project.join(component);
