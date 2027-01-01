@@ -476,6 +476,8 @@ In the [browser example](examples/shopping/), add milk and bread, mark the milk 
 
 ### Pause on a price limit
 
+In the source preview after 0.8.0, [stop once in a loop](tools/debugger/README.md#stop-once-in-a-loop) with `tbreak`. Check that a matching stop clears the breakpoint before the prompt, a step with a false condition preserves it and a rejected edit leaves the previous breakpoint intact.
+
 The [native debugger](tools/debugger/README.md#stop-when-a-sale-goes-over-10) can skip the sale for 10 and pause at 15. Check strict and inclusive comparisons across zero and at both 64-bit limits. Check [unequal values](tools/debugger/README.md#stop-when-a-total-differs-from-10) for whole numbers, Booleans and [quoted text](tools/debugger/README.md#stop-for-a-drink-by-name). Skip mixed kinds. Preserve repeated spaces and reject malformed escapes without replacing a breakpoint. Keep [conditions](spec/examples/native-debugger.blastospec) limited to a visible name compared with one literal or [another visible name](tools/debugger/README.md#compare-guests-with-the-seats-left). Check both names before each visit. Compare output with a normal run.
 
 ### Language influences

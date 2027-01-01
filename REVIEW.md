@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Inspect the first matching ticket sale
+
+Use [a temporary breakpoint](tools/debugger/README.md#stop-once-in-a-loop) to inspect two guests and let the next sale finish. The [debugger](tools/debugger/pause.rs) checks the same conditions for both kinds of breakpoint. It removes a temporary one before the prompt only when the condition matches. Stepping can still pause on a line with a false condition.
+
+All five new [tests](tools/debugger/test.py) failed on the previous command loop. All 36 passed with the change. Across 56 calls, 42 pairs of regular and temporary breakpoints produced 448 regular stops and 16 first matches. The program printed the same output without the debugger. The [debugger rules](spec/examples/native-debugger.blastospec) still limit inspection to visible values in the current call of a small, trusted native program.
+
 ## Count orders before the next bakery shift
 
 The [bakery](examples/jobs/README.md#count-orders) could show the same next deadline for one ready order and sixteen. The [worker](examples/jobs/bakery.blasto) now uses one Redis read to count each saved order once. At the deadline an order moves from delayed to ready or from active to expired in the summary. Reading the counts leaves the order alone. Only a worker selecting an expired third attempt saves the failure.
