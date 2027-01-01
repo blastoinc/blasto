@@ -76,6 +76,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 | `vue` | [Edit a Vue planner](#start-a-vue-project) and check the component against the Blasto types. |
 | `svelte` | [Build a Svelte planner](#start-a-svelte-project) and change the seating rule while the app is open. |
 | `next` | [Start a Next.js project](#start-a-nextjs-project) that runs the same rule for a page and a JSON API. |
+| `solid` | [Start a SolidJS project](#start-a-solidjs-project) and check a TSX component against the Blasto rule. |
 | `browser` | Move the guest slider from four to five. The result changes from **One row** to **Two rows**. |
 | `api` | Change the price per cup and update the test. |
 | `worker` | Install the `wasm32-wasip1` Rust target. Follow the build command in `wrangler.toml` with a fresh output folder, then run `wrangler dev --local`. |
@@ -163,6 +164,25 @@ Expect four passing tests. Open the local address Next.js prints, enter **5** an
 In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save both changes. Reload the page and the API. Both should say **One row**. Fix compile errors and save again. Restart the server after changing the function signature.
 
 Stop the server with Ctrl+C. Run `blasto test`, `npm run build` and `npm start`. The [build script](../../templates/next/build.mjs) puts the Wasm and its loader together in `node_modules/@tour/seating`. Keep this folder with the server. Rebuild after reinstalling packages. The [starter guide](../../templates/next/README.md) covers invalid counts and a missing rule.
+
+### Start a SolidJS project
+
+**Source preview after 0.8.0.** Move the slider to five guests. The page shows **Two rows**. Change the rule to seat five in a row and SolidJS updates the answer without moving the slider.
+
+Use Node.js 22.12 or newer and npm. Run `cargo build --release --locked` and put the checkout’s `target/release` directory first on PATH. The first install needs registry access or a populated npm cache.
+
+```sh
+rustup target add wasm32-wasip1
+blasto create picnic --template solid
+cd picnic
+blasto test
+npm ci --ignore-scripts
+npm run dev
+```
+
+Expect four passing tests. Open the local address Vite prints and select five guests. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save both edits together. The answer changes to **One row**. A signature change can reload the page.
+
+Stop the server with Ctrl+C and run `blasto test` and `npm run build`. The [build](../../templates/solid/vite.config.mjs) generates `src/main.d.blasto.ts` before TypeScript checks [the component](../../templates/solid/App.tsx). Calling `kit.seating("five")` should fail because the rule expects a number. Keep the JavaScript and Wasm files together in `dist`. Try `npm run preview` to see the result locally.
 
 ## Format a file and check its layout
 

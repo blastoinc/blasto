@@ -2,6 +2,8 @@
 
 Move the slider from four guests to five. The page changes from **One row** to **Two rows**. All four apps call the same [Blasto rule](../browser/client/rows.blasto) in the browser.
 
+For a standalone TypeScript app, try [`blasto create picnic --template solid`](../../docs/language/cli.md#start-a-solidjs-project) with a compiler built from source after 0.8.0. The [SolidJS starter](../../templates/solid/README.md) includes its own Vite plugin and lockfile.
+
 ## Start an app
 
 **Source preview after 0.8.0.** Use Node.js 24.15 or later in the 24.x series, npm and a Rust toolchain. From the repository root, build the compiler and install the pinned packages in this folder.

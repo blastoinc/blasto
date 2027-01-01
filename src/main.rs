@@ -903,6 +903,10 @@ const STARTERS: &[(&str, &str)] = &[
         include_str!("../templates/browser/src/main.blasto"),
     ),
     ("next", include_str!("../templates/browser/src/main.blasto")),
+    (
+        "solid",
+        include_str!("../templates/browser/src/main.blasto"),
+    ),
 ];
 
 const NEXT_FILES: &[(&str, &str)] = &[
@@ -977,6 +981,28 @@ const REACT_FILES: &[(&str, &str)] = &[
     ("index.html", include_str!("../templates/react/index.html")),
     ("src/App.tsx", include_str!("../templates/react/App.tsx")),
     ("blasto/react.mjs", include_str!("../tools/react/vite.mjs")),
+];
+
+const SOLID_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/solid/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/solid/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/solid/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/solid/tsconfig.json"),
+    ),
+    (
+        "vite.config.mjs",
+        include_str!("../templates/solid/vite.config.mjs"),
+    ),
+    ("index.html", include_str!("../templates/react/index.html")),
+    ("src/App.tsx", include_str!("../templates/solid/App.tsx")),
 ];
 
 const VUE_FILES: &[(&str, &str)] = &[
@@ -1089,7 +1115,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let ignored = match template {
         Some("browser") => "/target/\n/public/kit/\n",
         Some("next") => "/target/\n/node_modules/\n/.next/\n/.build-*/\n",
-        Some("react" | "vue" | "svelte") => {
+        Some("react" | "vue" | "svelte" | "solid") => {
             "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n"
         }
         _ => "/target/\n",
@@ -1100,6 +1126,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
         .map_err(|e| e.to_string())?;
     let framework = match template {
         Some("react") => Some((VITE_FILES, REACT_FILES)),
+        Some("solid") => Some((VITE_FILES, SOLID_FILES)),
         Some("vue") => Some((VITE_FILES, VUE_FILES)),
         Some("svelte") => Some((VITE_FILES, SVELTE_FILES)),
         Some("next") => Some((&[][..], NEXT_FILES)),
