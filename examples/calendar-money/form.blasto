@@ -1,0 +1,38 @@
+import { Moment, addMinutes, momentText } from "./calendar.blasto";
+import { readMoment } from "./fields.blasto";
+
+export interface Pickup {
+    ready: string;
+    error: string;
+}
+
+/// The shop packs each order in 35 minutes.
+export function pickupTime(day: string, clock: string): Pickup {
+    match (readMoment(day, clock)) {
+        Result.Err(reason) => { return { ready: "", error: reason }; }
+        Result.Ok(start) => {
+            match (addMinutes(start, 35)) {
+                Result.Err(reason) => { return { ready: "", error: reason }; }
+                Result.Ok(end) => { return { ready: momentText(end), error: "" }; }
+            }
+        }
+    }
+}
+
+test(pickupTime("2028-02-29", "23:45").ready === "2028-03-01 00:20");
+test(pickupTime("2028-02-29", "00:00").ready === "2028-02-29 00:35");
+test(pickupTime("2027-02-29", "00:00").error === "Invalid date.");
+test(pickupTime("2028-2-29", "00:00").error === "Invalid date.");
+test(pickupTime("2028-02-29", "1:05").error === "Invalid time.");
+test(pickupTime("2028-02-29", "00:60").error === "Invalid time.");
+test(pickupTime("9999-12-31", "23:25").error === "Date out of range.");
+
+function main(day: string, clock: string): void {
+    const pickup = pickupTime(day, clock);
+    match (pickup.error) {
+        "" => { console.log(pickup.ready); }
+        "Invalid date." => { fail("Invalid date."); }
+        "Invalid time." => { fail("Invalid time."); }
+        _ => { fail("Date out of range."); }
+    }
+}

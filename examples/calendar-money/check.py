@@ -123,7 +123,25 @@ def waits():
             yield arguments, {"minutes": "", "error": "Invalid date or time."}
 
 
-def check_example(folder, name, function, field, cases):
+def form_times():
+    for start, _ in orders():
+        day, clock = start.isoformat(' ', timespec='minutes').split()
+        ready = start + timedelta(minutes=35)
+        yield [day, clock], {"ready": ready.isoformat(' ', timespec='minutes'), "error": ""}
+
+    for day in [
+        "", "0000-01-01", "1900-02-29", "2028-04-31", "2028-00-01", "2028-01-00",
+        "2028-13-01", "10000-01-01", "2028-2-29", "2028/02/29", "2028-02-29 ",
+        "2028-02-+1", "20٢8-02-29", "2028-aa-29",
+    ]:
+        yield [day, "00:00"], {"ready": "", "error": "Invalid date."}
+    for clock in ["", "0:30", "12.30", "24:00", "23:60", "09:00:00", "12:30Z", " 1:10", "+1:10", "09:１0"]:
+        yield ["2028-02-29", clock], {"ready": "", "error": "Invalid time."}
+    yield ["", ""], {"ready": "", "error": "Invalid date."}
+    yield ["9999-12-31", "23:25"], {"ready": "", "error": "Date out of range."}
+
+
+def check_example(folder, name, function, field, cases, script):
     source = HERE / f"{name}.blasto"
     compile_with("check", source)
     cases = list(cases)
@@ -141,7 +159,6 @@ def check_example(folder, name, function, field, cases):
     print(f"Both commands matched {len(cases)} {name} results and errors.")
     kit = folder / (name + "-browser")
     compile_with("build", source, "--release", "--emit=browser", "--function", function, "-o", kit)
-    script = "check-shares.mjs" if name == "split" else "check-waits.mjs"
     subprocess.run(["node", HERE / script, kit], input=json.dumps(cases),
                    text=True, check=True, timeout=60)
 
@@ -149,8 +166,9 @@ def check_example(folder, name, function, field, cases):
 def main():
     check_tests()
     with tempfile.TemporaryDirectory(prefix="apple-shop-") as directory:
-        check_example(Path(directory), "split", "receipt", "text", splits())
-        check_example(Path(directory), "wait", "pickupWait", "minutes", waits())
+        check_example(Path(directory), "form", "pickupTime", "ready", form_times(), "check-form.mjs")
+        check_example(Path(directory), "split", "receipt", "text", splits(), "check-shares.mjs")
+        check_example(Path(directory), "wait", "pickupWait", "minutes", waits(), "check-waits.mjs")
         native = Path(directory) / ("shop.exe" if os.name == "nt" else "shop")
         wasm = Path(directory) / "shop.wasm"
         build = ("build", HERE / "main.blasto", "--release")

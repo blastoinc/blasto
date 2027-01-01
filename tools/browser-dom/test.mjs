@@ -29,9 +29,25 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   for (const file of ['index.mjs', 'main.mjs', 'kit/blasto.mjs', 'kit/program.wasm']) {
     files.set('/' + file, readFileSync(join(dir, file)))
   }
+  // Build the pickup page against its own generated declarations.
+  const shop = join(dir, 'shop')
+  const calendar = '../../examples/calendar-money'
+  execFileSync(compiler, ['build', calendar + '/form.blasto', '--emit=browser', '--release',
+    '--function', 'pickupTime', '-o', join(shop, 'kit')], { stdio: 'inherit' })
+  copyFileSync(calendar + '/form.mts', join(shop, 'form.mts'))
+  copyFileSync('index.d.mts', join(shop, 'index.d.mts'))
+  execFileSync(process.execPath, [
+    'node_modules/typescript/bin/tsc', '--strict', '--target', 'es2022', '--module', 'nodenext',
+    join(shop, 'form.mts'),
+  ], { stdio: 'inherit' })
+  files.set('/shop/', readFileSync(calendar + '/form.html'))
+  files.set('/shop/index.mjs', files.get('/index.mjs'))
+  for (const file of ['form.mjs', 'kit/blasto.mjs', 'kit/program.wasm']) {
+    files.set('/shop/' + file, readFileSync(join(shop, file)))
+  }
   const server = createServer(({ url }, response) => {
     if (!files.has(url)) return response.writeHead(404).end()
-    const type = url === '/' ? 'text/html' : url.endsWith('.wasm') ? 'application/wasm' : 'text/javascript'
+    const type = url.endsWith('/') ? 'text/html' : url.endsWith('.wasm') ? 'application/wasm' : 'text/javascript'
     response.writeHead(200, { 'Content-Type': type }).end(files.get(url))
   })
   server.listen(0, '127.0.0.1')
@@ -56,7 +72,33 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     assert.equal(await result.textContent(), text)
   }
 
-  await page.goto('http://127.0.0.1:' + server.address().port)
+  const origin = 'http://127.0.0.1:' + server.address().port
+  await page.goto(origin + '/shop/')
+  const pickup = page.locator('#pickup')
+  const clock = page.getByLabel('Order time')
+  const orderDate = page.getByLabel('Order date')
+  await pickup.filter({ hasText: 'Pickup 2028-03-01 00:20' }).waitFor()
+  await clock.fill('23:24')
+  assert.equal(await pickup.textContent(), 'Pickup 2028-02-29 23:59')
+  await orderDate.fill('9999-12-31')
+  await clock.fill('23:25')
+  assert.equal(await pickup.textContent(), 'Date out of range.')
+  await clock.evaluate(input => {
+    input.required = false
+    input.step = '1'
+    input.value = '00:01:30'
+    input.dispatchEvent(new Event('input'))
+  })
+  assert.equal(await pickup.textContent(), 'Invalid time.')
+  await clock.fill('')
+  assert.equal(await pickup.textContent(), 'Choose a date and time.')
+  await orderDate.fill('1900-02-28')
+  await clock.fill('23:45')
+  assert.equal(await pickup.textContent(), 'Pickup 1900-03-01 00:20')
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await pickup.filter({ hasText: 'Pickup 2028-03-01 00:20' }).waitFor()
+
+  await page.goto(origin)
   await expect('Mia needs one row')
   const day = page.getByLabel('Tour date in 2028')
   const entrance = page.locator('#entrance')
@@ -374,6 +416,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'checked', id: 'guests' }] },
       { inputs: [{ kind: 'bigint', id: 'guests' }] },
       { inputs: [{ kind: 'date', id: 'name' }] },
+      { inputs: [{ kind: 'time', id: 'day' }] },
       { inputs: [{ kind: 'radio', id: 'guide' }] },
       { inputs: [{ kind: 'number', id: 'missing' }] },
     ]) {
@@ -388,7 +431,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    ...Array(9).fill('TypeError'),
+    ...Array(10).fill('TypeError'),
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
@@ -398,5 +441,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await meeting.textContent(), 'Could not load the meeting time.')
   assert.equal(await entrance.textContent(), 'Could not load the gate.')
   assert.equal(await next.textContent(), 'Could not load ticket numbers.')
+  await page.goto(origin + '/shop/')
+  await pickup.filter({ hasText: 'Could not load pickup times.' }).waitFor()
   assert.deepEqual(errors, [])
 })

@@ -36,6 +36,10 @@ bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
 
 const stops = { kind: 'selected', id: 'stops' } as const
 const day = { kind: 'date', id: 'day' } as const
+const clock = { kind: 'time', id: 'clock' } as const
+bindOutput({ ...options, calculate: (day: string, time: string) => day + time, inputs: [day, clock] })
+// @ts-expect-error Time inputs supply text even when the control shows a numeric hour.
+bindOutput({ ...options, calculate: (n: number) => n, inputs: [clock] })
 bindOutput({ ...options, calculate: api.gate, inputs: [day] })
 // @ts-expect-error A calendar date supplies a string, not a timestamp.
 bindOutput({ ...options, calculate: (n: number) => n, inputs: [day] })

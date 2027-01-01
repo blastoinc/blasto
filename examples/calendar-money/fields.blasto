@@ -1,0 +1,71 @@
+import { CalendarDate, ClockTime, Moment, validDate, validTime } from "./calendar.blasto";
+
+/// Read a calendar day in YYYY-MM-DD form.
+export function readDate(text: string): Result<CalendarDate, string> {
+    if (text.length !== 10 || text.slice(4, 5) !== "-" || text.slice(7, 8) !== "-") {
+        return Result.Err("Invalid date.");
+    }
+    let year: u16 = 0;
+    if (const value = u16(text.slice(0, 4))) {
+        year = value;
+    } else {
+        return Result.Err("Invalid date.");
+    }
+    let month: u8 = 0;
+    if (const value = u8(text.slice(5, 7))) {
+        month = value;
+    } else {
+        return Result.Err("Invalid date.");
+    }
+    let day: u8 = 0;
+    if (const value = u8(text.slice(8, 10))) {
+        day = value;
+    } else {
+        return Result.Err("Invalid date.");
+    }
+    const date: CalendarDate = { year: year, month: month, day: day };
+    if (!validDate(date)) {
+        return Result.Err("Invalid date.");
+    }
+    return Result.Ok(date);
+}
+
+/// Read a 24-hour clock in HH:MM form.
+export function readTime(text: string): Result<ClockTime, string> {
+    if (text.length !== 5 || text.slice(2, 3) !== ":") {
+        return Result.Err("Invalid time.");
+    }
+    let hour: u8 = 0;
+    if (const value = u8(text.slice(0, 2))) {
+        hour = value;
+    } else {
+        return Result.Err("Invalid time.");
+    }
+    let minute: u8 = 0;
+    if (const value = u8(text.slice(3, 5))) {
+        minute = value;
+    } else {
+        return Result.Err("Invalid time.");
+    }
+    const time: ClockTime = { hour: hour, minute: minute };
+    if (!validTime(time)) {
+        return Result.Err("Invalid time.");
+    }
+    return Result.Ok(time);
+}
+
+/// Combine two form fields on the same fixed calendar.
+export function readMoment(day: string, clock: string): Result<Moment, string> {
+    match (readDate(day)) {
+        Result.Err(reason) => { return Result.Err(reason); }
+        Result.Ok(date) => {
+            match (readTime(clock)) {
+                Result.Err(reason) => { return Result.Err(reason); }
+                Result.Ok(time) => {
+                    const moment: Moment = { date: date, time: time };
+                    return Result.Ok(moment);
+                }
+            }
+        }
+    }
+}
