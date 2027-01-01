@@ -63,6 +63,8 @@ With a server built from source after 0.8.0, open [the guest list](../../example
 
 Now place the cursor on the second `count` in `count = count + 1;`. Press F12 to jump to `let count = 0;`. Shift+F12 finds the local counter's reads and writes. Press F2 and change the counter to `total`. You should see four edits. The helper and its calls keep their names. In [the waiting list](../../examples/waiting-list.blasto), try the same commands on each `guest`. The two successful reads and the loop each introduce a different guest.
 
+In [the menu](../../examples/job_067.blasto), press F2 on `sides` in `main` and try `extras`. The list and three calls change. The input of `menu` keeps its name because the page reads it in a template loop.
+
 Open each app’s entry file to find references to an exported function. The search follows its imports, including closed files. It uses unsaved edits and skips projects it cannot map. Rename works on local `let` and `const` statements and plain private helpers in entry files. Review the [editor limits](../../docs/language/cli.md#see-errors-as-you-type) and run your tests after applying an edit.
 
 ## How it works

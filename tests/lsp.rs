@@ -4489,3 +4489,77 @@ fn local_rename_refuses_invalid_names_conflicts_and_html_templates() {
     open_program(&mut server, uri, text);
     check_local(&mut server, uri, text, "fee", &["fee =", "fee);"], true);
 }
+
+#[test]
+fn template_rename_protects_only_the_inputs_used_by_the_page() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/packing.blasto";
+    let text = include_str!("../examples/job_021.blasto");
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "subtotal",
+        &["subtotal =", "subtotal;", "subtotal}¢"],
+        true,
+    );
+    check_local(&mut server, uri, text, "hasItems", &["hasItems ="], false);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "lines",
+        &["lines:", "lines.push"],
+        false,
+    );
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "totalCents",
+        &["totalCents =", "totalCents +="],
+        false,
+    );
+}
+
+#[test]
+fn template_rename_separates_shadowed_names_and_checks_the_edited_scope() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/menu.blasto";
+    let text = r#"function main(): void {
+    const item = "Tea";
+    const names = ["Sam"];
+    console.log(item, html.template("{% for item in names %}{{ item }}{% endfor %}"));
+    if (true) {
+        const item = "Soup";
+        console.log(html.template("<p>{{ item }}</p>"));
+    }
+}"#;
+    open_program(&mut server, uri, text);
+    check_local(
+        &mut server,
+        uri,
+        text,
+        "item",
+        &["item = \"Tea", "item,"],
+        true,
+    );
+    check_local(&mut server, uri, text, "item", &["item = \"Soup"], false);
+
+    // A draft can mention a missing input. Do not silently bind it by renaming a local.
+    let uri = "file:///C:/shop/draft.blasto";
+    let text = r#"function main(): void {
+    const cost = 3;
+    console.log(cost, html.template("<p>{{ price }}</p>"));
+}"#;
+    open_program(&mut server, uri, text);
+    let mut query = on(uri, text, "cost =");
+    query["newName"] = json!("price");
+    server.send(json!({"jsonrpc":"2.0","id":8,"method":"textDocument/rename","params":query}));
+    let reply = server.receive();
+    assert_eq!(reply["error"]["code"], -32803, "{reply}");
+    assert!(reply.get("result").is_none());
+}
