@@ -102,7 +102,7 @@ impl<'a> Parser<'a> {
     // Accept owned and borrowed lists without converting bytes to u8[].
     pub(super) fn list_argument(&self, value: String) -> String {
         if self.uses.nested && self.owned {
-            format!("BlastoListArgument::list_argument(&({value}))")
+            format!("blasto_list_argument({value}).blasto_view()")
         } else {
             value
         }
