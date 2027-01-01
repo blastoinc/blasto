@@ -97,14 +97,17 @@ export async function openStudio(path: string, port = 0) {
   const address = server.address()
   if (!address || typeof address === 'string') throw new Error('Expected a local TCP port.')
   host = '127.0.0.1:' + address.port
+  let closing: Promise<void> | undefined
+  async function stop() {
+    const stopped = once(server, 'close')
+    server.close()
+    await stopped
+    await pool.close()
+  }
   return {
     url: 'http://' + host,
-    async close() {
-      if (!server.listening) return
-      const stopped = once(server, 'close')
-      server.close()
-      await stopped
-      await pool.close()
+    close() {
+      return closing ??= stop()
     },
   }
 }

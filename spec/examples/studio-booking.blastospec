@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 15,
+  "revision": 16,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -27,6 +27,7 @@
     { "id": "retry", "rule": "After a lost reply, offer Retry confirmation only after a schedule read shows the same slot, guest and group size saved. Send the original key and details only on request. Choosing a time, changing guest, a confirmation or a conflict discards the retry.", "severity": "must" },
     { "id": "reload", "rule": "When the browser allows history updates, preserve a pending request on the submitting page's history entry across reloads and failed schedule reads. A fresh visit has no pending request. Never submit a request on reload. If history writes are blocked, allow retry in memory.", "severity": "must" },
     { "id": "choice", "rule": "The page starts with no selected time. Enable Reserve table and Group size only after the guest chooses an open time. A refresh keeps a choice and group size if the time is still open. After a submission, a failed schedule read or a refresh that finds the chosen time taken, require a new choice. Never select another time automatically.", "severity": "must" },
+    { "id": "shutdown", "rule": "On normal pool close, refuse new and waiting jobs as unavailable and let each active connection finish its job. All close callers wait for both workers to exit, including callers closing the HTTP server. An exit before ready fails startup. A worker that exits without replying leaves its job unavailable. An unexpected exit stops the pool. Never replay an interrupted write automatically.", "severity": "must" },
     { "id": "pool", "rule": "Use two worker connections and at most eight waiting operations. Reject excess work with 503.", "severity": "must" },
     { "id": "keys", "rule": "Before committing migrations and starting the pool, require bookings.slot as the sole booking primary key and receipts.confirmation as the integer rowid primary key. Require separate, nonpartial unique keys on receipts.requestId and receipts.slot and a single-column foreign key from receipts.slot to bookings.slot. Require binary comparison on single-column unique indexes for requestId. Look up request IDs with binary comparison so Maya and maya can recover their own receipts.", "severity": "must" },
     { "id": "columns", "rule": "At each startup, check bookings and receipts against the worker's table definitions before committing migrations and opening the pool. Require a single STRICT table of each name in the main database with exactly the declared writable, non-null INTEGER and TEXT columns in any order. Accept an INTEGER PRIMARY KEY. Stop on a mismatch even when the migration history matches.", "severity": "must" },
