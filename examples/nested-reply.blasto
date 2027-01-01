@@ -1,0 +1,21 @@
+/// Tell a full table from a missing reply.
+function remaining(reply: Result<Option<u32>, string>): string {
+    return match (reply) {
+        Result.Ok(Option.Some(left)) if (left === 0) => "Full",
+        Result.Ok(Option.Some(left)) => `${left} seats left`,
+        Result.Ok(Option.None) => "No reply",
+        Result.Err(reason) => reason,
+    };
+}
+
+test(remaining(Result.Ok(Option.Some(0))) === "Full");
+test(remaining(Result.Ok(Option.Some(3))) === "3 seats left");
+test(remaining(Result.Ok(Option.None)) === "No reply");
+test(remaining(Result.Err("Closed")) === "Closed");
+
+function main(): void {
+    console.log(remaining(Result.Ok(Option.Some(0))));
+    console.log(remaining(Result.Ok(Option.Some(3))));
+    console.log(remaining(Result.Ok(Option.None)));
+    console.log(remaining(Result.Err("Closed")));
+}

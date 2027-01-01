@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Tell zero seats from a missing answer
+
+The [reservation reply](examples/nested-reply.blasto) now matches `Result.Ok(Option.Some(left))` directly. The [parser](src/frontend/enums.rs) tracks inner cases separately for each outer variant. When a guard can fail, both levels of coverage go back to their previous state. The [editor check](tests/lsp.rs) follows the binding into the guard and result and keeps the outer record for the next arm.
+
+The [syntax cases](verification/syntax/v2.json) cover a reservation expression and imported enums in a statement on native and WASI. The [compiler tests](tests/phase0_types.rs) check duplicates, missing cases, skips and fallbacks. The [guide](docs/language/types.md#read-a-choice-inside-another-choice) limits nesting to one inner variant in a single outer value. For more levels, match the bound value separately.
+
 ## Keep the tea menu open during a database restart
 
 The [tea route](examples/tea-price/menu.blasto) gives separate answers for an unavailable menu, no tea, free tea and a bad price. It reads up to two rows to catch duplicate prices. Ten Blasto tests cover the price and fallback rules. The [HTTP check](examples/tea-price/test.mjs) used a temporary SQLite file for 12 replies, including recovery after the menu table disappeared.

@@ -736,7 +736,13 @@ fn possible_binding(words: &[Token<'_>], i: usize) -> bool {
     let Some(close) = boundary(&words[i + 1..], &[]) else {
         return false;
     };
-    let end = i + 1 + close;
+    let mut end = i + 1 + close;
+    // In Result.Ok(Option.Some(item)), the arm follows the outer
+    // parenthesis. A nested binding still shadows an earlier record.
+    let outer = end + 1 + usize::from(at(end + 1) == ",");
+    if at(end) == ")" && at(outer) == ")" {
+        end = outer;
+    }
     // Statement arms may omit the comma between two blocks. A binding
     // ends at its own closing brace even when the next arm has no comma.
     let arrow = if at(end + 1) == "if" && at(end + 2) == "(" {
