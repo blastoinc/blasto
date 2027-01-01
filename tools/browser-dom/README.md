@@ -16,12 +16,29 @@ cd tools/browser-dom
 npm ci --ignore-scripts
 mkdir public
 cp index.mjs index.d.mts example/main.mts example/index.html public/
-blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary --function meet -o public/kit
+blasto build example/booking.blasto --emit=browser --release --function booking --function itinerary --function meet --function nextTicket -o public/kit
 npx tsc --strict --target es2022 --module nodenext public/main.mts
 python3 -m http.server 4173 --bind 127.0.0.1 --directory public
 ```
 
 Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to see **Enter a name and 1 to 7 guests.** Choose **Start over** to restore Mia, four guests and no guide. The answer returns to **Mia needs one row** or **1 row** on a narrow screen. Only the HTML, JavaScript and Wasm files are needed at runtime. Serve trusted builds on the same origin and keep secrets and final booking decisions on the server.
+
+## Keep every digit of a ticket number
+
+The next ticket after **41** is **42**. Change **Last ticket number** to **42** and the [ticket helper](example/booking.blasto) shows **43**. The same calculation keeps every digit when the ticket number grows too long for an ordinary JavaScript number.
+
+Use a text input such as `<input id="ticket" type="text" inputmode="numeric">` with the `bigint` binding. It passes the digits directly to `BigInt` for a [64-bit argument](../../docs/language/cli.md#check-browser-calls-with-typescript).
+
+```ts
+bindOutput({
+  calculate: tour.nextTicket,
+  inputs: [{ kind: 'bigint', id: 'ticket' }],
+  output: 'next',
+  invalid: 'Check the last ticket number.',
+})
+```
+
+Enter 1 to 20 digits from 0 to 9. Leading zeros count toward the limit. An optional minus sign works for signed values. Spaces, a plus sign, fractions and exponents show the error without calling the helper. The generated module checks the range for `i64` or `u64`. This tour uses `u64`, so the last ticket must be nonnegative and leave room for one more ticket.
 
 ## Choose a departure
 
@@ -80,6 +97,7 @@ const binding = bindOutput({
 | `radio` | Named group of radio buttons | String |
 | `selected` | Multiple selection menu | List of strings |
 | `number` | Number or range input | Number |
+| `bigint` | Text input with decimal digits | BigInt |
 | `checked` | Checkbox | Boolean |
 | `media` | `matchMedia(query)` | Boolean |
 
@@ -87,7 +105,7 @@ TypeScript checks the number and kinds of inputs against the function signature.
 
 The adapter also listens to the forms that own the controls and output when you bind them. A reset button or `form.reset()` schedules one new calculation after the browser restores the defaults. Cancelling the reset with `preventDefault()` skips that calculation. Call `binding.dispose()` before removing controls or moving them to another form. Bind again after a move.
 
-The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records, other list types or bigint inputs, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
+The adapter puts strings, finite numbers, booleans and bigints in the output as plain text. For records or other list types, use a typed wrapper to convert the arguments or select one value to display. Empty number fields and failed browser validity checks show `invalid`. The compiled module still checks integer ranges. A thrown error or rejected calculation also shows `invalid`. Handle initial loading errors separately as in the example.
 
 A short calculation can run directly on the page. For slow work, use a [worker method](../browser-worker/README.md#typescript) that returns a promise. Set `pending` to replace the default **Loading…**. Only the latest request may update the output. Disposal ignores later replies and removes listeners. Work already started continues until the worker finishes or its owner stops it.
 

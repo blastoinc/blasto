@@ -14,7 +14,8 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   const compiler = process.env.BLASTO || 'blasto'
   execFileSync(compiler, ['test', 'example/booking.blasto'], { stdio: 'inherit' })
   execFileSync(compiler, ['build', 'example/booking.blasto', '--emit=browser', '--release',
-    '--function', 'booking', '--function', 'itinerary', '--function', 'meet', '-o', join(dir, 'kit')], { stdio: 'inherit' })
+    '--function', 'booking', '--function', 'itinerary', '--function', 'meet',
+    '--function', 'nextTicket', '-o', join(dir, 'kit')], { stdio: 'inherit' })
   for (const file of ['index.mjs', 'index.d.mts', 'typecheck.mts']) {
     copyFileSync(file, join(dir, file))
   }
@@ -56,6 +57,18 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
 
   await page.goto('http://127.0.0.1:' + server.address().port)
   await expect('Mia needs one row')
+  const ticket = page.getByLabel('Last ticket number')
+  const next = page.locator('#next')
+  assert.equal(await next.textContent(), '42')
+  // Reject a negative ticket, a next ticket that would overflow and a value outside u64.
+  for (const input of ['', '1.5', '1e2', '0x10', ' 7', '-1', '18446744073709551615', '18446744073709551616']) {
+    await ticket.fill(input)
+    assert.equal(await next.textContent(), 'Check the last ticket number.')
+  }
+  await ticket.fill('18446744073709551614')
+  assert.equal(await next.textContent(), '18446744073709551615')
+  await ticket.fill('9007199254740993')
+  assert.equal(await next.textContent(), '9007199254740994')
   const meeting = page.locator('#meeting')
   assert.equal(await meeting.textContent(), 'Meet at 8:45')
   await page.getByLabel('11:00 am').check()
@@ -101,6 +114,43 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await page.getByLabel('Include a guide').isChecked(), false)
   await expect('Mia needs one row')
   assert.equal(await meeting.textContent(), 'Meet at 8:45')
+  assert.equal(await next.textContent(), '42')
+
+  const integers = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const input = document.createElement('input')
+    input.id = 'amount'
+    const output = document.createElement('output')
+    output.id = 'balance'
+    document.body.append(input, output)
+    const calls = []
+    let finish
+    const binding = bindOutput({
+      inputs: [{ kind: 'bigint', id: 'amount' }], output: 'balance', invalid: 'Invalid',
+      calculate(value) {
+        calls.push([typeof value, String(value)])
+        if (value === 0n) return new Promise(resolve => { finish = resolve })
+        return value
+      },
+    })
+    const values = []
+    for (const text of ['-9223372036854775808', '000', '+2', '7 ', '000000000000000000001']) {
+      input.value = text
+      input.dispatchEvent(new Event('input'))
+      values.push(output.value)
+    }
+    finish(3n)
+    await Promise.resolve()
+    values.push(output.value)
+    binding.dispose()
+    input.remove()
+    output.remove()
+    return { values, calls }
+  })
+  assert.deepEqual(integers, {
+    values: ['-9223372036854775808', 'Loading…', 'Invalid', 'Invalid', 'Invalid', 'Invalid'],
+    calls: [['bigint', '-9223372036854775808'], ['bigint', '0']],
+  })
 
   const departures = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')
@@ -280,6 +330,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'selected', id: 'city' }] },
       { inputs: [{ kind: 'select', id: 'stops' }] },
       { inputs: [{ kind: 'checked', id: 'guests' }] },
+      { inputs: [{ kind: 'bigint', id: 'guests' }] },
       { inputs: [{ kind: 'radio', id: 'guide' }] },
       { inputs: [{ kind: 'number', id: 'missing' }] },
     ]) {
@@ -294,7 +345,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError', 'TypeError',
+    ...Array(8).fill('TypeError'),
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
@@ -302,5 +353,6 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await route.textContent(), 'Could not load stops.')
   await page.getByRole('button', { name: 'Start over' }).click()
   assert.equal(await meeting.textContent(), 'Could not load the meeting time.')
+  assert.equal(await next.textContent(), 'Could not load ticket numbers.')
   assert.deepEqual(errors, [])
 })

@@ -10,6 +10,16 @@ function source({ kind, id, query }) {
   if (kind === 'number' && input && ['number', 'range'].includes(target.type)) {
     return { target, event: 'input', read: () => target.valueAsNumber }
   }
+  if (kind === 'bigint' && input && target.type === 'text') {
+    return {
+      target, event: 'input',
+      read() {
+        // Read the digits directly. A Number can round before BigInt sees it.
+        const digits = target.value
+        return /^-?[0-9]{1,20}$/.test(digits) ? BigInt(digits) : undefined
+      },
+    }
+  }
   if (kind === 'text' && ((input && target.type === 'text') || target instanceof HTMLTextAreaElement)) {
     return { target, event: 'input', read: () => target.value }
   }

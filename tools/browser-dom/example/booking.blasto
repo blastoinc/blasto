@@ -31,6 +31,14 @@ test(meet("9:00") === "Meet at 8:45");
 test(meet("11:00") === "Meet at 10:45");
 test(meet("12:00") === "Choose a departure.");
 
+/// Find the next ticket number without rounding a long sequence.
+export function nextTicket(last: u64): u64 {
+    return last + 1;
+}
+
+test(nextTicket(41) === 42);
+test(nextTicket(9007199254740993) === 9007199254740994);
+
 function main(): void {
     console.log(booking("Mia", 4, true, false));
 }

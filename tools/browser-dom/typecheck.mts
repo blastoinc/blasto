@@ -22,6 +22,15 @@ bindOutput({ ...options, calculate: api.booking, inputs: [name, guide, guide, na
 bindOutput({ ...options, calculate: api.booking, inputs: [name, guests, guide] })
 // @ts-expect-error a number input does not provide a 64-bit BigInt
 bindOutput({ ...options, calculate: (n: bigint) => n, inputs: [guests] })
+const ticket = { kind: 'bigint', id: 'ticket' } as const
+bindOutput({ ...options, calculate: api.nextTicket, inputs: [ticket] })
+bindOutput({ ...options, calculate: async (n: bigint) => n + 1n, inputs: [ticket] })
+// @ts-expect-error a text binding supplies a string
+bindOutput({ ...options, calculate: api.nextTicket, inputs: [name] })
+// @ts-expect-error a number binding can round a large ticket number
+bindOutput({ ...options, calculate: api.nextTicket, inputs: [guests] })
+// @ts-expect-error the guest count takes a number
+bindOutput({ ...options, calculate: api.booking, inputs: [name, ticket, guide, narrow] })
 // @ts-expect-error choose a scalar to display before returning from the calculation
 bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
 
