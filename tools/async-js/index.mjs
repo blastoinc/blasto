@@ -56,7 +56,7 @@ async function consume({ signal, open, review, update }, tokens) {
       const source = await open(signal)
       // Web streams can also be async iterables. Keep their reader lock and
       // cancellation behavior, including when a pending read never finishes.
-      const web = !tokens && typeof source.getReader === 'function'
+      const web = typeof source.getReader === 'function'
       const stream = web ? source : iteratorReader(source)
       if (signal.aborted) cancel(stream)
       else reader = web ? stream.getReader() : stream

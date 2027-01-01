@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop a reply while waiting for the next word
+
+The [tea card](tools/async-js/README.md#stop-a-web-stream-of-strings) accepts a web stream of strings. In Node, aborting a pending read through the async iterator left the stream locked. The [adapter](tools/async-js/index.mjs) now uses the web reader for both strings and bytes so it can cancel that read and release the lock. A plain async iterable still needs help from its source to interrupt a pending read.
+
+The [tests](tools/async-js/test.mjs) compare the finished card and each draft, check cancellation in Node and three browser engines and apply the [same limits](spec/examples/stream-reply.blastospec) to both kinds of input. Each string must contain complete Unicode characters.
+
 ## Report a pause in a sensor reading
 
 The [Linux reader](examples/iot-monitor/README.md#notice-a-quiet-sensor) can report a gap once while it waits for a byte. After a pause between `T=3` and `0`, the completed line still triggers the 30°C warning. The [reader](examples/iot-monitor/monitor.c) uses a monotonic clock. An idle event carries no warning state. Byte traffic alone cannot show that a sensor is healthy.

@@ -123,6 +123,32 @@ requesting more. On cancellation, rejection or failure it calls the
 iterator’s `return()` method if present. The host may still need time to
 finish pending work. Cleanup errors do not replace the original result.
 
+## Stop a web stream of strings
+
+When a package gives you a `ReadableStream<string>`, return it from
+`open` directly or through a promise. Try replacing the generator in
+the previous example with this method.
+
+```ts
+open() {
+  return new ReadableStream<string>({
+    start(controller) {
+      controller.enqueue('Hot ')
+      controller.enqueue('tea.')
+      controller.close()
+    },
+  })
+},
+```
+
+The [TypeScript example](consumer.mts) produces the same two drafts and
+finished card. Supply an unlocked stream of complete Unicode strings.
+The adapter holds a reader while displaying drafts. Calling
+`controller.abort()` on the **AbortController** cancels a pending read
+and releases the lock even if the source never sends another word.
+The source can still take time to shut down. For a response body with
+raw bytes, use [streamText](#read-bytes-from-an-npm-package).
+
 ## Check the example
 
 With the source compiler on your path, run these commands in this folder.

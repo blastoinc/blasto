@@ -717,7 +717,7 @@ The [seating button](tools/react/README.md#load-seating-before-opening-the-plann
 
 The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vite 7 to compile JSX and TSX and the Blasto compiler to build the calculation. Check props and function inputs against fresh declarations before writing the production files. Keep direct imports in the browser and use the prebuilt bridge for server rendering.
 
-A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host. A [JavaScript adapter](tools/async-js/README.md) can wait for an npm promise, read a web stream or pull [UTF-8 bytes](tools/async-js/README.md#read-bytes-from-an-npm-package) or [complete strings](tools/async-js/README.md#read-strings-from-an-npm-package) from an async iterator. Abort pending work before reusing the page. Synchronous Wasm calls still run to completion.
+A host can [pass a synchronous JavaScript calculation](docs/language/cli.md#supply-a-javascript-callback) to a Blasto browser helper. Keep imports and package resolution in the host. A [JavaScript adapter](tools/async-js/README.md) can wait for an npm promise, read a web stream or pull [UTF-8 bytes](tools/async-js/README.md#read-bytes-from-an-npm-package) or [complete strings](tools/async-js/README.md#read-strings-from-an-npm-package) from an async iterator. For [web streams of strings](tools/async-js/README.md#stop-a-web-stream-of-strings), stopping a pending read releases the reader lock. Abort pending work before reusing the page. Synchronous Wasm calls still run to completion.
 
 ### Mix languages at module boundaries
 

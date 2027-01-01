@@ -2,7 +2,7 @@
   "version": 2,
   "operation": "async.reply.within_limits.v1",
   "revision": 1,
-  "purpose": "Check whether a well-formed UTF-8 reply fits the JavaScript adapter's byte and chunk limits before applying any card rules.",
+  "purpose": "Check the same byte and chunk limits for web streams and async iterators of UTF-8 bytes or complete strings before applying any card rules.",
   "inputs": {
     "bytes": { "min": 0, "max": 8193, "unit": "utf8_bytes" },
     "chunks": { "min": 0, "max": 257, "unit": "chunks" }
@@ -10,6 +10,7 @@
   "output": { "min": 0, "max": 1, "unit": "fits" },
   "examples": [
     { "id": "empty", "rule": "An empty reply still gets a final review.", "inputs": { "bytes": 0, "chunks": 0 }, "expected": 1 },
+    { "id": "tea", "rule": "Two pieces, Hot followed by a space and tea with a period, make eight UTF-8 bytes.", "inputs": { "bytes": 8, "chunks": 2 }, "expected": 1 },
     { "id": "full", "rule": "Both limits are inclusive.", "inputs": { "bytes": 8192, "chunks": 256 }, "expected": 1 },
     { "id": "large", "rule": "Reject an oversized first chunk.", "inputs": { "bytes": 8193, "chunks": 1 }, "expected": 0 },
     { "id": "extra", "rule": "Reject one more byte in a later chunk.", "inputs": { "bytes": 8193, "chunks": 2 }, "expected": 0 },
