@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a seat code while changing its label
+
+In the [seat labels](examples/seat-labels.blasto), `seats.entries()` starts both names with the same value. Changing the label leaves the code and the set alone. The [set iterator](src/types/collections.rs.template) saves the sorted values once and copies each value again when its turn arrives. The loop still counts every distinct starting value before it begins. Use a named set and two bindings in the loop. To keep a list, use `values()`.
+
+All ten set item types gave matching answers on native and WASI. An early exit still needed two iterations for two names. At 48 sizes through 1,024 values, the native program, WASI, CGI, a local Worker and the browser module agreed after the loop replaced the set on the first turn. Chromium, Firefox and WebKit each passed 96 calls on Linux. The [editor](docs/language/cli.md) passed 140 completions, 140 hovers, 140 partial edits and 40 reference checks. Desktop editor testing remains open.
+
 ## Check a price from Python without a window
 
 The [Python check](examples/managed/README.md#check-the-python-caller-on-one-computer) now accepts Windows and macOS alongside Linux. Python and C# share the [library checks](examples/managed/check.py). Each call to the [test script](examples/managed/tests/check_price.py) ends before the next file is copied so Windows can release the DLL.

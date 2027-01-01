@@ -521,7 +521,10 @@ fn compiler_message(message: &str) -> String {
             ("clear", "`.clear()` requires a Map or a Set"),
             ("reset_list", "`.length = 0` requires a local growable list"),
             ("keys", "`.keys()` requires a Map or a Set"),
-            ("loop_entries", "`.entries()` requires a list, array or Map"),
+            (
+                "loop_entries",
+                "`.entries()` requires a list, array, Map or Set",
+            ),
             (
                 "loop_values",
                 "loop over a list, array, bytes or Set. For a Map use `const [key, value] of map`",

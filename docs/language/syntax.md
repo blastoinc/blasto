@@ -213,7 +213,7 @@ function main(): void {
 ```
 
 - `for (const price of prices)` gives you each price in order. You can also write `for (const price of [4, 5, 6])`. To skip positions or start in the middle, use a [counted loop](https://github.com/blastoinc/blasto/blob/main/examples/order.blasto).
-- **Source preview after 0.8.0.** For a [Set](types.md#count-by-name-with-a-map), `for (const name of guests)` visits each starting value once in sorted order. Use one name. To keep a sorted list of the values, use `guests.values()` or [`guests.keys()`](../../examples/guest-list.blasto).
+- **Source preview after 0.8.0.** For a [Set](types.md#count-by-name-with-a-map), `for (const name of guests)` visits each starting value once in sorted order. Use one name for this loop. To keep a sorted list of the values, use `guests.values()` or [`guests.keys()`](../../examples/guest-list.blasto).
 - Use parentheses for the condition. Braces group statements. In `main`, `for (let seat = 1; seat < 4; seat++) { console.log(seat); }` prints 1, 2 and 3 on separate lines.
 - The `if` block adds one to the count only when the price is within your limit. A block can contain several statements. Use `else if` to try another condition and `else` for everything left over. Both are optional here.
 - Leave off the semicolon after a block. A single statement such as `if (ready) return 1;` can omit braces. Use braces for declarations and for multiple statements.
@@ -241,6 +241,7 @@ function main(): void {
 - Use `_` to skip either name. With `let`, changes to the loop variables affect only local copies. The loop counts against the same limit as `for (const name of names)`.
 - This form works directly in a two-name loop. It does not create a list of pairs you can save. A helper declared with the same dotted name still takes precedence.
 - For a named map, `for (const [key, value] of prices.entries())` visits the same pairs as `for (const [key, value] of prices)`. The first name holds the key. The loop takes a copy of the pairs in sorted key order before the first pass. See the [tea orders](../../examples/tea-orders.blasto).
+- For a named set, `for (let [code, label] of seats.entries())` starts with two copies of each distinct value in sorted order. See the [seat labels](../../examples/seat-labels.blasto). The loop uses the same starting values and [loop limit](cli.md#lower-the-loop-limit) as `for (const code of seats)`.
 
 ### Repeat while a condition is true
 

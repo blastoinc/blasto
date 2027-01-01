@@ -1925,6 +1925,7 @@ fn set_loops_count_each_distinct_value_even_on_break() {
     for program in [
         &source,
         &source.replace("of guests)", "of guests.values())"),
+        &source.replace("name of guests)", "[_, name] of guests.entries())"),
     ] {
         let work = Work::new(program);
         let ok = work.command(&["run", "main.blasto", "--loop-limit", "2"]);
@@ -1937,6 +1938,46 @@ fn set_loops_count_each_distinct_value_even_on_break() {
         );
         assert!(text(short.stderr).contains("loop limit exceeded (1 iteration)"));
     }
+}
+
+#[test]
+fn set_entries_repeat_the_value_in_independent_bindings() {
+    main_prints(
+        r#"function show(seats: Set<string>): void {
+            for (let [code, label] of seats.entries()) {
+                label = `Seat ${label}`;
+                console.log(code, " | ", label);
+            }
+        }"#,
+        r#"const seats = new Set<string>();
+        show(seats);
+        seats.add("B2");
+        seats.add("A1");
+        seats.add("B2");
+        show(seats);
+        for (const [code, _] of seats.entries()) {
+            seats.clear();
+            seats.add("C3");
+            console.log(code);
+        }
+        show(seats);
+        const counts = new Set([7, 3, 3]);
+        for (let [first, second] of counts.entries()) {
+            first++;
+            console.log(first, " ", second);
+        }
+        console.log(JSON.stringify(counts));"#,
+        &[
+            "A1 | Seat A1",
+            "B2 | Seat B2",
+            "A1",
+            "B2",
+            "C3 | Seat C3",
+            "4 3",
+            "8 7",
+            "[3,7]",
+        ],
+    );
 }
 
 #[test]
@@ -1966,10 +2007,10 @@ fn map_entries_use_sorted_snapshot_and_keep_local_bindings() {
         &["3 Milk", "9 Tea", "4 Milk", "10 Tea", "0", "8", "7"],
     );
     rejected(
-        "function main(): void {\nconst names = new Set<string>();\nfor (const [i, name] of names.entries()) {}\n}",
+        "function main(): void {\nconst total: u32 = 5;\nfor (const [i, name] of total.entries()) {}\n}",
         3,
         "compile",
-        "`.entries()` requires a list, array or Map",
+        "`.entries()` requires a list, array, Map or Set",
     );
 }
 

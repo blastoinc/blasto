@@ -272,6 +272,8 @@ After 0.8.0, complete [the tea orders](examples/tea-orders.blasto) in the [edito
 
 After 0.8.0 [guards](examples/match-guards.blasto) check a condition on a matched value. Keep tests for fallthrough and missing cases on native and WASI targets.
 
+After 0.8.0 the [seat labels](examples/seat-labels.blasto) use two names for one set value. Keep the [loop rules](docs/language/syntax.md#number-each-item) consistent across lists, maps and sets. Check sorted order, local edits, early exits and the loop limit.
+
 Next, check which collection types should cross application boundaries. Extend repair tools to these files only after each rewrite has its own checks.
 
 ## What works in Blasto 0.5.0

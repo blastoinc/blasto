@@ -49,7 +49,7 @@ impl Parser<'_> {
                     self.expect("entries")?;
                     self.expect("(")?;
                     self.expect(")")?;
-                    // Let the receiver type select numbered items or sorted map pairs.
+                    // Let the receiver type select numbered items, map pairs or set pairs.
                     (self.variable(name), "blasto_loop_entries()")
                 } else {
                     self.uses.collections = true;
