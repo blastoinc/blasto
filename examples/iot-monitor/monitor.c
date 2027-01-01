@@ -119,7 +119,16 @@ static int monitor(int fd, bool serial, int timeout_ms, bool stale) {
     return 0;
 }
 
-static int configure(int fd, struct termios *saved) {
+static speed_t baud_rate(const char *text) {
+    if (!strcmp(text, "9600")) return B9600;
+    if (!strcmp(text, "19200")) return B19200;
+    if (!strcmp(text, "38400")) return B38400;
+    if (!strcmp(text, "57600")) return B57600;
+    if (!strcmp(text, "115200")) return B115200;
+    return 0;
+}
+
+static int configure(int fd, struct termios *saved, speed_t speed) {
     if (tcgetattr(fd, saved) < 0) return -1;
     struct termios raw = *saved;
     cfmakeraw(&raw);
@@ -128,7 +137,7 @@ static int configure(int fd, struct termios *saved) {
     raw.c_iflag = 0;
     raw.c_cc[VMIN] = 1;
     raw.c_cc[VTIME] = 0;
-    if (cfsetispeed(&raw, B9600) || cfsetospeed(&raw, B9600)) return -1;
+    if (cfsetispeed(&raw, speed) || cfsetospeed(&raw, speed)) return -1;
     return tcsetattr(fd, TCSAFLUSH, &raw);
 }
 
@@ -144,18 +153,23 @@ static int interval(const char *text) {
 }
 
 static int usage(void) {
-    fputs("Usage: monitor [--device /dev/ttyUSB0] [--idle-ms 1..60000 | --stale-ms 1..60000]\n", stderr);
+    fputs("Usage: monitor [--device /dev/ttyUSB0 [--baud 9600|19200|38400|57600|115200]] "
+          "[--idle-ms 1..60000 | --stale-ms 1..60000]\n", stderr);
     return 2;
 }
 
 int main(int argc, char **argv) {
     const char *device = NULL;
+    speed_t speed = 0;
     int timeout_ms = 0;
     bool stale = false;
     for (int i = 1; i < argc; i += 2) {
         if (i + 1 == argc) return usage();
         if (!strcmp(argv[i], "--device") && !device) {
             device = argv[i + 1];
+        } else if (!strcmp(argv[i], "--baud") && !speed) {
+            speed = baud_rate(argv[i + 1]);
+            if (!speed) return usage();
         } else if (!timeout_ms && (!strcmp(argv[i], "--idle-ms") || !strcmp(argv[i], "--stale-ms"))) {
             stale = !strcmp(argv[i], "--stale-ms");
             timeout_ms = interval(argv[i + 1]);
@@ -164,6 +178,8 @@ int main(int argc, char **argv) {
             return usage();
         }
     }
+    if (speed && !device) return usage();
+    if (!speed) speed = B9600;
     struct sigaction action = { .sa_handler = stop };
     sigemptyset(&action.sa_mask);
     if (sigaction(SIGINT, &action, NULL) || sigaction(SIGTERM, &action, NULL) ||
@@ -175,13 +191,22 @@ int main(int argc, char **argv) {
     int fd = open(device, O_RDONLY | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     if (fd < 0) { perror("open"); return 1; }
     struct termios saved;
-    if (configure(fd, &saved) < 0) {
+    if (configure(fd, &saved, speed) < 0) {
         perror("serial settings");
         close(fd);
         return 1;
     }
-    fputs("Serial input ready.\n", stderr);
-    int status = monitor(fd, true, timeout_ms, stale);
+    // A driver can accept only some of the requested changes.
+    struct termios active;
+    int status = 1;
+    if (tcgetattr(fd, &active) < 0) {
+        perror("read serial settings");
+    } else if (cfgetispeed(&active) != speed || cfgetospeed(&active) != speed) {
+        fputs("Serial speed did not match.\n", stderr);
+    } else {
+        fputs("Serial input ready.\n", stderr);
+        status = monitor(fd, true, timeout_ms, stale);
+    }
     if (tcsetattr(fd, TCSANOW, &saved) < 0) {
         perror("restore serial settings");
         status = 1;

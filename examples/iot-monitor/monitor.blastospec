@@ -3,8 +3,8 @@
   "kind": "service",
   "service": "temperature-monitor",
   "repo": "blastoinc/blasto",
-  "revision": 2,
-  "purpose": "Read temperature lines on Linux and optionally report a wait for bytes or a valid temperature.",
+  "revision": 3,
+  "purpose": "Read temperature lines from standard input or a Linux serial port at a chosen speed and optionally report a wait for bytes or a valid temperature.",
   "runtime": ["Linux C reader", "Blasto native library"],
   "compatibility": {
     "policy": "additive-only",
@@ -13,6 +13,8 @@
     "rules": ["Without a timer, silence produces no output. Keep existing readings, errors and --idle-ms behavior unchanged."]
   },
   "invariants": [
+    { "id": "baud", "rule": "With --device, accept one optional --baud in any option order. Accept exactly 9600, 19200, 38400, 57600 or 115200. Default to 9600. Exit with status 2 for missing, repeated or invalid speeds or --baud without a device.", "severity": "must" },
+    { "id": "serial", "rule": "Check both reported speeds before announcing readiness. If the check fails, exit with an error. Restore saved settings after the check fails or a normal shutdown. Keep eight data bits, no parity, one stop bit and no flow control with either timer.", "severity": "must" },
     { "id": "interval", "rule": "Accept at most one timer, --idle-ms or --stale-ms, with 1 through 60000 milliseconds in decimal digits without a sign or leading zeros. Reject invalid intervals and repeated or combined timers with status 2.", "severity": "must" },
     { "id": "idle", "rule": "With --idle-ms, report one idle error after waiting the chosen interval without input, including before the first byte. Include no temperature or warning state. Wait for a byte before reporting another gap.", "severity": "must" },
     { "id": "stale", "rule": "With --stale-ms, report one stale error without a temperature or warning after the chosen interval without a valid reading, including before the first reading. Check between input blocks even if input stays readable. Only a complete reading from -40 through 125 degrees starts a new wait.", "severity": "must" },
