@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "local-stationery",
   "repo": "blastoinc/blasto",
-  "revision": 3,
+  "revision": 4,
   "purpose": "Try a stationery cart on one computer and save a pretend receipt once.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite", "Browser"],
   "compatibility": {
@@ -19,7 +19,7 @@
     { "id": "cart", "rule": "POST /api/orders accepts a lowercase UUIDv4 key and a cart of u8 counts named book, pencils and tape. Reject extra fields and malformed requests. Reject empty carts with 422 and unavailable stock with 409.", "severity": "must" },
     { "id": "checkout", "rule": "Use Blasto to check current stock and calculate line totals in cents. Save the receipt and deduct stock together, or do neither. Return 201 on creation.", "severity": "must" },
     { "id": "retry", "rule": "Return the original receipt and status 200 for an identical retry even after restart or sellout. Reject a changed cart using the same key with 409. Preserve the pending request in the browser tab across reload.", "severity": "must" },
-    { "id": "open", "rule": "If opening the Wasm rules, stock or saved receipt fails, hide checkout and the total. Offer Try again in the same tab. Retrying these reads must preserve the receipt address and any pending order, never submit an order or duplicate products. Require Retry same order to resend a pending request.", "severity": "must" },
+    { "id": "open", "rule": "Give each Wasm, stock and receipt download an eight-second timeout, including the response body. If opening the Wasm rules, stock or saved receipt fails, hide checkout and the total. Offer Try again in the same tab. Retrying these reads must preserve the receipt address and any pending order, never submit an order or duplicate products. Require Retry same order to resend a pending request.", "severity": "must" },
     { "id": "receipt", "rule": "GET /api/receipts/{id} returns the saved number, titles, quantities, unit and line prices and total. Unknown receipts return 404.", "severity": "must" }
   ],
   "provides": [],

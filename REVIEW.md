@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reopen a cart when the rules download stalls
+
+With either a saved cart or a pending order, Chromium still showed “Opening the shop…” after nine seconds when the server stopped sending the pricing rules. The [shop](examples/local-shop/client.js) now gives each download eight seconds, including the response body. It still refuses redirects and other origins. The [Blasto loader](src/browser.mjs.template) checks the compiled module against the expected functions. The timeout covers the transfer. Compilation can take additional time.
+
+The [browser check](examples/local-shop/browser.mjs) holds the rules download open during a reload. A separate local server stalled before the headers and partway through the body. Chromium, Firefox and WebKit on Linux closed all six connections in about eight seconds. Retrying restored the $39.75 draft or the $19.50 pending request. No order was sent. Keep the tab open until [checkout](examples/local-shop/README.md#follow-an-order) finishes.
+
 ## Check the files installed from the editor package
 
 The [desktop runner](tests/vscode.mjs) takes an optional path to a local VSIX. It installs the package in a temporary profile. The [extension test](tests/vscode-host.cjs) checks which copy VS Code loaded before looking up a method. This catches a missing client dependency even when the source checkout has its own dependencies installed.
