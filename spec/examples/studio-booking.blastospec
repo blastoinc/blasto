@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 17,
+  "revision": 18,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -25,6 +25,8 @@
     { "id": "receipt", "rule": "Accept an optional Idempotency-Key of 1 to 64 ASCII letters, digits, underscores or hyphens. Return 400 for a malformed key. Store a winning keyed booking and its confirmation number together or neither. An exact retry returns 200 with the original timestamp and confirmation, even after restart. Reusing a saved key with different valid details returns 409 without changing any booking. Keep keys and confirmation numbers out of GET /api/sessions.", "severity": "must" },
     { "id": "write", "rule": "For a new claim with or without a request ID, check the booking after all inserts and before committing. Require the exact slot, guest, people, blocks and timestamp. If the saved booking changed or disappeared, return 503 and roll back the transaction including any receipt. A conflict returns 409 without changing the winning booking.", "severity": "must" },
     { "id": "readback", "rule": "Before committing a new keyed reservation, read the receipt by the same request ID used for retries. Require a confirmation that fits a JavaScript safe integer and the slot that was claimed. If the receipt is missing, unreadable or linked to a different slot, return 503 and roll back both writes.", "severity": "must" },
+    { "id": "confirm", "rule": "Before the page confirms a 201 or 200 receipt, match the requested slot, guest, people and two blocks per person. Require a safe integer confirmation and a text timestamp without NUL. Treat a mismatch as a lost reply and keep the attempt.", "severity": "must" },
+    { "id": "wait", "rule": "Give each browser request for a schedule or reservation an eight-second active time limit including the response body. After a stalled reservation, check the schedule without repeating the reservation. After a stalled schedule, enable Refresh without choosing a time.", "severity": "must" },
     { "id": "retry", "rule": "After a lost reply, offer Retry confirmation only after a schedule read shows the same slot, guest and group size saved. Send the original key and details only on request. Choosing a time, changing guest, a confirmation or a conflict discards the retry.", "severity": "must" },
     { "id": "reload", "rule": "When the browser allows history updates, preserve a pending request on the submitting page's history entry across reloads and failed schedule reads. A fresh visit has no pending request. Never submit a request on reload. If history writes are blocked, allow retry in memory.", "severity": "must" },
     { "id": "choice", "rule": "The page starts with no selected time. Enable Reserve table and Group size only after the guest chooses an open time. A refresh keeps a choice and group size if the time is still open. After a submission, a failed schedule read or a refresh that finds the chosen time taken, require a new choice. Never select another time automatically.", "severity": "must" },

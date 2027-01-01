@@ -6,6 +6,7 @@ const refresh = document.querySelector('#refresh')
 const retry = document.querySelector('#retry')
 const status = document.querySelector('[role=status]')
 const form = document.querySelector('form')
+const timeoutMs = 8000
 let selected
 let pending = restore()
 if (pending) guest.value = pending.request.guest
@@ -97,7 +98,7 @@ function display(sessions) {
 async function load(message = '', tone = '') {
   for (const field of form.elements) field.disabled = true
   try {
-    const response = await fetch('/api/sessions')
+    const response = await fetch('/api/sessions', { signal: AbortSignal.timeout(timeoutMs) })
     if (!response.ok) throw new Error()
     const prompt = display(await response.json())
     show(message || prompt, tone)
@@ -117,6 +118,13 @@ form.onsubmit = async event => {
   await submit({ id: crypto.randomUUID(), time, request })
 }
 
+function matchesReceipt(booking, request) {
+  return booking?.slot === request.slot && booking.guest === request.guest &&
+    booking.people === request.people && booking.blocks === request.people * 2 &&
+    typeof booking.createdAt === 'string' && !booking.createdAt.includes('\0') &&
+    Number.isSafeInteger(booking.confirmation)
+}
+
 async function submit(attempt) {
   const { id, time, request } = attempt
   for (const field of form.elements) field.disabled = true
@@ -128,7 +136,7 @@ async function submit(attempt) {
   try {
     const response = await fetch('/api/book', {
       method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': id },
-      body: JSON.stringify(request),
+      body: JSON.stringify(request), signal: AbortSignal.timeout(timeoutMs),
     })
     if (response.status === 409) {
       forget()
@@ -136,6 +144,7 @@ async function submit(attempt) {
     }
     if (response.status !== 201 && response.status !== 200) throw new Error()
     const booking = await response.json()
+    if (!matchesReceipt(booking, request)) throw new Error('Inconsistent receipt')
     forget()
     return load('Confirmed for ' + booking.guest + ' at ' + time + '. ' + booking.blocks +
       ' clay blocks set aside. Confirmation #' + booking.confirmation + '.', 'success')

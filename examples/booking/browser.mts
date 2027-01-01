@@ -19,7 +19,7 @@ async function assertNoChoice(page: Page) {
   assert.ok(await page.getByLabel('Group size').isDisabled())
 }
 
-async function checkBooking(t: TestContext, engine: BrowserType) {
+async function openWorkshop(t: TestContext, engine: BrowserType) {
   const dir = mkdtempSync(join(tmpdir(), 'workshop-'))
   const app = await openStudio(join(dir, 'browser.sqlite'))
   t.after(async () => {
@@ -31,6 +31,68 @@ async function checkBooking(t: TestContext, engine: BrowserType) {
     ...(engine === chromium ? { chromiumSandbox: true } : {}),
   })
   t.diagnostic(engine.name() + ' ' + browser.version())
+  return { browser, app }
+}
+
+async function checkReplies(t: TestContext, engine: BrowserType) {
+  const { browser, app } = await openWorkshop(t, engine)
+  try {
+    const page = await browser.newPage()
+    const status = page.getByRole('status')
+    const retry = page.getByRole('button', { name: 'Retry confirmation for 9:00 AM' })
+    const posts: string[] = []
+    page.on('request', request => {
+      if (request.method() === 'POST') posts.push(request.headers()['idempotency-key'])
+    })
+    await page.goto(app.url)
+    await page.getByRole('button', { name: /9:00 AM/ }).click()
+    const changes = [
+      { guest: 'Owen' }, { slot: 2 }, { people: 1 }, { blocks: 6 }, { createdAt: null },
+      { confirmation: '1' }, { confirmation: 1.5 }, { confirmation: 2 ** 53 },
+    ]
+    // Change only the reply. The original table and receipt stay in SQLite.
+    for (const [index, change] of changes.entries()) {
+      await page.route('**/api/book', async route => {
+        const response = await route.fetch()
+        await route.fulfill({ response, json: { ...await response.json(), ...change } })
+      }, { times: 1 })
+      const result = page.waitForResponse(r => r.url().endsWith('/api/book'))
+      await (index === 0 ? page.locator('#reserve') : retry).click()
+      assert.equal((await result).status(), index === 0 ? 201 : 200)
+      await page.locator('#refresh:enabled').waitFor()
+      assert.match(await status.innerText(), /Could not confirm/)
+      assert.ok(await retry.isEnabled())
+      await assertNoChoice(page)
+    }
+
+    // Leave a schedule read and the reply to a saved reservation pending.
+    const other = await browser.newPage()
+    await other.route('**/api/sessions', () => {}, { times: 1 })
+    await other.goto(app.url)
+    await page.route('**/api/book', () => {}, { times: 1 })
+    await retry.click()
+    await Promise.all([
+      other.getByRole('status').filter({ hasText: 'Could not load times' }).waitFor({ timeout: 16000 }),
+      page.locator('#retry:enabled').waitFor({ timeout: 16000 }),
+    ])
+    await other.getByRole('button', { name: 'Refresh' }).click()
+    await other.getByRole('button', { name: '9:00 AM Booked by Maya' }).waitFor()
+    await assertNoChoice(other)
+    assert.match(await status.innerText(), /Could not confirm/)
+    assert.equal(posts.length, changes.length + 1)
+    await page.reload()
+    await retry.click()
+    await status.filter({ hasText: 'Confirmed for Maya at 9:00 AM. 4 clay blocks set aside. Confirmation #1.' }).waitFor()
+    assert.ok(posts[0])
+    assert.deepEqual(posts, Array(changes.length + 2).fill(posts[0]))
+    assert.ok(await retry.isHidden())
+  } finally {
+    await browser.close()
+  }
+}
+
+async function checkBooking(t: TestContext, engine: BrowserType) {
+  const { browser, app } = await openWorkshop(t, engine)
   try {
     const phone = await browser.newContext({ viewport: { width: 360, height: 800 }, hasTouch: true })
     const pages = [await browser.newPage(), await phone.newPage()]
@@ -193,4 +255,6 @@ for (const name of (process.env.BLASTO_TEST_BROWSERS ?? 'chromium').split(',')) 
   if (!engine) throw new Error('Choose chromium, firefox or webkit')
   test(name + ' keeps one winner and never selects another time', { timeout: 90000 },
     t => checkBooking(t, engine))
+  test(name + ' recovers from inconsistent receipts and stalled requests', { timeout: 60000 },
+    t => checkReplies(t, engine))
 }
