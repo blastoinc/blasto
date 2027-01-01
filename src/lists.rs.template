@@ -162,6 +162,7 @@ impl<T> BlastoLength for [T] {
 trait BlastoIncludes<T> {
     fn blasto_includes(&self, value: T) -> bool;
     fn blasto_index_of(&self, value: T) -> Option<u32>;
+    fn blasto_last_index_of(&self, value: T) -> Option<u32>;
 }
 
 impl BlastoIncludes<String> for String {
@@ -174,6 +175,11 @@ impl BlastoIncludes<String> for String {
         let start = self.find(&value)?;
         u32::try_from(self[..start].chars().count()).ok()
     }
+
+    fn blasto_last_index_of(&self, value: String) -> Option<u32> {
+        let start = self.rfind(&value)?;
+        u32::try_from(self[..start].chars().count()).ok()
+    }
 }
 
 impl<T: PartialEq> BlastoIncludes<T> for [T] {
@@ -183,6 +189,11 @@ impl<T: PartialEq> BlastoIncludes<T> for [T] {
 
     fn blasto_index_of(&self, value: T) -> Option<u32> {
         let index = self.iter().position(|item| *item == value)?;
+        u32::try_from(index).ok()
+    }
+
+    fn blasto_last_index_of(&self, value: T) -> Option<u32> {
+        let index = self.iter().rposition(|item| *item == value)?;
         u32::try_from(index).ok()
     }
 }

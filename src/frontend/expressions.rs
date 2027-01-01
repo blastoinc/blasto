@@ -532,12 +532,17 @@ impl<'a> Parser<'a> {
                         if self.rest.starts_with("??") {
                             return self.fallback(value, depth, fallback);
                         }
-                    } else if property == "indexOf" {
+                    } else if matches!(property, "indexOf" | "lastIndexOf") {
                         self.needs_text = true;
                         let wanted = self.item(depth + 1, None)?;
                         self.take(",");
                         self.expect(")")?;
-                        let read = format!("({viewed}).blasto_index_of({wanted})");
+                        let method = if property == "lastIndexOf" {
+                            "blasto_last_index_of"
+                        } else {
+                            "blasto_index_of"
+                        };
+                        let read = format!("({viewed}).{method}({wanted})");
                         if guard == Some(Guard::Lookup) && self.rest.starts_with(')') {
                             return Ok(read);
                         }
@@ -546,7 +551,7 @@ impl<'a> Parser<'a> {
                         }
                         self.rest = start;
                         return self.error_with_hint(
-                            "handle a missing .indexOf() match with `??` or `if (const position = ...)`",
+                            format!("handle a missing .{property}() match with `??` or `if (const position = ...)`"),
                             Hint::MissingMatch,
                         );
                     } else if property == "charAt" {
@@ -644,7 +649,7 @@ impl<'a> Parser<'a> {
                 self.error("finish the guarded array read with `.split(separator)`")
             }
             Some(Guard::Lookup) => self.error(
-                "use an index, .at(), .charAt(), .find(), .findLast(), .findIndex(), .findLastIndex(), .indexOf(), .get() or a number conversion in this guard",
+                "use an index, .at(), .charAt(), .find(), .findLast(), .findIndex(), .findLastIndex(), .indexOf(), .lastIndexOf(), .get() or a number conversion in this guard",
             ),
             None => Ok(value),
         }

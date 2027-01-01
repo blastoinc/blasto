@@ -1595,7 +1595,7 @@ fn editor_offers_string_methods_on_the_drink_search() {
     let pos = on(uri, text, "trim()");
     let reply = server.request(2, "textDocument/completion", pos.clone());
     let items = reply.as_array().unwrap();
-    assert_eq!(items.len(), 26);
+    assert_eq!(items.len(), 27);
     for (name, detail, kind) in [
         ("length", "length: u32", 10),
         ("trim", "trim(): string", 2),
@@ -1603,13 +1603,14 @@ fn editor_offers_string_methods_on_the_drink_search() {
         ("replaceAll", "replaceAll(string, string): string", 2),
         ("split", "split(string): string[]", 2),
         ("indexOf", "indexOf(string): u32", 2),
+        ("lastIndexOf", "lastIndexOf(string): u32", 2),
     ] {
         let item = items.iter().find(|i| i["label"] == name).unwrap();
         assert_eq!(item["kind"], kind);
         assert_eq!(item["detail"], detail);
         assert_eq!(item["textEdit"]["newText"], name);
         assert_eq!(item["textEdit"]["range"]["start"], pos["position"]);
-        if name == "indexOf" {
+        if matches!(name, "indexOf" | "lastIndexOf") {
             assert!(item["documentation"].as_str().unwrap().contains("??"));
         }
     }
@@ -1980,7 +1981,7 @@ function show(rows: i64[], flags: Map<string, boolean>): void {
         let items = reply.as_array().unwrap();
         assert_eq!(
             items.len(),
-            if ty == "string" { 27 } else { 26 },
+            if ty == "string" { 28 } else { 27 },
             "{site} {reply}"
         );
         assert!(!items
@@ -1990,6 +1991,10 @@ function show(rows: i64[], flags: Map<string, boolean>): void {
         assert_eq!(item("length")["kind"], 10);
         assert_eq!(item("length")["detail"], "length: u32");
         assert_eq!(item("chunk")["detail"], format!("chunk(u32): {ty}[][]"));
+        assert_eq!(
+            item("lastIndexOf")["detail"],
+            format!("lastIndexOf({ty}): u32")
+        );
         assert_eq!(
             item("filter")["detail"],
             format!("filter((item: {ty}) => boolean): {ty}[]")

@@ -33,6 +33,11 @@ const TEXT: &[&str] = &[
     r#"("Café tea".indexOf("tea") ?? 99) === 5"#,
     r#"("tea".indexOf("") ?? 99) === 0"#,
     r#"("tea".indexOf("Tea") ?? 99) === 99"#,
+    r#"("Café 🍵 tea 🍵".lastIndexOf("🍵") ?? 99) === 11"#,
+    r#"("aaa".lastIndexOf("aa") ?? 99) === 1"#,
+    r#"("🍵é".lastIndexOf("") ?? 99) === 2"#,
+    r#"("".lastIndexOf("") ?? 99) === 0"#,
+    r#"("tea".lastIndexOf("Tea") ?? 99) === 99"#,
 ];
 
 const LISTS: &[&str] = &[
@@ -63,6 +68,10 @@ const LISTS: &[&str] = &[
     r#"(["a", "b", "b"].indexOf("b") ?? 9) === 1"#,
     "([[1], [2]].indexOf([2]) ?? 9) === 1",
     "([1].indexOf(5) ?? 9) === 9",
+    "([1, 2, 1].lastIndexOf(1) ?? 9) === 2",
+    "([false, true].lastIndexOf(false) ?? 9) === 0",
+    "([[1], [2], [1]].lastIndexOf([1]) ?? 9) === 2",
+    "([1].lastIndexOf(5) ?? 9) === 9",
 ];
 
 fn program(cases: &[&str]) -> String {
@@ -101,6 +110,8 @@ const carts: Cart[] = items.chunk(2).map(group => ({ items: group, tags: ["new",
 console.log(carts.map(both).join(" "), " ", carts.flatMap(cart => cart.items).length);
 console.log(carts.flatMap(cart => cart.tags).unique().join(""));
 if (const place = names.indexOf("Cake")) { console.log("at ", place); } else { console.log("none"); }
+if (const stop = names.lastIndexOf("Tea")) { console.log(stop); } else { console.log("none"); }
+if (const at = "tea".lastIndexOf("x")) { console.log(at); } else { console.log("missing"); }
 if (const place = "tea".indexOf("x")) { console.log("at ", place); } else { console.log("none"); }
 let list: string[] = [];
 console.log(list.sort().length + list.reverse().length + list.unique().length + list.chunk(2).length);
@@ -124,6 +135,8 @@ fn methods_work_together_and_leave_the_first_list_alone() {
             "Tea+Cake Milk 3",
             "new",
             "at 1",
+            "0",
+            "missing",
             "none",
             "0",
             "ab bac",
@@ -144,13 +157,14 @@ fn methods_build_without_warnings() {
 #[test]
 fn a_helper_can_keep_the_name_of_a_newer_method() {
     prints(
-        r#"function names.sort(first: string): string { return first + "!"; }
+        r#"function names.lastIndexOf(): string { return "ok"; }
+function names.sort(first: string): string { return first + "!"; }
 function main(): void {
     const names = ["b", "a"];
-    console.log(names.sort("c"), " ", names.reverse()[0]);
+    console.log(names.sort("c"), " ", names.reverse()[0], " ", names.lastIndexOf());
 }"#,
         &[],
-        &["c! a"],
+        &["c! a ok"],
     );
 }
 
@@ -166,6 +180,16 @@ fn method_mistakes_are_explained() {
             "console.log([1].indexOf(1));",
             "parse",
             "handle a missing .indexOf() match",
+        ),
+        (
+            "console.log(\"tea\".lastIndexOf(\"t\"));",
+            "parse",
+            "handle a missing .lastIndexOf() match",
+        ),
+        (
+            "const items = [1];\nitems.lastIndexOf(1);",
+            "parse",
+            "handle a missing .lastIndexOf() match",
         ),
         (
             "const names = [\"b\"];\nnames.sort();",
