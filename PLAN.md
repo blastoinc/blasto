@@ -280,6 +280,8 @@ After 0.8.0, [keep the first price](docs/language/types.md#keep-the-first-price)
 
 After 0.8.0, [add the prices](docs/language/types.md#add-prices-from-different-orders) for pickup and delivery with one helper. Check that both orders have `prices: u32[]`. In [the example](examples/order-subtotal.blasto), complete `order.` and follow the field to `PricedOrder`. Reject a list with a different item type.
 
+After 0.8.0, show [method inputs](docs/language/cli.md#check-a-method-input) on named collections. Check both inputs in [the guest list](examples/change-guest.blasto) in VS Code. Keep the same types and read-only rules as completion. Leave chains and dotted helpers for separate work.
+
 After 0.8.0, show [library inputs](docs/language/cli.md#check-a-library-input) after a named import or alias. Check each catalog entry under both names and keep omitted values separate from a following options object.
 
 After 0.8.0, show [the next input](docs/language/cli.md#see-the-next-input) in nested calls. Check that the hint returns to the outer call after a closing parenthesis and follows an imported helper through unsaved edits.

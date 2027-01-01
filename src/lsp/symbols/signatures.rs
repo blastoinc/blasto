@@ -74,7 +74,7 @@ fn call(words: &[Token<'_>]) -> Option<Call> {
             argument_start = None;
             continue;
         }
-        if name > 0 && matches!(words[name - 1].text, "." | "function" | "@") {
+        if name > 0 && matches!(words[name - 1].text, "function" | "@") {
             return None;
         }
         return Some(Call {
@@ -208,6 +208,30 @@ pub(super) fn help(
     } = call(&words[..end])?;
     let name = words[index].text;
     let prior = &words[..index];
+    let decls = declarations(source, &words);
+    let imports = frontend::imports(source).ok()?;
+    if prior.last().is_some_and(|w| w.text == ".") {
+        let (receiver, path, _) = super::members::after_dot(source, &words, words[index].start)?;
+        if path.contains('.')
+            || (receiver > 0 && words[receiver - 1].text == ".")
+            || words.get(index + 1)?.text != "("
+        {
+            return None;
+        }
+        // A named helper such as cart.get takes precedence over a method.
+        let qualified = &source[words[receiver].start..words[index].end()];
+        if decls.iter().any(|d| d.name.text == qualified)
+            || imports
+                .iter()
+                .any(|i| i.names.iter().any(|n| n == qualified))
+        {
+            return None;
+        }
+        let annotation = fields::annotation(&words, receiver, &decls, &imports);
+        let binding = fields::collection(&words, receiver, annotation, &decls, &imports)?;
+        let label = super::members::method_label(&binding, name)?;
+        return response(&label, parameters(&label)?, active);
+    }
     if let Some(start) = prior.iter().rposition(|w| w.text == "function") {
         let function = &prior[start..];
         if let Some(body) = function.iter().position(|w| w.text == "{") {
@@ -222,8 +246,6 @@ pub(super) fn help(
             }
         }
     }
-    let decls = declarations(source, &words);
-    let imports = frontend::imports(source).ok()?;
     if let Some(import) = imports.iter().find(|i| i.names.iter().any(|n| n == name)) {
         if import.rust.is_some() || decls.iter().any(|d| d.name.text == name) {
             return None;

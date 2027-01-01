@@ -191,6 +191,12 @@ async function expectHint(doc, marker, index, label) {
   assert.equal(signature.parameters[index].label, label, marker);
 }
 
+async function changeGuest() {
+  const { document: doc } = await open('change-guest.blasto');
+  await expectHint(doc, 'names.with(', 0, 'i64');
+  await expectHint(doc, 'names.with(-1,', 1, 'string');
+}
+
 async function menuPath() {
   const editor = await open('path.blasto');
   const doc = editor.document;
@@ -231,6 +237,7 @@ exports.run = async function () {
   assert.equal(vscode.workspace.workspaceFolders[0].uri.fsPath, workspace);
   await search();
   await guests();
+  await changeGuest();
   await parcels();
   await tickets();
   await menuPath();

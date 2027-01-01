@@ -142,6 +142,30 @@ pub(super) fn collection_members(
     binding: &super::fields::Collection<'_>,
     span: &Value,
 ) -> Vec<Value> {
+    let mut items = Vec::new();
+    visit_collection(binding, |name, detail, doc, kind| {
+        items.push(
+            json!({"label":name,"filterText":name,"kind":kind,"detail":detail,
+            "documentation":doc,"textEdit":{"range":span,"newText":name}}),
+        );
+    });
+    items
+}
+
+pub(super) fn method_label(binding: &super::fields::Collection<'_>, name: &str) -> Option<String> {
+    let mut label = None;
+    visit_collection(binding, |member, detail, _, kind| {
+        if kind == 2 && member == name && member != "entries" {
+            label = Some(detail);
+        }
+    });
+    label
+}
+
+fn visit_collection(
+    binding: &super::fields::Collection<'_>,
+    mut add: impl FnMut(&str, String, &str, u8),
+) {
     use super::fields::Kind;
     let prefix = match binding.kind {
         Kind::Map(_) => "Map.",
@@ -159,13 +183,6 @@ pub(super) fn collection_members(
         (_, "V[]" | "T[]") => format!("{}[]", binding.item),
         (_, "Set<T>") => format!("Set<{}>", binding.item),
         _ => ty.to_owned(),
-    };
-    let mut items = Vec::new();
-    let mut add = |name: &str, detail: String, doc: &str, kind: u8| {
-        items.push(
-            json!({"label":name,"filterText":name,"kind":kind,"detail":detail,
-            "documentation":doc,"textEdit":{"range":span,"newText":name}}),
-        );
     };
     for entry in super::builtins() {
         let Some(name) = super::field(entry, "name").strip_prefix(prefix) else {
@@ -203,7 +220,7 @@ pub(super) fn collection_members(
             "Use for (const [index, item] of items.entries()) to visit each item with its position, counting from zero. Use your list name in place of items.",
             2,
         );
-        return items;
+        return;
     }
     if let Kind::Map(key) = binding.kind {
         add(
@@ -229,5 +246,4 @@ pub(super) fn collection_members(
             2,
         );
     }
-    items
 }
