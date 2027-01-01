@@ -59,7 +59,7 @@ Compare two workspaces in the [build minutes dashboard](../examples/saas-dashboa
 
 [Retry a bakery order](../examples/jobs/README.md) after a worker disappears or [cancel it while it waits](../examples/jobs/README.md#cancel-a-waiting-order). A private Redis process keeps packing plans and cancellations across restarts. After three failed attempts, [look up the reason](../examples/jobs/README.md#review-failed-orders) by order number.
 
-To [share notes in two tabs](../examples/chat/README.md), send a draft over a WebSocket and listen for server-sent events. The example runs on one computer with pretend guests. Use the restart test to check saved history and a draft. [Try again after a lost reply](../examples/chat/README.md#try-again-after-a-lost-reply) from the same tab.
+To [share notes in two tabs](../examples/chat/README.md), send a draft over a WebSocket and listen for server-sent events. The example runs on one computer with pretend guests. [Read an older note](../examples/chat/README.md#read-older-notes) while a new one arrives. Use the restart test to check saved history and a draft. [Try again after a lost reply](../examples/chat/README.md#try-again-after-a-lost-reply) from the same tab.
 
 [Check a streamed tea answer](../examples/streaming/README.md#check-a-short-answer-from-a-local-model) with a local fixture or an optional offline model. Blasto checks the length of each draft and the punctuation of the finished card.
 

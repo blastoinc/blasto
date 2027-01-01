@@ -3,6 +3,7 @@ import { once } from 'node:events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
 import test from 'node:test'
 import { WebSocket } from 'ws'
 import { chromium, firefox, webkit } from 'playwright'
@@ -13,6 +14,19 @@ test('two tabs exchange plain text and reconnect without duplicating a note', { 
 test('a second server accepts notes while the first restarts', {
   timeout: 90000, skip: Number(process.versions.node.split('.')[0]) < 24,
 }, t => exchange(t, true))
+
+async function launchBrowser(t) {
+  const engines = { chromium, firefox, webkit }
+  const engine = process.env.BLASTO_CHAT_BROWSER || 'chromium'
+  assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
+  const browser = await engines[engine].launch({
+    executablePath: process.env[engine.toUpperCase() + '_PATH'],
+    ...(engine === 'chromium' && { chromiumSandbox: true }),
+  })
+  t.diagnostic(engine + ' ' + browser.version())
+  t.after(() => browser.close())
+  return browser
+}
 
 async function exchange(t, shared) {
   const folder = mkdtempSync(join(tmpdir(), 'studio-'))
@@ -26,15 +40,7 @@ async function exchange(t, shared) {
   room = await openRoom(options)
   if (shared) peer = await openRoom(options)
   const { url } = room
-  const engines = { chromium, firefox, webkit }
-  const engine = process.env.BLASTO_CHAT_BROWSER || 'chromium'
-  assert.ok(Object.hasOwn(engines, engine), 'Choose chromium, firefox or webkit')
-  const browser = await engines[engine].launch({
-    executablePath: process.env[engine.toUpperCase() + '_PATH'],
-    ...(engine === 'chromium' && { chromiumSandbox: true }),
-  })
-  t.diagnostic(engine + ' ' + browser.version())
-  t.after(() => browser.close())
+  const browser = await launchBrowser(t)
   const errors = []
   const context = await browser.newContext()
   const maya = await context.newPage()
@@ -63,7 +69,7 @@ async function exchange(t, shared) {
   await maya.getByRole('textbox').fill('See you tomorrow')
   await room.close()
   await maya.getByText('Connecting…', { exact: true }).waitFor()
-  assert.ok(await maya.getByRole('button').isDisabled())
+  assert.ok(await maya.getByRole('button', { name: 'Send' }).isDisabled())
 
   const restart = () => openRoom({ ...options, port: Number(new URL(url).port) })
   if (!shared) room = await restart()
@@ -166,3 +172,71 @@ async function exchange(t, shared) {
   }
   assert.deepEqual(errors, [])
 }
+
+test('read earlier notes through live updates and a fresh snapshot', { timeout: 60000 }, async t => {
+  const room = await openRoom()
+  t.after(() => room.close())
+  const browser = await launchBrowser(t)
+  const page = await browser.newPage({ viewport: { width: 360, height: 700 } })
+  await page.goto(room.url)
+  await page.getByText('Connected', { exact: true }).waitFor()
+  const log = page.getByRole('log')
+  const draft = page.getByRole('textbox')
+  const latest = page.getByRole('button', { name: 'Jump to latest' })
+  const writer = new WebSocket(room.url + '/send', { origin: room.url })
+  t.after(() => writer.terminate())
+  await once(writer, 'open')
+  const label = n => 'Note ' + n + (n % 2 ? ' · blue glaze'.repeat(7) : '')
+  async function post(n) {
+    if (n > 1 && n % 8 === 1) await wait(1050)
+    const reply = once(writer, 'message')
+    writer.send(JSON.stringify({ author: 'Owen', text: label(n) }))
+    assert.ok(JSON.parse((await reply)[0]).id)
+  }
+  const seen = n => page.getByText(label(n), { exact: true }).waitFor()
+  const gap = () => log.evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop)
+  const offset = () => page.getByText('Note 6', { exact: true }).evaluate(text =>
+    text.closest('li').getBoundingClientRect().top - text.closest('ol').getBoundingClientRect().top)
+
+  for (let i = 1; i <= 19; i++) await post(i)
+  await seen(19)
+  assert.ok(Math.abs(await gap()) <= 2)
+  await draft.fill('Still writing')
+  await log.evaluate(el => {
+    el.scrollTop += el.children[5].getBoundingClientRect().top - el.getBoundingClientRect().top + 10
+  })
+  const before = await offset()
+  await post(20)
+  await seen(20)
+  assert.ok(Math.abs(await offset() - before) <= 1, 'keep the reading position')
+  await post(21)
+  await seen(21)
+  assert.equal(await log.locator('li').count(), 20)
+  assert.ok(Math.abs(await offset() - before) <= 1, 'account for removal of a wrapped note')
+
+  // A fresh connection without an event cursor receives the whole room.
+  await page.evaluate(() => feed.close())
+  await post(22)
+  await page.evaluate(() => receive())
+  await seen(22)
+  assert.ok(Math.abs(await offset() - before) <= 1, 'find the same note in the snapshot')
+  assert.equal(await draft.inputValue(), 'Still writing')
+  assert.ok(await draft.evaluate(el => document.activeElement === el))
+  await latest.press('Enter')
+  assert.ok(Math.abs(await gap()) <= 2)
+  assert.ok(await log.evaluate(el => document.activeElement === el))
+  await post(23)
+  await seen(23)
+  assert.ok(Math.abs(await gap()) <= 2)
+  assert.ok(await latest.isHidden())
+
+  // The first visible note is now the one that will expire.
+  await log.evaluate(el => { el.scrollTop = 12 })
+  await post(24)
+  await seen(24)
+  assert.equal(await log.evaluate(el => el.scrollTop), 0)
+  assert.equal(await log.locator('bdi').first().textContent(), label(5))
+  await latest.click()
+  assert.ok(Math.abs(await gap()) <= 2)
+  assert.equal(await draft.inputValue(), 'Still writing')
+})

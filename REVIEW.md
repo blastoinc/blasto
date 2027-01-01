@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a reader’s place in the studio chat
+
+A new note used to pull a reader to the end of the list. The [chat page](examples/chat/client.js) now follows the newest note when the reader is at the bottom. Otherwise it remembers the first visible ID and the offset into that note. Keeping the original offset avoids accumulating a fraction of a pixel on each update in WebKit. A [jump button](examples/chat/README.md#read-older-notes) puts focus back on the list.
+
+The [browser checks](examples/chat/browser.mjs) failed on the previous page in Chromium, Firefox and Playwright WebKit. They passed after the change, including removal of a wrapped note, a fresh snapshot, keyboard use and expiry of the note being read. The [chat rules](spec/examples/chat.blastospec) still limit history to 20 notes. Reload starts at the latest note. Safari on Apple hardware and physical touch devices still need checks.
+
 ## Tell free shipping from a missing quote
 
 The [shipping example](examples/shipping-quote.blasto) returns a price, no quote or a reason to fix the order. [Trait methods](docs/language/types.md#tell-free-shipping-from-a-missing-quote) can return the same built-in choices as a helper. The [compiler](src/frontend/traits.rs) records results during discovery and resolves built-in names after reading declarations. It checks the entire result before a call. The [editor](src/lsp/symbols/fields.rs) reads through the end of the method signature so nested type arguments stay visible.
