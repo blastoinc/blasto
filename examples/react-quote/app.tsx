@@ -83,8 +83,12 @@ function useMenuLookup() {
 function FindDrink() {
   const [term, setTerm] = useState('')
   const { reply, clear, lookup } = useMenuLookup()
-  const { bytes, maxBytes, problem } = checkQueryText('drink', 'term', term)
-  const blocked = problem !== null || !term.trim()
+  const [composing, setComposing] = useState(false)
+  // A script can submit the form before React renders the disabled button.
+  const composingNow = useRef(false)
+  const size = composing ? null : checkQueryText('drink', 'term', term)
+  const problem = size?.problem ?? null
+  const blocked = composing || problem !== null || !term.trim()
 
   function edit(value: string) {
     clear()
@@ -93,7 +97,7 @@ function FindDrink() {
 
   function search(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (blocked) return
+    if (composingNow.current || blocked) return
     return lookup(async signal => (await call('drink', { query: { term } }, signal)).drink)
   }
 
@@ -103,10 +107,22 @@ function FindDrink() {
       <div>
         <input id="drink" type="search" value={term} placeholder="Tea or café"
           aria-describedby={problem ? 'size search-message' : 'size'} aria-invalid={problem !== null}
+          onCompositionStart={() => {
+            composingNow.current = true
+            clear()
+            setComposing(true)
+          }}
+          onCompositionEnd={e => {
+            composingNow.current = false
+            edit(e.currentTarget.value)
+            setComposing(false)
+          }}
           onChange={e => edit(e.currentTarget.value)} />
         <button disabled={blocked} type="submit">Search</button>
       </div>
-      <small id="size">{bytes} of {maxBytes} UTF-8 bytes</small>
+      <small id="size">{size
+        ? `${size.bytes} of ${size.maxBytes} UTF-8 bytes`
+        : 'Finish typing to search.'}</small>
       <p id="search-message" aria-live="polite">{
         problem === 'too-long' ? 'Shorten the search.'
           : problem === 'characters' ? 'Remove tabs or other control characters.' : reply

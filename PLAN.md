@@ -770,6 +770,8 @@ The [Angular, Astro, SolidJS and Nuxt starters](examples/web-more/README.md) use
 
 The [React booking hook](tools/react/README.md#check-a-booking-after-a-request) reads the guest count for one day. Change days twice while waiting and ignore both old replies. Check that retrying a missing count keeps the loaded Wasm module and the other planner's answer.
 
+In the source preview, the [React drink search](examples/react-quote/README.md#find-a-drink) waits for the keyboard to finish a character. Start composing while a search is pending. Check that it stops, an unfinished spelling stays editable and the form sends nothing. Confirm a short name, confirm a name over the limit and cancel an edit. Check the whole field each time.
+
 In the source preview, the [React lunch special](examples/react-quote/README.md#choose-a-lunch-special) sends two Boolean fields to the v2 menu. Check all four combinations, retry with the same choices and change one box while a suggestion is pending. The latest dish must stay visible when the old reply arrives.
 
 Check the [reply limit](tools/http-client/README.md#limit-the-reply-size) on the React menu. Accept 1,024 bytes and refuse one extra space. Check a split character, malformed text and a failed or stalled cleanup. Keep the form ready to retry.

@@ -98,6 +98,71 @@ async function checkSpecial(page, api) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 }
 
+async function checkComposition(page, api, searches) {
+  const search = page.getByLabel('Find a drink')
+  const find = page.getByRole('button', { name: 'Search' })
+  const found = page.locator('#search-message')
+  const old = api + '/v2/drinks?term=tea'
+  const waiting = Promise.withResolvers()
+  await page.route(old, route => waiting.resolve(route), { times: 1 })
+  await search.fill('tea')
+  await search.press('Enter')
+  const pending = await waiting.promise
+  const cancelled = page.waitForEvent('requestfailed', request => request.url() === old)
+
+  // Simulate the same keyboard events in each engine. A normal fill can
+  // finish composition on its own.
+  const composing = (type, data = '') => search.evaluate((input, [type, data]) => {
+    input.dispatchEvent(new CompositionEvent(type, { bubbles: true, data }))
+    if (type === 'compositionstart') input.form.requestSubmit()
+  }, [type, data])
+  const edit = value => search.evaluate((input, text) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, text)
+    input.dispatchEvent(new InputEvent('input', { bubbles: true, isComposing: true, data: text }))
+  }, value)
+
+  const previousSearches = searches.length
+  await composing('compositionstart')
+  assert.equal(await find.isDisabled(), true)
+  await pending.continue()
+  await cancelled
+  assert.equal(await found.textContent(), '')
+  await edit('ちゃ')
+  await search.evaluate(input => input.form.requestSubmit())
+  assert.equal(await found.textContent(), '')
+  assert.equal(await find.isDisabled(), true)
+  await edit('え'.repeat(21))
+  assert.equal(await search.inputValue(), 'え'.repeat(21))
+  assert.equal(await search.getAttribute('aria-invalid'), 'false')
+  assert.equal(await found.textContent(), '')
+  assert.equal(await page.locator('#size').textContent(), 'Finish typing to search.')
+  await composing('compositionend', 'え'.repeat(21))
+  assert.equal(await found.textContent(), 'Shorten the search.')
+  assert.equal(await search.getAttribute('aria-invalid'), 'true')
+  assert.equal(await find.isDisabled(), true)
+
+  // The confirmed character can be just one part of the term.
+  await composing('compositionstart')
+  await edit('café')
+  await composing('compositionend', 'é')
+  assert.equal(await page.locator('#size').textContent(), '5 of 60 UTF-8 bytes')
+  assert.equal(await search.getAttribute('aria-invalid'), 'false')
+  assert.equal(await found.textContent(), '')
+  assert.equal(searches.length, previousSearches)
+  await find.tap()
+  await found.filter({ hasText: 'Café latte' }).waitFor()
+  assert.deepEqual(searches.slice(previousSearches), [api + '/v2/drinks?term=caf%C3%A9'])
+
+  await composing('compositionstart')
+  await edit('ちゃ')
+  await edit('')
+  await composing('compositionend')
+  assert.equal(await find.isDisabled(), true)
+  assert.equal(await page.locator('#size').textContent(), '0 of 60 UTF-8 bytes')
+  assert.equal(searches.length, previousSearches + 1)
+  assert.equal(await found.textContent(), '')
+}
+
 async function checkTimeouts(browser, origin) {
   const page = await browser.newPage()
   await page.clock.install()
@@ -259,6 +324,8 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   assert.equal(await found.textContent(), 'Café latte')
   await search.fill('')
   assert.equal(await found.textContent(), '')
+
+  await checkComposition(page, app.api, searches)
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 
   // The browser sends JSON across two loopback origins to the compiled API.

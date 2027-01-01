@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Choose a character before sending a React search
+
+The [React drink field](examples/react-quote/app.tsx) could show a length warning while someone was still choosing a character. It now cancels a pending search when composition starts and keeps the text editable. When composition ends, the [generated client](examples/react-quote/menu.ts) checks the whole field. The [example](examples/react-quote/README.md#find-a-drink) waits for the user to submit.
+
+The [browser test](examples/react-quote/test.mjs) caught an enabled Search button on the old page in Chromium. Simulated edits in Chromium, Firefox and WebKit cover cancellation, a temporary spelling over the limit and an explicit search for café. Chromium’s input method test API also checked six final values against the [menu rules](spec/examples/menu-api.blastospec). Physical keyboards, phone input methods and Safari on Apple hardware still need checks.
+
 ## Wait for a confirmed character before searching
 
 The [drink search](tools/browser-dom/README.md#wait-for-a-character-to-be-confirmed) used to check each temporary spelling. The [DOM adapter](tools/browser-dom/index.mjs) now pauses the entire binding during composition. It invalidates an earlier read before aborting its signal, so a synchronous abort listener cannot start a lookup with partial text. A final input can replace the scheduled read. A reset tracks the edit it interrupted so a new one can continue.
