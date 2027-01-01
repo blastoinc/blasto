@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Recover a chat receipt after reload
+
+Maya sent **At noon?** and missed the reply. Owen answered **Perfect.** When Maya reloaded and tried again, Chromium showed her question twice in both saved rooms. The [chat page](examples/chat/client.js) now restores a submitted note and its send ID from the tab. The page waits for a manual retry. The [room](examples/chat/history.mjs) still validates each attempt.
+
+The [browser checks](examples/chat/browser.mjs) exercise saved files and shared SQLite in Chromium, Firefox and Playwright WebKit on Linux. A reload sent no note. The manual retry left one copy. Acknowledgment cleared the saved draft. [Recovery](examples/chat/README.md#reload-after-sending) needs tab storage and the original note in the last 20. The demo uses fictional guests and plain text on one computer.
+
 ## Check a budget after packing
 
 The [shop](examples/calendar-money/main.blasto) leaves USD 1.37 from USD 5 after packing 1.25 kg of apples. The [budget command](examples/calendar-money/budget.blasto) also accepts two amounts directly. [Money](examples/calendar-money/money.blasto) keeps the currency and [decimal subtraction](examples/calendar-money/decimal.blasto) widens both inputs before subtracting. Even the smallest amount minus itself gives zero.

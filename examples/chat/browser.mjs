@@ -99,6 +99,16 @@ async function exchange(t, shared) {
   await maya.getByText('Perfect.', { exact: true }).waitFor()
   assert.equal(await maya.getByRole('textbox').inputValue(), 'At noon?')
   await maya.getByText('Connected', { exact: true }).waitFor()
+  const sends = []
+  maya.on('websocket', ws => ws.on('framesent', event => sends.push(JSON.parse(event.payload))))
+  const original = await maya.evaluate(() => pending.sendId)
+  await maya.reload()
+  await maya.getByText('Connected', { exact: true }).waitFor()
+  await maya.getByText('Perfect.', { exact: true }).waitFor()
+  assert.equal(await maya.getByRole('textbox').inputValue(), 'At noon?')
+  assert.equal(await maya.getByLabel('Posting as').inputValue(), 'Maya')
+  await maya.getByText('Check the room before sending again.').waitFor()
+  assert.deepEqual(sends, [])
   // The server must still see an invalid control character in a retry.
   await send(maya, '\tAt noon?')
   await maya.getByText('Send one line of plain text.').waitFor()
@@ -106,6 +116,13 @@ async function exchange(t, shared) {
   // Changing only spaces around the note should recover the lost receipt.
   await send(maya, '\u00a0At noon?  ')
   await maya.waitForFunction(() => document.querySelector('#draft').value === '')
+  assert.equal(sends.length, 2)
+  assert.equal(sends[0].sendId, original)
+  assert.equal(sends[1].sendId, original)
+  await maya.reload()
+  await maya.getByText('Connected', { exact: true }).waitFor()
+  assert.equal(await maya.getByRole('textbox').inputValue(), '')
+  assert.equal(sends.length, 2)
   await send(maya, 'See you then.')
   for (const page of [maya, owen]) {
     await page.getByText('See you then.', { exact: true }).waitFor()

@@ -52,7 +52,13 @@ If the connection stays open but the reply never arrives, the page waits 10 seco
 
 Adding or removing spaces around **At noon?** still counts as a retry. Changing **At noon?** to **At noon today?** or choosing a different guest starts a new request. The server checks the current draft each time. If a pasted tab causes an error, remove the tab and try again.
 
-Check the room first. A retry works while the original note is among the last 20 notes. Stopping a server without saving clears that history. Reloading the page loses the pending draft. The page never resends on its own.
+## Reload after sending
+
+If a reply goes missing, reload the same tab. Check the room before pressing **Send** again. The [page](client.js) restores the guest and the last submitted note when browser storage is available. It waits for you to decide whether to retry. It never sends a note on reload.
+
+The tab keeps one unconfirmed note, guest and send ID in plain text in `sessionStorage`. Acknowledgment, changing the guest or editing the wording removes that saved copy. The page does not save unsent edits. Use made-up notes only. Closing the tab or blocking storage can lose the copy. With storage blocked you can still retry on the open page.
+
+A retry works while the original note is among the last 20 notes. Stopping a server without saving clears that history. Check the room first because sending again after the note expires can post a new copy.
 
 ## How a note travels
 
@@ -75,7 +81,7 @@ npm run test:browser
 
 For an existing Chromium installation, set `CHROMIUM_PATH` to its executable and skip the install. Set `BLASTO` to the absolute path of a source build if it is outside your path.
 
-The [host tests](test.mjs) use real local sockets and event streams. They cover replay, invalid input, connection limits and save failures. The [browser test](browser.mjs) opens two tabs, restarts the server and checks that the draft survives. It also drops a receipt, checks that a tab character is rejected and retries with extra spaces after another guest replies. Both guests see one copy. The test also holds a reply on an open socket and delivers it during a later send. The new draft stays put until its own reply arrives. These tests use temporary folders. With Node.js 24 or later they also cover two processes competing to send the same note, a locked database and two tabs connected to different servers during a restart.
+The [host tests](test.mjs) use real local sockets and event streams. They cover replay, invalid input, connection limits and save failures. The [browser test](browser.mjs) opens two tabs, restarts the server and checks that the draft survives. It also drops a receipt, reloads after another guest replies and checks that no note goes out on reload. The server rejects a tab character and accepts the retry with extra spaces. A second reload leaves the draft empty. Both guests see one copy. The test also holds a reply on an open socket and delivers it during a later send. The new draft stays put until its own reply arrives. These tests use temporary folders. With Node.js 24 or later they also cover two processes competing to send the same note, a locked database and two tabs connected to different servers during a restart.
 
 To repeat the browser checks in Firefox and Playwright WebKit, run these commands in the same folder.
 
