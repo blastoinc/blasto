@@ -2486,6 +2486,8 @@ function show(row: Order, rows: Loan[], orders: Order[], nested: Loan[][]): void
     rows.map(row => row.mapped);
     rows.filter((row) => row.filtered);
     rows.findLast(row => row.latest);
+    if (const pos = rows.findIndex(row => row.firstIndex)) { pos.noFields; }
+    rows.findLastIndex(row => row.lastIndex) ?? 0;
     rows.find(row => { return row.found; });
     rows.some(row => orders.every(row => row.inner) && row.restored);
     rows.map(rows => rows.sameName);
@@ -2531,6 +2533,8 @@ function generic<Loan>(rows: Loan[]): void {
         "mapped)",
         "filtered)",
         "latest)",
+        "firstIndex)",
+        "lastIndex)",
         "found;",
         "selected;",
         "restored)",
@@ -2545,6 +2549,7 @@ function generic<Loan>(rows: Loan[]): void {
     }
     for suffix in [
         "unknown)",
+        "noFields;",
         "chain)",
         "next)",
         "nested)",

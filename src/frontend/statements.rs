@@ -180,6 +180,7 @@ impl<'a> Parser<'a> {
             let call_start = self.helper_refs.len();
             if let Some((name, method)) = callee.split_once('.') {
                 if crate::builtins::is_recent(method)
+                    && !matches!(method, "findIndex" | "findLastIndex")
                     && self.bindings.contains(&name)
                     && self.signatures.is_some()
                     && !self.helper_exists(callee)

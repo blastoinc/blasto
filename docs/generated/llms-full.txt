@@ -44,7 +44,9 @@ This file is generated. Rebuild it with `python3 scripts/generate-docs.py`.
 - `array.every` → `boolean`: Use an arrow or a named helper taking one item. Stop at the first item that fails the check. An empty array gives true. Example: `[1, 2, 3].every(n => n > 1)`
 - `array.filter` → `T[]`: Use an arrow or a named helper taking one item. Keep only the items that pass the callback. Example: `JSON.stringify([1, 2, 3].filter(n => n > 1))`
 - `array.find` → `T`: Use an arrow or a named helper taking one item. Get the first match. Handle a missing match with ?? or if (const item = items.find(...)). Example: `[1, 2, 3].find(n => n > 1) ?? 0`
+- `array.findIndex` → `u32`: Source preview after 0.8.0. Get the first matching position, counting from zero. Use ?? or an if binding with else for a miss. Example: `[8, 3, 6, 2, 9].findIndex(price => price < 5) ?? 5`
 - `array.findLast` → `T`: Use an arrow or a named helper taking one item. Search from the end and stop at the first match. Handle a miss with ?? or an if binding with else. Example: `[4, 0, 6].findLast(price => price <= 5) ?? 5`
+- `array.findLastIndex` → `u32`: Source preview after 0.8.0. Search from the end and return the matching position counted from the start. Use ?? or an if binding with else for a miss. Example: `[8, 3, 6, 2, 9].findLastIndex(price => price < 5) ?? 5`
 - `array.flatMap` → `U[]`: Use an arrow that gives an array for each item. Join the results into one array. Example: `["a b", "c"].flatMap(line => line.split(" ")).join(",")`
 - `array.includes` → `boolean`: Check for an item of the same type in an array. Example: `[1, 2, 3].includes(2)`
 - `array.indexOf` → `u32`: Find the position of the first equal item. Handle a missing item with ?? or an if binding with else. Example: `["Milk", "Tea"].indexOf("Tea") ?? 0`

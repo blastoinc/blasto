@@ -699,6 +699,25 @@
       "tests": 2
     },
     {
+      "name": "match-positions",
+      "source": [
+        "function enough(free: u32): boolean { return free >= 2; }",
+        "function main(): void {",
+        "    const seats = [1, 3, 0, 2, 1];",
+        "    if (const row = seats.findIndex(enough)) {",
+        "        console.log(row + 1);",
+        "    } else { console.log(0); }",
+        "    console.log(seats.findLastIndex(free => free >= 2) ?? seats[99]);",
+        "    const empty: string[] = [];",
+        "    console.log(empty.findIndex(name => name === \"Jo\") ?? 7);",
+        "    console.log([2, 0].findIndex(n => 4 / n > 1) ?? 7);",
+        "    console.log([0, 2].findLastIndex(n => 4 / n > 1) ?? 7);",
+        "}"
+      ],
+      "stdout": "2\n3\n7\n0\n1\n",
+      "tests": 0
+    },
+    {
       "name": "last-match",
       "source": [
         "function main(): void {",
@@ -3023,6 +3042,36 @@
       ],
       "code": "parse",
       "line": 1
+    },
+    {
+      "name": "reject-unguarded-match-position",
+      "source": [
+        "function main(): void {",
+        "    const row = [2, 0].findIndex(n => n > 0);",
+        "}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-position-text-fallback",
+      "source": [
+        "function main(): void {",
+        "    const row = [\"Jo\"].findLastIndex(name => name === \"Lee\") ?? \"Missing\";",
+        "}"
+      ],
+      "code": "compile",
+      "line": 2
+    },
+    {
+      "name": "reject-position-numeric-predicate",
+      "source": [
+        "function main(): void {",
+        "    const row = [2, 0].findIndex(n => n + 1) ?? 9;",
+        "}"
+      ],
+      "code": "compile",
+      "line": 2
     },
     {
       "name": "reject-find-last-no-fallback",

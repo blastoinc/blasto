@@ -185,6 +185,8 @@ When you need to take a different action, use [an if binding with an else branch
 
 With a source build, `.findLast()` checks the newest entry first when you keep a list in time order. The list might be empty or have no match. Use `if (const price = ...)` with an `else` branch to handle that case separately. A price of zero is a match.
 
+After 0.8.0, [a position search](language/syntax.md#find-the-position-of-a-match) can also miss. Write `if (const i = seats.findIndex(n => n >= 2))` and handle an empty or full room in `else`. For `findIndex` and `findLastIndex`, position zero means the first row matched.
+
 If Blasto points to `?.` in `prices.findLast(row => row.item === item)?.cents`, put the search inside `if (const price = prices.findLast(row => row.item === item))`. Read `price.cents` inside that block. In `else`, decide what to show when the item has no price. The same pattern works with `find`.
 
 If you already know which value to use when nothing matches, put it after `??`. The compiler leaves this choice to you. [Try a price lookup](https://blasto.dev/blasto/guide/#errors).

@@ -410,8 +410,20 @@ impl<'a> Parser<'a> {
                         }
                         let required = self.require_split(start, &split);
                         value = format!("&({required})[..]");
-                    } else if matches!(property, "find" | "findLast") {
-                        let read = self.array_callback(viewed, property, depth + 1)?;
+                    } else if matches!(
+                        property,
+                        "find" | "findLast" | "findIndex" | "findLastIndex"
+                    ) {
+                        // A program may already declare a helper like menu.findIndex(3).
+                        // Leave its inputs open until the signatures are available.
+                        let probe =
+                            crate::builtins::is_recent(property) && self.signatures.is_none();
+                        let read = if probe {
+                            self.skip_inputs(property, depth)?;
+                            value.clone()
+                        } else {
+                            self.array_callback(viewed, property, depth + 1)?
+                        };
                         if guard == Some(Guard::Lookup) && self.rest.starts_with(')') {
                             return Ok(read);
                         }
@@ -423,6 +435,9 @@ impl<'a> Parser<'a> {
                                 format!("optional chaining with `?.` is unsupported after `.{property}()`"),
                                 Hint::OptionalMatch,
                             );
+                        }
+                        if probe {
+                            continue;
                         }
                         self.rest = start;
                         return self.error_with_hint(
@@ -606,7 +621,7 @@ impl<'a> Parser<'a> {
                 self.error("finish the guarded array read with `.split(separator)`")
             }
             Some(Guard::Lookup) => self.error(
-                "use an index, .at(), .charAt(), .find(), .findLast(), .indexOf(), .get() or a number conversion in this guard",
+                "use an index, .at(), .charAt(), .find(), .findLast(), .findIndex(), .findLastIndex(), .indexOf(), .get() or a number conversion in this guard",
             ),
             None => Ok(value),
         }
@@ -1464,7 +1479,15 @@ impl<'a> Parser<'a> {
         if list_method
             && matches!(
                 method,
-                "filter" | "some" | "every" | "any" | "all" | "find" | "findLast"
+                "filter"
+                    | "some"
+                    | "every"
+                    | "any"
+                    | "all"
+                    | "find"
+                    | "findLast"
+                    | "findIndex"
+                    | "findLastIndex"
             )
             && !sig.returns_boolean
         {
@@ -1575,6 +1598,15 @@ impl<'a> Parser<'a> {
             "every" | "all" => format!("{items}.cloned().all({callback})"),
             "find" => format!("blasto_find({items}, {callback})"),
             "findLast" => format!("blasto_find({items}.rev(), {callback})"),
+            "findIndex" | "findLastIndex" => {
+                // rposition searches backward but counts from the original start.
+                let search = if method == "findIndex" {
+                    "position"
+                } else {
+                    "rposition"
+                };
+                format!("{items}.cloned().{search}({callback}).and_then(|i| u32::try_from(i).ok())")
+            }
             "parallelMap" => {
                 let usage = "give parallelMap a worker count from 2 to 8, as in items.parallelMap(n => n * 2, 2)";
                 if !self.take(",") {

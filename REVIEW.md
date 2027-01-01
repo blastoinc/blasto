@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a row with room for two
+
+The [seat finder](examples/available-rows.blasto) prints rows 2 and 4. In the source preview, [`findIndex` and `findLastIndex`](docs/language/syntax.md#find-the-position-of-a-match) give the position counted from the front. A match at zero succeeds. Both methods reuse the existing choice of `??` or an `if` binding with `else` for a miss. They take a single item per call and charge the loop budget for the whole list, even if the first check succeeds.
+
+The [syntax cases](verification/syntax/v2.json) exercise both directions on native and WASI. [Search tests](tests/find_last.rs) cover a later edit to the list, the loop limit and existing dotted helpers. The [editor checks](tests/lsp.rs) keep record fields on the item inside the arrow. The position has no record fields. The release browser build matched JavaScript on 1,024 lists in Node, Chromium, Firefox and WebKit on Linux. A separate JSON reader imported the two helper declarations. Native Linux and a local Worker host agreed on the same lists and five invalid inputs. Physical phones and Safari remain unverified.
+
 ## Find the fields in a ticket reply
 
 The [ticket example](examples/ticket-reply.blasto) prints **Seat B costs 375 cents**. The [editor](docs/language/cli.md#see-errors-as-you-type) follows a named value or a call such as `match (findSeat(choice))` into each arm. The [field lookup](src/lsp/symbols/fields.rs) reads the helper's declared result at the call site. It uses the record in `Some`, `Ok` or `Err` for the guard and the answer. A closing brace ends a statement arm even when the comma is left out.
