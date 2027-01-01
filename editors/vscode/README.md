@@ -49,6 +49,8 @@ In [the library report](../../examples/job_101.blasto), find `const loan = loans
 
 Try **Go to Definition** on `seat` inside the repeated seat message in [the ticket check](../../examples/job_047.blasto). It takes you to `seat: u32` in the first line.
 
+In [the seat reply](../../examples/seat-reply.blasto), press F12 on `row` in `seats.map(seat => seat.row)`. It opens the field in `Seat`. Press F12 on `reason` in the other case to see the field in `Problem`.
+
 In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup inside the `if` branch. The ticket is available there after a successful read.
 
 ## Complete a name after a dot

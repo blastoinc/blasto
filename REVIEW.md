@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the row on each seat
+
+The [seat reply](examples/seat-reply.blasto) prints `A, B` for two seats and `Full` for a failed booking. The [editor](docs/language/cli.md#see-errors-as-you-type) used to lose both field definitions when one side of a reply held a list. It now reads the two types separately and follows the list to each item. A list in `Option.Some` works the same way.
+
+A local language server check covered 48 programs, 336 cursor positions and 416 unfinished edits. [Editor tests](tests/lsp.rs) cover callbacks, loops, a checked lookup and a local name hiding the list. Stick to one list level. The check used the language server directly. Desktop VS Code and Cursor still need a manual check.
+
 ## Check how many snacks fit
 
 The [generated client](tools/http-client/README.md#check-how-many-snacks-fit) already checked the number of items before sending a request. A form can now read that limit with `listLimit`. The helper follows the same field names and list steps as `integerLimits`. Regenerate the client when the API changes.

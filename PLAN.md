@@ -264,6 +264,8 @@ After 0.8.0, show the shared price in [the editor](editors/vscode/README.md#comp
 
 After 0.8.0, complete `method.quote` in [parcel rates](examples/parcel-rates.blasto). Follow the parameter to its [trait](docs/language/types.md#require-a-method-on-a-type-parameter) for the signature and definition. Keep suggestions local to the scope of that parameter.
 
+After 0.8.0, follow [the seat reply](examples/seat-reply.blasto) in the [editor](docs/language/cli.md#see-errors-as-you-type). Check the row on each seat and the reason for a failed booking. Test either side of a reply with a list and keep suggestions inside the matching case.
+
 After 0.8.0, complete the searches in [the seat finder](examples/available-rows.blasto). Show the item type and what to do when no row fits. Check that only string lists offer `join`. Leave suggestions for changing lists, lists of records and nested lists for later.
 
 After 0.8.0, complete [the tea orders](examples/tea-orders.blasto) in the [editor](editors/vscode/README.md#complete-a-name-after-a-dot). Show the map key and value types, explain the fallback for a missing order and keep changes off the list for a function input. Test a local with the same name in a smaller scope.
