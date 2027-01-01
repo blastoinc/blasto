@@ -47,6 +47,19 @@ The binding skips the calculation for an empty date even on an optional
 field. It also skips dates that fail browser validation, including a
 step mismatch. Check the date again on the server before booking.
 
+## Read a clock
+
+In the [apple pickup form](../../examples/calendar-money/README.md#pick-a-date-and-time-on-a-form),
+an order at 23:45 is ready at 00:20 the next day. The
+[page](../../examples/calendar-money/form.mts) passes two strings
+to the same Blasto calculation as the command line.
+
+Use `{ kind: 'time', id: 'clock' }` with `<input id="clock" type="time">`.
+The binding reads the browser's clock text unchanged. Empty and invalid
+times skip the calculation. A control that allows seconds can supply them,
+so choose a calculation that accepts the precision you need. The pickup
+example reads whole minutes in `HH:MM` form.
+
 ## Keep every digit of a ticket number
 
 The next ticket after **41** is **42**. Change **Last ticket number** to **42** and the [ticket helper](example/booking.blasto) shows **43**. The same calculation keeps every digit when the ticket number grows too long for an ordinary JavaScript number.
@@ -118,6 +131,7 @@ const binding = bindOutput({
 | --- | --- | --- |
 | `text` | Text input or textarea | String |
 | `date` | Calendar date input | Nonempty calendar string |
+| `time` | Time input | Nonempty clock string |
 | `select` | Single selection menu | String |
 | `radio` | Named group of radio buttons | String |
 | `selected` | Multiple selection menu | List of strings |
@@ -126,7 +140,7 @@ const binding = bindOutput({
 | `checked` | Checkbox | Boolean |
 | `media` | `matchMedia(query)` | Boolean |
 
-TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
+TypeScript checks the number and kinds of inputs against the function signature. The adapter checks IDs and element types in the current document before attaching listeners. Supply fixed IDs, group names and queries. It reads controls immediately, then watches input events for text, dates, times and numbers, and change events for menus, radio groups, checkboxes and media queries. Call `binding.refresh()` after assigning a value in code.
 
 The adapter also listens to the forms that own the controls and output when you bind them. A reset button or `form.reset()` schedules one new calculation after the browser restores the defaults. Cancelling the reset with `preventDefault()` skips that calculation. Call `binding.dispose()` before removing controls or moving them to another form. Bind again after a move.
 

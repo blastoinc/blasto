@@ -20,6 +20,46 @@ export BLASTO="$PWD/target/release/blasto"
 
 Give the year, month, day, hour, minute and weight in kilograms, in that order. The command above prints the ticket at the top of this page. Change the year to 2027 and the command reports **Invalid date or time.** It exits with status 1 and prints no ticket. Try `2026 12 31 23 25 2` to get `USD 5.50 | Pickup 2027-01-01 00:00`.
 
+## Pick a date and time on a form
+
+Choose February 29, 2028 at 23:45. With 35 minutes for packing,
+the [page](form.html) shows **Pickup 2028-03-01 00:20**. The
+[same calculation](form.blasto) runs from the command line.
+
+```sh
+"$BLASTO" run examples/calendar-money/form.blasto -- 2028-02-29 23:45
+```
+
+```text
+2028-03-01 00:20
+```
+
+Use exactly `YYYY-MM-DD` and `HH:MM` with digits 0 through 9.
+The [readers](fields.blasto) check the date first. Try `1900-02-29`
+for **Invalid date.** or `24:00` for **Invalid time.** With
+`9999-12-31 23:25`, packing would finish in year 10000, so the command
+reports **Date out of range.** Each failure exits with status 1.
+
+To try the page, use Node.js 22.12 or later, npm and Python 3. From
+the repository root, build in a new folder.
+
+```sh
+rustup target add wasm32-wasip1
+npm ci --ignore-scripts --prefix tools/browser-dom
+mkdir -p target/pickup
+cp tools/browser-dom/index.mjs tools/browser-dom/index.d.mts target/pickup/
+cp examples/calendar-money/form.html examples/calendar-money/form.mts target/pickup/
+"$BLASTO" build examples/calendar-money/form.blasto --emit=browser --release --function pickupTime -o target/pickup/kit
+node tools/browser-dom/node_modules/typescript/bin/tsc --strict --target es2022 --module nodenext target/pickup/form.mts
+python3 -m http.server 4173 --bind 127.0.0.1 --directory target/pickup
+```
+
+Open [the pickup form](http://127.0.0.1:4173/form.html). Change the time
+to 23:24 to see **Pickup 2028-02-29 23:59**. The [page code](form.mts)
+reads two calendar strings with the [DOM adapter](../../tools/browser-dom/README.md#read-a-clock).
+The calculation uses the shop's fixed clock. It never converts to your
+device's time zone. No order is placed.
+
 ## How long until pickup?
 
 At 23:45 on February 29, the ticket says to come back at 00:20 on March 1. You have **35 minutes**. Give the [wait command](wait.blasto) the current date and time first, then the pickup date and time.
@@ -83,6 +123,7 @@ Copy the libraries you need into your app folder. Keep [decimal.blasto](decimal.
 | Library | Values and operations |
 | --- | --- |
 | [calendar.blasto](calendar.blasto) | `CalendarDate` holds a year, month and day. `ClockTime` holds an hour and minute. `Moment` pairs the two. Use `validDate`, `validTime`, `monthLength`, `daysThroughYear`, `minuteIndex`, `addMinutes` and `momentText`. |
+| [fields.blasto](fields.blasto) | Keep this file beside the calendar. Use `readDate(day)`, `readTime(clock)` or `readMoment(day, clock)`. Each returns a `Result` with the parsed value or an error message. |
 | [interval.blasto](interval.blasto) | Keep this file beside the calendar. `minutesBetween(start, end)` returns a `Result<i64, string>` so even the longest wait fits. It subtracts two counts from midnight on January 1 of year 1. |
 | [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `multiplyDecimal` and `decimalText`. |
 | [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `lineTotal` and `moneyText`. |
@@ -108,3 +149,5 @@ The [runner](check.py) validates the [shop rules](shop.blastospec) and compares 
 The split example adds two inline tests. The runner checks 35 receipts and six errors against independent Python calculations on native, WASI and the browser module under Node. It exercises both signed amount limits for each guest count from 1 through 255 in the browser module.
 
 The wait example adds six inline tests. The same three builds check 41 signed waits and 12 errors, including both directions across midnight, the full calendar span and a mistake at either end.
+
+The pickup form adds seven inline tests. The runner checks 16 pickup times and 26 errors on all three builds. The [browser tests](../../tools/browser-dom/README.md#check-the-example) also exercise both controls, reset and missing Wasm.

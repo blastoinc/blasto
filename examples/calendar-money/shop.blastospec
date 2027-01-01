@@ -3,9 +3,9 @@
   "kind": "service",
   "service": "apple-pickup",
   "repo": "blastoinc/blasto",
-  "revision": 3,
+  "revision": 4,
   "purpose": "Quote a bag of apples and give the pickup date and time.",
-  "runtime": ["Blasto native command", "WASI preview 1 command", "Browser Wasm receipt", "Browser Wasm pickup wait"],
+  "runtime": ["Blasto native command", "WASI preview 1 command", "Browser Wasm receipt", "Browser Wasm pickup wait", "Browser Wasm pickup form"],
   "compatibility": {
     "policy": "additive-only",
     "min_client_api_version": "v1",
@@ -13,6 +13,7 @@
     "rules": ["Keep the six input arguments in order and print one ticket per successful order."]
   },
   "invariants": [
+    { "id": "fields", "rule": "Read a calendar date as YYYY-MM-DD and a 24-hour clock as HH:MM with ASCII digits and exactly the shown separators. Check the date first. Do not trim, change time zones or accept seconds. For 2028-02-29 and 23:45, show 2028-03-01 00:20. Return no pickup time on malformed input or calendar overflow.", "severity": "must" },
     { "id": "date", "rule": "Accept Gregorian calendar years 1 to 9999, months 1 to 12 and real days. A year divisible by 4 is leap unless divisible by 100 but not 400.", "severity": "must" },
     { "id": "time", "rule": "Use a 24-hour clock with minutes 0 through 59. Add signed whole minutes using 1440 minutes per day. Reject results outside the calendar.", "severity": "must" },
     { "id": "wait", "rule": "Subtract the current minute from the pickup minute on the same fixed calendar. Return 35 from 2028-02-29 23:45 to 2028-03-01 00:20, zero at pickup and -5 five minutes late. Preserve the full signed difference across years 1 through 9999. For an invalid date or time at either end, report an error and no count.", "severity": "must" },

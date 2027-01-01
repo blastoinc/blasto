@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Get a pickup time from two form fields
+
+The [apple shop](examples/calendar-money/README.md#pick-a-date-and-time-on-a-form) can now read a calendar day and a 24-hour clock as text. The [clock binding](tools/browser-dom/README.md#read-a-clock) keeps the browser value intact. The [readers](examples/calendar-money/fields.blasto) check the exact widths, separators and decimal digits before applying the existing calendar rules. The [pickup helper](examples/calendar-money/form.blasto) returns a time or an error with no partial result.
+
+The [command checks](examples/calendar-money/check.py) compare 16 valid inputs and 26 errors on native, WASI and browser Wasm under Node. The [browser tests](tools/browser-dom/test.mjs) exercise the real page, including a reset and a missing module. Each day has 1,440 minutes. The shop accepts whole minutes and does not adjust for daylight saving time.
+
 ## Keep the chosen calendar day
 
 In the [tour form](tools/browser-dom/README.md#choose-a-tour-date), February 29, 2028 moves the group to the south gate. The [adapter](tools/browser-dom/index.mjs) passes the date input's calendar string to [Blasto](tools/browser-dom/example/booking.blasto). Reading the local day of a JavaScript Date at midnight UTC would give February 28 in Los Angeles.

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apple pickup</title>
+<style>
+  body { max-width: 28rem; margin: 3rem auto; padding: 0 1rem; font: 1.1rem/1.5 system-ui; color: #17392f; background: #faf8ef }
+  label, input, output { display: block }
+  label { margin-bottom: 1rem }
+  input, button { font: inherit; padding: 0.45rem; color: inherit }
+  output { margin: 1.5rem 0; padding: 1rem; background: #dcecca; font-weight: bold }
+</style>
+<main>
+  <h1>Apple pickup</h1>
+  <p>Allow 35 minutes for packing. Enter the date and time at the shop.</p>
+  <form>
+    <label>Order date <input id="day" type="date" min="0001-01-01" max="9999-12-31" value="2028-02-29" required></label>
+    <label>Order time <input id="clock" type="time" value="23:45" required></label>
+    <button type="reset">Start over</button>
+  </form>
+  <output id="pickup" for="day clock">Loading…</output>
+</main>
+<script type="module" src="./form.mjs"></script>
+</html>
