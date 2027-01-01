@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a price from Python without a window
+
+The [Python check](examples/managed/README.md#check-the-python-caller-on-one-computer) now accepts Windows and macOS alongside Linux. Python and C# share the [library checks](examples/managed/check.py). Each call to the [test script](examples/managed/tests/check_price.py) ends before the next file is copied so Windows can release the DLL.
+
+Linux x86-64 passed 606 prices, invalid inputs, recovery and error mapping with Python 3.12 and 3.13. Each version also passed eight desktop tests and 24 simulated combinations of host and available files using Linux libraries. The combined Linux run passed for Python, Java and C#. The C error fixture exported the expected function for Windows x64 and macOS on Intel and Apple silicon. Check the full commands on Windows and macOS.
+
 ## Edit the Next.js slider with Turbopack
 
 An error while building a Wasm asset could reload the page and lose the guest count. For the [Turbopack development command](examples/frameworks/README.md#edit-the-slider-with-turbopack), the [loader](examples/frameworks/next/seating.cjs) now returns the rule or a short error as JSON. React keeps the last working rule with a warning. A new tab waits for a valid rule. Start with a successful build and restart after a signature change.

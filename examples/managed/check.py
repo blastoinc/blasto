@@ -2,7 +2,6 @@
 import argparse
 import os
 from pathlib import Path
-import runpy
 import shutil
 import subprocess
 import sys
@@ -19,35 +18,13 @@ def run(*args, **kwargs):
     subprocess.run(args, check=True, **kwargs)
 
 
-def expect(error, call, *args):
-    try:
-        call(*args)
-    except error:
-        return
-    raise AssertionError(f"Expected {error.__name__} for {args}")
+def python_check(work, kit, errors):
+    native = work / "python"
 
+    def check(mode, cwd):
+        run(sys.executable, "-I", HERE / "tests/check_price.py", native, mode, cwd=cwd)
 
-def python_check(kit, errors):
-    # Load the same binding as the desktop app, without importing Tkinter.
-    Price = runpy.run_path(str(EXAMPLES / "desktop/blasto_price.py"))["Price"]
-    price = Price(kit)
-    for original in (0, 1, 99, 100, 101, 2**32 - 1):
-        for percent in range(101):
-            expected = original - (original * percent + 99) // 100
-            if price.cents(original, percent) != expected:
-                raise AssertionError(f"Wrong price for {original} cents at {percent}%")
-    for amount in (-1, 2**32, 2**64 + 500, -(2**64)):
-        expect(ValueError, price.cents, amount, 0)
-    for pct in (-1, 101, 256, 2**64 + 20):
-        expect(ValueError, price.cents, 500, pct)
-    for invalid in (True, 1.0, "2", None):
-        expect(TypeError, price.cents, invalid, 0)
-        expect(TypeError, price.cents, 500, invalid)
-    if price.cents(500, 20) != 400:
-        raise AssertionError("Call after bad input failed")
-    fake = Price(errors)
-    for status, error in [(1, RuntimeError), (2, ValueError), (3, ArithmeticError), (99, RuntimeError)]:
-        expect(error, fake.cents, status, 0)
+    check_libraries(native, kit, errors, check)
     print("Python passed 606 prices, bounds, status mapping and recovery.", flush=True)
 
 
@@ -63,7 +40,7 @@ def java_check(compiler, kit):
         raise AssertionError("Unexpected Java example output")
 
 
-def linked_copy(path, target, exe, kit, env):
+def linked_copy(path, target, check, kit):
     try:
         path.symlink_to(target, target_is_directory=target.is_dir())
     except OSError as error:
@@ -72,7 +49,7 @@ def linked_copy(path, target, exe, kit, env):
         print(f"Skipped {path.name} link check. Windows did not allow creating a link.", flush=True)
         return
     try:
-        run("dotnet", exe, "missing", cwd=kit, env=env)
+        check("missing", kit)
     finally:
         path.unlink()
 
@@ -93,23 +70,32 @@ def csharp_check(work, kit, errors):
     run("dotnet", "build", "tests/Check.csproj", "-c", "Release", "--source", feed,
         "-o", app, "--disable-build-servers", cwd=work, env=env)
     exe = app / "Check.dll"
-    native = app / "native"
+
+    def check(mode, cwd):
+        args = [] if mode == "prices" else [mode]
+        run("dotnet", exe, *args, cwd=cwd, env=env)
+
+    check_libraries(app / "native", kit, errors, check)
+
+
+def check_libraries(native, kit, errors, check):
+    # Each check runs in a fresh process. Windows keeps a loaded DLL in use.
     # The working directory deliberately contains a valid library.
-    run("dotnet", exe, "missing", cwd=kit, env=env)
-    linked_copy(native, kit, exe, kit, env)
+    check("missing", kit)
+    linked_copy(native, kit, check, kit)
     native.mkdir()
     name = LIBRARIES[sys.platform]
     library = native / name
-    linked_copy(library, kit / name, exe, kit, env)
+    linked_copy(library, kit / name, check, kit)
     # Files for the other hosts must never win, even when loadable.
     for other in LIBRARIES.values():
         if other != name:
             shutil.copyfile(errors / name, native / other)
-    run("dotnet", exe, "missing", cwd=kit, env=env)
+    check("missing", kit)
     shutil.copyfile(kit / name, library)
-    run("dotnet", exe, cwd=errors, env=env)
+    check("prices", errors)
     shutil.copyfile(errors / name, library)
-    run("dotnet", exe, "errors", cwd=kit, env=env)
+    check("errors", kit)
 
 
 def build_errors(kit, errors):
@@ -131,8 +117,8 @@ def main():
     args = parser.parse_args()
     if sys.platform not in LIBRARIES:
         parser.error("use Linux, macOS or Windows")
-    if sys.platform != "linux" and args.host != "csharp":
-        parser.error("use --host csharp on macOS or Windows")
+    if sys.platform != "linux" and args.host not in ("python", "csharp"):
+        parser.error("use --host python or --host csharp on macOS or Windows")
     compiler = args.blasto.resolve()
     with TemporaryDirectory(prefix="price callers ") as folder:
         work = Path(folder).resolve()
@@ -148,7 +134,7 @@ def main():
         errors.mkdir()
         build_errors(kit, errors)
         if args.host in (None, "python"):
-            python_check(kit, errors)
+            python_check(work, kit, errors)
         if args.host in (None, "csharp"):
             csharp_check(work, kit, errors)
 
