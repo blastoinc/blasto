@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a price while adding up the drinks
+
+One of each drink costs 275 cents. In the [menu](examples/drink-menu.blasto), the editor now offers `name` and `cents` on each cup in `menu.values()`. Save that list in a variable and the [same suggestions](docs/language/cli.md#see-errors-as-you-type) follow it into a later loop.
+
+The [language server](src/lsp/symbols/fields.rs) looks up the map where the list was made. The [tests](tests/lsp.rs) check a different map with the same name inside a loop, a numbered list and a successful list lookup. The editor skips chained calls, nested lists and a local helper with the same dotted name.
+
 ## Keep every digit of a tour ticket
 
 The [tour form](tools/browser-dom/README.md#keep-every-digit-of-a-ticket-number) reads a ticket number from a text input as a BigInt. In Chromium, Firefox and WebKit a number control rounded a long ticket number down by one. The new binding passes the exact value to [the Blasto helper](tools/browser-dom/example/booking.blasto).

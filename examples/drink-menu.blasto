@@ -20,4 +20,9 @@ function main(): void {
     }
     console.log(price(menu, 1));
     console.log(price(menu, 3));
+    let total: u32 = 0;
+    for (const cup of menu.values()) {
+        total += cup.cents;
+    }
+    console.log("One of each costs ", total, " cents.");
 }
