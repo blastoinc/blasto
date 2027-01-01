@@ -8,7 +8,7 @@ const draftKey = 'stationery.cart.v1'
 const checkout = $('#checkout')
 const retry = $('#retry')
 const status = $('#status')
-let rules, catalog, stock, pending, receipt
+let rules, catalog, stock, pending, receipt, tabUpdate
 let cart = empty()
 let busy = false
 
@@ -75,13 +75,37 @@ function render(message) {
   $('#title').textContent = receipt ? 'Receipt #' + receipt.id : 'Your cart'
   $('#total').textContent = money(receipt?.total ?? quote.total)
   status.textContent = message ?? (receipt ? 'Demo order saved. No payment taken.' : quote.problem || 'Demo order only. No payment needed.')
-  checkout.textContent = receipt ? 'Shop again' : busy ? 'Saving…' : pending ? 'Retry same order' : 'Place demo order'
+  if (tabUpdate) checkout.textContent = 'Retry tab update'
+  else if (receipt) checkout.textContent = 'Shop again'
+  else if (busy) checkout.textContent = 'Saving…'
+  else checkout.textContent = pending ? 'Retry same order' : 'Place demo order'
   checkout.disabled = busy || (!pending && !receipt && Boolean(quote.problem))
   if (active) $('#lines').querySelector(`[aria-label="${active}"]`)?.focus()
 }
 
+// A known answer only needs local work. Keep the pending key until the
+// other writes succeed so a reload can still recover the original order.
+function updateTab() {
+  const { error } = tabUpdate
+  try {
+    if (receipt) {
+      sessionStorage.removeItem(draftKey)
+      history.replaceState(null, '', '#receipt-' + receipt.id)
+    }
+    sessionStorage.removeItem('pending')
+  } catch {
+    const answer = receipt ? 'Order saved.' : error
+    return render(answer + ' Retry the tab update. This will not send another order.')
+  }
+  if (receipt) cart = empty()
+  pending = null
+  tabUpdate = null
+  render(error)
+}
+
 async function submit() {
   if (busy) return
+  if (tabUpdate) return updateTab()
   if (receipt) {
     history.replaceState(null, '', '/')
     receipt = null
@@ -101,32 +125,25 @@ async function submit() {
   }
   busy = true
   render('Saving your demo order…')
-  let message
   try {
     const response = await fetch('/api/orders', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(pending), signal: AbortSignal.timeout(8000),
     })
     const result = await response.json()
-    if (response.ok) {
-      sessionStorage.removeItem(draftKey)
+    if (response.ok && result.receipt?.id) {
       receipt = result.receipt
-      history.replaceState(null, '', '#receipt-' + receipt.id)
-      cart = empty()
-    } else if (response.status === 409 || response.status === 422) {
-      message = result.error
-    } else {
+    } else if (![409, 422].includes(response.status) || !result.error) {
       throw new Error()
     }
     stock = result.stock
-    sessionStorage.removeItem('pending')
-    pending = null
+    tabUpdate = result
   } catch {
-    message = 'No confirmation. Retry to check the same order.'
-  } finally {
     busy = false
-    render(message)
+    return render('No confirmation. Retry to check the same order.')
   }
+  busy = false
+  updateTab()
 }
 
 async function get(path) {

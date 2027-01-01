@@ -35,6 +35,21 @@ If the [pricing rules](shop.blasto), stock or receipt stop downloading, the shop
 
 A pending order takes priority over a draft. Use **Retry same order** to check the original order. A successful checkout clears the draft. If you open an older receipt while shopping, **Shop again** returns to the unfinished cart.
 
+## Finish checkout after a tab error
+
+If the shop saved the order but the browser could not update the tab,
+the receipt stays on screen. Choose **Retry tab update**. This finishes
+saving the receipt address and clearing the draft and pending request.
+It sends no order. When **Shop again** appears, you can start a new cart.
+
+If the shop declined the order, the same button keeps the reason in view.
+After the tab update, remove any unavailable items from the original cart.
+
+Keep the tab open while retrying. A reload can lose the answer even when
+the tab still has the pending request. In that case **Retry same order**
+sends the original key and counts. The [shop](server.mjs) returns any
+receipt it already saved for that request without taking more stock.
+
 ## Follow an order
 
 1. [Blasto](shop.blasto) defines the products, checks quantities and calculates each line and the total in integer cents. The [build script](build.mjs) compiles these rules into one WebAssembly module. The browser and server each load the same module.
@@ -68,3 +83,8 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
 Each browser opens a desktop and a phone-sized page. The test interrupts the rules download, holds a second download open while a $39.75 draft is waiting, loses a confirmation after the order is saved and interrupts the stock check after a reload. It recovers the same pending order, reopens the receipt after two failed reads and checks a stale cart. The phone-sized page uses simulated touch. The tests leave the demo database untouched.
 
 The [draft checks](browser.mjs) reload before checkout, after a stock rejection and after removing the last item. They also try damaged data, an extra price field, an impossible quantity and a failed storage write.
+
+The [checkout checks](browser.mjs) interrupt both the first tab update
+and a manual retry. They count requests across two saved orders and one
+declined order. They also check that each saved order opens the correct
+receipt on reload and the declined order keeps its cart.
