@@ -29,7 +29,9 @@ async function expectErrors(doc, expected) {
 async function search() {
   const editor = await open('menu-search.blasto');
   const doc = editor.document;
-  await vscode.extensions.getExtension('blastoinc.blasto').activate();
+  const client = vscode.extensions.getExtension('blastoinc.blasto');
+  assert.equal(client.extensionPath, process.env.BLASTO_EDITOR_EXTENSION);
+  await client.activate();
   const original = doc.getText();
   const start = doc.positionAt(original.indexOf('trim()'));
   const hover = await provide('Hover', doc, start);
