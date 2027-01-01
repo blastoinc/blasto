@@ -4,6 +4,7 @@ const $ = selector => document.querySelector(selector)
 const copy = selector => $(selector).content.cloneNode(true)
 const money = cents => '$' + (cents / 100).toFixed(2)
 const empty = () => ({ book: 0, pencils: 0, tape: 0 })
+const draftKey = 'stationery.cart.v1'
 const checkout = $('#checkout')
 const retry = $('#retry')
 const status = $('#status')
@@ -11,8 +12,30 @@ let rules, catalog, stock, pending, receipt
 let cart = empty()
 let busy = false
 
+function readDraft() {
+  try {
+    const raw = sessionStorage.getItem(draftKey)
+    if (!raw || raw.length > 128) return empty()
+    const saved = JSON.parse(raw)
+    // The binding checks the exact fields and integer types. A valid draft
+    // can exceed today's stock, but never the original shelf quantities.
+    rules.quote(saved, stock)
+    if (Object.keys(catalog).every(code => saved[code] <= catalog[code].quantity)) return saved
+  } catch {
+    // A damaged draft must not prevent opening the shop.
+  }
+  return empty()
+}
+
 function edit(code, delta) {
   cart[code] += delta
+  try {
+    // Drop the previous counts even if the replacement would exceed quota.
+    sessionStorage.removeItem(draftKey)
+    if (Object.values(cart).some(Boolean)) sessionStorage.setItem(draftKey, JSON.stringify(cart))
+  } catch {
+    return render('Cart changes could not be saved. Keep this page open.')
+  }
   render()
 }
 
@@ -62,6 +85,7 @@ async function submit() {
   if (receipt) {
     history.replaceState(null, '', '/')
     receipt = null
+    cart = readDraft()
     return render()
   }
   // Record the exact request before sending it. If a reply is lost, even a
@@ -85,6 +109,7 @@ async function submit() {
     })
     const result = await response.json()
     if (response.ok) {
+      sessionStorage.removeItem(draftKey)
       receipt = result.receipt
       history.replaceState(null, '', '#receipt-' + receipt.id)
       cart = empty()
@@ -138,6 +163,7 @@ async function openShop() {
     const number = /^#receipt-([1-9]\d*)$/.exec(location.hash)
     if (pending) cart = pending.cart
     else if (number) receipt = await get('/api/receipts/' + number[1])
+    else cart = readDraft()
     render(pending ? 'No confirmation. Retry to check the same order.' : undefined)
     checkout.onclick = submit
     checkout.hidden = false

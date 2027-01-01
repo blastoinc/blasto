@@ -25,13 +25,21 @@ If the page cannot load the shop or a saved receipt, choose **Try again**. This 
 
 Stop the server with Ctrl+C. Stock and receipts stay in `data/shop.sqlite`. Restart the shop and open the saved address for a receipt, such as `http://127.0.0.1:3133/#receipt-1`. To start over, stop the server, close the demo tabs and move the whole `data` directory aside. The next start creates a fresh shop.
 
+## Return to your cart
+
+Add one notebook and two rolls of tape. Reload the same tab before placing the order. The cart still shows **$19.50** and you can edit it. Reloading sends no order. If another tab bought the last notebook, remove the notebook before checking out.
+
+The [browser](client.js) saves only the three quantities for a draft. It reads stock again and uses the current prices. An invalid draft opens as an empty cart. If a change cannot be saved, keep the page open. Closing the tab can lose a draft. Duplicating a tab can copy its starting list.
+
+A pending order takes priority over a draft. Use **Retry same order** to check the original order. A successful checkout clears the draft. If you open an older receipt while shopping, **Shop again** returns to the unfinished cart.
+
 ## Follow an order
 
 1. [Blasto](shop.blasto) defines the products, checks quantities and calculates each line and the total in integer cents. The [build script](build.mjs) compiles these rules into one WebAssembly module. The browser and server each load the same module.
 2. The [browser](client.js) previews the cart. At checkout it saves the three counts and a new random order key in tab storage before sending them. Editing pauses until the server confirms or rejects the order.
 3. The [Node.js host](server.mjs) accepts a same-origin JSON request of at most 512 bytes. It starts a SQLite write transaction, reads current stock and calls Blasto. The generated binding checks the exact cart fields and integer ranges. The server calculates its own prices.
 4. A successful order records quantities, titles, unit prices, line totals and the total at checkout. The receipt and stock deduction commit together. A unique order key prevents duplicate receipts. Changing the contents of a completed order and reusing its key fails.
-5. If the reply is lost, press **Retry same order** in that tab. Even after a reload the browser resends the original request. The server returns the same receipt without taking more stock. Keep the tab open until confirmed. Closing it can lose the retry key. Ordinary unsent carts are kept in memory.
+5. If the reply is lost, press **Retry same order** in that tab. Even after a reload this button resends the original request. The server returns the same receipt without taking more stock. Keep the tab open until confirmed. Closing it can lose the retry key.
 
 The [shop rules](shop.blastospec) describe the local API. This small demo uses synchronous database calls, a fixed catalog and a single currency. It has no shipping, refunds, restocking, access control or customer records.
 
@@ -56,3 +64,5 @@ BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
 ```
 
 Each browser opens a desktop and a phone-sized page. The test interrupts the rules download, loses a confirmation after the order is saved and interrupts the stock check after a reload. It recovers the same pending order, reopens the receipt after two failed reads and checks a stale cart. The phone-sized page uses simulated touch. The tests leave the demo database untouched.
+
+The [draft checks](browser.mjs) reload before checkout, after a stock rejection and after removing the last item. They also try damaged data, an extra price field, an impossible quantity and a failed storage write.

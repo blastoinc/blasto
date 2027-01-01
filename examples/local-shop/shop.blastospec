@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "local-stationery",
   "repo": "blastoinc/blasto",
-  "revision": 2,
+  "revision": 3,
   "purpose": "Try a stationery cart on one computer and save a pretend receipt once.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite", "Browser"],
   "compatibility": {
@@ -15,6 +15,7 @@
   "invariants": [
     { "id": "demo", "rule": "Serve only 127.0.0.1. Require the local Host and a matching Origin on orders. Use synthetic items only and take no payment.", "severity": "must" },
     { "id": "catalog", "rule": "Start with three notebooks at 1200 cents, five pencil sets at 650 cents and four rolls of tape at 375 cents each. GET /api/stock returns the remaining counts.", "severity": "must" },
+    { "id": "draft", "rule": "Save only the three editable quantities in tab storage. On reload check their shape and original catalog limits, recalculate prices and check current stock. Ignore malformed drafts. Permit reducing unavailable quantities. Show a warning if a write fails. Removing the last item or confirming the order clears the draft. Give a pending request and then a receipt priority over a draft. Restoring a draft must never send an order.", "severity": "must" },
     { "id": "cart", "rule": "POST /api/orders accepts a lowercase UUIDv4 key and a cart of u8 counts named book, pencils and tape. Reject extra fields and malformed requests. Reject empty carts with 422 and unavailable stock with 409.", "severity": "must" },
     { "id": "checkout", "rule": "Use Blasto to check current stock and calculate line totals in cents. Save the receipt and deduct stock together, or do neither. Return 201 on creation.", "severity": "must" },
     { "id": "retry", "rule": "Return the original receipt and status 200 for an identical retry even after restart or sellout. Reject a changed cart using the same key with 409. Preserve the pending request in the browser tab across reload.", "severity": "must" },

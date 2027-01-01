@@ -51,6 +51,9 @@ async function checkShop(t, engine) {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   }
   await addBook(phone).tap()
+  await phone.reload()
+  await phone.locator('#sum').waitFor()
+  assert.equal(await phone.locator('#total').textContent(), '$12.00')
   await addBook(desktop).click()
   const plus = button(desktop, 'Add one Pocket notebook')
   await plus.click()
@@ -60,6 +63,17 @@ async function checkShop(t, engine) {
   await button(desktop, 'Add one Paper tape').click()
   await button(desktop, 'Remove one Paper tape').click()
   assert.equal(await desktop.locator('#total').textContent(), '$39.75')
+
+  // Recover an editable draft even if the first stock read fails.
+  await desktop.route('**/api/stock', route => route.abort(), { times: 1 })
+  await desktop.reload()
+  await retryRead(desktop)
+  await desktop.locator('#sum').waitFor()
+  assert.equal(await desktop.locator('#total').textContent(), '$39.75')
+  assert.equal(orders, 0)
+  assert.ok(await button(desktop, 'Place demo order').isEnabled())
+  assert.ok(await button(desktop, 'Remove one Pocket notebook').isEnabled())
+  assert.equal(await desktop.evaluate(() => sessionStorage.getItem('pending')), null)
 
   // Allow the actual order to commit, then lose just its response.
   let first, status
@@ -73,6 +87,8 @@ async function checkShop(t, engine) {
   assert.equal(status, 201)
 
   // A failed stock refresh must keep the pending order without submitting it.
+  await desktop.evaluate(() => sessionStorage.setItem('stationery.cart.v1',
+    JSON.stringify({ book: 0, pencils: 1, tape: 0 })))
   await desktop.route('**/api/stock', route => route.abort(), { times: 1 })
   await desktop.reload()
   await retryRead(desktop)
@@ -100,6 +116,11 @@ async function checkShop(t, engine) {
   assert.equal(await desktop.locator('#total').textContent(), '$39.75')
   assert.equal(await desktop.locator('.quantity').first().textContent(), '3 × $12.00')
   await button(desktop, 'Shop again').click()
+  assert.equal(await desktop.locator('#total').textContent(), '$0.00')
+  await desktop.reload()
+  await desktop.locator('#sum').waitFor()
+  assert.equal(await desktop.locator('#total').textContent(), '$0.00')
+  assert.equal(orders, 2)
   assert.equal(await desktop.locator('#tape small').textContent(), '3 left')
   assert.ok(await addBook(desktop).isDisabled())
 
@@ -107,13 +128,49 @@ async function checkShop(t, engine) {
   await button(phone, 'Place demo order').tap()
   assert.equal((await rejected).status(), 409)
   await phone.getByText('Too many notebooks. Reduce the quantity.').waitFor()
+  await phone.reload()
+  await phone.getByText('Too many notebooks. Reduce the quantity.').waitFor()
   assert.ok(await button(phone, 'Place demo order').isDisabled())
   await button(phone, 'Remove one Pocket notebook').tap()
+  await phone.reload()
+  await phone.locator('#sum').waitFor()
   assert.equal(await phone.locator('#total').textContent(), '$0.00')
   await button(phone, 'Add Color pencils').tap()
   await button(phone, 'Place demo order').tap()
   await phone.getByText('Receipt #2').waitFor()
   assert.equal(await phone.locator('#total').textContent(), '$6.50')
+
+  // Ignore damaged drafts, prices from storage and impossible quantities.
+  for (const value of ['{', '{"book":0,"pencils":1,"tape":0,"total":1}', '{"book":0,"pencils":6,"tape":0}']) {
+    await desktop.evaluate(raw => sessionStorage.setItem('stationery.cart.v1', raw), value)
+    await desktop.reload()
+    await desktop.locator('#sum').waitFor()
+    assert.equal(await desktop.locator('#total').textContent(), '$0.00')
+    assert.ok(await button(desktop, 'Place demo order').isDisabled())
+  }
+
+  // A failed write leaves the edit on screen without restoring an older draft.
+  await button(desktop, 'Add Paper tape').click()
+  await desktop.evaluate(() => { location.hash = 'receipt-1' })
+  await desktop.reload()
+  await desktop.getByText('Receipt #1').waitFor()
+  assert.equal(await desktop.locator('#total').textContent(), '$39.75')
+  await button(desktop, 'Shop again').click()
+  assert.equal(await desktop.locator('#total').textContent(), '$3.75')
+  await desktop.evaluate(() => {
+    const set = Storage.prototype.setItem
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'stationery.cart.v1') throw new DOMException('Full', 'QuotaExceededError')
+      set.call(this, key, value)
+    }
+  })
+  await button(desktop, 'Add one Paper tape').click()
+  await desktop.getByText('Cart changes could not be saved. Keep this page open.').waitFor()
+  assert.equal(await desktop.locator('#total').textContent(), '$7.50')
+  await desktop.reload()
+  await desktop.locator('#sum').waitFor()
+  assert.equal(await desktop.locator('#total').textContent(), '$0.00')
+  assert.equal(orders, 2)
   assert.deepEqual(errors, [])
 }
 
