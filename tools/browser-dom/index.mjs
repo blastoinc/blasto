@@ -1,4 +1,4 @@
-function source({ kind, id, query }) {
+function source({ kind, id, query, maxBytes }) {
   if (kind === 'media') {
     if (typeof query !== 'string' || !query.trim()) throw new TypeError('Expected a media query')
     const media = window.matchMedia(query)
@@ -9,6 +9,23 @@ function source({ kind, id, query }) {
   const input = target instanceof HTMLInputElement
   if (kind === 'number' && input && ['number', 'range'].includes(target.type)) {
     return { target, event: 'input', read: () => target.valueAsNumber }
+  }
+  if (kind === 'fileText' && input && target.type === 'file' && !target.multiple) {
+    if (!Number.isInteger(maxBytes) || maxBytes < 1 || maxBytes > 1048576) {
+      throw new TypeError('Expected a file limit of 1 to 1048576 bytes')
+    }
+    return {
+      target, event: 'change',
+      read() {
+        if (target.matches(':disabled') || target.multiple || target.files?.length !== 1) return undefined
+        const file = target.files[0]
+        return file.size <= maxBytes ? file : undefined
+      },
+      async decode(file) {
+        const bytes = await file.arrayBuffer()
+        return new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+      },
+    }
   }
   if (kind === 'bigint' && input && target.type === 'text') {
     return {
@@ -108,6 +125,18 @@ export function bindOutput({ calculate, inputs, output, invalid, pending = 'Load
         if (!field.validatesGroup && field.target.validity?.valid === false) return show(invalid)
         if (value === undefined || Number.isNaN(value)) return show(invalid)
         args.push(value)
+      }
+      // Validate every control before reading any file contents. A reset can
+      // clear the selection before its scheduled refresh runs.
+      if (fields.some(field => field.decode)) {
+        show(pending)
+        Promise.all(fields.map((field, i) => field.decode ? field.decode(args[i]) : args[i]))
+          .then(values => {
+            if (signal.aborted || request !== latest) return
+            if (fields.some((field, i) => field.decode && field.read() !== args[i])) return invalid
+            return calculate(...values)
+          }).then(show, () => show(invalid))
+        return
       }
       const value = calculate(...args)
       if (typeof value?.then === 'function') {

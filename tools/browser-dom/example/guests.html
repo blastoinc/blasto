@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Count guests</title>
+<main>
+  <h1>Count guests</h1>
+  <p>Choose a UTF-8 text file up to 1,000 bytes. Use one name per line. The list stays on this device.</p>
+  <form>
+    <label>Guest list <input type="file" id="list" accept=".txt,text/plain"></label>
+    <button type="reset">Clear list</button>
+  </form>
+  <p><output id="count" for="list">Loading…</output></p>
+</main>
+<script type="module" src="./guests.mjs"></script>
+</html>

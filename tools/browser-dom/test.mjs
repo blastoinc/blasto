@@ -35,6 +35,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     ['booking', 'itinerary', 'meet', 'picnic', 'nextTicket', 'gate'])
   addPage('/shop/', calendar + '.html', calendar + '.mts', calendar + '.blasto', ['pickupTime', 'orderBy'])
   addPage('/drinks/', 'example/search.html', 'example/search.mts', '../../examples/menu-search.blasto', ['search'])
+  addPage('/guests/', 'example/guests.html', 'example/guests.mts', 'example/guests.blasto', ['guestCount'])
   copyFileSync('typecheck.mts', join(dir, 'typecheck.mts'))
   execFileSync(process.execPath, [
     'node_modules/typescript/bin/tsc', '--strict', '--target', 'es2022', '--module', 'nodenext',
@@ -70,6 +71,95 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   }
 
   const origin = 'http://127.0.0.1:' + server.address().port
+  await page.goto(origin + '/guests/')
+  const list = page.getByLabel('Guest list')
+  const count = page.locator('#count')
+  const prompt = 'Choose a UTF-8 list up to 1,000 bytes.'
+  async function choose(bytes, expected) {
+    await list.setInputFiles({ name: 'names.txt', mimeType: 'text/plain', buffer: Buffer.from(bytes) })
+    await count.filter({ hasText: expected }).waitFor({ timeout: 5000 })
+    assert.equal(await count.textContent(), expected)
+  }
+  await count.filter({ hasText: prompt }).waitFor({ timeout: 5000 })
+  const uploads = []
+  const record = request => uploads.push(request.url())
+  page.on('request', record)
+  await choose('\uFEFFMia\r\n\n茶\rMia', '3 guests')
+  await choose('é'.repeat(500), '1 guest')
+  await choose('é'.repeat(500) + 'a', prompt)
+  await choose('', '0 guests')
+  await choose([0xc3, 0x28], prompt)
+  await choose('Mia\nJo\n', '2 guests')
+  await page.getByRole('button', { name: 'Clear list' }).click()
+  await count.filter({ hasText: prompt }).waitFor({ timeout: 5000 })
+  page.off('request', record)
+  assert.deepEqual(uploads, [])
+
+  // Finish the old file last, then clear and dispose during later reads.
+  const reads = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const form = document.querySelector('form')
+    const output = document.querySelector('output')
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.id = 'other'
+    form.append(input)
+    const calls = []
+    const delayed = []
+    const options = {
+      output: 'count', invalid: 'Invalid', pending: 'Reading',
+      calculate: async text => { calls.push(text); return text },
+    }
+    const source = { kind: 'fileText', id: 'other', maxBytes: 4 }
+    for (const maxBytes of [undefined, '4', 0, 1.5, 1048577]) {
+      try {
+        bindOutput({ ...options, inputs: [{ ...source, maxBytes }] })
+        throw new Error('Accepted a bad file limit')
+      } catch (e) {
+        if (!(e instanceof TypeError)) throw e
+      }
+    }
+    const active = bindOutput({ ...options, inputs: [source] })
+    function select(text) {
+      const transfer = new DataTransfer()
+      transfer.items.add(new File([text], 'list.txt'))
+      input.files = transfer.files
+      input.files[0].arrayBuffer = () => new Promise(resolve => {
+        delayed.push(() => resolve(new TextEncoder().encode(text).buffer))
+      })
+      input.dispatchEvent(new Event('change'))
+    }
+    const tick = () => new Promise(resolve => setTimeout(resolve, 0))
+    input.disabled = true
+    select('skip')
+    input.disabled = false
+    input.setCustomValidity('Choose again')
+    select('skip')
+    input.setCustomValidity('')
+    select('large')
+    const states = [output.value, delayed.length]
+    select('old')
+    select('new')
+    states.push(output.value)
+    delayed[1]()
+    await tick()
+    delayed[0]()
+    await tick()
+    states.push(output.value)
+    select('gone')
+    input.value = ''
+    delayed[2]()
+    await tick()
+    states.push(output.value)
+    select('last')
+    active.dispose()
+    output.value = 'Closed'
+    delayed[3]()
+    await tick()
+    return { states, calls, final: output.value }
+  })
+  assert.deepEqual(reads, { states: ['Invalid', 0, 'Reading', 'new', 'Invalid'], calls: ['new'], final: 'Closed' })
+
   await page.goto(origin + '/drinks/')
   const search = page.getByRole('searchbox', { name: 'Drink name' })
   const drink = page.locator('#drink')
@@ -745,5 +835,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await deadline.textContent(), 'Could not load order times.')
   await page.goto(origin + '/drinks/')
   await drink.filter({ hasText: 'Could not load the menu.' }).waitFor()
+  await page.goto(origin + '/guests/')
+  await count.filter({ hasText: 'Could not load the guest counter.' }).waitFor({ timeout: 5000 })
   assert.deepEqual(errors, [])
 })

@@ -34,6 +34,13 @@ bindOutput({ ...options, calculate: api.booking, inputs: [name, ticket, guide, n
 // @ts-expect-error choose a scalar to display before returning from the calculation
 bindOutput({ ...options, calculate: () => ({ message: 'Hello' }), inputs: [] })
 
+const file = { kind: 'fileText', id: 'list', maxBytes: 1000 } as const
+bindOutput({ ...options, calculate: (text: string) => text.length, inputs: [file] })
+// @ts-expect-error Set a byte limit for each file.
+bindOutput({ ...options, calculate: (text: string) => text, inputs: [{ kind: 'fileText', id: 'list' }] })
+// @ts-expect-error File contents are decoded as text.
+bindOutput({ ...options, calculate: (n: number) => n, inputs: [file] })
+
 const picnic = { kind: 'checkboxes', id: 'water' } as const
 bindOutput({ ...options, calculate: api.picnic, inputs: [picnic] })
 // @ts-expect-error A group supplies a list, even if only one item is checked.

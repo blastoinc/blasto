@@ -1,0 +1,20 @@
+/// Count one guest on each nonempty line, even when two names match.
+export function guestCount(text: string): string {
+    const lines = text.replaceAll("\r\n", "\n").replaceAll("\r", "\n").split("\n");
+    let guests = 0;
+    for (const line of lines) {
+        if (line.trim() !== "") {
+            guests++;
+        }
+    }
+    return guests === 1 ? "1 guest" : `${guests} guests`;
+}
+
+test(guestCount("Mia\nJo\n") === "2 guests");
+test(guestCount("Mia\r\nMia\rBo") === "3 guests");
+test(guestCount(" \n茶\n\t") === "1 guest");
+test(guestCount("") === "0 guests");
+
+function main(): void {
+    console.log(guestCount("Mia\nJo\n"));
+}
