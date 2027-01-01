@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Restore a print statement in the terminal
+
+The [REPL](playground/repl.mjs) moves whole entries between the saved program and a list of undone entries. Each redo restores a previously checked program. The [seat example](playground/README.md#restore-a-line-you-removed) prints 3 only after the visitor asks to run it. Undo and redo only change the source in memory. They cannot reverse effects from an earlier run.
+
+The three new [session tests](tests/repl.mjs) failed on the old command loop. They check repeated undo and redo, a failed save, an oversized paste, a replacement and a clear. The [terminal rules](spec/examples/terminal-playground.blastospec) keep the 32 KiB limit. A program of exactly that size came back unchanged, including its UTF-8 text.
+
 ## Find the cups a visitor picked
 
 The [SQLite builder](tools/sql-builder/index.mts) checks each choice against the declared column and binds it separately. With the [workshop example](tools/sql-builder/README.md#pick-cups-from-a-list), the old builder returned all four cups. Now it returns cups 2 and 5. An empty selection uses a false condition so no rows match.

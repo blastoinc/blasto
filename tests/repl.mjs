@@ -21,6 +21,43 @@ test('keep a helper and a local value, evaluate, undo and run tests', () => {
   assert.match(result.stdout, /^7\n6\n1 passed, 0 failed\nfunction main\(\): void \{\n\}\n$/);
 });
 
+test('redo restores whole entries in order without running them', () => {
+  const result = session([
+    ':undo', ':redo', ':def function double(n: u32): u32 { return n * 2; }',
+    ':keep const seats = double(3);', ':keep', 'console.log(seats);  ', ':end',
+    ':undo', ':undo', ':undo', ':undo', ':show',
+    ':redo', ':redo', ':show', ':redo', ':redo', ':show', ':run',
+  ]);
+  const head = 'function double(n: u32): u32 { return n * 2; }\nfunction main(): void {\n    const seats = double(3);\n';
+  assert.equal(result.stdout, 'function main(): void {\n}\n' + head + '}\n' +
+    head + 'console.log(seats);  \n\n}\n6\n');
+  assert.equal(result.stderr, '');
+});
+
+test('redo survives failed saves, discarded blocks and temporary calculations', () => {
+  const result = session([
+    ':keep const seats = 3;', ':keep console.log(seats);', ':undo',
+    ':keep const seats = 9;', ':def', ':redo', ':cancel',
+    ':keep', 'x'.repeat(32768), ':redo', ':end',
+    'seats + 1', ':lint', ':format', ':run', ':redo', ':run',
+  ], 1);
+  assert.match(result.stderr, /duplicate declaration/);
+  assert.match(result.stderr, /Entry exceeds 32 KiB/);
+  assert.doesNotMatch(result.stderr, /Unknown command/);
+  assert.equal(result.stdout, '4\nfunction main(): void {\n    const seats = 3;\n}\n3\n');
+});
+
+test('redo stops at a new save or clear', () => {
+  const result = session([
+    ':keep console.log(1);', ':keep console.log(2);', ':undo', ':undo',
+    ':keep console.log(3);', ':redo', ':run',
+    ':undo', ':def test(1 === 1);', ':redo', ':test', ':run',
+    ':undo', ':clear', ':redo', ':show',
+  ]);
+  assert.equal(result.stdout, '3\n1 passed, 0 failed\nfunction main(): void {\n}\n');
+  assert.equal(result.stderr, '');
+});
+
 test('reject bad entries without losing the last working program', () => {
   const result = session([
     ':keep const name = "Zoë";', ':keep const name = 3;',
@@ -100,9 +137,10 @@ test('count generated spaces and UTF-8 bytes before saving an inline entry', () 
   const wrapper = 'function main(): void {\n    // 🍵\n}';
   const padding = 'x'.repeat(32768 - Buffer.byteLength(wrapper));
   const entry = ':keep // 🍵' + padding;
-  const result = session([entry + 'x', ':show', entry, ':format', ':undo', ':show'], 1);
+  const result = session([entry + 'x', ':show', entry, ':format', ':undo', ':show', ':redo', ':show'], 1);
   const empty = 'function main(): void {\n}\n';
-  assert.equal(result.stdout, empty + wrapper.replace('🍵', '🍵' + padding) + '\n' + empty);
+  const full = wrapper.replace('🍵', '🍵' + padding) + '\n';
+  assert.equal(result.stdout, empty + full + empty + full);
   assert.equal(result.stderr, 'Program exceeds 32 KiB.\n');
 });
 

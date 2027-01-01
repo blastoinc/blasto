@@ -476,6 +476,10 @@ In the [browser example](examples/shopping/), add milk and bread, mark the milk 
 10. [Ask for a smaller list](docs/language/syntax.md#check-the-list-size) with `else (const tooBig)` after a guarded JSON read. Check both limits, scope and a single evaluation. Compare native, WASI and browser answers for wrong types, a bad item at position 1,025 and an extra valid item. Verify that either failure cancels a save.
 11. Next, connect browser storage to the checked list. Test reopening the last good list after bad input, denied storage or a failed save. Keep storage access explicit. Server storage needs its own permission checks.
 
+### Restore a terminal entry
+
+After 0.8.0, [redo a saved entry](playground/README.md#restore-a-line-you-removed) without running it. Check that the [terminal](playground/repl.mjs) keeps the original spacing and entry order across repeated undo and redo. Verify that rejecting a long paste keeps redo available and saving a replacement clears it.
+
 ### Pause on a price limit
 
 In the source preview after 0.8.0, [stop once in a loop](tools/debugger/README.md#stop-once-in-a-loop) with `tbreak`. Check that a matching stop clears the breakpoint before the prompt, a step with a false condition preserves it and a rejected edit leaves the previous breakpoint intact.

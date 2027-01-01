@@ -34,6 +34,24 @@ seats + 1
 
 The last line prints `7`. Use `:show` to see the saved program. Type `:quit` to exit.
 
+### Restore a line you removed
+
+Suppose you removed the line that prints the seat count. Try this in the same terminal.
+
+```text
+:clear
+:keep const seats = 3;
+:keep console.log(seats);
+:undo
+:show
+:redo
+:run
+```
+
+The preview shows just the seat count inside `main`. Redo restores the print statement. Only `:run` prints `3`.
+
+Each `:undo` removes one saved entry, even when it spans several lines. Use `:redo` once for each entry you want back. Both commands leave the program alone when there is nothing to undo or redo. Saving a new entry or using `:clear` discards the entries you undid. A failed check, a cancelled entry or a temporary calculation leaves them available.
+
 ### Find an unused value
 
 Imagine that you saved a seat count and forgot to print it. Try these lines in the terminal session.
@@ -63,7 +81,8 @@ Use `:lint` to check layout alone. For a one-line `:keep`, the REPL adds four sp
 | `:show` or `:format` | Show the saved program or a formatted copy without running it. |
 | `:lint` or `:lint --unused` | Check layout, optionally including [unused names](../docs/language/cli.md#find-a-missed-discount). |
 | `:test` or `:run` | Run tests or run the saved main function. |
-| `:undo` or `:clear` | Remove the last saved entry or all entries. |
+| `:undo` or `:redo` | Remove the last saved entry or restore the last one you undid. |
+| `:clear` | Forget all saved and undone entries. |
 
 The REPL saves source in memory. A failed check leaves earlier entries intact. Each run starts a fresh process and repeats all saved statements, including any side effects. Use only trusted local calculations. Undo cannot reverse an earlier run. Standard input is reserved for the session. Use `blasto run` for a program that needs input.
 
