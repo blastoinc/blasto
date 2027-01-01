@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start an Astro site in a new folder
+
+The [Astro starter](templates/astro/README.md) uses the [seating rule](templates/browser/src/main.blasto) and [local Vite plugin](tools/vite-plugin/index.mjs). The page can keep using the last working calculation during an edit. If the first load fails, the slider stays disabled.
+
+The [CLI test](tests/templates.rs) checks the files, runs the rule and protects a user edit on a second attempt. The [browser test](examples/frameworks/astro/starter.test.mjs) builds the static page, passes a string instead of a number, blocks the Wasm download and breaks and restores the rule. TypeScript checks the browser script after Astro writes the site. Only use the output after both steps succeed. A change to the function signature can reload the page.
+
 ## Look up the next input on a collection
 
 In [the guest list](examples/change-guest.blasto) the editor used to show the method on hover but gave no hint at either input. The [language server](src/lsp/symbols/signatures.rs) now uses the [same method list](src/lsp/symbols/members.rs) for both. The first hint asks for the position and the second asks for the new name.

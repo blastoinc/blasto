@@ -907,6 +907,38 @@ const STARTERS: &[(&str, &str)] = &[
         "solid",
         include_str!("../templates/browser/src/main.blasto"),
     ),
+    (
+        "astro",
+        include_str!("../templates/browser/src/main.blasto"),
+    ),
+];
+
+const ASTRO_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/astro/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/astro/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/astro/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/astro/tsconfig.json"),
+    ),
+    (
+        "astro.config.mjs",
+        include_str!("../templates/astro/astro.config.mjs"),
+    ),
+    (
+        "src/pages/index.astro",
+        include_str!("../templates/astro/index.astro"),
+    ),
+    (
+        "src/seating.ts",
+        include_str!("../templates/astro/seating.ts"),
+    ),
 ];
 
 const NEXT_FILES: &[(&str, &str)] = &[
@@ -1115,6 +1147,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let ignored = match template {
         Some("browser") => "/target/\n/public/kit/\n",
         Some("next") => "/target/\n/node_modules/\n/.next/\n/.build-*/\n",
+        Some("astro") => "/target/\n/node_modules/\n/.astro/\n/dist/\n/src/main.d.blasto.ts\n",
         Some("react" | "vue" | "svelte" | "solid") => {
             "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n"
         }
@@ -1127,6 +1160,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let framework = match template {
         Some("react") => Some((VITE_FILES, REACT_FILES)),
         Some("solid") => Some((VITE_FILES, SOLID_FILES)),
+        Some("astro") => Some((VITE_FILES, ASTRO_FILES)),
         Some("vue") => Some((VITE_FILES, VUE_FILES)),
         Some("svelte") => Some((VITE_FILES, SVELTE_FILES)),
         Some("next") => Some((&[][..], NEXT_FILES)),

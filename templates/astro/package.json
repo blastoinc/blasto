@@ -1,0 +1,25 @@
+{
+  "name": "blasto-astro-starter",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.23.4 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && tsc --noEmit",
+    "preview": "astro preview"
+  },
+  "devDependencies": {
+    "@blasto/vite-plugin": "file:./blasto",
+    "astro": "7.5.5",
+    "typescript": "6.0.3",
+    "vite": "8.4.6"
+  },
+  "overrides": {
+    "svgo": {
+      "css-select": "7.0.0",
+      "css-what": "8.1.0"
+    }
+  }
+}
