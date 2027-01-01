@@ -18,7 +18,7 @@
     { "id": "retry", "rule": "If the production server cannot load the Wasm file, keep the valid count and the Check rows button. Show Seating unavailable. Try again. A later request retries the load on the same running server.", "severity": "must" },
     { "id": "reuse", "rule": "Share a successful load across requests. Give each calculation its own guest count. Keep the module and package paths out of client assets and responses.", "severity": "must" },
     { "id": "production", "rule": "The webpack and Turbopack server builds must use the package that travels with each app. A moved copy with a missing Wasm file must show the retry message even while the original package still works.", "severity": "must" },
-    { "id": "development", "rule": "During development show compile errors and refresh the answer after the rule or a local helper is repaired.", "severity": "must" }
+    { "id": "development", "rule": "During development with webpack and Turbopack, refresh HTML and Server Component answers after an edit to the rule or a local helper. Report a missing or broken helper and recover when it is restored. A signature change names the matching restart command. Leave the packaged Wasm unchanged.", "severity": "must" }
   ],
   "provides": [],
   "consumes": []

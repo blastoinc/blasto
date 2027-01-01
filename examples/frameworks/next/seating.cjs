@@ -7,7 +7,7 @@ const { promisify } = require('node:util')
 const run = promisify(execFile)
 
 module.exports = async function seating() {
-  const { server } = this.getOptions()
+  const { server, turbo } = this.getOptions()
   const kit = server
     ? resolve(__dirname, '../next-server/node_modules/@tour/seating')
     : dirname(this.resourcePath)
@@ -26,7 +26,7 @@ module.exports = async function seating() {
     ])
     const adapter = await readFile(join(out, 'blasto.mjs'))
     if (!adapter.equals(await readFile(join(kit, 'blasto.mjs')))) {
-      const command = server ? 'next-server' : 'next'
+      const command = turbo ? 'next-server:turbo' : server ? 'next-server' : 'next'
       throw new Error(`The seating signature changed. Restart npm run ${command} to rebuild the kit.`)
     }
     const bytes = await readFile(join(out, 'program.wasm'))
