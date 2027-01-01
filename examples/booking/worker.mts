@@ -37,7 +37,11 @@ function bookOnce(row: Booking, requestId: string): Reply {
     return { receipt: { ...booking, confirmation }, created: false }
   }
   if (!claim(row)) return { booked: false }
-  const confirmation = Number(issue.run(requestId, row.slot).lastInsertRowid)
+  issue.run(requestId, row.slot)
+  // A retry must read this exact receipt. lastInsertRowid can round a large
+  // integer or refer to an earlier insert if SQLite skipped the write.
+  const { confirmation, slot } = receipts.decode(lookup.get(requestId))
+  if (slot !== row.slot) throw new Error('Receipt does not match the reserved slot')
   return { receipt: { ...row, confirmation }, created: true }
 }
 

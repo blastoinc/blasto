@@ -72,7 +72,9 @@ See the [booking rules](../../spec/examples/studio-booking.blastospec) for the e
 3. A single insert claims the slot. SQLite's primary key prevents two winners
    even across separate servers. The winner gets HTTP 201 and the other
    request gets 409. For a request with an ID, the worker saves the booking
-   and its numbered receipt in one transaction.
+   and its numbered receipt in one transaction. Before committing, the
+   [worker](worker.mts) reads the receipt by the same ID a retry would use.
+   It checks the slot and the confirmation number.
 4. On startup the [migration runner](migrate.mts) enables WAL mode and
    upgrades the schema before opening the pool. Append trusted SQL strings
    to `changes`. Keep old entries unchanged. The runner checks their SHA-256
@@ -121,11 +123,25 @@ new reservation. The browser uses `crypto.randomUUID()` on loopback.
 | Same saved key with another valid time, guest or group size | 409 with all tables unchanged |
 | Different key for a taken table | 409 |
 | Invalid key | 400 |
+| New receipt missing, unreadable or for a different slot | 503 with both writes rolled back |
 
 Only successful claims save a key. The schedule omits keys and confirmation
 numbers. Older clients can still omit the header. They get the original
 201 response without a confirmation number and 409 if they repeat the claim.
 Keep using sample data. A request ID does not establish identity.
+
+### Why read the receipt before replying?
+
+If Maya gets a confirmation, she should get the same number after a lost reply.
+SQLite can store larger integers than JavaScript can reliably distinguish.
+The [receipt check](../../spec/examples/studio-booking.blastospec) requires
+a safe integer. If it fails, the table stays open and the request ID stays
+available. An operator needs to resolve a persistent numbering problem
+before trying again. This check leaves existing receipts and migrations alone.
+
+The [database tests](test.mts) issue the largest safe confirmation number
+and check that the next claim rolls back. They also simulate SQLite skipping
+the receipt or linking it to another table.
 
 ## Check the example
 
