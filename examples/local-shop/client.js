@@ -129,16 +129,12 @@ async function submit() {
   }
 }
 
-async function read(path) {
+async function get(path) {
   const response = await fetch(path, {
     mode: 'same-origin', redirect: 'error', signal: AbortSignal.timeout(8000),
   })
   if (!response.ok) throw new Error()
-  return response
-}
-
-async function get(path) {
-  return (await read(path)).json()
+  return response.json()
 }
 
 function fillShelf() {
@@ -160,10 +156,7 @@ async function openShop() {
   status.textContent = 'Opening the shop…'
   try {
     if (!rules) {
-      // Bound the download even if the server sends only part of the file.
-      const response = await read('/kit/program.wasm')
-      const program = await WebAssembly.compile(await response.arrayBuffer())
-      rules = await Blasto.load(program)
+      rules = await Blasto.load(undefined, { signal: AbortSignal.timeout(8000) })
       catalog = rules.catalog()
       fillShelf()
     }

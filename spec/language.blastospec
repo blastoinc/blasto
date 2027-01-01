@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 185,
+  "revision": 186,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -842,7 +842,7 @@
     },
     {
       "id": "cli.browser-loading",
-      "rule": "After 0.8.0, the browser loader resolves root-relative Wasm assets against the page origin even when a bundler gives the module a file URL. Keep ordinary sibling paths relative to the module. Reject other origins and URLs with credentials before fetching. Fetch with same-origin mode and reject redirects.",
+      "rule": "After 0.8.0, the browser loader resolves root-relative Wasm assets against the page origin even when a bundler gives the module a file URL. Keep ordinary sibling paths relative to the module. Reject other origins and URLs with credentials before fetching. Fetch with same-origin mode and reject redirects. Blasto.load accepts an optional second argument with an AbortSignal named signal in the browser and the private npm package. If cancelled before loading, reject with the signal reason without reading a file, fetching or using a compiled module. Pass the signal to Fetch or the Node file read, check again before compiling and discard a cancelled result after compilation. Preserve the cancellation reason even if an interrupted read reports another error. Cancelling one load leaves other loads and returned helpers usable.",
       "severity": "must"
     },
     {

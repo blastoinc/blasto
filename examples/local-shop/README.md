@@ -31,7 +31,7 @@ Add one notebook and two rolls of tape. Reload the same tab before placing the o
 
 The [browser](client.js) saves only the three quantities for a draft. It reads stock again and uses the current prices. An invalid draft opens as an empty cart. If a change cannot be saved, keep the page open. Closing the tab can lose a draft. Duplicating a tab can copy its starting list.
 
-If the [pricing rules](shop.blasto), stock or receipt stop downloading, the shop offers **Try again**. Each download has eight seconds, including the response body. A background tab may take longer. Retrying reads the data again and keeps your saved cart. It sends no order.
+If the [pricing rules](shop.blasto), stock or receipt stop downloading, the shop offers **Try again**. The [client](client.js) passes an [eight-second signal](../../docs/language/cli.md#cancel-a-wasm-load) to the generated loader. Each read includes the response body. If compilation is already running, the loader waits for it to finish and discards the result on timeout. A background tab may take longer. Retrying reads the data again and keeps your saved cart. It sends no order.
 
 A pending order takes priority over a draft. Use **Retry same order** to check the original order. A successful checkout clears the draft. If you open an older receipt while shopping, **Shop again** returns to the unfinished cart.
 

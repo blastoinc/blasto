@@ -44,6 +44,76 @@ async function build(name, code, options = ['--release']) {
   return { api, program, Blasto, bytes, dir, types }
 }
 
+async function checkCancellation(Blasto, program, bytes) {
+  const folder = join(cwd, 'npm kit')
+  writeFileSync(file, source)
+  run(['build', file, ...flags('seating'), '--npm-package', '@shop/seats', '-o', folder])
+  const { Blasto: node } = await import(pathToFileURL(join(folder, 'node.mjs')).href)
+  const reason = new Error('left the shop')
+  const cancelled = error => error === reason
+  const stopped = AbortSignal.abort(reason)
+  let requests = 0
+  globalThis.fetch = async () => {
+    requests++
+    return new Response(bytes)
+  }
+  for (const loader of [Blasto, node]) {
+    await assert.rejects(loader.load(undefined, { signal: stopped }), cancelled)
+    await assert.rejects(loader.load(program, { signal: stopped }), cancelled)
+  }
+  assert.equal(requests, 0)
+  globalThis.fetch = noNetwork
+  const reading = new AbortController()
+  const pending = node.load(undefined, { signal: reading.signal })
+  reading.abort(reason)
+  await assert.rejects(pending, cancelled)
+  assert.equal((await node.load()).seating(2), 3)
+
+  // Stop at the headers, during the body or while compilation is running.
+  const compile = WebAssembly.compile
+  try {
+    for (const phase of ['headers', 'body', 'compile', 'finished']) {
+      const controller = new AbortController()
+      const { signal } = controller
+      let compiled = false
+      globalThis.fetch = async (url, options) => {
+        assert.equal(options.mode, 'same-origin')
+        assert.equal(options.redirect, 'error')
+        assert.equal(options.signal, signal)
+        if (phase === 'headers') controller.abort(reason)
+        return {
+          ok: true,
+          async arrayBuffer() {
+            if (phase === 'body') {
+              controller.abort(reason)
+              throw new Error('body interrupted')
+            }
+            return bytes
+          },
+        }
+      }
+      WebAssembly.compile = async input => {
+        compiled = true
+        const result = await compile(input)
+        if (phase === 'compile') controller.abort(reason)
+        return result
+      }
+      const loading = Blasto.load(undefined, { signal })
+      if (phase === 'finished') {
+        const api = await loading
+        controller.abort(reason)
+        assert.equal(api.seating(3), 4)
+      } else {
+        await assert.rejects(loading, cancelled)
+      }
+      assert.equal(compiled, phase === 'compile' || phase === 'finished')
+    }
+  } finally {
+    WebAssembly.compile = compile
+    globalThis.fetch = noNetwork
+  }
+}
+
 try {
   globalThis.fetch = noNetwork
   const { api: shop, Blasto, bytes, program, dir } = await build('seating', source)
@@ -124,6 +194,8 @@ function main(): void { console.log("shop-example-main"); }`
     assert.equal(api.latest('[{}]'), 'invalid')
     assert.equal(api.latest('[{"cents":125}]'), '125')
   }
+
+  await checkCancellation(Blasto, program, bytes)
 
   // Resolve the file next to the generated JavaScript, even in a path with spaces.
   const sibling = pathToFileURL(join(dir, 'program.wasm'))
@@ -449,6 +521,11 @@ const price: number = shop.half(7.5)
 const label: string = shop.label(2, false)
 declare const compiled: WebAssembly.Module
 const server: BlastoExports = await Blasto.load(compiled)
+const controller = new AbortController()
+await Blasto.load(undefined, { signal: controller.signal })
+await Blasto.load(compiled, { signal: controller.signal })
+// @ts-expect-error a controller cannot stand in for its signal
+await Blasto.load(undefined, { signal: controller })
 await Blasto.load(new URL('./kit/program.wasm', import.meta.url))
 // @ts-expect-error missing a boolean
 shop.label(3)

@@ -270,7 +270,7 @@ fn dispatch(
         "}
 
 export declare const Blasto: {
-  readonly load: (source?: string | URL | WebAssembly.Module) => Promise<BlastoExports>;
+  readonly load: (source?: string | URL | WebAssembly.Module, options?: { signal?: AbortSignal }) => Promise<BlastoExports>;
 };
 ",
     );

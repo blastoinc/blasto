@@ -73,7 +73,7 @@ const shop = await Blasto.load("/seat-kit/program.wasm");
 document.getElementById("rows").textContent = shop.seating(5);
 ```
 
-The last line puts **Two rows** on the page. After loading, each call runs immediately without a network request. Use a fixed path to your own trusted build. Only use short calculations here because they run on the same thread as the page.
+The last line puts **Two rows** on the page. With a source build after 0.8.0, pass [a cancellation signal](../../docs/language/cli.md#cancel-a-wasm-load) to stop a slow download. After loading, each call runs immediately without a network request. Use a fixed path to your own trusted build. Only use short calculations here because they run on the same thread as the page.
 
 ### Ask the server for a price
 
