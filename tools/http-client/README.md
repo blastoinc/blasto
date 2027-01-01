@@ -101,7 +101,7 @@ For a single nested object, use the field names directly. For example, `integerL
 
 - Use the helper name as the operation name. Supply `{}` for a route without inputs. Use `query` for numeric fields and `body` for a JSON record. In the source preview, GET also accepts [one text query](../../docs/language/web.md#search-by-name). The v2 menu client accepts `call('drink', { query: { term: 'café' } })`. Pass plain text. The client checks the UTF-8 limit in `x-maxBytes` and encodes the value once. Use `ResponseFor<'quote'>` to name the full reply type. HEAD returns no value.
 - A TypeScript number still needs runtime checks. The client checks integer ranges, required, optional and nullable fields, lists and the 1 MiB request body limit before sending. It checks the parsed JSON shape on success. Use a trusted server. Fetch buffers the reply before checking its type.
-- A non-200 status throws `HttpError` with a numeric `status`. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
+- A non-200 status throws `HttpError` with a numeric `status`. The client cancels the unread body and reports the status without waiting for cleanup. Invalid shapes raise `TypeError`. The optional third argument to a call is an `AbortSignal`. Aborting a request cannot undo server work.
 - Pass an HTTP or HTTPS origin with no path. Requests omit credentials and refuse redirects. Use the same origin in a browser or configure [CORS](../../docs/language/web.md#allow-a-browser-origin) for public routes. Version selection does not enforce access control. This generator covers public Blasto HTTP operations and leaves out WebSockets.
 
 ### Tell someone when to try again
@@ -120,7 +120,16 @@ try {
 }
 ```
 
-The read-only field accepts decimal digits from 0 through 9007199254740991. A delay of zero means you can try again now. Other statuses, HTTP dates, missing values and malformed or oversized counts leave the field `undefined`. A cross-origin server must also expose the header with `Access-Control-Expose-Headers: Retry-After` for the browser to read it. The client keeps the status code even when the delay is hidden.
+The service can also give a time to try again. These headers give the same nine-second wait, even if the clock on your phone is wrong.
+
+```http
+Date: Tue, 29 Feb 2028 23:59:56 GMT
+Retry-After: Wed, 01 Mar 2028 00:00:05 GMT
+```
+
+The read-only field accepts a decimal count from 0 through 9007199254740991. For a date, the client subtracts the reply's `Date` from `Retry-After`. Both dates must use the standard GMT form shown above (IMF-fixdate), including the correct weekday. A time at or before `Date` gives zero. The wait is measured when the server sent the reply. It does not count down.
+
+Across origins, expose `Retry-After` for a count. For dates use `Access-Control-Expose-Headers: Retry-After, Date`. Other statuses, oversized counts and missing, hidden or invalid required values leave the field `undefined`. The client keeps the HTTP status code in each case.
 
 ## Test the generator
 

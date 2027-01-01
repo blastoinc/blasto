@@ -244,16 +244,27 @@ console.log(response.total)
   await assert.rejects(call('quote', order), /Invalid response/)
   globalThis.fetch.mock.mockImplementation(async () => new Response('private', { status: 503 }))
   await assert.rejects(call('quote', order), e => e instanceof v2.HttpError && e.status === 503 && !e.message.includes('private'))
-  for (const [status, value, delay] of [
+  const sent = 'Tue, 29 Feb 2028 23:59:56 GMT'
+  const later = 'Wed, 01 Mar 2028 00:00:05 GMT'
+  for (const [status, value, delay, date] of [
     [429, '9', 9], [503, '0', 0], [503, '0010', 10], [429, '9007199254740991', Number.MAX_SAFE_INTEGER],
     [400, '9'], [429, null], [429, ''], [429, '-1'], [429, '+1'], [429, '1.5'], [503, '1e3'],
     [429, '2, 3'], [429, '1 2'], [429, '9007199254740992'], [503, 'Wed, 21 Oct 2015 07:28:00 GMT'],
+    [429, later, 9, sent], [503, later, 9, sent], [503, sent, 0, later], [429, sent, 0, sent],
+    [400, later, undefined, sent], [503, later, undefined, 'yesterday'], [429, '9', 9, 'yesterday'],
+    [429, 'Wed, 30 Feb 2028 00:00:05 GMT', undefined, sent],
+    [503, 'Fri, 01 Mar 2028 00:00:05 GMT', undefined, sent],
+    [429, 'Wed, 01 Mar 2028 00:00:05 UTC', undefined, sent],
+    [503, '2028-03-01T00:00:05Z', undefined, sent],
+    [429, later, undefined, 'Wed, 29 Feb 2028 23:59:56 GMT'],
+    [429, later + ', ' + sent, undefined, sent],
   ]) {
     let requests = 0
     let cancelled = false
     globalThis.fetch.mock.mockImplementation(async () => {
       requests++
       const headers = value === null ? {} : { 'Retry-After': value }
+      if (date !== undefined) headers.Date = date
       return new Response(new ReadableStream({ cancel() { cancelled = true } }), { status, headers })
     })
     await assert.rejects(call('quote', order), error => {
@@ -265,5 +276,23 @@ console.log(response.total)
     })
     assert.ok(cancelled)
     assert.equal(requests, 1)
+  }
+
+  // A failing or stalled stream cleanup must not hide the server's reply.
+  for (const mode of ['reject', 'stall']) {
+    let cancellations = 0
+    globalThis.fetch.mock.mockImplementation(async () => new Response(new ReadableStream({
+      cancel() {
+        cancellations++
+        if (mode === 'reject') throw new Error('cleanup failed')
+        return new Promise(() => {})
+      },
+    }), { status: 503, headers: { Date: sent, 'Retry-After': later } }))
+    const reply = call('quote', order).catch(error => error)
+    const error = await Promise.race([reply, new Promise(resolve => setImmediate(resolve))])
+    assert.ok(error instanceof v2.HttpError, mode)
+    assert.equal(error.status, 503)
+    assert.equal(error.retryAfterSeconds, 9)
+    assert.equal(cancellations, 1)
   }
 })

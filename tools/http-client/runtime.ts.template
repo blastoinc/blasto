@@ -113,16 +113,31 @@ function valid(s: Schema, value: unknown): boolean {
   }
 }
 
+// Only accept the standard GMT spelling. Parsing alone can silently repair
+// impossible dates or ignore the weekday.
+function httpDate(value: string | null): number | undefined {
+  if (value === null || value.length !== 29) return
+  const time = Date.parse(value)
+  if (new Date(time).toUTCString() === value) return time
+}
+
 export class HttpError extends Error {
   readonly status: number
   readonly retryAfterSeconds?: number
-  constructor(status: number, retryAfter: string | null = null) {
+  constructor(status: number, retryAfter: string | null = null, date: string | null = null) {
     super('HTTP ' + status)
     this.status = status
-    // Only accept delay-seconds. HTTP dates would require a clock.
-    if ((status === 429 || status === 503) && retryAfter !== null && /^[0-9]+$/.test(retryAfter)) {
+    if ((status !== 429 && status !== 503) || retryAfter === null) return
+    if (/^[0-9]+$/.test(retryAfter)) {
       const seconds = Number(retryAfter)
       if (Number.isSafeInteger(seconds)) this.retryAfterSeconds = seconds
+      return
+    }
+    // Use the server's clock for both ends of the wait.
+    const sent = httpDate(date)
+    const retry = httpDate(retryAfter)
+    if (sent !== undefined && retry !== undefined) {
+      this.retryAfterSeconds = Math.max(0, (retry - sent) / 1000)
     }
   }
 }
@@ -157,8 +172,9 @@ export function createClient(origin: string) {
     }
     const reply = await fetch(url, init)
     if (reply.status !== 200) {
-      await reply.body?.cancel()
-      throw new HttpError(reply.status, reply.headers.get('Retry-After'))
+      // A stalled or failed cleanup must not hide the HTTP error.
+      void reply.body?.cancel().catch(() => {})
+      throw new HttpError(reply.status, reply.headers.get('Retry-After'), reply.headers.get('Date'))
     }
     if (!route.output) return
     const result: unknown = await reply.json()
