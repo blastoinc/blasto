@@ -1,0 +1,11 @@
+{
+  "name": "blasto-react18-check",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@blasto/react": "file:..",
+    "@types/react": "18.3.33",
+    "react": "18.0.0",
+    "react-dom": "18.0.0"
+  }
+}

@@ -719,7 +719,7 @@ In the source preview, the [React lunch special](examples/react-quote/README.md#
 
 The [lunch menu](examples/react-quote/README.md#when-the-menu-is-busy) can show a server's suggested wait after a failed search or quote. Check a visible delay, zero, a pair of GMT dates crossing midnight, missing or malformed values and a manual retry with unchanged input. Keep cross-origin header access explicit. A failed POST must never cause an automatic repeat.
 
-The [seating button](tools/react/README.md#load-seating-before-opening-the-planner) can start a shared load on keyboard focus or pointer entry. Check that the planner stays closed until activation, opening it reuses the request and only an explicit retry repeats a failed load.
+Run the [component checks](tools/react/README.md#run-the-checks) on React 18 and 19 with one copy of React per app. The [seating button](tools/react/README.md#load-seating-before-opening-the-planner) can start a shared load on keyboard focus or pointer entry. Check that the planner stays closed until activation, opening it reuses the request and only an explicit retry repeats a failed load.
 
 The [source preview](tools/react/README.md#build-jsx-and-tsx-with-vite) uses Vite 7 to compile JSX and TSX and the Blasto compiler to build the calculation. Check props and function inputs against fresh declarations before writing the production files. Keep direct imports in the browser and use the prebuilt bridge for server rendering.
 

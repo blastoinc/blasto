@@ -2,7 +2,7 @@
 
 A group of four needs one row. Move the slider to five guests and the label changes to “Lunch: Two rows”. [The planner](./example.tsx) uses the same [seating calculation](../../examples/browser/client/rows.blasto) as the browser example.
 
-This private source preview requires React 19 and a current Blasto source build. Your app compiles TSX as usual. Blasto compiles the calculation to WebAssembly and generates TypeScript declarations. React is the only runtime peer dependency. The optional Vite preset adds build tools.
+This private source preview works with React 18 or 19 and a current Blasto source build. Keep React and React DOM on the same version. Your app compiles TSX as usual. Blasto compiles the calculation to WebAssembly and generates TypeScript declarations. React is the only runtime peer dependency. The optional Vite preset adds build tools.
 
 ## Build JSX and TSX with Vite
 
@@ -21,11 +21,11 @@ Open the local address Vite prints. The production files are in `planner/dist`. 
 
 ### Add the preset to a React app
 
-In a React 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews.
+In a React 18 or 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews. Use `@types/react@18` with React 18. For React 19, change the last argument to `@types/react@19`.
 
 ```sh
 npm install --install-links "$REPO/tools/react"
-npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@7 typescript@5 @types/react@19
+npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@7 typescript@5 @types/react@18
 ```
 
 Copy the [example sources](./planner/src) into the app's `src` directory and render `<Planner />`. Use the preset once in `vite.config.mjs`. It includes the [Blasto Vite plugin](../vite-plugin/README.md).
@@ -124,11 +124,14 @@ npm ci --ignore-scripts
 npm test
 ```
 
+The default suite uses React 19. To run the same checks on React 18.0.0, keep the dependencies above and run `npm run test:react18`. This installs the local adapter and matching React and React DOM packages in a [separate app](compat18/package.json). The [check](compat18/check.mjs) verifies that the app, the adapter and React DOM share one copy of React. The app reuses the parent project's build tools.
+
 By default, the checks use Chromium with its sandbox enabled. On Linux, run the checks as a regular user on a host that supports the browser sandbox. To try all three engines, run these commands in Bash after installing the packages.
 
 ```sh
 npx playwright install chromium firefox webkit
 BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm test
+BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:react18
 ```
 
 For one engine, try `BLASTO_TEST_BROWSERS=firefox npm test`. Use the names above, separated by commas without spaces. The optional `FIREFOX_PATH` and `WEBKIT_PATH` overrides need builds that match Playwright. Linux WebKit covers the rendering engine. Check Safari on Apple devices separately.
