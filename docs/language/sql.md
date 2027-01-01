@@ -204,6 +204,12 @@ Your route is public. Return only what every visitor may see. Browsers and searc
 
 SQLite and D1 have no type for dates. They return the text or number you saved.
 
+## Read again after a restart
+
+The [tea menu](../../examples/tea-price/README.md) shows “Menu unavailable. Try again.” when a read fails. If the query succeeds and finds no tea, it shows “Tea is off the menu.” This lets visitors tell a closed database from an empty menu.
+
+A native server keeps a pool of connections for each address variable. A later request can use a different connection. Once PostgreSQL or MySQL is ready again, ask for the price on a new visit. Blasto does not replay the failed statement. If a write lost its reply, check what changed before sending it again.
+
 ## Check the reply size
 
 If your menu has photos, ask for the names and prices first. Fetch each photo separately. Three bytes of a photo take four bytes in base64. Even a single row can exceed the limit.

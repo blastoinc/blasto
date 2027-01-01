@@ -1,0 +1,44 @@
+import { query } from "blasto:sql";
+
+interface Drink {
+    price: u16;
+}
+
+/// Show a price only when there is one clear answer.
+function label(rows: string): string {
+    if (const drinks: Drink[] = JSON.parse(rows)) {
+        if (drinks.length > 1) { return "Check the price."; }
+        if (const drink = drinks[0]) {
+            return "Tea costs $" + drink.price.toString() + ".";
+        } else {
+            return "Tea is off the menu.";
+        }
+    } else {
+        return "Check the price.";
+    }
+}
+
+/// Ask again on each visit so a failed read never replaces a price with zero.
+@GET("/tea", "message")
+function tea(): string {
+    if (const rows = query("SELECT price FROM menu WHERE name = 'Tea' LIMIT 2")) {
+        return label(rows);
+    } else {
+        return "Menu unavailable. Try again.";
+    }
+}
+
+test(label(`[{"price":3}]`) === "Tea costs $3.");
+test(label(`[{"price":0}]`) === "Tea costs $0.");
+test(label("[]") === "Tea is off the menu.");
+test(label(`[{"price":3},{"price":4}]`) === "Check the price.");
+test(label(`[{"price":null}]`) === "Check the price.");
+test(label(`[{"price":-1}]`) === "Check the price.");
+test(label(`[{"price":1.5}]`) === "Check the price.");
+test(label(`[{"price":65536}]`) === "Check the price.");
+test(label("[") === "Check the price.");
+test(tea() === "Menu unavailable. Try again.");
+
+function main(): void {
+    console.log(tea());
+}

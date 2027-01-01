@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 190,
+  "revision": 191,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -563,6 +563,11 @@
     {
       "id": "stdlib.sql-values",
       "rule": "blasto:sql takes exactly one value for each placeholder. With too many or too few, the call fails with give one value for each placeholder in the SQL, and no row changes. In a transaction, every earlier statement is undone. The same SQL can take a value of another type in a later call.",
+      "severity": "must"
+    },
+    {
+      "id": "stdlib.sql-pool",
+      "rule": "In a native server blasto:sql shares a connection pool for each address variable. When PostgreSQL or MySQL is stopped, a read can fail and the handler can return a fallback. Once the same database has restarted and accepts connections, a new request can read the current data without restarting the application. Blasto does not replay a failed statement.",
       "severity": "must"
     },
     {
