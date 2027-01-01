@@ -227,6 +227,8 @@ In another terminal, run `curl 'http://127.0.0.1:3000/v2/soup?vegetarian=true'` 
 
 Declare the input as `vegetarian: boolean`. Pass the checkbox's `checked` value to the [generated TypeScript client](../../tools/http-client/README.md#send-a-checkbox-choice). A regular HTML form can omit an unchecked box or send `on` for a checked one. Send the field once either way, using the exact lowercase word `true` or `false`. Missing, repeated or encoded values, `on`, `1` and `0` all get a 400 response.
 
+The [React lunch special](../../examples/react-quote/README.md#choose-a-lunch-special) sends two flags together. With both boxes checked, `GET /v2/special?vegetarian=true&spicy=true` returns `{"dish":"Spicy bean tacos"}`.
+
 ## Search by name
 
 **Source preview after 0.8.0.** A customer types `tea` in a menu search. The [menu](../../examples/menu-search.blasto) answers with `{"drink":"Mint tea"}`. Try `café` for `Café latte`, `soda` for `No match` or an empty value for `Enter a name`.

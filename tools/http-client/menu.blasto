@@ -30,6 +30,20 @@ function drink(term: string): string {
     return "No match";
 }
 
+/// Suggest a lunch from the two choices.
+@GET("/v2/special", "dish")
+function special(vegetarian: boolean, spicy: boolean): string {
+    if (vegetarian) {
+        return spicy ? "Spicy bean tacos" : "Garden pasta";
+    }
+    return spicy ? "Chilli chicken" : "Chicken rice bowl";
+}
+
+test(special(false, false) === "Chicken rice bowl");
+test(special(true, false) === "Garden pasta");
+test(special(true, true) === "Spicy bean tacos");
+test(special(false, true) === "Chilli chicken");
+
 test(drink("TEA") === "Mint tea");
 test(drink("café") === "Café latte");
 test(drink("") === "Enter a name");

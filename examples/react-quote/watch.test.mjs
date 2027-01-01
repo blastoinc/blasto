@@ -51,6 +51,9 @@ test('reload a matching form and API after edits and keep both on failure', { ti
       await draft.getByLabel('Extra cents').fill('80')
       await draft.getByLabel('Sample name').fill('Ann')
       await draft.getByLabel('Find a drink').fill('tea')
+      await draft.getByLabel('Vegetarian').check()
+      await draft.getByRole('button', { name: 'Suggest lunch' }).click()
+      await draft.getByText('Garden pasta').waitFor()
     }
     async function quote(max, total) {
       for (const page of pages) {
@@ -72,6 +75,8 @@ test('reload a matching form and API after edits and keep both on failure', { ti
         assert.equal(await page.getByLabel('Extra cents').inputValue(), extra)
         assert.equal(await page.getByLabel('Sample name').inputValue(), '')
         assert.equal(await page.getByLabel('Find a drink').inputValue(), '')
+        assert.equal(await page.getByLabel('Vegetarian').isChecked(), false)
+        assert.equal(await page.locator('#special-message').textContent(), '')
         assert.equal(await page.getByRole('status').innerText(), 'Your quote will appear here.')
         await page.getByRole('button', { name: 'Get quote' }).click()
         await page.getByRole('status').filter({ hasText: total }).waitFor()

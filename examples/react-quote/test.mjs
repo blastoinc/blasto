@@ -33,6 +33,68 @@ test('preview checks the form against the changed response type', async t => {
   assert.deepEqual(readFileSync('menu.ts'), original)
 })
 
+async function checkSpecial(page, api) {
+  const vegetarian = page.getByRole('checkbox', { name: 'Vegetarian' })
+  const spicy = page.getByRole('checkbox', { name: 'Spicy' })
+  const suggest = page.getByRole('button', { name: 'Suggest lunch' })
+  const dish = page.locator('#special-message')
+  const show = text => dish.filter({ hasText: text }).waitFor()
+  const url = (veg, heat) => api + '/v2/special?vegetarian=' + veg + '&spicy=' + heat
+  const requests = []
+  page.on('request', request => {
+    if (request.url().startsWith(api + '/v2/special')) requests.push([request.method(), request.url()])
+  })
+
+  await suggest.tap()
+  await show('Chicken rice bowl')
+  await vegetarian.press('Space')
+  assert.equal(await dish.textContent(), '')
+  await suggest.press('Enter')
+  await show('Garden pasta')
+  await spicy.tap()
+  assert.equal(await dish.textContent(), '')
+  await suggest.tap()
+  await show('Spicy bean tacos')
+  await vegetarian.tap()
+  await page.route(url(false, true), route => route.abort(), { times: 1 })
+  await suggest.tap()
+  await show('Menu unavailable. Try again.')
+  assert.ok(await spicy.isChecked())
+  await suggest.tap()
+  await show('Chilli chicken')
+  assert.deepEqual(requests, [
+    ['GET', url(false, false)], ['GET', url(true, false)], ['GET', url(true, true)],
+    ['GET', url(false, true)], ['GET', url(false, true)],
+  ])
+
+  // Finish reading a real response after a newer choice has already won.
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (url, options) => {
+      window.fetch = original
+      const response = await original(url, options)
+      const body = await response.json()
+      response.json = () => new Promise(resolve => {
+        window.releaseDish = () => {
+          resolve(body)
+          return options.signal.aborted
+        }
+      })
+      return response
+    }
+  })
+  await suggest.tap()
+  await page.waitForFunction(() => window.releaseDish)
+  await spicy.press('Space')
+  assert.equal(await dish.textContent(), '')
+  await suggest.tap()
+  await show('Chicken rice bowl')
+  assert.equal(await page.evaluate(() => window.releaseDish()), true)
+  await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))))
+  assert.equal(await dish.textContent(), 'Chicken rice bowl')
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+}
+
 test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t => {
   const app = await start()
   t.after(app.close)
@@ -252,6 +314,13 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   await name.fill('Ann')
   await get.click()
   await expect('Lunch for Ann')
+  await expect('$17.00')
+
+  await search.fill('tea')
+  await find.tap()
+  await shows('Mint tea')
+  await checkSpecial(page, app.api)
+  await shows('Mint tea')
   await expect('$17.00')
 
   // Preview two changed menus. The generated client and real server need

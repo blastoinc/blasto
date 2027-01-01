@@ -90,6 +90,8 @@ console.log(reply.item)
 
 Run `tsc --strict --target ES2022 --module NodeNext choose.mts` and `node choose.mjs`. This prints `Chicken soup`. In a browser, pass `box.checked` in place of `false`. The [browser check](../../examples/frameworks/compat/http.mjs) tries both choices and compares the reply with local Wasm. The client rejects strings such as `"false"` before sending a request.
 
+For two boxes, the [React lunch special](../../examples/react-quote/README.md#choose-a-lunch-special) uses the v2 client generated from [the menu](menu.blasto). Try `await call('special', { query: { vegetarian: true, spicy: false } })` with the menu server. The reply is `{"dish":"Garden pasta"}`. Both fields are required.
+
 ## Use the API limits in a form
 
 A menu can accept up to 200 extra cents. Read both ends of that range from the generated module. After regenerating it, the same form picks up a new limit.

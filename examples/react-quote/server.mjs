@@ -23,7 +23,8 @@ async function openMenu(source, origin) {
     const exe = join(dir, process.platform === 'win32' ? 'menu.exe' : 'menu')
     await promisify(execFile)(compiler, ['build', source, '--emit=server', '--cors-origin', origin,
       '--expect-route', 'GET', '/v1/menu', '--expect-route', 'POST', '/v1/menu',
-      '--expect-route', 'POST', '/v2/menu', '--expect-get', '/v2/drinks', '-o', exe])
+      '--expect-route', 'POST', '/v2/menu', '--expect-get', '/v2/drinks',
+      '--expect-get', '/v2/special', '-o', exe])
     child = spawn(exe, ['--port', '0'], { stdio: ['ignore', 'pipe', 'inherit'] })
     closed = new Promise(resolve => child.once('close', resolve))
     const [line] = await Promise.race([
