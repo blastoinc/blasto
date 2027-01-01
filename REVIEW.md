@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find a broken import in a helper
+
+In [the pickup example](docs/language/cli.md#see-errors-as-you-type), a missing import in the money helper now marks the line that imports money. The message gives the helper's path, line and column. The [module loader](src/modules.rs) remembers which import first led to each file. The editor can also identify that import when loading stops partway through. CLI errors keep their original locations.
+
+The [editor tests](tests/lsp.rs) follow a missing package through two helpers, check a syntax error in a shared file and use an unsaved correction. Checking a helper directly marks the error in that file. Edit or reopen the importing document to refresh its diagnostics after a fix.
+
 ## Find the version of a shared price helper
 
 The [package report](docs/language/packages.md#see-which-packages-a-program-uses) walks the same imports as the compiler using a read-only package session. It reports the exact pins from that walk. The text version shows the import, commit and entry file. JSON includes the content hash. Missing pins and cache entries now name the validated import. Invalid paths still stay out of the error.
