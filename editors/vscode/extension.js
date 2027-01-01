@@ -5,10 +5,13 @@ const { LanguageClient } = require('vscode-languageclient/node');
 
 let client;
 
-async function activate() {
+async function activate(context) {
   const command = vscode.workspace.getConfiguration('blasto').get('executablePath', 'blasto');
+  const imports = vscode.workspace.createFileSystemWatcher('**/*.blasto');
+  context.subscriptions.push(imports);
   // The executable defaults to stdio. Explicit TransportKind.stdio adds an extra --stdio flag.
   client = new LanguageClient('blasto', 'Blasto', { command, args: ['lsp'] }, {
+    synchronize: { fileEvents: imports },
     documentSelector: [
       { language: 'blasto', scheme: 'file' },
       { language: 'blastospec', scheme: 'file' }

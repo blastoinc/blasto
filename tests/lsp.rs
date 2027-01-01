@@ -82,6 +82,14 @@ impl Server {
         self.published(uri)
     }
 
+    fn watched(&mut self, changes: Value) {
+        self.send(json!({
+            "jsonrpc": "2.0",
+            "method": "workspace/didChangeWatchedFiles",
+            "params": {"changes": changes}
+        }));
+    }
+
     fn published(&self, uri: &str) -> Value {
         let message = self.receive();
         assert_eq!(
@@ -718,6 +726,109 @@ fn opening_a_missing_helper_refreshes_only_open_importers_with_changed_diagnosti
 }
 
 #[test]
+fn disk_events_refresh_each_affected_importer_once_in_uri_order() {
+    let app = PackageApp::new();
+    let dir = app.root.join("app");
+    let mut server = app.server();
+    server.request(1, "initialize", json!({}));
+    let first = file_uri(&dir.join("first.blasto"));
+    let second = file_uri(&dir.join("second.blasto"));
+    let price = dir.join("price.blasto");
+    let price_uri = file_uri(&price);
+    let order = dir.join("order.blasto");
+    fs::write(
+        &order,
+        concat!(
+            "import { price } from \"./price.blasto\";\n",
+            "export function total(): u32 { return price(); }",
+        ),
+    )
+    .unwrap();
+    let entry = "import { total } from \"./order.blasto\";\nfunction main(): void { console.log(total()); }";
+    for uri in [&second, &first] {
+        let errors = server.diagnostics(
+            "textDocument/didOpen",
+            json!({
+                "textDocument":{"uri":uri,"text":entry,"version":1,"languageId":"blasto"}
+            }),
+        );
+        assert!(errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("price.blasto"));
+    }
+    let fixed = "export function price(): u32 { return 6; }";
+    fs::write(&price, fixed).unwrap();
+    // An unrelated event must not pick up the unannounced repair.
+    server.watched(json!([
+        {"uri":file_uri(&dir.join("other.blasto")),"type":1},
+        {"uri":price_uri,"type":0}, {"type":2}, {"uri":"untitled:price.blasto","type":1}
+    ]));
+    server.request(
+        2,
+        "textDocument/documentSymbol",
+        json!({"textDocument":{"uri":first}}),
+    );
+    let edit = json!({"uri":price_uri,"type":2});
+    server.watched(json!([{"uri":price_uri,"type":1},edit,edit,
+        {"uri":file_uri(&order),"type":2}]));
+    for uri in [&first, &second] {
+        assert_eq!(server.published(uri), json!([]));
+    }
+    server.watched(json!([edit]));
+    // Wait until the unchanged check finishes before writing a different file.
+    server.request(
+        3,
+        "textDocument/documentSymbol",
+        json!({"textDocument":{"uri":first}}),
+    );
+    fs::write(&price, "export function price(): u32 { return ; }").unwrap();
+    server.watched(json!([edit]));
+    for uri in [&first, &second] {
+        let errors = server.published(uri);
+        assert!(
+            errors[0]["message"]
+                .as_str()
+                .unwrap()
+                .contains("price.blasto"),
+            "{errors}"
+        );
+    }
+    fs::write(&price, fixed).unwrap();
+    server.watched(json!([edit]));
+    for uri in [&first, &second] {
+        assert_eq!(server.published(uri), json!([]));
+    }
+    // The open buffer still supplies the helper after a disk deletion.
+    open_program(&mut server, &price_uri, fixed);
+    fs::remove_file(&price).unwrap();
+    let deleted = json!([{"uri":price_uri,"type":3}]);
+    server.watched(deleted.clone());
+    server.diagnostics(
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":price_uri}}),
+    );
+    for uri in [&first, &second] {
+        let errors = server.published(uri);
+        assert!(errors[0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("cannot load price.blasto"));
+    }
+    server.diagnostics(
+        "textDocument/didClose",
+        json!({"textDocument":{"uri":first}}),
+    );
+    fs::write(&price, fixed).unwrap();
+    server.watched(json!([{"uri":price_uri,"type":1}]));
+    assert_eq!(server.published(&second), json!([]));
+    fs::remove_file(&price).unwrap();
+    server.watched(deleted);
+    assert!(!server.published(&second).as_array().unwrap().is_empty());
+    server.request(4, "shutdown", Value::Null);
+}
+
+#[test]
 fn refreshing_an_importer_does_not_fetch_a_newly_reachable_package() {
     let app = PackageApp::new();
     let dir = app.root.join("app");
@@ -751,6 +862,20 @@ fn refreshing_an_importer_does_not_fetch_a_newly_reachable_package() {
             .contains("not in the lockfile"),
         "{errors}"
     );
+    assert!(!dir.join("blasto.lock").exists());
+    assert_eq!(fs::read_dir(app.root.join("cache")).unwrap().count(), 0);
+    server.diagnostics("textDocument/didClose", json!({"textDocument":{"uri":fee}}));
+    assert!(server.published(&main)[0]["message"]
+        .as_str()
+        .unwrap()
+        .contains("cannot load fee.blasto"));
+    fs::write(
+        dir.join("fee.blasto"),
+        "export function fee(): u32 { return 2; }",
+    )
+    .unwrap();
+    server.watched(json!([{"uri":fee,"type":1}]));
+    assert_eq!(server.published(&main), errors);
     assert!(!dir.join("blasto.lock").exists());
     assert_eq!(fs::read_dir(app.root.join("cache")).unwrap().count(), 0);
 }

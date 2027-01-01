@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Refresh errors after a price file changes on disk
+
+The [source extension](editors/vscode/README.md#when-another-tool-updates-a-helper) reports workspace file changes to [the language server](src/lsp.rs). In [the market](examples/market/README.md), a restored price file now clears the missing import while the main program stays open. The server matches events against recorded local imports, including failed reads. It rechecks each affected program once per batch using open buffers and cached packages. Unchanged reports stay quiet.
+
+The [protocol tests](tests/lsp.rs) cover two programs sharing an indirect import, repeated events, repairs, deletion, open buffers and a missing package pin. A simulated editor with the file watcher from `vscode-languageclient` 9.0.1 sent 24 events to a local release build. The desktop UI and platform file watchers still need a manual check. [Try the file rename](docs/language/cli.md#see-errors-as-you-type) inside a workspace.
+
 ## Find a row with room for two
 
 The [seat finder](examples/available-rows.blasto) prints rows 2 and 4. In the source preview, [`findIndex` and `findLastIndex`](docs/language/syntax.md#find-the-position-of-a-match) give the position counted from the front. A match at zero succeeds. Both methods reuse the existing choice of `??` or an `if` binding with `else` for a miss. They take a single item per call and charge the loop budget for the whole list, even if the first check succeeds.
