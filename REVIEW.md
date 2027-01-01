@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop above a ticket price
+
+In the [ticket example](tools/debugger/README.md#stop-when-a-sale-goes-over-10), `break 12 if total > 10` pauses only on 15. The [debugger](tools/debugger/pause.rs) reads the displayed integers into a wider signed type so a negative amount and the largest unsigned ticket number can share one comparison. Text and Boolean values never trigger an ordered stop. Equality still accepts Booleans.
+
+The [native tests](tools/debugger/test.py) check all four ordering operators, both 64-bit limits, repeated visits and invalid edits that must keep the previous condition. Conditions require value inspection. The debugger still runs only small, trusted, synchronous programs.
+
 ## Show a wait when the menu is busy
 
 The [TypeScript client](tools/http-client/README.md#tell-someone-when-to-try-again) reports visible whole seconds on HTTP 429 and 503. A zero delay is valid. Missing headers, dates and invalid counts leave the delay unknown. The [React menu](examples/react-quote/README.md#when-the-menu-is-busy) keeps the input and lets the visitor decide when to retry.
