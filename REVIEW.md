@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a booking after changing days
+
+The [React planner](tools/react/README.md#check-a-booking-after-a-request) shows one row for four guests today and two for five tomorrow. [`createAsyncHook`](tools/react/index.mjs) starts a read in a client effect after the shared module loads. Changing the day aborts that read. A fresh attempt keeps an old answer out of view even after a switch back to the first day. Retrying a calculation leaves the module and the other planner alone.
+
+The [checks](tools/react/test.mjs) cover server rendering, hydration, a failed load, invalid and stalled counts, late replies, refresh, retry and unmount. The [example](tools/react/example.tsx) uses an abort controller and a timer so TypeScript 5.4 can check it. Keep render callbacks synchronous and use this hook for repeatable reads with one scalar input. The [contract](spec/examples/react-seating.blastospec) covers both paths.
+
+On Linux, React 18 and 19 each handled 128 input changes in Chromium, Firefox and Playwright WebKit. Every run used one module load. Late successes and failures left the newest answer alone. The checks included zero, negative zero, numbers, bigints, text and null. Native Safari and touch devices still need a run.
+
 ## Prepare the Flutter sale for iPhone and simulator
 
 The [sale calculator](examples/flutter/README.md#prepare-the-ios-app) should show 400 cents at 20% and zero at 100%. Its [project builder](examples/flutter/check.py) shares the Swift example's archive checks. It selects a library by SDK and CPU so an Arm64 simulator gets its own build. The linker keeps the price function for [Dart](examples/flutter/lib/blasto_price.dart) to find. A Linux process supplied the same symbol to a compiled Dart caller. All 606 prices passed after a second binding closed.
