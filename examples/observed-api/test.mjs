@@ -147,6 +147,42 @@ test('rejected log records do not count as rejected traces', async t => {
   }
 })
 
+for (const [signal, field] of [['traces', 'rejectedSpans'], ['logs', 'rejectedLogRecords']]) {
+  test(`check partial success before counting accepted ${signal}`, async t => {
+    let reply
+    const collector = await listen(async (req, res) => {
+      req.resume()
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(reply))
+    })
+    t.after(collector.close)
+    const output = exporter(collector.port, signal)
+    const event = trace('GET', true).finish(200)
+    const payload = signal === 'logs' ? event.logPayload() : event.payload
+    const partial = value => ({ partialSuccess: value })
+    const valid = [
+      {}, { futureField: true }, partial({}), partial(null), partial({ [field]: null }),
+      partial({ [field]: 0 }), partial({ [field]: '0', errorMessage: 'warning' }),
+      partial({ errorMessage: 'warning' }),
+    ]
+    const dropped = [
+      partial(false), partial('failed'), partial([]), partial({ errorMessage: 1 }),
+      ...[1, '1', false, '', ' ', '0x0', [], [0], {}].map(value => partial({ [field]: value })),
+    ]
+    async function deliver(body, expected) {
+      reply = body
+      output.send(payload)
+      assert.deepEqual(await output.flush(), expected, JSON.stringify(body))
+    }
+    for (const [i, body] of valid.entries()) {
+      await deliver(body, { accepted: i + 1, dropped: 0 })
+    }
+    for (const [i, body] of dropped.entries()) {
+      await deliver(body, { accepted: valid.length, dropped: i + 1 })
+    }
+    await deliver({}, { accepted: valid.length + 1, dropped: dropped.length })
+  })
+}
+
 test('a full log exporter leaves room for traces', async t => {
   const collector = await recorder()
   t.after(collector.close)

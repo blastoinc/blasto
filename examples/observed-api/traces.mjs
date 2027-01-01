@@ -81,6 +81,18 @@ export function trace(method, matched) {
   }
 }
 
+function accepted(result, rejected) {
+  if (!result || typeof result !== 'object' || Array.isArray(result)) return false
+  const partial = result.partialSuccess
+  // ProtoJSON reads null as an unset field. Unknown fields are ignored.
+  if (partial == null) return true
+  if (typeof partial !== 'object' || Array.isArray(partial)) return false
+  if (partial.errorMessage != null && typeof partial.errorMessage !== 'string') return false
+  // A warning can accompany zero rejections. Coercion also turns false and [] into zero.
+  const count = partial[rejected]
+  return count == null || count === 0 || count === '0'
+}
+
 // A slow collector cannot grow a queue or hold a customer's response open.
 export function exporter(port, signal = 'traces') {
   if (signal !== 'traces' && signal !== 'logs') throw new Error('Expected traces or logs')
@@ -94,8 +106,7 @@ export function exporter(port, signal = 'traces') {
         body: JSON.stringify(payload), timeout: 1500,
       })
       const result = response.status === 200 ? JSON.parse(response.body) : null
-      if (result && typeof result === 'object' && !Array.isArray(result) &&
-          Number(result.partialSuccess?.[rejected] ?? 0) === 0) {
+      if (accepted(result, rejected)) {
         counts.accepted++
         return
       }

@@ -80,6 +80,20 @@ those digits and creates fresh IDs. It ignores incoming trace context.
   response is independent of delivery.
   Use the [alert example](../alerts/README.md) for incoming OTLP logs.
 
+## Read the delivery counts
+
+A customer can get the correct price even if a trace or log is lost. The
+[gateway](observe.mjs) reports trace and log counts separately. If the
+Collector rejects a single span in a two-span trace, that trace counts as
+one drop. The log can still succeed.
+
+The [exporter](traces.mjs) expects HTTP 200 with a JSON object. An empty
+object means success. A `partialSuccess` object can include a text warning.
+The demo accepts `0` or `"0"` for `rejectedSpans` or `rejectedLogRecords`.
+It treats null fields as absent and ignores unknown fields. A nonzero count,
+a malformed count such as `false`, or a malformed warning counts as a drop.
+The gateway keeps the Collector's message out of the request log.
+
 ## Check a real Collector
 
 The [optional check](collector.mjs) has the
