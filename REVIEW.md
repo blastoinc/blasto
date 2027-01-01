@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Keep the previous drink out of a reset form
 
-The [form adapter](tools/browser-dom/index.mjs) waits for the reset decision before using a pending reply or calling a helper with a file that has just finished loading. It checks again for a newer request or disposal. A [cancelled reset](tools/browser-dom/README.md#stop-an-earlier-request) leaves the current request in place.
+The [form adapter](tools/browser-dom/index.mjs) waits for the reset decision before using a pending reply or calling a helper with a file that has just finished loading. This also covers a lookup started by another reset listener before the controls change. The adapter checks again for a newer request or disposal. A [cancelled reset](tools/browser-dom/README.md#stop-an-earlier-request) leaves the current request in place.
 
 Before the change the [browser check](tools/browser-dom/test.mjs) read Coffee from the output when the field had already returned to tea. A guest list finishing in another form even called the helper twice, once for coffee and once for tea. Chromium, Firefox and WebKit now keep the starting text until the tea calculation runs. Only tea reaches the helper in the guest list test. Both bindings ignore the previous success or failure and preserve it on a cancelled reset. These [form rules](spec/examples/tour-form.blastospec) cover the output value. The check does not measure what was painted on screen.
 

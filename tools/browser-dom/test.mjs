@@ -996,10 +996,10 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     const output = form.querySelector('output')
     const results = []
     for (const bind of [bindOutput, bindAsyncOutput]) {
-      for (const cancel of [false, true]) {
+      for (const mode of ['reset', 'cancel', 'refresh']) {
         for (const fail of [false, true]) {
           const calls = []
-          let settle
+          const replies = []
           field.value = 'coffee'
           const binding = bind({
             inputs: [{ kind: 'text', id: 'drink' }],
@@ -1009,17 +1009,20 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
               calls.push(drink)
               if (drink === 'tea') return 'Tea'
               return new Promise((resolve, reject) => {
-                settle = () => fail ? reject(new Error('Sold out')) : resolve('Coffee')
+                replies.push(() => fail ? reject(new Error('Sold out')) : resolve('Coffee'))
               })
             },
           })
-          if (cancel) form.addEventListener('reset', event => event.preventDefault(), { once: true })
+          form.addEventListener('reset', event => {
+            if (mode === 'cancel') event.preventDefault()
+            if (mode === 'refresh') binding.refresh()
+          }, { once: true })
           form.reset()
-          settle()
+          for (const reply of replies) reply()
           await Promise.resolve()
           const early = output.value
           await new Promise(resolve => setTimeout(resolve, 0))
-          results.push({ cancel, fail, early, final: output.value, calls })
+          results.push({ mode, fail, early, final: output.value, calls })
           binding.dispose()
         }
       }
@@ -1027,10 +1030,15 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     form.remove()
     return results
   })
-  for (const { cancel, fail, early, final, calls } of resetReplies) {
-    if (!cancel) assert.equal(early, 'Start')
-    assert.equal(final, cancel ? (fail ? 'Unavailable' : 'Coffee') : 'Tea')
-    assert.deepEqual(calls, cancel ? ['coffee'] : ['coffee', 'tea'])
+  for (const { mode, fail, early, final, calls } of resetReplies) {
+    if (mode === 'cancel') {
+      assert.equal(final, fail ? 'Unavailable' : 'Coffee')
+      assert.deepEqual(calls, ['coffee'])
+    } else {
+      assert.equal(early, 'Start')
+      assert.equal(final, 'Tea')
+      assert.deepEqual(calls, mode === 'refresh' ? ['coffee', 'coffee', 'tea'] : ['coffee', 'tea'])
+    }
   }
 
   const cancellation = await page.evaluate(async () => {

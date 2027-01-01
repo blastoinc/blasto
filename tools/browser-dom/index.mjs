@@ -181,7 +181,7 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
       if (signal.aborted || request !== latest) return
       // A reply can arrive before we know whether the reset was cancelled.
       // Check again after the reset, including any newer reset in the meantime.
-      if (pendingReset?.request === request) return pendingReset.done.then(() => ifCurrent(action))
+      if (pendingReset) return pendingReset.then(() => ifCurrent(action))
       return action()
     }
     function show(value) {
@@ -247,9 +247,11 @@ function bind({ calculate, inputs, output, invalid, pending = 'Loading…' }, ca
       // can still be composing, or a new edit may start before this runs.
       const interrupted = Array.from(composing).filter(([target]) => target.form === form)
       const done = new Promise(resolve => setTimeout(resolve, 0))
-      pendingReset = { request: latest, done }
+      // A later reset listener can refresh while the old values are still
+      // in the form. Hold that reply until the default action finishes too.
+      pendingReset = done
       done.then(() => {
-        if (pendingReset?.done === done) pendingReset = undefined
+        if (pendingReset === done) pendingReset = undefined
         if (signal.aborted || event.defaultPrevented) return
         for (const [target, start] of interrupted) {
           if (composing.get(target) === start) composing.delete(target)
