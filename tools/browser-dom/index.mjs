@@ -23,8 +23,8 @@ function source({ kind, id, query }) {
   if (kind === 'text' && ((input && target.type === 'text') || target instanceof HTMLTextAreaElement)) {
     return { target, event: 'input', read: () => target.value }
   }
-  if ((kind === 'date' || kind === 'time') && input && target.type === kind) {
-    // Neither field has a time zone. Local Date getters can move the day or hour.
+  if ((kind === 'date' || kind === 'time' || kind === 'datetime-local') && input && target.type === kind) {
+    // Pass the browser's normalized text. Date conversions can change the day or hour.
     return { target, event: 'input', read: () => target.value || undefined }
   }
   if (kind === 'checked' && input && target.type === 'checkbox') {

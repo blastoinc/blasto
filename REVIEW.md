@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the deadline for an apple order
+
+For a [pickup at 00:20 on March 1](examples/calendar-money/README.md#work-back-from-pickup), order by 23:45 on leap day in 2028. The new [datetime-local binding](tools/browser-dom/README.md#read-a-date-and-time-together) sends one string to Blasto. It preserves the browser's normalized value, including seconds when the control allows them. The [shop](examples/calendar-money/form.blasto) accepts whole minutes and subtracts 35. Both answers reset together. No order is placed.
+
+The [DOM tests](tools/browser-dom/test.mjs) check validity, step size, reset, missing Wasm and a clock reading during a daylight saving change. The [shop checks](examples/calendar-money/check.py) recover the original order from 16 pickup times in browser Wasm under Node. An additional comparison with Python used 1,106 inputs per browser and time zone, including all 366 days of 2028. All 9,954 results matched in Chromium, Firefox and Playwright WebKit on Linux with Los Angeles, UTC and Kiritimati selected. This example treats each day as 1,440 minutes. Real time zone transitions, physical phones and Safari still need separate checks.
+
 ## Combine the morning and afternoon class lists
 
 [Three guests](examples/class-lists.blasto) need lunch and only Bo attends both classes. The [four Set operations](docs/language/types.md#combine-two-class-lists) copy the selected values in sorted order. Both input sets stay unchanged. Each new value passes through the usual entry and text limits. The first version prevented edits to the inferred result and printed a Rust panic when a union was too large. The compiler now tracks the full expression that creates the set and marks the method that crosses a limit. The [regressions](tests/phase0_types.rs) also cover a temporary set, a generic helper, existing method names and the exact point where a result gets too large.

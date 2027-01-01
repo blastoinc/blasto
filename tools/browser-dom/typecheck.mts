@@ -46,6 +46,12 @@ bindOutput({ ...options, calculate: (counts: number[]) => counts.length, inputs:
 const stops = { kind: 'selected', id: 'stops' } as const
 const day = { kind: 'date', id: 'day' } as const
 const clock = { kind: 'time', id: 'clock' } as const
+const due = { kind: 'datetime-local', id: 'due' } as const
+bindOutput({ ...options, calculate: (when: string) => when, inputs: [due] })
+// @ts-expect-error A local date and time supplies a string.
+bindOutput({ ...options, calculate: (n: number) => n, inputs: [due] })
+// @ts-expect-error A local date and time has no time zone or Date object.
+bindOutput({ ...options, calculate: (d: Date) => d.getTime(), inputs: [due] })
 bindOutput({ ...options, calculate: (day: string, time: string) => day + time, inputs: [day, clock] })
 // @ts-expect-error Time inputs supply text even when the control shows a numeric hour.
 bindOutput({ ...options, calculate: (n: number) => n, inputs: [clock] })

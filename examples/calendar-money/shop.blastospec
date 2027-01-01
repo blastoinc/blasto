@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "apple-pickup",
   "repo": "blastoinc/blasto",
-  "revision": 5,
+  "revision": 6,
   "purpose": "Quote a bag of apples and give the pickup date and time.",
   "runtime": ["Blasto native command", "WASI preview 1 command", "Browser Wasm receipt", "Browser Wasm pickup wait", "Browser Wasm pickup form", "Browser Wasm unit price"],
   "compatibility": {
@@ -13,6 +13,7 @@
     "rules": ["Keep the six input arguments in order and print one ticket per successful order."]
   },
   "invariants": [
+    { "id": "order-by", "rule": "For a desired pickup in YYYY-MM-DDTHH:MM form, subtract 35 minutes on the same fixed calendar. A pickup at 2028-03-01T00:20 gives Order by 2028-02-29 23:45. Reject other separators, seconds, offsets, invalid fields and results before year 1. The desired pickup and the separate order fields work independently. Reset restores both starting answers.", "severity": "must" },
     { "id": "fields", "rule": "Read a calendar date as YYYY-MM-DD and a 24-hour clock as HH:MM with ASCII digits and exactly the shown separators. Check the date first. Do not trim, change time zones or accept seconds. For 2028-02-29 and 23:45, show 2028-03-01 00:20. Return no pickup time on malformed input or calendar overflow.", "severity": "must" },
     { "id": "date", "rule": "Accept Gregorian calendar years 1 to 9999, months 1 to 12 and real days. A year divisible by 4 is leap unless divisible by 100 but not 400.", "severity": "must" },
     { "id": "time", "rule": "Use a 24-hour clock with minutes 0 through 59. Add signed whole minutes using 1440 minutes per day. Reject results outside the calendar.", "severity": "must" },

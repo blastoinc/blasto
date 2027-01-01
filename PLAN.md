@@ -242,6 +242,8 @@ Keep the [native and WASI cases](verification/syntax/v2.json) aligned, including
 
 The [pickup example](examples/calendar-money/README.md#how-long-until-pickup) after 0.8.0 counts signed minutes between two dates on a fixed calendar. Compare early, on-time and late arrivals with Python on native, WASI and browser Wasm. Keep both directions across leap days and the full calendar span. Supply both times in the same time zone with a fixed offset.
 
+[Work back from a pickup](examples/calendar-money/README.md#work-back-from-pickup) with one local date and time field. Check both directions across leap day. A browser in a different time zone must show the same order deadline. Skip empty or invalid fields and restore both answers on reset.
+
 The same source preview [calculates a price per kilogram](examples/calendar-money/README.md#find-the-price-per-kilogram) from the amount before packing. Check signed decimal division against Python on all three targets. Include half cents, refunds, zero weights and results beyond the range of signed 32-bit hundredths.
 
 ### Keep a waiting list
