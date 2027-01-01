@@ -33,6 +33,31 @@ continue
 
 Line 11 calls `cost`. The first stop shows `guests = 2`. Stepping into the helper takes you to lines 2 and 3, where you can inspect `price = 5`. One more step returns to line 12 with `total = 10`. Continue to see `10` and stop at line 11 again with `guests = 3`. Clear the breakpoint and continue to print `15` and finish.
 
+## Stop once in a loop
+
+To inspect just the first sale, start the [ticket program](tickets.blasto)
+again. Enter these commands.
+
+```text
+tbreak 11
+list
+continue
+print guests
+list
+continue
+```
+
+The first list marks line 11 with `t`. When the debugger stops there,
+`print guests` shows `guests = 2`. The second list shows that the
+temporary breakpoint is gone. The final `continue` prints both `10`
+and `15` without another pause.
+
+To wait for a particular sale, use `tbreak 11 if guests === 3`. The
+debugger removes the breakpoint on the first match, even when stepping.
+A step that lands there with two guests leaves it in place. Use
+`clear 11` to remove it early. Setting either kind of breakpoint
+replaces the previous one on that line.
+
 ## Stop only for three guests
 
 Start a fresh session with the same ticket program. The first sale prints
@@ -214,13 +239,14 @@ Use `finish` to return to line 12 with `total = 15`. A breakpoint inside a helpe
 
 | Command | Action |
 | --- | --- |
-| `list` | Show available lines. `>` marks the current line and `*` marks breakpoints. |
+| `list` | Show available lines. `>` marks the current line and `*` marks regular breakpoints and `t` marks temporary ones. |
 | `break N` or `b N` | Stop every time execution reaches line N. |
 | `break N if NAME === VALUE` | Stop when the displayed value matches. The short form starts with `b`. |
 | `break N if NAME !== VALUE` | Stop when two whole numbers, two Booleans or two strings differ. |
 | `break N if NAME > VALUE` | Stop above a whole number. Use `<`, `<=` or `>=` for other limits. |
 | `break N if NAME > OTHER` | Compare two visible names. The same six operators work with names. |
-| `clear N` | Remove that breakpoint. |
+| `tbreak N` | Stop once on line N. Add any of the conditions above to wait for the first match. |
+| `clear N` | Remove either kind of breakpoint. |
 | `step` or `s` | Run to the next available line, including inside called helpers. |
 | `next` or `n` | Run to the next stop in this call or one of its callers. |
 | `finish` or `f` | Leave this call and pause at the next stop in a caller. |

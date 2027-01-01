@@ -21,7 +21,12 @@ struct Session {
     points: BTreeMap<usize, Breakpoint>,
 }
 
-enum Breakpoint {
+struct Breakpoint {
+    temporary: bool,
+    condition: Condition,
+}
+
+enum Condition {
     Always,
     When {
         name: String,
@@ -30,7 +35,7 @@ enum Breakpoint {
     },
 }
 
-impl Breakpoint {
+impl Condition {
     fn matches(&self, locals: &[(&str, &dyn Debug)]) -> bool {
         match self {
             Self::Always => true,
@@ -96,7 +101,7 @@ fn command_words(input: &str) -> Vec<&str> {
     let mut rest = input.trim();
     let mut words = Vec::new();
     while !rest.is_empty() {
-        if matches!(words.as_slice(), ["b" | "break", _, "if", _, _]) {
+        if matches!(words.as_slice(), ["b" | "break" | "tbreak", _, "if", _, _]) {
             words.push(rest);
             break;
         }
@@ -194,15 +199,25 @@ fn edit_breakpoint(
         eprintln!("No stop on line {n}. Use list to see available lines.");
         return;
     };
-    match (command, condition) {
+    let temporary = command == "tbreak";
+    let label = if temporary {
+        "Temporary breakpoint"
+    } else {
+        "Breakpoint"
+    };
+    let condition = match (command, condition) {
         ("clear", []) => {
             points.remove(&n);
             eprintln!("Cleared line {n}");
+            return;
         }
-        ("clear", _) => eprintln!("Use clear N."),
+        ("clear", _) => {
+            eprintln!("Use clear N.");
+            return;
+        }
         (_, []) => {
-            points.insert(n, Breakpoint::Always);
-            eprintln!("Breakpoint on line {n}");
+            eprintln!("{label} on line {n}");
+            Condition::Always
         }
         (_, ["if", name, operator @ ("===" | "!==" | "<" | "<=" | ">" | ">="), expected])
             if names.contains(expected) || valid_literal(operator, expected) =>
@@ -211,18 +226,26 @@ fn edit_breakpoint(
                 eprintln!("No visible value named {name} on line {n}");
                 return;
             }
-            points.insert(
-                n,
-                Breakpoint::When {
-                    name: (*name).into(),
-                    operator: (*operator).into(),
-                    expected: (*expected).into(),
-                },
-            );
-            eprintln!("Breakpoint on line {n} if {name} {operator} {expected}");
+            eprintln!("{label} on line {n} if {name} {operator} {expected}");
+            Condition::When {
+                name: (*name).into(),
+                operator: (*operator).into(),
+                expected: (*expected).into(),
+            }
         }
-        _ => eprintln!("Use break N if NAME OP VALUE. {CONDITION_HELP}"),
-    }
+        _ => {
+            let verb = if temporary { "tbreak" } else { "break" };
+            eprintln!("Use {verb} N if NAME OP VALUE. {CONDITION_HELP}");
+            return;
+        }
+    };
+    points.insert(
+        n,
+        Breakpoint {
+            temporary,
+            condition,
+        },
+    );
 }
 
 pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
@@ -233,8 +256,17 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
         let id = frame.id;
         // A second call on the same source line can reuse the stack depth.
         // Only the original call and its callers have IDs at or below its ID.
-        if id > *through && !points.get(&line).is_some_and(|point| point.matches(locals)) {
+        let stepping = id <= *through;
+        // On a step only a temporary breakpoint needs its condition checked.
+        // A false condition leaves it set even though the step pauses here.
+        let hit = points.get(&line).filter(|point| {
+            (!stepping || point.temporary) && point.condition.matches(locals)
+        });
+        if !stepping && hit.is_none() {
             return;
+        }
+        if hit.is_some_and(|point| point.temporary) {
+            points.remove(&line);
         }
         let _ = io::stdout().flush();
         show(line);
@@ -262,7 +294,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                     *through = 0;
                     return;
                 }
-                [cmd @ ("b" | "break" | "clear"), at, condition @ ..] => {
+                [cmd @ ("b" | "break" | "tbreak" | "clear"), at, condition @ ..] => {
                     edit_breakpoint(points, cmd, at, condition);
                 }
                 ["stack"] => {
@@ -275,13 +307,15 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                 }
                 ["list"] => {
                     for (n, _) in STOPS {
-                        eprint!(
-                            "{}{}",
-                            if *n == line { ">" } else { " " },
-                            if points.contains_key(n) { "*" } else { " " }
-                        );
+                        let point = points.get(n);
+                        let marker = match point {
+                            Some(p) if p.temporary => "t",
+                            Some(_) => "*",
+                            None => " ",
+                        };
+                        eprint!("{}{marker}", if *n == line { ">" } else { " " });
                         show(*n);
-                        if let Some(Breakpoint::When { name, operator, expected }) = points.get(n) {
+                        if let Some(Condition::When { name, operator, expected }) = point.map(|p| &p.condition) {
                             eprintln!("        if {name} {operator} {expected}");
                         }
                     }
@@ -300,7 +334,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                 }
                 ["q" | "quit"] => std::process::exit(0),
                 _ => eprintln!(
-                    "step | next | finish | stack | continue | break N [if NAME OP VALUE] | clear N | list | print NAME | locals | quit\n{CONDITION_HELP}"
+                    "step | next | finish | stack | continue | break N [if NAME OP VALUE] | tbreak N [if NAME OP VALUE] (once) | clear N | list | print NAME | locals | quit\n{CONDITION_HELP}"
                 ),
             }
         }

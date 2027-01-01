@@ -45,6 +45,70 @@ class Debugger(unittest.TestCase):
             self.assertIn(expected, trace)
             trace = trace.split(expected, 1)[1]
 
+    def test_tbreak_clears_before_the_first_prompt(self):
+        commands = "break 11\ntbreak 11\nlist\ncontinue\nprint guests\nlist\ncontinue\n"
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn(" t 11 | const total", result.stderr)
+        self.assertIn("debug> guests = 2\n", result.stderr)
+        self.assertIn(">  11 | const total", result.stderr)
+        self.assertEqual(result.stderr.count("debug>  11 | const total"), 1)
+
+    def test_tbreak_waits_for_a_match_even_when_stepping(self):
+        # Visit line 5 with four seats, then three, then two. The last two match.
+        commands = ("tbreak 5 if guests >= seats\nstep\nstep\nstep\nprint seats\nlist\n"
+                    "continue\nprint seats\nlist\ncontinue\n")
+        result = session(HERE / "seats.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "4 seats fit\n3 seats fit\n2 seats fall short\n")
+        self.assertIn("debug> seats = 4\n", result.stderr)
+        self.assertIn(">t  5 | console.log", result.stderr)
+        self.assertEqual(result.stderr.count("        if guests >= seats\n"), 1)
+        self.assertIn("debug> seats = 3\n", result.stderr)
+        self.assertIn(">   5 | console.log", result.stderr)
+        self.assertEqual(result.stderr.count("debug>   5 | console.log"), 2)
+
+    def test_tbreak_match_during_step_and_inside_finish(self):
+        commands = ("tbreak 11\ntbreak 3 if guests === 2\ns\ns\nlist\ns\nfinish\n"
+                    "print price\nlist\ncontinue\n")
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn(">  11 | const total", result.stderr)
+        self.assertIn("debug> price = 5\n", result.stderr)
+        self.assertIn(">   3 | return guests", result.stderr)
+        self.assertEqual(result.stderr.count("debug>  11 | const total"), 1)
+
+    def test_tbreak_keeps_quoted_spaces_and_rejects_a_bad_replacement(self):
+        self.file.write_text("""function main(): void {
+    const names = ["Mint tea", "Mint  tea", "Mint  tea"];
+    for (const name of names) {
+        console.log(name);
+    }
+}
+""")
+        commands = ('tbreak 4 if name === "Mint  tea"\nbreak 4 if name === "bad\n'
+                    'tbreak 4 if missing === 2\ntbreak 4 if name == 2\n'
+                    'continue\nprint name\ncontinue\n')
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Mint tea\nMint  tea\nMint  tea\n")
+        self.assertIn("Use tbreak N if", result.stderr)
+        self.assertIn('debug> name = "Mint  tea"\n', result.stderr)
+        self.assertEqual(result.stderr.count("4 | console.log"), 1)
+
+    def test_tbreak_clear_and_replace_without_values(self):
+        commands = ("tbreak 2\nclear 2\ntbreak 11\nb 11\ntbreak 11 if guests === 3\n"
+                    "tbreak 12\nc\nc\nc\nc\n")
+        result = session(HERE / "tickets.blasto", commands, options=["--no-values"])
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn("No visible value named guests on line 11", result.stderr)
+        self.assertNotIn("2 | const price", result.stderr)
+        self.assertEqual(result.stderr.count("11 | const total"), 2)
+        self.assertEqual(result.stderr.count("12 | console.log"), 1)
+
     def test_skip_the_first_sale_and_stop_on_three_guests(self):
         commands = ("break 11\nbreak 11 if guests === 3\nlist\ncontinue\nprint guests\n"
                     "next\nprint total\nclear 11\nlist\ncontinue\n")
