@@ -63,6 +63,9 @@ test('keep the form usable until the server can load the seating rule', { timeou
   t.after(() => rm(dir, { recursive: true, force: true }))
   await cp('next-server/.next', join(dir, '.next'), {
     recursive: true,
+    // Turbopack links to the kit with a relative path. Resolving that link
+    // during the copy would keep serving the original, healthy package.
+    verbatimSymlinks: true,
     filter: path => path !== join('next-server', '.next', 'cache'),
   })
   const kit = 'node_modules/@tour/seating'
@@ -70,6 +73,7 @@ test('keep the form usable until the server can load the seating rule', { timeou
   const wasm = join(dir, kit, 'program.wasm')
   const bytes = await readFile(wasm)
   await unlink(wasm)
+  assert.deepEqual(await readFile(join('next-server', kit, 'program.wasm')), bytes)
 
   const app = next({ dev: false, dir })
   await app.prepare()
