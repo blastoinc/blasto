@@ -25,7 +25,7 @@ Open [the form](http://127.0.0.1:4173/) and change the guest count. Clear it to 
 
 ## Keep every digit of a ticket number
 
-The next ticket after **41** is **42**. Try `9007199254740993` in **Last ticket number**. The [ticket helper](example/booking.blasto) adds one and shows **9007199254740994**. A JavaScript number would round this input before the calculation.
+The next ticket after **41** is **42**. Change **Last ticket number** to **42** and the [ticket helper](example/booking.blasto) shows **43**. The same calculation keeps every digit when the ticket number grows too long for an ordinary JavaScript number.
 
 Use a text input such as `<input id="ticket" type="text" inputmode="numeric">` with the `bigint` binding. It passes the digits directly to `BigInt` for a [64-bit argument](../../docs/language/cli.md#check-browser-calls-with-typescript).
 

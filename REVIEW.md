@@ -4,7 +4,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 ## Keep every digit of a tour ticket
 
-The [tour form](tools/browser-dom/README.md#keep-every-digit-of-a-ticket-number) reads a ticket number from a text input as a BigInt. Chromium, Firefox and WebKit rounded 9007199254740993 down by one through a number control. The new binding passes that value exactly to [the Blasto helper](tools/browser-dom/example/booking.blasto), which returns 9007199254740994.
+The [tour form](tools/browser-dom/README.md#keep-every-digit-of-a-ticket-number) reads a ticket number from a text input as a BigInt. In Chromium, Firefox and WebKit a number control rounded a long ticket number down by one. The new binding passes the exact value to [the Blasto helper](tools/browser-dom/example/booking.blasto).
 
 The [browser checks](tools/browser-dom/test.mjs) exercise the [tour rules](spec/examples/tour-form.blastospec), including overflow, recovery, a late reply and reset. The adapter reads up to 20 decimal digits. The generated module checks the signed or unsigned range. Repeat the checks in Safari and on physical phones.
 

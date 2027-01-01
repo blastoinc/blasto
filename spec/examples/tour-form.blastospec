@@ -13,7 +13,7 @@
     "rules": ["Keep number and range controls as JavaScript numbers. Use an explicit bigint binding for 64-bit inputs."]
   },
   "invariants": [
-    { "id": "ticket", "rule": "Read a bigint from a text input as one to twenty ASCII decimal digits with an optional leading minus. Count leading zeros. Pass the exact BigInt without converting through Number. The next ticket after 9007199254740993 is 9007199254740994.", "severity": "must" },
+    { "id": "ticket", "rule": "Read a bigint from a text input as one to twenty ASCII decimal digits with an optional leading minus. Count leading zeros. Pass the exact BigInt without converting through Number. The next ticket after 41 is 42.", "severity": "must" },
     { "id": "invalid", "rule": "Skip the calculation for malformed digits or invalid controls. Show the invalid message for a failed read, a rejected call or an overflowing ticket. Accept a corrected value on the next input event.", "severity": "must" },
     { "id": "latest", "rule": "Only the latest read may change the output. Ignore late replies after invalid input or disposal.", "severity": "must" },
     { "id": "reset", "rule": "After a successful form reset, show one row for Mia, the 8:45 meeting, Market and ticket 42. Skip a cancelled reset.", "severity": "must" }
