@@ -21,11 +21,11 @@ Open the local address Vite prints. The production files are in `planner/dist`. 
 
 ### Add the preset to a React app
 
-In a React 18 or 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews. Use `@types/react@18` with React 18. For React 19, change the last argument to `@types/react@19`.
+Use Vite 7 or 8. In a React 18 or 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews. If your app already uses Vite 7, keep `vite@7` in the install command. Use `@types/react@18` with React 18. For React 19, change the last argument to `@types/react@19`.
 
 ```sh
 npm install --install-links "$REPO/tools/react"
-npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@7 typescript@5 @types/react@18
+npm install --save-dev --install-links "$REPO/tools/vite-plugin" vite@8 typescript@5 @types/react@18
 ```
 
 Copy the [example sources](./planner/src) into the app's `src` directory and render `<Planner />`. Use the preset once in `vite.config.mjs`. It includes the [Blasto Vite plugin](../vite-plugin/README.md).
@@ -124,7 +124,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-The default suite uses React 19. To run the same checks on React 18.0.0, keep the dependencies above and run `npm run test:react18`. This installs the local adapter and matching React and React DOM packages in a [separate app](compat18/package.json). The [check](compat18/check.mjs) verifies that the app, the adapter and React DOM share one copy of React. The app reuses the parent project's build tools.
+The default suite uses React 19 and Vite 7. To run the same checks on React 18.0.0, keep the dependencies above and run `npm run test:react18`. This installs the local adapter and matching React and React DOM packages in a [separate app](compat18/package.json). The [check](compat18/check.mjs) verifies that the app, the adapter and React DOM share one copy of React. The app reuses the parent project's build tools.
 
 By default, the checks use Chromium with its sandbox enabled. On Linux, run the checks as a regular user on a host that supports the browser sandbox. To try all three engines, run these commands in Bash after installing the packages.
 
@@ -139,3 +139,9 @@ For one engine, try `BLASTO_TEST_BROWSERS=firefox npm test`. Use the names above
 The tests compile the real helper, check TSX types and expected mistakes, and render two copies of the planner on the server. The first planner retries a missing Wasm file. When the second planner starts, it keeps its original slider and uses the loaded module. Moving the second slider to six leaves the first at five. The checks also cover unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
 
 The Vite test builds the ticket planner from a clean source tree. Each selected engine opens the same build under `/tickets/` and retries a missing Wasm file. The test then checks that invalid JSX props and a changed Blasto signature fail the next build.
+
+### Check Vite 8
+
+After setting up Chromium as above, run `npm run test:vite8` from this directory. The [check](check-vite8.mjs) installs the two local packages with Vite 8.4.6 in a temporary app. It needs npm registry access or a populated cache. Your Vite 7 installation stays in place.
+
+Expect three tickets to cost $12 and five to cost $20. The check also runs the [plugin tests](../vite-plugin/README.md#run-the-tests), including live edits in Chromium. To try the ticket planner in all three browsers, set `BLASTO_TEST_BROWSERS=chromium,firefox,webkit` as above.

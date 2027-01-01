@@ -51,7 +51,7 @@ test('update captured calculations in place and reload for a changed signature',
   })
   try {
     await server.listen()
-    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH })
+    const browser = await chromium.launch({ chromiumSandbox: true, executablePath: process.env.CHROMIUM_PATH })
     try {
       const page = await browser.newPage()
       page.setDefaultTimeout(60000)

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 174,
+  "revision": 175,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -807,7 +807,7 @@
     },
     {
       "id": "cli.new-doctor",
-      "rule": "blasto new creates the Hello project by default and refuses an existing directory. After 0.8.0 blasto create is an alias for blasto new. --list-templates lists api, worker, cli, cgi, chat, cron, browser and react. The React starter includes the seating rule, TSX page, local Vite plugin and lockfile. Creation does not run npm. A production build generates declarations, checks the component and emits a separate Wasm file. The browser starter includes a seating calculation and a page that loads the kit from public/kit. --template selects an embedded starter with passing inline tests. Unknown names list the choices without creating files. blasto doctor checks the native compiler and linker. doctor --target=cloudflare-workers checks a routed file and the WebAssembly tools without building a Worker.",
+      "rule": "blasto new creates the Hello project by default and refuses an existing directory. After 0.8.0 blasto create is an alias for blasto new. --list-templates lists api, worker, cli, cgi, chat, cron, browser and react. The React starter includes the seating rule, TSX page, local Vite plugin and lockfile. The starter pins Vite 7 and its bundled plugin and preset also accept Vite 8. Creation does not run npm. A production build generates declarations, checks the component and emits a separate Wasm file. The browser starter includes a seating calculation and a page that loads the kit from public/kit. --template selects an embedded starter with passing inline tests. Unknown names list the choices without creating files. blasto doctor checks the native compiler and linker. doctor --target=cloudflare-workers checks a routed file and the WebAssembly tools without building a Worker.",
       "severity": "must"
     },
     {

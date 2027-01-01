@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Use Vite 8 for the ticket planner
+
+Three tickets cost $12. Change the quantity to five and expect $20. npm used to reject the [plugin](tools/vite-plugin/README.md) in a Vite 8 app. The plugin and [React preset](tools/react/README.md#check-vite-8) now accept Vite 7 and 8. The preset sets up the automatic JSX runtime through esbuild on Vite 7 and Oxc on Vite 8. The [starter](templates/react/README.md) keeps its Vite 7 lockfile and includes the same preset.
+
+The [development server test](tools/vite-plugin/test.mjs) used to read the price as soon as the file changed. Delaying update processing by 250 milliseconds reproduced a stale $12 price. Waiting for Vite to send the update for that calculation returned $18. All 36 rebuilds with delays from zero to 250 milliseconds produced the new price.
+
+The [compatibility check](tools/react/check-vite8.mjs) runs in a temporary app. Separate installs with Vite 7.3.8, 8.0.0 and 8.4.6 passed 14 checks each. The ticket planner ran in Chromium, Firefox and WebKit. On each Vite version the generated starter kept five guests through two live edits in Chromium. Direct imports still require a client build. Check Safari on Apple devices separately.
+
 ## Keep a React 18 app on its current version
 
 The [seating planner](tools/react/README.md) uses a hook available in React 18, but npm refused to install the adapter in a React 18.3.1 app. The package now accepts React 18 and 19. The [React 18 check](tools/react/compat18/check.mjs) installs the local package in a separate app and verifies that the app, React DOM and adapter share one React instance. The ordinary suite still runs on React 19.

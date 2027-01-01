@@ -1,6 +1,6 @@
 # Use a Blasto function in Vite
 
-Three tickets at $4 each cost $12. Import the calculation directly into a Vite 7 client module.
+Three tickets at $4 each cost $12. Import the calculation directly into a Vite 7 or 8 client module.
 
 ```js
 import { price } from './price.blasto'
@@ -102,8 +102,10 @@ Generation is off by default. You can keep your own declaration with that settin
 
 ## Run the tests
 
-From this directory with `blasto` on your path, run `npm ci` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset. They also check direct imports in strict TypeScript, change a function signature and check that handwritten files are preserved.
+For Vite 7, start in this directory with `blasto` on your path. Run `npm ci --ignore-scripts` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset. They also check direct imports in strict TypeScript, change a function signature and check that handwritten files are preserved.
 
-Run `npx playwright install chromium` followed by `npm run test:hmr` for the browser check. If you already have a compatible Chromium installation, set `CHROMIUM_PATH` to the executable and skip the download. The test changes an imported helper and its entry, checks that form input survives, recovers from a compile error and checks that a type change causes a page reload.
+Run `npx playwright install chromium` followed by `npm run test:hmr` for the browser check. Run as a regular user with the Chromium sandbox available. If you already have a compatible Chromium installation, set `CHROMIUM_PATH` to the executable and skip the download. The test changes an imported helper and its entry, checks that form input survives, recovers from a compile error and checks that a type change causes a page reload.
 
 Run `npm run test:standalone` with the current source compiler to check a plain Vite project that imports the generated `blasto.mjs` directly. This separate regression test verifies that Vite copies the Wasm file and that `Blasto.load()` finds the hashed asset without the plugin.
+
+For Vite 8, use [the React compatibility check](../react/README.md#check-vite-8). It also runs the plugin tests above in a separate app.
