@@ -16,7 +16,7 @@ fn embedded_projects_work_outside_the_checkout() {
     };
     let names = [
         "api", "worker", "cli", "cgi", "chat", "cron", "browser", "react", "vue", "svelte", "next",
-        "solid",
+        "solid", "astro",
     ];
     let list = run(".", &["new", "--list-templates"]);
     assert_eq!(list.lines().collect::<Vec<_>>(), names);
@@ -43,6 +43,7 @@ fn embedded_projects_work_outside_the_checkout() {
     for (template, directory, component) in [
         ("react", "React app", "src/App.tsx"),
         ("solid", "Solid app", "src/App.tsx"),
+        ("astro", "Astro app", "src/seating.ts"),
         ("vue", "Vue app", "src/App.vue"),
         ("svelte", "Svelte app", "src/App.svelte"),
     ] {
@@ -53,10 +54,18 @@ fn embedded_projects_work_outside_the_checkout() {
             "package.json",
             "package-lock.json",
             "tsconfig.json",
-            "index.html",
+            if template == "astro" {
+                "src/pages/index.astro"
+            } else {
+                "index.html"
+            },
             component,
             "src/style.css",
-            "vite.config.mjs",
+            if template == "astro" {
+                "astro.config.mjs"
+            } else {
+                "vite.config.mjs"
+            },
             "blasto/index.mjs",
             "blasto/declarations.mjs",
             "blasto/strip.mjs",
@@ -65,6 +74,12 @@ fn embedded_projects_work_outside_the_checkout() {
             "README.md",
         ] {
             assert!(project.join(file).is_file(), "{file}");
+        }
+        if template == "astro" {
+            assert!(!project.join(".astro").exists());
+            assert!(fs::read_to_string(project.join(".gitignore"))
+                .unwrap()
+                .contains("/.astro/"));
         }
         for fresh in ["node_modules", "dist", "src/main.d.blasto.ts"] {
             assert!(!project.join(fresh).exists(), "{fresh}");
