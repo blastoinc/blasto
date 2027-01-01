@@ -2,9 +2,11 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
-## Describe the Blasto products as free
+## Find the fields in a ticket reply
 
-The README, goals and plan said Blasto Vibe is available by invitation. Every Blasto product is now free, needs no invitation and runs on the owner's own computers or cloud account. The [Blasto Node note](docs/blasto-node.md) and the agent guides say the same. Only text changed. The compiler, its license and the self-hosting guide stay as they are. No website or package was published.
+The [ticket example](examples/ticket-reply.blasto) prints **Seat B costs 375 cents**. The [editor](docs/language/cli.md#see-errors-as-you-type) can follow a named `Option` or `Result` into one arm of a match. The [field lookup](src/lsp/symbols/fields.rs) reads the type at the match header. It uses the record in `Some`, `Ok` or `Err` for the guard and the answer. A closing brace ends a statement arm even when the comma is left out.
+
+The [protocol tests](tests/lsp.rs) check completion, hover, definition, references and rename. They include nested matches, a name shared with an outer variable and a custom type called `Option`. The [language rules](spec/language.blastospec) cover simple type arguments. A call inside the match header and nested type arguments are outside this lookup.
 
 ## Read the server's retry time
 
@@ -995,6 +997,10 @@ The plugin tests exercise a price change from $12 to $18 on a running dev server
 In a strict TypeScript project, importing the generated JavaScript produced TS7016. Browser builds now include `blasto.d.mts`. It describes only the selected methods and keeps argument names private. TypeScript checks the call and the adapter still checks numeric ranges at runtime.
 
 The default loader now uses a literal URL for the sibling Wasm file. A production Vite 7 test under `/store/` failed on 0.8.0 because the build omitted the asset. With the source build the test found the hashed Wasm file and the correct price. The [browser test](tests/browser.mjs) checks the declaration files and runs strict TypeScript cases when supplied a path to tsc. [The language spec](spec/language.blastospec) records the new artifact in revision 88. No package or site was published.
+
+## Describe the Blasto products as free
+
+The README, goals and plan said Blasto Vibe is available by invitation. Every Blasto product is now free, needs no invitation and runs on the owner's own computers or cloud account. The [Blasto Node note](docs/blasto-node.md) and the agent guides say the same. Only text changed. The compiler, its license and the self-hosting guide stay as they are. No website or package was published.
 
 ## Put several functions in one browser module
 
