@@ -32,7 +32,8 @@ def java_check(compiler, kit):
     # The JVM fixture already checks the packaged Price class, JNI and all
     # 606 prices. Compile the documentation example against that same jar.
     run(sys.executable, "-I", MOBILE / "check.py", "--blasto", compiler, "--output", kit)
-    java = Path(os.environ["JAVA_HOME"]).resolve() / "bin/java"
+    executable = "java.exe" if sys.platform == "win32" else "java"
+    java = Path(os.environ["JAVA_HOME"]).resolve() / "bin" / executable
     output = subprocess.check_output([
         java, f"-Djava.library.path={kit}", "-cp", kit / "price.jar", HERE / "Example.java"
     ], text=True)
@@ -117,8 +118,6 @@ def main():
     args = parser.parse_args()
     if sys.platform not in LIBRARIES:
         parser.error("use Linux, macOS or Windows")
-    if sys.platform != "linux" and args.host not in ("python", "csharp"):
-        parser.error("use --host python or --host csharp on macOS or Windows")
     compiler = args.blasto.resolve()
     with TemporaryDirectory(prefix="price callers ") as folder:
         work = Path(folder).resolve()
