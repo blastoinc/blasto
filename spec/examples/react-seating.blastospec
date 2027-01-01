@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "react-seating",
   "repo": "blastoinc/blasto",
-  "revision": 5,
+  "revision": 6,
   "purpose": "Share seating rules across React planners and update ticket prices while editing.",
   "runtime": ["React 18 or 19", "Blasto WebAssembly"],
   "compatibility": {
@@ -16,6 +16,7 @@
     { "id": "install", "rule": "Accept React 18 and React 19 as peers of the local adapter. Share one React instance with the app and matching React DOM. Run the seating and ticket planners with both major versions.", "severity": "must" },
     { "id": "typescript", "rule": "Allow a React app to install the adapter without TypeScript or with TypeScript 5 from 5.4 onward or TypeScript 6. With each supported major version, check the prebuilt seating kit and reject invalid JSX props and calls to changed Blasto functions before replacing the ticket page.", "severity": "must" },
     { "id": "vite", "rule": "Install the plugin and React preset together with Vite 7 or 8. Check JSX and TSX against fresh declarations before writing production assets. After a compatible local helper edit, refresh the calculation without resetting the form. Keep the previous calculation available during a compile error.", "severity": "must" },
+    { "id": "symbols", "rule": "With stripSymbols enabled in the Vite plugin or React preset, remove only the Wasm name and producers sections before Vite hashes the built asset. Preserve the browser signature and every calculation. Keep the original file by default and during development.", "severity": "must" },
     { "id": "refresh", "rule": "Calling refresh on a ready bridge updates its mounted readers with the same API and current props. It never starts or retries a load. After a compatible edit in Vite, show the new unit price and total for the same group and ticket count without another input event.", "severity": "must" },
     { "id": "server", "rule": "Server rendering and initial hydration show the loading state even if the bridge has a result. Server rendering alone never starts a load.", "severity": "must" },
     { "id": "hint", "rule": "Focusing the Plan seating button or moving the pointer over it calls preload on the same bridge that the planner uses. Leave the planner closed until activation.", "severity": "must" },

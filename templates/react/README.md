@@ -28,3 +28,8 @@ Keep them with the project. The starter uses Vite 7. The plugin and preset
 also work with Vite 8. Vite writes `src/main.d.blasto.ts` on first
 load or build. Edit the calculation in `src/main.blasto` and let the
 plugin update its types.
+
+To reduce the Wasm download, add `stripSymbols: true,` beside `modules` in
+`vite.config.mjs`. Run `npm run build` again. This drops optional names and
+producer information from the built module. Leave it off for debugging.
+The development server always keeps this information.

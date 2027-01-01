@@ -52,6 +52,7 @@ fn embedded_projects_work_outside_the_checkout() {
         "vite.config.mjs",
         "blasto/index.mjs",
         "blasto/declarations.mjs",
+        "blasto/strip.mjs",
         "blasto/react.mjs",
         "blasto/package.json",
         "blasto/LICENSE",

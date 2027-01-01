@@ -2,7 +2,7 @@
 // comes from this test directory. The app supplies Vite and its local plugin.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -30,7 +30,19 @@ test('create, build and edit a React starter', { timeout: 300000 }, async t => {
     await writeFile(component, app.replace('kit.seating(guests)', 'kit.seating("five")'))
     assert.throws(build, /not assignable to parameter of type 'number'/)
     await writeFile(component, app)
+
+    // Use the embedded preset and its local helper without a Blasto checkout.
+    const config = join(root, 'vite.config.mjs')
+    const settings = await readFile(config, 'utf8')
+    await writeFile(config, settings.replace('modules:', 'stripSymbols: true, modules:'))
     build()
+    const assets = join(root, 'dist/assets')
+    const wasm = (await readdir(assets)).filter(file => file.endsWith('.wasm'))
+    assert.equal(wasm.length, 1)
+    const module = new WebAssembly.Module(await readFile(join(assets, wasm[0])))
+    assert.equal(WebAssembly.Module.customSections(module, 'name').length, 0)
+    assert.equal(WebAssembly.Module.customSections(module, 'producers').length, 0)
+    assert.equal(WebAssembly.Module.customSections(module, 'blasto.browser.v1').length, 1)
 
     const { preview, createServer } = createRequire(join(root, 'package.json'))('vite')
     const source = await readFile(rule, 'utf8')

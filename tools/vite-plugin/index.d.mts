@@ -7,6 +7,8 @@ export interface BlastoOptions {
   compiler?: string
   /** Write a .d.blasto.ts file beside each imported entry. Off by default. */
   declarations?: boolean
+  /** Drop name and producer metadata during vite build. Off by default. */
+  stripSymbols?: boolean
   /** Report failed live edits with browser events instead of the Vite overlay. */
   hotErrors?: 'overlay' | 'event'
 }

@@ -28,6 +28,8 @@ Open [the page](http://127.0.0.1:4173/). Check that the price is $20. The build 
 
 The report counts the Wasm program only. `releaseBytes` measures the selected release build before removing symbols. `wasmBytes` is the size of the final file. `gzipBytes` estimates its compressed size using Node's gzip defaults. No compressed file is written. JavaScript and HTTP headers add to the total download.
 
+The builder shares its [metadata removal code](../vite-plugin/strip.mjs) with the Vite plugin. Keep both folders in the checkout. A framework project can [remove the same metadata](../vite-plugin/README.md#reduce-the-wasm-download) during a Vite build. Choose the functions explicitly in the Vite config.
+
 ## Apply a size limit
 
 Pass `--max-wasm-bytes 80000` to require an uncompressed Wasm file no larger than 80,000 bytes. If the budget fails, the build exits before creating the output directory. Choose a limit for your own toolchain. Use `BLASTO` to select an absolute compiler path.

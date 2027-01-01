@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, realpath, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { promisify } from 'node:util'
 import { writeDeclaration } from './declarations.mjs'
+import { stripSymbols } from './strip.mjs'
 
 const run = promisify(execFile)
 
@@ -22,12 +23,15 @@ function exportsFor(names, hot) {
 
 // Only the config can choose an executable, a source file or a public helper.
 // Do not interpret a query string from the dev server as compiler arguments.
-export default function blasto({ modules, compiler = 'blasto', declarations = false, hotErrors = 'overlay' }) {
+export default function blasto({
+  modules, compiler = 'blasto', declarations = false, hotErrors = 'overlay', stripSymbols: strip = false,
+}) {
   const entries = new Map()
   const builds = new Set()
   let root
   let cache
   let hot
+  let stripBuild
 
   return {
     name: 'blasto',
@@ -36,6 +40,7 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
     async configResolved(config) {
       root = await realpath(config.root)
       cache = config.cacheDir
+      stripBuild = config.command === 'build' && strip === true
       hot = config.command === 'serve' && config.server.hmr !== false
       entries.clear()
       for (const [file, names] of Object.entries(modules)) {
@@ -89,6 +94,11 @@ export default function blasto({ modules, compiler = 'blasto', declarations = fa
         ].join('\n')
       }
 
+      // Change only the new cache file, before Vite hashes its contents.
+      if (stripBuild) {
+        const path = join(out, 'program.wasm')
+        await writeFile(path, stripSymbols(await readFile(path)))
+      }
       if (declarations === true) await writeDeclaration(path, names, out)
 
       // Let Vite handle base paths, content hashes, and dev server URLs.

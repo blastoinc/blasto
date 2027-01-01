@@ -27,3 +27,4 @@
 !tools/react/vite.mjs
 !tools/vite-plugin/index.mjs
 !tools/vite-plugin/declarations.mjs
+!tools/vite-plugin/strip.mjs

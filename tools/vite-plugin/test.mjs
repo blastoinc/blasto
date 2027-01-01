@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -34,6 +35,13 @@ async function project(t) {
   }
 }
 
+async function release(config) {
+  const kit = join(config.root, 'reference')
+  execFileSync(compiler, ['build', join(config.root, 'price.blasto'), '--emit=browser',
+    '--release', '-o', kit, '--function', 'price'], { cwd: config.root })
+  return readFile(join(kit, 'program.wasm'))
+}
+
 test('production bundle loads a hashed, external Wasm asset under the configured base', async t => {
   const config = await project(t)
   await build(config)
@@ -45,6 +53,7 @@ test('production bundle loads a hashed, external Wasm asset under the configured
   assert.equal(wasm.length, 1)
   assert.match(wasm[0], /^program-.+\.wasm$/)
   const bytes = await readFile(join(assets, wasm[0]))
+  assert.deepEqual(bytes, await release(config))
   t.mock.method(globalThis, 'fetch', async url => {
     assert.equal(url.pathname, '/shop/assets/' + wasm[0])
     return new Response(bytes)
@@ -54,8 +63,39 @@ test('production bundle loads a hashed, external Wasm asset under the configured
   assert.equal(globalThis.blastoResult, 12)
 })
 
+test('stripSymbols drops only optional metadata before Vite hashes the asset', async t => {
+  const config = await project(t)
+  async function bundle(stripSymbols) {
+    await build({ ...config, plugins: [blasto({ compiler, modules, stripSymbols })] })
+    const assets = join(config.root, 'dist', 'assets')
+    const files = await readdir(assets)
+    const file = files.find(name => name.endsWith('.wasm'))
+    const bytes = await readFile(join(assets, file))
+    const js = await readFile(join(assets, files.find(name => name.endsWith('.js'))), 'utf8')
+    assert.ok(js.includes('/shop/assets/' + file))
+    return { file, bytes, module: new WebAssembly.Module(bytes) }
+  }
+
+  const full = await bundle(false)
+  const small = await bundle(true)
+  const sections = WebAssembly.Module.customSections
+  for (const name of ['name', 'producers']) {
+    assert.equal(sections(small.module, name).length, 0)
+    if (sections(full.module, name).length) {
+      assert.ok(small.bytes.length < full.bytes.length)
+      assert.notEqual(small.file, full.file)
+    }
+  }
+  for (const name of ['blasto.browser.v1', 'target_features']) {
+    assert.deepEqual(sections(small.module, name), sections(full.module, name))
+  }
+  assert.equal(sections(small.module, 'blasto.browser.v1').length, 1)
+})
+
 test('dev server serves a self-accepting module and rebuilds a changed local dependency', { timeout: 30000 }, async t => {
   const config = await project(t)
+  const reference = await release(config)
+  config.plugins = [blasto({ compiler, modules, stripSymbols: true })]
   const server = await createServer(config)
   try {
     await server.listen()
@@ -65,7 +105,7 @@ test('dev server serves a self-accepting module and rebuilds a changed local dep
       if (!response.ok) assert.fail(await response.text())
       return response
     }
-    async function price() {
+    async function price(expected) {
       const js = await (await request('price.blasto?import')).text()
       assert.match(js, /export \{ fn0 as price \}/)
       assert.match(js, /import\.meta\.hot\.accept\(\)/)
@@ -77,11 +117,12 @@ test('dev server serves a self-accepting module and rebuilds a changed local dep
       const path = /export default "([^"]+)"/.exec(asset)?.[1]
       assert.ok(path, asset)
       const wasm = await (await request(path)).arrayBuffer()
+      if (expected) assert.deepEqual(Buffer.from(wasm), expected)
       const { Blasto } = await import('data:text/javascript;base64,' + Buffer.from(adapter).toString('base64'))
       const api = await Blasto.load(await WebAssembly.compile(wasm))
       return api.price(3)
     }
-    assert.equal(await price(), 12)
+    assert.equal(await price(reference), 12)
     // A file change can arrive before Vite invalidates the old module.
     // Wait for the same update that tells the browser to fetch the new one.
     const hot = server.environments.client.hot
