@@ -36,6 +36,8 @@ The limit counts loop iterations. Set separate host limits for time and memory. 
 
 To [stop when a sale goes over 10](../../tools/debugger/README.md#stop-when-a-sale-goes-over-10), start a fresh session and enter `break 12 if total > 10` followed by `continue`. The first sale prints 10. At the pause, `print total` shows 15. Use `<`, `<=`, `>` or `>=` with a whole number. Use `===` for equality.
 
+To [catch any total above or below 10](../../tools/debugger/README.md#stop-when-a-total-differs-from-10), use `break 12 if total !== 10`. The debugger compares whole numbers with whole numbers and Booleans with Booleans. It skips quoted text.
+
 ## Choose a starter
 
 **Source preview after 0.8.0.** Run `blasto create` or `blasto new` to start a project. Both commands refuse to replace an existing directory. Try a seating app in a new folder with the source compiler on your PATH.

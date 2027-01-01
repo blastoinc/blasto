@@ -68,6 +68,39 @@ class Debugger(unittest.TestCase):
         self.assertEqual(result.stderr.count("debug>  12 | console.log"), 1)
         self.assertIn("debug> total = 15\n", result.stderr)
 
+    def test_stop_when_the_sale_differs_from_the_expected_total(self):
+        commands = "break 12 if total !== 10\nlist\ncontinue\nprint total\ncontinue\n"
+        result = session(HERE / "tickets.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "10\n15\n")
+        self.assertIn(" * 12 | console.log(total);\n        if total !== 10\n", result.stderr)
+        self.assertEqual(result.stderr.count("debug>  12 | console.log"), 1)
+        self.assertIn("debug> total = 15\n", result.stderr)
+
+    def test_inequality_only_compares_like_values(self):
+        self.file.write_text("""function main(): void {
+    const label = "3";
+    let n: i32 = -1;
+    while (n <= 1) {
+        const free = n < 0;
+        console.log(label);
+        console.log(n);
+        console.log(free);
+        n++;
+    }
+}
+""")
+        commands = ("b 5 if n !== 0\nb 6 if label !== 2\nb 7 if free !== 1\n"
+                    "b 8 if n !== false\nb 9 if free !== true\nc\n" + "p n\nc\n" * 4)
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "3\n-1\ntrue\n3\n0\nfalse\n3\n1\nfalse\n")
+        self.assertNotIn("| console.log", result.stderr)
+        self.assertEqual(result.stderr.count("5 | const free"), 2)
+        self.assertEqual(result.stderr.count("9 | n++"), 2)
+        stops = [line for line in result.stderr.splitlines() if line.startswith("debug> n =")]
+        self.assertEqual(stops, [f"debug> n = {n}" for n in [-1, 0, 1, 1]])
+
     def test_order_integers_across_zero_and_different_digit_counts(self):
         self.file.write_text("""function main(): void {
     let n: i32 = -10;
@@ -110,6 +143,7 @@ class Debugger(unittest.TestCase):
     def test_invalid_edits_preserve_the_condition_at_the_target_line(self):
         bad = ["== 2", "=== +2", "=== 02", "=== -0", "=== 2.0", "=== 1 + 1",
                "=== -9223372036854775809", "=== 18446744073709551616",
+               "!= 2", "!== 02", "!== -0", "!== 1 + 1", "!== True", "!== 18446744073709551616",
                "> true", "<= false", ">= +2", "< 02", "> -0", "<= 2.0", "> 1 + 1",
                "< -9223372036854775809", ">= 18446744073709551616", "=> 2", "<"]
         commands = ("b 11 if guests === 3\nb 11 if total === 10\nclear 11 if guests === 3\n"
@@ -144,15 +178,16 @@ class Debugger(unittest.TestCase):
     console.log(label);
 }
 """)
-        commands = ("b 3 if ticket === 18446744073709551615\n"
-                    "b 4 if refund === -9223372036854775808\n"
-                    "b 5 if label === 3\nc\np ticket\nc\np refund\nc\n")
-        result = session(self.file, commands)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "3\n")
-        self.assertIn("debug> ticket = 18446744073709551615\n", result.stderr)
-        self.assertIn("debug> refund = -9223372036854775808\n", result.stderr)
-        self.assertNotIn("5 | console.log", result.stderr)
+        for op, ticket, refund in [("===", 2**64 - 1, -(2**63)), ("!==", 2**64 - 2, 1 - 2**63)]:
+            with self.subTest(operator=op):
+                commands = (f"b 3 if ticket {op} {ticket}\nb 4 if refund {op} {refund}\n"
+                            f"b 5 if label {op} 3\nc\np ticket\nc\np refund\nc\n")
+                result = session(self.file, commands)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "3\n")
+                self.assertIn("debug> ticket = 18446744073709551615\n", result.stderr)
+                self.assertIn("debug> refund = -9223372036854775808\n", result.stderr)
+                self.assertNotIn("5 | console.log", result.stderr)
 
     def test_signed_boolean_and_repeated_conditions(self):
         self.file.write_text("""function main(): void {
@@ -173,11 +208,11 @@ class Debugger(unittest.TestCase):
             self.assertIn(f"debug> n = {n}\n", result.stderr)
 
     def test_no_values_keeps_plain_breakpoints(self):
-        result = session(HERE / "tickets.blasto", "b 11\nb 11 if guests === 3\nc\nc\nc\n",
+        result = session(HERE / "tickets.blasto", "b 11\nb 11 if guests === 3\nb 11 if guests !== 2\nc\nc\nc\n",
                          options=["--no-values"])
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, "10\n15\n")
-        self.assertIn("No visible value named guests on line 11", result.stderr)
+        self.assertEqual(result.stderr.count("No visible value named guests on line 11"), 2)
         self.assertEqual(result.stderr.count("11 | const total"), 2)
 
     def test_next_and_finish_respect_breakpoints(self):

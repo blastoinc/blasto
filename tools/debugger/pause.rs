@@ -5,6 +5,9 @@ use std::fmt::Debug;
 use std::io::{self, Write};
 
 const SOURCE: &str = include_str!("snapshot.blasto");
+const CONDITION_HELP: &str =
+    "Use === or !== for integers and Booleans. Integers also allow <, <=, > or >=.";
+
 struct Frame {
     id: u64,
     name: &'static str,
@@ -52,8 +55,8 @@ fn integer(text: &str) -> Option<i128> {
 
 fn valid_condition(operator: &str, expected: &str) -> bool {
     match operator {
-        "===" if matches!(expected, "true" | "false") => true,
-        "===" | "<" | "<=" | ">" | ">=" => integer(expected).is_some(),
+        "===" | "!==" if matches!(expected, "true" | "false") => true,
+        "===" | "!==" | "<" | "<=" | ">" | ">=" => integer(expected).is_some(),
         _ => false,
     }
 }
@@ -62,10 +65,15 @@ fn compare(actual: &str, operator: &str, expected: &str) -> bool {
     if operator == "===" {
         return actual == expected;
     }
+    // A different kind of value must not trigger an inequality breakpoint.
+    if operator == "!==" && matches!(expected, "true" | "false") {
+        return matches!(actual, "true" | "false") && actual != expected;
+    }
     let (Some(left), Some(right)) = (integer(actual), integer(expected)) else {
         return false;
     };
     match operator {
+        "!==" => left != right,
         "<" => left < right,
         "<=" => left <= right,
         ">" => left > right,
@@ -151,7 +159,7 @@ fn edit_breakpoint(
             );
             eprintln!("Breakpoint on line {n} if {name} {operator} {expected}");
         }
-        _ => eprintln!("Use break N if NAME OP VALUE. Integers allow ===, <, <=, > or >=. Use === for true or false."),
+        _ => eprintln!("Use break N if NAME OP VALUE. {CONDITION_HELP}"),
     }
 }
 
@@ -230,7 +238,7 @@ pub fn stop(line: usize, locals: &[(&str, &dyn Debug)]) {
                 }
                 ["q" | "quit"] => std::process::exit(0),
                 _ => eprintln!(
-                    "step | next | finish | stack | continue | break N [if NAME OP VALUE] | clear N | list | print NAME | locals | quit\nUse === for equality or <, <=, > or >= for integer limits."
+                    "step | next | finish | stack | continue | break N [if NAME OP VALUE] | clear N | list | print NAME | locals | quit\n{CONDITION_HELP}"
                 ),
             }
         }

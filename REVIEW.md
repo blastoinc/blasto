@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pause when a sale differs from the expected total
+
+In the [ticket example](tools/debugger/README.md#stop-when-a-total-differs-from-10), `break 12 if total !== 10` lets the first sale print and pauses at 15. The [debugger](tools/debugger/pause.rs) compares whole numbers with whole numbers and Booleans with Booleans. It skips other displays and never runs an expression from the prompt.
+
+The [native tests](tools/debugger/test.py) check repeated stops, mixed kinds, invalid edits and plain breakpoints with inspection turned off. A separate comparison with Python covered 252 runs across six operators and both 64-bit limits. All 2,016 stops matched, including 640 for `!==`. The [debugger rules](spec/examples/native-debugger.blastospec) describe the behavior. The [local driver](tools/debugger/debug.py) still requires a small, trusted, synchronous program in one file.
+
 ## Cancel a lunch quote from the keyboard
 
 Pressing Enter in a name field disabled the field and left the guest without a focused control. The [React form](examples/react-quote/app.tsx) now moves focus to **Cancel** while waiting. It returns focus to **Get quote** after cancellation, success or failure only if the guest stayed on **Cancel**. The [keyboard example](examples/react-quote/README.md#cancel-a-quote-with-the-keyboard) also shows how to keep typing a drink search while waiting.
