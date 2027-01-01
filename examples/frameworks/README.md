@@ -8,7 +8,7 @@ The framework draws the controls and keeps track of the guest count. No AI or AP
 
 To calculate the rows on a Node.js server, try the [Next.js Server Component](#calculate-the-rows-on-the-server).
 
-For typed props, server rendering and retry after a failed load, try the [React 19 hook and component factory](../../tools/react/README.md) with the same seating rule.
+For typed props, server rendering and retry after a failed load, try the [React 18 and 19 hook and component factory](../../tools/react/README.md) with the same seating rule.
 
 To build JSX and TSX components that import a calculation directly, try the [React Vite preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite). Its production build checks props against the latest Blasto types.
 

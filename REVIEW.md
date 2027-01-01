@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep a React 18 app on its current version
+
+The [seating planner](tools/react/README.md) uses a hook available in React 18, but npm refused to install the adapter in a React 18.3.1 app. The package now accepts React 18 and 19. The [React 18 check](tools/react/compat18/check.mjs) installs the local package in a separate app and verifies that the app, React DOM and adapter share one React instance. The ordinary suite still runs on React 19.
+
+React 18.0 and 18.1 sometimes added an empty comment before repeated text on the server. The [server test](tools/react/test.mjs) now checks the full markup of a status inside a span. The same seating and [ticket planner](tools/react/vite.test.mjs) checks passed on React 18.0.0 and 19.3.1 in Chromium, Firefox and WebKit. These Linux runs cover the adapter and Vite preset. Check Safari on Apple hardware separately. Framework starters keep their own dependency versions.
+
 ## Find the right receipt when two IDs differ only in case
 
 With a case-insensitive column, an ordinary filter for `Maya`, `maya` or `MAYA` returned the first receipt in a two-row example. The [booking worker](examples/booking/worker.mts) used a handwritten query to keep those IDs separate. It now prepares one [typed lookup](tools/sql-builder/README.md#find-a-receipt-by-its-exact-spelling) per connection. It gets receipt 1, receipt 2 and no receipt, respectively. Ordinary filters keep their existing behavior.

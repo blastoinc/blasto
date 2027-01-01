@@ -7,7 +7,7 @@ import { inBrowsers } from './browsers.mjs'
 import { build } from 'vite'
 
 test('build and render JSX and TSX against fresh Blasto declarations', { timeout: 240000 }, async t => {
-  const root = mkdtempSync(join(process.cwd(), '.test-vite-'))
+  const root = mkdtempSync(join(import.meta.dirname, '.test-vite-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   cpSync('planner', root, {
     recursive: true,

@@ -3,9 +3,9 @@
   "kind": "service",
   "service": "react-seating",
   "repo": "blastoinc/blasto",
-  "revision": 1,
+  "revision": 2,
   "purpose": "Let a visitor start loading the seating rule before opening the React planner.",
-  "runtime": ["React 19", "Blasto WebAssembly"],
+  "runtime": ["React 18 or 19", "Blasto WebAssembly"],
   "compatibility": {
     "policy": "additive-only",
     "min_client_api_version": "v1",
@@ -13,6 +13,7 @@
     "rules": ["Without a preload hint, the first client subscription still starts the load."]
   },
   "invariants": [
+    { "id": "install", "rule": "Accept React 18 and React 19 as peers of the local adapter. Share one React instance with the app and matching React DOM. Run the seating and ticket planners with both major versions.", "severity": "must" },
     { "id": "server", "rule": "Server rendering and initial hydration show the loading state even if the bridge has a result. Server rendering alone never starts a load.", "severity": "must" },
     { "id": "hint", "rule": "Focusing the Plan seating button or moving the pointer over it calls preload on the same bridge that the planner uses. Leave the planner closed until activation.", "severity": "must" },
     { "id": "share", "rule": "Share one request and its result across preload hints, subscriptions and remounts on the same bridge. Keep separate bridges independent.", "severity": "must" },

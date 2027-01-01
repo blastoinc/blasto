@@ -12,8 +12,8 @@ import { createBlasto } from '@blasto/react'
 test('server rendering uses the fallback without starting the loader', async () => {
   let calls = 0
   const { component } = createBlasto({ load() { calls++ } })
-  const Status = component({ fallback: state => state.status })
-  assert.equal(renderToString(createElement(Status)), 'loading')
+  const Status = component({ fallback: state => createElement('span', null, state.status) })
+  assert.equal(renderToString(createElement(Status)), '<span>loading</span>')
   await Promise.resolve()
   assert.equal(calls, 0)
 })
@@ -28,19 +28,19 @@ test('preload shares one attempt and leaves a failed load for explicit retry', a
         return Promise.resolve({})
       },
     })
-    const Status = component({ fallback: state => state.status })
+    const Status = component({ fallback: state => createElement('span', null, state.status) })
     preload()
     preload()
     await new Promise(resolve => setImmediate(resolve))
     preload()
     await Promise.resolve()
     assert.equal(calls, 1)
-    assert.equal(renderToString(createElement(Status)), 'loading')
+    assert.equal(renderToString(createElement(Status)), '<span>loading</span>')
   }
 })
 
 test('typecheck, hydrate and update the seating example', { timeout: 180000 }, async t => {
-  const dir = mkdtempSync(join(process.cwd(), '.test-'))
+  const dir = mkdtempSync(join(import.meta.dirname, '.test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   execFileSync(process.env.BLASTO || 'blasto', [
     'build', '../../examples/browser/client/rows.blasto', '--emit=browser',
