@@ -8,12 +8,27 @@ type Column<S> = keyof S & string
 type Row<S extends Schema> = {
   readonly [K in keyof S]: Values[S[K]]
 }
-type Cursor<S extends Schema> = {
-  [K in Column<S>]: { readonly orderBy: K, readonly after: Row<S>[K], readonly offset?: never }
+type Cursor<V> = { readonly after: V, readonly offset?: never }
+type Offset = { readonly offset?: number, readonly after?: never }
+type SingleCursor<S extends Schema> = {
+  [K in Column<S>]: { readonly orderBy: K } & Cursor<Row<S>[K]>
+}[Column<S>]
+type SinglePage<S extends Schema> = { readonly thenBy?: never } & (
+  | ({ readonly orderBy: Column<S> } & Offset)
+  | SingleCursor<S>
+)
+// Each distinct column pair determines the types of the two cursor values.
+type PairPage<S extends Schema> = {
+  [K in Column<S>]: {
+    [T in Exclude<Column<S>, K>]: { readonly orderBy: K, readonly thenBy: T } & (
+      | Offset
+      | Cursor<readonly [Row<S>[K], Row<S>[T]]>
+    )
+  }[Exclude<Column<S>, K>]
 }[Column<S>]
 type Page<S extends Schema> = { readonly direction?: 'asc' | 'desc' } & (
-  | { readonly orderBy: Column<S>, readonly offset?: number, readonly after?: never }
-  | Cursor<S>
+  | SinglePage<S>
+  | PairPage<S>
 )
 
 function quote(name: string) {
@@ -93,14 +108,27 @@ export function table<const S extends Schema>(name: string, schema: S) {
       let order = ''
       let offset: number | undefined
       if (page !== undefined) {
-        const { orderBy, direction = 'asc' } = page
+        const { orderBy, thenBy, direction = 'asc' } = page
         if (direction !== 'asc' && direction !== 'desc') throw new TypeError('Expected asc or desc direction')
         const key = column(orderBy)
-        order = ' ORDER BY ' + key + (direction === 'desc' ? ' DESC' : ' ASC')
+        const suffix = direction === 'desc' ? ' DESC' : ' ASC'
+        order = ' ORDER BY ' + key + suffix
+        const tie = thenBy === undefined ? undefined : column(thenBy)
+        if (tie === key) throw new TypeError('Choose two different order columns')
+        if (tie !== undefined) order += ', ' + tie + suffix
         if ('after' in page) {
           if ('offset' in page) throw new TypeError('Choose either after or offset')
-          conditions.push(key + (direction === 'desc' ? ' < ?' : ' > ?'))
-          values.push(valueFor(orderBy, page.after))
+          const compare = direction === 'desc' ? ' < ' : ' > '
+          const { after } = page
+          if (thenBy === undefined) {
+            conditions.push(key + compare + '?')
+            values.push(valueFor(orderBy, after))
+          } else {
+            if (!Array.isArray(after) || after.length !== 2) throw new TypeError('Expected two values after a row')
+            // SQLite compares row values left to right, using each column's collation.
+            conditions.push('(' + key + ', ' + tie + ')' + compare + '(?, ?)')
+            values.push(valueFor(orderBy, after[0]), valueFor(thenBy, after[1]))
+          }
         } else {
           const { offset: skip = 0 } = page
           offset = skip

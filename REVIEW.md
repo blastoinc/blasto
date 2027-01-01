@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the third cup on the next page
+
+Sorting three cups and a vase by label alone skipped the third cup after a page of two. The [SQLite builder](tools/sql-builder/README.md#keep-cups-with-the-same-label) now accepts a second column. Passing the label and ID of the last cup gives cup 3 and vase 4. Both columns use the same direction and both values stay in bound parameters.
+
+The [booking tests](examples/booking/test.mts) cover ties under case-insensitive comparison, a deleted boundary row, both directions, filters and invalid pairs. An independent sort matched 3,120 cursor pages and 1,440 offset pages. Keep both columns fixed and choose a pair that uniquely identifies a row. Each read sees the current data.
+
 ## Find a broken import in a helper
 
 In [the pickup example](docs/language/cli.md#see-errors-as-you-type), a missing import in the money helper now marks the line that imports money. The message gives the helper's path, line and column. The [module loader](src/modules.rs) remembers which import first led to each file. The editor can also identify that import when loading stops partway through. CLI errors keep their original locations.

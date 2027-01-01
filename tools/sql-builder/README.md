@@ -43,14 +43,39 @@ smaller values. The cursor takes the column's type. SQLite compares text
 using the column's collation.
 
 Choose a unique, non-null column that stays fixed, like the slot number
-in the [booking worker](../../examples/booking/worker.mts). A cursor skips
-all ties at the boundary. Each query sees the rows available at that time.
+in the [booking worker](../../examples/booking/worker.mts). A single value
+skips all ties at the boundary. Each query sees the rows available at that time.
 Editing a sort key can move a row across the boundary.
 
 To jump ahead in a stable list, use `{ orderBy: 'id', offset: 2 }` to skip
 two rows. The offset is a nonnegative safe integer and defaults to zero.
 Inserts or deletions can shift the next page. Use either `offset` or
 `after` in a query. Both are bound as parameters.
+
+## Keep cups with the same label
+
+Suppose cups 1, 2 and 3 all have the label `Cup` and pot 4 has the label
+`Vase`. The first page ends at cup 2. Asking for labels after `Cup` would
+skip cup 3. Use `thenBy` to put the cups in ID order within each label.
+
+```ts
+const order = { orderBy: 'label', thenBy: 'id' } as const
+const page = pots.select({}, 2, order)
+const items = db.prepare(page.sql).all(...page.params).map(pots.decode)
+const end = items.at(-1)
+if (end) {
+  const next = pots.select({}, 2, { ...order, after: [end.label, end.id] })
+  const more = db.prepare(next.sql).all(...next.params).map(pots.decode)
+  console.log(more.map(item => item.id)) // [3, 4]
+}
+```
+
+Choose two different columns whose **pair** is unique, fixed and non-null.
+Use the same filters and sort order for every page. Pass both values from
+the last row in column order. SQLite compares the label first, using its
+collation, and uses the ID only when the labels compare equal. Setting
+`direction: 'desc'` reverses both columns. You can also use `offset`
+with this order if you leave out `after`.
 
 ## Check a table after a migration
 
