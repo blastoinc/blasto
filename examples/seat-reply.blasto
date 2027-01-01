@@ -1,0 +1,24 @@
+interface Seat {
+    row: string;
+}
+
+interface Problem {
+    reason: string;
+}
+
+/// Show the rows together or explain why there are no tickets.
+function show(reply: Result<Seat[], Problem>): string {
+    return match (reply) {
+        Result.Ok(seats) => seats.map(seat => seat.row).join(", "),
+        Result.Err(problem) => problem.reason,
+    };
+}
+
+test(show(Result.Ok([{ row: "A" }, { row: "B" }])) === "A, B");
+test(show(Result.Ok([])) === "");
+test(show(Result.Err({ reason: "Full" })) === "Full");
+
+function main(): void {
+    console.log(show(Result.Ok([{ row: "A" }, { row: "B" }])));
+    console.log(show(Result.Err({ reason: "Full" })));
+}

@@ -2828,6 +2828,71 @@ function main(): void {
 }
 
 #[test]
+fn editor_follows_list_items_in_outcome_arms_and_keeps_the_other_type() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///rows.blasto";
+    let text = r#"interface Seat { row: string; }
+interface Problem { reason: string; }
+function seats(choice: Option<Seat[]>): Option<Seat[]> { return choice; }
+function show(reply: Result<Seat[], Problem>): string {
+    return match (reply) {
+        Result.Ok(items) => items.map(item => item.row).join(", "),
+        Result.Err(issue) => issue.reason,
+    };
+}
+function printRows(choice: Option<Seat[]>): void {
+    match (seats(choice)) {
+        Option.Some(items) => {
+            for (const seat of items) { console.log(seat.row); }
+            for (const [index, seat] of items.entries()) { console.log(index, seat.row); }
+            if (const first = items.at(0)) { console.log(first.row); } else {}
+        }
+        Option.None => {}
+    }
+}
+function report(reply: Result<Seat, Problem[]>): string {
+    return match (reply) {
+        Result.Ok(item) => item.row,
+        Result.Err(issues) => issues.map(issue => issue.reason).join(", "),
+    };
+}
+function combine(choice: Option<string[]>): string {
+    return match (choice) {
+        Option.Some(names) => names.join(", "),
+        Option.None => "",
+    };
+}
+function main(): void { console.log(show(Result.Ok([]))); }"#;
+    open_program(&mut server, uri, text);
+    for (site, field) in [
+        ("row).join", "row: string"),
+        ("reason,", "reason: string"),
+        ("row); }\n            for", "row: string"),
+        ("row); }\n            if", "row: string"),
+        ("row); } else", "row: string"),
+        ("row,", "row: string"),
+        ("reason).join", "reason: string"),
+    ] {
+        let pos = on(uri, text, site);
+        let items = server.request(2, "textDocument/completion", pos.clone());
+        assert_eq!(items[0]["detail"], field, "{site}: {items}");
+        let info = server.request(3, "textDocument/hover", pos.clone());
+        assert_eq!(info["contents"]["value"], field, "{site}");
+        let def = server.request(4, "textDocument/definition", pos);
+        assert_eq!(def["uri"], uri);
+        assert_eq!(def["range"]["start"], on(uri, text, field)["position"]);
+    }
+    let pos = on(uri, text, "join(\", \"),\n        Option.None");
+    let items = server.request(5, "textDocument/completion", pos);
+    assert!(items
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["label"] == "join"));
+}
+
+#[test]
 fn editor_follows_outcome_fields_only_for_known_record_payloads() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
@@ -2853,6 +2918,16 @@ function show(item: Problem, list: Option<Ticket[]>, scalar: Option<u32>): void 
     item.outer;
     match (ticket) { Option.Some(row,) => { row.local; } }
     match (list) { Option.Some(item) => { item.list; } }
+    match (list) {
+        Option.Some(rows) => {
+            const rows: string[] = [];
+            rows.map(r => r.hidden);
+        }
+        Option.None => { rows.map(r => r.expired); }
+    }
+    const nested: Option<Ticket[][]> = Option.None;
+    match (nested) { Option.Some(rows) => { rows.map(r => r.nested); } }
+    match (ticket) { Option.Some(row) => { row.map(r => r.single); } }
     match (scalar) { Option.Some(item) => { item.scalar; } }
     match (ticket) { Result.Ok(item) => { item.wrong; } }
     match (read()) { Result.Ok(item) => { item.call; } }
@@ -2881,7 +2956,17 @@ function show(item: Problem, list: Option<Ticket[]>, scalar: Option<u32>): void 
     for site in ["inner;", "failure;", "outer;"] {
         assert_eq!(fields(site), [json!("reason: string")], "{site}");
     }
-    for site in ["list;", "scalar;", "wrong;", "discard;", "outside;"] {
+    for site in [
+        "list;",
+        "hidden);",
+        "expired);",
+        "nested);",
+        "single);",
+        "scalar;",
+        "wrong;",
+        "discard;",
+        "outside;",
+    ] {
         assert!(fields(site).is_empty(), "{site}");
     }
     for (version, prefix) in [

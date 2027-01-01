@@ -29,9 +29,14 @@ enum Source {
     MapKey,
     Set,
     Entries,
-    SomeValue,
-    OkValue,
-    ErrValue,
+    Outcome { arm: Arm, list: bool },
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Arm {
+    Some,
+    Ok,
+    Err,
 }
 
 // Return the record name and the end of its type. Callers check the
@@ -49,14 +54,32 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
         {
             Some((at(2), start + 4))
         }
-        Source::SomeValue if ty == "Option" && at(1) == "<" && at(3) == ">" => {
-            Some((at(2), start + 4))
-        }
-        Source::OkValue | Source::ErrValue
-            if ty == "Result" && at(1) == "<" && at(3) == "," && at(5) == ">" =>
-        {
-            let index = if source == Source::OkValue { 2 } else { 4 };
-            Some((at(index), start + 6))
+        Source::Outcome { arm, list } if at(1) == "<" => {
+            // Read both alternatives so a list on one side of a Result
+            // doesn't hide a plain record on the other.
+            let payload = |i: usize| {
+                let name = at(i);
+                let array = at(i + 1) == "[" && at(i + 2) == "]";
+                name.starts_with(super::identifier).then_some((
+                    name,
+                    array,
+                    i + if array { 3 } else { 1 },
+                ))
+            };
+            let (first, first_list, next) = payload(2)?;
+            let (name, array, end) = match (ty, arm) {
+                ("Option", Arm::Some) => (first, first_list, next),
+                ("Result", Arm::Ok | Arm::Err) if at(next) == "," => {
+                    let (second, second_list, end) = payload(next + 1)?;
+                    if arm == Arm::Ok {
+                        (first, first_list, end)
+                    } else {
+                        (second, second_list, end)
+                    }
+                }
+                _ => return None,
+            };
+            (array == list && at(end) == ">").then_some((name, start + end + 1))
         }
         Source::List | Source::Entries if at(1) == "[" && at(2) == "]" => Some((ty, start + 3)),
         Source::Map | Source::MapKey | Source::Entries
@@ -435,13 +458,20 @@ fn lookup<'a>(
             }
             word if word == name && possible_binding(function, i) => {
                 parameter = false;
+                if at(i - 1) == "(" {
+                    let list = match source {
+                        Source::Record => false,
+                        Source::List | Source::Entries => true,
+                        _ => return None,
+                    };
+                    ty = outcome_item(function, i, scopes.last()?.0, list, decls, imports, &inputs);
+                    if !list && ty.is_none() {
+                        ty = callback_item(function, i, decls, imports);
+                    }
+                    continue;
+                }
                 if source != Source::Record {
                     return None;
-                }
-                if at(i - 1) == "(" {
-                    ty = outcome_item(function, i, scopes.last()?.0, decls, imports, &inputs)
-                        .or_else(|| callback_item(function, i, decls, imports));
-                    continue;
                 }
                 // Only the second binding can be a record. A plain pair
                 // loop takes a map. An entries() loop also accepts lists.
@@ -518,6 +548,7 @@ fn outcome_item<'a>(
     words: &[Token<'a>],
     i: usize,
     brace: usize,
+    list: bool,
     decls: &[Declaration<'a>],
     imports: &[frontend::Import],
     inputs: &[&str],
@@ -531,12 +562,13 @@ fn outcome_item<'a>(
         return None;
     }
     let wrapper = at(i - 4);
-    let kind = match (wrapper, at(i - 3), at(i - 2)) {
-        ("Option", ".", "Some") => Source::SomeValue,
-        ("Result", ".", "Ok") => Source::OkValue,
-        ("Result", ".", "Err") => Source::ErrValue,
+    let arm = match (wrapper, at(i - 3), at(i - 2)) {
+        ("Option", ".", "Some") => Arm::Some,
+        ("Result", ".", "Ok") => Arm::Ok,
+        ("Result", ".", "Err") => Arm::Err,
         _ => return None,
     };
+    let kind = Source::Outcome { arm, list };
     if decls.iter().any(|d| d.name.text == wrapper)
         || imports
             .iter()
