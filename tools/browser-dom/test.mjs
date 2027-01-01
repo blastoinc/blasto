@@ -198,11 +198,34 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     next.dispose()
     delayed[5]()
     await tick()
+
+    // Reset just the drink while a separate form is reading the guest
+    // list. The file is still selected but the old drink is gone.
+    const drinks = document.createElement('form')
+    drinks.innerHTML = '<input id="choice" value="tea">'
+    document.body.append(drinks)
+    drinks.querySelector('input').value = 'coffee'
+    select('Mia')
+    const order = bindOutput({
+      ...options, inputs: [source, { kind: 'text', id: 'choice' }],
+      calculate(name, drink) {
+        calls.push(name + ' ordered ' + drink)
+        return drink
+      },
+    })
+    drinks.reset()
+    delayed.at(-1)()
+    await tick()
+    delayed.at(-1)()
+    await tick()
+    states.push(output.value)
+    order.dispose()
+    drinks.remove()
     return { states, calls, stopped }
   })
   assert.deepEqual(reads, {
-    states: ['Invalid', 0, 'Reading', 'new', 'Invalid', 'Closed', 'one', 1],
-    calls: ['new', 'one'], stopped: ['one'],
+    states: ['Invalid', 0, 'Reading', 'new', 'Invalid', 'Closed', 'one', 1, 'tea'],
+    calls: ['new', 'one', 'Mia ordered tea'], stopped: ['one'],
   })
 
   // Control completion order independently of the chooser order.
@@ -961,6 +984,62 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
     calls: ['One', 'Wait', 'One', 'One'],
     results: ['Loading…', 'OneTwo', 'OneTwo'],
   })
+
+  // A promise can settle after the controls reset but before the next
+  // timer. Never publish the old success or failure in that interval.
+  const resetReplies = await page.evaluate(async () => {
+    const { bindOutput, bindAsyncOutput } = await import('./index.mjs')
+    const form = document.createElement('form')
+    form.innerHTML = '<input id="drink" value="tea"><output id="price">Start</output>'
+    document.body.append(form)
+    const field = form.querySelector('input')
+    const output = form.querySelector('output')
+    const results = []
+    for (const bind of [bindOutput, bindAsyncOutput]) {
+      for (const mode of ['reset', 'cancel', 'refresh']) {
+        for (const fail of [false, true]) {
+          const calls = []
+          const replies = []
+          field.value = 'coffee'
+          const binding = bind({
+            inputs: [{ kind: 'text', id: 'drink' }],
+            output: 'price', invalid: 'Unavailable', pending: 'Waiting',
+            calculate(...args) {
+              const drink = args.at(-1)
+              calls.push(drink)
+              if (drink === 'tea') return 'Tea'
+              return new Promise((resolve, reject) => {
+                replies.push(() => fail ? reject(new Error('Sold out')) : resolve('Coffee'))
+              })
+            },
+          })
+          form.addEventListener('reset', event => {
+            if (mode === 'cancel') event.preventDefault()
+            if (mode === 'refresh') binding.refresh()
+          }, { once: true })
+          form.reset()
+          for (const reply of replies) reply()
+          await Promise.resolve()
+          const early = output.value
+          await new Promise(resolve => setTimeout(resolve, 0))
+          results.push({ mode, fail, early, final: output.value, calls })
+          binding.dispose()
+        }
+      }
+    }
+    form.remove()
+    return results
+  })
+  for (const { mode, fail, early, final, calls } of resetReplies) {
+    if (mode === 'cancel') {
+      assert.equal(final, fail ? 'Unavailable' : 'Coffee')
+      assert.deepEqual(calls, ['coffee'])
+    } else {
+      assert.equal(early, 'Start')
+      assert.equal(final, 'Tea')
+      assert.deepEqual(calls, mode === 'refresh' ? ['coffee', 'coffee', 'tea'] : ['coffee', 'tea'])
+    }
+  }
 
   const cancellation = await page.evaluate(async () => {
     const { bindAsyncOutput } = await import('./index.mjs')

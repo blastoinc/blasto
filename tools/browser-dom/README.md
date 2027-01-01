@@ -213,6 +213,12 @@ completing a form reset starts a new read once [character composition](#wait-for
 the current request alone. Call `departure.dispose()` when removing the
 form to end the last signal and stop listening.
 
+Suppose you choose the late departure and then press **Start over**.
+The late platform can arrive after the form has returned to the early
+departure but before the new lookup starts. The [binding](index.mjs)
+ignores that reply, including an error. If the page cancels the reset,
+the original lookup can still show its result.
+
 Only the latest read can update the output. A function that ignores its
 signal can keep working. Cancellation cannot interrupt running Wasm,
 stop a file read already in progress or undo a change on a server.

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "tour-form",
   "repo": "blastoinc/blasto",
-  "revision": 12,
+  "revision": 13,
   "purpose": "Count guests, plan a tour, schedule a pickup and search a drink menu with typed form controls on the device.",
   "runtime": ["Browser DOM adapter", "Blasto WebAssembly"],
   "compatibility": {
@@ -30,7 +30,7 @@
     { "id": "invalid", "rule": "Skip the calculation for malformed digits or invalid controls. Show the invalid message for a failed read, a rejected call or an overflowing ticket. Accept a corrected value on the next input event.", "severity": "must" },
     { "id": "cancel", "rule": "With bindAsyncOutput, supply a fresh AbortSignal before the typed arguments. Abort the previous signal on each new read, even invalid input, and the current signal on disposal. A prevented reset does not start a read. An abort listener may refresh or dispose synchronously. Skip superseded calls and ignore stale replies. Keep bindOutput arguments unchanged.", "severity": "must" },
     { "id": "latest", "rule": "Only the latest read may change the output. Ignore late replies after invalid input or disposal.", "severity": "must" },
-    { "id": "reset", "rule": "After a successful form reset, show one row for Mia, the north gate on 2028-02-28, the 8:45 meeting, Market, Water and ticket 42. Skip a cancelled reset.", "severity": "must" }
+    { "id": "reset", "rule": "After a successful form reset, show one row for Mia, the north gate on 2028-02-28, the 8:45 meeting, Market, Water and ticket 42. After a reset, do not display a previous success or failure or start a calculation from a previous file read, even before the scheduled refresh. This includes a reply requested by another listener during reset. If the reset is cancelled, keep the current request and let its reply through without another read.", "severity": "must" }
   ],
   "provides": [],
   "consumes": []
