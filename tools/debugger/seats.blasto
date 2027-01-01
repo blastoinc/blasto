@@ -1,0 +1,8 @@
+function main(): void {
+    const guests: u32 = 3;
+    let seats: u32 = 4;
+    while (seats >= 2) {
+        console.log(seats, guests <= seats ? " seats fit" : " seats fall short");
+        seats--;
+    }
+}
