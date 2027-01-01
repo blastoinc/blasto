@@ -8,7 +8,7 @@ For a six-row worksheet, [compare JavaScript and the generated Blasto API](../ex
 
 For HTTP performance, [compare one and four native threads](../examples/observed-api/README.md) and check each reply before counting it.
 
-For allocation counts, requested bytes and peak live bytes, [profile a standalone CLI](allocations/README.md).
+To see how many blocks a program frees and how many stay live, [profile a standalone CLI](allocations/README.md).
 
 For AI-generated programs see the [small-model comparison](open-model/).
 

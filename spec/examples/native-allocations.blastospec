@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "native-allocations",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Check how many heap blocks a standalone command uses and releases.",
+  "runtime": ["Python runner", "Rust system allocator on 64-bit Linux"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the command's standard output and the original allocation, resize and byte fields."]
+  },
+  "invariants": [
+    { "id": "report", "rule": "Print one JSON report on the last line of standard error after main returns normally. Skip the report on a compile error, panic or early exit.", "severity": "must" },
+    { "id": "blocks", "rule": "Count successful allocations including zero-filled blocks. Each free counts as one deallocation. Resizing preserves the block count. Initial blocks plus allocations must equal final blocks plus deallocations.", "severity": "must" },
+    { "id": "bytes", "rule": "Count the full new size as requested on allocation or successful resize. Count the full old size as released on free or successful resize. Initial bytes plus requested bytes must equal final bytes plus released bytes.", "severity": "must" },
+    { "id": "peaks", "rule": "Include the initial live bytes and blocks in their respective peaks. Treat a resize as one size change. Stop measuring before writing the report.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

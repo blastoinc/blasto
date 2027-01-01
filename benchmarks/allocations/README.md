@@ -20,11 +20,29 @@ The [runner](run.py) builds a temporary Rust module with `--emit=rust`. Its orig
 | --- | --- |
 | `allocations` | Successful allocations, including zero-filled requests |
 | `reallocations` | Successful requests to resize a block |
+| `deallocations` | Blocks freed, excluding resizes |
 | `requested_bytes` | Sum of the requested sizes, including the entire new size on each resize |
+| `released_bytes` | Sum of freed sizes and the entire old size on each successful resize |
 | `initial_bytes` | Live bytes when the program enters main |
 | `peak_bytes` | Highest live byte count during main, including the initial bytes |
 | `final_bytes` | Live bytes at return, before the driver prints the report |
+| `initial_blocks` | Live blocks at entry |
+| `peak_blocks` | Largest number of live blocks during main, including those at entry |
+| `final_blocks` | Live blocks at return |
+
+## Follow a buffer as it grows
+
+Suppose the program asks for 8 bytes, grows that buffer to 32 bytes, then frees it. It made one allocation, one resize and one deallocation. At most one block was live. Requested bytes total 40. Released bytes also total 40 because the resize replaced the first 8 bytes and the final free accounted for 32.
+
+The [report rules](../../spec/examples/native-allocations.blastospec) give two ways to check the totals.
+
+```text
+initial_blocks + allocations = final_blocks + deallocations
+initial_bytes + requested_bytes = final_bytes + released_bytes
+```
+
+Even if a resize keeps the same address, it replaces the old size in the report. Released bytes describe the program’s requests. The operating system may still hold that memory. The two peaks can occur at different times. When comparing runs, check how many blocks were already live at entry.
 
 Rust may keep buffers for later use. A nonzero final count alone does not establish a leak. These counts exclude stack space, allocator overhead and allocations outside the Rust global allocator. The peak treats a resize as one change in size. Timing can change under instrumentation. Use the [market benchmark](../market/) for separate timing and process memory measurements.
 
-The [checks](test.py) compare the output with ordinary release binaries, exercise integer overflow, bad input and invalid source, then compare a small list with a longer one. Use the same toolchain and inputs when comparing changes. The driver runs the supplied program with your permissions. It supports standalone programs that compile with rustc alone. Cargo dependencies, custom allocators and other targets are outside this example.
+The [checks](test.py) grow and shrink one buffer while another stays live. They compare the output with ordinary release binaries, exercise integer overflow, bad input and invalid source, then compare a small list with a longer one. Use the same toolchain and inputs when comparing changes. The driver runs the supplied program with your permissions. It supports standalone programs that compile with rustc alone. Cargo dependencies, custom allocators and other targets are outside this example.
