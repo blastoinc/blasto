@@ -182,6 +182,24 @@ async function parcels() {
   }
 }
 
+async function expectHint(doc, marker, index, label) {
+  const offset = doc.getText().indexOf(marker);
+  assert.ok(offset >= 0, marker);
+  const result = await provide('SignatureHelp', doc, doc.positionAt(offset + marker.length));
+  assert.equal(result.activeParameter, index, marker);
+  const signature = result.signatures[result.activeSignature];
+  assert.equal(signature.parameters[index].label, label, marker);
+}
+
+async function bakery() {
+  const { document: doc } = await open('bakery.blasto');
+  const prefix = 'return replace(saved, extend(';
+  await expectHint(doc, 'return replace(', 0, 'saved: string');
+  await expectHint(doc, 'return replace(saved,', 1, 'job: Job');
+  await expectHint(doc, prefix + 'job,', 1, 'due: u64');
+  await expectHint(doc, prefix + 'job, now)', 1, 'job: Job');
+}
+
 async function market() {
   // Add a missing import from outside the editor. No document edits or saves.
   const { document: doc } = await open('market/main.blasto');
@@ -191,6 +209,7 @@ async function market() {
   copyFileSync(join(__dirname, '..', 'examples', 'market', 'prices.blasto'),
     join(workspace, 'market', 'prices.blasto'), constants.COPYFILE_EXCL);
   await expectErrors(doc, false);
+  await expectHint(doc, 'return subtotal(', 0, 'order: Order');
 }
 
 exports.run = async function () {
@@ -200,8 +219,9 @@ exports.run = async function () {
   await guests();
   await parcels();
   await tickets();
+  await bakery();
   await market();
   writeFileSync(join(workspace, 'passed.txt'),
-    'VS Code ' + vscode.version + ' passed hover, completion, diagnostics, definition, references, rename and file watching.',
+    'VS Code ' + vscode.version + ' passed hover, completion, parameter hints, diagnostics, definition, references, rename and file watching.',
     { flag: 'wx' });
 };

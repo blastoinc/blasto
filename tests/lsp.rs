@@ -6159,3 +6159,151 @@ fn template_list_lookup_precedes_its_item_declaration() {
     check_local(&mut server, uri, text, "team", &["team =", "team %}"], true);
     check_local(&mut server, uri, text, "team", &["team in", "team}}"], true);
 }
+
+fn hint(server: &mut Server, uri: &str, text: &str, before: &str) -> Value {
+    let end = text.find(before).unwrap() + before.len();
+    let prefix = &text[..end];
+    server.request(
+        3,
+        "textDocument/signatureHelp",
+        json!({
+            "textDocument":{"uri":uri},
+            "position":{"line":prefix.matches('\n').count(),
+                "character":prefix.rsplit('\n').next().unwrap().encode_utf16().count()}
+        }),
+    )
+}
+
+#[test]
+fn signature_help_tracks_the_innermost_call_and_returns_to_the_outer_one() {
+    let mut server = Server::start();
+    let init = server.request(1, "initialize", json!({}));
+    assert_eq!(
+        init["capabilities"]["signatureHelpProvider"]["triggerCharacters"],
+        json!(["(", ","])
+    );
+    let uri = "file:///prices.blasto";
+    let text = r#"function cost(price: u32, count: u32): u32 { return price * count; }
+function order(name: string, cents: u32, tip: u32): u32 { return cents + tip; }
+function main(): void {
+    console.log(order("🍵,)", cost(125, 3), 25));
+}"#;
+    open_program(&mut server, uri, text);
+    let outer = "function order(name: string, cents: u32, tip: u32): u32";
+    for (before, index) in [
+        ("console.log(order(", 0),
+        (r#""🍵,)"#, 0),
+        (r#""🍵,)", "#, 1),
+        ("125, 3)", 1),
+        ("125, 3),", 2),
+    ] {
+        let result = hint(&mut server, uri, text, before);
+        assert_eq!(result["signatures"][0]["label"], outer, "{before}");
+        assert_eq!(result["activeParameter"], index);
+    }
+    let inner = hint(&mut server, uri, text, "125,");
+    assert_eq!(
+        inner,
+        json!({"signatures":[{"label":"function cost(price: u32, count: u32): u32",
+        "parameters":[{"label":"price: u32"},{"label":"count: u32"}]}],
+        "activeSignature":0,"activeParameter":1})
+    );
+    for before in ["function order(", "25)", "25));"] {
+        assert_eq!(hint(&mut server, uri, text, before), Value::Null);
+    }
+}
+
+#[test]
+fn signature_help_uses_the_open_import_while_a_call_is_unfinished() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/main.blasto";
+    let lib = "file:///C:/shop/prices.blasto";
+    open_program(
+        &mut server,
+        lib,
+        "export function order(items: u32[], rate: u32): u32 { return rate; }",
+    );
+    let text="import { order } from \"./prices.blasto\";\r\nfunction main(): void { order([1, 2], /* 🫖 , ) */ ";
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    let result = hint(&mut server, uri, text, text);
+    assert_eq!(result["activeParameter"], 1, "{result}");
+    assert_eq!(
+        result["signatures"][0]["parameters"][1]["label"],
+        "rate: u32"
+    );
+    server.diagnostics("textDocument/didChange",json!({"textDocument":{"uri":lib,"version":2},
+        "contentChanges":[{"text":"export function order(items: u32[], tax: u32): u32 { return tax; }"}]}));
+    let edited = hint(&mut server, uri, text, text);
+    assert_eq!(
+        edited["signatures"][0]["parameters"][1]["label"],
+        "tax: u32"
+    );
+}
+
+#[test]
+fn signature_help_keeps_callback_and_generic_parameters_together() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///cart.blasto";
+    let text = r#"function useRate<T>(fn: (x: u32, y: u32) => u32, item: Result<T, string>, fee: u32): u32 { return fee; }
+function main(): void {
+    useRate<Tea>((a, b) => a + b, make<Tea, string>({ name: "tea", cost: 100 }), 50);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    let result = hint(&mut server, uri, text, "100 }), ");
+    assert_eq!(result["activeParameter"], 2, "{result}");
+    assert_eq!(
+        result["signatures"][0]["parameters"],
+        json!([
+            {"label":"fn: (x: u32, y: u32) => u32"},
+            {"label":"item: Result<T, string>"},
+            {"label":"fee: u32"}
+        ])
+    );
+}
+
+#[test]
+fn signature_help_skips_hidden_unknown_and_non_call_sites() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///checks.blasto";
+    let text = r#"function rate(amount: u32): u32 { return amount; }
+function sale(rate: (n: u32) => u32): void { rate(1); }
+test(rate(2) === 2);
+function main(): void {
+    // rate(3
+    console.log("rate(4");
+    item.rate(5);
+    missing(6);
+    rate(7, 8);
+    const rate = (x: u32) => x;
+    rate(9);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    for before in [
+        "rate(1",
+        "rate(3",
+        "rate(4",
+        "rate(5",
+        "missing(6",
+        "rate(7,",
+        "rate(9",
+    ] {
+        assert_eq!(
+            hint(&mut server, uri, text, before),
+            Value::Null,
+            "{before}"
+        );
+    }
+    assert_eq!(hint(&mut server, uri, text, "rate(2")["activeParameter"], 0);
+}

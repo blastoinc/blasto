@@ -537,6 +537,7 @@ impl Server {
                     "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
                     "documentRangeFormattingProvider":true, "codeActionProvider":self.quick_fixes,
                     "implementationProvider":true,"referencesProvider":true,"renameProvider":rename,"documentSymbolProvider":true,
+                    "signatureHelpProvider":{"triggerCharacters":["(",","]},
                     "completionProvider":{"triggerCharacters":[".",":","\"","{",","]}
                 }})
             }
@@ -594,6 +595,7 @@ impl Server {
                 }
             }
             "textDocument/completion"
+            | "textDocument/signatureHelp"
             | "textDocument/hover"
             | "textDocument/definition"
             | "textDocument/implementation"

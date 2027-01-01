@@ -1,6 +1,7 @@
 //! Editor lookups also need to work with a half-written declaration or import.
 mod fields;
 mod members;
+mod signatures;
 pub(super) use fields::field_spelling;
 
 use super::{file_path, file_uri, range};
@@ -466,6 +467,9 @@ pub(super) fn request(
     offset: usize,
     documents: &HashMap<String, String>,
 ) -> Value {
+    if method == "textDocument/signatureHelp" {
+        return signatures::help(uri, source, offset, documents).unwrap_or_default();
+    }
     let words = tokenize(source, true);
     let completing = method == "textDocument/completion";
     let hovering = method == "textDocument/hover";

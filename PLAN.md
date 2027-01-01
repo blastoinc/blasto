@@ -280,6 +280,8 @@ After 0.8.0, [keep the first price](docs/language/types.md#keep-the-first-price)
 
 After 0.8.0, [add the prices](docs/language/types.md#add-prices-from-different-orders) for pickup and delivery with one helper. Check that both orders have `prices: u32[]`. In [the example](examples/order-subtotal.blasto), complete `order.` and follow the field to `PricedOrder`. Reject a list with a different item type.
 
+After 0.8.0, show [the next input](docs/language/cli.md#see-the-next-input) in nested calls. Check that the hint returns to the outer call after a closing parenthesis and follows an imported helper through unsaved edits.
+
 After 0.8.0, show the shared price in [the editor](editors/vscode/README.md#complete-a-name-after-a-dot). Follow `T extends Priced` in [the price example](examples/priced.blasto) and on an item in a list of `T`. Check edits to imported fields before saving and after discarding them.
 
 After 0.8.0, complete `method.quote` in [parcel rates](examples/parcel-rates.blasto). Follow the parameter to its [trait](docs/language/types.md#require-a-method-on-a-type-parameter) for the signature and definition. Keep suggestions local to the scope of that parameter. Check [Find All References](editors/vscode/README.md#find-calls-and-rename-a-helper-or-a-variable) from the trait, both implementations and the call. Keep a second trait with a method named `quote` separate. Check that [Go to Implementations](docs/language/cli.md#see-errors-as-you-type) shows only the methods for pickup and delivery. On the trait name, check that the same command opens the two interfaces and that references cover each explicit use of `Shipping` once.
