@@ -122,6 +122,17 @@
       "result": "V"
     },
     {
+      "description": "Return the saved value or store and return the default for a missing key. Both arguments run on every call. Use a local map.",
+      "example": "const prices = new Map<string, u32>(); const price = prices.getOrInsert(\"Tea\", 150);",
+      "inputs": [
+        "Map<K, V>",
+        "K",
+        "V"
+      ],
+      "name": "Map.getOrInsert",
+      "result": "V"
+    },
+    {
       "description": "Check for a key.",
       "example": "new Map<string, u32>().has(\"Tea\")",
       "inputs": [

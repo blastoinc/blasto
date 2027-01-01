@@ -15,6 +15,7 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `JSON.stringify`: Encode an integer, boolean, string, record or list as JSON. Example: `JSON.stringify([4, 3, 2])`
 - `Map.delete`: Remove one entry. The result says whether it was there. Example: `const counts = new Map<string, u32>(); counts.delete("Tea");`
 - `Map.get`: Read the value for a key. Handle a missing key with ?? or an if binding with else. Example: `new Map<string, u32>().get("Tea") ?? 0`
+- `Map.getOrInsert`: Return the saved value or store and return the default for a missing key. Both arguments run on every call. Use a local map. Example: `const prices = new Map<string, u32>(); const price = prices.getOrInsert("Tea", 150);`
 - `Map.has`: Check for a key. Example: `new Map<string, u32>().has("Tea")`
 - `Map.keys`: Copy the keys into an array in sorted order. Example: `new Map<string, u32>().keys().join(", ")`
 - `Map.set`: Add an entry or replace the value of a key. Example: `const counts = new Map<string, u32>(); counts.set("Tea", 2);`

@@ -248,7 +248,8 @@ The two copies are independent. The first name holds the code, even after the la
 | Call | What it does |
 | --- | --- |
 | `map.set(key, value)` or `set.add(value)` | Add an entry. Setting an existing key replaces its value. |
-| `map.get(key) ?? fallback` | Read a value. |
+| `map.get(key) ?? fallback` | Read a value without saving the fallback. |
+| `map.getOrInsert(key, value)` | [Keep the first value](#keep-the-first-price) and return it. Source preview after 0.8.0. |
 | `.has(key)` | Check whether it is there. |
 | `.delete(key)` | Remove it. The answer is `true` if it was there. |
 | `map.clear();` or `set.clear();` | Remove every entry. Source preview after 0.8.0. |
@@ -266,6 +267,36 @@ The two copies are independent. The first name holds the code, even after the la
 **Source preview after 0.8.0.** The [next shift](../../examples/next-shift.blasto) starts with empty orders and an empty guest list. After `orders.clear();` and `guests.clear();`, adding one order prints `Soup for Mia`. Both collections have room for the full 1,024 entries and 1 MiB of text again.
 
 Write `.clear()` on a named local map or set as a statement with no arguments. It gives no value. Clearing an empty collection is fine. To keep the old entries, make an independent copy with `let saved = orders;` before clearing.
+
+### Keep the first price
+
+**Source preview after 0.8.0.** Tea stays at 150 cents even when the next offer is 175. Water stays free. In [this example](../../examples/first-price.blasto), the first call saves the offer. The second call returns the saved price.
+
+```blasto
+/// Keep the first price offered for each drink.
+function firstPrice(name: string, offer: u32, later: u32): u32 {
+    const prices = new Map<string, u32>();
+    prices.getOrInsert(name, offer);
+    return prices.getOrInsert(name, later);
+}
+
+test(firstPrice("Tea", 150, 175) === 150);
+test(firstPrice("Water", 0, 50) === 0);
+
+function main(): void {
+    console.log(firstPrice("Tea", 150, 175));
+    console.log(firstPrice("Water", 0, 50));
+}
+```
+
+```output
+150
+0
+```
+
+Use `getOrInsert` on a named local map. To change a helper's input, work on a copy such as `let copy = prices;`. The returned value is also a copy. Editing a returned list leaves the saved list alone.
+
+Blasto evaluates the key and then the default on every call. To run an expensive calculation only for a missing key, check `has` first. Use `set` to replace a price. A full map can still return an existing price. A new entry must fit within both map limits.
 
 ### Check what is in a bag
 

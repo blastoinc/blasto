@@ -101,7 +101,9 @@ impl Parser<'_> {
             return Ok(false);
         };
         let method = &path[name.len() + 1..];
-        if matches!(method, "add" | "delete" | "clear") && probe.rest.starts_with('(') {
+        if matches!(method, "add" | "delete" | "clear" | "getOrInsert")
+            && probe.rest.starts_with('(')
+        {
             return self.collection_update(output, indent, name, method);
         }
         if !matches!(method, "push" | "unshift" | "set" | "remove") || !probe.rest.starts_with('(')

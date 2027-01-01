@@ -1,0 +1,14 @@
+/// Keep the first price offered for each drink.
+function firstPrice(name: string, offer: u32, later: u32): u32 {
+    const prices = new Map<string, u32>();
+    prices.getOrInsert(name, offer);
+    return prices.getOrInsert(name, later);
+}
+
+test(firstPrice("Tea", 150, 175) === 150);
+test(firstPrice("Water", 0, 50) === 0);
+
+function main(): void {
+    console.log(firstPrice("Tea", 150, 175));
+    console.log(firstPrice("Water", 0, 50));
+}

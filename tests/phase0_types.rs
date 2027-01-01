@@ -579,6 +579,134 @@ fn set_keys_and_values_make_independent_sorted_copies() {
 }
 
 #[test]
+fn get_or_insert_keeps_the_first_value_and_evaluates_arguments_in_order() {
+    main_prints(
+        "",
+        r#"const prices = new Map<string, u32>();
+        prices.getOrInsert("Tea", 150);
+        console.log(prices.getOrInsert("Tea", 175), " ", prices.getOrInsert("Milk", 125));
+        prices.set("Tea", 0);
+        console.log(prices.getOrInsert("Tea", 200), " ", prices.size);
+        const notes = new Map<u8, string>();
+        console.log(notes.getOrInsert(1, "") === "", notes.getOrInsert(1, "later") === "");
+        const flags = new Map<string, boolean>();
+        flags.set("A", false);
+        flags.set("B", true);
+        const key = flags.getOrInsert(flags.delete("B") ? "C" : "B", flags.has("B"));
+        console.log(key, " ", flags.size);
+        console.log(flags.getOrInsert("A", prices.delete("Tea")), " ", prices.size);
+        console.log(prices.getOrInsert("Tea", prices.getOrInsert("Milk", 200,)));
+        prices.clear();
+        console.log(prices.getOrInsert("Tea", 175));"#,
+        &[
+            "150 125", "0 2", "truetrue", "false 2", "false 1", "125", "175",
+        ],
+    );
+}
+
+#[test]
+fn get_or_insert_copies_nested_values_and_saves_records() {
+    main_prints(
+        "interface Drink { cents: u32; }",
+        r#"const menu = new Map<string, Drink>();
+        const cup = menu.getOrInsert("Tea", { cents: 150 });
+        console.log(cup.cents, " ", menu.getOrInsert("Tea", { cents: 175 }).cents);
+        const groups = new Map<boolean, u32[]>();
+        let first = groups.getOrInsert(false, [1, 2]);
+        first.set(0, 3);
+        let second = groups.getOrInsert(false, []);
+        second.set(1, 4);
+        console.log(JSON.stringify(first), " ", JSON.stringify(second));
+        console.log(JSON.stringify(groups.getOrInsert(false, [9])));"#,
+        &["150 150", "[3,2] [1,4]", "[1,2]"],
+    );
+}
+
+#[test]
+fn get_or_insert_checks_limits_only_for_a_missing_key() {
+    main_prints(
+        "",
+        r#"const seats = new Map<u32, u32>();
+        for (let i: u32 = 0; i < 1024; i++) { seats.getOrInsert(i, i); }
+        console.log(seats.getOrInsert(0, 3), " ", seats.size);
+        const labels = new Map<u32, string>();
+        labels.getOrInsert(1, "🍵".repeat(262144));
+        console.log(labels.getOrInsert(1, "later").length);"#,
+        &["0 1024", "262144"],
+    );
+    stops(
+        "const m = new Map<u32, u32>();\nfor (let i: u32 = 0; i < 1024; i++) { m.set(i,i); }\nconsole.log(m.getOrInsert(1024, 1));",
+        "map limit exceeded (1024 entries) in main at line 4, column 15",
+    );
+    stops(
+        "const m = new Map<u32, string>();\nm.set(1, \"a\".repeat(1048576));\nm.getOrInsert(2, \"x\");",
+        "map text limit exceeded (1 MiB) in main at line 4, column 3",
+    );
+}
+
+#[test]
+fn get_or_insert_keeps_dotted_helpers_and_bound_methods() {
+    prints(
+        r#"trait Quote { getOrInsert(): u32; }
+        interface Cup implements Quote { price: u32; }
+        function Cup.getOrInsert(cup: Cup): u32 { return cup.price; }
+        function offer<T extends Quote>(cup: T): u32 { return cup.getOrInsert(); }
+        function main(): void {
+            const cup: Cup = { price: 80 };
+            const prices = new Map<string, u32>();
+            console.log(prices.getOrInsert(offer(cup)), " ", prices.size);
+        }
+        function prices.getOrInsert(n: u32): u32 { return n + 5; }"#,
+        &[],
+        &["85 0"],
+    );
+}
+
+#[test]
+fn get_or_insert_requires_a_local_map_and_two_typed_arguments() {
+    for call in [
+        "m.getOrInsert()",
+        "m.getOrInsert(1)",
+        "m.getOrInsert(1, 2, 3)",
+    ] {
+        main_rejected(
+            "",
+            &format!("const m = new Map<u32, u32>();\n{call};"),
+            4,
+            "parse",
+            "key and a default value",
+        );
+    }
+    for (body, expected) in [
+        (
+            r#"m.getOrInsert("Tea", "one");"#,
+            "expected `u32`, found `string`",
+        ),
+        (r#"console.log(m.getOrInsert(3, 5));"#, "expected `string`"),
+        (
+            "const s = new Set<u32>(); s.getOrInsert(1, 1);",
+            "requires a Map",
+        ),
+    ] {
+        main_rejected(
+            "",
+            &format!("const m = new Map<string, u32>();\n{body}"),
+            4,
+            "compile",
+            expected,
+        );
+    }
+    main_rejected(
+        "",
+        "console.log(new Map<u32, u32>().getOrInsert(1, 2));",
+        3,
+        "parse",
+        "named Map",
+    );
+    rejected("function read(m: Map<u32, u32>): u32 { return m.getOrInsert(1, 1); }\nfunction main(): void {}", 1, "compile", "cannot change its parameter");
+}
+
+#[test]
 fn clear_empties_only_the_named_collection() {
     main_prints(
         "",

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 198,
+  "revision": 199,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -209,6 +209,11 @@
     {
       "id": "type.growable-list",
       "rule": "let values = [1, 2], or an explicit list type such as const values: u32[] = [], makes a growable list. An empty list literal needs a type. const then fixes the binding, not the contents. Each growable list holds up to 1,024 items and 1 MiB of UTF-8 text and bytes.",
+      "severity": "must"
+    },
+    {
+      "id": "type.map-first-value",
+      "rule": "After 0.8.0, a named local Map<K, V> accepts getOrInsert(key, value) as a statement or an expression returning V. Evaluate both arguments once in order before lookup. Keep any existing entry, including zero, false or empty text. Insert a missing key using the same types and limits as set. Return an independent copy. Reject mutation through a parameter. Preserve dotted helpers and bound trait methods with this name.",
       "severity": "must"
     },
     {

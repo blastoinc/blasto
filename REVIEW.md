@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the first price
+
+In the source preview after 0.8.0, the [first offer](examples/first-price.blasto) sets the price. Tea stays at 150 cents and water stays free. [`getOrInsert`](docs/language/types.md#keep-the-first-price) works on a named local map. The key and default run once each in that order, even if the map has the key. Use `has` first if the default should run only for a missing key.
+
+The [compiler checks](tests/phase0_types.rs) cover records, independent list copies, entries at both limits and the line and column of an insertion that exceeds a limit. The [editor checks](tests/lsp.rs) offer the local key and value types and leave the method out for read-only parameters. The [syntax cases](verification/syntax/v2.json) check the example, a missing price and a price of the wrong type.
+
+Native and WASI matched 660 expected answers across ten key types and eleven value types. Both reported the same locations when a new entry exceeded 1,024 entries or 1 MiB of text. A local Worker matched native on 131 menus and five bad inputs. Chromium, Firefox and Playwright WebKit each checked 120 offers, 69 lists and six bad calls on Linux. Apple Safari and physical phones remain unverified.
+
 ## Start a Svelte seating planner
 
 With a source build after 0.8.0, [create a Svelte app](docs/language/cli.md#start-a-svelte-project). Five guests need two rows. Raise the limit to five in [the seating rule](templates/browser/src/main.blasto) and the [component](templates/svelte/App.svelte) shows one row without moving the slider. The [build](templates/svelte/vite.config.mjs) generates the rule’s types before checking the component. A string guest count failed the first build before it wrote any site files.

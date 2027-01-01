@@ -2556,9 +2556,10 @@ conversion = integer_type | "checked_u8" | "checked_u16" | "checked_u32" | "chec
            | "checked_i8" | "checked_i16" | "checked_i32" | "checked_i64" | "float" | "f64"
 block   = "{" { statement } "}"
 statement = binding ";" | action | rust_block [ ";" ]
-action  = (assign | call | clear | cancel | print | fail | "break" | "continue" | "return" [ expr | local_arrow ]) ";"
+action  = (assign | call | clear | first_value | cancel | print | fail | "break" | "continue" | "return" [ expr | local_arrow ]) ";"
         | branch | loop | match_steps
 clear   = name "." "clear" "(" ")"
+first_value = name "." "getOrInsert" "(" expr "," expr [ "," ] ")"
 body    = block | action | rust_block [ ";" ]
 binding = declaration name [ ":" type ] "=" expr | json_guard
         | "const" name "=" local_arrow | "const" name "=" async_call
@@ -2643,7 +2644,7 @@ primary = "await" (promise | pair) | "Task.join" "(" task [ "," ] ")"
 
 After 0.8.0 a [nested pattern](types.md#read-a-choice-inside-another-choice) can inspect the only value in an outer variant. Alternatives joined by `|` cannot bind names. A guard can read the names in its arm.
 
-The compiler also checks types, scope and limits. In the source preview after 0.8.0, `orders.clear();` empties a [local map or set](types.md#count-by-name-with-a-map). To [compare two sets](types.md#check-what-is-in-a-bag), use `isSubsetOf`, `isSupersetOf` or `isDisjointFrom` with one other set of the same type. To [make a new set](types.md#combine-two-class-lists), use `union`, `intersection`, `difference` or `symmetricDifference`. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. For a [record union](types.md#choose-between-records-with-a-union), use the same constructors and match patterns as an enum with one record per case. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
+The compiler also checks types, scope and limits. In the source preview after 0.8.0, `orders.clear();` empties a [local map or set](types.md#count-by-name-with-a-map). Use `prices.getOrInsert("Tea", 150)` to [keep the first price](types.md#keep-the-first-price) as a statement or an expression. To [compare two sets](types.md#check-what-is-in-a-bag), use `isSubsetOf`, `isSupersetOf` or `isDisjointFrom` with one other set of the same type. To [make a new set](types.md#combine-two-class-lists), use `union`, `intersection`, `difference` or `symmetricDifference`. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. For a [record union](types.md#choose-between-records-with-a-union), use the same constructors and match patterns as an enum with one record per case. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
 
 ## Diagnostics and limits
 

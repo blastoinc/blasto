@@ -2082,7 +2082,7 @@ fn editor_completes_tea_orders_and_explains_pair_loops() {
         let pos = on(uri, text, &format!("{name}("));
         let reply = server.request(2, "textDocument/completion", pos.clone());
         let items = reply.as_array().unwrap();
-        assert_eq!(items.len(), 10);
+        assert_eq!(items.len(), 11);
         let item = items.iter().find(|i| i["label"] == name).unwrap();
         assert_eq!(item["detail"], detail);
         assert_eq!(item["textEdit"]["newText"], name);
@@ -2097,6 +2097,15 @@ fn editor_completes_tea_orders_and_explains_pair_loops() {
         }
         assert!(server.request(4, "textDocument/definition", pos).is_null());
     }
+
+    let uri = "file:///first-price.blasto";
+    let text = include_str!("../examples/first-price.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "getOrInsert(");
+    let help = server.request(5, "textDocument/hover", pos);
+    let hint = help["contents"]["value"].as_str().unwrap();
+    assert!(hint.starts_with("getOrInsert(string, u32): u32"));
+    assert!(hint.contains("Both arguments run on every call"));
 }
 
 #[test]
@@ -2135,14 +2144,20 @@ function read(Map: Map<string, TicketKV>): void {
         }
         let reply = server.request(2, "textDocument/completion", pos);
         let items = reply.as_array().unwrap();
-        assert_eq!(items.len(), if mutable { 10 } else { 7 }, "{site} {reply}");
-        for name in ["set", "clear", "delete"] {
+        assert_eq!(items.len(), if mutable { 11 } else { 7 }, "{site} {reply}");
+        for name in ["set", "clear", "delete", "getOrInsert"] {
             assert_eq!(items.iter().any(|i| i["label"] == name), mutable);
         }
         let item = |name: &str| items.iter().find(|i| i["label"] == name).unwrap();
         assert_eq!(item("keys")["detail"], format!("keys(): {key}[]"));
         assert_eq!(item("values")["detail"], format!("values(): {value}[]"));
         assert_eq!(item("get")["detail"], format!("get({key}): {value}"));
+        if mutable {
+            assert_eq!(
+                item("getOrInsert")["detail"],
+                format!("getOrInsert({key}, {value}): {value}")
+            );
+        }
         assert!(item("get")["documentation"]
             .as_str()
             .unwrap()

@@ -171,7 +171,7 @@ pub(super) fn collection_members(
         let Some(name) = super::field(entry, "name").strip_prefix(prefix) else {
             continue;
         };
-        if (binding.parameter && matches!(name, "add" | "set" | "delete"))
+        if (binding.parameter && matches!(name, "add" | "set" | "delete" | "getOrInsert"))
             || (name == "join" && binding.item != "string")
         {
             continue;
