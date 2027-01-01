@@ -19,6 +19,20 @@ npm run dev:example
 
 Open the local address Vite prints. The production files are in `planner/dist`. Serve the HTML, JavaScript and Wasm together on the same origin in a modern browser with WebAssembly, dynamic imports and top-level `await`.
 
+### Refresh a price on save
+
+With the development server running, name the group Tea and enter five tickets. In [tickets.blasto](./planner/src/tickets.blasto), change `* 4` to `* 5` and the test result from `12` to `15`. Save the file. The page now shows $5 for one ticket and **Tea: $25** without another keystroke. Undo both edits to restore the example.
+
+[Price.tsx](./planner/src/Price.tsx) reads both prices from the same calculation. Register this listener once beside the bridge, outside the component.
+
+```ts
+if (import.meta.hot) import.meta.hot.on('vite:afterUpdate', tickets.refresh)
+```
+
+Vite sends this event after each hot update, even for unrelated files. When the bridge is ready, `refresh()` tells its mounted components and hook users to render again with the same API. It never loads or retries a module. Include the `vite/client` types in TypeScript apps.
+
+Keep the exported signature stable. If a helper fails to compile, Vite shows the error over the last good result. Fix it and save to update the price. A change that requires a full reload can reset the form. Production builds and prebuilt kits do not use this listener.
+
 ### Add the preset to a React app
 
 In a React 18 or 19 client app, set `REPO` to the absolute path of your Blasto checkout. Both Blasto packages are local source previews. These commands use React 18, Vite 8 and TypeScript 6.
@@ -142,7 +156,7 @@ For one engine, try `BLASTO_TEST_BROWSERS=firefox npm test`. Use the names above
 
 The tests compile the real helper, check TSX types and expected mistakes, and render two copies of the planner on the server. The first planner retries a missing Wasm file. When the second planner starts, it keeps its original slider and uses the loaded module. Moving the second slider to six leaves the first at five. The checks also cover unmounting during loading, new props, range errors, text escaping and recovery after an accidental async calculation.
 
-The Vite test builds the ticket planner from a clean source tree. Each selected engine opens the same build under `/tickets/` and retries a missing Wasm file. The test then checks that invalid JSX props and a changed Blasto signature fail the next build.
+The [development test](./vite.test.mjs) edits the ticket rule and a helper in a temporary copy. It checks the prices, input focus and recovery after a compile error. The production test builds the ticket planner from a clean source tree. Each selected engine opens the same build under `/tickets/` and retries a missing Wasm file. The test then checks that invalid JSX props and a changed Blasto signature fail the next build.
 
 ### Check Vite 8
 

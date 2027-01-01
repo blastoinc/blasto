@@ -11,7 +11,8 @@ import { createBlasto } from '@blasto/react'
 
 test('server rendering uses the fallback without starting the loader', async () => {
   let calls = 0
-  const { component } = createBlasto({ load() { calls++ } })
+  const { component, refresh } = createBlasto({ load() { calls++ } })
+  refresh()
   const Status = component({ fallback: state => createElement('span', null, state.status) })
   assert.equal(renderToString(createElement(Status)), '<span>loading</span>')
   await Promise.resolve()
@@ -21,7 +22,7 @@ test('server rendering uses the fallback without starting the loader', async () 
 test('preload shares one attempt and leaves a failed load for explicit retry', async () => {
   for (const fail of [false, true]) {
     let calls = 0
-    const { preload, component } = createBlasto({
+    const { preload, component, refresh } = createBlasto({
       load() {
         calls++
         if (fail) throw new Error('missing file')
@@ -30,8 +31,10 @@ test('preload shares one attempt and leaves a failed load for explicit retry', a
     })
     const Status = component({ fallback: state => createElement('span', null, state.status) })
     preload()
+    refresh()
     preload()
     await new Promise(resolve => setImmediate(resolve))
+    refresh()
     preload()
     await Promise.resolve()
     assert.equal(calls, 1)

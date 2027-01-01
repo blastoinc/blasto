@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Update a React ticket price on save
+
+Changing the [ticket rule](tools/react/planner/src/tickets.blasto) from $4 to $5 used to leave five tickets at $20 until the next input. The page also had a fixed $4 label. Now [both prices](tools/react/README.md#refresh-a-price-on-save) come from the rule. After a Vite update, `refresh()` gives React a fresh snapshot of the loaded API. The group keeps its name and sees $25 right away.
+
+The [browser test](tools/react/vite.test.mjs) edits the rule, moves the price to a helper, breaks that helper and fixes it. Chromium, Firefox and WebKit on Linux kept the form and showed the corrected total. The listener runs after any hot update. Keep the exported signature stable. A full reload can still clear the form. Safari and mobile devices need separate checks.
+
 ## Find the price shared by tea and cake
 
 In [the price example](examples/priced.blasto), `pair` doubles the price of tea or cake. Completing `item.` now offers `cents`. Go to Definition leads to the field in `Priced`. The [editor guide](docs/language/cli.md#see-errors-as-you-type) also covers a list of priced items.

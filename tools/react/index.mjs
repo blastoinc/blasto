@@ -29,6 +29,12 @@ export function createBlasto(module) {
     if (!state) load()
   }
 
+  // Vite updates the functions behind the same API object. Give React a
+  // fresh snapshot so mounted readers can use them with their current props.
+  function refresh() {
+    if (state?.status === 'ready') publish({ ...state })
+  }
+
   function subscribe(listener) {
     listeners.add(listener)
     preload()
@@ -65,5 +71,5 @@ export function createBlasto(module) {
     }
   }
 
-  return { useBlasto, component, preload }
+  return { useBlasto, component, preload, refresh }
 }
