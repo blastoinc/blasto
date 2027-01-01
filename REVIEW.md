@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Rename a calculation on an HTML page
+
+In [the packing slip](examples/job_021.blasto), changing `subtotal` to `lineCents` updates three places and keeps the total at 375 cents for three teas. A single template used to block all local renames in the file. The [language server](src/lsp/references.rs) now checks which declaration each template reads. It repeats that check after the proposed edits so a new name cannot pick up a missing template input. Keep names used directly by templates unchanged until the editor can map them back to exact positions in the source.
+
+Both [editor regressions](tests/lsp.rs) failed before the change. Across 225 variations in spaces, comments, quotes and template markers, all 450 ordinary locations offered the expected edits. The 225 inputs used by the templates stayed protected. Applying the packing slip edits and renaming the list in [the menu](examples/job_067.blasto) preserved the HTML byte for byte on native and WASI. The checks use the editor protocol over pipes. A desktop editor session still needs a separate check.
+
 ## Time the first price on a new page
 
 Three bags cost 375 cents on a [fresh page](benchmarks/market/README.md#time-the-first-price-on-a-new-page). The optional [market run](benchmarks/market/run.py) keeps the existing loaded measurements and adds the time from navigation through one correct answer. The browser stays open. Every page gets a separate context. The [clock](benchmarks/market/startup.mjs) runs inside the page so returning the answer to Playwright adds no time to the order.

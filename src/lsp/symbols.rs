@@ -207,12 +207,6 @@ fn tokenize(source: &str, lookup: bool) -> Vec<Token<'_>> {
     result
 }
 
-pub(super) fn uses_html_template(source: &str) -> bool {
-    tokenize(source, true)
-        .windows(3)
-        .any(|words| words[0].text == "html" && words[1].text == "." && words[2].text == "template")
-}
-
 pub(super) fn name_taken(source: &str, name: &str) -> bool {
     tokenize(source, true).iter().any(|word| word.text == name)
 }
