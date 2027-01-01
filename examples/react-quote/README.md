@@ -86,6 +86,22 @@ Enter a name and press Enter. While the quote is pending, focus moves to **Cance
 
 If you stay on **Cancel**, focus returns to **Get quote** when the server answers or the request fails. If you move to **Find a drink** while waiting, you can keep typing there when the quote arrives.
 
+## When the menu stops replying
+
+If a request is still waiting after ten seconds, the [form](app.tsx)
+asks the browser to stop it and shows **Request timed out. Try again.**
+Choose **Get quote**, **Search** or **Suggest lunch** to try again
+with your entries. The page never retries on its own.
+
+Each form has its own timer. A slow quote leaves the drink search
+and lunch choices alone. If you are still on **Cancel**, focus returns
+to **Get quote**. A late answer cannot replace the result of a retry.
+
+The [browser tests](test.mjs) hold all three requests open and advance
+the clock. A browser can delay timers in a background tab. Stopping the
+request cannot undo a server action. This example only looks up prices
+and menu items.
+
 ## When the menu is busy
 
 If a server asks you to wait nine seconds, the page shows **Menu busy. Try again in 9 seconds.** It keeps your search or quote so you can try it again. The message reports the wait at the time of the reply. The page leaves the buttons available and never resends the request on its own.

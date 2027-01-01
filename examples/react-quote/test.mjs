@@ -95,6 +95,63 @@ async function checkSpecial(page, api) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 }
 
+async function checkTimeouts(browser, origin) {
+  const page = await browser.newPage()
+  await page.clock.install()
+  await page.goto(origin)
+  // Hold all three requests, even after the page asks to stop them.
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.held = []
+    window.fetch = (_, { signal }) => new Promise(resolve => {
+      window.held.push({ signal, resolve })
+      if (window.held.length === 3) window.fetch = original
+    })
+  })
+  const name = page.getByLabel('Sample name')
+  const search = page.getByLabel('Find a drink')
+  const vegetarian = page.getByLabel('Vegetarian')
+  const suggest = page.getByRole('button', { name: 'Suggest lunch' })
+  const get = page.getByRole('button', { name: 'Get quote' })
+  const quote = page.getByRole('status')
+  const drink = page.locator('#search-message')
+  const dish = page.locator('#special-message')
+  await vegetarian.check()
+  await suggest.click()
+  await search.fill('tea')
+  await search.press('Enter')
+  await name.fill('Mia')
+  await name.press('Enter')
+  await quote.filter({ hasText: 'Getting quote' }).waitFor()
+  assert.equal(await page.evaluate(() => window.held.length), 3)
+  await page.clock.fastForward(10_000)
+  for (const result of [quote, drink, dish]) {
+    await result.filter({ hasText: 'Request timed out. Try again.' }).waitFor({ timeout: 3000 })
+  }
+  assert.deepEqual(await page.evaluate(() => window.held.map(r => r.signal.aborted)), [true, true, true])
+  assert.equal(await page.evaluate(() => document.activeElement.textContent), 'Get quote')
+  assert.equal(await name.inputValue(), 'Mia')
+  assert.equal(await search.inputValue(), 'tea')
+  assert.ok(await vegetarian.isChecked())
+
+  await get.press('Enter')
+  await search.press('Enter')
+  await suggest.click()
+  await quote.filter({ hasText: 'Lunch for Mia' }).waitFor()
+  await drink.filter({ hasText: 'Mint tea' }).waitFor()
+  await dish.filter({ hasText: 'Garden pasta' }).waitFor()
+  await page.evaluate(() => {
+    window.held[0].resolve(Response.json({ dish: 'Late' }))
+    window.held[1].resolve(Response.json({ drink: 'Late' }))
+    window.held[2].resolve(Response.json({ quote: { name: 'Late', cents: 1 } }))
+  })
+  await page.clock.fastForward(10_000)
+  assert.match(await quote.textContent(), /Lunch for Mia/)
+  assert.equal(await drink.textContent(), 'Mint tea')
+  assert.equal(await dish.textContent(), 'Garden pasta')
+  await page.close()
+}
+
 test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t => {
   const app = await start()
   t.after(app.close)
@@ -107,6 +164,7 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   })
   t.diagnostic(engine + ' ' + browser.version())
   t.after(() => browser.close())
+  await checkTimeouts(browser, app.origin)
   const page = await browser.newPage({ viewport: { width: 360, height: 760 }, hasTouch: true })
   const errors = []
   const posts = []

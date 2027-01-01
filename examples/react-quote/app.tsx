@@ -24,29 +24,56 @@ function failure(error: unknown, fallback: string) {
   return `Menu busy. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`
 }
 
-// Each form owns its request. An edit invalidates even a reply already in flight.
+const timedOut = 'Request timed out. Try again.'
+
+// Each form owns one request. Stop waiting even if a reader ignores the signal.
+function useMenuRequest() {
+  const active = useRef<AbortController | null>(null)
+  useLayoutEffect(() => () => active.current?.abort(), [])
+
+  function cancel() {
+    active.current?.abort()
+  }
+
+  function start(onTimeout: () => void) {
+    cancel()
+    const controller = new AbortController()
+    active.current = controller
+    const timer = window.setTimeout(() => {
+      if (active.current !== controller) return
+      controller.abort()
+      onTimeout()
+    }, 10_000)
+    function done() {
+      window.clearTimeout(timer)
+      if (active.current === controller) active.current = null
+    }
+    controller.signal.addEventListener('abort', done, { once: true })
+    return { signal: controller.signal, done }
+  }
+
+  return { start, cancel, busy: () => active.current !== null }
+}
+
 function useMenuLookup() {
   const [reply, setReply] = useState('')
-  const active = useRef<AbortController | null>(null)
+  const request = useMenuRequest()
 
   function clear() {
-    active.current?.abort()
-    active.current = null
+    request.cancel()
     setReply('')
   }
 
   async function lookup(read: (signal: AbortSignal) => Promise<string>) {
-    active.current?.abort()
-    const controller = new AbortController()
-    active.current = controller
+    const { signal, done } = request.start(() => setReply(timedOut))
     setReply('Searching…')
     try {
-      const result = await read(controller.signal)
-      if (!controller.signal.aborted) setReply(result)
+      const result = await read(signal)
+      if (!signal.aborted) setReply(result)
     } catch (error) {
-      if (!controller.signal.aborted) setReply(failure(error, 'Menu unavailable. Try again.'))
+      if (!signal.aborted) setReply(failure(error, 'Menu unavailable. Try again.'))
     } finally {
-      if (active.current === controller) active.current = null
+      done()
     }
   }
 
@@ -114,7 +141,7 @@ function FindSpecial() {
 
 function Lunch() {
   const [state, setState] = useState<State>({ status: 'idle' })
-  const active = useRef<AbortController | null>(null)
+  const quote = useMenuRequest()
   const getButton = useRef<HTMLButtonElement>(null)
   const cancelButton = useRef<HTMLButtonElement>(null)
   const moveFocus = useRef(false)
@@ -135,14 +162,13 @@ function Lunch() {
   }
 
   function cancel() {
-    active.current?.abort()
-    active.current = null
+    quote.cancel()
     finish({ status: 'cancelled' })
   }
 
   async function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (active.current) return
+    if (quote.busy()) return
     const data = new FormData(event.currentTarget)
     const guests = Number(data.get('guests'))
     const extra = Number(data.get('extra'))
@@ -159,19 +185,18 @@ function Lunch() {
       query: { extra },
       body: name ? { guests, note: name } : { guests },
     }
-    const controller = new AbortController()
-    active.current = controller
+    const { signal, done } = quote.start(() => finish({ status: 'error', message: timedOut }))
     moveFocus.current = event.currentTarget.contains(document.activeElement)
     setState({ status: 'pending' })
     try {
-      const result = await call('quote', request, controller.signal)
-      if (!controller.signal.aborted) finish({ status: 'ready', result })
+      const result = await call('quote', request, signal)
+      if (!signal.aborted) finish({ status: 'ready', result })
     } catch (error) {
-      if (!controller.signal.aborted) {
+      if (!signal.aborted) {
         finish({ status: 'error', message: failure(error, 'Quote unavailable. Try again.') })
       }
     } finally {
-      if (active.current === controller) active.current = null
+      done()
     }
   }
 
