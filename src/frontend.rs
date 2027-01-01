@@ -1984,7 +1984,7 @@ impl<'a> Parser<'a> {
                                 .iter()
                                 .all(|p| p.callback.is_none() && scalar_type(&p.ty))
                             && returned_function.is_none()
-                            && scalar_or_list(&ty))
+                            && self.trait_result(&ty))
                         .then(|| {
                             (
                                 params.iter().map(Parameter::label).collect(),

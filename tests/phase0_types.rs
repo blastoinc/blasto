@@ -1913,6 +1913,48 @@ function words(): string[] {
 }
 
 #[test]
+fn trait_methods_distinguish_a_free_quote_from_no_quote_and_an_error() {
+    let source = include_str!("../examples/shipping-quote.blasto");
+    prints(
+        source,
+        &[],
+        &["Free", "450 cents", "Pickup only", "Add a box"],
+    );
+    tests_pass(source, 5);
+    main_prints(
+        r#"trait Stock { locate(index: u32): Option<string>; }
+interface Shelf implements Stock { name: string; }
+function Shelf.locate(s: Shelf, i: u32): Option<string> {
+    return i === 0 ? Option.Some(s.name) : Option.None;
+}
+function label<T extends Stock>(s: T, i: u32): string {
+    return match (s.locate(i)) {
+        Option.Some(name) => name,
+        Option.None => "Empty",
+    };
+}"#,
+        r#"const shelf: Shelf = { name: "Tea" };
+    console.log(label(shelf, 0));
+    console.log(label(shelf, 1));"#,
+        &["Tea", "Empty"],
+    );
+}
+
+#[test]
+fn trait_outcomes_check_each_type_before_a_call() {
+    for ty in ["Option<u32>", "Result<u8, string>", "Result<u32, boolean>"] {
+        rejected(
+            &format!("trait Rate {{ quote(): Result<u32, string>; }}\ninterface Van implements Rate {{ fee: u32; }}\nfunction Van.quote(v: Van): {ty} {{ return v.fee; }}\nfunction main(): void {{}}"),
+            2, "parse", "function Van.quote(item: Van): Result<u32, string>",
+        );
+    }
+    rejected(
+        "trait Rate { quote(): Option<u32>; }\ninterface Option<T> { value: T; }\nfunction main(): void {}",
+        1, "parse", "a trait method must return",
+    );
+}
+
+#[test]
 fn trait_methods_return_independent_lists() {
     let source = include_str!("../examples/parcel-fees.blasto");
     prints(source, &[], &["[50]", "[40,60]"]);

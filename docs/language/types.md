@@ -697,7 +697,7 @@ The trait names a calculation. Each interface chooses it with `implements Shippi
 
 In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. A local variable with the same name hides the parameter. In that scope, a call such as `item.quote()` refers to the ordinary namespaced helper. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
 
-Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name. Return an integer, string, boolean, float or a list of one of those types. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
+Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name. Return an integer, string, boolean, float, a list of one of those types or a built-in `Option<T>` or `Result<T, E>`. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
 
 ### Pass the number of boxes
 
@@ -738,6 +738,23 @@ Two parcels weigh 2 and 3 kilograms. Pickup costs 50 cents once for the whole or
 ```
 
 In `fees(weights: u32[]): u32[];`, the first pair of brackets marks the weights as a list. The second marks the result as a list of charges. Both implementations return an empty list for an empty order. Inside the generic helper, write `const charges = method.fees(weights);` and then `charges.push(10);` to add 10 cents to one receipt. Other receipts and the original weights stay the same. Keep the same item type and brackets on the trait and its implementations. Nested lists are unsupported.
+
+### Tell free shipping from a missing quote
+
+Pickup is free. Delivery costs 150 cents per box for up to three boxes. A larger order needs pickup. An empty order needs a box before either method can give a quote.
+
+After 0.8.0, use a source build to run [the shipping example](../../examples/shipping-quote.blasto) with `target/release/blasto run examples/shipping-quote.blasto`. It prints the answers for pickup, delivery of three boxes, delivery of four boxes and an empty order.
+
+```output
+Free
+450 cents
+Pickup only
+Add a box
+```
+
+Use `Option<u32>` when a quote can be missing. `Option.Some(0)` means free and `Option.None` means unavailable. Use `Result<u32, string>` when a quote can fail with a reason. This example needs both, so the trait declares `quote(boxes: u32): Result<Option<u32>, string>;`. Both implementations use exactly that result type. The helper matches the [nested reply](#read-a-choice-inside-another-choice) from `item.quote(boxes)` directly.
+
+Keep method inputs to scalars and lists of scalars. Use the built-in choices for results. A type you declare with the same name takes precedence and cannot serve as the outer choice here.
 
 A Worker route handler can use these types when declared without `export`. That controls code visibility only. Anyone who can reach the route can still call it. Browser builds require an exported entry point, and exported helpers cannot use these private types.
 
