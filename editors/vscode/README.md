@@ -55,6 +55,8 @@ In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup i
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
 
+In [the tea orders](../../examples/tea-orders.blasto), put the cursor just after the dot in `orders.set("Tea", 2)`. Choose `set` to replace just the method name. Hover over `entries` to see the key and value types in the loop. The [editor guide](../../docs/language/cli.md#see-errors-as-you-type) explains which maps have suggestions.
+
 In [the packing list](../../examples/pack-a-bag.blasto), request completions just after `bag.` in `bag.isDisjointFrom(skip)`. Hover over `isDisjointFrom` to see why the bag must have nothing in common with the list of items to leave out. A function input offers only the Set operations that leave it unchanged.
 
 ## Find calls and rename a helper or a variable

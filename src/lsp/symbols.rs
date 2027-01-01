@@ -568,16 +568,16 @@ pub(super) fn request(
     let decls = declarations(source, &words);
     let imports = frontend::imports(source).unwrap_or_default();
     let dot = members::after_dot(source, &words, offset);
-    let set = dot.as_ref().and_then(|(receiver, path, span)| {
+    let collection = dot.as_ref().and_then(|(receiver, path, span)| {
         if path.contains('.') {
             return None;
         }
-        let binding = fields::set_binding(&words, *receiver, &decls, &imports)?;
-        Some(members::set_members(&binding, span))
+        let binding = fields::collection(&words, *receiver, &decls, &imports)?;
+        Some(members::collection_members(&binding, span))
     });
     // Catalog labels such as Map.get describe instance methods. A Set
     // named Map must not inherit them. Keep real namespaces like Math.
-    let show_catalog = set.is_none()
+    let show_catalog = collection.is_none()
         || dot
             .as_ref()
             .is_some_and(|(_, path, _)| crate::builtins::is_namespace(path));
@@ -602,9 +602,9 @@ pub(super) fn request(
                 return record.resolve(token_name, token_span, hovering);
             }
         }
-        // A qualified helper overrides a Set call. A plain helper called
-        // has or size does not describe the member of a Set.
-        if let Some(members) = &set {
+        // A qualified helper overrides a collection call. A plain helper called
+        // has or size does not describe the member of a collection.
+        if let Some(members) = &collection {
             let call = fields::call_parenthesis(&words[index..]).is_some();
             let helper = decls.iter().any(|d| d.name.text == name)
                 || imports.iter().any(|i| i.names.iter().any(|n| n == name));
@@ -709,7 +709,7 @@ pub(super) fn request(
         items.push(json!({"label":"process.stdout.write","kind":3,"detail":"process.stdout.write(text: string): void"}));
         if let Some((_, name, span)) = dot {
             members::complete(name, &span, uri, documents, &decls, &imports, &mut items);
-            if let Some(members) = set {
+            if let Some(members) = collection {
                 for member in members {
                     if !items
                         .iter()

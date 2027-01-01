@@ -137,8 +137,26 @@ pub(super) fn complete(
 }
 
 // Present the catalog as calls on this value. The first catalog input is
-// the receiver. Only a local Set can be changed by the current function.
-pub(super) fn set_members(set: &super::fields::Binding<'_>, span: &Value) -> Vec<Value> {
+// the receiver. Only local collections can be changed by this function.
+pub(super) fn collection_members(
+    binding: &super::fields::Collection<'_>,
+    span: &Value,
+) -> Vec<Value> {
+    let prefix = if binding.key.is_some() {
+        "Map."
+    } else {
+        "Set."
+    };
+    // Substitute an entire catalog type at once. A record name may itself
+    // contain K, V or T.
+    let concrete = |ty: &str| match ty {
+        "K" => binding.key.unwrap_or("K").to_owned(),
+        "K[]" => format!("{}[]", binding.key.unwrap_or("K")),
+        "V" | "T" => binding.item.to_owned(),
+        "V[]" | "T[]" => format!("{}[]", binding.item),
+        "Set<T>" => format!("Set<{}>", binding.item),
+        _ => ty.to_owned(),
+    };
     let mut items = Vec::new();
     let mut add = |name: &str, detail: String, doc: &str, kind: u8| {
         items.push(
@@ -147,10 +165,10 @@ pub(super) fn set_members(set: &super::fields::Binding<'_>, span: &Value) -> Vec
         );
     };
     for entry in super::builtins() {
-        let Some(name) = super::field(entry, "name").strip_prefix("Set.") else {
+        let Some(name) = super::field(entry, "name").strip_prefix(prefix) else {
             continue;
         };
-        if set.parameter && matches!(name, "add" | "delete") {
+        if binding.parameter && matches!(name, "add" | "set" | "delete") {
             continue;
         }
         let doc = super::field(entry, "description");
@@ -166,13 +184,21 @@ pub(super) fn set_members(set: &super::fields::Binding<'_>, span: &Value) -> Vec
             .iter()
             .skip(1)
             .filter_map(Value::as_str)
+            .map(concrete)
             .collect::<Vec<_>>()
-            .join(", ")
-            .replace('T', set.ty);
-        let result = super::field(entry, "result").replace('T', set.ty);
+            .join(", ");
+        let result = concrete(super::field(entry, "result"));
         add(name, format!("{name}({args}): {result}"), doc, 2);
     }
-    if !set.parameter {
+    if let Some(key) = binding.key {
+        add(
+            "entries",
+            format!("entries() for pairs of {key} and {}", binding.item),
+            "Use for (const [key, value] of orders.entries()) to visit pairs in sorted key order. Use your map name in place of orders.",
+            2,
+        );
+    }
+    if !binding.parameter {
         add(
             "clear",
             "clear(): void".into(),

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Look up a map operation in the editor
+
+In [the tea orders](examples/tea-orders.blasto), the editor used to leave `orders.` empty. It now offers ten choices, including `set(string, u32): void`. A function can read a map input, so it gets seven choices. The [language server](src/lsp/symbols/members.rs) takes the signatures from the compiler catalog. It adds help for `length`, the `entries()` loop and the `clear()` statement.
+
+All 37 uses of the suggested operations compiled. The server replaced just the member name in 171 unsaved edits and returned help for 30 completed names. The [tests](tests/lsp.rs) use the editor protocol over pipes. Check VS Code and Cursor separately. The lookup covers simple key and value types. It skips nested types and chained calls.
+
 ## Make one label per name
 
 The [guest list](examples/guest-list.blasto) turns Mia, Jo and Mia into `Jo, Mia`. The compiler used to accept `keys()` only on maps. Each set value is its own key, so the [set implementation](src/types/collections.rs.template) uses the same sorted copy for `keys()` and `values()`. Editing the copy leaves the set unchanged. Clearing the set leaves the labels in place.
