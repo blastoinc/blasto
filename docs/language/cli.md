@@ -225,7 +225,7 @@ The extension watches `.blasto` files in the workspace. When another tool create
 
 Try this with `subtotal(` in [the market](../../examples/market/main.blasto) too. The hint shows `order: Order` from [the price helper](../../examples/market/prices.blasto). Changes in the open helper take effect before you save. The server uses cached packages only.
 
-Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types. It skips dotted calls, library built-ins, local callbacks and ambiguous names.
+Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types and keeps `async` on an asynchronous helper. It skips dotted calls, library built-ins, local callbacks and ambiguous names.
 
 ### Complete a name
 

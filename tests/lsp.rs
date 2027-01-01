@@ -6307,3 +6307,41 @@ function main(): void {
     }
     assert_eq!(hint(&mut server, uri, text, "rate(2")["activeParameter"], 0);
 }
+
+#[test]
+fn signature_help_recognizes_exported_async_helpers_only() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///C:/shop/main.blasto";
+    let lib = "file:///C:/shop/count.blasto";
+    let source = r#"/// Add one.
+export async function next(n: u8): Promise<u8> { return n + 1; }
+async function hidden(n: u8): Promise<u8> { return n; }"#;
+    open_program(&mut server, lib, source);
+    let text = r#"import { next } from "./count.blasto";
+async function main(): Promise<void> {
+    console.log(await next(2));
+}"#;
+    open_program(&mut server, uri, text);
+    let result = hint(&mut server, uri, text, "await next(");
+    assert_eq!(
+        result["signatures"][0]["label"],
+        "async function next(n: u8): Promise<u8>"
+    );
+    assert_eq!(result["signatures"][0]["parameters"][0]["label"], "n: u8");
+    let hover = server.request(4, "textDocument/hover", on(uri, text, "next(2"));
+    assert!(hover["contents"]["value"]
+        .as_str()
+        .unwrap()
+        .ends_with("Add one."));
+    let private = text.replace("next", "hidden");
+    server.diagnostics(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":uri,"version":2},
+        "contentChanges":[{"text":private}]}),
+    );
+    assert_eq!(
+        hint(&mut server, uri, &private, "await hidden("),
+        Value::Null
+    );
+}

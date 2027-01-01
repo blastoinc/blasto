@@ -6,7 +6,7 @@ The website source left this repository. Specs that remain here live under `spec
 
 In the [bakery](examples/jobs/bakery.blasto), the editor used to answer a request for parameter hints with `Method not found`. The [server](src/lsp/symbols/signatures.rs) now shows `due: u64` inside `extend(job, now)` and returns to `job: Job` in `replace` after the inner call closes.
 
-The [editor tests](tests/lsp.rs) check a partly written call, an unsaved import, emoji before the cursor and commas inside types and expressions. The [guide](docs/language/cli.md#see-the-next-input) covers local helpers and named Blasto imports. The [VS Code test](tests/vscode-host.cjs) also checks four positions in the bakery and the imported price helper in the market. The editor still skips methods and cannot infer the concrete type of a generic input here.
+The [editor tests](tests/lsp.rs) check a partly written call, an unsaved import, emoji before the cursor and commas inside types and expressions. Review caught a missing hint for an exported async helper. The shared declaration lookup now includes the modifier and keeps private helpers out of other files. The [guide](docs/language/cli.md#see-the-next-input) covers local helpers and named Blasto imports. The [VS Code test](tests/vscode-host.cjs) also checks four positions in the bakery and the imported price helper in the market. The editor still skips methods and cannot infer the concrete type of a generic input here.
 
 ## Postpone a bakery order
 
