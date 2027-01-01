@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Search a drink menu on the device
+
+The [menu rule](examples/menu-search.blasto) already ran in Wasm, but connecting a search box raised a type error. The [drink finder](tools/browser-dom/README.md#find-a-drink) now shows Café latte for café. Clearing the field passes an empty string. Pressing Enter keeps the result on screen. The menu still limits the search to 60 UTF-8 bytes.
+
+The [browser checks](tools/browser-dom/test.mjs) cover reset, a missing Wasm file, the byte limit and invalid contact details. Search, email, URL and telephone inputs each need a matching binding. In each of Chromium, Firefox and WebKit, all 1,920 reads agreed with that browser’s value and validity. Firefox accepted a sample accented email domain that the other two rejected. Check contact details again on the server.
+
 ## Reduce a Vite download
 
 On Linux with Rust 1.88, the [tour price](tools/browser-size/example/tour.blasto) alone took 80,459 bytes. The [Vite option](tools/vite-plugin/README.md#reduce-the-wasm-download) brought it to 65,527 bytes. Gzip estimates fell from 32,914 to 27,238 bytes. Vite 7 and 8 gave the same results for all 256 inputs and both rejected 256 as out of range.

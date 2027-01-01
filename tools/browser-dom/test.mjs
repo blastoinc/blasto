@@ -4,7 +4,7 @@ import { once } from 'node:events'
 import { copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import test from 'node:test'
 import { chromium, firefox, webkit } from 'playwright'
 
@@ -13,38 +13,35 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const compiler = process.env.BLASTO || 'blasto'
   execFileSync(compiler, ['test', 'example/booking.blasto'], { stdio: 'inherit' })
-  execFileSync(compiler, ['build', 'example/booking.blasto', '--emit=browser', '--release',
-    '--function', 'booking', '--function', 'itinerary', '--function', 'meet',
-    '--function', 'picnic', '--function', 'nextTicket', '--function', 'gate', '-o', join(dir, 'kit')], { stdio: 'inherit' })
-  for (const file of ['index.mjs', 'index.d.mts', 'typecheck.mts']) {
-    copyFileSync(file, join(dir, file))
+  const files = new Map()
+  const scripts = new Map()
+  // Each page imports its own generated kit and checks against its declarations.
+  function addPage(path, html, script, source, names) {
+    const folder = join(dir, path)
+    const kit = join(folder, 'kit')
+    execFileSync(compiler, ['build', source, '--emit=browser', '--release',
+      ...names.flatMap(name => ['--function', name]), '-o', kit], { stdio: 'inherit' })
+    copyFileSync('index.d.mts', join(folder, 'index.d.mts'))
+    const entry = basename(script, '.mts')
+    copyFileSync(script, join(folder, entry + '.mts'))
+    scripts.set(path + entry + '.mjs', join(folder, entry))
+    files.set(path, readFileSync(html))
+    files.set(path + 'index.mjs', readFileSync('index.mjs'))
+    files.set(path + 'kit/blasto.mjs', readFileSync(join(kit, 'blasto.mjs')))
+    files.set(path + 'kit/program.wasm', readFileSync(join(kit, 'program.wasm')))
   }
-  copyFileSync('example/main.mts', join(dir, 'main.mts'))
+  const calendar = '../../examples/calendar-money/form'
+  addPage('/', 'example/index.html', 'example/main.mts', 'example/booking.blasto',
+    ['booking', 'itinerary', 'meet', 'picnic', 'nextTicket', 'gate'])
+  addPage('/shop/', calendar + '.html', calendar + '.mts', calendar + '.blasto', ['pickupTime', 'orderBy'])
+  addPage('/drinks/', 'example/search.html', 'example/search.mts', '../../examples/menu-search.blasto', ['search'])
+  copyFileSync('typecheck.mts', join(dir, 'typecheck.mts'))
   execFileSync(process.execPath, [
     'node_modules/typescript/bin/tsc', '--strict', '--target', 'es2022', '--module', 'nodenext',
-    join(dir, 'main.mts'), join(dir, 'typecheck.mts'),
+    join(dir, 'typecheck.mts'), ...Array.from(scripts.values(), entry => entry + '.mts'),
   ], { stdio: 'inherit' })
+  for (const [path, entry] of scripts) files.set(path, readFileSync(entry + '.mjs'))
 
-  const files = new Map([['/', readFileSync('example/index.html')]])
-  for (const file of ['index.mjs', 'main.mjs', 'kit/blasto.mjs', 'kit/program.wasm']) {
-    files.set('/' + file, readFileSync(join(dir, file)))
-  }
-  // Build the pickup page against its own generated declarations.
-  const shop = join(dir, 'shop')
-  const calendar = '../../examples/calendar-money'
-  execFileSync(compiler, ['build', calendar + '/form.blasto', '--emit=browser', '--release',
-    '--function', 'pickupTime', '--function', 'orderBy', '-o', join(shop, 'kit')], { stdio: 'inherit' })
-  copyFileSync(calendar + '/form.mts', join(shop, 'form.mts'))
-  copyFileSync('index.d.mts', join(shop, 'index.d.mts'))
-  execFileSync(process.execPath, [
-    'node_modules/typescript/bin/tsc', '--strict', '--target', 'es2022', '--module', 'nodenext',
-    join(shop, 'form.mts'),
-  ], { stdio: 'inherit' })
-  files.set('/shop/', readFileSync(calendar + '/form.html'))
-  files.set('/shop/index.mjs', files.get('/index.mjs'))
-  for (const file of ['form.mjs', 'kit/blasto.mjs', 'kit/program.wasm']) {
-    files.set('/shop/' + file, readFileSync(join(shop, file)))
-  }
   const server = createServer(({ url }, response) => {
     if (!files.has(url)) return response.writeHead(404).end()
     const type = url.endsWith('/') ? 'text/html' : url.endsWith('.wasm') ? 'application/wasm' : 'text/javascript'
@@ -73,6 +70,59 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   }
 
   const origin = 'http://127.0.0.1:' + server.address().port
+  await page.goto(origin + '/drinks/')
+  const search = page.getByRole('searchbox', { name: 'Drink name' })
+  const drink = page.locator('#drink')
+  await drink.filter({ hasText: 'Mint tea' }).waitFor()
+  await search.fill(' café ')
+  await search.press('Enter')
+  assert.equal(await drink.textContent(), 'Café latte')
+  await search.fill('')
+  assert.equal(await drink.textContent(), 'Enter a name')
+  await search.fill('é'.repeat(30))
+  assert.equal(await drink.textContent(), 'No match')
+  await search.fill('é'.repeat(30) + 'a')
+  assert.equal(await drink.textContent(), 'Enter up to 60 UTF-8 bytes.')
+  await page.getByRole('button', { name: 'Start over' }).click()
+  await drink.filter({ hasText: 'Mint tea' }).waitFor()
+  assert.equal(await search.inputValue(), 'tea')
+
+  const readings = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const field = document.createElement('input')
+    const output = document.createElement('output')
+    field.id = 'contact'
+    output.id = 'value'
+    document.body.append(field, output)
+    const results = []
+    for (const [kind, value, bad] of [
+      ['search', '  TeA  ', ''],
+      ['email', '  guest@example.test  ', 'guest'],
+      ['url', ' https://example.test/ ', 'example'],
+      ['tel', '+01 234', 'abc'],
+    ]) {
+      field.type = kind
+      field.required = true
+      if (kind === 'tel') field.pattern = '[+0-9 ]+'
+      field.value = value
+      let calls = 0
+      const binding = bindOutput({
+        calculate: text => { calls++; return text },
+        inputs: [{ kind, id: field.id }], output: output.id, invalid: 'Invalid',
+      })
+      results.push(output.value)
+      field.value = bad
+      field.dispatchEvent(new Event('input'))
+      results.push(output.value, calls)
+      binding.dispose()
+    }
+    return results
+  })
+  assert.deepEqual(readings, [
+    '  TeA  ', 'Invalid', 1, 'guest@example.test', 'Invalid', 1,
+    'https://example.test/', 'Invalid', 1, '+01 234', 'Invalid', 1,
+  ])
+
   await page.goto(origin + '/shop/')
   const pickup = page.locator('#pickup')
   const due = page.getByLabel('Desired pickup')
@@ -653,6 +703,10 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
       { inputs: [{ kind: 'select', id: 'stops' }] },
       { inputs: [{ kind: 'checked', id: 'guests' }] },
       { inputs: [{ kind: 'bigint', id: 'guests' }] },
+      { inputs: [{ kind: 'search', id: 'name' }] },
+      { inputs: [{ kind: 'email', id: 'name' }] },
+      { inputs: [{ kind: 'url', id: 'name' }] },
+      { inputs: [{ kind: 'tel', id: 'name' }] },
       { inputs: [{ kind: 'date', id: 'name' }] },
       { inputs: [{ kind: 'time', id: 'day' }] },
       { inputs: [{ kind: 'datetime-local', id: 'day' }] },
@@ -673,7 +727,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
   assert.deepEqual(checks, [
     'Loading…', 'Rome', '<invalid>', 0, 'Closed', 4,
-    ...Array(14).fill('TypeError'),
+    ...Array(18).fill('TypeError'),
   ])
   await page.route('**/*.wasm', route => route.abort())
   await page.reload()
@@ -689,5 +743,7 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   await page.getByRole('button', { name: 'Start over' }).click()
   assert.equal(await pickup.textContent(), 'Could not load pickup times.')
   assert.equal(await deadline.textContent(), 'Could not load order times.')
+  await page.goto(origin + '/drinks/')
+  await drink.filter({ hasText: 'Could not load the menu.' }).waitFor()
   assert.deepEqual(errors, [])
 })

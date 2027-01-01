@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find a drink</title>
+<main>
+  <h1>Find a drink</h1>
+  <p>Try tea or café. The search runs on this device.</p>
+  <form role="search">
+    <label>Drink name <input id="term" type="search" value="tea"></label>
+    <button type="reset">Start over</button>
+  </form>
+  <p><output id="drink" for="term">Loading…</output></p>
+</main>
+<script type="module" src="./search.mjs"></script>
+</html>
