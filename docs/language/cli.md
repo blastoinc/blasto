@@ -212,6 +212,23 @@ The extension watches `.blasto` files in the workspace. When another tool create
 
 **Source preview after 0.8.0.** Open [the market prices](../../examples/market/prices.blasto) and choose **Go to Symbol in Editor**. Pick `subtotal` to jump straight to the calculation. The outline lists top-level functions, interfaces, traits, enums and record unions in the current file. It follows unsaved changes and supports files up to 1 MiB. Finish a missing closing brace if a later helper is absent.
 
+### See the next input
+
+**Source preview after 0.8.0.** In [the bakery](../../examples/jobs/bakery.blasto), find `replace(saved, extend(job, now))`. Ask for [parameter hints](../../editors/vscode/README.md#see-the-next-input) just after each of these pieces.
+
+| Cursor after | Expected input |
+| --- | --- |
+| `replace(` | `saved: string` |
+| `replace(saved,` | `job: Job` |
+| `extend(job,` | `due: u64` |
+| `extend(job, now)` | `job: Job` |
+
+Try this with `subtotal(` in [the market](../../examples/market/main.blasto) too. The hint shows `order: Order` from [the price helper](../../examples/market/prices.blasto). Changes in the open helper take effect before you save. The server uses cached packages only.
+
+Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types and keeps `async` on an asynchronous helper. It skips dotted calls, library built-ins, local callbacks and ambiguous names.
+
+### Complete a name
+
 **Source preview after 0.8.0.** In [the ticket example](../../examples/match-guards.blasto), place the cursor just after the dot in `Ticket.Group(5)` and request completions. Choose `Group` or `Cancelled`. The edit replaces the member name alone. Check any arguments after choosing a different variant.
 
 - Type a dot after a namespace such as `Math` or `cart` to see its available helpers. Try `Option.` and `Result.` for their cases. Enums and record unions can come from the current file or a named import. The server reads unsaved text first and uses only pinned, cached packages for completions.

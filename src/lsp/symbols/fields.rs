@@ -131,18 +131,27 @@ fn record_type<'a>(words: &[Token<'a>], start: usize, source: Source) -> Option<
     }
 }
 
-// A call can supply a type even if the user is still writing the body.
-// Only use a unique, non-generic helper declared in this file.
-fn helper_result<'a>(
-    decls: &[Declaration<'a>],
-    name: &str,
-    source: Source,
-    prior: &[Token<'_>],
-    inputs: &[&str],
-) -> Option<&'a str> {
-    // Check the scope at the call, before a saved result or match arm
-    // can bind a new name. A callback input or local can hide the helper.
-    let body = prior.iter().position(|w| w.text == "{")?;
+// Only the outer inputs bind names. Labels inside callback types stay local to the type.
+pub(super) fn parameter_names(header: &[Token<'_>]) -> Option<Vec<usize>> {
+    let mut names = Vec::new();
+    let mut depth = 0usize;
+    for (i, token) in header.iter().enumerate() {
+        match token.text {
+            "(" => depth += 1,
+            ")" => {
+                depth = depth.checked_sub(1)?;
+                if depth == 0 {
+                    break;
+                }
+            }
+            _ if depth == 1 && header.get(i + 1).is_some_and(|w| w.text == ":") => names.push(i),
+            _ => {}
+        }
+    }
+    Some(names)
+}
+
+pub(super) fn helper_hidden(prior: &[Token<'_>], body: usize, name: &str) -> bool {
     let hidden = |i: usize| {
         if prior[i].text != name {
             return false;
@@ -155,7 +164,22 @@ fn helper_result<'a>(
         }
         boundary(&prior[i..], &[]).is_none()
     };
-    if inputs.contains(&name) || (body + 1..prior.len()).any(hidden) {
+    (body + 1..prior.len()).any(hidden)
+}
+
+// A call can supply a type even if the user is still writing the body.
+// Only use a unique, non-generic helper declared in this file.
+fn helper_result<'a>(
+    decls: &[Declaration<'a>],
+    name: &str,
+    source: Source,
+    prior: &[Token<'_>],
+    inputs: &[&str],
+) -> Option<&'a str> {
+    // Check the scope at the call, before a saved result or match arm
+    // can bind a new name. A callback input or local can hide the helper.
+    let body = prior.iter().position(|w| w.text == "{")?;
+    if inputs.contains(&name) || helper_hidden(prior, body, name) {
         return None;
     }
     let mut matches = decls.iter().filter(|d| d.name.text == name);
@@ -316,7 +340,6 @@ fn lookup<'a>(
     let function = &prior[start..];
     let body = function.iter().position(|w| w.text == "{")?;
     let open = function.iter().position(|w| w.text == "(")?;
-    let mut parameters = 0usize;
     let mut ty = None;
     let at = |i: usize| function.get(i).map_or("", |t| t.text);
     let dotted = |name, method| {
@@ -334,23 +357,10 @@ fn lookup<'a>(
         (at(i + 1) == ":" && ends.contains(&at(end))).then_some(ty)
     };
     let mut inputs = Vec::new();
-    for i in 0..body {
-        match at(i) {
-            "(" => parameters += 1,
-            ")" => {
-                parameters = parameters.checked_sub(1)?;
-                if parameters == 0 {
-                    break;
-                }
-            }
-            word if parameters == 1 && at(i + 1) == ":" => {
-                // A label inside a callback type does not bind a local.
-                inputs.push(word);
-                if word == name {
-                    ty = annotated(i, &[",", ")"]);
-                }
-            }
-            _ => {}
+    for i in parameter_names(&function[..body])? {
+        inputs.push(at(i));
+        if at(i) == name {
+            ty = annotated(i, &[",", ")"]);
         }
     }
     let local = |i: usize, end: &str| {
@@ -815,7 +825,7 @@ pub(super) fn call_parenthesis(words: &[Token<'_>]) -> Option<usize> {
 // These slices stop at the receiver. A closing delimiter at depth zero
 // ends the containing group. Only a top-level comma or semicolon ends
 // an expression, so tax(1, order.units) stays inside its callback.
-fn boundary(words: &[Token<'_>], separators: &[&str]) -> Option<usize> {
+pub(super) fn boundary(words: &[Token<'_>], separators: &[&str]) -> Option<usize> {
     let mut depth = 0usize;
     let mut skip_to = 0;
     for (i, token) in words.iter().enumerate() {

@@ -1,6 +1,7 @@
 //! Editor lookups also need to work with a half-written declaration or import.
 mod fields;
 mod members;
+mod signatures;
 pub(super) use fields::field_spelling;
 
 use super::{file_path, file_uri, range};
@@ -292,12 +293,10 @@ fn declarations<'a>(source: &'a str, words: &[Token<'a>]) -> Vec<Declaration<'a>
         let Some(name) = qualified_name(source, words, i + 1) else {
             continue;
         };
-        let exported = i > 0 && words[i - 1].text == "export";
-        let start = if exported {
-            words[i - 1].start
-        } else {
-            token.start
-        };
+        // Keep async in the signature and include export in the declaration range.
+        let first = i - usize::from(kind == 3 && i > 0 && words[i - 1].text == "async");
+        let exported = first > 0 && words[first - 1].text == "export";
+        let start = words[first - usize::from(exported)].start;
         let mut end = name.end();
         for part in &words[i + 2..] {
             if matches!(part.text, "function" | "interface" | "enum")
@@ -314,7 +313,7 @@ fn declarations<'a>(source: &'a str, words: &[Token<'a>]) -> Vec<Declaration<'a>
             name,
             kind,
             start,
-            signature: source[token.start..end].trim(),
+            signature: source[words[first].start..end].trim(),
             exported,
         });
     }
@@ -331,13 +330,7 @@ pub(super) fn outline(uri: &str, source: &str, hierarchical: bool) -> Value {
     let decls: Vec<_> = declarations(source, &words)
         .into_iter()
         .map(|decl| {
-            let mut start = words.partition_point(|w| w.start < decl.start);
-            if start > 0 && words[start - 1].text == "async" {
-                start -= 1;
-                if start > 0 && words[start - 1].text == "export" {
-                    start -= 1;
-                }
-            }
+            let start = words.partition_point(|w| w.start < decl.start);
             (decl, start)
         })
         .collect();
@@ -466,6 +459,9 @@ pub(super) fn request(
     offset: usize,
     documents: &HashMap<String, String>,
 ) -> Value {
+    if method == "textDocument/signatureHelp" {
+        return signatures::help(uri, source, offset, documents).unwrap_or_default();
+    }
     let words = tokenize(source, true);
     let completing = method == "textDocument/completion";
     let hovering = method == "textDocument/hover";
