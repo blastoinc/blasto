@@ -1,0 +1,22 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "mobile-price",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Check the native price library before adding it to a mobile app.",
+  "runtime": ["Python packaging script", "Blasto native libraries"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Keep the same price function and ABI version 1 header across targets."]
+  },
+  "invariants": [
+    { "id": "apple-members", "rule": "On Linux and during iOS packaging, inspect every object in each thin Apple archive. Ignore the archive symbol index. Reject empty archives, skipped members and objects with a different CPU or platform.", "severity": "must" },
+    { "id": "apple-platform", "rule": "Require one platform marker per object. Allow the older iPhone OS command for an arm64 device or an Intel simulator. Require an explicit iOS Simulator platform for an arm64 simulator.", "severity": "must" },
+    { "id": "apple-package", "rule": "Check all three archives before combining the arm64 and x86-64 simulator builds. Keep the arm64 device build separate. Leave no output package on an input platform failure.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}

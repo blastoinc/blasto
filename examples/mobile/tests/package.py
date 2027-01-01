@@ -26,6 +26,17 @@ Displaying notes found in: .note.android.ident
 """
 
 
+def apple_object(cpu, commands):
+    return ("Mach header\n      magic cputype cpusubtype caps filetype ncmds sizeofcmds flags\n"
+            f"MH_MAGIC_64 {cpu} ALL 0x00 OBJECT 4 512 SUBSECTIONS_VIA_SYMBOLS\n"
+            f"Load command 1\n      cmd {commands}\n")
+
+
+DEVICE = apple_object("ARM64", "LC_VERSION_MIN_IPHONEOS")
+SIMULATOR = apple_object("ARM64", "LC_BUILD_VERSION\n  platform iossimulator")
+INTEL = apple_object("X86_64", "LC_VERSION_MIN_IPHONEOS")
+
+
 def elf(machine):
     return struct.pack("<6s10xHH", b"\x7fELF\x02\x01", 3, machine)
 
@@ -37,6 +48,9 @@ class Packages(unittest.TestCase):
         self.root = Path(temp.name)
         self.seen = []
         self.report = REPORT
+        self.objects = {"aarch64-apple-ios": DEVICE, "aarch64-apple-ios-sim": SIMULATOR,
+                        "x86_64-apple-ios": INTEL}
+        self.extra_member = ""
         self.jni = b"fixture jar"
 
     def compile(self, *args):
@@ -101,9 +115,16 @@ class Packages(unittest.TestCase):
         if args[0] == self.root / "llvm-readelf":
             self.assertIn("--section-headers", args)
             return self.report
+        if args[0] == "ar":
+            self.assertEqual(args[1], "t")
+            count = self.objects[args[-1].parent.name].count("Mach header")
+            return "__.SYMDEF SORTED\n" + "price.o\n" * count + self.extra_member
         self.assertEqual(args[0], "xcrun")
         if args[1] == "lipo":
             return "x86_64" if args[-1].parent.name.startswith("x86_64") else "arm64"
+        if args[1] == "objdump":
+            self.assertEqual(args[2:-1], ("--macho", "--private-headers"))
+            return self.objects[args[-1].parent.name]
         self.assertEqual(args[1], "nm")
         return "_blasto_v1_u32_u8_to_u32_price\n"
 
@@ -175,6 +196,37 @@ class Packages(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "architectures"):
             MODULE["check_xcframework"](output, device / "libBlastoPrice.a",
                                         simulator / "libBlastoPrice.a", device / "Headers")
+
+    def test_wrong_apple_objects_stop_packaging(self):
+        for triple, report in [
+            ("aarch64-apple-ios", SIMULATOR),
+            ("aarch64-apple-ios", DEVICE.replace("IPHONEOS", "MACOSX")),
+            ("aarch64-apple-ios", DEVICE + SIMULATOR),
+            ("aarch64-apple-ios-sim", DEVICE),
+            ("aarch64-apple-ios-sim", DEVICE + SIMULATOR),
+            ("aarch64-apple-ios-sim", SIMULATOR + apple_object("ARM64", "LC_SYMTAB")),
+            ("aarch64-apple-ios-sim", SIMULATOR.replace("iossimulator", "ios")),
+            ("aarch64-apple-ios-sim", SIMULATOR + "      cmd LC_VERSION_MIN_IPHONEOS\n"),
+            ("x86_64-apple-ios", INTEL + SIMULATOR),
+            ("x86_64-apple-ios", INTEL.replace("IPHONEOS", "MACOSX")),
+            ("x86_64-apple-ios", ""),
+        ]:
+            with self.subTest(triple=triple, report=report), patch.dict(self.objects, {triple: report}):
+                with TemporaryDirectory(dir=self.root) as work:
+                    with self.assertRaisesRegex(SystemExit, triple):
+                        self.package("ios", Path(work) / "price.xcframework")
+                    self.assertEqual(list(Path(work).iterdir()), [])
+
+    def test_skipped_archive_member_stops_packaging(self):
+        self.extra_member = "linux.o\n"
+        with self.assertRaisesRegex(SystemExit, "member"):
+            self.package("ios", self.root / "price.xcframework")
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_current_and_legacy_apple_targets(self):
+        self.objects["aarch64-apple-ios"] += apple_object("ARM64", "LC_BUILD_VERSION\n  platform ios")
+        self.objects["x86_64-apple-ios"] += SIMULATOR.replace("ARM64", "X86_64")
+        self.package("ios", self.root / "price.xcframework")
 
     def test_existing_output_is_untouched(self):
         output = self.root / "old.aar"

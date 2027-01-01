@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check the iOS platform of every price object
+
+Adding one simulator object to a price archive with 386 device objects made the old [Linux check](examples/mobile/validation/check.py) accept it as a simulator build. The [packaging script](examples/mobile/package.py) and Linux check now compare the archive listing with the Mach-O objects and check each CPU and platform. The [price rules](spec/examples/mobile-price.blastospec) keep the arm64 phone and simulator libraries separate. The [package tests](examples/mobile/tests/package.py) cover missing, mixed and conflicting platforms and an object skipped by the inspection tool.
+
+Rust 1.93.1 built three Apple archives on Linux. LLVM 17 reported 386 objects for the phone, 386 for the arm64 simulator and 288 for the Intel simulator. In 216 checks of small Clang archives, 14 matched and 202 failed as expected. Five more archives with a Linux object failed. The [Xcode build](examples/mobile/README.md#build-an-ios-library), [simulator test](examples/mobile/validation/README.md#ios-simulator) and physical device runs remain open.
+
 ## Read a group of checkboxes as a list
 
 The [tour form](tools/browser-dom/README.md#pack-a-picnic) now lets visitors pack a picnic. The [adapter](tools/browser-dom/index.mjs) sends a fresh list to the [Blasto helper](tools/browser-dom/example/booking.blasto). It checks each enabled box in the group, including boxes outside the form linked by the form ID. The [form rules](spec/examples/tour-form.blastospec) keep repeated values and document order. A single `checked` input still gives a Boolean.

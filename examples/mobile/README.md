@@ -69,7 +69,9 @@ Use macOS with Xcode, its command line tools, Python 3.10 or newer and Rust targ
 python3 -I examples/mobile/package.py ios --blasto target/release/blasto --output target/BlastoPrice.xcframework
 ```
 
-The script checks each architecture and price symbol. It combines the two simulator archives with `lipo`, keeps the arm64 device archive separate and runs `xcodebuild -create-xcframework`. It checks the resulting platform list, archives, C headers and module maps.
+A phone and a simulator can both use arm64. The [packaging script](package.py) checks the CPU and platform of each object in the archive with `ar` and `xcrun objdump`. A single device object in a simulator build stops packaging. The error names the target to rebuild.
+
+The script also checks the price symbol. It combines the two simulator archives with `lipo`, keeps the arm64 device archive separate and runs `xcodebuild -create-xcframework`. It checks the resulting platform list, archives, C headers and module maps.
 
 Add the XCFramework to your Xcode app target as a static library with **Do Not Embed**. Copy [Price.swift](../native/Price.swift) into your target and add `import BlastoPrice` at the top of that copy to use the packaged C module. Then call `try price(cents: 500, discount: 20)`. Handle `PriceError` before showing a result.
 
