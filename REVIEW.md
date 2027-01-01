@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Report a pause in a sensor reading
+
+The [Linux reader](examples/iot-monitor/README.md#notice-a-quiet-sensor) can report a gap once while it waits for a byte. After a pause between `T=3` and `0`, the completed line still triggers the 30°C warning. The [reader](examples/iot-monitor/monitor.c) uses a monotonic clock. An idle event carries no warning state. Byte traffic alone cannot show that a sensor is healthy.
+
+The [checks](examples/iot-monitor/check.py) cover invalid intervals, partial lines, recovery after overflow and restoration of pseudo-terminal settings. They use Linux x86-64 and emulated Arm64. Physical timing and a real serial device remain unverified.
+
 ## Recover a cart before checkout
 
 The [stationery shop](examples/local-shop/README.md#return-to-your-cart) used to lose the cart on reload until checkout started. The [page](examples/local-shop/client.js) now saves quantities separately from the pending order. It checks the draft against the Blasto cart type and catalog, then shows any stock problem using the latest counts. A pending request keeps its original key and quantities.

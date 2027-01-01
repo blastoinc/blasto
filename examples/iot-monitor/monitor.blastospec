@@ -1,0 +1,23 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "temperature-monitor",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Read temperature lines on Linux and optionally report when the input goes quiet.",
+  "runtime": ["Linux C reader", "Blasto native library"],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": ["Without --idle-ms, silence produces no output. Keep existing readings and errors unchanged."]
+  },
+  "invariants": [
+    { "id": "interval", "rule": "Accept --idle-ms once with 1 through 60000 milliseconds in decimal digits without a sign or leading zeros. Reject invalid intervals with status 2.", "severity": "must" },
+    { "id": "idle", "rule": "When enabled, report one idle error after waiting the chosen interval without input, including before the first byte. Include no temperature or warning state. Wait for a byte before reporting another gap.", "severity": "must" },
+    { "id": "resume", "rule": "Keep a partial line and any overflow state across a gap. T=3 followed by a gap and then 0 and LF produces an idle error followed by a 30 degree reading with the warning on.", "severity": "must" },
+    { "id": "end", "rule": "Keep end of input, serial disconnect and shutdown separate from idle. Report a truncated line on partial standard input at EOF. A disconnected serial source exits with an error.", "severity": "must" }
+  ],
+  "provides": [],
+  "consumes": []
+}
