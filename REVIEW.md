@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start a Vue app with one command
+
+With a source build after 0.8.0, [create a Vue planner](docs/language/cli.md#start-a-vue-project) and move the slider to five guests. Increasing the number of seats in a row changes **Two rows** to **One row** without resetting the slider. The [Vue component](templates/vue/App.vue) imports the same [Blasto calculation](templates/browser/src/main.blasto) as the React starter. Both projects carry the [Vite plugin](tools/vite-plugin/README.md) with them.
+
+The [CLI tests](tests/templates.rs) cover nine starters. Both command names and both flag orders produced identical Vue files across four folder names. Repeating creation preserved all 16 projects. The [browser checks](examples/frameworks/starter.mjs) built new Vue and React projects outside the repository. Each build rejected a string guest count. In Chromium, Firefox and WebKit, the production page disabled the slider when the Wasm file was missing. A live rule edit kept five guests in all three browsers. The first npm install needs registry access or a populated cache. Check Safari on Apple hardware separately.
+
 ## Wait for both pottery bookings on shutdown
 
 The second call to close the [booking pool](examples/booking/pool.mts) returned with neither receipt saved. When a worker exited before startup or during shutdown, a caller could wait forever. The [server](examples/booking/server.mts) and pool now share each shutdown among their callers. The pool tracks worker exits from startup and reports an unanswered job as unavailable. An interrupted write might already have committed. [Retry with the same ID](examples/booking/README.md#retry-from-a-client) to recover a saved confirmation.

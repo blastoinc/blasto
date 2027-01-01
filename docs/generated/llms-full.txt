@@ -1932,6 +1932,7 @@ Example: `parse("name = \"Tea\"")`
 - `blasto create <directory> [--template <name>]`: Create the same project as blasto new.
   Example: `blasto create seating --template browser`
   Example: `blasto create planner --template react`
+  Example: `blasto create workshop --template vue`
 - `blasto new --list-templates`: List the embedded starter templates.
   Example: `blasto new --list-templates`
 - `blasto watch <file.blasto> [--target wasm32-wasip1]`: Rebuild a local program on save without running it. Press Enter to stop.
