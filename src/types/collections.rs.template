@@ -221,6 +221,10 @@ impl<T: BlastoKey> BlastoSet<T> {
         removed
     }
 
+    fn blasto_keys(&self) -> BlastoList<T> {
+        self.blasto_values()
+    }
+
     fn blasto_values(&self) -> BlastoList<T> {
         let values: Vec<_> = self.items.iter().cloned().collect();
         BlastoList::from_items(&values)

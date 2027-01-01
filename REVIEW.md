@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Make one label per name
+
+The [guest list](examples/guest-list.blasto) turns Mia, Jo and Mia into `Jo, Mia`. The compiler used to accept `keys()` only on maps. Each set value is its own key, so the [set implementation](src/types/collections.rs.template) uses the same sorted copy for `keys()` and `values()`. Editing the copy leaves the set unchanged. Clearing the set leaves the labels in place.
+
+All 1,026 lists matched an independent sort by UTF-8 bytes in the native program, a local Worker, Node, Chromium, Firefox and WebKit. The cases included an empty set, repeated names and 1,024 distinct values. The [editor](docs/language/cli.md) offered `keys()` for local sets and read-only inputs. All 72 sample calls and property reads compiled. The checks used the language server over pipes and browsers on Linux. Check desktop editors and Safari separately.
+
 ## Keep TypeScript 6 in a React app
 
 npm rejected TypeScript 6.0.3 when installing the [React adapter](tools/react/README.md#add-the-preset-to-a-react-app). The adapter now accepts TypeScript 5 from 5.4 onward and TypeScript 6. A JavaScript app can still install the adapter alone. The [Vite preset](tools/react/vite.mjs) still needs TypeScript to check a production build.

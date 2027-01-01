@@ -48,7 +48,7 @@ try {
     'Map.delete': '0', 'Map.get': '0', 'Map.has': 'false', 'Map.keys': '', 'Map.set': '1', 'Map.size': '0', 'Map.values': '[]',
     'Set.difference': 'Ada', 'Set.intersection': 'Bo', 'Set.symmetricDifference': 'Ada, Cy', 'Set.union': 'Ada, Bo, Cy',
     'Set.add': '1', 'Set.delete': '1', 'Set.has': 'true', 'Set.isDisjointFrom': 'false',
-    'Set.isSubsetOf': 'true', 'Set.isSupersetOf': 'true', 'Set.size': '2', 'Set.values': 'Milk, Tea',
+    'Set.isSubsetOf': 'true', 'Set.isSupersetOf': 'true', 'Set.keys': 'Jo, Mia', 'Set.size': '2', 'Set.values': 'Milk, Tea',
   }
   assert.deepEqual(catalog.functions.map(f => f.name), Object.keys(expected).sort())
   const lines = catalog.functions.map(({ name, example }) => {

@@ -195,6 +195,8 @@ function main(): void {
 Jo, Sam
 ```
 
+**Source preview after 0.8.0.** To [make one label per name](../../examples/guest-list.blasto), use `guests.keys()`. In a set each value is its own key. Both `keys()` and `values()` return a sorted list. The list keeps its contents even if you clear the set.
+
 **Source preview after 0.8.0.** To [call each guest once](../../examples/guest-roll.blasto), loop over the set directly.
 
 ```blasto
@@ -230,7 +232,8 @@ Use `entries()` directly in the loop with a named map.
 | `.delete(key)` | Remove it. The answer is `true` if it was there. |
 | `map.clear();` or `set.clear();` | Remove every entry. Source preview after 0.8.0. |
 | `.size` or `.length` | Count the entries. |
-| `map.keys()`, `map.values()` or `set.values()` | Copy them into a list. |
+| `map.keys()` or `map.values()` | Copy the keys or values into a list in key order. |
+| `set.values()` or `set.keys()` | Copy the values into a sorted list. `set.keys()` is a source preview after 0.8.0. |
 
 - **The order is sorted by key**, not the order you added them. JavaScript keeps the order you added them.
 - A key or a set value is a string, a boolean or a whole number. A map value can be [any type](#put-records-and-lists-inside-each-other).

@@ -37,6 +37,7 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `Set.isDisjointFrom`: Return true if the two sets have no value in common. Example: `new Set(["Water", "Tea"]).isDisjointFrom(new Set(["Tea"]))`
 - `Set.isSubsetOf`: Return true if every value in this set is in the other set. Example: `new Set(["Water"]).isSubsetOf(new Set(["Apple", "Water"]))`
 - `Set.isSupersetOf`: Return true if this set contains every value in the other set. Example: `new Set(["Apple", "Water"]).isSupersetOf(new Set(["Water"]))`
+- `Set.keys`: Copy the distinct values into a sorted list, just like values(). Example: `new Set(["Mia", "Jo", "Mia"]).keys().join(", ")`
 - `Set.size`: Count the values. `.length` gives the same number. Example: `new Set(["Tea", "Milk"]).size`
 - `Set.symmetricDifference`: Return a new set with the values in exactly one set. Example: `new Set(["Bo", "Ada"]).symmetricDifference(new Set(["Cy", "Bo"])).values().join(", ")`
 - `Set.union`: Return a new set with the values in either set or both. Example: `new Set(["Bo", "Ada"]).union(new Set(["Cy", "Bo"])).values().join(", ")`

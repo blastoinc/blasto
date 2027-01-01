@@ -39,6 +39,7 @@ This file is generated. Rebuild it with `python3 scripts/generate-docs.py`.
 - `Set.isDisjointFrom` → `boolean`: Return true if the two sets have no value in common. Example: `new Set(["Water", "Tea"]).isDisjointFrom(new Set(["Tea"]))`
 - `Set.isSubsetOf` → `boolean`: Return true if every value in this set is in the other set. Example: `new Set(["Water"]).isSubsetOf(new Set(["Apple", "Water"]))`
 - `Set.isSupersetOf` → `boolean`: Return true if this set contains every value in the other set. Example: `new Set(["Apple", "Water"]).isSupersetOf(new Set(["Water"]))`
+- `Set.keys` → `T[]`: Copy the distinct values into a sorted list, just like values(). Example: `new Set(["Mia", "Jo", "Mia"]).keys().join(", ")`
 - `Set.size` → `u32`: Count the values. `.length` gives the same number. Example: `new Set(["Tea", "Milk"]).size`
 - `Set.symmetricDifference` → `Set<T>`: Return a new set with the values in exactly one set. Example: `new Set(["Bo", "Ada"]).symmetricDifference(new Set(["Cy", "Bo"])).values().join(", ")`
 - `Set.union` → `Set<T>`: Return a new set with the values in either set or both. Example: `new Set(["Bo", "Ada"]).union(new Set(["Cy", "Bo"])).values().join(", ")`

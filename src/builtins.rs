@@ -848,6 +848,13 @@ fn catalog() -> Vec<Entry> {
             description: "Return true if this set contains every value in the other set.",
         },
         Entry {
+            name: "Set.keys",
+            inputs: vec!["Set<T>".into()],
+            result: "T[]".into(),
+            example: r#"new Set(["Mia", "Jo", "Mia"]).keys().join(", ")"#,
+            description: "Copy the distinct values into a sorted list, just like values().",
+        },
+        Entry {
             name: "Set.size",
             inputs: vec!["Set<T>".into()],
             result: "u32".into(),
@@ -918,7 +925,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 53);
+        assert_eq!(entries.len(), TABLE.len() + 54);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {

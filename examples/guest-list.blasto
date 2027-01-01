@@ -1,0 +1,12 @@
+/// Make one label for each distinct name, in sorted order.
+export function labels(names: string[]): string[] {
+    const guests = new Set<string>(names);
+    return guests.keys();
+}
+
+test(labels(["Mia", "Jo", "Mia"]).join(", ") === "Jo, Mia");
+test(new Set<string>().keys().length === 0);
+
+function main(): void {
+    console.log(labels(["Mia", "Jo", "Mia"]).join(", "));
+}
