@@ -137,6 +137,17 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   assert.equal(await meeting.textContent(), 'Meet at 8:45')
   await page.getByLabel('11:00 am').check()
   assert.equal(await meeting.textContent(), 'Meet at 10:45')
+  // A sold-out departure can remain checked after it becomes unavailable.
+  await page.locator('#late').evaluate(button => {
+    button.disabled = true
+    button.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  assert.equal(await meeting.textContent(), 'Choose a departure.')
+  await page.locator('#late').evaluate(button => {
+    button.disabled = false
+    button.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  assert.equal(await meeting.textContent(), 'Meet at 10:45')
   const stops = page.getByLabel('Tour stops')
   const route = page.locator('#route')
   assert.equal(await route.textContent(), 'Market')
@@ -360,6 +371,67 @@ test('bind browser calls to typed controls and a media query', { timeout: 180000
   })
 
   assert.equal(await route.textContent(), 'Market')
+  const choices = await page.evaluate(async () => {
+    const { bindOutput } = await import('./index.mjs')
+    const form = document.createElement('form')
+    form.innerHTML = `<fieldset>
+      <input type="radio" id="first-time" name="time" value="am" checked>
+      <select id="place">
+        <option value="" selected>Meet here</option>
+        <optgroup label="Waterfront"><option>Pier</option></optgroup>
+      </select>
+    </fieldset>
+    <input type="radio" name="time" value="pm">
+    <output id="visit"></output>`
+    document.body.append(form)
+    const menu = form.querySelector('select')
+    const group = form.querySelector('optgroup')
+    const fieldset = form.querySelector('fieldset')
+    const first = form.querySelector('#first-time')
+    const late = form.querySelector('[value="pm"]')
+    const output = form.querySelector('output')
+    const calls = []
+    const binding = bindOutput({
+      inputs: [{ kind: 'radio', id: 'first-time' }, { kind: 'select', id: 'place' }],
+      output: 'visit', invalid: 'Choose',
+      calculate(time, place) { calls.push([time, place]); return time + '/' + place },
+    })
+    const results = [output.value]
+    function refresh() {
+      binding.refresh()
+      results.push(output.value)
+    }
+    late.setCustomValidity('Check the schedule')
+    refresh()
+    late.setCustomValidity('')
+    menu.selectedIndex = -1
+    refresh()
+    menu.selectedIndex = 1
+    menu.options[1].disabled = true
+    refresh()
+    menu.options[1].disabled = false
+    group.disabled = true
+    refresh()
+    group.disabled = false
+    fieldset.disabled = true
+    refresh()
+    late.checked = true
+    refresh()
+    first.setCustomValidity('Closed')
+    first.disabled = true
+    fieldset.disabled = false
+    refresh()
+    menu.disabled = true
+    refresh()
+    binding.dispose()
+    form.remove()
+    return { calls, results }
+  })
+  assert.deepEqual(choices, {
+    calls: [['am', ''], ['pm', 'Pier']],
+    results: ['am/', ...Array(6).fill('Choose'), 'pm/Pier', 'Choose'],
+  })
+
   const bags = await page.evaluate(async () => {
     const { bindOutput } = await import('./index.mjs')
     const box = document.createElement('div')
