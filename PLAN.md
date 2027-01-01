@@ -180,7 +180,7 @@ The [three counts](spec/README.md#include-the-restaurant) check one call at a ti
 
 [Pick cups from a list](tools/sql-builder/README.md#pick-cups-from-a-list) of up to 100 pieces. Keep only the two cups among pieces 5, 3 and 2. Check empty and repeated choices, text comparisons and a range combined with a two-column cursor.
 
-The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmation) covers competing claims and lost confirmations in SQLite. It [checks saved groups](examples/booking/README.md#check-saved-bookings-at-startup) before committing an upgrade. When [closing the workshop](examples/booking/README.md#close-the-workshop), check that repeated calls wait for active bookings and that a lost worker leaves no caller waiting for a reply. It uses sample guests. The restaurant, phone and rollback checks above remain open.
+The [local pottery workshop](examples/booking/README.md#recover-a-lost-confirmation) covers competing claims and lost confirmations in SQLite. [Check each confirmation](examples/booking/README.md#check-a-confirmation) against the request. Interrupt both a reservation and a schedule read and verify that the guest can retry the same request. It [checks saved groups](examples/booking/README.md#check-saved-bookings-at-startup) before committing an upgrade. When [closing the workshop](examples/booking/README.md#close-the-workshop), check that repeated calls wait for active bookings and that a lost worker leaves no caller waiting for a reply. It uses sample guests. The restaurant, phone and rollback checks above remain open.
 
 ### Resume a shopping cart
 

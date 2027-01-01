@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the original booking after a bad reply
+
+The [workshop page](examples/booking/client.js) used to show Owen’s name after Maya booked a table if the reply named the wrong guest. It now [checks the receipt](examples/booking/README.md#check-a-confirmation) before clearing the request ID. Each schedule or booking request can wait up to eight seconds of active time for the whole reply.
+
+The [browser tests](examples/booking/browser.mts) change eight replies after the studio saves Maya’s table in SQLite. They also leave a schedule and a reservation request waiting. After a reload, Maya gets confirmation 1 with the original request ID. The [rules](spec/examples/studio-booking.blastospec) keep retries manual. The demo uses fictional guests on one computer.
+
 ## Read a sensor at 115200 baud
 
 The [Linux reader](examples/iot-monitor/monitor.c) used to reject `--baud 115200`. Now it checks the speed reported by Linux before reading the first line. A reader started with only `--device` still uses 9600 baud. The [guide](examples/iot-monitor/README.md#connect-a-serial-source) lists all five choices.

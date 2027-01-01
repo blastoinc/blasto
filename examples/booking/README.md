@@ -31,6 +31,25 @@ fresh tab starts without them. Duplicating or restoring a tab can copy
 its history. Keep real customer data out of this demo. If the browser
 blocks history updates, stay on the page to retry.
 
+## Check a confirmation
+
+Maya books a table for two at 9:00 AM. The page should show four blocks
+of clay for Maya. If the receipt names Owen or lists six blocks, the
+page says **Could not confirm** and checks the schedule. Use **Retry
+confirmation for 9:00 AM** if the studio saved the table for Maya.
+
+The [page](client.js) checks the guest, time slot, group size and clay
+count against the request. It also checks that the confirmation number
+is a safe integer and the saved timestamp is text without a NUL character.
+Older bookings can have an empty timestamp. These checks can catch a
+mix-up. Only the studio can verify who owns the request ID.
+
+Each schedule read and reservation request has its own eight-second
+limit, including the time to read the reply. A background tab can take
+longer. A reservation can still succeed after the browser stops waiting.
+The page checks the schedule without sending another reservation.
+If that read also stalls, use **Refresh**.
+
 ## Run locally
 
 This source preview needs the compiler built from this checkout after
@@ -235,7 +254,9 @@ to include every cup when a label appears on two pages. They also
 for each label and keep cups from other shelves off the list.
 They also check type errors, bound values,
 upgrades, rollback, queue limits, invalid requests and competing servers.
-Each browser checks two guests at desktop and phone widths. It interrupts
+Each browser checks two guests at desktop and phone widths. It changes
+eight replies after a save and [checks the confirmation](#check-a-confirmation)
+again after a stalled retry and a reload. It interrupts
 a schedule read after a lost confirmation and a full page reload. A
 fresh tab in the same browser starts without a retry. The original page
 recovers the same receipt on request. The test also interrupts a second request before it reaches
