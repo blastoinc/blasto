@@ -1,5 +1,5 @@
 name: blasto_price
-description: A Dart FFI caller for the Blasto price example on Linux and Android.
+description: A Dart FFI caller for the Blasto price example on Linux, Android and iOS.
 publish_to: none
 environment:
   sdk: '>=3.4.0 <4.0.0'

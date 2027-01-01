@@ -5,6 +5,24 @@ import 'package:blasto_price/blasto_price.dart';
 import 'cases.dart';
 
 void main(List<String> args) {
+  if (args.first == 'unlinked') {
+    expect<ArgumentError>(() => BlastoPrice.linked());
+    return;
+  }
+  if (args.first == 'linked') {
+    final first = BlastoPrice.linked();
+    final second = BlastoPrice.linked();
+    first.close();
+    first.close();
+    expect<StateError>(() => first.cents(500, 20));
+    try {
+      checkPrices(second.cents);
+    } finally {
+      second.close();
+    }
+    print('606 host prices and independent handles passed.');
+    return;
+  }
   if (args.first == 'missing') {
     expect<FileSystemException>(() => BlastoPrice.bundled());
     return;

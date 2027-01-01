@@ -17,13 +17,22 @@ final class PriceCalculationFailed implements Exception {
   const PriceCalculationFailed();
 }
 
-/// A synchronous binding for the version 1 price helper on Linux and Android.
+/// A synchronous binding for the version 1 price helper on Linux, Android and iOS.
 final class BlastoPrice {
-  final DynamicLibrary _library;
+  final DynamicLibrary? _ownedLibrary;
   final _Calculate _calculate;
   bool _closed = false;
 
-  BlastoPrice._(this._library, this._calculate);
+  BlastoPrice._(this._ownedLibrary, this._calculate);
+
+  static _Calculate _lookup(DynamicLibrary library) =>
+      library.lookupFunction<_NativePrice, _Calculate>(
+        'blasto_v1_u32_u8_to_u32_price',
+      );
+
+  /// Use the price symbol already linked into the app. The app owns the code.
+  factory BlastoPrice.linked() =>
+      BlastoPrice._(null, _lookup(DynamicLibrary.process()));
 
   /// Use only a trusted kit built for the current host.
   factory BlastoPrice.open(Directory kit) {
@@ -44,18 +53,16 @@ final class BlastoPrice {
   factory BlastoPrice._load(String path) {
     final library = DynamicLibrary.open(path);
     try {
-      final call = library.lookupFunction<_NativePrice, _Calculate>(
-        'blasto_v1_u32_u8_to_u32_price',
-      );
-      return BlastoPrice._(library, call);
+      return BlastoPrice._(library, _lookup(library));
     } catch (_) {
       library.close();
       rethrow;
     }
   }
 
-  /// Load the Android app library or the kit beside a Linux executable.
+  /// Use the iOS app symbol, Android app library or bundled Linux kit.
   factory BlastoPrice.bundled() {
+    if (Platform.isIOS) return BlastoPrice.linked();
     if (Platform.isAndroid) {
       return BlastoPrice._load('libblasto_price.so');
     }
@@ -82,6 +89,6 @@ final class BlastoPrice {
   void close() {
     if (_closed) return;
     _closed = true;
-    _library.close();
+    _ownedLibrary?.close();
   }
 }
