@@ -73,14 +73,17 @@ async function checkSpecial(page, api) {
     window.fetch = async (url, options) => {
       window.fetch = original
       const response = await original(url, options)
-      const body = await response.json()
-      response.json = () => new Promise(resolve => {
-        window.releaseDish = () => {
-          resolve(body)
-          return options.signal.aborted
-        }
-      })
-      return response
+      const bytes = new Uint8Array(await response.arrayBuffer())
+      return new Response(new ReadableStream({
+        start(controller) {
+          controller.enqueue(bytes.subarray(0, -1))
+          window.releaseDish = () => {
+            controller.enqueue(bytes.subarray(-1))
+            controller.close()
+            return options.signal.aborted
+          }
+        },
+      }))
     }
   })
   await suggest.tap()
@@ -259,13 +262,23 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
 
   // The browser sends JSON across two loopback origins to the compiled API.
+  // Inspect a copy in the page. Chromium can drop streamed bodies from its network log.
+  await page.evaluate(() => {
+    const original = window.fetch
+    window.fetch = async (...args) => {
+      window.fetch = original
+      const response = await original(...args)
+      window.firstQuote = response.clone().json()
+      return response
+    }
+  })
   const response = page.waitForResponse(r => r.url() === endpoint && r.request().method() === 'POST')
   await get.tap()
   await expect('$10.50')
   await expect('Lunch for Guest')
   assert.deepEqual(posts, [[endpoint, { guests: 2 }]])
   assert.equal((await response).headers()['access-control-allow-origin'], app.origin)
-  assert.deepEqual(await (await response).json(), { quote: { name: 'Guest', cents: 1050 } })
+  assert.deepEqual(await page.evaluate(() => window.firstQuote), { quote: { name: 'Guest', cents: 1050 } })
 
   await name.fill(' <img src=x> ')
   await name.press('Enter')
@@ -342,6 +355,28 @@ test('submit and cancel lunch quotes from React', { timeout: 300000 }, async t =
   await get.press('Enter')
   await expect('Quote unavailable')
   assert.ok(await focused(get), 'A failed quote should return focus')
+  // A name can contain several bytes per character. Count the whole JSON reply.
+  const quote = Buffer.from(JSON.stringify({ quote: { name: 'Zoë 🍵', cents: 1050 } }))
+  const full = Buffer.concat([quote, Buffer.alloc(1024 - quote.length, 32)])
+  const damaged = Buffer.from(quote)
+  damaged[damaged.indexOf('🍵')] = 0xff
+  for (const body of [Buffer.concat([full, Buffer.of(32)]), damaged]) {
+    const previous = posts.length
+    await page.route(endpoint, route => route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': app.origin }, contentType: 'application/json', body,
+    }), { times: 1 })
+    await get.press('Enter')
+    await expect('Quote unavailable')
+    assert.equal(posts.length, previous + 1)
+    assert.equal(await name.inputValue(), ' <img src=x> ')
+    assert.ok(await focused(get))
+    await page.route(endpoint, route => route.fulfill({
+      headers: { 'Access-Control-Allow-Origin': app.origin }, contentType: 'application/json', body: full,
+    }), { times: 1 })
+    await get.press('Enter')
+    await expect('Lunch for Zoë 🍵')
+    assert.equal(posts.length, previous + 2)
+  }
   const dated = {
     ...exposed,
     'Access-Control-Expose-Headers': 'Retry-After, Date',

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "menu-api",
   "repo": "blastoinc/blasto",
-  "revision": 14,
+  "revision": 15,
   "purpose": "Keep the original menu total available while new clients request a named quote, find a drink or choose a lunch special.",
   "runtime": ["Blasto HTTP server"],
   "compatibility": {
@@ -13,6 +13,8 @@
     "rules": ["Keep the price and total on v1. Serve the quote object on v2."]
   },
   "invariants": [
+    { "id": "reply.size", "rule": "For a successful JSON reply, count body bytes delivered by Fetch after decompression. Accept exactly maxResponseBytes. Stop before decoding a chunk that would exceed the limit. Cancel the reader on overflow or malformed UTF-8 without waiting for cleanup. Use a positive safe integer when set and leave the size unrestricted when omitted. Keep HEAD and HTTP error handling independent. The React menu sets 1024 bytes. Preserve entries after failure and allow a manual retry.", "severity": "must" },
+    { "id": "reply.text", "rule": "Read strict UTF-8 across chunks. Reject unpaired surrogates in JSON string fields before sending or returning a value. Keep valid emoji, accented letters and a literal replacement character unchanged.", "severity": "must" },
     { "id": "menu.timeout", "rule": "Give each React quote, drink search and lunch suggestion its own ten-second timer. If still pending, abort that request, show Request timed out. Try again. and keep the entries. Apply the existing quote focus rules. Stop the timer on completion or cancellation. Never resubmit automatically or let a late reply replace a retry.", "severity": "must" },
     { "id": "quote.focus", "rule": "When someone submits a valid React quote with focus inside the form, move focus to Cancel while waiting. If Cancel still has focus when the request succeeds, fails or is cancelled, return focus to Get quote. Leave focus in the drink search if the guest moved there. Cancelling preserves the inputs and sends no new request.", "severity": "must" },
     { "id": "error-body", "rule": "For a non-200 reply, cancel any unread response body once. Report the HTTP status and available retry delay even if cancellation rejects or stays pending.", "severity": "must" },

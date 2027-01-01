@@ -772,6 +772,8 @@ The [React booking hook](tools/react/README.md#check-a-booking-after-a-request) 
 
 In the source preview, the [React lunch special](examples/react-quote/README.md#choose-a-lunch-special) sends two Boolean fields to the v2 menu. Check all four combinations, retry with the same choices and change one box while a suggestion is pending. The latest dish must stay visible when the old reply arrives.
 
+Check the [reply limit](tools/http-client/README.md#limit-the-reply-size) on the React menu. Accept 1,024 bytes and refuse one extra space. Check a split character, malformed text and a failed or stalled cleanup. Keep the form ready to retry.
+
 The React forms [stop waiting after ten seconds](examples/react-quote/README.md#when-the-menu-stops-replying). Hold a quote, drink search and dish suggestion open together. Check focus, preserved entries and independent retries. A late reply must leave a newer result alone.
 
 The [lunch menu](examples/react-quote/README.md#when-the-menu-is-busy) can show a server's suggested wait after a failed search or quote. Check a visible delay, zero, a pair of GMT dates crossing midnight, missing or malformed values and a manual retry with unchanged input. Keep cross-origin header access explicit. A failed POST must never cause an automatic repeat.

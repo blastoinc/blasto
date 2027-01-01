@@ -125,7 +125,9 @@ integerLimits('store', 'query', 'extra')
 integerLimits('check', 'body', 'guests')
 // @ts-expect-error there is no v1 operation in this client
 integerLimits('estimate', 'body', 'guests')
-const call = createClient('https://example.com')
+// @ts-expect-error the byte limit must be a number
+createClient('https://example.com', { maxResponseBytes: '1024' })
+const call = createClient('https://example.com', { maxResponseBytes: 1024 })
 const soup: string = (await call('soup', { query: { vegetarian: false } })).item
 const bean: string = local.soup(true)
 // @ts-expect-error a flag is required even when unchecked
@@ -238,6 +240,12 @@ console.log(response.total)
   const order = { query: { extra: 50 }, body }
   assert.deepEqual(await call('quote', order), { quote: { name: 'Ann', cents: 1050 } })
   assert.equal(await call('check', {}), undefined)
+  const tiny = v2.createClient(url, { maxResponseBytes: 1 })
+  assert.equal(await tiny('check', {}), undefined)
+  await assert.rejects(tiny('quote', order), /maxResponseBytes/)
+  const note = 'Zoë 🍵\n�'
+  assert.deepEqual(await call('quote', { ...order, body: { ...body, note } }),
+    { quote: { name: note, cents: 1050 } })
   for (const tags of [null, [], ['Lunch']]) {
     assert.deepEqual(await call('saveCard', { body: { tags } }), { result: { tags } })
   }
@@ -303,6 +311,74 @@ console.log(response.total)
   assert.throws(() => v2.createClient('file:///'), /origin/)
   t.mock.method(globalThis, 'fetch', async () => Response.json({ quote: { cents: '1' } }))
   await assert.rejects(call('quote', order), /Invalid response/)
+  await t.test('check text and count bytes while the reply arrives', async () => {
+    for (const limit of [-1, 0, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '64', null]) {
+      assert.throws(() => v2.createClient(url, { maxResponseBytes: limit }), RangeError)
+    }
+    const before = globalThis.fetch.mock.callCount()
+    for (const name of ['a\ud800', '\udfff', '\udfff\ud800']) {
+      await assert.rejects(call('store', { body: { ...bag, names: [name] } }), /Invalid request/)
+      await assert.rejects(call('quote', { ...order, body: { ...body, note: name } }), /Invalid request/)
+    }
+    assert.equal(globalThis.fetch.mock.callCount(), before)
+
+    const value = { quote: { name: note, cents: 1050 } }
+    const bytes = Buffer.from(JSON.stringify(value))
+    const options = { maxResponseBytes: bytes.length }
+    const bounded = v2.createClient(url, options)
+    options.maxResponseBytes++
+    const respond = make => globalThis.fetch.mock.mockImplementation(async () => make())
+    // Ignore Content-Length in both directions. Split even inside a character.
+    respond(() => new Response(new ReadableStream({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte))
+        controller.close()
+      },
+    }), { headers: { 'Content-Length': '999' } }))
+    assert.deepEqual(await bounded('quote', order), value)
+    respond(() => new Response(Buffer.concat([bytes, Buffer.of(32)]), { headers: { 'Content-Length': '1' } }))
+    await assert.rejects(bounded('quote', order), RangeError)
+    assert.deepEqual(await call('quote', order), value)
+
+    for (const data of [Buffer.of(0xe2), Buffer.of(0xff), Buffer.of(0xc0, 0xaf)]) {
+      respond(() => new Response(data))
+      await assert.rejects(call('quote', order), TypeError)
+    }
+    respond(() => Response.json({ result: { ...bag, names: ['\udfff'] } }))
+    await assert.rejects(call('store', { body: bag }), /Invalid response/)
+    respond(() => new Response('{'))
+    await assert.rejects(bounded('quote', order), SyntaxError)
+    const abort = new DOMException('Stopped', 'AbortError')
+    respond(() => new Response(new ReadableStream({ start(controller) { controller.error(abort) } })))
+    await assert.rejects(bounded('quote', order), error => error === abort)
+
+    for (const mode of ['reject', 'stall']) {
+      for (const [extra, failure] of [[Buffer.of(32), RangeError], [Buffer.of(0xff), TypeError]]) {
+        let cancellations = 0
+        const stream = new ReadableStream({
+          start(controller) {
+            if (failure === RangeError) controller.enqueue(bytes)
+            controller.enqueue(extra)
+          },
+          cancel() {
+            cancellations++
+            if (mode === 'reject') throw new Error('cleanup failed')
+            return new Promise(() => {})
+          },
+        })
+        respond(() => new Response(stream))
+        const reply = bounded('quote', order).catch(error => error)
+        const error = await Promise.race([reply, new Promise(resolve => setImmediate(resolve))])
+        assert.ok(error instanceof failure, mode)
+        assert.equal(cancellations, 1)
+        assert.equal(stream.locked, false)
+      }
+    }
+    respond(() => new Response('busy', { status: 429, headers: { 'Retry-After': '9' } }))
+    await assert.rejects(tiny('quote', order), e => e instanceof v2.HttpError && e.retryAfterSeconds === 9)
+    respond(() => Response.json(value))
+    assert.deepEqual(await bounded('quote', order), value)
+  })
   globalThis.fetch.mock.mockImplementation(async () => new Response('private', { status: 503 }))
   await assert.rejects(call('quote', order), e => e instanceof v2.HttpError && e.status === 503 && !e.message.includes('private'))
   const sent = 'Tue, 29 Feb 2028 23:59:56 GMT'
