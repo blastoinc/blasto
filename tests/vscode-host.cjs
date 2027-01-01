@@ -191,8 +191,22 @@ async function expectHint(doc, marker, index, label) {
   assert.equal(signature.parameters[index].label, label, marker);
 }
 
+async function menuPath() {
+  const editor = await open('path.blasto');
+  const doc = editor.document;
+  const text = doc.getText();
+  await expectHint(doc, 'join("cafe",', 1, 'child: string');
+  const start = doc.positionAt(text.indexOf('join("cafe"'));
+  assert.ok(await editor.edit(edit => {
+    edit.insert(doc.positionAt(text.indexOf('join }') + 4), ' as menuPath');
+    edit.replace(new vscode.Range(start, start.translate(0, 4)), 'menuPath');
+  }));
+  await expectHint(doc, 'menuPath("cafe",', 1, 'child: string');
+}
+
 async function bakery() {
   const { document: doc } = await open('bakery.blasto');
+  await expectHint(doc, 'command("HVALS",', 1, 'values?: list | string');
   const prefix = 'return replace(saved, extend(';
   await expectHint(doc, 'return replace(', 0, 'saved: string');
   await expectHint(doc, 'return replace(saved,', 1, 'job: Job');
@@ -219,6 +233,7 @@ exports.run = async function () {
   await guests();
   await parcels();
   await tickets();
+  await menuPath();
   await bakery();
   await market();
   writeFileSync(join(workspace, 'passed.txt'),

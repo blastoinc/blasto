@@ -12,6 +12,8 @@ With a CLI built from source after 0.8.0, open the [bakery](../../examples/jobs/
 
 Typing `(` or `,` also asks for a [hint](../../docs/language/cli.md#see-the-next-input). The editor can show it before you finish a call.
 
+The same command works for [standard library calls](../../docs/language/cli.md#check-a-library-input). Try it after `join("cafe",` in [the menu path](../../examples/docs/path.blasto). It highlights `child: string` even when you give `join` a different name in the import.
+
 ## When another tool updates a helper
 
 With the source extension and a CLI built after 0.8.0, open a copy of [the market folder](../../examples/market/README.md) in a trusted workspace. Keep [main.blasto](../../examples/market/main.blasto) open. If another tool removes the closed [price helper](../../examples/market/prices.blasto), **Problems** shows the missing import. Restoring the helper clears the error without reopening the program.
@@ -51,7 +53,7 @@ Use a trusted source checkout on a Linux desktop. Build the release CLI as above
 node tests/vscode.mjs /path/to/VSCode-linux-x64/code target/release/blasto
 ```
 
-The runner opens a temporary profile with copies of six examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). It checks the four uses of `Shipping`, including its declaration, and both implementing interfaces. It checks that each `quote` in [parcel rates](../../examples/parcel-rates.blasto) finds the same four locations. From the signature and call, it also finds the two implementations. It checks completion, hover and definitions in [the ticket reply](../../examples/nested-ticket.blasto), then misspells each field and applies the suggested Quick Fix. It checks the original text returns and the fix disappears. It checks four [parameter hints](#see-the-next-input) in the bakery. Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and checks the imported input after the error clears. A successful run prints the editor version and the checks that passed.
+The runner opens a temporary profile with copies of seven examples. It removes that folder after the editor exits. The [extension test](../../tests/vscode-host.cjs) restores `trim` in [the drink search](../../examples/menu-search.blasto), checks the error disappears, then finds and renames the local counter in [the guest list](../../examples/guests.blasto). It checks the four uses of `Shipping`, including its declaration, and both implementing interfaces. It checks that each `quote` in [parcel rates](../../examples/parcel-rates.blasto) finds the same four locations. From the signature and call, it also finds the two implementations. It checks completion, hover and definitions in [the ticket reply](../../examples/nested-ticket.blasto), then misspells each field and applies the suggested Quick Fix. It checks the original text returns and the fix disappears. It checks [parameter hints](#see-the-next-input) at five positions in the bakery and before and after renaming the path import. Finally it adds the missing price helper to [the market](../../examples/market/main.blasto) and checks the imported input after the error clears. A successful run prints the editor version and the checks that passed.
 
 ### Check a local VSIX
 

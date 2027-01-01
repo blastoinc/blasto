@@ -225,7 +225,13 @@ The extension watches `.blasto` files in the workspace. When another tool create
 
 Try this with `subtotal(` in [the market](../../examples/market/main.blasto) too. The hint shows `order: Order` from [the price helper](../../examples/market/prices.blasto). Changes in the open helper take effect before you save. The server uses cached packages only.
 
-Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types and keeps `async` on an asynchronous helper. It skips dotted calls, library built-ins, local callbacks and ambiguous names.
+Hints cover plain helper names in the file and named Blasto imports up to 1 MiB per file. The editor shows the declared types and keeps `async` on an asynchronous helper. It skips dotted calls, local callbacks and ambiguous names.
+
+### Check a library input
+
+In [the menu path](../../examples/docs/path.blasto), ask for hints after `join("cafe",`. The next input is `child: string`. Rename the import to `join as menuPath` and use `menuPath("cafe", "menu.txt")`. The hint shows the new name and the same two inputs.
+
+The editor reads the [standard library catalog](#look-up-library-functions). In [the bakery](../../examples/jobs/bakery.blasto), `command("HVALS",` shows `values?: list | string`. The question mark means you can leave out the values. If the call accepts [options](redis.md) and you start an options object with `{` in that position, the hint shows `{ options }` instead. The hint identifies the object as a whole. Use the module guide for individual settings.
 
 ### Complete a name
 
