@@ -1701,6 +1701,81 @@ function words(): string[] {
 }
 
 #[test]
+fn trait_methods_return_independent_lists() {
+    let source = include_str!("../examples/parcel-fees.blasto");
+    prints(source, &[], &["[50]", "[40,60]"]);
+    tests_pass(source, 4);
+    main_prints(
+        r#"trait Labels { names(): string[]; }
+interface Desk implements Labels { title: string; }
+function Desk.names(d: Desk): string[] {
+    const words: string[] = [d.title];
+    return words;
+}
+function labels<T extends Labels>(desk: T): string[] {
+    return desk.names();
+}"#,
+        r#"const desk: Desk = { title: "Café" };
+    const first = labels(desk);
+    const second = labels(desk);
+    first.push("Tea");
+    console.log(first[1]);
+    console.log(second.length);
+    console.log(second[0]);"#,
+        &["Tea", "1", "Café"],
+    );
+}
+
+#[test]
+fn inferred_trait_results_allow_list_edits_but_keep_scalar_reads() {
+    main_prints(
+        r#"trait Copy { duplicate(names: string[]): string[]; }
+interface Shelf implements Copy { label: string; }
+function Shelf.duplicate(s: Shelf, words: string[]): string[] {
+    return words;
+}
+function copy<T extends Copy>(s: T, items: string[]): string[] {
+    const words = s.duplicate(items);
+    words.push("Mint");
+    const more = (s.duplicate(words));
+    more.push("Tea");
+    const chosen = items.length > 0 ? s.duplicate(more) : s.duplicate(items);
+    chosen.push("Coffee");
+    const size = s.duplicate(items).length;
+    const first = s.duplicate(items)[0];
+    if (size === 1 && first === "Café") {
+        chosen.push("Hot");
+    }
+    return chosen;
+}"#,
+        r#"const shelf: Shelf = { label: "Tea" };
+    const names: string[] = ["Café"];
+    const copied = copy(shelf, names);
+    console.log(names.length);
+    console.log(copied.length);"#,
+        &["1", "5"],
+    );
+}
+
+#[test]
+fn trait_list_results_check_the_shape_and_item_type_even_without_a_call() {
+    for ty in ["u32", "u8[]", "u32[][]", "bytes"] {
+        rejected(
+            &format!("trait Rate {{ fees(): u32[]; }}\ninterface Van implements Rate {{ fee: u32; }}\nfunction Van.fees(v: Van): {ty} {{ return v.fee; }}\nfunction main(): void {{}}"),
+            2, "parse", "function Van.fees(item: Van): u32[]",
+        );
+    }
+    for ty in ["u32[][]", "Map<string, u32>", "bytes", "Set<u32>"] {
+        rejected(
+            &format!("trait Rate {{ fees(): {ty}; }}\nfunction main(): void {{}}"),
+            1,
+            "parse",
+            "a list of scalar values",
+        );
+    }
+}
+
+#[test]
 fn trait_list_inputs_check_the_shape_and_the_item_type() {
     for ty in ["u32", "u8[]", "u32[][]"] {
         rejected(

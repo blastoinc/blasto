@@ -2377,6 +2377,22 @@ fn editor_follows_a_bound_method_to_its_trait() {
 }
 
 #[test]
+fn editor_keeps_list_brackets_in_a_trait_result() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///fees.blasto";
+    let text = include_str!("../examples/parcel-fees.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "fees(weights);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(items[0]["detail"], "fees(weights: u32[]): u32[]");
+    let hover = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(hover["contents"]["value"], items[0]["detail"]);
+    let target = server.request(4, "textDocument/definition", pos);
+    assert_eq!(target["range"]["start"], json!({"line":1,"character":4}));
+}
+
+#[test]
 fn editor_restores_a_trait_method_after_a_shadowed_call() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));
