@@ -57,6 +57,8 @@ In [the ticket reader](../../examples/read-ticket.blasto), try the same lookup i
 
 With a server built after 0.8.0, type `Math.` to see math helpers. In [the ticket example](../../examples/match-guards.blasto), try `Ticket.` to choose between `Group` and `Cancelled`. Selecting `Group` keeps the existing prefix. Supply the group size yourself. See [editor limits](../../docs/language/cli.md#see-errors-as-you-type).
 
+Open [the drink search](../../examples/menu-search.blasto). Delete `trim` from `term.trim()`, leave the parentheses in place and request completions after the dot. Choose `trim` and hover over it to see `trim(): string`. The list also includes `length`, which takes no parentheses.
+
 Open [the price example](../../examples/priced.blasto). Inside `pair`, complete `item.` and choose `cents`. Press F12 on `cents` to find the field in `Priced`. Tea and cake both have a price. Only cake has `slices`, so the helper cannot rely on it. See [required fields](../../docs/language/types.md#require-fields-on-a-type-parameter).
 
 In [parcel rates](../../examples/parcel-rates.blasto), try `method.` inside `shippingFee`. Choose `quote` and hover over it to see the list of weights it takes. Press F12 on `quote` to reach its declaration in `Shipping`. To see how a particular fee is calculated, open `Pickup.quote` or `Delivery.quote` in the same file.

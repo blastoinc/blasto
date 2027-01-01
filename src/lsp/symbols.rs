@@ -581,7 +581,7 @@ pub(super) fn request(
         if path.contains('.') {
             return None;
         }
-        let binding = fields::collection(&words, *receiver, &decls, &imports)?;
+        let binding = fields::collection(&words, *receiver, annotation, &decls, &imports)?;
         Some(members::collection_members(&binding, span))
     });
     // Catalog labels such as Map.get describe instance methods. A Set
