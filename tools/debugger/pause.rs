@@ -6,7 +6,7 @@ use std::io::{self, Write};
 
 const SOURCE: &str = include_str!("snapshot.blasto");
 const CONDITION_HELP: &str =
-    "Use === or !== for integers, Booleans or double-quoted text. Integers also allow <, <=, > or >=.";
+    "Use === or !== for integers, Booleans or double-quoted text. Integers also allow <, <=, > or >=. VALUE can be another visible name.";
 
 struct Frame {
     id: u64,
@@ -39,9 +39,20 @@ impl Breakpoint {
                 name,
                 operator,
                 expected,
-            } => locals.iter().any(|(key, value)| {
-                key == name && compare(&format!("{value:?}"), operator, expected)
-            }),
+            } => {
+                let Some((_, value)) = locals.iter().find(|(key, _)| key == name) else {
+                    return false;
+                };
+                let actual = format!("{value:?}");
+                if let Some((_, other)) = locals.iter().find(|(key, _)| key == expected) {
+                    // Read both names at this stop. Lists and other unsupported
+                    // displays must not match, even when they look identical.
+                    let right = format!("{other:?}");
+                    valid_literal(operator, &right) && compare(&actual, operator, &right)
+                } else {
+                    compare(&actual, operator, expected)
+                }
+            }
         }
     }
 }
@@ -96,7 +107,7 @@ fn command_words(input: &str) -> Vec<&str> {
     words
 }
 
-fn valid_condition(operator: &str, expected: &str) -> bool {
+fn valid_literal(operator: &str, expected: &str) -> bool {
     match operator {
         "===" | "!==" if matches!(expected, "true" | "false") => true,
         "===" | "!==" if expected.starts_with('"') => {
@@ -193,7 +204,9 @@ fn edit_breakpoint(
             points.insert(n, Breakpoint::Always);
             eprintln!("Breakpoint on line {n}");
         }
-        (_, ["if", name, operator, expected]) if valid_condition(operator, expected) => {
+        (_, ["if", name, operator @ ("===" | "!==" | "<" | "<=" | ">" | ">="), expected])
+            if names.contains(expected) || valid_literal(operator, expected) =>
+        {
             if !names.contains(name) {
                 eprintln!("No visible value named {name} on line {n}");
                 return;

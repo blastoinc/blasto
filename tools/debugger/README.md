@@ -61,6 +61,35 @@ replaces the old one. A rejected change leaves it in place. While running
 with `continue`, a matching condition pauses on every visit. Stepping still
 stops at its usual lines, even if a condition there is false.
 
+## Compare guests with the seats left
+
+Three guests need a table. The [seat count](seats.blasto) drops from
+four to three to two. Pause only when the group no longer fits.
+
+```sh
+python3 -I tools/debugger/debug.py tools/debugger/seats.blasto
+```
+
+Enter these commands at the debugger prompt.
+
+```text
+break 5 if guests > seats
+continue
+print guests
+print seats
+continue
+```
+
+The first two counts fit. At the pause, `guests = 3` and `seats = 2`.
+The last `continue` prints `2 seats fall short` and finishes.
+
+Both names must be visible before line 5 runs. The debugger reads both
+values again on each visit. Use `===` or `!==` for two whole numbers,
+two Booleans or two strings. Only whole numbers support ordering.
+A comparison between names skips mixed kinds and unsupported values
+such as lists. Use quotes for a fixed string. For example, `name === menu`
+reads two names and `name === "menu"` looks for the word menu.
+
 ## Stop when a total differs from 10
 
 Suppose every sale should total 10. To catch a smaller or larger total,
@@ -190,6 +219,7 @@ Use `finish` to return to line 12 with `total = 15`. A breakpoint inside a helpe
 | `break N if NAME === VALUE` | Stop when the displayed value matches. The short form starts with `b`. |
 | `break N if NAME !== VALUE` | Stop when two whole numbers, two Booleans or two strings differ. |
 | `break N if NAME > VALUE` | Stop above a whole number. Use `<`, `<=` or `>=` for other limits. |
+| `break N if NAME > OTHER` | Compare two visible names. The same six operators work with names. |
 | `clear N` | Remove that breakpoint. |
 | `step` or `s` | Run to the next available line, including inside called helpers. |
 | `next` or `n` | Run to the next stop in this call or one of its callers. |

@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "native-debugger",
   "repo": "blastoinc/blasto",
-  "revision": 4,
+  "revision": 5,
   "purpose": "Pause a trusted local program and inspect the values behind one line of output.",
   "runtime": ["Python driver", "Temporary native Blasto command"],
   "compatibility": {
@@ -19,7 +19,8 @@
     { "id": "condition", "rule": "During continue, stop at an === breakpoint when the named value at that line displays the specified integer, Boolean or quoted text. Reject invisible names without replacing an existing breakpoint.", "severity": "must" },
     { "id": "different", "rule": "For !==, pause when two whole numbers, two Booleans or two strings differ. Skip mixed kinds and other displays. In the ticket example, total !== 10 on line 12 skips 10 and pauses at 15. Reject malformed conditions without replacing the existing breakpoint.", "severity": "must" },
     { "id": "text", "rule": "Use one double-quoted string exactly as print displays it with === or !==. Preserve case, escapes, empty strings and repeated spaces. On line 6 of the tea orders example, comparing name with Tea in quotes for equality skips Cake and stops for Tea. Reject malformed escapes, trailing values and ordered text comparisons without replacing the current breakpoint.", "severity": "must" },
-    { "id": "integer-limit", "rule": "Compare displayed whole numbers with <, <=, > and >= in numeric order from the minimum i64 to the maximum u64. At line 12 in the ticket example, total > 10 skips 10 and pauses on 15. Ignore noninteger displays. Accept only one canonical decimal integer as a limit. Reject malformed conditions without changing the existing breakpoint.", "severity": "must" },
+    { "id": "integer-limit", "rule": "Compare displayed whole numbers with <, <=, > and >= in numeric order from the minimum i64 to the maximum u64. At line 12 in the ticket example, total > 10 skips 10 and pauses on 15. Ignore noninteger displays. For a literal limit, accept only one canonical decimal integer. Reject malformed conditions without changing the existing breakpoint.", "severity": "must" },
+    { "id": "names", "rule": "Allow another name in place of a literal with ===, !==, <, <=, > or >=. Require both names to be visible before the target line runs. Read their current displays on every visit. Compare like whole numbers, Booleans or strings. Only order whole numbers. Skip mixed and unsupported displays. Reject unknown names and expressions without replacing a breakpoint. On line 5 of seats.blasto, guests > seats pauses only at two seats.", "severity": "must" },
     { "id": "no-values", "rule": "With --no-values, allow unconditional breakpoints without reading any local value.", "severity": "must" }
   ],
   "provides": [],

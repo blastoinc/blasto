@@ -59,6 +59,44 @@ class Debugger(unittest.TestCase):
         self.assertNotIn("if guests", cleared)
         self.assertNotIn("* 11", cleared)
 
+    def test_compare_with_the_current_seat_count(self):
+        commands = ("break 5 if guests > seats\nb 5 if guests > missing\n"
+                    "b 5 if guests > seats + 1\nb 5 if guests == seats\n"
+                    "list\ncontinue\nprint guests\nprint seats\ncontinue\n")
+        result = session(HERE / "seats.blasto", commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "4 seats fit\n3 seats fit\n2 seats fall short\n")
+        self.assertIn(" *  5 | console.log(seats,", result.stderr)
+        self.assertIn("        if guests > seats\n", result.stderr)
+        self.assertEqual(result.stderr.count("Use break N if"), 3)
+        self.assertEqual(result.stderr.count("debug>   5 | console.log"), 1)
+        self.assertIn("debug> guests = 3\n", result.stderr)
+        self.assertIn("debug> seats = 2\n", result.stderr)
+
+    def test_compare_names_in_a_helper_without_matching_mixed_values(self):
+        self.file.write_text("""function show(order: string, menu: string, ready: boolean, paid: boolean): void {
+    console.log(order);
+    console.log(ready);
+    console.log(menu);
+    console.log(paid);
+}
+
+function main(): void {
+    show("Tea", "Tea", true, false);
+    show("Cake", "Tea", true, true);
+}
+""")
+        commands = ("b 2 if order === menu\nb 3 if ready !== paid\n"
+                    "b 4 if menu !== paid\nb 5 if order < menu\n"
+                    "c\np order\nc\np paid\nc\n")
+        result = session(self.file, commands)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Tea\ntrue\nTea\nfalse\nCake\ntrue\nTea\ntrue\n")
+        self.assertIn('debug> order = "Tea"\n', result.stderr)
+        self.assertIn("debug> paid = false\n", result.stderr)
+        self.assertEqual(result.stderr.count("| console.log"), 2)
+        self.assertNotIn("Use break N if", result.stderr)
+
     def test_stop_above_the_ticket_limit(self):
         commands = "break 12 if total > 10\nlist\nc\np total\nclear 12\nc\n"
         result = session(HERE / "tickets.blasto", commands)
@@ -374,6 +412,14 @@ function main(count: u32): void {
         self.assertEqual(result.stdout, "1. Mia\n2. Jo\n3. Lee\n")
         self.assertEqual(result.stderr.count("4 | console.log"), 1)
         self.assertIn('index = 1\nname = "Jo"\nnames = ["Mia", "Jo", "Lee"]\n', result.stderr)
+
+    def test_skip_lists_even_when_their_displays_are_equal(self):
+        sample = HERE.parents[1] / "examples" / "numbered-items.blasto"
+        result = session(sample, "b 4 if names === names\nc\n")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "1. Mia\n2. Jo\n3. Lee\n")
+        self.assertIn("Breakpoint on line 4 if names === names", result.stderr)
+        self.assertNotIn("4 | console.log", result.stderr)
 
     def test_nested_lists_keep_the_compilers_display(self):
         self.file.write_text("""function main(): void {

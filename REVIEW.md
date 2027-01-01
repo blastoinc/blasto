@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pause when the group runs out of seats
+
+The [seat count](tools/debugger/seats.blasto) drops from four to two. The [debugger](tools/debugger/README.md#compare-guests-with-the-seats-left) now accepts `break 5 if guests > seats`. It checks that both names belong to the target line and reads them in the current call on each visit. It pauses once, with three guests and two seats. A misspelled name leaves the previous breakpoint in place.
+
+The [native tests](tools/debugger/test.py) checked changing counts, text and Boolean parameters, mixed values and lists. A separate comparison checked 42 conditions on 56 calls, including both 64-bit limits. All 448 expected stops occurred in order and program output matched a normal run. Only whole numbers support ordering. Keep conditions to a single comparison in a trusted native program.
+
 ## Confirm the table the guest booked
 
 If a database trigger changed Maya to Owen while saving a reservation, the [studio](examples/booking/README.md#check-the-booking-before-replying) still confirmed Maya. The [worker](examples/booking/worker.mts) now checks all five fields in SQLite after the booking and any receipt insert. Both writes roll back on a mismatch. A losing claim rolls back too.
