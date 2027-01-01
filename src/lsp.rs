@@ -473,7 +473,7 @@ impl Server {
                     "textDocumentSync":{"openClose":true,"change":1,"save":{"includeText":true}},
                     "hoverProvider":true,"definitionProvider":true,"documentFormattingProvider":true,
                     "documentRangeFormattingProvider":true,
-                    "referencesProvider":true,"renameProvider":rename,"documentSymbolProvider":true,
+                    "implementationProvider":true,"referencesProvider":true,"renameProvider":rename,"documentSymbolProvider":true,
                     "completionProvider":{"triggerCharacters":[".",":","\"","{",","]}
                 }})
             }
@@ -530,6 +530,7 @@ impl Server {
             "textDocument/completion"
             | "textDocument/hover"
             | "textDocument/definition"
+            | "textDocument/implementation"
             | "textDocument/references"
             | "textDocument/prepareRename"
             | "textDocument/rename" => {
@@ -547,6 +548,7 @@ impl Server {
                 } else if matches!(
                     method,
                     "textDocument/definition"
+                        | "textDocument/implementation"
                         | "textDocument/references"
                         | "textDocument/prepareRename"
                         | "textDocument/rename"

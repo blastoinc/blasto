@@ -2492,7 +2492,8 @@ fn editor_follows_a_bound_method_to_its_trait() {
 #[test]
 fn references_link_the_trait_to_its_implementations_and_calls() {
     let mut server = Server::start();
-    server.request(1, "initialize", json!({}));
+    let init = server.request(1, "initialize", json!({}));
+    assert_eq!(init["capabilities"]["implementationProvider"], true);
     let uri = "file:///parcels.blasto";
     let text = include_str!("../examples/parcel-rates.blasto").replace(
         "    console.log(shippingFee(pickup, parcels));",
@@ -2515,8 +2516,17 @@ fn references_link_the_trait_to_its_implementations_and_calls() {
             json!({"uri":uri,"range":{"start":start,"end":end}})
         })
         .collect();
-    for marker in sites {
+    for (i, marker) in sites.iter().enumerate() {
         let mut query = on(uri, &text, marker);
+        assert_eq!(
+            server.request(6, "textDocument/implementation", query.clone()),
+            if i == 0 || i == 3 {
+                json!(locations[1..3])
+            } else {
+                Value::Null
+            },
+            "{marker}"
+        );
         assert_eq!(
             server.request(2, "textDocument/references", query.clone()),
             json!(locations),
@@ -2562,6 +2572,16 @@ function main(): void {}"#;
         ("quote(); }", [1, 10]),
         ("quote();\n    }", [2, 6]),
     ] {
+        let targets = server.request(3, "textDocument/implementation", on(uri, text, marker));
+        // Neither trait has an implementation. The shadowed call is a plain helper.
+        assert_eq!(
+            targets,
+            if expected[0] == 2 {
+                Value::Null
+            } else {
+                json!([])
+            }
+        );
         let found = server.request(2, "textDocument/references", on(uri, text, marker));
         let rows: Vec<_> = found
             .as_array()

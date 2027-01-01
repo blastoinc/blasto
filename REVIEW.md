@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Compare the pickup and delivery prices
+
+In [parcel rates](examples/parcel-rates.blasto), **Go to Implementations** on `method.quote` opens the two price rules. The [server](src/lsp.rs) used to report an unknown command. It now uses the [same method locations](src/lsp/references.rs) as Find References and leaves out calls and the signature. Use Go to Definition for a direct call to one helper.
+
+The [language server tests](tests/lsp.rs) cover both starting points, a trait without implementations and a call hidden by a local binding. The [desktop test](tests/vscode-host.cjs) asks VS Code for both implementation names and their positions. This works on trait methods in a mapped entry file. Looking up implementations from a type name remains open.
+
 ## Find the shipping methods behind a quote
 
 In [parcel rates](examples/parcel-rates.blasto), Find References used to return nothing for `method.quote`. The [parser](src/frontend/traits.rs) now records each bound call with the method it selected. The [language server](src/lsp/references.rs) uses the interfaces that implement that trait to include direct calls. With declarations included, the example shows four names. They are the signature, two implementations and one call.

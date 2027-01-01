@@ -26,6 +26,12 @@ impl Target<'_> {
     }
 }
 
+enum TraitQuery {
+    Calls,
+    CallsAndDeclarations,
+    Implementations,
+}
+
 struct Index {
     project: modules::Project,
     code: frontend::Translation,
@@ -82,13 +88,21 @@ impl Index {
 
     // A trait and its implementations are private to the entry file. Selecting
     // the method links them. The qualifier still selects one dotted helper.
-    fn trait_references(&self, uri: &str, text: &str, at: usize, include: bool) -> Option<Value> {
+    fn trait_locations(
+        &self,
+        uri: &str,
+        text: &str,
+        at: usize,
+        query: TraitQuery,
+    ) -> Option<Value> {
         if self.code.traits.is_empty() {
             return None;
         }
         let implementation = self.select(at).and_then(|(decl, start)| {
             let (record, member) = decl.name.split_once('.')?;
-            if at <= start + record.len() {
+            // A qualified helper names one concrete function. Only a trait
+            // signature or a bound call can dispatch to several implementations.
+            if matches!(query, TraitQuery::Implementations) || at <= start + record.len() {
                 return None;
             }
             let interface = self.code.records.iter().find(|r| r.name == record)?;
@@ -112,14 +126,19 @@ impl Index {
                     .filter(|r| r.implements.as_ref() == Some(&contract.name))
                     .map(|r| format!("{}.{}", r.name, method.name))
                     .collect();
-                let mut sites = method.calls.clone();
-                for (name, start) in self.sites() {
-                    if helpers.contains(name) {
-                        sites.push(start + name.len() - len);
+                let mut sites = Vec::new();
+                if !matches!(query, TraitQuery::Implementations) {
+                    sites.extend_from_slice(&method.calls);
+                    for (name, start) in self.sites() {
+                        if helpers.contains(name) {
+                            sites.push(start + name.len() - len);
+                        }
                     }
                 }
-                if include {
+                if matches!(query, TraitQuery::CallsAndDeclarations) {
                     sites.push(method.name_offset);
+                }
+                if !matches!(query, TraitQuery::Calls) {
                     for decl in &self.code.declarations {
                         if helpers.contains(&decl.name) {
                             sites.push(decl.name_offset + decl.name.len() - len);
@@ -433,8 +452,18 @@ impl Server {
         if definition {
             return Ok(Value::Null);
         }
+        if method == "textDocument/implementation" {
+            return Ok(index
+                .trait_locations(uri, text, at, TraitQuery::Implementations)
+                .unwrap_or(Value::Null));
+        }
         if method == "textDocument/references" {
-            if let Some(sites) = index.trait_references(uri, text, at, include) {
+            let query = if include {
+                TraitQuery::CallsAndDeclarations
+            } else {
+                TraitQuery::Calls
+            };
+            if let Some(sites) = index.trait_locations(uri, text, at, query) {
                 return Ok(sites);
             }
             return Ok(index.select(at).map_or(Value::Null, |(decl, _)| {

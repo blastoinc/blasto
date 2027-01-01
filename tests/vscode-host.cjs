@@ -83,7 +83,17 @@ async function parcels() {
   const expected = Array.from(text.matchAll(/\bquote\b/g), match => match.index);
   assert.equal(expected.length, 4);
   for (const offset of expected) {
-    const refs = await provide('Reference', doc, doc.positionAt(offset));
+    const position = doc.positionAt(offset);
+    if (offset === expected[0] || offset === expected[3]) {
+      const implementations = await provide('Implementation', doc, position);
+      const targets = implementations.map(item => {
+        assert.equal(item.uri.toString(), doc.uri.toString());
+        assert.equal(doc.getText(item.range), 'quote');
+        return doc.offsetAt(item.range.start);
+      });
+      assert.deepEqual(targets.sort((a, b) => a - b), expected.slice(1, 3));
+    }
+    const refs = await provide('Reference', doc, position);
     const found = refs.map(ref => {
       assert.equal(ref.uri.toString(), doc.uri.toString());
       assert.equal(doc.getText(ref.range), 'quote');
