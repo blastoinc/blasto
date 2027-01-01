@@ -1,0 +1,14 @@
+import { Moment, minuteIndex } from "./calendar.blasto";
+
+/// Count signed minutes to the end. An earlier end gives a negative answer.
+export function minutesBetween(start: Moment, end: Moment): Result<i64, string> {
+    let first: i64 = 0;
+    match (minuteIndex(start)) {
+        Result.Ok(value) => { first = value; }
+        Result.Err(reason) => { return Result.Err(reason); }
+    }
+    return match (minuteIndex(end)) {
+        Result.Ok(last) => Result.Ok(last - first),
+        Result.Err(reason) => Result.Err(reason),
+    };
+}

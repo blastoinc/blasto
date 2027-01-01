@@ -40,8 +40,8 @@ export function daysThroughYear(year: u16): u32 {
     return years * 365 + years / 4 - years / 100 + years / 400;
 }
 
-/// Move forward or back in a calendar with 1,440 minutes per day.
-export function addMinutes(start: Moment, offset: i32): Result<Moment, string> {
+/// Count from midnight on January 1 of year 1.
+export function minuteIndex(start: Moment): Result<i64, string> {
     if (!validDate(start.date) || !validTime(start.time)) {
         return Result.Err("Invalid date or time.");
     }
@@ -51,7 +51,16 @@ export function addMinutes(start: Moment, offset: i32): Result<Moment, string> {
         startDay += u32(monthLength(date.year, m));
     }
     const clock = i64(start.time.hour) * 60 + i64(start.time.minute);
-    const end = i64(startDay) * 1440 + clock + i64(offset);
+    return Result.Ok(i64(startDay) * 1440 + clock);
+}
+
+/// Move forward or back in a calendar with 1,440 minutes per day.
+export function addMinutes(start: Moment, offset: i32): Result<Moment, string> {
+    let end: i64 = 0;
+    match (minuteIndex(start)) {
+        Result.Ok(value) => { end = value + i64(offset); }
+        Result.Err(reason) => { return Result.Err(reason); }
+    }
     if (end < 0 || end >= i64(daysThroughYear(9999)) * 1440) {
         return Result.Err("Date out of range.");
     }

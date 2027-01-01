@@ -20,6 +20,22 @@ export BLASTO="$PWD/target/release/blasto"
 
 Give the year, month, day, hour, minute and weight in kilograms, in that order. The command above prints the ticket at the top of this page. Change the year to 2027 and the command reports **Invalid date or time.** It exits with status 1 and prints no ticket. Try `2026 12 31 23 25 2` to get `USD 5.50 | Pickup 2027-01-01 00:00`.
 
+## How long until pickup?
+
+At 23:45 on February 29, the ticket says to come back at 00:20 on March 1. You have **35 minutes**. Give the [wait command](wait.blasto) the current date and time first, then the pickup date and time.
+
+```sh
+"$BLASTO" run examples/calendar-money/wait.blasto -- 2028 2 29 23 45 2028 3 1 0 20
+```
+
+```text
+35
+```
+
+Change the first five numbers to `2028 3 1 0 20` and the answer is `0`. Try `2028 3 1 0 25` for `-5`. The pickup time passed five minutes ago. If either time is invalid, the command exits with status 1 and prints **Invalid date or time.** instead of a count.
+
+For a web page, build the same check with `"$BLASTO" build examples/calendar-money/wait.blasto --release --emit=browser --function pickupWait -o target/wait`. Pass two records to `pickupWait(now, pickup)`. Each looks like `{ date: { year: 2028, month: 3, day: 1 }, time: { hour: 0, minute: 20 } }`. The [browser check](check-waits.mjs) reads the signed count as decimal text in `minutes`. An invalid date or time leaves `minutes` empty and sets `error`. A missing field fails at the browser boundary.
+
 ## Split the ticket
 
 Two friends share the USD 3.63 ticket. The first pays USD 1.82 and the second pays USD 1.81. Run this command from the same terminal.
@@ -66,7 +82,8 @@ Copy the libraries you need into your app folder. Keep [decimal.blasto](decimal.
 
 | Library | Values and operations |
 | --- | --- |
-| [calendar.blasto](calendar.blasto) | `CalendarDate` holds a year, month and day. `ClockTime` holds an hour and minute. `Moment` pairs the two. Use `validDate`, `validTime`, `monthLength`, `daysThroughYear`, `addMinutes` and `momentText`. |
+| [calendar.blasto](calendar.blasto) | `CalendarDate` holds a year, month and day. `ClockTime` holds an hour and minute. `Moment` pairs the two. Use `validDate`, `validTime`, `monthLength`, `daysThroughYear`, `minuteIndex`, `addMinutes` and `momentText`. |
+| [interval.blasto](interval.blasto) | Keep this file beside the calendar. `minutesBetween(start, end)` returns a `Result<i64, string>` so even the longest wait fits. It subtracts two counts from midnight on January 1 of year 1. |
 | [decimal.blasto](decimal.blasto) | `Decimal` holds a signed count of hundredths. Use `fromHundredths`, `readDecimal`, `addDecimal`, `multiplyDecimal` and `decimalText`. |
 | [money.blasto](money.blasto) | `Money` pairs a currency code with a `Decimal`. Use `supportedCurrency`, `inCurrency`, `addMoney`, `lineTotal` and `moneyText`. |
 | [shares.blasto](shares.blasto) | `splitMoney` returns one `Money` value per guest. `splitReceipt` formats the lines for display. Both return a `Result`. |
@@ -89,3 +106,5 @@ python3 -I examples/calendar-money/check.py
 The [runner](check.py) validates the [shop rules](shop.blastospec) and compares native and WASI results and helper call counts for eight shop tests and 62 [library tests](checks.blasto). It builds the native and WASI commands and compares 16 tickets against Python's calendar and decimal calculations. It also checks the exit status and output of six rejected orders per target.
 
 The split example adds two inline tests. The runner checks 35 receipts and six errors against independent Python calculations on native, WASI and the browser module under Node. It exercises both signed amount limits for each guest count from 1 through 255 in the browser module.
+
+The wait example adds six inline tests. The same three builds check 41 signed waits and 12 errors, including both directions across midnight, the full calendar span and a mistake at either end.

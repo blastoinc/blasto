@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Check a pickup across midnight
+
+The [wait command](examples/calendar-money/README.md#how-long-until-pickup) prints 35 at 23:45 for a pickup at 00:20 the next day. Five minutes late gives -5. The [interval helper](examples/calendar-money/interval.blasto) shares the same validated minute count as the shop. It uses signed 64-bit arithmetic across years 1 through 9999. Both times must use the same fixed offset.
+
+The [runner](examples/calendar-money/check.py) checked 41 waits and 12 errors on native, WASI and browser Wasm under Node. The [browser check](examples/calendar-money/check-waits.mjs) also rejects incomplete records. The browser reply carries the count as text to preserve every digit in a record. The shop still printed all 16 expected tickets.
+
 ## Load seating when a visitor reaches the button
 
 In the [React planner](tools/react/README.md#load-seating-before-opening-the-planner), focus or point to **Plan seating** to start loading the rule before opening the form. The [bridge](tools/react/index.mjs) shares the same load with the hook and component. A hint can download a file the visitor never uses. The default still waits for a client subscription.

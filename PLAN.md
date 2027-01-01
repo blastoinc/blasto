@@ -234,6 +234,10 @@ Create a project or connect one existing repository and environment at a time. S
 
 Keep the [native and WASI cases](verification/syntax/v2.json) aligned, including empty lists, zero, false, early matches and rejected calls. On fresh model tasks, measure how often a program gives the intended answer separately from how often it compiles.
 
+### Check the time left on a ticket
+
+The [pickup example](examples/calendar-money/README.md#how-long-until-pickup) after 0.8.0 counts signed minutes between two dates on a fixed calendar. Compare early, on-time and late arrivals with Python on native, WASI and browser Wasm. Keep both directions across leap days and the full calendar span. Supply both times in the same time zone with a fixed offset.
+
 ### Keep a waiting list
 
 After 0.8.0 [shift and pop](docs/language/syntax.md#manage-a-waiting-list) take an item from a growable list and require an empty branch. [Put one guest back first](docs/language/syntax.md#put-a-guest-back-at-the-front) with `unshift`. Check that `tryUnshift` leaves a full queue unchanged. This covers small queues and stacks. Benchmark larger queues separately before introducing another storage type.
