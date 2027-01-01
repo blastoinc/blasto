@@ -288,6 +288,8 @@ After 0.8.0, open [the ticket reply](examples/nested-ticket.blasto) in the [edit
 
 After 0.8.0, follow [the seat reply](examples/seat-reply.blasto) in the [editor](docs/language/cli.md#see-errors-as-you-type). Check the row on each seat and the reason for a failed booking. Test either side of a reply with a list and keep suggestions inside the matching case.
 
+After 0.8.0, [find the last stop](examples/last-stop.blasto) on a route that visits the park twice. Check `lastIndexOf` on lists and text, including overlapping matches, Unicode characters and missing stops. Verify the [editor suggestions](docs/language/cli.md#see-errors-as-you-type) and the position of the last match on native and WASI.
+
 After 0.8.0, complete the searches in [the seat finder](examples/available-rows.blasto). Show the item type and what to do when no row fits. Check that only string lists offer `join`. Leave suggestions for changing lists, lists of records and nested lists for later.
 
 After 0.8.0, complete [the tea orders](examples/tea-orders.blasto) in the [editor](editors/vscode/README.md#complete-a-name-after-a-dot). Show the map key and value types, explain the fallback for a missing order and keep changes off the list for a function input. Test a local with the same name in a smaller scope.

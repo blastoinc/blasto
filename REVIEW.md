@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Find the last stop at the park
+
+The [bus route](examples/last-stop.blasto) visits the park at stops 1 and 3. The [last search](docs/language/syntax.md#find-the-last-stop) uses the position of the second visit. Both lists and text count from zero at the front. A missing match needs a fallback or an `else` branch.
+
+The [method tests](tests/list_text_methods.rs) check repeated items, nested lists, overlapping text and a helper that already uses the same name. The [syntax cases](verification/syntax/v2.json) check missing values and Unicode positions on native and WASI. The [editor tests](tests/lsp.rs) check the argument and result types. Use a source build after 0.8.0.
+
 ## Read a tea card one JSON line at a time
 
 The [JavaScript adapter](tools/async-js/index.mjs) can read [JSON Lines](tools/async-js/README.md#read-json-lines) from a web stream or an async iterator. The [TypeScript example](tools/async-js/consumer.mts) checks each value before passing its text to the Blasto rule. The card says **Hot 🍵.**

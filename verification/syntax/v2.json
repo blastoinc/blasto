@@ -1170,6 +1170,25 @@
       "tests": 1
     },
     {
+      "name": "last-position",
+      "source": [
+        "function main(): void {",
+        "    const stops = [\"Park\", \"Shop\", \"Park\"];",
+        "    if (const last = stops.lastIndexOf(\"Park\")) {",
+        "        console.log(last);",
+        "    } else {",
+        "        console.log(\"missing\");",
+        "    }",
+        "    const empty: u32[] = [];",
+        "    console.log(empty.lastIndexOf(0) ?? 9);",
+        "    console.log(\"🍵é\".lastIndexOf(\"\") ?? empty[0]);",
+        "    console.log(\"aaa\".lastIndexOf(\"aa\") ?? 9);",
+        "}"
+      ],
+      "stdout": "2\n9\n2\n1\n",
+      "tests": 0
+    },
+    {
       "name": "new-list-and-text-methods",
       "source": [
         "interface Item { name: string; price: u32; }",
@@ -4246,6 +4265,26 @@
       ],
       "code": "parse",
       "line": 3
+    },
+    {
+      "name": "reject-last-index-of-without-fallback",
+      "source": [
+        "function main(): void {",
+        "    console.log([1].lastIndexOf(1));",
+        "}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-last-index-of-wrong-input",
+      "source": [
+        "function main(): void {",
+        "    console.log(\"Tea\".lastIndexOf(1) ?? 9);",
+        "}"
+      ],
+      "code": "compile",
+      "line": 2
     },
     {
       "name": "reject-index-of-without-fallback",

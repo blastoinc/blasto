@@ -1097,6 +1097,30 @@ Both searches count positions from zero at the front. The first match is at posi
 - For a numeric fallback, use `seats.findIndex(free => free >= 2) ?? seats.length`. Only a miss evaluates the fallback. The list length is outside the valid positions. Check it before reading a seat count.
 - If your file already declares a helper called `seats.findIndex`, that name still calls the helper. Give the list a different name to use the list method.
 
+### Find the last stop
+
+**Source preview after 0.8.0.** A bus visits the park twice. To get off at the second visit, take the third stop.
+
+```blasto
+function main(): void {
+    const stops = ["Park", "Shop", "Park"];
+    if (const position = stops.lastIndexOf("Park")) {
+        console.log(position + 1);
+    } else {
+        console.log("No park stop");
+    }
+}
+```
+
+```output
+3
+```
+
+- `indexOf` finds the first equal item. `lastIndexOf` finds the last. Both count from zero at the front. Add one to show a stop number. [Try a different route](../../examples/last-stop.blasto).
+- The position is a `u32`. Use an `if` binding with `else` or a fallback like `stops.lastIndexOf("Park") ?? stops.length`. Only a miss evaluates the fallback.
+- In text, the position is the start of the last match, counted in Unicode characters. For example, `"🍵 tea tea".lastIndexOf("tea") ?? 99` gives `6`. Matches can overlap. In `"aaa"`, the last `"aa"` starts at `1`. Empty text matches at the end.
+- To search with a condition, use [`findLastIndex`](#find-the-position-of-a-match).
+
 ### Pass a record to a helper
 
 [This menu](https://github.com/blastoinc/blasto/blob/main/examples/tea.blasto) prints `Tea` and its price, `4`. One helper makes a product. The other reads its price.
@@ -1178,11 +1202,12 @@ Tea
 | `items.flatMap(item => item.tags)` | The lists from each item, joined into one. |
 | `items.contains(item)` | Whether an equal item is there. `includes` does the same. |
 | `items.indexOf(item) ?? 0` | The position of the first equal item. |
+| `items.lastIndexOf(item) ?? items.length` | The position of the [last equal item](#find-the-last-stop). Source preview after 0.8.0. |
 | `items.any(check)` and `items.all(check)` | Other names for `some` and `every`. |
 
 - **Each call gives a new list and leaves the old one alone.** In JavaScript, `sort` and `reverse` change the list. In Blasto, write `const sorted = names.sort();`. Using `names.sort();` by itself is an error.
 - `sort` puts numbers in number order and compares text by its characters, so capital letters come first.
-- There may be no match, so `indexOf` needs a fallback after `??` or an `if` binding with `else`.
+- There may be no match, so both `indexOf` and `lastIndexOf` need a fallback after `??` or an `if` binding with `else`.
 - `chunk(0)` stops the program.
 - A new list has the usual [limits](#growable-list-limits).
 
@@ -2454,10 +2479,11 @@ Cake.. 12
 | `"7".padStart(3, "0")` and `"Tea".padEnd(5, ".")` | `"007"` and `"Tea.."`. Without a second text they add spaces. |
 | `"tea tea".replace("tea", "milk")` | `"milk tea"`. Only the first match changes. Use `replaceAll` for all of them. |
 | `"green tea".indexOf("tea") ?? 0` | `6`, the position of the first match. |
+| `"tea or tea".lastIndexOf("tea") ?? 99` | `7`, the start of the [last match](#find-the-last-stop). Source preview after 0.8.0. |
 | `"Tea".contains("ea")` | `true`. It is another name for `includes`. |
 | `"Tea".toLower()` and `"Tea".toUpper()` | `"tea"` and `"TEA"`. They are other names for `toLowerCase` and `toUpperCase`. |
 
-- There may be no match, so `indexOf` needs a fallback after `??` or an `if` binding with `else`. JavaScript gives `-1` instead.
+- There may be no match, so both `indexOf` and `lastIndexOf` need a fallback after `??` or an `if` binding with `else`. JavaScript gives `-1` instead.
 - The length for `padStart` and `padEnd` counts characters like `.length`. Longer text stays as it is. A negative length stops the program.
 
 ### Other small functions
@@ -2604,7 +2630,7 @@ side_cmp = sum [ other sum ]
 expr    = condition [ "?" expr ":" expr ]
 condition = and { "||" and } | fallback
 fallback = lookup "??" compare
-lookup  = chain ("." name | "[" expr "]" | "." "charAt" "(" expr ")" | "." "at" "(" expr [ "," ] ")" | "." ("find" | "findLast" | "findIndex" | "findLastIndex") "(" callback [ "," ] ")" | "." "indexOf" "(" expr [ "," ] ")" | "." "get" "(" expr [ "," ] ")") | ("float" | "f64") "(" expr ")" | bytes_call
+lookup  = chain ("." name | "[" expr "]" | "." "charAt" "(" expr ")" | "." "at" "(" expr [ "," ] ")" | "." ("find" | "findLast" | "findIndex" | "findLastIndex") "(" callback [ "," ] ")" | "." ("indexOf" | "lastIndexOf") "(" expr [ "," ] ")" | "." "get" "(" expr [ "," ] ")") | ("float" | "f64") "(" expr ")" | bytes_call
 bytes_call = "Bytes" "." ("toString" | "fromHex" | "fromBase64" | "fromBase64Url") args
 and     = compare { "&&" compare }
 compare = sum [ ("===" | other) sum ]
@@ -2645,7 +2671,7 @@ primary = "await" (promise | pair) | "Task.join" "(" task [ "," ] ")"
 
 After 0.8.0 a [nested pattern](types.md#read-a-choice-inside-another-choice) can inspect the only value in an outer variant. Alternatives joined by `|` cannot bind names. A guard can read the names in its arm.
 
-The compiler also checks types, scope and limits. In the source preview after 0.8.0, `orders.clear();` empties a [local map or set](types.md#count-by-name-with-a-map). Use `prices.getOrInsert("Tea", 150)` to [keep the first price](types.md#keep-the-first-price) as a statement or an expression. To [compare two sets](types.md#check-what-is-in-a-bag), use `isSubsetOf`, `isSupersetOf` or `isDisjointFrom` with one other set of the same type. To [make a new set](types.md#combine-two-class-lists), use `union`, `intersection`, `difference` or `symmetricDifference`. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.find()` or `.findLast()`. For a [record union](types.md#choose-between-records-with-a-union), use the same constructors and match patterns as an enum with one record per case. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
+The compiler also checks types, scope and limits. In the source preview after 0.8.0, `orders.clear();` empties a [local map or set](types.md#count-by-name-with-a-map). Use `prices.getOrInsert("Tea", 150)` to [keep the first price](types.md#keep-the-first-price) as a statement or an expression. To [compare two sets](types.md#check-what-is-in-a-bag), use `isSubsetOf`, `isSupersetOf` or `isDisjointFrom` with one other set of the same type. To [make a new set](types.md#combine-two-class-lists), use `union`, `intersection`, `difference` or `symmetricDifference`. A name in a test range must be the range variable. Only the entry file has a `main`. Use a typed list binding for `.split()`. Give `JSON.parse` a list type or, in the source preview after 0.5.0, an interface for one object. A guarded read or update needs a final `else`. Use `??` immediately after an optional or nullable field, an index, `.at()`, `.charAt()`, `.indexOf()`, `.lastIndexOf()`, `.find()` or `.findLast()`. For a [record union](types.md#choose-between-records-with-a-union), use the same constructors and match patterns as an enum with one record per case. The grammar includes the source previews in [more kinds of values](types.md), and `at` and `slice` on lists, `some`, `every`, `find`, `findLast`, `toString`, `import`, `export` and lower limits on GET inputs. A counted loop updates its own counter. Route names and response fields need double quotes.
 
 ## Diagnostics and limits
 

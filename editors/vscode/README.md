@@ -89,7 +89,7 @@ Open [the price example](../../examples/priced.blasto). Inside `pair`, complete 
 
 In [parcel rates](../../examples/parcel-rates.blasto), try `method.` inside `shippingFee`. Choose `quote` and hover over it to see the list of weights it takes. Press F12 on `quote` to reach its declaration in `Shipping`. To see how a particular fee is calculated, open `Pickup.quote` or `Delivery.quote` in the same file.
 
-In [the seat finder](../../examples/available-rows.blasto), request completions just after `seats.` in `frontRow`. Choose `findIndex`. Hover over the name to see what to do when no row has two free seats. Try `findLastIndex` to start at the back.
+In [the seat finder](../../examples/available-rows.blasto), request completions just after `seats.` in `frontRow`. Choose `findIndex`. Hover over the name to see what to do when no row has two free seats. Try `findLastIndex` to start at the back. For an exact match, try `stops.` in [the bus route](../../examples/last-stop.blasto) and choose `lastIndexOf`.
 
 In [the tea orders](../../examples/tea-orders.blasto), put the cursor just after the dot in `orders.set("Tea", 2)`. Choose `set` to replace just the method name. Hover over `entries` to see the key and value types in the loop. The [editor guide](../../docs/language/cli.md#see-errors-as-you-type) explains which maps have suggestions.
 

@@ -58,6 +58,7 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `array.includes`: Check for an item of the same type in an array. Example: `[1, 2, 3].includes(2)`
 - `array.indexOf`: Find the position of the first equal item. Handle a missing item with ?? or an if binding with else. Example: `["Milk", "Tea"].indexOf("Tea") ?? 0`
 - `array.join`: Join strings with a separator. Omit the separator for a comma. Example: `["Tea", " time"].join("")`
+- `array.lastIndexOf`: Find the last equal item, counting from zero at the front. Handle a missing item with ?? or an if binding with else. Example: `["Park", "Shop", "Park"].lastIndexOf("Park") ?? 9`
 - `array.length`: Count the items in an array. Example: `[4, 3, 2].length`
 - `array.map`: Use an arrow or a named helper taking one item. Build an array by applying the callback to each item. Example: `JSON.stringify([1, 2, 3].map(n => n * 2))`
 - `array.parallelMap`: Native host CLI only. Map independent items with 2 to 8 workers in input order. Use .map() for portable code. Example: `JSON.stringify([1, 2, 3].parallelMap(n => n * 2, 2))`
@@ -82,6 +83,7 @@ Generated from `blasto 0.8.0` with `blasto doc --builtins`.
 - `string.endsWith`: Check the end of the text. Example: `"Iced tea".endsWith("tea")`
 - `string.includes`: Check for an exact match anywhere in the text. Example: `"Iced tea".includes("tea")`
 - `string.indexOf`: Find the position of the first match, counting characters from zero. Handle a missing match with ?? or an if binding with else. Example: `"Café tea".indexOf("tea") ?? 0`
+- `string.lastIndexOf`: Find the start of the last match, counting characters from zero. Empty text matches at the end. Handle a missing match with ?? or an if binding with else. Example: `"tea or tea".lastIndexOf("tea") ?? 99`
 - `string.length`: Count Unicode scalar values, including each emoji once per scalar. Example: `"Café".length`
 - `string.padEnd`: Add text after the end until the result has this many characters. Omit the text for spaces. Example: `"Tea".padEnd(6, ".")`
 - `string.padStart`: Add text before the start until the result has this many characters. Omit the text for spaces. Example: `"7".padStart(3, "0")`

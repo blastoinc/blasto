@@ -1,0 +1,17 @@
+/// Count stops from one. Return zero if the route skips this stop.
+export function lastStop(stops: string[], name: string): u32 {
+    if (const position = stops.lastIndexOf(name)) {
+        return position + 1;
+    } else {
+        return 0;
+    }
+}
+
+test(lastStop(["Park", "Shop", "Park"], "Park") === 3);
+test(lastStop(["Park", "Shop"], "Park") === 1);
+test(lastStop(["Park", "Shop"], "Lake") === 0);
+
+function main(): void {
+    const stops = ["Park", "Shop", "Park"];
+    console.log(lastStop(stops, "Park"));
+}

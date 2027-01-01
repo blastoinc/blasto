@@ -466,6 +466,7 @@ pub(crate) fn is_recent(name: &str) -> bool {
                 | "findIndex"
                 | "findLastIndex"
                 | "indexOf"
+                | "lastIndexOf"
                 | "contains"
                 | "replace"
                 | "trimStart"
@@ -482,7 +483,7 @@ pub(crate) fn is_method(name: &str) -> bool {
         || is_array_copy(name)
         || matches!(
             name,
-            "at" | "indexOf" | "length" | "join" | "split" | "charAt" | "toString"
+            "at" | "indexOf" | "lastIndexOf" | "length" | "join" | "split" | "charAt" | "toString"
         )
         || method(name).is_some()
 }
@@ -652,6 +653,13 @@ fn catalog() -> Vec<Entry> {
             description: "Find the position of the first match, counting characters from zero. Handle a missing match with ?? or an if binding with else.",
         },
         Entry {
+            name: "string.lastIndexOf",
+            inputs: vec!["string".into(), "string".into()],
+            result: "u32".into(),
+            example: r#""tea or tea".lastIndexOf("tea") ?? 99"#,
+            description: "Find the start of the last match, counting characters from zero. Empty text matches at the end. Handle a missing match with ?? or an if binding with else.",
+        },
+        Entry {
             name: "array.all",
             inputs: vec!["T[]".into(), "(item: T) => boolean".into()],
             result: "boolean".into(),
@@ -692,6 +700,13 @@ fn catalog() -> Vec<Entry> {
             result: "u32".into(),
             example: r#"["Milk", "Tea"].indexOf("Tea") ?? 0"#,
             description: "Find the position of the first equal item. Handle a missing item with ?? or an if binding with else.",
+        },
+        Entry {
+            name: "array.lastIndexOf",
+            inputs: vec!["T[]".into(), "T".into()],
+            result: "u32".into(),
+            example: r#"["Park", "Shop", "Park"].lastIndexOf("Park") ?? 9"#,
+            description: "Find the last equal item, counting from zero at the front. Handle a missing item with ?? or an if binding with else.",
         },
         Entry {
             name: "array.reverse",
@@ -932,7 +947,7 @@ mod tests {
     #[test]
     fn catalog_matches_the_compiler_and_contains_valid_examples() {
         let entries = catalog();
-        assert_eq!(entries.len(), TABLE.len() + 55);
+        assert_eq!(entries.len(), TABLE.len() + 57);
         assert!(entries.windows(2).all(|pair| pair[0].name < pair[1].name));
         for entry in entries {
             if let Some(function) = static_function(entry.name) {
@@ -948,6 +963,7 @@ mod tests {
                             "float"
                                 | "string.charAt"
                                 | "string.indexOf"
+                                | "string.lastIndexOf"
                                 | "string.length"
                                 | "string.split"
                                 | "JSON.parse"

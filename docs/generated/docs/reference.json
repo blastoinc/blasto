@@ -541,6 +541,16 @@
       "result": "string"
     },
     {
+      "description": "Find the last equal item, counting from zero at the front. Handle a missing item with ?? or an if binding with else.",
+      "example": "[\"Park\", \"Shop\", \"Park\"].lastIndexOf(\"Park\") ?? 9",
+      "inputs": [
+        "T[]",
+        "T"
+      ],
+      "name": "array.lastIndexOf",
+      "result": "u32"
+    },
+    {
       "description": "Count the items in an array.",
       "example": "[4, 3, 2].length",
       "inputs": [
@@ -772,6 +782,16 @@
         "string"
       ],
       "name": "string.indexOf",
+      "result": "u32"
+    },
+    {
+      "description": "Find the start of the last match, counting characters from zero. Empty text matches at the end. Handle a missing match with ?? or an if binding with else.",
+      "example": "\"tea or tea\".lastIndexOf(\"tea\") ?? 99",
+      "inputs": [
+        "string",
+        "string"
+      ],
+      "name": "string.lastIndexOf",
       "result": "u32"
     },
     {
