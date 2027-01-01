@@ -1,0 +1,40 @@
+{
+  "version": 5,
+  "kind": "service",
+  "service": "expo-menu",
+  "repo": "blastoinc/blasto",
+  "revision": 1,
+  "purpose": "Update a dinner price in the Expo development preview while keeping the guest’s choices.",
+  "runtime": [
+    "Blasto on the build host",
+    "Node.js",
+    "Expo Web with Fast Refresh"
+  ],
+  "compatibility": {
+    "policy": "additive-only",
+    "min_client_api_version": "v1",
+    "supports_unupdated_clients": true,
+    "rules": [
+      "Keep the menu format used by Android, iOS and web exports. Watching edits is optional."
+    ]
+  },
+  "invariants": [
+    {
+      "id": "save",
+      "rule": "Test and run the same copy of menu.blasto. Replace menu.json in one rename after parsing the complete output. On a failed test, missing input or invalid JSON keep the previous file and watch for another save.",
+      "severity": "must"
+    },
+    {
+      "id": "price",
+      "rule": "Keep the selected dinner by day, the guest count up to the available prices and the link by ID. When the main course changes from $82 to $83, Tomorrow for six guests changes from $600 to $606 without a page reload.",
+      "severity": "must"
+    },
+    {
+      "id": "reserve",
+      "rule": "Close an open explanation on refresh. Show Reserve only when the selected link is present and allowed by the updated menu. Opening the preview never books a table.",
+      "severity": "must"
+    }
+  ],
+  "provides": [],
+  "consumes": []
+}

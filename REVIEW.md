@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the dinner choice during a price edit
+
+Saving [the menu](examples/expo/menu.blasto) used to leave six guests tomorrow at $600. A manual rebuild then reset the screen to two guests tonight at $198. The [optional watcher](examples/expo/README.md#change-a-price-while-the-menu-is-open) now tests and runs one copy of the file before replacing the local menu. Keeping the [screen](examples/expo/Restaurant.js) separate from app registration lets Fast Refresh preserve the [selection](examples/expo/preview.mjs).
+
+Chromium, Firefox and Playwright WebKit kept the old preview open after a failed test. Raising the ribeye price to $83 changed the subtotal to $606 and closed the explanation. Removing verification hid Reserve. Restoring the original file brought back $600 and Reserve without a page reload. The [checks](examples/expo/watch.test.mjs) and [rules](spec/examples/expo-menu.blastospec) cover local builds. The Android and iOS exports passed their [bundle checks](examples/expo/bundles.mjs). Fast Refresh still needs testing on devices.
+
 ## Check the next bakery deadline
 
 The [bakery demo](examples/jobs/demo.mjs) used to ask for two specific orders before sleeping. Now [one read](examples/jobs/bakery.blasto) gives the next order number and deadline across all 16 slots. An order due at 251 ms has 51 ms left at 200 ms. Only `take` can claim it. The [queue rules](spec/examples/bakery-jobs.blastospec) also cover expired leases.
@@ -538,7 +544,7 @@ The [shop rules](examples/calendar-money/shop.blastospec) and [library tests](ex
 
 ## Tell guests when the booking preview is open
 
-The [Expo menu](examples/expo/README.md#open-and-close-the-booking-preview) changed the button label without exposing the expanded state. The [screen](examples/expo/index.js) now takes that state from the same [menu rule](examples/expo/preview.mjs) that shows the explanation. On the web, the button points to the explanation only while it’s visible.
+The [Expo menu](examples/expo/README.md#open-and-close-the-booking-preview) changed the button label without exposing the expanded state. The [screen](examples/expo/Restaurant.js) now takes that state from the same [menu rule](examples/expo/preview.mjs) that shows the explanation. On the web, the button points to the explanation only while it’s visible.
 
 The [browser test](examples/expo/web.test.mjs) checks keyboard focus, opening and closing the preview, and changing the day, party size or booking link. The [Hermes checks](examples/expo/bundles.mjs) look for the explanation and its identifier in both native exports. VoiceOver and TalkBack still need checks on devices. The preview makes no booking.
 
