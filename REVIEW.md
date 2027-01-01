@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read a menu at the SQL reply limit
+
+The [SQL tests](tests/sql_values.mjs) now check [reply sizes](docs/language/sql.md#check-the-reply-size) in native `blasto:sql` on SQLite, PostgreSQL 17.12 and MySQL 8.4.13. Both `query` and `queryOne` returned exactly 1 MiB of JSON with escaped newlines. One more byte gave the size error. A small read then worked in the same program. The pool may choose another connection.
+
+On both local servers, a binary value fit as one base64 field but needed two extra bytes in an array. The tests also kept the last two digits of a large decimal price, a leap day, two bytes and a null. MySQL needs a text collation for the newline test because a binary result arrives as base64.
+
+The [menu example](docs/language/sql.md#save-a-menu) ran twice on SQLite. The [separate PostgreSQL module](tests/postgres_native.mjs) passed its native tests. These runs used private local sockets. The Worker test supplies a D1 error. Real D1, network failures and server restarts still need separate checks.
+
 ## Find which interfaces implement Shipping
 
 In [parcel rates](examples/parcel-rates.blasto), Go to Definition already found `Shipping`. The [language server](src/lsp/references.rs) now lists both [implementing interfaces](src/frontend/traits.rs) and finds the two `implements` names and the [bound](src/frontend/types.rs) on `T`. With declarations included, Find References shows four locations.
