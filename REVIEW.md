@@ -2,6 +2,14 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Use one seating rule for a page and an API
+
+Five guests need two rows. Run [`blasto create planner --template next`](docs/language/cli.md#start-a-nextjs-project) to try it outside the checkout. The CLI embeds the [page](examples/frameworks/next-server/app/page.jsx), [route](examples/frameworks/next-server/app/api/seating/route.js), compiler scripts and npm lockfile. Creation runs locally without npm. The [helper](templates/next/seating.js) runs the calculation on the Node.js server.
+
+The [CLI tests](tests/templates.rs) check all eleven starters. On Linux, run `BLASTO="$PWD/target/release/blasto" node tests/next-starter.mjs` with the [starter prerequisites](templates/next/README.md). The [test](tests/next-starter.mjs) changed the cutoff to five, broke the rule and restored it without restarting Next.js. Both the page and API recovered. Production served a Server Component response and kept the Wasm out of client assets. Removing the file before first use gave a retry message and a 503 from the API. Restoring it fixed both.
+
+This starter uses Turbopack and the Node.js runtime. Restart development after changing the signature. For a static site, see the [client export](examples/frameworks/README.md#export-the-nextjs-client-with-turbopack).
+
 ## Keep the next input visible after renaming a library call
 
 In [the menu example](examples/docs/path.blasto), both `join` and its alias `menuPath` need a child path after the folder. The [editor](src/lsp/symbols/signatures.rs) looks up the original function in the imported module and shows its inputs under the name the caller typed. It reads the local catalog without running the function.

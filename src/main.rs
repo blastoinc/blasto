@@ -902,6 +902,56 @@ const STARTERS: &[(&str, &str)] = &[
         "svelte",
         include_str!("../templates/browser/src/main.blasto"),
     ),
+    ("next", include_str!("../templates/browser/src/main.blasto")),
+];
+
+const NEXT_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/next/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/next/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/next/package-lock.json"),
+    ),
+    (
+        "next.config.mjs",
+        include_str!("../templates/next/next.config.mjs"),
+    ),
+    (
+        "app/page.jsx",
+        include_str!("../examples/frameworks/next-server/app/page.jsx"),
+    ),
+    (
+        "app/form.css",
+        include_str!("../examples/frameworks/next-server/app/form.css"),
+    ),
+    (
+        "app/api/seating/route.js",
+        include_str!("../examples/frameworks/next-server/app/api/seating/route.js"),
+    ),
+    (
+        "app/style.css",
+        include_str!("../examples/frameworks/style.css"),
+    ),
+    ("blasto/LICENSE", include_str!("../LICENSE")),
+    (
+        "app/layout.jsx",
+        include_str!("../templates/next/layout.jsx"),
+    ),
+    (
+        "app/seating.js",
+        include_str!("../templates/next/seating.js"),
+    ),
+    (
+        "blasto/build.mjs",
+        include_str!("../templates/next/build.mjs"),
+    ),
+    (
+        "blasto/loader.cjs",
+        include_str!("../templates/next/loader.cjs"),
+    ),
 ];
 
 // Keep the Vite integration in sync with the source packages. The starter
@@ -1038,6 +1088,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
     let src = path.join("src");
     let ignored = match template {
         Some("browser") => "/target/\n/public/kit/\n",
+        Some("next") => "/target/\n/node_modules/\n/.next/\n/.build-*/\n",
         Some("react" | "vue" | "svelte") => {
             "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n"
         }
@@ -1048,16 +1099,20 @@ fn new_project(args: &[String]) -> Result<(), String> {
         .and_then(|_| fs::write(path.join(".gitignore"), ignored))
         .map_err(|e| e.to_string())?;
     let framework = match template {
-        Some("react") => Some(REACT_FILES),
-        Some("vue") => Some(VUE_FILES),
-        Some("svelte") => Some(SVELTE_FILES),
+        Some("react") => Some((VITE_FILES, REACT_FILES)),
+        Some("vue") => Some((VITE_FILES, VUE_FILES)),
+        Some("svelte") => Some((VITE_FILES, SVELTE_FILES)),
+        Some("next") => Some((&[][..], NEXT_FILES)),
         _ => None,
     };
-    if let Some(files) = framework {
-        fs::create_dir(path.join("blasto")).map_err(|e| e.to_string())?;
-        for (file, contents) in VITE_FILES.iter().chain(files) {
-            fs::write(path.join(file), contents)
-                .map_err(|e| format!("cannot write {file}: {e}"))?;
+    if let Some((shared, files)) = framework {
+        for (file, contents) in shared.iter().chain(files) {
+            let dest = path.join(file);
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| format!("cannot create {}: {e}", parent.display()))?;
+            }
+            fs::write(dest, contents).map_err(|e| format!("cannot write {file}: {e}"))?;
         }
         println!("Created {}. Inside the project run blasto test, npm ci --ignore-scripts and npm run dev. See README.md for setup.", path.display());
         return Ok(());
