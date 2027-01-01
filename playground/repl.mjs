@@ -53,15 +53,19 @@ async function evaluate(command, addition, expression) {
 async function accept(line) {
   const text = line.trim();
   if (block) {
-    if (text === ':cancel') block = undefined;
-    else if (text === ':end') {
+    if (text === ':cancel' || text === ':end') {
       const entry = block;
       block = undefined;
-      await evaluate('check', entry);
-    } else if (Buffer.byteLength(block.source) + Buffer.byteLength(line) + 1 > limit) {
-      block = undefined;
-      throw new Error('Entry exceeds 32 KiB.');
-    } else block.source += line + '\n';
+      if (text === ':end' && !entry.discarded) await evaluate('check', entry);
+    } else if (!block.discarded) {
+      block.bytes += Buffer.byteLength(line) + 1;
+      if (block.bytes > limit) {
+        // Release the text, but keep the rest of the paste inside this block.
+        block = { discarded: true };
+        throw new Error('Entry exceeds 32 KiB. Discarding until :end or :cancel.');
+      }
+      block.source += line + '\n';
+    }
     return;
   }
   if (!text) return;
@@ -74,7 +78,7 @@ async function accept(line) {
   const match = /^:(keep|def)(?:\s+(.*))?$/.exec(text);
   if (match) {
     const entry = { where: match[1], source: match[2] ?? '' };
-    if (!entry.source) block = entry;
+    if (!entry.source) block = { ...entry, bytes: 0 };
     else {
       // Inline statements start inside main. Multiline entries keep their own spacing.
       if (entry.where === 'keep') entry.source = '    ' + entry.source;
@@ -109,7 +113,7 @@ for await (const line of input) {
   if (stopping) break;
   prompt();
 }
-if (block && !stopping) {
+if (block && !block.discarded && !stopping) {
   console.error('Discarded an unfinished entry.');
   process.exitCode = 1;
 }

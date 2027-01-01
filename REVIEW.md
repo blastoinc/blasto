@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep an oversized paste inside its terminal entry
+
+After a multiline entry grew past 32 KiB, the [REPL](playground/repl.mjs) could run the next line as an expression. The [terminal rules](spec/examples/terminal-playground.blastospec) now keep the rest of that entry together. The REPL releases the text, reports the limit once and waits for [the closing command](playground/README.md#recover-from-a-long-paste). It counts each incoming line once. The whole program still has to fit when saved.
+
+The [regression tests](tests/repl.mjs) reproduced unwanted output and a changed seat count before the fix. On Linux, 64 piped cases checked discarded input with four character widths and two line endings. Another 16 checked the entry limit. Four complete programs fit exactly. Two interactive checks kept the original seat count after `:end` and `:cancel`. The limit applies to the collected entry. Node still reads a complete line before the REPL counts it.
+
 ## Preview a saved terminal program and check its names
 
 The [terminal playground](playground/repl.mjs) now previews a formatted copy with `:format`. Use `:lint` for layout or `:lint --unused` to [find a seat count that nobody reads](playground/README.md#find-an-unused-value). All three use the [local compiler](playground/execute.mjs) without running the program. A one-line `:keep` now starts four spaces inside `main`. Multiline entries keep their original spacing. The four spaces count toward the 32 KiB limit.

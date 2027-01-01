@@ -118,3 +118,36 @@ test('a template keeps its spacing across a preview, name check and run', () => 
   assert.equal(result.stdout, source + source + '<p>\n  Zoë\n</p>\n');
   assert.equal(result.stderr, '');
 });
+
+test('discard the rest of an oversized block and resume at its closing command', () => {
+  for (const opening of [':def', ':keep']) {
+    for (const closing of [':end', ':cancel']) {
+      const result = session([
+        ':keep const guests = 3;', opening, '// ' + 'x'.repeat(32764), 'é',
+        'guests + 1', ':run', ':undo', ':clear', ':keep const guests = 9;',
+        ':show', ':format', ':lint --unused', ':bogus', closing, 'guests + 2', ':show',
+      ], 1);
+      assert.equal(result.stdout, '5\nfunction main(): void {\n    const guests = 3;\n}\n');
+      assert.equal(result.stderr, 'Entry exceeds 32 KiB. Discarding until :end or :cancel.\n');
+    }
+  }
+});
+
+test('report an oversized entry once even if more oversized lines arrive before EOF', () => {
+  const line = 'x'.repeat(32768);
+  const result = session([':keep', line, line, ':show', ':bogus'], 1);
+  assert.equal(result.stdout, '');
+  assert.equal(result.stderr, 'Entry exceeds 32 KiB. Discarding until :end or :cancel.\n');
+});
+
+test('count UTF-8 bytes and newlines while collecting an entry and still allow quit', () => {
+  const line = '🍵'.repeat(8191) + 'abc';
+  assert.equal(Buffer.byteLength(line) + 1, 32768);
+  // The first entry fits on its own and can be cancelled without a diagnostic.
+  const result = session([
+    ':keep', line, ':cancel', ':show',
+    ':def', line + 'x', ':quit', ':end', ':show',
+  ], 1);
+  assert.equal(result.stdout, 'function main(): void {\n}\n');
+  assert.equal(result.stderr, 'Entry exceeds 32 KiB. Discarding until :end or :cancel.\n');
+});
