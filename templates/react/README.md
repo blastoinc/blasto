@@ -33,3 +33,7 @@ To reduce the Wasm download, add `stripSymbols: true,` beside `modules` in
 `vite.config.mjs`. Run `npm run build` again. This drops optional names and
 producer information from the built module. Leave it off for debugging.
 The development server always keeps this information.
+
+The page gives the Wasm download eight seconds. If it fails, the slider
+stays disabled. Fix the problem and reload to try again. To change the
+limit, edit `loadTimeoutMs` in `vite.config.mjs` (milliseconds).

@@ -21,7 +21,8 @@ to one row while the slider stays at five.
 
 A broken edit shows a warning and keeps the last working calculation.
 Fix the rule and save again. A change to the function signature can reload
-the page. If the first load fails, fix the error and reload.
+the page. If the Wasm download stalls, the slider stays disabled.
+After eight seconds the page asks you to reload. Fix the error and try again.
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`.
 The build generates `src/main.d.blasto.ts` and a browser kit under `.angular/blasto/`.
@@ -31,5 +32,5 @@ site to `dist/browser/`. Use `npm run preview` after a successful build.
 Keep `program.wasm` beside `index.html`.
 
 Use the npm commands so the right loader runs. Vite uses `src/live-seating.js`
-for live edits. The Angular build uses `src/seating.ts` and gives the Wasm
-download eight seconds. Keep the local plugin and build script in `blasto/`.
+for live edits. The Angular build uses `src/seating.ts` and sets the same eight-second
+limit as `loadTimeoutMs` in `vite.config.mjs`. To change the limit, edit both files. Keep the local plugin and build script in `blasto/`.

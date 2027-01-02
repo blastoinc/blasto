@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Stop waiting for a stalled seating rule
+
+The generated React page stayed on **Loading…** when the Wasm request never finished. The [Vite plugin](tools/vite-plugin/index.mjs) now passes an abort signal to the loader when you set `loadTimeoutMs`. The [React preset](tools/react/vite.mjs) forwards this option. All seven starters that bundle the plugin choose eight seconds, matching [Angular’s production loader](templates/angular/seating.ts).
+
+The [plugin tests](tools/vite-plugin/test.mjs) check invalid delays, the default with no deadline and the signal passed to a production fetch. The [browser check](examples/frameworks/static-starter.mjs) holds a download open until the page asks for a reload. The slider must stay disabled until a successful reload. The deadline covers the Wasm download. It cannot interrupt compilation or limit the time spent fetching the page itself.
+
 ## Start an Angular site in a new folder
 
 The [Angular starter](templates/angular/README.md) loads the [same rule](templates/browser/src/main.blasto) in development and production. The [Vite configuration](templates/angular/vite.config.mjs) lists the Angular dependencies up front to avoid a reload on first use. Vite updates the [signal](templates/angular/live.js) after a compatible edit. The [production build](templates/angular/build.mjs) prepares the kit before the Angular CLI checks the component and template. The [production loader](templates/angular/seating.ts) gives the download eight seconds.

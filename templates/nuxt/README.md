@@ -22,7 +22,11 @@ to one row while the slider stays at five.
 
 A broken edit shows a warning and keeps the last working calculation.
 Fix the rule and save again. A change to the function signature can reload
-the page. If the first load fails, fix the error and reload.
+the page.
+
+The page gives the Wasm download eight seconds. If it fails, the slider
+stays disabled. Fix the problem and reload to try again. To change the
+limit, edit `loadTimeoutMs` in `nuxt.config.ts` (milliseconds).
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`.
 Nuxt writes the site to `.output/public/`. The `vue-tsc` command checks

@@ -10,6 +10,8 @@ To check the generated projects after installing this example’s dependencies, 
 
 For an [Angular app](../../docs/language/cli.md#start-an-angular-project), a [static Astro page](../../docs/language/cli.md#start-an-astro-project) or a [Nuxt project](../../docs/language/cli.md#start-a-nuxt-project), use Node.js 24.15 or newer in the 24.x series. Run [the Angular test](angular/starter.test.mjs) with `node angular/starter.test.mjs chromium firefox webkit`, [the Astro test](astro/starter.test.mjs) with `node astro/starter.test.mjs chromium firefox webkit` or [the Nuxt test](nuxt/starter.test.mjs) with `node nuxt/starter.test.mjs chromium firefox webkit`. All three [check](static-starter.mjs) the generated site, a missing Wasm file and recovery after a broken edit.
 
+All seven generated projects [check](static-starter.mjs) what happens when the server leaves a Wasm request unanswered. After eight seconds the page asks you to reload. Once the file is available again, reloading enables the slider.
+
 To calculate the rows on a Node.js server, try the [Next.js Server Component](#calculate-the-rows-on-the-server).
 
 For typed props, server rendering and retry after a failed load, try the [React 18 and 19 hook and component factory](../../tools/react/README.md) with the same seating rule.

@@ -3,10 +3,10 @@ import { dirname, isAbsolute, relative, resolve } from 'node:path'
 import { version } from 'vite'
 import blasto from '@blasto/vite-plugin'
 
-export default function blastoReact({ modules, compiler, stripSymbols, project = 'tsconfig.json' }) {
+export default function blastoReact({ modules, compiler, stripSymbols, loadTimeoutMs, project = 'tsconfig.json' }) {
   let config
   return [
-    blasto({ modules, compiler, stripSymbols, declarations: true }),
+    blasto({ modules, compiler, stripSymbols, loadTimeoutMs, declarations: true }),
     {
       name: 'blasto-react',
       config() {

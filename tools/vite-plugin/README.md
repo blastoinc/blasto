@@ -64,6 +64,23 @@ Copy this folder into your project as `tools/vite-plugin`. The plugin uses Node'
 
 4. Run `npm run build`. Vite places a hashed WebAssembly file beside the compiled JavaScript assets. Serve them from the same origin.
 
+## Stop waiting for a stalled download
+
+Add `loadTimeoutMs` to give each Wasm download a time limit. The [React preset](../react/README.md#add-the-preset-to-a-react-app) takes the same option.
+
+```js
+blasto({
+  modules: { 'src/price.blasto': ['price'] },
+  loadTimeoutMs: 8000,
+})
+```
+
+Use a whole number from 1 to 2147483647 milliseconds. Omit the option for no plugin deadline. Use a current source compiler with [abort support](../../src/browser.mjs.template) and a browser with `AbortSignal.timeout`. The timer counts active time and can pause while the page is suspended.
+
+In development and production, the timer starts when the browser calls `Blasto.load`. It can cancel the Wasm fetch and body read. It cannot interrupt compilation, but the loader discards a result that arrives after cancellation. The timer does not cover downloading the JavaScript or running your calculation.
+
+A failed load rejects the import. To show a message in your page, catch the error from a dynamic import as in the [React starter](../../templates/react/App.tsx). Reload the page to try again.
+
 ## Reduce the Wasm download
 
 The [tour price](../browser-size/example/tour.blasto) gave the same answers for all 256 guest counts with a smaller download. To try this with your own app, build once and note the size of the `.wasm` file under `dist/assets`. Then enable `stripSymbols` in the plugin options and run `npm run build` again.

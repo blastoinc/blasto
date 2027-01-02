@@ -54,13 +54,42 @@ test('production bundle loads a hashed, external Wasm asset under the configured
   assert.match(wasm[0], /^program-.+\.wasm$/)
   const bytes = await readFile(join(assets, wasm[0]))
   assert.deepEqual(bytes, await release(config))
-  t.mock.method(globalThis, 'fetch', async url => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.signal, undefined)
     assert.equal(url.pathname, '/shop/assets/' + wasm[0])
     return new Response(bytes)
   })
   t.after(() => { delete globalThis.blastoResult })
   await import(pathToFileURL(join(assets, js)))
   assert.equal(globalThis.blastoResult, 12)
+})
+
+test('loadTimeoutMs accepts only whole milliseconds in the timer range', () => {
+  for (const value of [null, true, '100', 0, -1, 1.5, NaN, Infinity, 2_147_483_648]) {
+    assert.throws(() => blasto({ modules, loadTimeoutMs: value }), /loadTimeoutMs/)
+  }
+  for (const loadTimeoutMs of [1, 2_147_483_647]) blasto({ modules, loadTimeoutMs })
+})
+
+test('a timed out Wasm fetch rejects the production import', async t => {
+  const config = await project(t)
+  config.plugins = [blasto({ compiler, modules, loadTimeoutMs: 1234 })]
+  await build(config)
+  const assets = join(config.root, 'dist', 'assets')
+  const js = (await readdir(assets)).find(name => name.endsWith('.js'))
+  const controller = new AbortController()
+  const timeout = new DOMException('Download timed out', 'TimeoutError')
+  t.mock.method(AbortSignal, 'timeout', ms => {
+    assert.equal(ms, 1234)
+    return controller.signal
+  })
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    assert.equal(signal, controller.signal)
+    controller.abort(timeout)
+    throw new Error('Download interrupted')
+  })
+  await assert.rejects(import(pathToFileURL(join(assets, js))), error => error === timeout)
+  assert.equal(globalThis.blastoResult, undefined)
 })
 
 test('stripSymbols drops only optional metadata before Vite hashes the asset', async t => {
@@ -95,7 +124,7 @@ test('stripSymbols drops only optional metadata before Vite hashes the asset', a
 test('dev server serves a self-accepting module and rebuilds a changed local dependency', { timeout: 30000 }, async t => {
   const config = await project(t)
   const reference = await release(config)
-  config.plugins = [blasto({ compiler, modules, stripSymbols: true })]
+  config.plugins = [blasto({ compiler, modules, stripSymbols: true, loadTimeoutMs: 5678 })]
   const server = await createServer(config)
   try {
     await server.listen()
@@ -109,6 +138,7 @@ test('dev server serves a self-accepting module and rebuilds a changed local dep
       const js = await (await request('price.blasto?import')).text()
       assert.match(js, /export \{ fn0 as price \}/)
       assert.match(js, /import\.meta\.hot\.accept\(\)/)
+      assert.match(js, /AbortSignal\.timeout\(5678\)/)
       const refs = [...js.matchAll(/from "([^"]+)"/g)].map(match => match[1])
         .filter(path => !path.endsWith('/@vite/client'))
       assert.equal(refs.length, 2, js)

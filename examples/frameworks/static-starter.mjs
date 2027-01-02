@@ -99,8 +99,19 @@ export async function checkPreview({ browsers }, url) {
     await page.getByText(/Could not load seating/).waitFor()
     assert.equal(await page.getByRole('slider').isDisabled(), true)
     await page.unroute('**/*.wasm')
+
+    // Hold the response until the app itself stops waiting.
+    let stalled
+    await page.route('**/*.wasm', route => { stalled = route })
+    await page.reload()
+    await page.getByText(/Could not load seating. Reload to try again/).waitFor()
+    assert.ok(stalled)
+    assert.equal(await page.getByRole('slider').isDisabled(), true)
+    await stalled.abort()
+    await page.unroute('**/*.wasm')
     await page.reload()
     await page.getByText('One row', { exact: true }).waitFor()
+    assert.ok(await page.getByRole('slider').isEnabled())
     await page.close()
   }
 }

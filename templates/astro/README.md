@@ -21,7 +21,11 @@ to one row while the slider stays at five.
 
 A broken edit shows a warning and keeps the last working calculation.
 Fix the rule and save again. A change to the function signature can reload
-the page. If the initial load fails, fix the error and reload.
+the page.
+
+The page gives the Wasm download eight seconds. If it fails, the slider
+stays disabled. Fix the problem and reload to try again. To change the
+limit, edit `loadTimeoutMs` in `astro.config.mjs` (milliseconds).
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`.
 Astro writes the site to `dist/`. TypeScript checks `src/seating.ts` against

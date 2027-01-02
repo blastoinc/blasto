@@ -9,6 +9,7 @@ export default defineConfig({
   plugins: [
     blasto({
       compiler: process.env.BLASTO,
+      loadTimeoutMs: 8000,
       declarations: true,
       hotErrors: 'event',
       modules: { 'src/main.blasto': ['seating'] },
