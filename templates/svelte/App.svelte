@@ -1,8 +1,10 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
+  import { watchSeating } from './live'
 
   let guests = $state(4)
   let kit = $state.raw<typeof import('./main.blasto')>()
+  let warning = $state(false)
   let message = $state('Loading…')
 
   // Recompute with the same guest count after a compatible rule edit.
@@ -11,6 +13,7 @@
       if (kit) kit = { ...kit }
     }
     import.meta.hot.on('vite:afterUpdate', refresh)
+    onDestroy(watchSeating(failed => { warning = failed }))
     onDestroy(() => import.meta.hot?.off('vite:afterUpdate', refresh))
   }
 
@@ -29,4 +32,7 @@
   <label for="guests">Guests: {guests}</label>
   <input id="guests" type="range" min="1" max="8" autocomplete="off" disabled={!kit} bind:value={guests}>
   <output for="guests">{kit ? kit.seating(guests) : message}</output>
+  {#if warning}
+    <p role="alert">Could not update seating. Using the last working version.</p>
+  {/if}
 </main>

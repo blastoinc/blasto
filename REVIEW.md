@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## See a failed rule update in the seating planner
+
+Move the slider to five guests, then save a broken rule. The [React](templates/react/App.tsx), [Vue](templates/vue/App.vue), [Svelte](templates/svelte/App.svelte) and [SolidJS](templates/solid/App.tsx) starters now show a warning beside the last working answer. The [shared helper](templates/vite/live.ts) listens only for the seating rule and returns a function that removes both listeners. The [React preset](tools/react/vite.mjs) passes the choice of events or the default overlay to the plugin.
+
+The [starter tests](examples/frameworks/starter.mjs) exercise a compile error and a missing replacement Wasm file in each project. They move the slider while the warning is visible and check the answer after the next save. Production JavaScript omits the event listeners. A failed initial load still needs a reload. Existing projects keep their local copies of the preset and plugin.
+
 ## Keep the slider working when a live update fails to download
 
 In the Angular, Astro and Nuxt starters, a failed Wasm download during an edit could leave the old answer on screen without a warning. With [event reporting](tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input), the plugin now tells the page when the replacement fails to load. The warning clears on the next compatible update. Initial loads still need their own error handling.

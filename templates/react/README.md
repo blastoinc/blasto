@@ -16,7 +16,13 @@ Open the local address Vite prints. Keep the slider at five. In
 `src/main.blasto`, change `people <= 4` to `people <= 5`.
 Also change the test for five to expect `"One row"`. Save the file.
 The count stays at five and the result changes to one row. An incompatible
-signature change can reload the page. Stop the server with Ctrl+C.
+signature change can reload the page.
+
+If an edit fails to compile or the new Wasm file fails to load, a warning
+appears. Move the slider to try the last working rule. Fix the problem and
+save again to clear the warning.
+
+Stop the server with Ctrl+C.
 
 Run `blasto test` again to check all four cases. Run `npm run build` to
 generate types for `src/App.tsx`, check them and build the site
@@ -34,6 +40,6 @@ To reduce the Wasm download, add `stripSymbols: true,` beside `modules` in
 producer information from the built module. Leave it off for debugging.
 The development server always keeps this information.
 
-The page gives the Wasm download eight seconds. If it fails, the slider
+On first load, the page gives the Wasm download eight seconds. If it fails, the slider
 stays disabled. Fix the problem and reload to try again. To change the
 limit, edit `loadTimeoutMs` in `vite.config.mjs` (milliseconds).

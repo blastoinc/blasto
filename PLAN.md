@@ -790,7 +790,7 @@ Generate separate [React](docs/language/cli.md#start-a-react-project), [Vue](doc
 
 Create an [Angular project](docs/language/cli.md#start-an-angular-project) outside the checkout. Check live edits with Vite before the first production build. Use the [Angular CLI](templates/angular/angular.json) to build a static site. Check that passing a string for the guest count fails the build. Test [recovery](examples/frameworks/angular/starter.test.mjs) after an invalid rule edit and a missing Wasm file.
 
-During a live edit in Angular, Astro or Nuxt, block the new Wasm download. Check that the [seating planners](examples/frameworks/static-starter.mjs) show a warning and keep the previous rule. Save again and check that the answer changes without resetting the slider. Test the [Vite plugin](tools/vite-plugin/hmr.test.mjs) with a timeout and an incompatible signature too.
+During a live edit in React, Vue, Svelte, SolidJS, Angular, Astro or Nuxt, block the new Wasm download. Check that the [seating planners](examples/frameworks/static-starter.mjs) show a warning and keep the previous rule. Save again and check that the answer changes without resetting the slider. Test the [Vite plugin](tools/vite-plugin/hmr.test.mjs) with a timeout and an incompatible signature too.
 
 Generate a [Nuxt project](docs/language/cli.md#start-a-nuxt-project) with the Blasto plugin in the browser build. Check that [the static page](examples/frameworks/nuxt/starter.test.mjs) starts with a disabled slider and enables it only after the calculation loads. Test missing Wasm, a wrong input type and [recovery from a broken edit](examples/frameworks/static-starter.mjs).
 

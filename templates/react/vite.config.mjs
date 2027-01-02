@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [blastoReact({
     compiler: process.env.BLASTO,
     loadTimeoutMs: 8000,
+    hotErrors: 'event',
     modules: { 'src/main.blasto': ['seating'] },
   })],
 })
