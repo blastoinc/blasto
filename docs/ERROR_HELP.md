@@ -283,6 +283,8 @@ Check spelling and capitalization. Use the names from your source file. Declare 
 
 ## Type mismatch
 
+**Source preview after 0.8.0.** In a copy of [the price tag](../examples/price-tag.blasto), try `tag.label("Tea")` inside `display`. The [check](language/cli.md#read-diagnostics) reports that it found a `string`. The method needs the price. Restore `tag.label(price)` to pass the value that `display` received.
+
 Blasto combines two strings with `+`. It never silently changes a number into a string. Want to print a number with a label? Use a template string.
 
 ```blasto

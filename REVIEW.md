@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Read the type of a rejected argument
+
+Passing a name to [the price tag](examples/price-tag.blasto) used to report `&String`. The [compiler](src/backend.rs) now reports `string` in both the terminal and [JSON](docs/language/cli.md#read-diagnostics). A borrowed list can pass through another function without gaining a list dimension. The formatter keeps any `...` in long types because the compiler omitted those details.
+
+The [argument tests](tests/phase0_types.rs) send the same six wrong inputs to a helper and a trait method. A list of tea names reads as `string[]` whether written directly or saved in a fixed or growable list. The compiler tests also cover records, generic items and names that should stay unchanged.
+
 ## See which input a method expects
 
 In [parcel rates](examples/parcel-rates.blasto), the hint after `method.quote(` shows `weights: u32[]`. The [language server](src/lsp/symbols/signatures.rs) looks up the same local trait as completion. Like the compiler, it checks the trait before a helper with the same dotted name. Only the original parameter can use that trait.

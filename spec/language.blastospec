@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 215,
+  "revision": 216,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -842,7 +842,7 @@
     },
     {
       "id": "cli.check",
-      "rule": "blasto check parses and type-checks without running the program. --json gives {\"ok\":true} or one error with file, line and column. --suggest offers checked edits, and --save-as writes the corrected copy to a new file. The original never changes, and the command still exits 1 if it had an error.",
+      "rule": "blasto check parses and type-checks without running the program. --json gives {\"ok\":true} or one error with file, line and column. After 0.8.0, terminal and JSON type mismatches for helper and trait arguments show Blasto names for borrowed scalars, fixed lists and growable lists. Preserve the number of list dimensions and any ellipses in abbreviated types. --suggest offers checked edits, and --save-as writes the corrected copy to a new file. The original never changes, and the command still exits 1 if it had an error.",
       "severity": "must"
     },
     {
