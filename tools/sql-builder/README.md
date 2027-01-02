@@ -14,10 +14,34 @@ const rows = db.prepare(query.sql).all(...query.params).map(pots.decode)
 ```
 
 Here `db` is an open SQLite database with a matching `pots` table. The
-statement is `SELECT "id", "label" FROM "pots" WHERE "label" = ? LIMIT ?`.
+statement ends with `WHERE "label" = ? LIMIT ?`.
 The apostrophe stays in the bound value. Use `pots.insert({ id: 1, label: 'Cup' })`
 for a full row. Passing `'id'` as the second argument adds
 `ON CONFLICT ("id") DO NOTHING` when the database has that unique key.
+
+## Read the whole label
+
+If an imported label contains a NUL character between `Cup` and ` set`,
+some versions of Node can return just `Cup`. The builder checks the text
+in SQLite before Node reads it. Both `select` and `prepareExactLookup`
+use this check for every text column.
+
+Try this with an empty SQLite database and the same `table` import.
+
+```ts
+db.exec("CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT NOT NULL) STRICT")
+db.exec("INSERT INTO pots VALUES (1, 'Cup' || char(0) || ' set')")
+const pots = table('pots', { id: 'integer', label: 'text' })
+const query = pots.select({}, 1)
+const row = db.prepare(query.sql).get(...query.params)
+console.log(row?.label) // null
+pots.decode(row) // throws TypeError: Invalid value for label
+```
+
+Keep `decode` on every row. It rejects the affected field, even when
+the NUL comes first. An empty string is still valid. The stored value
+stays unchanged. Filters, sorting and [page boundaries](#read-the-next-page)
+use the original column and its comparison rules.
 
 ## Find a receipt by its exact spelling
 

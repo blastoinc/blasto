@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Reject a shortened label on a SQLite page
+
+A stored label with a NUL between `Cup` and ` set` came back as `Cup` on Node 24.15.0. Node 24.22.3 returned the whole value and the [decoder](tools/sql-builder/index.mts) rejected it. Ordinary selects now use the same [SQLite check](tools/sql-builder/README.md#read-the-whole-label) as exact lookups. A malformed text field reaches the decoder as `null`.
+
+The [booking tests](examples/booking/test.mts) cover both text columns, an empty string and a second page after two spellings of apple. Sorting by the computed value would lose the column's comparison rule. Both sort keys now refer to the stored columns, so the order still agrees with the cursor. Callers must decode every row. This check leaves stored data unchanged.
+
 ## See a failed rule update in the seating planner
 
 Move the slider to five guests, then save a broken rule. The [React](templates/react/App.tsx), [Vue](templates/vue/App.vue), [Svelte](templates/svelte/App.svelte) and [SolidJS](templates/solid/App.tsx) starters now show a warning beside the last working answer. The [shared helper](templates/vite/live.ts) listens only for the seating rule and returns a function that removes both listeners. The [React preset](tools/react/vite.mjs) passes the choice of events or the default overlay to the plugin.

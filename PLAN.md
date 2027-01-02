@@ -178,6 +178,8 @@ The [three counts](spec/README.md#include-the-restaurant) check one call at a ti
 
 [Paste two rows into the flower order](examples/desktop-sheet/README.md#paste-several-cells) at B1. Check for 24 bunches and $193.00. Repeat from the sample with a third decimal place in the last price. All six rows must keep their original values. Use the [Linux Tauri window check](examples/desktop-sheet/tauri/README.md#run-the-linux-window-check) to paste through the private clipboard. Check all 18 inputs after rejection, after closing without saving and after an explicit save.
 
+[Read the whole label](tools/sql-builder/README.md#read-the-whole-label) on the oldest supported Node version and a newer one. Check ordinary selects and exact lookups with an embedded NUL. Compare the order of each page with SQLite for binary, case-insensitive and trailing-space comparisons.
+
 [Find cups in a range](tools/sql-builder/README.md#find-cups-in-a-range) using two bounds that match the column type. Compare ordered pages with SQLite for text and integer columns. Keep both endpoints when changing direction. Check that a cursor or offset never brings back a row outside the range.
 
 [Pick cups from a list](tools/sql-builder/README.md#pick-cups-from-a-list) of up to 100 pieces. Keep only the two cups among pieces 5, 3 and 2. Check empty and repeated choices, text comparisons and a range combined with a two-column cursor.

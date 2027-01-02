@@ -243,7 +243,9 @@ npx playwright install chromium firefox webkit
 BLASTO_TEST_BROWSERS=chromium,firefox,webkit npm run test:browser
 ```
 
-The Node tests [find cups in a range](../../tools/sql-builder/README.md#find-cups-in-a-range)
+The Node tests [reject a shortened label](../../tools/sql-builder/README.md#read-the-whole-label)
+and check that a case-insensitive list keeps its order across pages.
+They [find cups in a range](../../tools/sql-builder/README.md#find-cups-in-a-range)
 and keep both bounds when using an offset or a cursor.
 They [pick cups from a list](../../tools/sql-builder/README.md#pick-cups-from-a-list)
 and check that an empty selection returns no rows.

@@ -66,6 +66,14 @@ export function table<const S extends Schema>(name: string, schema: S) {
     if (!['integer', 'text'].includes(fields[field])) throw new TypeError('Unknown column type')
   }
   const columns = names.map(quote).join(', ')
+  // Node 24.15 truncates text at NUL. Let decode reject it before it can
+  // look like a valid empty string or a shorter label.
+  const projection = names.map(name => {
+    const field = quote(name)
+    return fields[name] === 'text'
+      ? `CASE WHEN instr(${field}, char(0)) THEN NULL ELSE ${field} END AS ${field}`
+      : field
+  }).join(', ')
 
   function column(field: string) {
     if (typeof field !== 'string' || !Object.hasOwn(fields, field)) throw new TypeError('Unknown column')
@@ -126,14 +134,6 @@ export function table<const S extends Schema>(name: string, schema: S) {
     prepareExactLookup(db: DatabaseSync, field: TextColumn<S>) {
       const key = column(field)
       if (fields[field] !== 'text') throw new TypeError('Expected a text column')
-      // Node 24.15 truncates text at NUL. Let decode reject it before it can
-      // look like a valid empty string or a shorter label.
-      const projection = names.map(name => {
-        const field = quote(name)
-        return fields[name] === 'text'
-          ? `CASE WHEN instr(${field}, char(0)) THEN NULL ELSE ${field} END AS ${field}`
-          : field
-      }).join(', ')
       // Read at most two matches so a duplicate never picks an arbitrary row.
       const query = db.prepare('SELECT ' + projection + ' FROM ' + target +
         ' WHERE ' + key + ' COLLATE BINARY = ? LIMIT 2')
@@ -175,10 +175,12 @@ export function table<const S extends Schema>(name: string, schema: S) {
         const first = sortOrder(direction)
         const second = thenDirection === undefined ? first : sortOrder(thenDirection)
         const key = column(orderBy)
-        order = ' ORDER BY ' + key + first.suffix
+        // Sort by the original columns. A CASE alias loses their collation,
+        // so it could put a cursor on the wrong side of the next page.
+        order = ' ORDER BY ' + target + '.' + key + first.suffix
         const tie = thenBy === undefined ? undefined : column(thenBy)
         if (tie === key) throw new TypeError('Choose two different order columns')
-        if (tie !== undefined) order += ', ' + tie + second.suffix
+        if (tie !== undefined) order += ', ' + target + '.' + tie + second.suffix
         if ('after' in page) {
           if ('offset' in page) throw new TypeError('Choose either after or offset')
           const { after } = page
@@ -205,7 +207,7 @@ export function table<const S extends Schema>(name: string, schema: S) {
         }
       }
       const where = conditions.length ? ' WHERE ' + conditions.join(' AND ') : ''
-      const sql = 'SELECT ' + columns + ' FROM ' + target + where + order + ' LIMIT ?'
+      const sql = 'SELECT ' + projection + ' FROM ' + target + where + order + ' LIMIT ?'
       if (offset === undefined) return { sql, params: [...values, limit] }
       return { sql: sql + ' OFFSET ?', params: [...values, limit, offset] }
     },

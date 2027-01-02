@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "studio-booking",
   "repo": "blastoinc/blasto",
-  "revision": 18,
+  "revision": 19,
   "purpose": "Reserve a table once, even if two local guests claim it at the same time.",
   "runtime": ["Loopback Node.js host", "Blasto Wasm", "SQLite"],
   "compatibility": {
@@ -15,6 +15,7 @@
   "invariants": [
     { "id": "rule", "rule": "Allow Maya or Owen. Slots 1, 2 and 3 seat up to 2, 4 and 6 respectively. Allocate two blocks per person. Reject invalid choices.", "severity": "must" },
     { "id": "list", "rule": "A worker lists saved bookings in ascending slot order, regardless of when each booking arrived.", "severity": "must" },
+    { "id": "selected-text", "rule": "When an SQLite select returns a text field containing a NUL, return SQL NULL for that field so decode rejects the row on every supported Node version. Allow an empty string. Use the stored column comparison rules for both sort keys and the cursor. Leave stored data unchanged.", "severity": "must" },
     { "id": "one-of", "rule": "On an ordered SQLite page, oneOf accepts one declared column and an array of up to 100 choices. Check every position and bind each value using the column type. Empty lists match nothing. Repeated values never duplicate a row. Combine membership under the column's comparison rule with equality and range filters before offset, limit or either cursor branch.", "severity": "must" },
     { "id": "range", "rule": "An ordered SQLite select may include one range on a declared column. Require and bind min and max of that column's type. Include both ends under SQLite's column comparison. Reversed bounds return no rows. Apply the range and all equality filters to the whole page, including both branches of a mixed-direction cursor. Keep the existing order, offset and limit behavior.", "severity": "must" },
     { "id": "cursor", "rule": "When reading by a unique, fixed key, the SQLite builder accepts an after value of that column's type. Keep the filters and limit. Read strictly larger keys in ascending order or strictly smaller keys in descending order. Bind the value and reject a simultaneous offset.", "severity": "must" },
