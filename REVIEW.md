@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## See which input a method expects
+
+In [parcel rates](examples/parcel-rates.blasto), the hint after `method.quote(` shows `weights: u32[]`. The [language server](src/lsp/symbols/signatures.rs) looks up the same local trait as completion. Like the compiler, it checks the trait before a helper with the same dotted name. Only the original parameter can use that trait.
+
+The [editor tests](tests/lsp.rs) check a nested price type, an unfinished call, a hidden parameter and duplicate declarations. The [VS Code test](tests/vscode-host.cjs) asks for the weight input in the [extension](editors/vscode/README.md#see-the-next-input).
+
 ## Pass a missing price or an error to a method
 
 The [price tag](examples/price-tag.blasto) takes a price, a missing value or an error. Its [trait method](docs/language/types.md#pass-a-price-to-a-sign) reads the same built-in choices that helpers already accept. The [compiler](src/frontend/traits.rs) borrows the input for the call and checks each type argument against the implementation. A direct list of choices remains unsupported.

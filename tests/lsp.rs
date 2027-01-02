@@ -2729,11 +2729,17 @@ fn editor_keeps_nested_trait_inputs_in_completion_and_hover() {
     let text = include_str!("../examples/price-tag.blasto");
     open_program(&mut server, uri, text);
     let pos = on(uri, text, "label(price);");
+    let result = hint(&mut server, uri, text, "tag.label(");
+    assert_eq!(
+        result["signatures"][0]["parameters"],
+        json!([{"label":"price: Result<Option<u32>, string>"}])
+    );
     let items = server.request(2, "textDocument/completion", pos.clone());
     assert_eq!(
         items[0]["detail"],
         "label(price: Result<Option<u32>, string>): string"
     );
+    assert_eq!(result["signatures"][0]["label"], items[0]["detail"]);
     let hover = server.request(3, "textDocument/hover", pos.clone());
     assert_eq!(hover["contents"]["value"], items[0]["detail"]);
     let target = server.request(4, "textDocument/definition", pos);
@@ -2776,6 +2782,14 @@ function bill<T extends Shipping>(item: T): u32 {
 function main(): void {}"#;
     open_program(&mut server, uri, text);
     let local = on(uri, text, "quote(\"tea\")");
+    assert_eq!(
+        hint(&mut server, uri, text, "tea = item.quote("),
+        Value::Null
+    );
+    assert_eq!(
+        hint(&mut server, uri, text, "return item.quote(")["signatures"][0]["label"],
+        "quote(boxes: u32): u32"
+    );
     let hover = server.request(2, "textDocument/hover", local);
     assert_eq!(
         hover["contents"]["value"],
@@ -6389,6 +6403,79 @@ fn signature_help_preserves_collection_types_and_unsaved_inputs() {
             {"label":"(total: U, item: u32) => U"}, {"label":"U"}
         ])
     );
+}
+
+#[test]
+fn signature_help_tracks_nested_trait_calls_before_the_last_input_is_typed() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///sign.blasto";
+    let text = r#"trait Sign {
+    price(): Result<Option<u32>, string>;
+    show(price: Result<Option<u32>, string>, title: string): string;
+}
+function display<T extends Sign>(sign: T): string {
+    return sign.show(
+        sign.price(), /* 🍵, */ "#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    let inner = hint(&mut server, uri, text, "sign.price(");
+    assert_eq!(
+        inner["signatures"][0],
+        json!({"label":"price(): Result<Option<u32>, string>", "parameters":[]})
+    );
+    for (before, index) in [("sign.show(", 0), ("sign.price()", 0), (text, 1)] {
+        let result = hint(&mut server, uri, text, before);
+        assert_eq!(result["activeParameter"], index, "{before}");
+        assert_eq!(
+            result["signatures"][0],
+            json!({"label":"show(price: Result<Option<u32>, string>, title: string): string",
+            "parameters":[{"label":"price: Result<Option<u32>, string>"},{"label":"title: string"}]})
+        );
+    }
+}
+
+#[test]
+fn signature_help_requires_one_visible_trait_method_and_a_direct_call() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///shipping.blasto";
+    let text = r#"trait Rates { quote(n: u32): u32; }
+trait Rates { quote(n: u32): u32; }
+trait Shop {
+    fee(n: u32): u32;
+    fee(name: string): u32;
+    count(n: u32): u32;
+}
+function bill<T extends Rates>(rate: T): u32 { return rate.quote(1); }
+function show<T extends Shop>(shop: T): u32 {
+    shop.fee(1);
+    shop.missing(1);
+    shop.count(1, 2);
+    const copy = shop;
+    copy.count(1);
+    return order.shop.count(1);
+}"#;
+    server.diagnostics(
+        "textDocument/didOpen",
+        json!({"textDocument":{"uri":uri,"text":text,"version":1}}),
+    );
+    for before in [
+        "rate.quote(",
+        "shop.fee(",
+        "shop.missing(",
+        "shop.count(1,",
+        "copy.count(",
+        "order.shop.count(",
+    ] {
+        assert_eq!(
+            hint(&mut server, uri, text, before),
+            Value::Null,
+            "{before}"
+        );
+    }
 }
 
 #[test]
