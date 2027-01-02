@@ -628,9 +628,7 @@ fn source_names(message: &str) -> String {
         if let Some(name) = source_type(part) {
             result.push_str(&name);
         } else if let Some(name) = part
-            .trim_start_matches('&')
-            .strip_prefix("Record_")
-            .or_else(|| part.strip_prefix("field_"))
+            .strip_prefix("field_")
             .or_else(|| part.strip_prefix("v_"))
             .or_else(|| part.strip_prefix("f_"))
         {
@@ -640,12 +638,7 @@ fn source_names(message: &str) -> String {
             result.push('.');
             result.push_str(helper);
         } else {
-            result.push_str(match part {
-                "bool" => "boolean",
-                "&str" | "str" | "String" | "std::string::String" => "string",
-                "()" => "void",
-                _ => part,
-            });
+            result.push_str(if part == "()" { "void" } else { part });
         }
     }
     result
@@ -654,21 +647,36 @@ fn source_names(message: &str) -> String {
 /// Write a generated type the way the program does, as in `Map<string, float>`.
 /// Other types and names keep their existing spelling.
 fn source_type(part: &str) -> Option<String> {
-    // A list parameter is a borrowed slice in the generated signature.
-    if let Some(item) = part.strip_prefix("&[").and_then(|s| s.strip_suffix(']')) {
-        let label = match item {
-            "String" | "std::string::String" => "string",
-            "bool" => "boolean",
-            "f64" => "float",
-            "{integer}" => "integer",
-            ty if crate::frontend::INTEGERS.contains(&ty) => ty,
-            _ => "",
-        };
-        if !label.is_empty() {
-            return Some(format!("{label}[]"));
-        }
+    // Passing a list parameter to another helper can borrow the slice
+    // again. References do not add list dimensions in Blasto.
+    let mut value = part;
+    while let Some(inner) = value.strip_prefix('&') {
+        value = inner.strip_prefix("mut ").unwrap_or(inner);
     }
-    let part = part.trim_start_matches('&');
+    if let Some(array) = value.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        // A fixed list literal carries a length. A list parameter does not.
+        let item = match array.split_once(';') {
+            Some((item, length)) => {
+                length.trim().parse::<usize>().ok()?;
+                item
+            }
+            None if value != part => array,
+            None => return None,
+        };
+        return value_type(item).map(|label| format!("{label}[]"));
+    }
+    value_type(value)
+}
+
+fn value_type(part: &str) -> Option<String> {
+    match part {
+        "str" | "String" | "std::string::String" => return Some("string".into()),
+        "bool" => return Some("boolean".into()),
+        "f64" => return Some("float".into()),
+        "{integer}" => return Some("integer".into()),
+        ty if crate::frontend::INTEGERS.contains(&ty) => return Some(ty.to_owned()),
+        _ => {}
+    }
     let generated = [
         "BlastoList<",
         "BlastoMap<",
@@ -678,12 +686,16 @@ fn source_type(part: &str) -> Option<String> {
     ]
     .iter()
     .any(|name| part.contains(name));
-    if part != "f64" && !generated && !(part.starts_with("Record_") && part.contains('<')) {
-        return None;
+    if !generated {
+        let record = part.strip_prefix("Record_")?;
+        if !record.contains('<') {
+            return Some(record.to_owned());
+        }
     }
     let part = part
         .replace("std::string::String", "String")
-        .replace("Vec<u8>", "bytes");
+        .replace("Vec<u8>", "bytes")
+        .replace("{integer}", "integer");
     // A list is written as its item type and brackets.
     if let Some((before, rest)) = part.split_once("BlastoList<") {
         let mut depth = 1;
@@ -691,11 +703,10 @@ fn source_type(part: &str) -> Option<String> {
             depth += i32::from(c == '<') - i32::from(c == '>');
             depth == 0
         })?;
-        let item = source_type(&rest[..end]).unwrap_or_else(|| match &rest[..end] {
-            "String" => "string".into(),
-            "bool" => "boolean".into(),
-            item => item.trim_start_matches("Record_").to_owned(),
-        });
+        let item = source_type(&rest[..end]).unwrap_or_else(|| rest[..end].to_owned());
+        if before.is_empty() && end + 1 == rest.len() {
+            return Some(format!("{item}[]"));
+        }
         let part = format!("{before}{item}[]{}", &rest[end + 1..]);
         return Some(source_type(&part).unwrap_or(part));
     }
@@ -1185,6 +1196,38 @@ mod tests {
             ("`Vec<u32>`", "`Vec<u32>`"),
         ] {
             assert_eq!(super::source_names(rust), source);
+        }
+    }
+
+    #[test]
+    fn borrowed_arguments_keep_their_source_type_and_list_depth() {
+        for (rust, source) in [
+            ("&String", "string"),
+            ("&&std::string::String", "string"),
+            ("&bool", "boolean"),
+            ("&u32", "u32"),
+            ("&&[f64]", "float[]"),
+            ("&&[Record_Item]", "Item[]"),
+            ("&&[Param_T]", "T[]"),
+            ("&&[Record_Option<u32>]", "Option<u32>[]"),
+            ("&&[Record_Result<..., ...>]", "Result<..., ...>[]"),
+            ("&&[BlastoList<u32>]", "u32[][]"),
+            ("&[BlastoList<Record_Record_Item>]", "Record_Item[][]"),
+            ("&[u32; 4]", "u32[]"),
+            ("&&[String; 1]", "string[]"),
+            ("&&[Record_Option<{integer}>; 1]", "Option<integer>[]"),
+            ("&&mut BlastoList<u32>", "u32[]"),
+            ("&mut &[Record_Item]", "Item[]"),
+            ("&[u32; N]", "&[u32; N]"),
+            ("[u32]", "[u32]"),
+            ("&&[Unknown]", "&&[Unknown]"),
+            ("&Vec<u32>", "&Vec<u32>"),
+        ] {
+            assert_eq!(
+                super::source_names(&format!("found `{rust}`")),
+                format!("found `{source}`"),
+                "{rust}"
+            );
         }
     }
 

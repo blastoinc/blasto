@@ -2043,6 +2043,54 @@ function main(): void {}"#,
 }
 
 #[test]
+fn helper_and_trait_argument_errors_use_blasto_types() {
+    for ty in [
+        "string",
+        "boolean",
+        "u32",
+        "u32[]",
+        "u32[][]",
+        "Option<u32>[]",
+    ] {
+        for call in ["label(value)", "tag.label(value)"] {
+            let source = format!(
+                r#"trait Tag {{ label(price: Option<u32>): string; }}
+function label(price: Option<u32>): string {{ return "price"; }}
+function display<T extends Tag>(tag: T, value: {ty}): string {{
+    return {call};
+}}
+function main(): void {{}}"#
+            );
+            rejected(
+                &source,
+                4,
+                "compile",
+                &format!("expected `Option<u32>`, found `{ty}`"),
+            );
+        }
+    }
+}
+
+#[test]
+fn fixed_and_growable_arguments_display_the_same_list_type() {
+    for input in [r#"["Tea"]"#, "fixed", "names"] {
+        rejected(
+            &format!(
+                r#"function label(price: Option<u32>): string {{ return "price"; }}
+function main(): void {{
+    const fixed = ["Tea"];
+    const names: string[] = ["Tea"];
+    console.log(label({input}));
+}}"#
+            ),
+            5,
+            "compile",
+            "expected `Option<u32>`, found `string[]`",
+        );
+    }
+}
+
+#[test]
 fn trait_methods_return_independent_lists() {
     let source = include_str!("../examples/parcel-fees.blasto");
     prints(source, &[], &["[50]", "[40,60]"]);

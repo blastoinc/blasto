@@ -1145,4 +1145,6 @@ Replace `?` with `"Hello"` and check again.
 
 For [common mistakes](../ERROR_HELP.md) such as a missing `function main` or semicolon, Blasto adds a short hint and a documentation link. The compiler picks the hint locally. In JSON, `hint` and `docs` are optional. A hint never runs a command or edits a file.
 
+**Source preview after 0.8.0.** For a [type mismatch](../ERROR_HELP.md#type-mismatch) in a helper or trait call, look for the expected type and the type of the argument. For example, `u32[]` means a list of numbers and `u32[][]` means a list of lists. If the message shows `...`, check the declaration for the full type.
+
 For agents, read one JSON object from stdout and check the exit status. Handle `parse` or `compile` by inspecting the source. For `usage` check flags, for `io` check paths, and for `toolchain` check installed tools. Location fields may be missing or null. Use `code` for decisions. Treat `message` as a hint. Run `blasto --help` for the installed command list.
