@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Retry a seating download on the same page
+
+The [plain browser starter](templates/browser/public/index.html) used to wait indefinitely if the server stopped sending the Wasm file. Each attempt now gives the [loader](src/browser.mjs.template) a fresh eight-second abort signal. This covers the download, including the response body. It cannot interrupt compilation or time out the JavaScript import.
+
+The [browser test](examples/frameworks/browser/starter.test.mjs) starts with a missing file and stalls the next request. It checks that a keyboard retry enables the slider without a page navigation. A failed JavaScript import can stay cached, so the page asks for a reload in that case.
+
 ## Stop waiting for a stalled seating rule
 
 The generated React page stayed on **Loading…** when the Wasm request never finished. The [Vite plugin](tools/vite-plugin/index.mjs) now passes an abort signal to the loader when you set `loadTimeoutMs`. The [React preset](tools/react/vite.mjs) forwards this option. All seven starters that bundle the plugin choose eight seconds, matching [Angular’s production loader](templates/angular/seating.ts).

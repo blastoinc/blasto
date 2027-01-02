@@ -12,6 +12,8 @@ target/release/blasto test examples/browser/client/rows.blasto
 
 ## Run calculations in a web app
 
+For a plain HTML page, [start with the guest slider](language/cli.md#choose-a-starter). If the calculation fails to download, try again on the same page.
+
 | Task | What to try | Scope |
 | --- | --- | --- |
 | 1. Check TypeScript calls | [Generated declarations](language/cli.md#check-browser-calls-with-typescript) and [typed form controls](../tools/browser-dom/README.md) | Keep declarations beside the loader. The form waits for [confirmed text](../tools/browser-dom/README.md#wait-for-a-character-to-be-confirmed). Integer ranges still need runtime checks. |

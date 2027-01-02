@@ -6,31 +6,53 @@
 <style>
   body { margin: 12vh auto; width: min(86%, 24rem); color: #153835; font: 1.125rem system-ui; }
   input { display: block; width: 100%; accent-color: #127368; margin: 1rem 0; }
-  output { font-size: 1.5rem; font-weight: 600; }
+  output { display: block; font-size: 1.5rem; font-weight: 600; }
+  button { margin-top: 1rem; padding: .625rem 1rem; font: inherit; color: white; background: #127368; border: 0; border-radius: .5rem; }
+  button:disabled { opacity: .6; }
 </style>
 <main>
   <h1>Guest seating</h1>
   <label for="guests">Guests: <span id="count">4</span></label>
-  <input id="guests" type="range" min="1" max="8" value="4" disabled>
+  <input id="guests" type="range" min="1" max="8" value="4" autocomplete="off" disabled>
   <output id="rows" for="guests">Loading…</output>
+  <button id="retry" type="button" hidden disabled>Try again</button>
 </main>
 <script type="module">
   const guests = document.getElementById('guests');
   const count = document.getElementById('count');
   const rows = document.getElementById('rows');
+  const retry = document.getElementById('retry');
+
+  async function loadSeating(Blasto) {
+    const tryingAgain = !retry.hidden;
+    retry.disabled = true;
+    rows.value = 'Loading…';
+    try {
+      const room = await Blasto.load(undefined, { signal: AbortSignal.timeout(8000) });
+      function update() {
+        count.textContent = guests.value;
+        rows.value = room.seating(guests.valueAsNumber);
+      }
+      update();
+      guests.oninput = update;
+      guests.disabled = false;
+      retry.hidden = true;
+      if (tryingAgain) guests.focus();
+    } catch {
+      rows.value = 'Could not load seating.';
+      retry.hidden = false;
+      retry.disabled = false;
+      if (tryingAgain) retry.focus();
+    }
+  }
+
   try {
     const { Blasto } = await import('./kit/blasto.mjs');
-    const room = await Blasto.load();
-    function update() {
-      count.textContent = guests.value;
-      rows.value = room.seating(guests.valueAsNumber);
-    }
-    update();
-    guests.oninput = update;
-    guests.disabled = false;
+    retry.onclick = () => loadSeating(Blasto);
+    await loadSeating(Blasto);
   } catch {
-    guests.disabled = true;
-    rows.value = 'Could not load seating.';
+    // A failed JavaScript import can stay cached until the page reloads.
+    rows.value = 'Could not load seating. Reload the page to try again.';
   }
 </script>
 </html>

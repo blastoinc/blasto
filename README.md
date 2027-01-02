@@ -88,6 +88,8 @@ blasto new my-app --template api
 blasto test my-app/src/main.blasto
 ```
 
+For a plain web page, [create a seating calculator](docs/language/cli.md#choose-a-starter) with `blasto create seating --template browser`. If the calculation fails to download, choose **Try again**.
+
 With the same source build, run [`blasto create planner --template react`](docs/language/cli.md#start-a-react-project) for a React and TypeScript seating app. Try the same rule in TypeScript with [`--template vue`](docs/language/cli.md#start-a-vue-project), [`--template svelte`](docs/language/cli.md#start-a-svelte-project) or [`--template solid`](docs/language/cli.md#start-a-solidjs-project). For a static page with a browser calculation, use [`--template angular`](docs/language/cli.md#start-an-angular-project), [`--template astro`](docs/language/cli.md#start-an-astro-project) or [`--template nuxt`](docs/language/cli.md#start-a-nuxt-project). For a server-rendered page and a JSON API, use [`--template next`](docs/language/cli.md#start-a-nextjs-project). The [starter guide](docs/language/cli.md#choose-a-starter) also covers `browser`, `worker`, `cli`, `cgi`, `chat` and `cron`.
 
 Run `node playground/server.mjs` to edit trusted examples in the [local playground](playground/). Explore the [chat and weather apps](examples/apps/) or preview the [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/aab354f2fda338c2728532254f57e60df188cd83/editors/vscode/) in PR #335.
