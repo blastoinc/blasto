@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Start an Angular site in a new folder
+
+The [Angular starter](templates/angular/README.md) loads the [same rule](templates/browser/src/main.blasto) in development and production. The [Vite configuration](templates/angular/vite.config.mjs) lists the Angular dependencies up front to avoid a reload on first use. Vite updates the [signal](templates/angular/live.js) after a compatible edit. The [production build](templates/angular/build.mjs) prepares the kit before the Angular CLI checks the component and template. The [production loader](templates/angular/seating.ts) gives the download eight seconds.
+
+The [CLI test](tests/templates.rs) runs the rule outside the checkout and checks that a second attempt preserves edits. The [browser test](examples/frameworks/angular/starter.test.mjs) checks a wrong input type, a broken edit and a missing Wasm file. The production loader needs the kit from `npm run build`. A change to the function signature can reload the page.
+
 ## Start a Nuxt site in a new folder
 
 The [Nuxt starter](templates/nuxt/README.md) puts the [Blasto plugin](templates/nuxt/nuxt.config.ts) in the browser build. The [Vue component](templates/nuxt/app.vue) loads the rule after mounting. The generated page shows the guest count while the calculation loads. Only a successful load enables the slider.

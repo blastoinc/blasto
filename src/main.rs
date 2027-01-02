@@ -912,6 +912,52 @@ const STARTERS: &[(&str, &str)] = &[
         include_str!("../templates/browser/src/main.blasto"),
     ),
     ("nuxt", include_str!("../templates/browser/src/main.blasto")),
+    (
+        "angular",
+        include_str!("../templates/browser/src/main.blasto"),
+    ),
+];
+
+const ANGULAR_FILES: &[(&str, &str)] = &[
+    ("README.md", include_str!("../templates/angular/README.md")),
+    (
+        "package.json",
+        include_str!("../templates/angular/package.json"),
+    ),
+    (
+        "package-lock.json",
+        include_str!("../templates/angular/package-lock.json"),
+    ),
+    (
+        "tsconfig.json",
+        include_str!("../templates/angular/tsconfig.json"),
+    ),
+    (
+        "angular.json",
+        include_str!("../templates/angular/angular.json"),
+    ),
+    (
+        "vite.config.mjs",
+        include_str!("../templates/angular/vite.config.mjs"),
+    ),
+    (
+        "index.html",
+        include_str!("../templates/angular/index.html"),
+    ),
+    ("src/main.ts", include_str!("../templates/angular/main.ts")),
+    ("src/live.js", include_str!("../templates/angular/live.js")),
+    (
+        "src/live-seating.js",
+        include_str!("../templates/angular/live-seating.js"),
+    ),
+    (
+        "src/seating.ts",
+        include_str!("../templates/angular/seating.ts"),
+    ),
+    (
+        "blasto/build.mjs",
+        include_str!("../templates/angular/build.mjs"),
+    ),
 ];
 
 const NUXT_FILES: &[(&str, &str)] = &[
@@ -1173,6 +1219,9 @@ fn new_project(args: &[String]) -> Result<(), String> {
         Some("nuxt") => {
             "/target/\n/node_modules/\n/.nuxt/\n/.output/\n/dist\n/src/main.d.blasto.ts\n"
         }
+        Some("angular") => {
+            "/target/\n/node_modules/\n/.angular/\n/.build-*/\n/dist/\n/src/main.d.blasto.ts\n"
+        }
         Some("react" | "vue" | "svelte" | "solid") => {
             "/target/\n/node_modules/\n/dist/\n/src/main.d.blasto.ts\n"
         }
@@ -1187,6 +1236,7 @@ fn new_project(args: &[String]) -> Result<(), String> {
         Some("solid") => Some((VITE_FILES, SOLID_FILES)),
         Some("astro") => Some((VITE_FILES, ASTRO_FILES)),
         Some("nuxt") => Some((VITE_FILES, NUXT_FILES)),
+        Some("angular") => Some((VITE_FILES, ANGULAR_FILES)),
         Some("vue") => Some((VITE_FILES, VUE_FILES)),
         Some("svelte") => Some((VITE_FILES, SVELTE_FILES)),
         Some("next") => Some((&[][..], NEXT_FILES)),

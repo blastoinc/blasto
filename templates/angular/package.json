@@ -1,0 +1,37 @@
+{
+  "name": "blasto-angular-starter",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^22.23.4 || ^24.15.0 || >=26.0.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "node blasto/build.mjs && ng build",
+    "preview": "vite preview --outDir dist/browser --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@angular/common": "22.3.4",
+    "@angular/core": "22.3.4",
+    "@angular/platform-browser": "22.3.4",
+    "rxjs": "7.8.2",
+    "tslib": "2.8.1"
+  },
+  "devDependencies": {
+    "@angular/build": "22.3.2",
+    "@angular/cli": "22.3.2",
+    "@angular/compiler": "22.3.4",
+    "@angular/compiler-cli": "22.3.4",
+    "@blasto/vite-plugin": "file:./blasto",
+    "typescript": "6.0.3",
+    "vite": "7.3.8"
+  },
+  "overrides": {
+    "@mapbox/node-pre-gyp": {
+      "tar": "8.2.3"
+    },
+    "readdir-glob": {
+      "minimatch": "11.0.31"
+    }
+  }
+}

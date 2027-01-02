@@ -1767,11 +1767,12 @@
         "blasto create planner --template next",
         "blasto create picnic --template solid",
         "blasto create hall --template astro",
-        "blasto create meetup --template nuxt"
+        "blasto create meetup --template nuxt",
+        "blasto create banquet --template angular"
       ],
       "flags": [
         {
-          "description": "Start from a named project, such as browser, react, vue, svelte, next, solid, astro or nuxt.",
+          "description": "Start from a named project, such as browser, react, vue, svelte, next, solid, astro, nuxt or angular.",
           "name": "--template"
         },
         {

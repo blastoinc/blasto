@@ -782,6 +782,8 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 
 Generate separate [React](docs/language/cli.md#start-a-react-project), [Vue](docs/language/cli.md#start-a-vue-project), [Svelte](docs/language/cli.md#start-a-svelte-project) and [SolidJS](docs/language/cli.md#start-a-solidjs-project) projects outside the checkout. Keep the slider at five while changing the rule. A build should reject a string in place of the guest count. Check a missing Wasm file on the production page.
 
+Create an [Angular project](docs/language/cli.md#start-an-angular-project) outside the checkout. Check live edits with Vite before the first production build. Use the [Angular CLI](templates/angular/angular.json) to build a static site. Check that passing a string for the guest count fails the build. Test [recovery](examples/frameworks/angular/starter.test.mjs) after an invalid rule edit and a missing Wasm file.
+
 Generate a [Nuxt project](docs/language/cli.md#start-a-nuxt-project) with the Blasto plugin in the browser build. Check that [the static page](examples/frameworks/nuxt/starter.test.mjs) starts with a disabled slider and enables it only after the calculation loads. Test missing Wasm, a wrong input type and [recovery from a broken edit](examples/frameworks/static-starter.mjs).
 
 Generate an [Astro project](docs/language/cli.md#start-an-astro-project) outside the checkout. Check that a failed initial Wasm load leaves the slider disabled. After a successful load, break the rule, change the guest count and fix the rule. The [test](examples/frameworks/astro/starter.test.mjs) should see the warning clear and the count stay in place.

@@ -76,6 +76,7 @@ Expect two passing tests and then `500`. Run `blasto serve` to try the JSON rout
 | `vue` | [Edit a Vue planner](#start-a-vue-project) and check the component against the Blasto types. |
 | `svelte` | [Build a Svelte planner](#start-a-svelte-project) and change the seating rule while the app is open. |
 | `next` | [Start a Next.js project](#start-a-nextjs-project) that runs the same rule for a page and a JSON API. |
+| `angular` | [Start an Angular project](#start-an-angular-project) and update a signal with a Blasto calculation. |
 | `nuxt` | [Start a Nuxt project](#start-a-nuxt-project) with a Vue component on a static page. |
 | `astro` | [Start an Astro project](#start-an-astro-project) with a static page and a calculation in the browser. |
 | `solid` | [Start a SolidJS project](#start-a-solidjs-project) and check a TSX component against the Blasto rule. |
@@ -221,6 +222,24 @@ npm run dev
 Open the local address Nuxt prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The answer changes while the guest count stays at five. A broken edit shows a warning and keeps the last working rule.
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`. Nuxt writes the static site to `.output/public/`. The build checks [the Vue component](../../templates/nuxt/app.vue) against the generated `src/main.d.blasto.ts`. Run `npm run preview` after both steps pass. The [starter guide](../../templates/nuxt/README.md) covers setup and recovery.
+
+### Start an Angular project
+
+**Source preview after 0.8.0.** Four guests fit in one row. Move the slider to five and the [Angular component](../../templates/angular/main.ts) shows **Two rows**. A signal holds the count while you edit the rule.
+
+Use a Blasto compiler built from source on PATH, npm and Node.js 24.15 or newer in the 24.x series. Install the Rust target with `rustup target add wasm32-wasip1` if needed.
+
+```sh
+blasto create banquet --template angular
+cd banquet
+blasto test
+npm ci --ignore-scripts
+npm run dev
+```
+
+Open the local address Vite prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The page now shows one row for five guests. A broken edit shows a warning and keeps the previous calculation.
+
+Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`. The [build script](../../templates/angular/build.mjs) generates the browser kit and `src/main.d.blasto.ts`. The Angular CLI checks the component and its template. Run `npm run preview` after the build succeeds. Keep `program.wasm` beside `index.html` in `dist/browser/`. See the [starter guide](../../templates/angular/README.md) for the two loaders and how to recover from a failed download.
 
 ## Format a file and check its layout
 
