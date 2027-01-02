@@ -13,6 +13,7 @@ export default defineConfig({
     blasto({
       compiler: process.env.BLASTO,
       loadTimeoutMs: 8000,
+      hotErrors: 'event',
       declarations: true,
       modules: { 'src/main.blasto': ['seating'] },
     }),

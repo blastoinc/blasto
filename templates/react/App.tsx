@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import './style.css'
+import { watchSeating } from './live'
 
 function Seating() {
   const [guests, setGuests] = useState(4)
   const [kit, setKit] = useState<typeof import('./main.blasto')>()
+  const [warning, setWarning] = useState(false)
   const [message, setMessage] = useState('Loading…')
 
   useEffect(() => {
     import('./main.blasto').then(setKit, () => setMessage('Could not load seating. Reload to try again.'))
+    if (import.meta.hot) return watchSeating(setWarning)
   }, [])
 
   return (
@@ -19,6 +22,7 @@ function Seating() {
       <input id="guests" type="range" min="1" max="8" autoComplete="off" disabled={!kit}
         value={guests} onChange={event => setGuests(event.target.valueAsNumber)} />
       <output htmlFor="guests">{kit ? kit.seating(guests) : message}</output>
+      {warning && <p role="alert">Could not update seating. Using the last working version.</p>}
     </main>
   )
 }

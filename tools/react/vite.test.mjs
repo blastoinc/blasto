@@ -73,6 +73,44 @@ function main(): void { console.log(total(3)); }
   })
 })
 
+test('opt into live error events with the React preset', { timeout: 180000 }, async t => {
+  await inBrowsers(t, async page => {
+    const root = copyPlanner(t)
+    const config = join(root, 'vite.config.mjs')
+    writeFileSync(config, readFileSync(config, 'utf8').replace('stripSymbols: true', "hotErrors: 'event'"))
+    const entry = join(root, 'src/tickets.blasto')
+    const source = readFileSync(entry, 'utf8')
+    const server = await createServer({
+      root, logLevel: 'silent', cacheDir: join(root, 'node_modules/.vite'),
+      server: { host: '127.0.0.1', port: 0 },
+    })
+    try {
+      await server.listen()
+      await page.goto(server.resolvedUrls.local[0])
+      await page.getByText('Lunch: $12').waitFor()
+      await page.evaluate(() => {
+        window.notices = []
+        for (const name of ['blasto:error', 'blasto:recovered']) {
+          window.addEventListener(name, event => window.notices.push([name, event.detail]))
+        }
+      })
+      writeFileSync(entry, source.replace('* 4', '* missing'))
+      await page.waitForFunction(() => window.notices.length === 1)
+      assert.equal(await page.locator('vite-error-overlay').count(), 0)
+      await page.getByRole('spinbutton').fill('5')
+      await page.getByText('Lunch: $20').waitFor()
+      writeFileSync(entry, source.replace('* 4', '* 5').replace('=== 12', '=== 15'))
+      await page.getByText('Lunch: $25').waitFor()
+      assert.deepEqual(await page.evaluate(() => window.notices), [
+        ['blasto:error', 'src/tickets.blasto'],
+        ['blasto:recovered', 'src/tickets.blasto'],
+      ])
+    } finally {
+      await server.close()
+    }
+  })
+})
+
 test('build and render JSX and TSX against fresh Blasto declarations', { timeout: 240000 }, async t => {
   const root = copyPlanner(t)
   const bundle = options => build({ root, base: '/tickets/', logLevel: 'silent', ...options })

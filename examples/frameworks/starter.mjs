@@ -7,7 +7,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
-import { checkPreview } from './static-starter.mjs'
+import { checkEdits, checkPreview } from './static-starter.mjs'
 
 const engines = { chromium, firefox, webkit }
 const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
@@ -16,7 +16,6 @@ const compiler = process.env.BLASTO ? resolve(process.env.BLASTO) : 'blasto'
 export async function checkStarter(t, framework, file) {
   const parent = await mkdtemp(join(tmpdir(), 'Blasto apps '))
   const root = join(parent, framework + ' planner')
-  const rule = join(root, 'src/main.blasto')
   const component = join(root, 'src', file)
   const options = { cwd: root, encoding: 'utf8', env: { ...process.env, BLASTO: compiler } }
   try {
@@ -40,7 +39,12 @@ export async function checkStarter(t, framework, file) {
     await writeFile(config, settings.replace('modules:', 'stripSymbols: true, modules:'))
     build()
     const assets = join(root, 'dist/assets')
-    const wasm = (await readdir(assets)).filter(file => file.endsWith('.wasm'))
+    const files = await readdir(assets)
+    for (const file of files.filter(name => name.endsWith('.js'))) {
+      const js = await readFile(join(assets, file), 'utf8')
+      assert.doesNotMatch(js, /blasto:error|blasto:recovered/)
+    }
+    const wasm = files.filter(file => file.endsWith('.wasm'))
     assert.equal(wasm.length, 1)
     const module = new WebAssembly.Module(await readFile(join(assets, wasm[0])))
     assert.equal(WebAssembly.Module.customSections(module, 'name').length, 0)
@@ -48,7 +52,6 @@ export async function checkStarter(t, framework, file) {
     assert.equal(WebAssembly.Module.customSections(module, 'blasto.browser.v1').length, 1)
 
     const { preview, createServer } = createRequire(join(root, 'package.json'))('vite')
-    const source = await readFile(rule, 'utf8')
     for (const name of selected) {
       assert.ok(Object.hasOwn(engines, name), 'Choose chromium, firefox or webkit')
       const browser = await engines[name].launch({
@@ -67,21 +70,9 @@ export async function checkStarter(t, framework, file) {
         const server = await createServer({ root, server: { port: 0 } })
         try {
           await server.listen()
-          const page = await browser.newPage()
-          await page.goto(server.resolvedUrls.local[0])
-          const slider = page.getByRole('slider')
-          await page.getByText('One row', { exact: true }).waitFor()
-          await slider.press('ArrowRight')
-          await page.getByText('Two rows', { exact: true }).waitFor()
-          await page.evaluate(() => { globalThis.original = true })
-          await writeFile(rule, source.replace('people <= 4', 'people <= 5')
-            .replace('seating(5) === "Two rows"', 'seating(5) === "One row"'))
-          await page.getByText('One row', { exact: true }).waitFor()
-          assert.equal(await slider.inputValue(), '5')
-          assert.equal(await page.evaluate(() => globalThis.original), true)
+          await checkEdits({ root, browsers: [browser] }, server.resolvedUrls.local[0])
         } finally {
           await server.close()
-          await writeFile(rule, source)
         }
       } finally {
         await browser.close()

@@ -18,6 +18,10 @@ update the test for five to expect `"One row"`. Save the file.
 The count stays at five and the answer changes to one row.
 A change to the function signature can reload the page.
 
+If an edit fails to compile or the new Wasm file fails to load, a warning
+appears. Move the slider to try the last working rule. Fix the problem and
+save again to clear the warning.
+
 Stop the server with Ctrl+C. Run `blasto test` again, then `npm run build`.
 Vite generates `src/main.d.blasto.ts` from your Blasto code and runs
 `vue-tsc` to check `src/App.vue` before writing the site to `dist`.
@@ -28,6 +32,6 @@ Keep that directory with the app. The first install needs registry access
 or a populated npm cache. To remove optional debugging names from the Wasm
 download, add `stripSymbols: true,` beside `modules` in `vite.config.mjs`.
 
-The page gives the Wasm download eight seconds. If it fails, the slider
+On first load, the page gives the Wasm download eight seconds. If it fails, the slider
 stays disabled. Fix the problem and reload to try again. To change the
 limit, edit `loadTimeoutMs` in `vite.config.mjs` (milliseconds).

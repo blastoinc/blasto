@@ -109,6 +109,8 @@ npm run dev
 
 Expect four passing tests. Open the local address Vite prints. Move the slider to five guests and expect **Two rows**. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save the file. The result changes to **One row** with the guest count still at five. A change to the function signature can reload the page.
 
+If an edit fails to compile or the new Wasm download fails, the slider keeps using the last working rule. Fix the problem and save again to clear the warning.
+
 Stop the server with Ctrl+C. Run `blasto test` and then `npm run build`. The build generates `src/main.d.blasto.ts`, checks the React component and writes the site to `dist`. Use `npm run preview` to try that build locally. Keep the Wasm file with the other assets.
 
 The starter pins Vite 7. The included [plugin](../../tools/vite-plugin/README.md) and preset also support Vite 8. Creation writes local files only. The first npm install needs registry access or a populated cache. The project includes a copy of the [React preset](../../tools/react/README.md#build-jsx-and-tsx-with-vite) and Vite plugin in `blasto/`. Keep that directory with the app. The installed CLI does not update those copies. To use a different compiler for Vite, set `BLASTO` to its absolute path.
@@ -128,6 +130,8 @@ npm run dev
 
 Expect four passing tests. Open the local address Vite prints and move the slider to five. The page shows **Two rows**. In `src/main.blasto`, change `people <= 4` to `people <= 5`. Update the test for five to expect `"One row"` and save. The answer becomes **One row** and the count stays at five. Changing a function signature can reload the page.
 
+If an edit fails to compile or the new Wasm download fails, the slider keeps using the last working rule. Fix the problem and save again to clear the warning.
+
 Stop the server with Ctrl+C. Run `blasto test` and `npm run build`. Vite generates `src/main.d.blasto.ts` and `vue-tsc` checks the [Vue component](../../templates/vue/App.vue) before Vite writes the site. Try passing `"five"` instead of `guests` to `kit.seating`. The build should report that the rule expects a number. Undo the edit and build again. Use `npm run preview` to try the site in `dist`.
 
 The starter pins Vite 7. Keep the bundled [Blasto plugin](../../tools/vite-plugin/README.md) in `blasto/` with the project. Creation writes local files only. The first npm install needs registry access or a populated cache. To use another Blasto compiler for Vite, set `BLASTO` to its absolute path.
@@ -146,6 +150,8 @@ npm run dev
 ```
 
 Expect four passing tests. At the local address Vite prints, move the slider to five guests. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save both edits together. The count stays at five and **Two rows** becomes **One row**. Changing the function signature can reload the page.
+
+If an edit fails to compile or the new Wasm download fails, the slider keeps using the last working rule. Fix the problem and save again to clear the warning.
 
 Stop the server with Ctrl+C. Run `blasto test` and `npm run build`. The [build](../../templates/svelte/vite.config.mjs) generates `src/main.d.blasto.ts` before `svelte-check` checks the [component](../../templates/svelte/App.svelte). Passing `"five"` to `kit.seating` should fail the build because the rule expects a number. Keep the JavaScript and Wasm files together in `dist` and use `npm run preview` to try the site.
 
@@ -188,6 +194,8 @@ npm run dev
 ```
 
 Expect four passing tests. Open the local address Vite prints and select five guests. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save both edits together. The answer changes to **One row**. A signature change can reload the page.
+
+If an edit fails to compile or the new Wasm download fails, the slider keeps using the last working rule. Fix the problem and save again to clear the warning.
 
 Stop the server with Ctrl+C and run `blasto test` and `npm run build`. The [build](../../templates/solid/vite.config.mjs) generates `src/main.d.blasto.ts` before TypeScript checks [the component](../../templates/solid/App.tsx). Calling `kit.seating("five")` should fail because the rule expects a number. Keep the JavaScript and Wasm files together in `dist`. Try `npm run preview` to see the result locally.
 

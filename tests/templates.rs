@@ -88,9 +88,13 @@ fn embedded_projects_work_outside_the_checkout() {
             }
             _ => ("vite.config.mjs", Some("index.html"), &[]),
         };
-        assert!(fs::read_to_string(project.join(config))
-            .unwrap()
-            .contains("loadTimeoutMs: 8000"));
+        let setup = fs::read_to_string(project.join(config)).unwrap();
+        assert!(setup.contains("loadTimeoutMs: 8000"));
+        assert!(setup.contains("hotErrors: 'event'"));
+        assert_eq!(
+            project.join("src/live.ts").is_file(),
+            matches!(template, "react" | "vue" | "svelte" | "solid")
+        );
         if let Some(page) = page {
             assert!(project.join(page).is_file());
         }

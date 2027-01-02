@@ -62,6 +62,10 @@ export default {
 
 For a [download timeout](../vite-plugin/README.md#stop-waiting-for-a-stalled-download), add `loadTimeoutMs: 8000,` beside `modules` in `blastoReact`. The [React starter](../../templates/react/vite.config.mjs) uses this setting. If the initial Wasm download stalls, the page asks you to reload after eight seconds.
 
+To show a warning beside the last working answer, add `hotErrors: 'event',` beside `modules`. The default is `'overlay'`. The [starter component](../../templates/react/App.tsx) uses a [helper](../../templates/vite/live.ts) to listen for `blasto:error` and `blasto:recovered` on `window`. For the ticket planner, check that `event.detail` is `src/tickets.blasto`. Remove both listeners when the component unmounts.
+
+These [events](../vite-plugin/README.md#edit-a-calculation-without-losing-form-input) apply after the first successful load in development. If a rule fails to compile or the new Wasm file fails to load, you can keep editing the form. Restore the rule or download and save again. A compatible update clears the warning.
+
 The planner sets [`stripSymbols: true`](../vite-plugin/README.md#reduce-the-wasm-download) to drop optional names and producer information in the production Wasm file. Omit it to keep names when debugging a build. Development keeps them either way.
 
 Use the [example TypeScript settings](./planner/tsconfig.json) or set `project: 'tsconfig.app.json'` in the preset to select a client config relative to the Vite root. Run `vite build` before a standalone `tsc` check on a fresh checkout.

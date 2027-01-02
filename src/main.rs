@@ -1060,7 +1060,10 @@ const NEXT_FILES: &[(&str, &str)] = &[
 
 // Keep the Vite integration in sync with the source packages. The starter
 // can be created without fetching packages or locating a Blasto checkout.
+const LIVE_SEATING: (&str, &str) = ("src/live.ts", include_str!("../templates/vite/live.ts"));
+
 const REACT_FILES: &[(&str, &str)] = &[
+    LIVE_SEATING,
     ("README.md", include_str!("../templates/react/README.md")),
     (
         "package.json",
@@ -1084,6 +1087,7 @@ const REACT_FILES: &[(&str, &str)] = &[
 ];
 
 const SOLID_FILES: &[(&str, &str)] = &[
+    LIVE_SEATING,
     ("README.md", include_str!("../templates/solid/README.md")),
     (
         "package.json",
@@ -1106,6 +1110,7 @@ const SOLID_FILES: &[(&str, &str)] = &[
 ];
 
 const VUE_FILES: &[(&str, &str)] = &[
+    LIVE_SEATING,
     ("README.md", include_str!("../templates/vue/README.md")),
     (
         "package.json",
@@ -1129,6 +1134,7 @@ const VUE_FILES: &[(&str, &str)] = &[
 ];
 
 const SVELTE_FILES: &[(&str, &str)] = &[
+    LIVE_SEATING,
     ("README.md", include_str!("../templates/svelte/README.md")),
     (
         "package.json",

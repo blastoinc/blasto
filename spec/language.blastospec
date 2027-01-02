@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 218,
+  "revision": 219,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -833,6 +833,11 @@
     {
       "id": "cli.vite-hot-load",
       "rule": "After 0.8.0 the Vite plugin with hotErrors set to event keeps the previous API if a live edit fails to compile or Blasto.load rejects. It sends blasto:error for each failure and blasto:recovered on the next compatible replacement. Each event carries only the relative entry path. Reload for a changed signature only after the replacement loads. A failed first load still rejects the import. Production builds omit these events.",
+      "severity": "must"
+    },
+    {
+      "id": "cli.starter-live-warning",
+      "rule": "After 0.8.0 the React preset forwards hotErrors and defaults to overlay. The React, Vue, Svelte and SolidJS starters choose event mode. Show a warning when a live edit of src/main.blasto fails to compile or its Wasm fails to load. Keep the slider usable with the previous rule. Ignore events for other entries. Clear the warning on a compatible replacement without resetting the guest count.",
       "severity": "must"
     },
     {
