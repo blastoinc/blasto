@@ -212,13 +212,29 @@ async function menuPath() {
 }
 
 async function bakery() {
-  const { document: doc } = await open('bakery.blasto');
+  const editor = await open('bakery.blasto');
+  const doc = editor.document;
   await expectHint(doc, 'command("HVALS",', 1, 'values?: list | string');
   const prefix = 'return replace(saved, extend(';
   await expectHint(doc, 'return replace(', 0, 'saved: string');
   await expectHint(doc, 'return replace(saved,', 1, 'job: Job');
   await expectHint(doc, prefix + 'job,', 1, 'due: u64');
   await expectHint(doc, prefix + 'job, now)', 1, 'job: Job');
+
+  const original = doc.getText();
+  const marker = 'let available: u8 = ';
+  const offset = original.indexOf(marker);
+  assert.ok(offset >= 0);
+  const start = doc.positionAt(offset + marker.length);
+  const zero = new vscode.Range(start, start.translate(0, 1));
+  assert.equal(doc.getText(zero), '0');
+  assert.ok(await editor.edit(edit => edit.replace(zero, '256')));
+  const [issue] = await expectErrors(doc, true);
+  assert.match(issue.message, /out of range for `u8`/);
+  assert.equal(doc.getText(issue.range), '256');
+  assert.ok(await editor.edit(edit => edit.replace(issue.range, '0')));
+  assert.equal(doc.getText(), original);
+  await expectErrors(doc, false);
 }
 
 async function market() {

@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Catch a sensor value outside its range
+
+The [temperature warning](examples/iot-monitor/warning.blasto) returns a `u8`. The [editor](docs/language/cli.md#see-errors-as-you-type) now marks the full value in `return -1;`, including the minus sign. It also detects `256`, `2.0`, `1e2` and `'hot'` in that position.
+
+The [language server](src/lsp/symbols.rs) checks direct literals without running the compiler backend. It uses the compiler's integer bounds, including the signed minimum. The [editor tests](tests/lsp.rs) cover unsaved changes, highlighted ranges, async results and returns inside a match. A callback or embedded Rust block can return a different type. The editor uses the [Rust scanner](src/frontend/rust.rs) to skip lifetimes, quoted braces and nested comments before checking the next Blasto return. Full expression checks still need `blasto check`.
+
 ## Read the type of a rejected argument
 
 Passing a name to [the price tag](examples/price-tag.blasto) used to report `&String`. The [compiler](src/backend.rs) now reports `string` in both the terminal and [JSON](docs/language/cli.md#read-diagnostics). A borrowed list can pass through another function without gaining a list dimension. The formatter keeps any `...` in long types because the compiler omitted those details.

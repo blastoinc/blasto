@@ -109,6 +109,141 @@ impl Drop for Server {
 }
 
 #[test]
+fn editor_marks_the_literal_and_clears_the_error_after_an_edit() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///warning.blasto";
+    let sensor = include_str!("../examples/iot-monitor/warning.blasto");
+    open_program(&mut server, uri, sensor);
+    for (version, (value, problem)) in [
+        ("256", "out of range for `u8`"),
+        ("-1", "out of range for `u8`"),
+        ("'hot'", "found `string`"),
+        ("2.0", "found `float`"),
+        ("1e2", "found `float`"),
+        ("-1.2e-3", "found `float`"),
+        ("255", ""),
+        ("2", ""),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let prefix = r#"        const unit = "🌡"; return "#;
+        let text = sensor.replace("        return 2;", &format!("{prefix}{value};"));
+        let result = server.diagnostics(
+            "textDocument/didChange",
+            json!({"textDocument":{"uri":uri,"version":version+2},"contentChanges":[{"text":text}]}),
+        );
+        if problem.is_empty() {
+            assert_eq!(result, json!([]), "{value}");
+            continue;
+        }
+        let start = prefix.encode_utf16().count();
+        assert_eq!(
+            result[0]["range"],
+            json!({
+                "start":{"line":3,"character":start},
+                "end":{"line":3,"character":start+value.encode_utf16().count()}
+            }),
+            "{value}: {result}"
+        );
+        assert!(
+            result[0]["message"].as_str().unwrap().contains(problem),
+            "{value}: {result}"
+        );
+    }
+}
+
+#[test]
+fn editor_checks_declared_literal_types_and_exact_integer_limits() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    for (i, (statement, expected)) in [
+        ("const n: u64 = 18446744073709551615;", ""),
+        (
+            "let n: u64 = 18446744073709551616;",
+            "out of range for `u64`",
+        ),
+        ("const n: i64 = -9223372036854775808;", ""),
+        (
+            "let n: i64 = -9223372036854775809;",
+            "out of range for `i64`",
+        ),
+        ("const n: i8 = - // cold\n    128;", ""),
+        ("const n: i8 = - // cold\n    129;", "out of range for `i8`"),
+        ("let n: float = 1;", "expected `float`, found `integer`"),
+        ("let n: f64 = 1.25E+2;", ""),
+        ("const n: boolean = -1;", "found `integer`"),
+        ("const n: string = -0.25;", "found `float`"),
+        ("const n: string = 'Tea';", ""),
+        ("const n: u8 = u8(1);", ""),
+        ("const n: u32 = 1 + 2;", ""),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let uri = format!("file:///item{i}.blasto");
+        let text = format!("function main(): void {{ {statement} }}");
+        let errors = server.diagnostics(
+            "textDocument/didOpen",
+            json!({"textDocument":{"uri":uri,"version":1,"text":text}}),
+        );
+        if expected.is_empty() {
+            assert_eq!(errors, json!([]), "{statement}");
+        } else {
+            assert!(
+                errors[0]["message"].as_str().unwrap().contains(expected),
+                "{statement}: {errors}"
+            );
+        }
+    }
+}
+
+#[test]
+fn editor_distinguishes_helper_results_from_arrow_and_rust_returns() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    for (i, (source, expected)) in [
+        ("function f(): string { const n = (x: u32): u32 => { return 3; }; return 'ok'; }", ""),
+        ("function f(xs: u32[]): string { const flags = xs.map(x => { return true; }); return 'ok'; }", ""),
+        ("function f(): string { const n = rust(u32) { let a = || { return 3; }; a() }; return 'ok'; }", ""),
+        ("function f(x: Option<u8>): u8 { match (x) { Option.Some(n) => { return n; } Option.None => { return 256; } } }", "out of range for `u8`"),
+        ("async function f(): Promise<float> { return 2; }", "expected `float`, found `integer`"),
+    ].iter().enumerate() {
+        let uri = format!("file:///result{i}.blasto");
+        let text = format!("{source}\nfunction main(): void {{}}");
+        let errors = server.diagnostics("textDocument/didOpen",
+            json!({"textDocument":{"uri":uri,"version":1,"text":text}}));
+        if expected.is_empty() {
+            assert_eq!(errors, json!([]), "{source}");
+        } else {
+            assert!(errors[0]["message"].as_str().unwrap().contains(expected), "{source}: {errors}");
+        }
+    }
+}
+
+#[test]
+fn editor_resumes_blasto_literal_checks_after_embedded_rust_lifetimes() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///embedded.blasto";
+    let source = r###"function read(): u8 {
+    const n = rust(u32) { fn inner<'a>(s: &'a str) -> u32 { return 256; } inner("x") };
+    rust { let _ = r#" } "#; /* /* } */ */ }
+    return 2;
+}
+function main(): void {}"###;
+    open_program(&mut server, uri, source);
+    let errors = server.diagnostics(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":uri,"version":2},
+            "contentChanges":[{"text":source.replace("return 2;", "return 500;")}]}),
+    );
+    assert_eq!(errors[0]["range"]["start"]["line"], 3, "{errors}");
+    assert_eq!(errors[0]["message"], "literal out of range for `u8`");
+}
+
+#[test]
 fn editor_session_uses_unsaved_buffers() {
     let mut server = Server::start();
     let init = server.request(
