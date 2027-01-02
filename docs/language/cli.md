@@ -305,6 +305,10 @@ Try a copy of the folder. In [shares.blasto](../../examples/calendar-money/share
 
 **Source preview.** The [VS Code and Cursor extension](https://github.com/blastoinc/blasto/tree/main/editors/vscode) starts `blasto lsp` for you. It checks open Blasto programs and BlastoSpec files locally. In a Blasto file, hover over a function for help or jump to its definition, including a namespaced helper such as `cart.total`, an enum name such as `Light` in `Light.Red`, and a function imported from a local file or a `pkg:` package. A half-written line such as `function (` does not hide the functions below it. No program runs and no model is involved.
 
+**Source preview after 0.8.0.** In a copy of [the temperature warning](../../examples/iot-monitor/warning.blasto), change `return 2;` to `return 256;`. The editor marks `256` because a `u8` holds 0 through 255. Try `return 'hot';` to see a [type mismatch](../ERROR_HELP.md#type-mismatch). Restore `return 2;` to clear the error before saving.
+
+This check covers a single number, string or boolean in a typed `const`, a typed `let` or a helper return. It distinguishes whole numbers from floats, including numbers written with an exponent. Use [`blasto check`](#read-diagnostics) for calculations and calls.
+
 **Source preview after 0.8.0.** To see which import needs attention, try a copy of [the pickup example](../../examples/calendar-money/main.blasto). In [money.blasto](../../examples/calendar-money/money.blasto), change `./decimal.blasto` to `./missing.blasto`. Open `main.blasto`. The editor marks its third import and shows `money.blasto:1:1`. That means line 1, column 1 in the money helper. Restore the name in `money.blasto`. The mark in `main.blasto` clears as you type, before you save either file.
 
 Opening, changing, saving or closing a local helper rechecks open files that read it, even through another helper. Closing a helper discards its unsaved changes and uses the copy on disk. The editor sends a new report for an importing file only when its diagnostics change. It uses cached packages for these extra checks.

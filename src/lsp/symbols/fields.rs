@@ -585,7 +585,7 @@ fn lookup<'a>(
 
 // Find the opening parenthesis paired with the one just before the brace.
 // The arguments can contain calls and even another match.
-fn match_start(words: &[Token<'_>], brace: usize) -> Option<usize> {
+pub(super) fn match_start(words: &[Token<'_>], brace: usize) -> Option<usize> {
     let close = brace.checked_sub(1)?;
     if words[close].text != ")" {
         return None;

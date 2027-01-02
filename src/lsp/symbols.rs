@@ -213,45 +213,116 @@ pub(super) fn name_taken(source: &str, name: &str) -> bool {
     tokenize(source, true).iter().any(|word| word.text == name)
 }
 
+// Only inspect a complete literal followed by a semicolon. Even a signed
+// fraction with an exponent (-1.2e-3) fits in six tokens.
+fn literal_error(source: &str, words: &[Token<'_>], expected: &str) -> Option<Value> {
+    let semi = words.iter().take(7).position(|w| w.text == ";")?;
+    let value = &words[..semi];
+    let start = value.first()?.start;
+    let end = value.last()?.end();
+    let expected = match expected {
+        "boolean" | "string" | "float" => expected,
+        "f64" => "float",
+        ty if frontend::INTEGERS.contains(&ty) => ty,
+        _ => return None,
+    };
+    // Whitespace or a comment may separate the sign from the digits.
+    let signed;
+    let text = if value[0].text == "-" {
+        signed = format!("-{}", &source[value.get(1)?.start..end]);
+        signed.as_str()
+    } else {
+        &source[start..end]
+    };
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    let found = match text {
+        "true" | "false" => "boolean",
+        _ if value.len() == 1 && text.starts_with(['"', '\'', '`']) => "string",
+        _ if digits.bytes().all(|b| b.is_ascii_digit()) => "integer",
+        _ if digits.as_bytes().first()?.is_ascii_digit() && text.parse::<f64>().is_ok() => "float",
+        _ => return None,
+    };
+    if expected == found {
+        return None;
+    }
+    let message = if found == "integer" && frontend::INTEGERS.contains(&expected) {
+        if frontend::integer_fits(text, expected) {
+            return None;
+        }
+        format!("literal out of range for `{expected}`")
+    } else {
+        format!("mismatched types: expected `{expected}`, found `{found}`")
+    };
+    Some(json!({"range":range(source,start,end),"severity":1,"source":"Blasto","message":message}))
+}
+
 // The compiler delegates general value checks to rustc. Catch unambiguous
 // literal assignments and returns without building or executing a project.
 pub(super) fn literal_mismatch(source: &str) -> Option<Value> {
     let words = tokens(source);
     let mut result_type = None;
+    let mut groups = Vec::new();
+    let mut skip_to = 0;
     for (i, token) in words.iter().enumerate() {
+        if i < skip_to {
+            continue;
+        }
         let at = |n: usize| words.get(i + n).map(|t| t.text);
-        let (expected, value) = match token.text {
+        let (expected, start) = match token.text {
+            "rust" if matches!(at(1), Some("{" | "(")) => {
+                let open = if at(1) == Some("(") {
+                    i + 3 + fields::boundary(&words[i + 2..], &[])?
+                } else {
+                    i + 1
+                };
+                if words.get(open)?.text == "{" {
+                    skip_to = open + 2 + fields::boundary(&words[open + 1..], &[])?;
+                }
+                continue;
+            }
             "function" => {
                 result_type = None;
                 continue;
             }
-            ")" if at(1) == Some(":") && at(3) == Some("{") => {
-                result_type = at(2);
+            ")" => {
+                groups.pop();
+                if at(1) == Some(":") {
+                    if at(3) == Some("{") {
+                        result_type = at(2);
+                    } else if at(2) == Some("Promise")
+                        && at(3) == Some("<")
+                        && at(5) == Some(">")
+                        && at(6) == Some("{")
+                    {
+                        result_type = at(4);
+                    }
+                }
                 continue;
             }
-            "return" if at(2) == Some(";") => (result_type, words[i + 1]),
-            "const" | "let" if at(2) == Some(":") && at(4) == Some("=") && at(6) == Some(";") => {
-                (at(3), words[i + 5])
+            "(" => {
+                groups.push(false);
+                continue;
             }
+            // A block arrow returns to its caller. A match arm also uses
+            // => but its return still belongs to the enclosing helper.
+            "{" => {
+                let arrow = i >= 2 && words[i - 2].text == "=" && words[i - 1].text == ">";
+                if arrow && at(1) == Some("return") && groups.last() != Some(&true) {
+                    skip_to = i + 2;
+                }
+                groups.push(fields::match_start(&words, i).is_some());
+                continue;
+            }
+            "}" => {
+                groups.pop();
+                continue;
+            }
+            "return" => (result_type, i + 1),
+            "const" | "let" if at(2) == Some(":") && at(4) == Some("=") => (at(3), i + 5),
             _ => continue,
         };
-        let Some(expected) = expected else { continue };
-        let category = match expected {
-            "i8" | "i16" | "i32" | "i64" | "u8" | "u16" | "u32" | "u64" | "float" => "number",
-            "boolean" | "string" => expected,
-            _ => continue,
-        };
-        let found = match value.text {
-            "true" | "false" => "boolean",
-            s if s.starts_with(['"', '`']) => "string",
-            s if s.bytes().all(|b| b.is_ascii_digit()) => "number",
-            _ => continue,
-        };
-        if category != found {
-            return Some(
-                json!({"range":range(source,value.start,value.end()),"severity":1,"source":"Blasto",
-                "message":format!("mismatched types: expected `{expected}`, found `{found}`")}),
-            );
+        if let Some(error) = expected.and_then(|ty| literal_error(source, &words[start..], ty)) {
+            return Some(error);
         }
     }
     None
