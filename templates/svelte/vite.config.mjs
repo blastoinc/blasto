@@ -12,6 +12,7 @@ export default defineConfig({
     svelte(),
     blasto({
       compiler: process.env.BLASTO,
+      loadTimeoutMs: 8000,
       declarations: true,
       modules: { 'src/main.blasto': ['seating'] },
     }),

@@ -25,7 +25,13 @@ function exportsFor(names, hot) {
 // Do not interpret a query string from the dev server as compiler arguments.
 export default function blasto({
   modules, compiler = 'blasto', declarations = false, hotErrors = 'overlay', stripSymbols: strip = false,
+  loadTimeoutMs,
 }) {
+  // Keep the delay in the range supported by both browser and Node timers.
+  if (loadTimeoutMs !== undefined &&
+      (!Number.isInteger(loadTimeoutMs) || loadTimeoutMs < 1 || loadTimeoutMs > 2_147_483_647)) {
+    throw new RangeError('loadTimeoutMs must be a whole number from 1 to 2147483647')
+  }
   const entries = new Map()
   const builds = new Set()
   let root
@@ -106,7 +112,9 @@ export default function blasto({
       const lines = [
         `import { Blasto } from ${JSON.stringify(from + '/blasto.mjs')}`,
         `import url from ${JSON.stringify(from + '/program.wasm?url&no-inline')}`,
-        'const api = await Blasto.load(url)',
+        loadTimeoutMs === undefined
+          ? 'const api = await Blasto.load(url)'
+          : `const api = await Blasto.load(url, { signal: AbortSignal.timeout(${loadTimeoutMs}) })`,
       ]
       if (hot) {
         // The adapter includes the exact Wasm signature, including integer

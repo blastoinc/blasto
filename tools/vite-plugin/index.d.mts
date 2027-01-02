@@ -9,6 +9,8 @@ export interface BlastoOptions {
   declarations?: boolean
   /** Drop name and producer metadata during vite build. Off by default. */
   stripSymbols?: boolean
+  /** Abort a stalled Wasm download after 1 to 2147483647 milliseconds. Off by default. */
+  loadTimeoutMs?: number
   /** Report failed live edits with browser events instead of the Vite overlay. */
   hotErrors?: 'overlay' | 'event'
 }

@@ -7,6 +7,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium, firefox, webkit } from 'playwright'
+import { checkPreview } from './static-starter.mjs'
 
 const engines = { chromium, firefox, webkit }
 const selected = process.argv.length === 2 ? ['chromium'] : process.argv.slice(2)
@@ -58,16 +59,7 @@ export async function checkStarter(t, framework, file) {
         t.diagnostic(name + ' ' + browser.version())
         const site = await preview({ root, preview: { port: 0 } })
         try {
-          const page = await browser.newPage()
-          await page.goto(site.resolvedUrls.local[0])
-          await page.getByText('One row', { exact: true }).waitFor()
-          await page.getByRole('slider').press('ArrowRight')
-          await page.getByText('Two rows', { exact: true }).waitFor()
-          await page.route('**/*.wasm', route => route.abort())
-          await page.reload()
-          await page.getByText(/Could not load seating/).waitFor()
-          assert.equal(await page.getByRole('slider').isDisabled(), true)
-          await page.close()
+          await checkPreview({ browsers: [browser] }, site.resolvedUrls.local[0])
         } finally {
           await site.close()
         }

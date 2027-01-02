@@ -780,6 +780,8 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 
 ### Share a seating rule across web frameworks
 
+For each [generated Vite project](examples/frameworks/README.md), leave the first Wasm request unanswered. The page should ask the visitor to reload after eight seconds. Restore the file and check that the slider works again. Keep the [plugin timeout](tools/vite-plugin/README.md#stop-waiting-for-a-stalled-download) optional for existing apps.
+
 Generate separate [React](docs/language/cli.md#start-a-react-project), [Vue](docs/language/cli.md#start-a-vue-project), [Svelte](docs/language/cli.md#start-a-svelte-project) and [SolidJS](docs/language/cli.md#start-a-solidjs-project) projects outside the checkout. Keep the slider at five while changing the rule. A build should reject a string in place of the guest count. Check a missing Wasm file on the production page.
 
 Create an [Angular project](docs/language/cli.md#start-an-angular-project) outside the checkout. Check live edits with Vite before the first production build. Use the [Angular CLI](templates/angular/angular.json) to build a static site. Check that passing a string for the guest count fails the build. Test [recovery](examples/frameworks/angular/starter.test.mjs) after an invalid rule edit and a missing Wasm file.

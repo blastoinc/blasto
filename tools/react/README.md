@@ -60,6 +60,8 @@ export default {
 }
 ```
 
+For a [download timeout](../vite-plugin/README.md#stop-waiting-for-a-stalled-download), add `loadTimeoutMs: 8000,` beside `modules` in `blastoReact`. The [React starter](../../templates/react/vite.config.mjs) uses this setting. If the initial Wasm download stalls, the page asks you to reload after eight seconds.
+
 The planner sets [`stripSymbols: true`](../vite-plugin/README.md#reduce-the-wasm-download) to drop optional names and producer information in the production Wasm file. Omit it to keep names when debugging a build. Development keeps them either way.
 
 Use the [example TypeScript settings](./planner/tsconfig.json) or set `project: 'tsconfig.app.json'` in the preset to select a client config relative to the Vite root. Run `vite build` before a standalone `tsc` check on a fresh checkout.

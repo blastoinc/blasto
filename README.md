@@ -282,7 +282,7 @@ const rows = shop.seating(5); // "Two rows"
 
 [Build the browser module](docs/language/cli.md#call-blasto-from-javascript) with `--emit=browser --function seating`. JavaScript loads `program.wasm` once and calls the Blasto function on your device. The source preview also writes [TypeScript declarations](docs/language/cli.md#check-browser-calls-with-typescript) for the functions you select. For frequent calls you can [reuse one browser instance](docs/language/cli.md#reuse-a-browser-instance) with `--persistent`.
 
-**Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/README.md) in a Vite 7 or 8 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper. You can [reduce the Wasm download](tools/vite-plugin/README.md#reduce-the-wasm-download) in production builds.
+**Vite source preview.** [Import a helper from a .blasto file](tools/vite-plugin/README.md) in a Vite 7 or 8 client. Choose the public functions in your Vite config. The plugin builds the WebAssembly asset and refreshes the calculation when you edit a local helper. You can [set a download timeout](tools/vite-plugin/README.md#stop-waiting-for-a-stalled-download) and [reduce the Wasm download](tools/vite-plugin/README.md#reduce-the-wasm-download) in production builds.
 
 **Browser worker preview.** [Run a calculation off the page's main thread](tools/browser-worker/README.md) with a dedicated Web Worker. Calls return promises. Use [an abort signal](tools/browser-worker/README.md#cancel-a-seating-calculation) or close the worker to reject pending calls when the page no longer needs them.
 

@@ -27,3 +27,7 @@ The project includes a local copy of the Blasto plugin in `blasto/`.
 Keep that directory with the app. The first install needs registry access
 or a populated npm cache. To remove optional debugging names from the Wasm
 download, add `stripSymbols: true,` beside `modules` in `vite.config.mjs`.
+
+The page gives the Wasm download eight seconds. If it fails, the slider
+stays disabled. Fix the problem and reload to try again. To change the
+limit, edit `loadTimeoutMs` in `vite.config.mjs` (milliseconds).

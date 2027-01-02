@@ -6,6 +6,7 @@ export default defineConfig({
   preview: { host: '127.0.0.1' },
   plugins: [blastoReact({
     compiler: process.env.BLASTO,
+    loadTimeoutMs: 8000,
     modules: { 'src/main.blasto': ['seating'] },
   })],
 })
