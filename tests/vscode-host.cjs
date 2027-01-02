@@ -138,6 +138,7 @@ async function tickets() {
 
 async function parcels() {
   const { document: doc } = await open('parcel-rates.blasto');
+  await expectHint(doc, 'method.quote(', 0, 'weights: u32[]');
   const text = doc.getText();
   const trait = Array.from(text.matchAll(/\bShipping\b/g), match => match.index);
   const records = ['Pickup', 'Delivery'];

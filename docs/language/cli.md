@@ -334,6 +334,8 @@ Hints cover plain helper names in the file and named Blasto imports up to 1 MiB 
 
 In [the guest list](../../examples/change-guest.blasto), place the cursor after `names.with(`. The first input is an `i64` position. After `names.with(-1,` the editor asks for a `string` to replace the last name. The hint leaves out the list you already supplied.
 
+In [the price tag](../../examples/price-tag.blasto), place the cursor after `tag.label(` in `display`. There is one input, `price: Result<Option<u32>, string>`. The comma separates the price type from the error type. The hint comes from the [trait](types.md#require-a-method-on-a-type-parameter) on the parameter. It works on `tag` itself, even before you finish the call. Copies of `tag` and concrete records get no trait hint.
+
 Hints use the same named strings, lists, maps and sets as [completion](../../editors/vscode/README.md#complete-a-name-after-a-dot). A callback counts as one input, even when it takes two values. A letter like `U` stands for a type that depends on your call. The editor skips method chains, dotted helper names, properties and `entries()` in loops.
 
 ### Check a library input

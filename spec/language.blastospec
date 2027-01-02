@@ -3,7 +3,7 @@
   "kind": "service",
   "service": "blasto-language",
   "repo": "blastoinc/blasto",
-  "revision": 214,
+  "revision": 215,
   "purpose": "Describe the Blasto programming language as released in 0.6.0. Blasto is a small, strict language with TypeScript-style syntax for calculations, command-line tools and simple web routes. It checks types and arithmetic and makes missing values explicit. This file covers its syntax, types, behavior, limits, commands and spec format.",
   "runtime": [
     "Native command-line program, the default output, built through Rust for the current machine or a --target",
@@ -897,7 +897,7 @@
     },
     {
       "id": "cli.lsp-signature-help",
-      "rule": "After 0.8.0 advertise textDocument/signatureHelp on opening parenthesis and comma. Show the declared signature, parameter labels and zero-based active parameter for the innermost plain local or named imported Blasto helper. Keep async in the signature and require export for an imported async helper. Use the UTF-16 cursor position, unsaved buffers and cached packages only. Count commas at the call level, ignoring strings, comments and nested arguments. Work before the closing parenthesis is typed. For a named string, list, map or set recognized by completion, show the method signature without the receiver, using the same type substitutions and read-only rules. Skip properties, loop-only entries, dotted helpers, chains and other unsupported members. Skip hidden or ambiguous helpers, declarations, excess arguments and documents over 1 MiB.",
+      "rule": "After 0.8.0 advertise textDocument/signatureHelp on opening parenthesis and comma. Show the declared signature, parameter labels and zero-based active parameter for the innermost plain local or named imported Blasto helper. Keep async in the signature and require export for an imported async helper. Use the UTF-16 cursor position, unsaved buffers and cached packages only. Count commas at the call level, ignoring strings, comments and nested arguments. Work before the closing parenthesis is typed. For a direct parameter with a visible local trait bound, show the unique matching method before considering a dotted helper. Keep nested types together as one input. Skip copies, hidden parameters and ambiguous traits or methods. For a named string, list, map or set recognized by completion, show the method signature without the receiver, using the same type substitutions and read-only rules. Skip properties, loop-only entries, dotted helpers, chains and other unsupported members. Skip hidden or ambiguous helpers, declarations, excess arguments and documents over 1 MiB.",
       "severity": "must"
     },
     {

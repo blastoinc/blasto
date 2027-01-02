@@ -218,7 +218,21 @@ pub(super) fn help(
         {
             return None;
         }
-        // A named helper such as cart.get takes precedence over a method.
+        // The compiler tries a bound trait method before a dotted helper.
+        let annotation = fields::annotation(&words, receiver, &decls, &imports);
+        if let Some(binding) = annotation {
+            let mut methods = fields::trait_methods(binding, words[receiver].start, &decls)
+                .into_iter()
+                .filter(|method| method.name.text == name);
+            if let Some(method) = methods.next() {
+                if methods.next().is_some() {
+                    return None;
+                }
+                let label = method.signature;
+                return response(label, parameters(label)?, active);
+            }
+        }
+        // A named helper such as cart.get takes precedence over a collection method.
         let qualified = &source[words[receiver].start..words[index].end()];
         if decls.iter().any(|d| d.name.text == qualified)
             || imports
@@ -227,7 +241,6 @@ pub(super) fn help(
         {
             return None;
         }
-        let annotation = fields::annotation(&words, receiver, &decls, &imports);
         let binding = fields::collection(&words, receiver, annotation, &decls, &imports)?;
         let label = super::members::method_label(&binding, name)?;
         return response(&label, parameters(&label)?, active);
