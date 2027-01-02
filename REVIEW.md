@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Keep the slider working when a live update fails to download
+
+In the Angular, Astro and Nuxt starters, a failed Wasm download during an edit could leave the old answer on screen without a warning. With [event reporting](tools/vite-plugin/README.md#edit-a-calculation-without-losing-form-input), the plugin now tells the page when the replacement fails to load. The warning clears on the next compatible update. Initial loads still need their own error handling.
+
+The [starter checks](examples/frameworks/static-starter.mjs) block the download with a 404, move the slider and retry with the same guest count. The [plugin checks](tools/vite-plugin/hmr.test.mjs) also exercise a timeout, repeated failures and a signature change. The browser must load the replacement before it can trigger a reload. A failure to import the JavaScript adapter itself remains outside the Wasm loader.
+
 ## Catch a sensor value outside its range
 
 The [temperature warning](examples/iot-monitor/warning.blasto) returns a `u8`. The [editor](docs/language/cli.md#see-errors-as-you-type) now marks the full value in `return -1;`, including the minus sign. It also detects `256`, `2.0`, `1e2` and `'hot'` in that position.

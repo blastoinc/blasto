@@ -82,6 +82,10 @@ export default function blasto({
       const args = ['build', path, '--emit=browser', '--release', '-o', out]
       for (const name of names) args.push('--function', name)
       const entry = JSON.stringify(relative(root, path).split(sep).join('/'))
+      const reportFailure = [
+        'state.failed = true',
+        `window.dispatchEvent(new CustomEvent('blasto:error', { detail: ${entry} }))`,
+      ]
       try {
         await run(compiler, args, { cwd: dirname(path) })
       } catch (error) {
@@ -94,8 +98,7 @@ export default function blasto({
           'if (import.meta.hot) import.meta.hot.accept()',
           'const state = import.meta.hot?.data',
           'if (!state?.api) throw new Error("Blasto compilation failed. Check the terminal.")',
-          'state.failed = true',
-          `window.dispatchEvent(new CustomEvent('blasto:error', { detail: ${entry} }))`,
+          ...reportFailure,
           ...exportsFor(names, true),
         ].join('\n')
       }
@@ -112,23 +115,42 @@ export default function blasto({
       const lines = [
         `import { Blasto } from ${JSON.stringify(from + '/blasto.mjs')}`,
         `import url from ${JSON.stringify(from + '/program.wasm?url&no-inline')}`,
-        loadTimeoutMs === undefined
-          ? 'const api = await Blasto.load(url)'
-          : `const api = await Blasto.load(url, { signal: AbortSignal.timeout(${loadTimeoutMs}) })`,
       ]
+      const load = loadTimeoutMs === undefined
+        ? 'Blasto.load(url)'
+        : `Blasto.load(url, { signal: AbortSignal.timeout(${loadTimeoutMs}) })`
+      if (hot) {
+        lines.push(
+          'const state = import.meta.hot?.data ?? {}',
+          'if (import.meta.hot) import.meta.hot.accept()',
+        )
+      }
+      if (hot && hotErrors === 'event') {
+        // A failed replacement can still export the functions backed by
+        // state.api. On the first load the caller must handle the rejection.
+        lines.push(
+          'let api',
+          'try {',
+          `  api = await ${load}`,
+          '} catch (error) {',
+          '  if (!state.api) throw error',
+          ...reportFailure.map(line => '  ' + line),
+          '}',
+        )
+      } else {
+        lines.push(`const api = await ${load}`)
+      }
       if (hot) {
         // The adapter includes the exact Wasm signature, including integer
         // widths and nested fields. Only the Wasm changes for a new formula.
         const adapter = createHash('sha256').update(await readFile(join(out, 'blasto.mjs'))).digest('hex')
         lines.push(
-          'const state = import.meta.hot?.data ?? {}',
           `const adapter = "${adapter}"`,
-          'if (import.meta.hot) import.meta.hot.accept()',
           // Keep old references on the last working API until the new load
           // succeeds. Never switch their argument or result types in place.
-          'if (state.adapter && state.adapter !== adapter) {',
+          'if (api && state.adapter && state.adapter !== adapter) {',
           '  location.reload()',
-          '} else {',
+          '} else if (api) {',
           '  state.adapter = adapter',
           '  state.api = api',
           ...(hotErrors === 'event' ? [

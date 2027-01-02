@@ -19,11 +19,13 @@ In `src/main.blasto`, change `people <= 4` to `people <= 5` and change
 the test for five to expect `"One row"`. Save the file. The answer changes
 to one row while the slider stays at five.
 
-A broken edit shows a warning and keeps the last working calculation.
-Fix the rule and save again. A change to the function signature can reload
+If a rule fails to compile or its Wasm file fails to load during a live edit,
+you see a warning. The slider keeps using the last working rule. Save a valid
+rule again to retry the update and clear the warning.
+A change to the function signature can reload
 the page.
 
-The page gives the Wasm download eight seconds. If it fails, the slider
+On first load, the page gives the Wasm download eight seconds. If it fails, the slider
 stays disabled. Fix the problem and reload to try again. To change the
 limit, edit `loadTimeoutMs` in `astro.config.mjs` (milliseconds).
 

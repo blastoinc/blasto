@@ -79,7 +79,7 @@ Use a whole number from 1 to 2147483647 milliseconds. Omit the option for no plu
 
 In development and production, the timer starts when the browser calls `Blasto.load`. It can cancel the Wasm fetch and body read. It cannot interrupt compilation, but the loader discards a result that arrives after cancellation. The timer does not cover downloading the JavaScript or running your calculation.
 
-A failed load rejects the import. To show a message in your page, catch the error from a dynamic import as in the [React starter](../../templates/react/App.tsx). Reload the page to try again.
+A failed first load rejects the import. To show a message in your page, catch the error from a dynamic import as in the [React starter](../../templates/react/App.tsx). Reload the page to try again.
 
 ## Reduce the Wasm download
 
@@ -104,7 +104,11 @@ If an edit fails to compile, fix the error and save again. The last working calc
 
 [Astro](../../examples/web-more/README.md#keep-the-guest-count-while-editing-in-astro) can reload the page on the save after a compiler error. To show the error in the page, set `hotErrors: 'event'` in the plugin options. The default is `'overlay'`.
 
-After a successful load, a failed compile logs a terminal warning, keeps the last working functions and sends a `blasto:error` event on `window`. A successful replacement sends `blasto:recovered`. Both events carry the entry path relative to the Vite root in `event.detail`. Use it to choose which message to update if you import several modules. This option only affects browser development with hot updates enabled. Without a working module the import fails. Fix the code and reload. Invalid production builds still fail.
+With `hotErrors: 'event'`, the page can keep using the last working functions when a live edit fails to compile or the replacement Wasm fails to load. For example, if the browser gets a 404 while you change the price, show a warning beside the old total. Restore the download and save again. The next compatible update clears the warning without resetting the form.
+
+Listen on `window` for `blasto:error` on each failed edit and `blasto:recovered` on the first successful in-place replacement after a failure. Both events carry only the entry path relative to the Vite root in `event.detail`. Use it to choose which message to update if you import several modules. See the [Astro page](../../templates/astro/index.astro) for an example. Check the terminal for compiler errors and the browser’s Network panel for failed requests.
+
+This option only affects browser development with hot updates enabled. It covers errors from `Blasto.load`, including timeouts. A failed JavaScript import can prevent that call entirely. Without a working module the import fails. Fix the problem and reload. Invalid production builds still fail.
 
 Try a live edit in [React, Vue or Svelte](../../examples/frameworks/README.md#keep-the-guest-count-while-editing) or [SolidJS](../../examples/web-more/README.md#keep-the-guest-count-while-editing-in-solidjs).
 
@@ -136,7 +140,7 @@ Generation is off by default. You can keep your own declaration with that settin
 
 For Vite 7, start in this directory with `blasto` on your path. Run `npm ci --ignore-scripts` followed by `npm test`. Set `BLASTO` to an absolute compiler path to override it. The tests start a loopback server, update a shared calculation and run the built JavaScript with an external Wasm asset. They also check direct imports in strict TypeScript, change a function signature and check that handwritten files are preserved.
 
-Run `npx playwright install chromium` followed by `npm run test:hmr` for the browser check. Run as a regular user with the Chromium sandbox available. If you already have a compatible Chromium installation, set `CHROMIUM_PATH` to the executable and skip the download. The test changes an imported helper and its entry, checks that form input survives, recovers from a compile error and checks that a type change causes a page reload.
+Run `npx playwright install chromium` followed by `npm run test:hmr` for the browser check. Run as a regular user with the Chromium sandbox available. If you already have a compatible Chromium installation, set `CHROMIUM_PATH` to the executable and skip the download. The test changes an imported helper and its entry, checks that form input survives, recovers from a compile error, a missing Wasm file and a timeout, and checks that a type change causes a page reload.
 
 Run `npm run test:standalone` with the current source compiler to check a plain Vite project that imports the generated `blasto.mjs` directly. This separate regression test verifies that Vite copies the Wasm file and that `Blasto.load()` finds the hashed asset without the plugin.
 

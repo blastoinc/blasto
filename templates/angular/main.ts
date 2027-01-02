@@ -13,7 +13,7 @@ import { loadSeating } from './seating.js'
              [disabled]="!rule()" (input)="guests.set(slider.valueAsNumber)">
       <output for="guests">{{ rows() }}</output>
       @if (warning()) {
-        <p role="alert">Check the rule in the terminal. Using the last working version.</p>
+        <p role="alert">Could not update seating. Using the last working version.</p>
       }
     </main>
   `,
