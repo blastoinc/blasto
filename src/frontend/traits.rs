@@ -24,6 +24,23 @@ pub(crate) struct Method {
     result: String,
 }
 
+// Use the same argument conventions as the implementing helper.
+enum Passing {
+    Value,
+    List,
+    Borrow,
+}
+
+fn passing(ty: &str) -> Passing {
+    if ty.ends_with("[]") {
+        Passing::List
+    } else if super::types::is_borrowed(ty) {
+        Passing::Borrow
+    } else {
+        Passing::Value
+    }
+}
+
 impl Method {
     fn parameters(&self) -> Vec<String> {
         self.inputs
@@ -49,13 +66,13 @@ impl Method {
 
     fn rust_signature(&self) -> String {
         let mut params = vec!["&self".to_owned()];
-        params.extend(self.inputs.iter().map(|(name, ty)| {
-            // As for ordinary helpers, borrow the list for the duration of the call.
-            if let Some(item) = ty.strip_suffix("[]") {
-                format!("v_{name}: &[{}]", rust_type(item, true))
-            } else {
-                format!("v_{name}: {}", rust_type(ty, true))
-            }
+        params.extend(self.inputs.iter().map(|(name, ty)| match passing(ty) {
+            Passing::List => format!(
+                "v_{name}: &[{}]",
+                rust_type(ty.trim_end_matches("[]"), true)
+            ),
+            Passing::Borrow => format!("v_{name}: &{}", rust_type(ty, true)),
+            Passing::Value => format!("v_{name}: {}", rust_type(ty, true)),
         }));
         format!(
             "fn method_{}({}) -> {}",
@@ -87,7 +104,7 @@ impl<'a> Parser<'a> {
         self.traits.iter().any(|contract| contract.name == name)
     }
 
-    pub(super) fn trait_result(&self, ty: &str) -> bool {
+    pub(super) fn trait_value(&self, ty: &str) -> bool {
         if scalar_or_list(ty) {
             return true;
         }
@@ -158,12 +175,12 @@ impl<'a> Parser<'a> {
                 return self.error(format!("duplicate method `{method}` in `{name}`"));
             }
             let (names, types) = self.named_parameters("trait method")?;
-            if !types.iter().all(|ty| scalar_or_list(ty)) {
-                return self.error("a trait method takes scalar values or lists of scalar values");
+            if !types.iter().all(|ty| self.trait_value(ty)) {
+                return self.error("a trait method takes scalar values, lists of scalar values, Option<T> or Result<T, E>");
             }
             self.expect(":")?;
             let ty = self.ty(Place::Item)?;
-            if !self.trait_result(&ty) {
+            if !self.trait_value(&ty) {
                 return self.error("a trait method must return a scalar value, a list of scalar values, Option<T> or Result<T, E>");
             }
             self.expect(";")?;
@@ -294,17 +311,13 @@ impl<'a> Parser<'a> {
             }
         }
         let returns_list = signature.result.ends_with("[]");
-        let lists: Vec<_> = signature
-            .inputs
-            .iter()
-            .map(|(_, ty)| ty.ends_with("[]"))
-            .collect();
+        let modes: Vec<_> = signature.inputs.iter().map(|(_, ty)| passing(ty)).collect();
         self.expect(".")?;
         let start = self.rest;
         self.name()?;
         self.expect("(")?;
         let inputs = self.call_arguments(depth)?;
-        let arity = lists.len();
+        let arity = modes.len();
         if inputs.len() != arity {
             self.rest = start;
             let noun = if arity == 1 { "argument" } else { "arguments" };
@@ -325,13 +338,16 @@ impl<'a> Parser<'a> {
             }
         }
         let mut args = vec![format!("&v_{receiver}")];
-        args.extend(inputs.into_iter().zip(lists).map(|((value, _), list)| {
-            if list {
-                self.list_argument(value)
-            } else {
-                value
-            }
-        }));
+        args.extend(
+            inputs
+                .into_iter()
+                .zip(modes)
+                .map(|((value, source), mode)| match mode {
+                    Passing::List => self.list_argument(value),
+                    Passing::Borrow => Self::record_argument(value, source),
+                    Passing::Value => value,
+                }),
+        );
         Ok(Some(format!(
             "BlastoTrait_{name}::method_{method}({})",
             args.join(", ")

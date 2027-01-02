@@ -1982,9 +1982,9 @@ impl<'a> Parser<'a> {
                             && params.first().is_some_and(Parameter::record)
                             && params[1..]
                                 .iter()
-                                .all(|p| p.callback.is_none() && scalar_type(&p.ty))
+                                .all(|p| p.callback.is_none() && self.trait_value(&p.label()))
                             && returned_function.is_none()
-                            && self.trait_result(&ty))
+                            && self.trait_value(&ty))
                         .then(|| {
                             (
                                 params.iter().map(Parameter::label).collect(),

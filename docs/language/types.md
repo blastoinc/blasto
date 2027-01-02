@@ -697,7 +697,7 @@ The trait names a calculation. Each interface chooses it with `implements Shippi
 
 In `total`, the bound `T extends Shipping` lets you call `item.quote()` on the parameter `item: T`. The compiler chooses the helper from the input type. A local variable with the same name hides the parameter. In that scope, a call such as `item.quote()` refers to the ordinary namespaced helper. On a concrete record you can call `Pickup.quote(pickup)` directly. Static caller reports include all possible implementations. Coverage counts only the helpers that run.
 
-Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name. Return an integer, string, boolean, float, a list of one of those types or a built-in `Option<T>` or `Result<T, E>`. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
+Keep the trait, interfaces and generic helper private in the entry file. Declare the trait before using it. Each of up to 16 traits can declare one to eight methods. Use a new method name. Each input and the result can be an integer, string, boolean, float, a list of one of those types or a built-in `Option<T>` or `Result<T, E>`. A plain interface can implement one trait. Leave out inheritance, type parameters on that interface and async methods.
 
 ### Pass the number of boxes
 
@@ -713,7 +713,7 @@ Run `target/release/blasto run examples/box-rates.blasto` with a source build af
 950
 ```
 
-A method can take integers, strings, booleans, floats and lists of those values. Give each input a different name. The implementation can use other names but must keep the types in order. Arguments run once, from left to right. Blasto checks every implementation even if the program never calls it.
+Give each input a different name. The implementation can use other names but must keep the types in order. Arguments run once, from left to right. Blasto checks every implementation even if the program never calls it.
 
 ### Pass a list of parcel weights
 
@@ -754,7 +754,22 @@ Add a box
 
 Use `Option<u32>` when a quote can be missing. `Option.Some(0)` means free and `Option.None` means unavailable. Use `Result<u32, string>` when a quote can fail with a reason. This example needs both, so the trait declares `quote(boxes: u32): Result<Option<u32>, string>;`. Both implementations use exactly that result type. The helper matches the [nested reply](#read-a-choice-inside-another-choice) from `item.quote(boxes)` directly.
 
-Keep method inputs to scalars and lists of scalars. Use the built-in choices for results. A type you declare with the same name takes precedence and cannot serve as the outer choice here.
+### Pass a price to a sign
+
+A price of zero means the tea is free. A missing price means the customer should ask. If the menu failed to load, show the reason.
+
+After 0.8.0, use a source build to run [the price tag](../../examples/price-tag.blasto) with `target/release/blasto run examples/price-tag.blasto`. It prints these four lines.
+
+```output
+Tea is free
+Tea costs 150 cents
+Ask at the counter
+Menu offline
+```
+
+The trait declares `label(price: Result<Option<u32>, string>): string;`. The helper calls `tag.label(price)`. The board reads the price without consuming it, so another sign can use it too. If the price can be missing but there is no error to report, use `Option<u32>` alone.
+
+Keep the same type arguments in the method declaration and each implementation. A type you declare with the same name takes precedence and cannot serve as the outer choice here. A direct list of choices such as `Option<u32>[]` is unsupported.
 
 A Worker route handler can use these types when declared without `export`. That controls code visibility only. Anyone who can reach the route can still call it. Browser builds require an exported entry point, and exported helpers cannot use these private types.
 
