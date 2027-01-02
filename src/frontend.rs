@@ -24,6 +24,7 @@ mod outcomes;
 mod promises;
 mod records;
 mod rust;
+pub(crate) use rust::block_end as rust_block_end;
 mod statements;
 mod stdlib;
 mod tasks;

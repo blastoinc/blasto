@@ -25,7 +25,7 @@ pub(super) struct RustBlock<'a> {
 
 /// Find the brace that closes a block. The text starts after the opening one.
 /// Braces in Rust strings, characters and comments do not count.
-fn block_end(text: &str) -> Result<usize, (usize, &'static str)> {
+pub(crate) fn block_end(text: &str) -> Result<usize, (usize, &'static str)> {
     let mut at = 0;
     let mut depth = 0;
     while let Some(&byte) = text.as_bytes().get(at) {

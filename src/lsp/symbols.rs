@@ -107,6 +107,24 @@ fn tokens(source: &str) -> Vec<Token<'_>> {
     tokenize(source, false)
 }
 
+// Immediately before an opening brace, only rust or rust(type) starts
+// embedded code. An ordinary call to a helper named rust can end in )).
+fn rust_header(words: &[Token<'_>]) -> bool {
+    let Some((last, before)) = words.split_last() else {
+        return false;
+    };
+    if last.text != ")" {
+        return last.text == "rust";
+    }
+    let Some(open) = before
+        .iter()
+        .rposition(|w| matches!(w.text, "(" | ")" | "{" | "}"))
+    else {
+        return false;
+    };
+    open > 0 && before[open].text == "(" && before[open - 1].text == "rust"
+}
+
 // For a lookup, expose code between ${ and its matching brace. Keep
 // literal spans opaque, even if they contain comment markers or dots.
 // Diagnostics still need the entire string as one token.
@@ -176,7 +194,11 @@ fn tokenize(source: &str, lookup: bool) -> Vec<Token<'_>> {
                 _ => {}
             }
         }
-        let len = if matches!(first, '"' | '\'' | '`') {
+        // Use the compiler's scanner before tokenizing a Rust lifetime
+        // as a Blasto quote. Resume at the byte after the closing brace.
+        let len = if !lookup && first == '{' && rust_header(&result) {
+            frontend::rust_block_end(&rest[1..]).map_or(rest.len(), |end| end + 2)
+        } else if matches!(first, '"' | '\'' | '`') {
             let mut chars = rest.char_indices().skip(1);
             let mut len = rest.len();
             while let Some((i, ch)) = chars.next() {
@@ -269,17 +291,6 @@ pub(super) fn literal_mismatch(source: &str) -> Option<Value> {
         }
         let at = |n: usize| words.get(i + n).map(|t| t.text);
         let (expected, start) = match token.text {
-            "rust" if matches!(at(1), Some("{" | "(")) => {
-                let open = if at(1) == Some("(") {
-                    i + 3 + fields::boundary(&words[i + 2..], &[])?
-                } else {
-                    i + 1
-                };
-                if words.get(open)?.text == "{" {
-                    skip_to = open + 2 + fields::boundary(&words[open + 1..], &[])?;
-                }
-                continue;
-            }
             "function" => {
                 result_type = None;
                 continue;

@@ -223,6 +223,27 @@ fn editor_distinguishes_helper_results_from_arrow_and_rust_returns() {
 }
 
 #[test]
+fn editor_resumes_blasto_literal_checks_after_embedded_rust_lifetimes() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///embedded.blasto";
+    let source = r###"function read(): u8 {
+    const n = rust(u32) { fn inner<'a>(s: &'a str) -> u32 { return 256; } inner("x") };
+    rust { let _ = r#" } "#; /* /* } */ */ }
+    return 2;
+}
+function main(): void {}"###;
+    open_program(&mut server, uri, source);
+    let errors = server.diagnostics(
+        "textDocument/didChange",
+        json!({"textDocument":{"uri":uri,"version":2},
+            "contentChanges":[{"text":source.replace("return 2;", "return 500;")}]}),
+    );
+    assert_eq!(errors[0]["range"]["start"]["line"], 3, "{errors}");
+    assert_eq!(errors[0]["message"], "literal out of range for `u8`");
+}
+
+#[test]
 fn editor_session_uses_unsaved_buffers() {
     let mut server = Server::start();
     let init = server.request(
