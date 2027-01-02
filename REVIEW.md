@@ -2,6 +2,12 @@
 
 The website source left this repository. Specs that remain here live under `spec/website/`. Public pages are on https://blasto.dev/. Older notes below may still mention `website/` paths from before the move. Clickable links that pointed at removed files now use the remaining spec paths, a public page, or plain text.
 
+## Pass a missing price or an error to a method
+
+The [price tag](examples/price-tag.blasto) takes a price, a missing value or an error. Its [trait method](docs/language/types.md#pass-a-price-to-a-sign) reads the same built-in choices that helpers already accept. The [compiler](src/frontend/traits.rs) borrows the input for the call and checks each type argument against the implementation. A direct list of choices remains unsupported.
+
+The [compiler tests](tests/phase0_types.rs) reuse the same optional string with list and result inputs. The [editor test](tests/lsp.rs) checks completion, hover and definition for the nested price type. The [syntax cases](verification/syntax/v2.json) replace the former rejection of an optional input with checks for wrong value and error types and a direct list of options.
+
 ## Retry a seating download on the same page
 
 The [plain browser starter](templates/browser/public/index.html) used to wait indefinitely if the server stopped sending the Wasm file. Each attempt now gives the [loader](src/browser.mjs.template) a fresh eight-second abort signal. This covers the download, including the response body. It cannot interrupt compilation or time out the JavaScript import.
@@ -176,7 +182,7 @@ The [browser checks](examples/chat/browser.mjs) failed on the previous page in C
 
 The [shipping example](examples/shipping-quote.blasto) returns a price, no quote or a reason to fix the order. [Trait methods](docs/language/types.md#tell-free-shipping-from-a-missing-quote) can return the same built-in choices as a helper. The [compiler](src/frontend/traits.rs) records results during discovery and resolves built-in names after reading declarations. It checks the entire result before a call. The [editor](src/lsp/symbols/fields.rs) reads through the end of the method signature so nested type arguments stay visible.
 
-Native, WASI and a local Worker agreed on 72 quotes. The Worker rejected five malformed or out-of-range counts. The [syntax cases](verification/syntax/v2.json) include a mismatched error type in an unused implementation. Traits stay private to the entry file. Method inputs still take scalars and one-dimensional lists of scalars.
+Native, WASI and a local Worker agreed on 72 quotes. The Worker rejected five malformed or out-of-range counts. The [syntax cases](verification/syntax/v2.json) include a mismatched error type in an unused implementation. Traits stay private to the entry file. Method inputs now also accept [built-in choices](#pass-a-missing-price-or-an-error-to-a-method).
 
 ## Share a JVM price kit on one computer
 

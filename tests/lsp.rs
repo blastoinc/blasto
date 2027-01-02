@@ -2722,6 +2722,25 @@ fn editor_shows_the_whole_nested_trait_result() {
 }
 
 #[test]
+fn editor_keeps_nested_trait_inputs_in_completion_and_hover() {
+    let mut server = Server::start();
+    server.request(1, "initialize", json!({}));
+    let uri = "file:///price-tag.blasto";
+    let text = include_str!("../examples/price-tag.blasto");
+    open_program(&mut server, uri, text);
+    let pos = on(uri, text, "label(price);");
+    let items = server.request(2, "textDocument/completion", pos.clone());
+    assert_eq!(
+        items[0]["detail"],
+        "label(price: Result<Option<u32>, string>): string"
+    );
+    let hover = server.request(3, "textDocument/hover", pos.clone());
+    assert_eq!(hover["contents"]["value"], items[0]["detail"]);
+    let target = server.request(4, "textDocument/definition", pos);
+    assert_eq!(target["range"]["start"], json!({"line":1,"character":4}));
+}
+
+#[test]
 fn editor_keeps_list_brackets_in_a_trait_result() {
     let mut server = Server::start();
     server.request(1, "initialize", json!({}));

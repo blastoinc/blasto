@@ -1955,6 +1955,94 @@ fn trait_outcomes_check_each_type_before_a_call() {
 }
 
 #[test]
+fn trait_methods_accept_optional_and_fallible_inputs() {
+    let source = include_str!("../examples/price-tag.blasto");
+    prints(
+        source,
+        &[],
+        &[
+            "Tea is free",
+            "Tea costs 150 cents",
+            "Ask at the counter",
+            "Menu offline",
+        ],
+    );
+    tests_pass(source, 5);
+    main_prints(
+        r#"trait Sign {
+    show(lines: string[], name: Option<string>, amount: Result<u32, string>): string;
+}
+interface Board implements Sign { fallback: string; }
+function Board.show(b: Board, lines: string[], name: Option<string>, amount: Result<u32, string>): string {
+    const title = match (name) {
+        Option.Some(label) => label,
+        Option.None => b.fallback,
+    };
+    return match (amount) {
+        Result.Ok(value) => `${lines[0]} ${title} ${value}`,
+        Result.Err(reason) => reason,
+    };
+}
+function pair<T extends Sign>(s: T, item: Option<string>): string {
+    const rows: string[] = ["Today"];
+    const first = s.show(rows, item, Result.Ok(0));
+    const second = s.show(rows, item, Result.Ok(25));
+    const third = s.show(rows, Option.None, Result.Err("Later"));
+    return `${first}, ${second}, ${third}`;
+}"#,
+        r#"const sign: Board = { fallback: "Soup" };
+    const name: Option<string> = Option.Some("Tea");
+    console.log(pair(sign, name));
+    console.log(pair(sign, Option.None));"#,
+        &[
+            "Today Tea 0, Today Tea 25, Later",
+            "Today Soup 0, Today Soup 25, Later",
+        ],
+    );
+}
+
+#[test]
+fn trait_inputs_check_outcome_arguments_and_require_builtin_types() {
+    for ty in [
+        "Result<Option<u8>, string>",
+        "Result<Option<u32>, boolean>",
+        "Option<u32>",
+    ] {
+        rejected(
+            &format!("trait Tag {{ label(price: Result<Option<u32>, string>): string; }}\ninterface Board implements Tag {{ item: string; }}\nfunction Board.label(b: Board, price: {ty}): string {{ return b.item; }}\nfunction main(): void {{}}"),
+            2, "parse", "function Board.label(item: Board, price: Result<Option<u32>, string>): string",
+        );
+    }
+    for (ty, shadow) in [
+        ("Option<u32>[]", ""),
+        ("Option<u32>", "interface Option<T> { item: T; }"),
+        (
+            "Result<u32, string>",
+            "interface Result<T, E> { item: T; error: E; }",
+        ),
+    ] {
+        rejected(
+            &format!(
+                "trait Tag {{ label(price: {ty}): string; }}\n{shadow}\nfunction main(): void {{}}"
+            ),
+            1,
+            "parse",
+            "a trait method takes",
+        );
+    }
+    rejected(
+        r#"trait Tag { label(price: Option<u32>): string; }
+function display<T extends Tag>(tag: T, value: Option<u8>): string {
+    return tag.label(value);
+}
+function main(): void {}"#,
+        3,
+        "compile",
+        "expected `Option<u32>`, found `Option<u8>`",
+    );
+}
+
+#[test]
 fn trait_methods_return_independent_lists() {
     let source = include_str!("../examples/parcel-fees.blasto");
     prints(source, &[], &["[50]", "[40,60]"]);

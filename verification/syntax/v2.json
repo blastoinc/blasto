@@ -2322,6 +2322,50 @@
       "tests": 5
     },
     {
+      "name": "trait-price-tag",
+      "source": [
+        "trait PriceTag {",
+        "    label(price: Result<Option<u32>, string>): string;",
+        "}",
+        "",
+        "interface Board implements PriceTag {",
+        "    item: string;",
+        "}",
+        "",
+        "function Board.label(board: Board, price: Result<Option<u32>, string>): string {",
+        "    return match (price) {",
+        "        Result.Ok(Option.Some(cents)) if (cents === 0) => `${board.item} is free`,",
+        "        Result.Ok(Option.Some(cents)) if (cents === 1) => `${board.item} costs 1 cent`,",
+        "        Result.Ok(Option.Some(cents)) => `${board.item} costs ${cents} cents`,",
+        "        Result.Ok(Option.None) => \"Ask at the counter\",",
+        "        Result.Err(reason) => reason,",
+        "    };",
+        "}",
+        "",
+        "/// Show a price or explain why it is missing.",
+        "function display<T extends PriceTag>(tag: T, price: Result<Option<u32>, string>): string {",
+        "    return tag.label(price);",
+        "}",
+        "",
+        "test(display({ item: \"Tea\" }, Result.Ok(Option.Some(0))) === \"Tea is free\");",
+        "test(display({ item: \"Tea\" }, Result.Ok(Option.Some(1))) === \"Tea costs 1 cent\");",
+        "test(display({ item: \"Tea\" }, Result.Ok(Option.Some(150))) === \"Tea costs 150 cents\");",
+        "test(display({ item: \"Tea\" }, Result.Ok(Option.None)) === \"Ask at the counter\");",
+        "test(display({ item: \"Tea\" }, Result.Err(\"Menu offline\")) === \"Menu offline\");",
+        "",
+        "function main(): void {",
+        "    const board: Board = { item: \"Tea\" };",
+        "    console.log(display(board, Result.Ok(Option.Some(0))));",
+        "    console.log(display(board, Result.Ok(Option.Some(150))));",
+        "    console.log(display(board, Result.Ok(Option.None)));",
+        "    console.log(display(board, Result.Err(\"Menu offline\")));",
+        "}"
+      ],
+      "args": [],
+      "stdout": "Tea is free\nTea costs 150 cents\nAsk at the counter\nMenu offline\n",
+      "tests": 5
+    },
+    {
       "name": "edit-inferred-trait-list",
       "source": [
         "trait Copy {",
@@ -5466,9 +5510,31 @@
       "line": 2
     },
     {
-      "name": "reject-trait-option-as-input",
+      "name": "reject-trait-option-item-mismatch",
       "source": [
         "trait Shipping { quote(count: Option<u32>): u32; }",
+        "interface Van implements Shipping { fee: u32; }",
+        "function Van.quote(v: Van, count: Option<u8>): u32 { return v.fee; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-result-error-input",
+      "source": [
+        "trait Sign { label(price: Result<Option<u32>, string>): string; }",
+        "interface Board implements Sign { item: string; }",
+        "function Board.label(b: Board, price: Result<Option<u32>, boolean>): string { return b.item; }",
+        "function main(): void {}"
+      ],
+      "code": "parse",
+      "line": 2
+    },
+    {
+      "name": "reject-trait-input-list-of-options",
+      "source": [
+        "trait Shipping { quote(counts: Option<u32>[]): u32; }",
         "function main(): void {}"
       ],
       "code": "parse",
