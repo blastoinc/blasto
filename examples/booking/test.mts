@@ -21,6 +21,8 @@ async function temporary(run: (path: string) => Promise<void>) {
   }
 }
 
+const selectedLabel = 'CASE WHEN instr("label", char(0)) THEN NULL ELSE "label" END AS "label"'
+
 test('typed queries bind all values and check every returned field', () => {
   const orders = table('order', { id: 'integer', label: 'text' })
   const db = new DatabaseSync(':memory:')
@@ -33,7 +35,7 @@ test('typed queries bind all values and check every returned field', () => {
     assert.deepEqual(insert.params, [1, label])
     db.prepare(insert.sql).run(...insert.params)
     const query = orders.select({ label }, 1)
-    assert.equal(query.sql, 'SELECT "id", "label" FROM "order" WHERE "label" = ? LIMIT ?')
+    assert.equal(query.sql, `SELECT "id", ${selectedLabel} FROM "order" WHERE "label" = ? LIMIT ?`)
     assert.deepEqual(query.params, [label, 1])
     assert.deepEqual(orders.decode(db.prepare(query.sql).get(...query.params)), row)
   } finally {
@@ -53,6 +55,43 @@ test('typed queries bind all values and check every returned field', () => {
   assert.throws(() => orders.insert({ id: 1 }))
   // @ts-expect-error Only named columns can be conflict targets.
   assert.throws(() => orders.insert(row, 'other'))
+})
+
+test('a stored NUL cannot turn into a shorter label when selecting a page', () => {
+  const pots = table('pots', { id: 'integer', label: 'text', note: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT NOT NULL, note TEXT NOT NULL) STRICT')
+    db.exec("INSERT INTO pots VALUES (1, 'Cup' || char(0) || ' set', 'Tea'), (2, 'Cup', char(0)), (3, '', '茶')")
+    const all = pots.select({}, 3, { orderBy: 'id' })
+    const rows = db.prepare(all.sql).all(...all.params)
+    assert.equal(rows.length, 3)
+    assert.throws(() => pots.decode(rows[0]), /Invalid value for label/)
+    assert.throws(() => pots.decode(rows[1]), /Invalid value for note/)
+    assert.deepEqual(pots.decode(rows[2]), { id: 3, label: '', note: '茶' })
+    const plain = pots.select({ id: 1 }, 1)
+    assert.throws(() => pots.decode(db.prepare(plain.sql).get(...plain.params)), /Invalid value for label/)
+  } finally {
+    db.close()
+  }
+})
+
+test('order by the stored text collation on both sides of a cursor', () => {
+  const pots = table('pots', { id: 'integer', label: 'text' })
+  const db = new DatabaseSync(':memory:')
+  try {
+    db.exec('CREATE TABLE pots (id INTEGER PRIMARY KEY, label TEXT COLLATE NOCASE NOT NULL) STRICT')
+    db.exec("INSERT INTO pots VALUES (1, 'Bag'), (2, 'apple'), (3, 'APPLE'), (4, 'cup')")
+    const order = { orderBy: 'label', thenBy: 'id' } as const
+    const first = pots.select({}, 2, order)
+    const rows = db.prepare(first.sql).all(...first.params).map(pots.decode)
+    assert.deepEqual(rows.map(row => row.id), [2, 3])
+    const last = rows[1]
+    const next = pots.select({}, 2, { ...order, after: [last.label, last.id] })
+    assert.deepEqual(db.prepare(next.sql).all(...next.params).map(pots.decode).map(row => row.id), [1, 4])
+  } finally {
+    db.close()
+  }
 })
 
 test('an exact lookup uses the binary key even when ordinary filters fold case', () => {
@@ -300,7 +339,7 @@ test('resume after the last cup even when earlier rows change', () => {
     const first = ids(pots.select(filter, 2, { orderBy: 'id' }))
     assert.deepEqual(first, [1, 3])
     const next = pots.select(filter, 2, { orderBy: 'id', after: first[1] })
-    assert.equal(next.sql, 'SELECT "id", "label" FROM "pots" WHERE "label" = ? AND "id" > ? ORDER BY "id" ASC LIMIT ?')
+    assert.equal(next.sql, `SELECT "id", ${selectedLabel} FROM "pots" WHERE "label" = ? AND "id" > ? ORDER BY "pots"."id" ASC LIMIT ?`)
     assert.deepEqual(next.params, ['Cup', 3, 2])
     db.exec("INSERT INTO pots VALUES (2,'Cup')")
     assert.deepEqual(ids(pots.select(filter, 2, { orderBy: 'id', offset: 2 })), [3, 4])
@@ -326,7 +365,7 @@ test('a cursor takes the type of its sort column and binds text unchanged', () =
       db.prepare(insert.sql).run(...insert.params)
     }
     const next = pots.select({}, 3, { orderBy: 'label', direction: 'desc', after: label })
-    assert.equal(next.sql, 'SELECT "id", "label" FROM "pots" WHERE "label" < ? ORDER BY "label" DESC LIMIT ?')
+    assert.equal(next.sql, `SELECT "id", ${selectedLabel} FROM "pots" WHERE "label" < ? ORDER BY "pots"."label" DESC LIMIT ?`)
     assert.deepEqual(next.params, [label, 3])
     assert.deepEqual(db.prepare(next.sql).all(...next.params).map(pots.decode).map(row => row.label), ['Bowl', ''])
     const start = pots.select({}, 1, { orderBy: 'label', after: '' })
@@ -364,7 +403,7 @@ test('a second sort column keeps all cups when a page ends in a tie', () => {
     assert.deepEqual(first.map(row => row.id), [1, 2])
     const last = first[1]
     const next = pots.select(shelf, 2, { ...order, after: [last.label, last.id] })
-    assert.equal(next.sql, 'SELECT "id", "label", "shelf" FROM "pots" WHERE "shelf" = ? AND ("label", "id") > (?, ?) ORDER BY "label" ASC, "id" ASC LIMIT ?')
+    assert.equal(next.sql, `SELECT "id", ${selectedLabel}, "shelf" FROM "pots" WHERE "shelf" = ? AND ("label", "id") > (?, ?) ORDER BY "pots"."label" ASC, "pots"."id" ASC LIMIT ?`)
     assert.deepEqual(next.params, [1, 'cup', 2, 2])
     assert.deepEqual(read(next).map(row => row.id), [3, 4])
     assert.deepEqual(read(pots.select(shelf, 2, { ...order, offset: 2 })), read(next))
