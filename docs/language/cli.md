@@ -205,7 +205,7 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open the local address Astro prints. Leave the slider at five. In [the rule](../../templates/browser/src/main.blasto), now at `src/main.blasto`, change `people <= 4` to `people <= 5`. Update the test for five to expect `"One row"`. Save the file. The answer changes to one row while the count stays at five. If an edit fails, the [page](../../templates/astro/index.astro) warns you and keeps the last working rule until you fix it.
+Open the local address Astro prints. Leave the slider at five. In [the rule](../../templates/browser/src/main.blasto), now at `src/main.blasto`, change `people <= 4` to `people <= 5`. Update the test for five to expect `"One row"`. Save the file. The answer changes to one row while the count stays at five. If the rule fails to compile or the new Wasm file fails to load, the [page](../../templates/astro/index.astro) warns you and keeps the last working rule. Fix the problem and save again.
 
 Stop the server with Ctrl+C. Run `blasto test` again, then `npm run build`. Astro writes the site to `dist/` and generates `src/main.d.blasto.ts`. TypeScript then checks the [browser script](../../templates/astro/seating.ts). A string in place of the guest count should fail this check. Run `npm run preview` after a successful build. See the [starter guide](../../templates/astro/README.md) for setup and recovery.
 
@@ -223,7 +223,7 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open the local address Nuxt prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The answer changes while the guest count stays at five. A broken edit shows a warning and keeps the last working rule.
+Open the local address Nuxt prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The answer changes while the guest count stays at five. If the rule fails to compile or the new Wasm file fails to load, the slider keeps using the previous rule. Fix the problem and save again to clear the warning.
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`. Nuxt writes the static site to `.output/public/`. The build checks [the Vue component](../../templates/nuxt/app.vue) against the generated `src/main.d.blasto.ts`. Run `npm run preview` after both steps pass. The [starter guide](../../templates/nuxt/README.md) covers setup and recovery.
 
@@ -241,7 +241,7 @@ npm ci --ignore-scripts
 npm run dev
 ```
 
-Open the local address Vite prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The page now shows one row for five guests. A broken edit shows a warning and keeps the previous calculation.
+Open the local address Vite prints. Leave the slider at five. In `src/main.blasto`, change `people <= 4` to `people <= 5` and update the test for five to expect `"One row"`. Save [the rule](../../templates/browser/src/main.blasto). The page now shows one row for five guests. If the rule fails to compile or the new Wasm file fails to load, the slider keeps using the previous rule. Fix the problem and save again to clear the warning.
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`. The [build script](../../templates/angular/build.mjs) generates the browser kit and `src/main.d.blasto.ts`. The Angular CLI checks the component and its template. Run `npm run preview` after the build succeeds. Keep `program.wasm` beside `index.html` in `dist/browser/`. See the [starter guide](../../templates/angular/README.md) for the two loaders and how to recover from a failed download.
 

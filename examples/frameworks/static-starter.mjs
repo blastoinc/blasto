@@ -54,7 +54,7 @@ export async function prepareStatic(t, { template, output, component, call }) {
   return { root, browsers, load }
 }
 
-// All browsers see the same two edits.
+// All browsers see the same edits.
 export async function checkEdits({ root, browsers }, url) {
   const rule = join(root, 'src/main.blasto')
   const source = await readFile(rule, 'utf8')
@@ -78,6 +78,29 @@ export async function checkEdits({ root, browsers }, url) {
     for (const { page, start, slider, warning } of sessions) {
       await warning.waitFor({ state: 'hidden' })
       await page.getByText('One row', { exact: true }).waitFor()
+      assert.equal(await slider.inputValue(), '5')
+      assert.equal(await page.evaluate(() => performance.timeOrigin), start)
+      // Skip Vite's JavaScript wrapper, which has a ?url query.
+      const wasm = target => target.pathname.endsWith('.wasm') && !target.searchParams.has('url')
+      await page.route(wasm, route => route.fulfill({ status: 404 }), { times: 1 })
+    }
+
+    // A valid edit still needs a working download. Keep the five-person
+    // rule and slider until the browser can load its replacement.
+    await writeFile(rule, source)
+    for (const { page, slider, warning } of sessions) {
+      await warning.waitFor()
+      assert.match(await warning.innerText(), /Could not update seating/)
+      assert.equal(await slider.inputValue(), '5')
+      await slider.press('ArrowRight')
+      await page.getByText('Two rows', { exact: true }).waitFor()
+      await slider.press('ArrowLeft')
+      await page.getByText('One row', { exact: true }).waitFor()
+    }
+    await writeFile(rule, source + '\n')
+    for (const { page, start, slider, warning } of sessions) {
+      await warning.waitFor({ state: 'hidden' })
+      await page.getByText('Two rows', { exact: true }).waitFor()
       assert.equal(await slider.inputValue(), '5')
       assert.equal(await page.evaluate(() => performance.timeOrigin), start)
       await page.close()

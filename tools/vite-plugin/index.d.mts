@@ -11,7 +11,7 @@ export interface BlastoOptions {
   stripSymbols?: boolean
   /** Abort a stalled Wasm download after 1 to 2147483647 milliseconds. Off by default. */
   loadTimeoutMs?: number
-  /** Report failed live edits with browser events instead of the Vite overlay. */
+  /** Use browser events for compilation and Wasm load failures during live edits. */
   hotErrors?: 'overlay' | 'event'
 }
 

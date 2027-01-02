@@ -73,10 +73,11 @@ test('loadTimeoutMs accepts only whole milliseconds in the timer range', () => {
 
 test('a timed out Wasm fetch rejects the production import', async t => {
   const config = await project(t)
-  config.plugins = [blasto({ compiler, modules, loadTimeoutMs: 1234 })]
+  config.plugins = [blasto({ compiler, modules, hotErrors: 'event', loadTimeoutMs: 1234 })]
   await build(config)
   const assets = join(config.root, 'dist', 'assets')
   const js = (await readdir(assets)).find(name => name.endsWith('.js'))
+  assert.doesNotMatch(await readFile(join(assets, js), 'utf8'), /blasto:error|blasto:recovered/)
   const controller = new AbortController()
   const timeout = new DOMException('Download timed out', 'TimeoutError')
   t.mock.method(AbortSignal, 'timeout', ms => {

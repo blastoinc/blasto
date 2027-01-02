@@ -39,6 +39,6 @@ if (!import.meta.env.SSR && import.meta.hot) {
     <label for="guests">Guests: {{ guests }}</label>
     <input id="guests" v-model.number="guests" type="range" min="1" max="8" autocomplete="off" :disabled="!rule">
     <output for="guests">{{ rows }}</output>
-    <p v-if="warning" role="alert" id="rule-error">Check the rule in the terminal. Using the last working version.</p>
+    <p v-if="warning" role="alert" id="rule-error">Could not update seating. Using the last working version.</p>
   </main>
 </template>

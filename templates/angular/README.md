@@ -19,9 +19,11 @@ In `src/main.blasto`, change `people <= 4` to `people <= 5` and change
 the test for five to expect `"One row"`. Save the file. The answer changes
 to one row while the slider stays at five.
 
-A broken edit shows a warning and keeps the last working calculation.
-Fix the rule and save again. A change to the function signature can reload
-the page. If the Wasm download stalls, the slider stays disabled.
+If a rule fails to compile or its Wasm file fails to load during a live edit,
+you see a warning. The slider keeps using the last working rule. Save a valid
+rule again to retry the update and clear the warning.
+A change to the function signature can reload
+the page. If the initial Wasm download stalls, the slider stays disabled.
 After eight seconds the page asks you to reload. Fix the error and try again.
 
 Stop the server with Ctrl+C. Run `blasto test` again and then `npm run build`.

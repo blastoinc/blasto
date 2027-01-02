@@ -58,6 +58,8 @@ From `examples/web-more`, run `npm run astro:live`. Open the local page and move
 
 Try typing `missing` in place of `5` in the comparison. The page shows a warning. You can still move the slider and use the last working rule. Look in the terminal for the compiler message. Undo the edits and save to clear the warning. If the first build fails, fix the source and reload. Changing a function signature can also reload the page.
 
+A missing Wasm file during a live edit shows the same warning. Check the request in the browser’s Network panel. Restore the file and save again.
+
 The [live server](astro/live.mjs) starts Astro on loopback with its development toolbar off. Vite serves the shared rule and the [page](astro/src/pages/index.astro) updates the answer after each edit. An ordinary `npm run astro` or production build uses the [generated kit](astro/seating.js). Keep the live server local and use trusted sources.
 
 ## Keep the guest count while editing in Nuxt
@@ -65,6 +67,8 @@ The [live server](astro/live.mjs) starts Astro on loopback with its development 
 Run `npm run nuxt:live` from `examples/web-more`. The server sends a disabled slider and a loading message. After the browser loads the rule, move the slider to five. In [rows.blasto](../browser/client/rows.blasto), change `people <= 4` to `people <= 5` and update the test for five guests to expect `"One row"`. Save and check that five guests now need one row.
 
 If you mistype a name, the page shows a warning and the slider still works. Check the terminal, undo your edits and save again. Five guests need two rows again. Fix a failed first build and reload the page. A signature change can also reload the page.
+
+A missing Wasm file during a live edit shows the same warning. Check the request in the browser’s Network panel. Restore the file and save again.
 
 The [local server](nuxt/live.mjs) adds the [Blasto plugin](../../tools/vite-plugin/README.md) to Nuxt’s browser build. The [Vue component](nuxt/app/app.vue) recalculates with the current guest count after an update. The ordinary `npm run nuxt` command and the static build still use the [generated kit](nuxt/seating.js). Keep the development server local and use trusted sources.
 
