@@ -55,7 +55,9 @@ blasto build src/main.blasto --emit=browser --function seating --release -o publ
 python3 -m http.server 8000 --bind 127.0.0.1 --directory public
 ```
 
-Expect four passing tests. Open the [local page](http://127.0.0.1:8000/) and move the slider. The browser loads the calculation from the generated kit. A missing kit disables the slider. Stop the server with Ctrl+C.
+Expect four passing tests. Open the [local page](http://127.0.0.1:8000/) and move the slider. Five guests need **Two rows**. Stop the server with Ctrl+C.
+
+The [page](../../templates/browser/public/index.html) keeps the slider disabled until the calculation loads. If the Wasm download fails or stalls for eight seconds, choose **Try again**. After a successful retry, use the arrow keys to change the count. If the JavaScript file is missing, restore the kit and reload the page.
 
 **Source preview.** Build with `cargo build --release --locked` and put the checkout’s `target/release` directory first on your PATH. Make a cafe API and check that two cups cost 500 cents.
 

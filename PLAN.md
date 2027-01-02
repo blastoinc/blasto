@@ -780,6 +780,8 @@ Start with PHP business logic. Make a PHP application able to adopt one converte
 
 ### Share a seating rule across web frameworks
 
+In the [plain browser starter](templates/browser/public/index.html), allow one Wasm download at a time. [Check](examples/frameworks/browser/starter.test.mjs) that visitors can try again on the same page after a failed or stalled request. Ask for a reload if the JavaScript module itself could not load.
+
 For each [generated Vite project](examples/frameworks/README.md), leave the first Wasm request unanswered. The page should ask the visitor to reload after eight seconds. Restore the file and check that the slider works again. Keep the [plugin timeout](tools/vite-plugin/README.md#stop-waiting-for-a-stalled-download) optional for existing apps.
 
 Generate separate [React](docs/language/cli.md#start-a-react-project), [Vue](docs/language/cli.md#start-a-vue-project), [Svelte](docs/language/cli.md#start-a-svelte-project) and [SolidJS](docs/language/cli.md#start-a-solidjs-project) projects outside the checkout. Keep the slider at five while changing the rule. A build should reject a string in place of the guest count. Check a missing Wasm file on the production page.
